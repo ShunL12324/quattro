@@ -217,9 +217,9 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
               else if (e.key === "Enter") { e.preventDefault(); run(idx); }
             }} />
         </div>
-        <div className="palette-list" ref={list}>
+        <div className="palette-list" role="listbox" ref={list}>
           {items.map((it, i) => (
-            <div key={it.key} className={`palette-item ${i === idx ? "on" : ""}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); run(i); }}>
+            <div key={it.key} role="option" aria-selected={i === idx} className={`palette-item ${i === idx ? "on" : ""}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); run(i); }}>
               <Icon name={it.icon} size={16} /><span className="grow">{it.label}</span><span className="t4 small">{it.hint}</span>
             </div>
           ))}
