@@ -23,17 +23,19 @@ function Field({ value, onSave, mono = false, num = false, area = false, placeho
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   const commit = async () => {
-    if (v === value) return;
+    const next = area ? v : v.trim();
+    if (next === value) { if (v !== value) setV(value); return; }
     if (num) {
-      const n = Number(v.trim());
-      if (!v.trim() || !Number.isFinite(n) || n < 0) { setV(value); return; }
+      const n = Number(next);
+      if (!next || !Number.isFinite(n) || n < 0) { setV(value); return; }
       const normalized = String(Math.round(n));
       setV(normalized);
       if (normalized === value) return;
       if ((await onSave(normalized)) === false) setV(value);
       return;
     }
-    if ((await onSave(v)) === false) setV(value);
+    setV(next);
+    if ((await onSave(next)) === false) setV(value);
   };
   return area ? (
     <textarea className="textarea" value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => void commit()} />
@@ -96,21 +98,37 @@ export function Settings({ groupId }: { groupId: number }) {
 export function MemberPage({ groupId, name }: { groupId: number; name: string }) {
   const api = useStore((s) => s.api)!;
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const runSeq = useStore((s) => s.runSeq);
   const m = members.find((x) => x.name === name);
   const forms = useMemo(() => formsFor(members), [members]);
   const [runs, setRuns] = useState<Run[]>([]);
-  const [log, setLog] = useState<{ id: number; text: string } | null>(null);
+  const [openRun, setOpenRun] = useState<number | null>(null);
+  const [logText, setLogText] = useState<string | null>(null);
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
   const [resetDone, setResetDone] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
-  useEffect(() => { setLog(null); setResetDone(false); }, [groupId, name]);
+  useEffect(() => { setOpenRun(null); setLogText(null); setResetDone(false); }, [groupId, name]);
   useEffect(() => {
     let active = true;
     api.runs(groupId, name).then((list) => { if (active) setRuns(list); }, () => { if (active) setRuns([]); });
     return () => { active = false; };
-  }, [api, groupId, name, m?.status]);
-  if (!m) return <div className="page"><div className="page-body"><div className="panel-quiet">这个成员已经不在群里了</div></div></div>;
+  }, [api, groupId, name, m?.status, runSeq]);
+  useEffect(() => {
+    if (openRun === null) { setLogText(null); return; }
+    let active = true;
+    api.runLog(openRun).then(
+      (text) => { if (active) setLogText(text); },
+      (e) => { if (active) { setOpenRun(null); actions.fail(String((e as Error).message)); } },
+    );
+    return () => { active = false; };
+  }, [api, openRun, m?.status, runSeq]);
+  if (!m) return (
+    <div className="page"><div className="page-body">
+      <div className="page-title"><button className="icon-btn" title="返回对话" onClick={() => actions.setView("chat")}><Icon name="reply" size={16} /></button><h2>{name}</h2></div>
+      <div className="panel-quiet">这个成员已经不在群里了</div>
+    </div></div>
+  );
   const act = async (a: "stop" | "retry" | "reset") => {
     if (busyAct) return;
     setBusyAct(a);
@@ -127,10 +145,9 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       setBusyAct(null);
     }
   };
-  const toggleLog = async (id: number) => {
-    if (log?.id === id) { setLog(null); return; }
-    try { setLog({ id, text: await api.runLog(id) }); }
-    catch (e) { actions.fail(String((e as Error).message)); }
+  const toggleLog = (id: number) => {
+    setLogText(null);
+    setOpenRun((cur) => (cur === id ? null : id));
   };
   return (
     <div className="page"><div className="page-body">
@@ -168,13 +185,13 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         <div className="set-group-title"><span className="label">最近运行</span></div>
         {runs.map((r) => (
           <Fragment key={r.id}>
-            <button type="button" className="run-row" aria-expanded={log?.id === r.id} onClick={() => void toggleLog(r.id)}>
+            <button type="button" className="run-row" aria-expanded={openRun === r.id} onClick={() => toggleLog(r.id)}>
               <Icon name={r.status === "running" ? "stage-active" : r.status === "ok" ? "stage-done" : "stage-blocked"} size={14} />
               <span>{hhmm(r.started_at)}</span>
               <span className="t3 grow run-msg" title={r.error ?? undefined}>{r.error ?? RUN_STATUS[r.status]}</span>
-              <Icon name={log?.id === r.id ? "chevron-down" : "chevron-right"} size={14} />
+              <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
             </button>
-            {log?.id === r.id && <pre className="log">{log.text || "暂无日志"}</pre>}
+            {openRun === r.id && logText !== null && <pre className="log">{logText || "暂无日志"}</pre>}
           </Fragment>
         ))}
         {!runs.length && <div className="panel-quiet">还没有运行记录</div>}
