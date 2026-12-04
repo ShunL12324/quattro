@@ -31,6 +31,17 @@ export default function App() {
     return () => { active = false; close?.(); };
   }, []);
   useEffect(() => {
+    const blockFileNav = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", blockFileNav);
+    window.addEventListener("drop", blockFileNav);
+    return () => {
+      window.removeEventListener("dragover", blockFileNav);
+      window.removeEventListener("drop", blockFileNav);
+    };
+  }, []);
+  useEffect(() => {
     if (!error) return;
     const t = setTimeout(() => actions.fail(null), 5000);
     return () => clearTimeout(t);

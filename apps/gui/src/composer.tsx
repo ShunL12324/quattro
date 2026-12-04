@@ -38,6 +38,13 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
   useEffect(() => { if (replyId) input.current?.focus(); }, [replyId]);
+  useEffect(() => {
+    if (!drop) return;
+    const clear = () => setDrop(false);
+    window.addEventListener("drop", clear);
+    window.addEventListener("dragend", clear);
+    return () => { window.removeEventListener("drop", clear); window.removeEventListener("dragend", clear); };
+  }, [drop]);
 
   // auto-grow up to 40% of the window
   useLayoutEffect(() => {
@@ -78,7 +85,8 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const byCardId = menu?.kind === "#" && /^(?:card-?)?\d*$/.test(menu.q);
   const items: MenuItem[] = !menu ? [] : menu.kind === "@"
     ? [...members, { name: "all", role: "全体成员（很少需要）", id: -1 } as unknown as Member]
-        .filter((m) => m.name.startsWith(menu.q))
+        .filter((m) => m.name.includes(menu.q))
+        .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
         .map((m) => ({ key: m.name, word: m.name, node: <>{m.id > 0 ? <Avatar form={forms[m.name]} size="sm" /> : <span className="av av--sm"><Icon name="team" size={12} /></span>}<div><div className="nm">{m.name}</div><div className="desc">{m.role}</div></div><span className="right">{m.status === "working" ? "忙" : ""}</span></> }))
     : cards.filter((c) => c.status !== "done" && (byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, "")) || c.title.toLowerCase().includes(menu.q)))
         .map((c) => ({ key: String(c.id), word: String(c.id), node: <><span className="t3" style={{ width: 28 }}>#{c.id}</span><div><div className="nm">{c.title}</div></div><span><Pips stage={STATUS_STAGE[c.status]} bare /></span></> }));
@@ -204,11 +212,20 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
             }} />
         </div>
         <div className="composer-foot">
-          <button className="icon-btn" title="附件（也可以拖入或粘贴）" onClick={() => fileInput.current?.click()}><Icon name="attach" size={18} /></button>
-          <button className="icon-btn" title="提到成员 (@)" onClick={() => { const el = input.current!; el.focus(); el.setRangeText((el.value && !/\s$/.test(el.value.slice(0, el.selectionStart)) ? " " : "") + "@", el.selectionStart, el.selectionEnd, "end"); setText(el.value); requestAnimationFrame(refreshMenu); }}><Icon name="at" size={18} /></button>
+          <button type="button" className="icon-btn" title="附件（也可以拖入或粘贴）" onClick={() => fileInput.current?.click()}><Icon name="attach" size={18} /></button>
+          <button type="button" className="icon-btn" title="提到成员 (@)" onClick={() => {
+            const el = input.current!;
+            el.focus();
+            const head = el.value.slice(0, el.selectionStart);
+            if (!/(^|[^\w/])@$/.test(head)) {
+              el.setRangeText((head && !/\s$/.test(head) ? " " : "") + "@", el.selectionStart, el.selectionEnd, "end");
+              setText(el.value);
+            }
+            requestAnimationFrame(refreshMenu);
+          }}><Icon name="at" size={18} /></button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
           <span className="grow" />
-          {failed && <span className="err-msg" title={failed}>没有送达：{failed}</span>}
+          {failed && <span className="err-msg" role="alert" title={failed}>没有送达：{failed}</span>}
           <button disabled={!ready} aria-busy={sending} ref={sendBtn} className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`} title="发送 · Enter（Shift+Enter 换行）" onClick={send}>
             <Icon name={failed ? "retry" : "send"} size={failed ? 16 : 18} />
           </button>

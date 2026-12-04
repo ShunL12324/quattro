@@ -148,7 +148,9 @@ button.card, button.taskref { border: 0; text-align: start; }
 
 /* overlays */
 .dialog { display: flex; flex-direction: column; max-height: calc(100dvh - 16px); max-width: calc(100vw - 16px); }
-.dialog-body { overflow-y: auto; }
+.dialog-body { overflow-y: auto; overflow-x: hidden; }
+.dialog-body > * { min-width: 0; }
+.dialog-body .err-msg { padding-right: 0; overflow-wrap: anywhere; }
 .select-pop[popover] { position: fixed; inset: auto; margin: 0; border: 0; padding: 0; overflow: visible; color: inherit; background: transparent; }
 .select-pop .select-menu { display: flex; flex-direction: column; max-height: var(--menu-room); }
 .select-menu .menu-list { overflow-y: auto; overflow-x: hidden; min-height: 0; }

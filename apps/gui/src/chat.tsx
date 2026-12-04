@@ -3,7 +3,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Card, Member, Message } from "./api";
+import { inTauri, type Card, type Member, type Message } from "./api";
 import { Avatar, Flag, Icon, Pips, STATUS_STAGE, formsFor } from "./design";
 import { actions, typingFor, useStore, waitingOnBoss } from "./store";
 import { dayLabel, fileName, hhmm, previewText } from "./ui";
@@ -42,7 +42,13 @@ export function MarkdownBody({ text, names, cards }: { text: string; names: Set<
               <button type="button" className="taskref" title={`#${c.id} ${c.title}`} onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare /><span className="taskref-txt">#{c.id} {c.title}</span></button>
             ) : <>{children}</>;
           }
-          return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+          return (
+            <a href={href} target="_blank" rel="noreferrer" onClick={(e) => {
+              if (!inTauri || !/^(https?:|mailto:)/i.test(href)) return;
+              e.preventDefault();
+              void import("@tauri-apps/plugin-opener").then((m) => m.openUrl(href)).catch((err) => actions.fail(String(err?.message ?? err)));
+            }}>{children}</a>
+          );
         },
         table: ({ children }) => <div className="md-table"><table>{children}</table></div>,
       }}>

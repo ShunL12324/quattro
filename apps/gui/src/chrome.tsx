@@ -169,7 +169,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       <label className="field"><Label icon="chat">群名</Label><input className="input" value={name} placeholder="默认取目录名" onChange={(e) => { setName(e.target.value); setErr(""); }} onKeyDown={onEnter} /></label>
       <div className="dialog-sec"><Icon name="baton" size={14} />负责人</div>
       <SetupFields value={lead} onChange={setLead} />
-      {err && <div className="err-msg">{err}</div>}
+      {err && <div className="err-msg" role="alert">{err}</div>}
     </Dialog>
   );
 }
