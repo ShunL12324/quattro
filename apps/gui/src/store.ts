@@ -21,6 +21,8 @@ export interface State {
   members: Record<number, Member[]>;
   messages: Record<number, Message[]>;
   cards: Record<number, Card[]>;
+  /** Groups whose initial detail + message history have finished loading. */
+  loaded: Record<number, boolean>;
   /** The message the composer is replying to, per group. */
   replyTo: Record<number, number | null>;
   /** Last message id the boss has seen, per group (persisted). */
@@ -50,6 +52,7 @@ let state: State = {
   members: {},
   messages: {},
   cards: {},
+  loaded: {},
   replyTo: {},
   seen: loadSeen(),
 };
@@ -98,6 +101,7 @@ async function loadGroup(id: number) {
     members: { ...s.members, [id]: sortMembers(detail.members) },
     cards: { ...s.cards, [id]: detail.cards },
     messages: { ...s.messages, [id]: mergeMessages(s.messages[id], messages) },
+    loaded: { ...s.loaded, [id]: true },
     groups: s.groups.map((g) => g.id === id ? { ...g, ...detail.group } : g),
   }));
   if (state.active === id && !document.hidden) markSeen(id);
@@ -172,12 +176,27 @@ function applyEvent(e: DaemonEvent) {
     case "group":
       set((s) => ({ groups: upsert(s.groups, e.group) }));
       break;
-    case "group_removed":
-      set((s) => ({
-        groups: s.groups.filter((g) => g.id !== e.group_id),
-        active: s.active === e.group_id ? (s.groups.find((g) => g.id !== e.group_id)?.id ?? null) : s.active,
-      }));
+    case "group_removed": {
+      const wasActive = state.active === e.group_id;
+      const next = wasActive ? (state.groups.find((g) => g.id !== e.group_id)?.id ?? null) : state.active;
+      set((s) => {
+        const { [e.group_id]: _m, ...messages } = s.messages;
+        const { [e.group_id]: _mem, ...members } = s.members;
+        const { [e.group_id]: _c, ...cards } = s.cards;
+        const { [e.group_id]: _r, ...replyTo } = s.replyTo;
+        const { [e.group_id]: _l, ...loaded } = s.loaded;
+        return {
+          groups: s.groups.filter((g) => g.id !== e.group_id),
+          active: next,
+          openCard: wasActive ? null : s.openCard,
+          view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
+          focusMember: wasActive ? null : s.focusMember,
+          messages, members, cards, replyTo, loaded,
+        };
+      });
+      if (wasActive && next !== null) void loadGroup(next).catch((err) => { if (state.active === next) actions.fail(String((err as Error).message)); });
       break;
+    }
     case "message": {
       const m = e.message;
       const toBoss = m.mentions.includes("boss") && m.sender !== "boss";

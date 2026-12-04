@@ -44,6 +44,7 @@ function Body({ text, names, cards }: { text: string; names: Set<string>; cards:
           }
           return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
         },
+        table: ({ children }) => <div className="md-table"><table>{children}</table></div>,
       }}>
       {md}
     </Markdown>
@@ -69,14 +70,41 @@ export function Files({ paths }: { paths: string[] }) {
 function Actions({ m, groupId }: { m: Message; groupId: number }) {
   const api = useStore((s) => s.api)!;
   const [copied, setCopied] = useState(false);
+  const [carding, setCarding] = useState(false);
   const [carded, setCarded] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(m.text);
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1200);
+    } catch (e) {
+      actions.fail(String((e as Error).message || "复制失败"));
+    }
+  };
+  const toCard = async () => {
+    if (carding || carded) return;
+    setCarding(true);
+    const firstLine = m.text.split("\n").map((l) => l.trim()).find(Boolean);
+    const title = (firstLine || (m.attachments[0] ? fileName(m.attachments[0]) : `来自 ${m.sender} 的消息 #${m.id}`)).slice(0, 80);
+    try {
+      await api.createCard(groupId, title, `来自 ${m.sender} 的消息 #${m.id}:\n\n${m.text}`);
+      setCarded(true);
+    } catch (e) {
+      actions.fail(String((e as Error).message || "创建任务卡失败"));
+    } finally {
+      setCarding(false);
+    }
+  };
   return (
     <div className="msg-actions" role="toolbar" aria-label="消息操作">
       <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} /></button>
-      <button className={`icon-btn ${copied ? "done" : ""}`} title="复制" onClick={async () => { await navigator.clipboard.writeText(m.text); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>
+      <button className={`icon-btn ${copied ? "done" : ""}`} title={copied ? "已复制" : "复制"} onClick={copy}>
         <Icon name={copied ? "check" : "copy"} size={14} />
       </button>
-      <button className={`icon-btn ${carded ? "done" : ""}`} title="转成任务卡" onClick={async () => { await api.createCard(groupId, m.text.split("\n")[0].slice(0, 80), `来自 ${m.sender} 的消息 #${m.id}:\n\n${m.text}`); setCarded(true); }}>
+      <button className={`icon-btn ${carded ? "done" : ""}`} aria-busy={carding} title={carded ? "已转成任务卡" : "转成任务卡"} onClick={toCard}>
         <Icon name={carded ? "check" : "tasks"} size={14} />
       </button>
     </div>
@@ -132,6 +160,7 @@ export function Typing({ names, forms }: { names: string[]; forms: Record<string
 
 export function ChatView({ groupId }: { groupId: number }) {
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
+  const loaded = useStore((s) => !!s.loaded[groupId]);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useMemo(() => formsFor(members), [members]);
@@ -142,11 +171,13 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const loadingOlder = useRef(false);
+  const hasMore = useRef(true);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, typing.length, groupId]);
-  useEffect(() => { stick.current = true; }, [groupId]);
+  useEffect(() => { stick.current = true; loadingOlder.current = false; hasMore.current = true; }, [groupId]);
 
   return (
     <div className="chat-col">
@@ -154,13 +185,21 @@ export function ChatView({ groupId }: { groupId: number }) {
         onScroll={async (e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-          if (el.scrollTop < 60 && messages.length >= 100) {
+          if (!loadingOlder.current && hasMore.current && el.scrollTop < 60 && messages.length >= 100) {
+            loadingOlder.current = true;
             const h = el.scrollHeight;
-            if (await actions.loadOlder(groupId)) requestAnimationFrame(() => (el.scrollTop += el.scrollHeight - h));
+            try {
+              if (await actions.loadOlder(groupId)) requestAnimationFrame(() => (el.scrollTop += el.scrollHeight - h));
+              else hasMore.current = false;
+            } catch (err) {
+              actions.fail(String((err as Error).message));
+            } finally {
+              loadingOlder.current = false;
+            }
           }
         }}>
         <div className="chat">
-          {!messages.length && <div className="chat-empty">说一句你要什么，lead 会接手。</div>}
+          {loaded && !messages.length && <div className="chat-empty">说一句你要什么，lead 会接手。</div>}
           {messages.map((m, i) => (
             <Row key={m.id} m={m} prev={messages[i - 1]} forms={forms} names={names} cards={cards} groupId={groupId}
               needs={waiting.has(m.id)} quoted={m.reply_to ? byId.get(m.reply_to) : undefined} />
