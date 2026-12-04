@@ -14,7 +14,18 @@ const EMPTY: never[] = [];
 
 /** A message as one calm line of text for previews: no markdown syntax, no @boss. */
 const plain = (t: string) =>
-  t.replace(/```[\s\S]*?```/g, " ").replace(/@boss\s*/g, "").replace(/[#>*_`|[\]-]+/g, " ").replace(/\s+/g, " ").trim();
+  t
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/@boss\b\s*/g, "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\|?[\s:|-]+\|[\s:|-]*$/gm, " ")
+    .replace(/[*`~|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 // ------------------------------------------------------------------ side panel
 export function Panel({ groupId }: { groupId: number }) {
@@ -30,7 +41,7 @@ export function Panel({ groupId }: { groupId: number }) {
         {members.map((m) => (
           <button className="mg" key={m.id} title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}`} onClick={() => actions.setView("member", m.name)}>
             <Avatar form={forms[m.name]} size="lg" />
-            <span className="mg-name">{m.name}{m.status === "working" && <WorkDot />}</span>
+            <span className="mg-name"><span className="mg-txt">{m.name}</span>{m.status === "working" && <WorkDot />}</span>
           </button>
         ))}
         <button className="mg mg--add" title="手动添加成员（通常由 lead 按需招募）" onClick={() => setAdding(true)}>
@@ -47,7 +58,11 @@ export function Panel({ groupId }: { groupId: number }) {
             </div>
             <div className="needs-actions">
               <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} />回复 {m.sender}</button>
-              <button className="btn btn--sm btn--ghost" onClick={() => document.getElementById(`m${m.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}>查看</button>
+              <button className="btn btn--sm btn--ghost" onClick={() => {
+                const target = document.getElementById(`m${m.id}`);
+                target?.focus({ preventScroll: true });
+                target?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }}>查看</button>
             </div>
           </div>
         ))}
@@ -63,15 +78,22 @@ function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void })
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   const [setup, setSetup] = useState<Setup>({ engine: "claude", model: null, effort: null });
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const add = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
     try { await api.recruit(groupId, name.trim(), { engine: setup.engine, model: setup.model ?? undefined, effort: setup.effort ?? undefined, role: role.trim() }); onClose(); }
     catch (e) { setErr(String((e as Error).message)); }
+    finally { setBusy(false); }
+  };
+  const onEnter = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.preventDefault(); void add(); }
   };
   return (
-    <Dialog title="添加成员" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!name.trim()} onClick={add}>添加</button></>}>
-      <label className="field"><Label icon="person">名字</Label><input className="input" autoFocus value={name} placeholder="fe · be2 · writer（小写字母、数字、- _）" onChange={(e) => setName(e.target.value.toLowerCase())} /><span className="help">大家用 @名字 叫醒它</span></label>
-      <label className="field"><Label icon="edit">角色</Label><input className="input" value={role} placeholder="一句话：它负责什么" onChange={(e) => setRole(e.target.value)} /></label>
+    <Dialog title="添加成员" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!name.trim() || busy} aria-busy={busy} onClick={add}>添加</button></>}>
+      <label className="field"><Label icon="person">名字</Label><input className="input" autoFocus value={name} placeholder="fe · be2 · writer（小写字母、数字、- _）" onChange={(e) => { setName(e.target.value.toLowerCase()); setErr(""); }} onKeyDown={onEnter} /><span className="help">大家用 @名字 叫醒它</span></label>
+      <label className="field"><Label icon="edit">角色</Label><input className="input" value={role} placeholder="一句话：它负责什么" onChange={(e) => { setRole(e.target.value); setErr(""); }} onKeyDown={onEnter} /></label>
       <SetupFields value={setup} onChange={setSetup} />
       {err && <div className="err-msg">{err}</div>}
     </Dialog>

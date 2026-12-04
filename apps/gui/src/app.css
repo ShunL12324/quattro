@@ -64,6 +64,8 @@ button.card, button.taskref { border: 0; text-align: start; }
 .att--error .att-size { color: var(--danger); }
 
 /* side panel */
+.mg:focus-visible { outline: 0; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+.mg-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .needs + .needs { margin-top: 8px; }
 .needs-text { font-size: var(--text-md); line-height: 1.55; }
 
