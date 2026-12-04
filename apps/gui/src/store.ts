@@ -146,7 +146,7 @@ export const actions = {
   },
 
   setView(view: View, focusMember: string | null = null) {
-    set({ view, focusMember });
+    set((s) => ({ view, focusMember, openCard: view === "settings" || view === "member" ? null : s.openCard }));
   },
   openCard(id: number | null) {
     set({ openCard: id });

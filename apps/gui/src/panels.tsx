@@ -143,6 +143,11 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
   const forms = useMemo(() => formsFor(members), [members]);
   const [tab, setTab] = useState<"body" | "msgs">("body");
   const close = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setTab("body");
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [cardId]);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     close.current?.focus({ preventScroll: true });
@@ -151,10 +156,10 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
     return () => { window.removeEventListener("keydown", esc); opener?.focus({ preventScroll: true }); };
   }, []);
   if (!card) return null;
-  const related = messages.filter((m) => new RegExp(`#(card-)?${card.id}\\b`).test(m.text));
+  const related = messages.filter((m) => new RegExp(`(^|[^\\w&])#(?:card-)?${card.id}\\b`).test(m.text));
   const owner = members.find((m) => m.name === card.assignee);
-  const move = (status: CardStatus) => api.updateCard(groupId, card.id, { status });
-  const toggle = (f: "review" | "blocked" | "needs") => api.updateCard(groupId, card.id, { flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] });
+  const move = (status: CardStatus) => api.updateCard(groupId, card.id, { status }).catch((e) => actions.fail(String(e.message)));
+  const toggle = (f: "review" | "blocked" | "needs") => api.updateCard(groupId, card.id, { flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] }).catch((e) => actions.fail(String(e.message)));
   return (
     <div className="sheet slide-in">
       <div className="sheet-head">
@@ -169,9 +174,12 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
         </div>
         <Seg fill value={tab} onChange={setTab} options={[{ value: "body", label: <><Icon name="file" size={14} />说明</> }, { value: "msgs", label: <><Icon name="chat" size={14} />相关消息 {related.length}</> }]} />
       </div>
-      <div className="sheet-body">
+      <div className="sheet-body" ref={bodyRef}>
         {tab === "body" ? (
-          <div className="md">{card.body.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={{ table: ({ children }) => <div className="md-table"><table>{children}</table></div> }}>{card.body}</Markdown> : <span className="t4">还没有说明</span>}</div>
+          <div className="md">{card.body.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={{
+            a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+            table: ({ children }) => <div className="md-table"><table>{children}</table></div>,
+          }}>{card.body}</Markdown> : <span className="t4">还没有说明</span>}</div>
         ) : (
           <div className="sheet-msgs">
             {related.map((m) => <button key={m.id} className="sheet-msg" onClick={() => {
