@@ -115,3 +115,5 @@
 .rail-item, .rail-hl { border-radius: var(--radius-sm); }
 .member-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; padding: 4px 14px 16px; }
 .mg-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* caption glyphs stay above the hover pill (icons are wrapped in display:contents spans) */
+.win-btns button svg { position: relative; z-index: 1; }
