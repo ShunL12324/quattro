@@ -1,28 +1,51 @@
 // Engine · model · reasoning effort, as one reusable picker. Models and efforts come from
 // each engine's own CLI via the daemon (GET /api/engines/{engine}/models), cached here.
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ENGINES, type Engine, type ModelInfo } from "./api";
 import { EngineMark, Icon } from "./design";
 import { useStore } from "./store";
 import { EFFORT_CN, Seg, Select } from "./ui";
 
-const cache = new Map<Engine, Promise<ModelInfo[]>>();
+type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
+const initial: ModelState = { models: [], loading: true, error: "" };
 
-/** The engine's model list; `refresh()` asks the CLI again. */
+function modelList() {
+  let state = initial;
+  let latest: Promise<ModelInfo[]> | undefined;
+  const listeners = new Set<() => void>();
+  const publish = (next: ModelState) => {
+    state = next;
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    snapshot: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    load(fetchModels: () => Promise<ModelInfo[]>, refresh = false) {
+      if (latest && !refresh) return;
+      const request = latest = fetchModels();
+      publish({ ...state, loading: true, error: "" });
+      request.then(
+        (models) => { if (request === latest) publish({ models, loading: false, error: "" }); },
+        (e) => {
+          if (request !== latest) return;
+          latest = undefined;
+          publish({ models: [], loading: false, error: String(e.message) });
+        },
+      );
+    },
+  };
+}
+const lists = { claude: modelList(), codex: modelList(), agy: modelList() };
+
 export function useModels(engine: Engine) {
   const api = useStore((s) => s.api)!;
-  const [state, setState] = useState<{ models: ModelInfo[]; loading: boolean; error: string }>({ models: [], loading: true, error: "" });
-  const load = (refresh = false) => {
-    if (refresh || !cache.has(engine)) cache.set(engine, api.models(engine, refresh));
-    setState((s) => ({ ...s, loading: true, error: "" }));
-    const p = cache.get(engine)!;
-    p.then(
-      (models) => setState({ models, loading: false, error: "" }),
-      (e) => { cache.delete(engine); setState({ models: [], loading: false, error: String(e.message) }); },
-    );
-  };
-  useEffect(() => load(), [engine]);
-  return { ...state, refresh: () => load(true) };
+  const list = lists[engine];
+  const state = useSyncExternalStore(list.subscribe, list.snapshot);
+  useEffect(() => { list.load(() => api.models(engine)); }, [api, engine, list]);
+  return { ...state, refresh: () => list.load(() => api.models(engine, true), true) };
 }
 
 export interface Setup {
@@ -55,7 +78,7 @@ export function ModelPicker({ engine, value, onChange }: { engine: Engine; value
       onChange={(id) => onChange(id === def?.id ? null : id)}
       items={models.map((m) => ({ id: m.id, label: m.id, desc: [m.label !== m.id ? m.label : "", m.description ?? ""].filter(Boolean).join(" · ") || undefined, tag: m.default ? "默认" : undefined }))}
       foot={<><span className="model-src"><EngineMark id={engine} size={12} />{error ? <span className="t-danger">{error}</span> : <>来自 {name}</>}</span><span className="grow" />
-        <button className="icon-btn icon-btn--sm" title="重新读取" onMouseDown={(e) => { e.preventDefault(); refresh(); }}><Icon name="retry" size={14} /></button></>} />
+        <button className="icon-btn icon-btn--sm" title="重新读取" onClick={refresh}><Icon name="retry" size={14} /></button></>} />
   );
 }
 
