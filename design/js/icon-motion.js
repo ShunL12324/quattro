@@ -264,7 +264,7 @@
     const parentRow = root.closest(rows);
     if (parentRow) candidates.push(parentRow);
     for (const el of candidates) {
-      if (!el.hasAttribute("tabindex") && !el.matches("a[href],button") && el.querySelector("svg.ic")) el.tabIndex = 0;
+      if (!el.hasAttribute("tabindex") && !el.matches('a[href],button,[role="option"]') && el.querySelector("svg.ic")) el.tabIndex = 0;
     }
   }
   const resetReduced = () => { for (const svg of running.keys()) if (reduceMotion(svg)) cancel(svg); };

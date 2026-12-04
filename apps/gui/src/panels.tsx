@@ -7,25 +7,10 @@ import remarkGfm from "remark-gfm";
 import { ENGINES, STATUSES, type Card, type CardStatus, type Member, type Message } from "./api";
 import { Avatar, EngineMark, Flag, Icon, Pips, STAGES, STATUS_STAGE, WorkDot, formsFor } from "./design";
 import { actions, useStore, waitingOnBoss } from "./store";
-import { Dialog, Seg, hhmm } from "./ui";
+import { Dialog, Seg, hhmm, previewText } from "./ui";
 import { Label, SetupFields, type Setup } from "./memberSetup";
 
 const EMPTY: never[] = [];
-
-/** A message as one calm line of text for previews: no markdown syntax, no @boss. */
-const plain = (t: string) =>
-  t
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/@boss\b\s*/g, "")
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/^\s*#{1,6}\s+/gm, "")
-    .replace(/^\s*>\s?/gm, "")
-    .replace(/^\s*[-*+]\s+/gm, "")
-    .replace(/^\|?[\s:|-]+\|[\s:|-]*$/gm, " ")
-    .replace(/[*`~|]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 // ------------------------------------------------------------------ side panel
 export function Panel({ groupId }: { groupId: number }) {
@@ -54,7 +39,7 @@ export function Panel({ groupId }: { groupId: number }) {
           <div className="needs" key={m.id}>
             <div className="needs-q">
               <div className="from"><Flag kind="needs" /><span>{m.sender} · {hhmm(m.created_at)}</span></div>
-              <div className="needs-text">{plain(m.text)}</div>
+              <div className="needs-text">{previewText(m, false)}</div>
             </div>
             <div className="needs-actions">
               <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} />回复 {m.sender}</button>
@@ -187,7 +172,7 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
               const target = document.getElementById(`m${m.id}`);
               target?.focus({ preventScroll: true });
               target?.scrollIntoView({ behavior: "smooth", block: "center" });
-            }}><b>{m.sender}</b><span className="t4"> · {hhmm(m.created_at)}</span><span className="sheet-preview">{m.text.slice(0, 200)}</span></button>)}
+            }}><b>{m.sender}</b><span className="t4"> · {hhmm(m.created_at)}</span><span className="sheet-preview">{previewText(m).slice(0, 200)}</span></button>)}
             {!related.length && <span className="t4">群里还没有提到这张卡</span>}
           </div>
         )}

@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import type { Card, Member, Message } from "./api";
 import { Avatar, Flag, Icon, Pips, STATUS_STAGE, formsFor } from "./design";
 import { actions, typingFor, useStore, waitingOnBoss } from "./store";
-import { dayLabel, hhmm } from "./ui";
+import { dayLabel, fileName, hhmm, previewText } from "./ui";
 import { Composer } from "./composer";
 
 const EMPTY: never[] = [];
@@ -51,7 +51,6 @@ function Body({ text, names, cards }: { text: string; names: Set<string>; cards:
   );
 }
 
-const fileName = (p: string) => p.split(/[\\/]/).pop()!.replace(/^\d{8}-\d{9}-/, "");
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
 export function Files({ paths }: { paths: string[] }) {
   if (!paths.length) return null;
@@ -115,8 +114,9 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
   m: Message; prev?: Message; forms: Record<string, string>; names: Set<string>; cards: Card[]; groupId: number; needs: boolean; quoted?: Message;
 }) {
   const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
+  const quoteTxt = quoted ? previewText(quoted).slice(0, 48) : "";
   const quote = quoted && (
-    <div className="bubble-quote"><Icon name="reply" size={12} />{quoted.sender} · {quoted.text.replace(/\s+/g, " ").slice(0, 40)}</div>
+    <div className="bubble-quote"><Icon name="reply" size={12} /><span className="bubble-quote-txt">{quoted.sender}{quoteTxt ? ` · ${quoteTxt}` : ""}</span></div>
   );
   return (
     <Fragment>
@@ -128,7 +128,7 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
         </div>
       ) : m.sender === "boss" ? (
         <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
-          <div className="bubble">{quote}<Body text={m.text} names={names} cards={cards} /><Files paths={m.attachments} /></div>
+          <div className="bubble">{quote}{m.text && <Body text={m.text} names={names} cards={cards} />}<Files paths={m.attachments} /></div>
           <Actions m={m} groupId={groupId} />
         </div>
       ) : (
@@ -137,7 +137,7 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
           <div className="msg-main">
             <div className="msg-head"><span className="msg-name">{m.sender}</span>{needs && <Flag kind="needs" />}<span className="msg-time">{hhmm(m.created_at)}</span></div>
             {quote}
-            <div className="msg-body"><Body text={m.text} names={names} cards={cards} /></div>
+            {m.text && <div className="msg-body"><Body text={m.text} names={names} cards={cards} /></div>}
             <Files paths={m.attachments} />
             <Actions m={m} groupId={groupId} />
           </div>

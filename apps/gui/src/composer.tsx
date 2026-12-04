@@ -6,6 +6,7 @@ import type { Card, Member } from "./api";
 import { Avatar, Icon, Pips, STATUS_STAGE } from "./design";
 import { actions, getState, useStore } from "./store";
 import { SPRING } from "./design/setup";
+import { previewText } from "./ui";
 
 interface Upload { id: number; name: string; size: number; image: boolean; path?: string; error?: string }
 type MenuItem = { key: string; word: string; node: ReactNode };
@@ -66,14 +67,18 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const tokenBefore = () => {
     const el = input.current;
     if (!el || el !== document.activeElement || el.selectionStart !== el.selectionEnd) return null;
-    const m = /(^|[^\w/])([@#])([\w-]*)$/.exec(el.value.slice(0, el.selectionStart));
-    return m ? { kind: m[2] as "@" | "#", q: m[3].toLowerCase(), start: el.selectionStart - m[3].length } : null;
+    const head = el.value.slice(0, el.selectionStart);
+    const at = /(^|[^\w/])@([\w-]*)$/.exec(head);
+    if (at) return { kind: "@" as const, q: at[2].toLowerCase(), start: el.selectionStart - at[2].length };
+    const hash = /(^|[^\w&/#])#([^\s@#]*)$/.exec(head);
+    return hash ? { kind: "#" as const, q: hash[2].toLowerCase(), start: el.selectionStart - hash[2].length } : null;
   };
+  const byCardId = menu?.kind === "#" && /^(?:card-?)?\d*$/.test(menu.q);
   const items: MenuItem[] = !menu ? [] : menu.kind === "@"
     ? [...members, { name: "all", role: "全体成员（很少需要）", id: -1 } as unknown as Member]
         .filter((m) => m.name.startsWith(menu.q))
         .map((m) => ({ key: m.name, word: m.name, node: <>{m.id > 0 ? <Avatar form={forms[m.name]} size="sm" /> : <span className="av av--sm"><Icon name="team" size={12} /></span>}<div><div className="nm">{m.name}</div><div className="desc">{m.role}</div></div><span className="right">{m.status === "working" ? "忙" : ""}</span></> }))
-    : cards.filter((c) => c.status !== "done" && (String(c.id).startsWith(menu.q) || c.title.toLowerCase().includes(menu.q)))
+    : cards.filter((c) => c.status !== "done" && (byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, "")) || c.title.toLowerCase().includes(menu.q)))
         .map((c) => ({ key: String(c.id), word: String(c.id), node: <><span className="t3" style={{ width: 28 }}>#{c.id}</span><div><div className="nm">{c.title}</div></div><span><Pips stage={STATUS_STAGE[c.status]} bare /></span></> }));
   const refreshMenu = () => {
     const t = tokenBefore();
@@ -144,7 +149,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
         {replyMsg && (
           <div className="reply-ctx-wrap" style={{ height: "auto" }}>
             <div className="reply-ctx">
-              <span className="grow">回复 <b>{replyMsg.sender}</b><span className="q">{replyMsg.text.replace(/\s+/g, " ").slice(0, 60)}</span></span>
+              <span className="grow">回复 <b>{replyMsg.sender}</b><span className="q">{previewText(replyMsg).slice(0, 60)}</span></span>
               <button type="button" className="icon-btn icon-btn--sm" aria-label="取消回复" title="取消回复" onClick={() => actions.reply(groupId, null)}><Icon name="close" size={12} /></button>
             </div>
           </div>
@@ -204,10 +209,10 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           <div className="composer-menu">
             <div className="menu pop-in">
               <div className="menu-label label">{menu.kind === "@" ? "提到成员 · 会叫醒对方" : "引用任务"}</div>
-              <div className="menu-list" ref={list}>
+              <div className="menu-list" role="listbox" ref={list}>
                 <div className="menu-hl" ref={hl} />
                 {items.map((it, i) => (
-                  <div key={it.key} className="menu-item" onMouseEnter={() => setMenu({ ...menu, sel: i })} onMouseDown={(e) => { e.preventDefault(); pick(i); }}>{it.node}</div>
+                  <div key={it.key} role="option" tabIndex={-1} aria-selected={i === Math.min(menu.sel, items.length - 1)} className="menu-item" onMouseEnter={() => setMenu({ ...menu, sel: i })} onMouseDown={(e) => { e.preventDefault(); pick(i); }}>{it.node}</div>
                 ))}
               </div>
               <div className="menu-foot"><span><span className="kbd">↑↓</span> 选择</span><span><span className="kbd">↵</span> 确认</span><span><span className="kbd">Esc</span> 关闭</span></div>

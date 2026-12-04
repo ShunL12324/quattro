@@ -50,8 +50,11 @@ button.card, button.taskref { border: 0; text-align: start; }
 .chat-empty { margin: auto; padding: 80px 0; text-align: center; color: var(--text-4); font-size: var(--text-sm); }
 .msg:hover .msg-time, .msg:focus-within .msg-time { opacity: 1; }
 .bubble p { margin: 0; }
-.bubble-quote { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: var(--text-xs); color: var(--text-3); }
-.msg-main .bubble-quote { margin: 2px 0 4px; }
+.bubble-quote { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; margin-bottom: 4px; font-size: var(--text-xs); color: var(--text-3); }
+.bubble-quote-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-main .bubble-quote { width: fit-content; margin: 2px 0 4px; }
+.bubble-files:first-child { margin-top: 0; }
+.msg-head + .bubble-files { margin-top: 4px; }
 .event { display: flex; align-items: center; gap: 8px; margin: 4px 28px; font-size: var(--text-xs); color: var(--text-3); }
 
 .msg-body p, .md p { margin: 0; }
