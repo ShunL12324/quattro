@@ -76,6 +76,8 @@ button.card, button.taskref { border: 0; text-align: start; }
 .composer-menu .menu-label, .composer-menu .menu-foot { flex: none; }
 .composer-foot .icon-btn, .composer-foot .send { flex: none; }
 .composer-foot .err-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att { max-width: 100%; min-width: 0; }
+.att-name { min-width: 0; }
 .att:focus-within .att-x, .att--error .att-x { opacity: 1; }
 .att--error .att-size { color: var(--danger); }
 

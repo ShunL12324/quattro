@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { inTauri } from "./api";
 import { Icon, LogoMark, Wordmark, groupMark } from "./design";
 import { Label, SetupFields, type Setup } from "./memberSetup";
-import { actions, useStore } from "./store";
+import { actions, getState, useStore } from "./store";
 import { Dialog, DialogLayer, Seg } from "./ui";
 
 const EMPTY: never[] = [];
@@ -78,9 +78,9 @@ export function Rail() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open]") || e.altKey || e.shiftKey) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(true); }
-      if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); actions.togglePanel(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === "\\" && getState().active !== null && getState().view === "chat") { e.preventDefault(); actions.togglePanel(); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
