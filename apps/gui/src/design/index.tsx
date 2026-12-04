@@ -62,7 +62,8 @@ export function Avatar({ form, seed, size = "md", title, typing = false }: { for
 export const STAGES = ["待开始", "进行中", "已完成"] as const;
 export const STATUS_STAGE: Record<string, number> = { todo: 0, doing: 1, done: 2 };
 const DONE = STAGES.length - 1;
-const pip = (stage: number, i: number) => (stage >= DONE || i < stage ? "past" : i === stage ? "now" : "");
+// compact pips show a finished card as all dots; the large stepper marks 已完成 as the current stage
+const pip = (stage: number, i: number, lg = false) => (i < stage || (!lg && stage >= DONE) ? "past" : i === stage ? "now" : "");
 
 export function Pips({ stage, bare = false, lg = false, labels }: { stage: number; bare?: boolean; lg?: boolean; labels?: string[] }) {
   const names = labels ?? [...STAGES];
@@ -72,8 +73,8 @@ export function Pips({ stage, bare = false, lg = false, labels }: { stage: numbe
         {names.map((n, i) =>
           lg ? (
             <span className="slot" key={i}>
-              <i className={pip(stage, i)} />
-              <span className={`lbl ${pip(stage, i)}`}>{n}</span>
+              <i className={pip(stage, i, true)} />
+              <span className={`lbl ${pip(stage, i, true)}`}>{n}</span>
             </span>
           ) : (
             <i key={i} className={pip(stage, i)} />
