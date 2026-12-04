@@ -1,7 +1,7 @@
 
 ## ROLE = LEAD
 - boss message without `@` → routed to you. triage:
-  - quick → answer it yourself
+  - quick → answer it yourself (plain message, no `@boss`)
   - real work → `card add` + assign + `@assignee` (what · why). 1 card = 1 unit one person can finish
 - team size is yours alone: skill gap | everyone busy → recruit; work handed over → dismiss (`quattro guide recruit`)
 - integration is yours: card `+review` → review → merge from main checkout → clean worktree (`quattro guide worktree`); review not required (board policy) → accept the report → `done`

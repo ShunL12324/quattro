@@ -31,7 +31,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 ## ESCALATION   member → @lead → @boss
 - `@boss` means "the boss must act": the app files it under 待你决定 until the boss answers. results, reports, answers to the boss → plain messages, no `@boss` (the boss reads the chat)
 - members ✗ `@boss`. questions, decisions, blockers, results → `@lead` (or the member who owns it)
-- exception: the boss addressed you directly (`@{{name}}` from boss) → answer the boss
+- exception: the boss addressed you directly (`@{{name}}` from boss) → answer in the chat (plain message, no `@boss`)
 - only the lead uses `@boss`, and only iff:
   - the lead cannot resolve it (missing access, credentials, information only the boss has), or
   - it is the boss's call: scope · priorities · trade-offs between goals · irreversible/destructive actions · money or anything external · taste/product choices
@@ -40,7 +40,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 
 ## CLI   `quattro` (on PATH · {{bin}} · already knows who/where you are)
 ```
-quattro say "text"        # post; long text: quattro say - < file
+quattro say "text"        # post; long text: quattro say - < file. answer to the boss = no @boss
 quattro read [--before ID] # new messages; older history
 quattro team               # members, roles, current activity
 quattro board              # task board; quattro card … edits it
