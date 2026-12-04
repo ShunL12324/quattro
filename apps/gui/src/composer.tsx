@@ -24,6 +24,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const [focus, setFocus] = useState(false);
   const [drop, setDrop] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const mirrorLayer = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const hl = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -38,8 +39,22 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, window.innerHeight * 0.4) + "px";
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, window.innerHeight * 0.4) + "px";
+      if (mirrorLayer.current) {
+        mirrorLayer.current.style.width = el.clientWidth + "px";
+        mirrorLayer.current.scrollTop = el.scrollTop;
+      }
+    };
+    fit();
+    let width = el.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (width !== el.offsetWidth) { width = el.offsetWidth; fit(); }
+    });
+    observer.observe(el);
+    window.addEventListener("resize", fit);
+    return () => { observer.disconnect(); window.removeEventListener("resize", fit); };
   }, [text]);
 
   const mirror = esc(text)
@@ -137,9 +152,10 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           </div>
         )}
         <div className="composer-edit">
-          <div className="composer-mirror" aria-hidden dangerouslySetInnerHTML={{ __html: mirror }} />
+          <div ref={mirrorLayer} className="composer-mirror" aria-hidden dangerouslySetInnerHTML={{ __html: mirror }} />
           <textarea ref={input} className="composer-textarea" rows={2} value={text} placeholder="说你要什么。不 @ 人就交给 lead。"
             onChange={(e) => { setText(e.target.value); setFailed(""); requestAnimationFrame(refreshMenu); }}
+            onScroll={(e) => { if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop; }}
             onClick={refreshMenu} onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); setTimeout(() => setMenu(null), 120); }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
             onKeyDown={(e) => {
