@@ -145,7 +145,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           <div className="reply-ctx-wrap" style={{ height: "auto" }}>
             <div className="reply-ctx">
               <span className="grow">回复 <b>{replyMsg.sender}</b><span className="q">{replyMsg.text.replace(/\s+/g, " ").slice(0, 60)}</span></span>
-              <button className="icon-btn icon-btn--sm" onClick={() => actions.reply(groupId, null)}><Icon name="close" size={12} /></button>
+              <button type="button" className="icon-btn icon-btn--sm" aria-label="取消回复" title="取消回复" onClick={() => actions.reply(groupId, null)}><Icon name="close" size={12} /></button>
             </div>
           </div>
         )}
