@@ -264,6 +264,24 @@ pub fn run(cli: Cli) -> Result<()> {
         return Ok(());
     }
 
+    // Model lists belong to an engine, not a group.
+    if let Cmd::Models { engine, refresh } = &cli.cmd {
+        let (engine, refresh) = (engine.clone(), *refresh);
+        let c = Client::new();
+        let list: Vec<Value> = c.json("GET", &format!("/api/engines/{engine}/models{}", if refresh { "?refresh=true" } else { "" }), None)?;
+        for m in list {
+            let efforts: Vec<&str> = m["efforts"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            println!(
+                "{}{}\t{}\tefforts: {}",
+                m["id"].as_str().unwrap_or_default(),
+                if m["default"] == true { " (default)" } else { "" },
+                m["label"].as_str().unwrap_or_default(),
+                if efforts.is_empty() { "-".to_string() } else { efforts.join(" ") },
+            );
+        }
+        return Ok(());
+    }
+
     let ctx = Ctx::new(cli.group)?;
     let c = &ctx.client;
     match cli.cmd {
@@ -286,7 +304,7 @@ pub fn run(cli: Cli) -> Result<()> {
             if ctx.me == BOSS {
                 let msgs: Vec<Message> = c.json("GET", &ctx.path(&format!("/messages?limit={limit}")), None)?;
                 print_messages(&msgs, &ctx.me);
-                return Ok(());
+        return Ok(());
             }
             let v: Value = c.json("POST", &ctx.path("/read"), Some(json!({ "member": ctx.me, "limit": limit })))?;
             let msgs: Vec<Message> = serde_json::from_value(v["messages"].clone())?;
@@ -339,19 +357,7 @@ pub fn run(cli: Cli) -> Result<()> {
             print!("{}", c.send("GET", &ctx.path(&format!("/guide/{topic}{member}")), None)?);
         }
         Cmd::Whoami => println!("{} in group {}", ctx.me, ctx.group),
-        Cmd::Models { engine, refresh } => {
-            let list: Vec<Value> = c.json("GET", &format!("/api/engines/{engine}/models{}", if refresh { "?refresh=true" } else { "" }), None)?;
-            for m in list {
-                let efforts: Vec<&str> = m["efforts"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-                println!(
-                    "{}{}\t{}\tefforts: {}",
-                    m["id"].as_str().unwrap_or_default(),
-                    if m["default"] == true { " (default)" } else { "" },
-                    m["label"].as_str().unwrap_or_default(),
-                    if efforts.is_empty() { "-".to_string() } else { efforts.join(" ") },
-                );
-            }
-        }
+        Cmd::Models { .. } => unreachable!("handled before group resolution"),
         Cmd::Configure { name, cfg } => {
             let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(cfg.json()))?;
             println!("{}: {} {} — {}", m.name, m.engine, m.model.unwrap_or_default(), m.role);
