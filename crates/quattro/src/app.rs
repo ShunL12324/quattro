@@ -136,7 +136,8 @@ impl App {
                 bail!("{sender:?} is not in this group");
             }
             let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
-            let mut mentions: Vec<String> = parse_mentions(text).into_iter().filter(known).collect();
+            // System notices inform; they never wake anyone or wait on the boss.
+            let mut mentions: Vec<String> = if sender == SYSTEM { vec![] } else { parse_mentions(text).into_iter().filter(known).collect() };
             // Replying to a message wakes its author, as if they had been mentioned.
             if let Some(id) = extra.reply_to {
                 let author = db.message(group_id, id)?.sender;
