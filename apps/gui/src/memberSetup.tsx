@@ -78,8 +78,8 @@ export function ModelPicker({ engine, value, onChange }: { engine: Engine; value
       onChange={(id) => onChange(id === def?.id ? null : id)}
       items={models.map((m) => ({ id: m.id, label: m.id, desc: [m.label !== m.id ? m.label : "", m.description ?? ""].filter(Boolean).join(" · ") || undefined, tag: m.default ? "默认" : undefined }))}
       empty={loading ? <div className="select-busy"><Icon name="stage-active" size={14} />正在读取模型列表…</div> : <div className="panel-quiet">{error ? "未能读取模型列表" : "没有可用模型"}</div>}
-      foot={<><span className="model-src"><EngineMark id={engine} size={12} />{error ? <span className="t-danger">{error}</span> : <>来自 {name}</>}</span><span className="grow" />
-        <button className="icon-btn icon-btn--sm" title="重新读取" onClick={refresh}><Icon name="retry" size={14} /></button></>} />
+      foot={<><span className="model-src"><EngineMark id={engine} size={12} />{error ? <span className="t-danger" title={error}>{error}</span> : <>来自 {name}</>}</span><span className="grow" />
+        <button type="button" className="icon-btn icon-btn--sm" title="重新读取" onMouseDown={(e) => e.preventDefault()} onClick={refresh}><Icon name="retry" size={14} /></button></>} />
   );
 }
 

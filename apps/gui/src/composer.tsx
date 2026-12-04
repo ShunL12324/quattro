@@ -31,6 +31,8 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const hl = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const sendBtn = useRef<HTMLButtonElement>(null);
+  const hlAnim = useRef<{ stop: () => void } | null>(null);
+  const wasMenuOpen = useRef(false);
   const nextUpload = useRef(0);
 
   const names = new Set(members.map((m) => m.name));
@@ -85,14 +87,21 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
   useLayoutEffect(() => {
-    if (!menu || !hl.current || !list.current) return;
+    if (!menu || !items.length || !hl.current || !list.current) { wasMenuOpen.current = false; hlAnim.current?.stop(); return; }
     const row = list.current.querySelectorAll<HTMLElement>(".menu-item")[Math.min(menu.sel, items.length - 1)];
     if (!row) return;
     hl.current.style.height = row.offsetHeight + "px";
     const menuList = list.current;
     if (row.offsetTop < menuList.scrollTop) menuList.scrollTop = row.offsetTop;
     else if (row.offsetTop + row.offsetHeight > menuList.scrollTop + menuList.clientHeight) menuList.scrollTop = row.offsetTop + row.offsetHeight - menuList.clientHeight;
-    animate(hl.current, { y: row.offsetTop }, SPRING.follow);
+    hlAnim.current?.stop();
+    if (!wasMenuOpen.current) {
+      wasMenuOpen.current = true;
+      hl.current.style.transform = `translateY(${row.offsetTop}px)`;
+    } else {
+      hlAnim.current = animate(hl.current, { y: row.offsetTop }, SPRING.follow);
+    }
+    return () => { hlAnim.current?.stop(); };
   }, [menu?.sel, items.length, menu?.kind]);
   const pick = (i: number) => {
     const it = items[Math.min(i, items.length - 1)];
@@ -123,7 +132,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const send = async () => {
     if (!ready) return;
     setSending(true);
-    const arrow = sendBtn.current?.querySelector(".mv");
+    const arrow = sendBtn.current?.querySelector(".ic-send .mv");
     if (arrow) animate(arrow, { y: [0, -14], opacity: [1, 0] }, { duration: 0.16 }).then(() => animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop));
     const body = text.trim(), attachments = files.filter((f) => f.path).map((f) => f.path!);
     try {

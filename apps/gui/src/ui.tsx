@@ -111,10 +111,17 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const hl = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
+  const hlAnim = useRef<{ stop: () => void } | null>(null);
+  const wasOpen = useRef(false);
   const current = items.find((i) => i.id === value);
+  const openMenu = () => {
+    setSel(Math.max(0, items.findIndex((i) => i.id === value)));
+    setOpen(true);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -122,26 +129,16 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  useEffect(() => {
-    if (open) setSel(Math.max(0, items.findIndex((i) => i.id === value)));
-  }, [open, items.length, value]);
   useLayoutEffect(() => {
-    const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[sel];
-    if (!row || !hl.current) return;
-    hl.current.style.height = row.offsetHeight + "px";
-    const menu = list.current!;
-    if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
-    animate(hl.current, { y: row.offsetTop }, { type: "spring", stiffness: 900, damping: 60 });
-  }, [sel, open, items.length]);
-
+    if (open) setSel((cur) => (items[cur] ? cur : Math.max(0, items.findIndex((i) => i.id === value))));
+  }, [items.length, value]);
   useLayoutEffect(() => {
     const pop = popup.current;
-    const trigger = root.current;
-    if (!open || !pop || !trigger) return;
+    const triggerEl = root.current;
+    if (!open || !pop || !triggerEl) return;
     pop.showPopover();
     const place = () => {
-      const rect = trigger.getBoundingClientRect();
+      const rect = triggerEl.getBoundingClientRect();
       const below = window.innerHeight - rect.bottom - 14;
       const above = rect.top - 14;
       const menu = pop.firstElementChild as HTMLElement;
@@ -156,7 +153,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
     };
     place();
     const resize = new ResizeObserver(place);
-    resize.observe(trigger);
+    resize.observe(triggerEl);
     window.addEventListener("resize", place);
     document.addEventListener("scroll", place, true);
     return () => {
@@ -167,17 +164,37 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
     };
   }, [open, items.length]);
 
+  useLayoutEffect(() => {
+    if (!open) { wasOpen.current = false; hlAnim.current?.stop(); return; }
+    const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[sel];
+    if (!row || !hl.current) return;
+    hl.current.style.height = row.offsetHeight + "px";
+    const menu = list.current!;
+    if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
+    hlAnim.current?.stop();
+    if (!wasOpen.current) {
+      wasOpen.current = true;
+      hl.current.style.transform = `translateY(${row.offsetTop}px)`;
+    } else {
+      hlAnim.current = animate(hl.current, { y: row.offsetTop }, { type: "spring", stiffness: 900, damping: 60 });
+    }
+    return () => { hlAnim.current?.stop(); };
+  }, [sel, open, items.length]);
+
   const choose = (i: number) => { const it = items[i]; if (it) { onChange(it.id); setOpen(false); } };
   return (
-    <div ref={root} className={`select ${open ? "open" : ""}`}>
-      <button type="button" className="select-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
+    <div ref={root} className={`select ${open ? "open" : ""}`}
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); trigger.current?.focus(); }
+      }}>
+      <button ref={trigger} type="button" className="select-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={(e) => {
-          if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); return; }
+          if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) { e.preventDefault(); openMenu(); return; }
           if (!open) return;
           if (e.key === "Tab") { setOpen(false); return; }
           if (items.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setSel((sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length); }
           else if (items.length && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(sel); }
-          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
         }}>
         <span className="select-value">{current ? <>{current.label}{current.tag && <span className="select-tag">{current.tag}</span>}</> : <span className="t4">{placeholder}</span>}</span>
         <span className="select-chev" style={{ transform: open ? "rotate(180deg)" : "", transition: "transform 220ms var(--ease-standard)" }}><Icon name="chevron-down" size={16} /></span>
