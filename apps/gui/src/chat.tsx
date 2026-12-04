@@ -39,7 +39,7 @@ function Body({ text, names, cards }: { text: string; names: Set<string>; cards:
           if (href.startsWith("card:")) {
             const c = cards.find((x) => x.id === +href.slice(5));
             return c ? (
-              <button className="taskref" onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare />#{c.id} {c.title}</button>
+              <button className="taskref" title={`#${c.id} ${c.title}`} onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare /><span className="taskref-txt">#{c.id} {c.title}</span></button>
             ) : <>{children}</>;
           }
           return <a href={href} target="_blank" rel="noreferrer">{children}</a>;

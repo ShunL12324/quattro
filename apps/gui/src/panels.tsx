@@ -83,7 +83,9 @@ function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
   return (
     <button className="card" onClick={() => actions.openCard(c.id)}>
       <span className="task-head"><span className="task-title">{c.title}</span><span className="task-id">#{c.id}</span></span>
-      <span className="task-state"><Pips stage={STATUS_STAGE[c.status]} /><span className="task-flags">{c.flags.map((f) => <Flag key={f} kind={f} />)}</span></span>
+      {c.flags.length > 0 && (
+        <span className="task-state"><span className="task-flags">{c.flags.map((f) => <Flag key={f} kind={f} />)}</span></span>
+      )}
       <span className="task-meta">
         {c.assignee ? <span className="owner"><Avatar form={forms[c.assignee]} size="sm" />{c.assignee}</span> : <span className="t4">未分派</span>}
       </span>

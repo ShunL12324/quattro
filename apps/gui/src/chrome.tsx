@@ -69,6 +69,7 @@ export function TitleBar() {
 export function Rail() {
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
+  const view = useStore((s) => s.view);
   const seen = useStore((s) => s.seen);
   const [creating, setCreating] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -117,7 +118,7 @@ export function Rail() {
         })}
       </div>
       <div className="rail-foot">
-        <button className="icon-btn" title="群设置" onClick={() => actions.setView("settings")}><Icon name="dial" size={18} /></button>
+        <button className={`icon-btn ${view === "settings" ? "on" : ""}`} aria-current={view === "settings" ? "page" : undefined} disabled={active === null} title="群设置" onClick={() => actions.setView(view === "settings" ? "chat" : "settings")}><Icon name="dial" size={18} /></button>
       </div>
       {creating && <NewGroup onClose={() => setCreating(false)} />}
       {palette && <Palette onClose={() => setPalette(false)} onNew={() => { setPalette(false); setCreating(true); }} />}
