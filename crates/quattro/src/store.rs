@@ -440,7 +440,7 @@ impl Store {
     /// Messages that mention the boss and came after the boss last spoke: what waits on them.
     pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
         Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM messages WHERE group_id = ?1 AND mentions LIKE '%\"boss\"%' AND id >
+            "SELECT COUNT(*) FROM messages WHERE group_id = ?1 AND kind = 'chat' AND mentions LIKE '%\"boss\"%' AND id >
                (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1 AND sender = 'boss')",
             [group_id],
             |r| r.get(0),
@@ -655,6 +655,18 @@ mod tests {
         s.claim(lead.id, run.id).unwrap();
         s.ack_run(run.id).unwrap();
         assert!(s.pending(lead.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn boss_waiting_counts_chat_since_the_boss_spoke() {
+        let (s, g, _) = setup();
+        let boss = vec!["boss".to_string()];
+        let none = MessageExtra::default();
+        s.insert_message(g.id, "lead", "@boss which one?", &boss, "chat", &none).unwrap();
+        s.insert_message(g.id, "system", "until @boss posts", &boss, "system", &none).unwrap();
+        assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
+        s.insert_message(g.id, "boss", "this one", &[], "chat", &none).unwrap();
+        assert_eq!(s.boss_waiting(g.id).unwrap(), 0);
     }
 
     #[test]
