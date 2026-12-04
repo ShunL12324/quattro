@@ -16,6 +16,10 @@ export function Icon({ name, size = 16 }: { name: string; size?: number }) {
   return <Svg html={html} />;
 }
 
+export function iconMotion(svg: Element | null | undefined, on: boolean) {
+  if (svg) (lib("Q").iconMotion as unknown as ((el: Element, active: boolean) => void) | undefined)?.(svg, on);
+}
+
 export type EngineId = "claude" | "codex" | "agy";
 export function EngineMark({ id, size = 14, color = false }: { id: string; size?: number; color?: boolean }) {
   const html = useMemo(() => (lib("QEngines").engineMark as (i: string, o: object) => string)(id, { size, mode: color ? "color" : "mono" }), [id, size, color]);

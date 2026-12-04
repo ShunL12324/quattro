@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Api, connect } from "./api";
 import { ChatView } from "./chat";
 import { NewGroup, Rail, TitleBar } from "./chrome";
-import { Icon, LogoMark } from "./design";
+import { Icon, LogoMark, iconMotion } from "./design";
 import { Board, Panel, TaskSheet } from "./panels";
 import { MemberPage, Settings } from "./pages";
 import { actions, useStore } from "./store";
@@ -20,6 +20,8 @@ export default function App() {
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
   const [creating, setCreating] = useState(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const toastRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -33,12 +35,18 @@ export default function App() {
     const t = setTimeout(() => actions.fail(null), 5000);
     return () => clearTimeout(t);
   }, [error]);
+  useLayoutEffect(() => {
+    if (connected === false) iconMotion(bannerRef.current?.querySelector("svg.ic-link"), true);
+  }, [connected, !!api]);
+  useLayoutEffect(() => {
+    if (error) iconMotion(toastRef.current?.querySelector("svg.ic-warning"), true);
+  }, [error]);
 
   const chat = view === "chat";
   return (
     <div className="app mat-frame">
       <TitleBar />
-      {connected === false && api && <div className="banner" role="status"><Icon name="link" size={16} /><span className="grow">与后台的连接断了，正在重连…</span></div>}
+      {connected === false && api && <div ref={bannerRef} className="banner" role="status"><Icon name="link" size={16} /><span className="grow">与后台的连接断了，正在重连…</span></div>}
       <div className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""}`}>
         <Rail />
         <section className="canvas">
@@ -58,10 +66,10 @@ export default function App() {
             <ChatView key={active} groupId={active} />
           )}
         </section>
-        {chat && active !== null && <div className="panel-col" inert={!panelOpen}><Panel groupId={active} /></div>}
+        {chat && active !== null && <div className="panel-col" inert={!panelOpen || openCard !== null}><Panel groupId={active} /></div>}
         {active !== null && openCard !== null && <TaskSheet groupId={active} cardId={openCard} />}
       </div>
-      {error && <div className="toast toast--float" role="alert"><Icon name="warning" size={16} /><span className="grow">{error}</span><button className="icon-btn icon-btn--sm" aria-label="关闭" onClick={() => actions.fail(null)}><Icon name="close" size={12} /></button></div>}
+      {error && <div ref={toastRef} className="toast toast--float" role="alert"><Icon name="warning" size={16} /><span className="grow">{error}</span><button className="icon-btn icon-btn--sm" aria-label="关闭" onClick={() => actions.fail(null)}><Icon name="close" size={12} /></button></div>}
       {creating && <NewGroup onClose={() => setCreating(false)} />}
     </div>
   );
