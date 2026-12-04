@@ -80,13 +80,13 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
   return (
     <div ref={root} className={`seg ${fill ? "seg--fill" : ""} ${small ? "seg--sm" : ""}`} role="tablist"
       onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>("button");
         const from = Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement);
-        const i = (from + (e.key === "ArrowRight" ? 1 : -1) + options.length) % options.length;
+        const i = e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : (from + (e.key === "ArrowRight" ? 1 : -1) + options.length) % options.length;
         e.preventDefault();
         buttons[i].focus();
-        onChange(options[i].value);
+        if (options[i].value !== value) onChange(options[i].value);
       }}>
       <span className="thumb" ref={thumb} />
       {options.map((o) => (
@@ -194,6 +194,8 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
           if (!open) return;
           if (e.key === "Tab") { setOpen(false); return; }
           if (items.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setSel((sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length); }
+          else if (items.length && e.key === "Home") { e.preventDefault(); setSel(0); }
+          else if (items.length && e.key === "End") { e.preventDefault(); setSel(items.length - 1); }
           else if (items.length && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(sel); }
         }}>
         <span className="select-value">{current ? <>{current.label}{current.tag && <span className="select-tag">{current.tag}</span>}</> : <span className="t4">{placeholder}</span>}</span>
@@ -256,11 +258,13 @@ export const hhmm = (iso: string) => {
   return isNaN(+d) ? iso.slice(11, 16) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 };
 export const dayLabel = (iso: string) => {
-  const d = new Date(iso), today = new Date();
+  const d = new Date(iso);
+  if (isNaN(+d)) return iso.slice(0, 10);
+  const today = new Date();
   const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  const y = new Date(); y.setDate(today.getDate() - 1);
+  const y = new Date(today); y.setDate(today.getDate() - 1);
   const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-  return same(d, today) ? `今天 ${md}` : same(d, y) ? `昨天 ${md}` : md;
+  return same(d, today) ? `今天 ${md}` : same(d, y) ? `昨天 ${md}` : d.getFullYear() === today.getFullYear() ? md : `${d.getFullYear()}年${md}`;
 };
 
 export const fileName = (p: string) => p.split(/[\\/]/).pop()!.replace(/^\d{8}-\d{9}-/, "");
