@@ -160,15 +160,15 @@ export class Api {
     this.call<{ path: string; size: number }>("POST", this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`), undefined, file);
 
   recruit = (id: number, name: string, cfg: MemberConfig) => this.call<Member>("POST", this.g(id, "/members"), { name, by: "boss", ...cfg });
-  configure = (id: number, name: string, cfg: MemberConfig) => this.call<Member>("PATCH", this.g(id, `/members/${name}`), cfg);
-  memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") => this.call<Member>("POST", this.g(id, `/members/${name}/${action}`));
-  dismiss = (id: number, name: string) => this.call("DELETE", this.g(id, `/members/${name}?by=boss`));
+  configure = (id: number, name: string, cfg: MemberConfig) => this.call<Member>("PATCH", this.g(id, `/members/${encodeURIComponent(name)}`), cfg);
+  memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") => this.call<Member>("POST", this.g(id, `/members/${encodeURIComponent(name)}/${action}`));
+  dismiss = (id: number, name: string) => this.call("DELETE", this.g(id, `/members/${encodeURIComponent(name)}?by=boss`));
 
   createCard = (id: number, title: string, body = "") => this.call<Card>("POST", this.g(id, "/cards"), { title, body, by: "boss" });
   updateCard = (id: number, cardId: number, patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string }) =>
     this.call<Card>("PATCH", this.g(id, `/cards/${cardId}`), patch);
 
-  runs = (id: number, member?: string) => this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${member}` : ""}`));
+  runs = (id: number, member?: string) => this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`));
   runLog = (runId: number) => this.call<string>("GET", `/api/runs/${runId}/log?lines=400`);
   models = (engine: Engine, refresh = false) => this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 
@@ -176,7 +176,10 @@ export class Api {
     const es = new EventSource(this.base + "/api/events");
     es.onopen = () => onState(true);
     es.onerror = () => onState(false);
-    es.onmessage = (m) => onEvent(JSON.parse(m.data));
+    es.onmessage = (m) => {
+      if (!m.data) return;
+      try { onEvent(JSON.parse(m.data)); } catch { /* ignore malformed SSE frame */ }
+    };
     return () => es.close();
   }
 }

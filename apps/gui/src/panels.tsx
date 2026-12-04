@@ -156,7 +156,7 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
     return () => { window.removeEventListener("keydown", esc); opener?.focus({ preventScroll: true }); };
   }, []);
   if (!card) return null;
-  const related = messages.filter((m) => new RegExp(`(^|[^\\w&])#(?:card-)?${card.id}\\b`).test(m.text));
+  const related = messages.filter((m) => new RegExp(`(^|[^\\w&/])#(?:card-)?${card.id}\\b`).test(m.text));
   const owner = members.find((m) => m.name === card.assignee);
   const move = (status: CardStatus) => api.updateCard(groupId, card.id, { status }).catch((e) => actions.fail(String(e.message)));
   const toggle = (f: "review" | "blocked" | "needs") => api.updateCard(groupId, card.id, { flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] }).catch((e) => actions.fail(String(e.message)));

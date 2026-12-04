@@ -150,7 +150,8 @@ button.card, button.taskref { border: 0; text-align: start; }
 .palette-item.on { background: var(--surface-hover); color: var(--text-1); }
 .pop-in { animation: pop-in 220ms var(--ease-spring-css); }
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
-.toast--float { position: fixed; right: 20px; bottom: 20px; z-index: 60; }
+.toast--float { position: fixed; right: 20px; bottom: 20px; z-index: 60; max-width: calc(100vw - 40px); }
+.toast--float .grow { min-width: 0; overflow-wrap: anywhere; }
 .banner { grid-row: 2; }
 
 /* form labels with an icon; a quiet section line inside dialogs */

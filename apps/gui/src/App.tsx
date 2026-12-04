@@ -38,7 +38,7 @@ export default function App() {
   return (
     <div className="app mat-frame">
       <TitleBar />
-      {connected === false && api && <div className="banner"><Icon name="link" size={16} /><span className="grow">与后台的连接断了，正在重连…</span></div>}
+      {connected === false && api && <div className="banner" role="status"><Icon name="link" size={16} /><span className="grow">与后台的连接断了，正在重连…</span></div>}
       <div className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""}`}>
         <Rail />
         <section className="canvas">
@@ -61,7 +61,7 @@ export default function App() {
         {chat && active !== null && <div className="panel-col" inert={!panelOpen}><Panel groupId={active} /></div>}
         {active !== null && openCard !== null && <TaskSheet groupId={active} cardId={openCard} />}
       </div>
-      {error && <div className="toast toast--float"><Icon name="warning" size={16} /><span className="grow">{error}</span><button className="icon-btn icon-btn--sm" onClick={() => actions.fail(null)}><Icon name="close" size={12} /></button></div>}
+      {error && <div className="toast toast--float" role="alert"><Icon name="warning" size={16} /><span className="grow">{error}</span><button className="icon-btn icon-btn--sm" aria-label="关闭" onClick={() => actions.fail(null)}><Icon name="close" size={12} /></button></div>}
       {creating && <NewGroup onClose={() => setCreating(false)} />}
     </div>
   );

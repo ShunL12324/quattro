@@ -60,7 +60,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
 
   const mirror = esc(text)
     .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "all" ? `${p}<span class="tok-at">@${n}</span>` : m))
-    .replace(/(^|[^\w&])#(?:card-)?(\d+)\b/g, (m, p, id) => (ids.has(+id) ? `${p}<span class="tok-task">${m.slice(p.length)}</span>` : m)) + (text.endsWith("\n") ? " " : "");
+    .replace(/(^|[^\w&/])#(?:card-)?(\d+)\b/g, (m, p, id) => (ids.has(+id) ? `${p}<span class="tok-task">${m.slice(p.length)}</span>` : m)) + (text.endsWith("\n") ? " " : "");
 
   // ------------------------------------------------------------ @ / # menus
   const tokenBefore = () => {
