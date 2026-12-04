@@ -122,7 +122,11 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
   const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
   const quoteTxt = quoted ? previewText(quoted).slice(0, 48) : "";
   const quote = quoted && (
-    <div className="bubble-quote"><Icon name="reply" size={12} /><span className="bubble-quote-txt">{quoted.sender}{quoteTxt ? ` · ${quoteTxt}` : ""}</span></div>
+    <button type="button" className="bubble-quote" onClick={() => {
+      const target = document.getElementById(`m${quoted.id}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }}><Icon name="reply" size={12} /><span className="bubble-quote-txt">{quoted.sender}{quoteTxt ? ` · ${quoteTxt}` : ""}</span></button>
   );
   return (
     <Fragment>
@@ -158,7 +162,7 @@ export function Typing({ names, forms }: { names: string[]; forms: Record<string
   return (
     <div className="typing">
       <span className="typing-avs">{names.map((n) => <Avatar key={n} form={forms[n]} size="sm" typing />)}</span>
-      <span><b>{names.join("、")}</b> 正在输入</span>
+      <span className="typing-txt"><b>{names.join("、")}</b> 正在输入</span>
       <span className="q4"><i /><i /><i /><i /></span>
     </div>
   );
