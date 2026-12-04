@@ -10,6 +10,10 @@ import { Dialog, Seg, hhmm } from "./ui";
 
 const EMPTY: never[] = [];
 
+/** A message as one calm line of text for previews: no markdown syntax, no @boss. */
+const plain = (t: string) =>
+  t.replace(/```[\s\S]*?```/g, " ").replace(/@boss\s*/g, "").replace(/[#>*_`|[\]-]+/g, " ").replace(/\s+/g, " ").trim();
+
 // ------------------------------------------------------------------ side panel
 export function Panel({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
@@ -37,7 +41,7 @@ export function Panel({ groupId }: { groupId: number }) {
           <div className="needs" key={m.id}>
             <div className="needs-q">
               <div className="from"><Flag kind="needs" /><span>{m.sender} · {hhmm(m.created_at)}</span></div>
-              <div className="needs-text">{m.text.replace(/@boss\s*/g, "")}</div>
+              <div className="needs-text">{plain(m.text)}</div>
             </div>
             <div className="needs-actions">
               <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} />回复 {m.sender}</button>
