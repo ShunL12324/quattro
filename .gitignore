@@ -1,0 +1,5 @@
+/target
+node_modules/
+apps/gui/dist/
+apps/gui/src-tauri/gen/
+.playwright-mcp/

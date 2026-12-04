@@ -1,0 +1,158 @@
+// Side panel (team grid + only what waits on the boss), the board (3 stages),
+// and the task detail sheet.
+import { useEffect, useMemo, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { ENGINES, STATUSES, type Card, type CardStatus, type Engine, type Member, type Message } from "./api";
+import { Avatar, EngineMark, Flag, Icon, Pips, STAGES, STATUS_STAGE, WorkDot, formsFor } from "./design";
+import { actions, useStore, waitingOnBoss } from "./store";
+import { Dialog, Seg, hhmm } from "./ui";
+
+const EMPTY: never[] = [];
+
+// ------------------------------------------------------------------ side panel
+export function Panel({ groupId }: { groupId: number }) {
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
+  const forms = useMemo(() => formsFor(members), [members]);
+  const waiting = useMemo(() => waitingOnBoss(messages), [messages]);
+  const [adding, setAdding] = useState(false);
+  return (
+    <aside className="panel">
+      <div className="panel-head"><Icon name="team" size={16} /><h2>成员</h2><span className="panel-count">{members.length}</span></div>
+      <div className="member-grid">
+        {members.map((m) => (
+          <div className="mg" key={m.id} title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}`} onClick={() => actions.setView("member", m.name)}>
+            <Avatar form={forms[m.name]} size="lg" />
+            <span className="mg-name">{m.name}{m.status === "working" && <WorkDot />}</span>
+          </div>
+        ))}
+        <button className="mg mg--add" title="手动添加成员（通常由 lead 按需招募）" onClick={() => setAdding(true)}>
+          <span className="mg-plus"><Icon name="plus" size={16} /></span><span className="mg-name">添加</span>
+        </button>
+      </div>
+      <div className="panel-head panel-head--tasks"><Icon name="at" size={16} /><h2>待你决定</h2><span className="panel-count">{waiting.length}</span></div>
+      <div className="panel-body">
+        {waiting.map((m) => (
+          <div className="needs" key={m.id}>
+            <div className="needs-q">
+              <div className="from"><Flag kind="needs" /><span>{m.sender} · {hhmm(m.created_at)}</span></div>
+              <div className="needs-text">{m.text.replace(/@boss\s*/g, "")}</div>
+            </div>
+            <div className="needs-actions">
+              <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} />回复 {m.sender}</button>
+              <button className="btn btn--sm btn--ghost" onClick={() => document.getElementById(`m${m.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}>查看</button>
+            </div>
+          </div>
+        ))}
+        {!waiting.length && <div className="panel-quiet"><Icon name="check" size={14} />没有需要你决定的事</div>}
+      </div>
+      {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
+    </aside>
+  );
+}
+
+function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
+  const api = useStore((s) => s.api)!;
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("");
+  const [engine, setEngine] = useState<Engine>("claude");
+  const [err, setErr] = useState("");
+  const add = async () => {
+    try { await api.recruit(groupId, name.trim(), { engine, role: role.trim() }); onClose(); }
+    catch (e) { setErr(String((e as Error).message)); }
+  };
+  return (
+    <Dialog title="添加成员" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!name.trim()} onClick={add}>添加</button></>}>
+      <label className="field"><span className="lbl">名字</span><input className="input" autoFocus value={name} placeholder="fe · be2 · writer（小写字母、数字、- _）" onChange={(e) => setName(e.target.value.toLowerCase())} /><span className="help">大家用 @名字 叫醒它</span></label>
+      <label className="field"><span className="lbl">角色</span><input className="input" value={role} placeholder="一句话：它负责什么" onChange={(e) => setRole(e.target.value)} /></label>
+      <div className="field"><span className="lbl">引擎</span>
+        <Seg fill value={engine} onChange={setEngine} options={ENGINES.map(([id, n]) => ({ value: id, label: <><EngineMark id={id} color={id === engine} />{n}</> }))} />
+      </div>
+      {err && <div className="err-msg">{err}</div>}
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ board
+function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
+  return (
+    <div className="card" onClick={() => actions.openCard(c.id)}>
+      <div className="task-head"><span className="task-title">{c.title}</span><span className="task-id">#{c.id}</span></div>
+      <div className="task-state"><Pips stage={STATUS_STAGE[c.status]} /><span className="task-flags">{c.flags.map((f) => <Flag key={f} kind={f} />)}</span></div>
+      <div className="task-meta">
+        {c.assignee ? <span className="owner"><Avatar form={forms[c.assignee]} size="sm" />{c.assignee}</span> : <span className="t4">未分派</span>}
+      </div>
+    </div>
+  );
+}
+
+export function Board({ groupId }: { groupId: number }) {
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const forms = useMemo(() => formsFor(members), [members]);
+  return (
+    <div className="board">
+      {STATUSES.map((st, i) => {
+        const col = cards.filter((c) => c.status === st).sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
+        return (
+          <div className="col" key={st}>
+            <div className="col-head"><span className="idx">0{i + 1}</span><span className="nm">{STAGES[i]}</span><span className="t4">{col.length}</span></div>
+            <div className="col-body">{col.length ? col.map((c) => <CardTile key={c.id} c={c} forms={forms} />) : <div className="col-empty" />}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ task sheet
+export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number }) {
+  const api = useStore((s) => s.api)!;
+  const card = useStore((s) => s.cards[groupId]?.find((c) => c.id === cardId));
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
+  const forms = useMemo(() => formsFor(members), [members]);
+  const [tab, setTab] = useState<"body" | "msgs">("body");
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && actions.openCard(null);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, []);
+  if (!card) return null;
+  const related = messages.filter((m) => new RegExp(`#(card-)?${card.id}\\b`).test(m.text));
+  const owner = members.find((m) => m.name === card.assignee);
+  const move = (status: CardStatus) => api.updateCard(groupId, card.id, { status });
+  const toggle = (f: "review" | "blocked" | "needs") => api.updateCard(groupId, card.id, { flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] });
+  return (
+    <div className="sheet slide-in">
+      <div className="sheet-head">
+        <div className="sheet-bar"><span className="t4">#{card.id}</span>{card.flags.map((f) => <Flag key={f} kind={f} />)}<span className="grow" />
+          <button className="icon-btn" title="关闭" onClick={() => actions.openCard(null)}><Icon name="close" size={16} /></button></div>
+        <h2>{card.title}</h2>
+        <Pips stage={STATUS_STAGE[card.status]} lg />
+        <div className="facts">
+          <span className="k">负责人</span><span className="v">{owner ? <><Avatar form={forms[owner.name]} size="sm" />{owner.name} · <EngineMark id={owner.engine} size={12} />{ENGINES.find((e) => e[0] === owner.engine)?.[1]}</> : <span className="t4">未分派</span>}</span>
+          <span className="k">建卡</span><span className="v">{card.created_by} · {hhmm(card.created_at)}</span>
+          <span className="k">更新</span><span className="v">{hhmm(card.updated_at)}</span>
+        </div>
+        <Seg fill value={tab} onChange={setTab} options={[{ value: "body", label: <><Icon name="file" size={14} />说明</> }, { value: "msgs", label: <><Icon name="chat" size={14} />相关消息 {related.length}</> }]} />
+      </div>
+      <div className="sheet-body">
+        {tab === "body" ? (
+          <div className="md">{card.body.trim() ? <Markdown remarkPlugins={[remarkGfm]}>{card.body}</Markdown> : <span className="t4">还没有说明</span>}</div>
+        ) : (
+          <div className="sheet-msgs">
+            {related.map((m) => <div key={m.id} className="sheet-msg" onClick={() => { actions.openCard(null); setTimeout(() => document.getElementById(`m${m.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50); }}><b>{m.sender}</b><span className="t4"> · {hhmm(m.created_at)}</span><div>{m.text.slice(0, 200)}</div></div>)}
+            {!related.length && <span className="t4">群里还没有提到这张卡</span>}
+          </div>
+        )}
+        <div className="sheet-actions">
+          <span className="t3">通常由 lead 推进。你也可以：</span><span className="grow" />
+          {card.status !== "done" && <button className="btn btn--sm" onClick={() => toggle("review")}><Icon name="stage-review" size={14} />{card.flags.includes("review") ? "取消待评审" : "标记待评审"}</button>}
+          {card.status !== "done" ? <button className="btn btn--sm" onClick={() => move("done")}><Icon name="check" size={14} />完成</button> : <button className="btn btn--sm" onClick={() => move("doing")}><Icon name="retry" size={14} />重新打开</button>}
+        </div>
+      </div>
+    </div>
+  );
+}

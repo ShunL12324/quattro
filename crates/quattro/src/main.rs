@@ -1,0 +1,53 @@
+mod api;
+mod app;
+mod cli;
+mod engine;
+mod model;
+mod prompts;
+mod scheduler;
+mod store;
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+use clap::Parser;
+
+use crate::cli::{Cli, Cmd};
+
+fn main() {
+    let cli = Cli::parse();
+    let result = match cli.cmd {
+        Cmd::Daemon { port, max_running } => daemon(port, max_running),
+        _ => cli::run(cli),
+    };
+    if let Err(e) = result {
+        eprintln!("quattro: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+/// `$QUATTRO_HOME`, or `~/.quattro`.
+fn home() -> Result<PathBuf> {
+    match std::env::var_os("QUATTRO_HOME") {
+        Some(h) => Ok(PathBuf::from(h)),
+        None => Ok(dirs::home_dir().context("no home directory")?.join(".quattro")),
+    }
+}
+
+#[tokio::main]
+async fn daemon(port: u16, max_running: usize) -> Result<()> {
+    let home = home()?;
+    std::fs::create_dir_all(&home)?;
+    let store = store::Store::open(&home.join("quattro.db"))?;
+    store.recover_interrupted()?;
+    let bin = std::env::current_exe()?;
+    let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin }, store);
+
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .with_context(|| format!("port {port} is taken (is a quattro daemon already running?)"))?;
+    eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
+    tokio::spawn(scheduler::run(app.clone()));
+    axum::serve(listener, api::router(app)).await?;
+    Ok(())
+}

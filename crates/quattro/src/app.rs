@@ -1,0 +1,369 @@
+//! The daemon's service layer: every state change goes through `App`, which
+//! updates the store, publishes events and wakes the scheduler. HTTP
+//! handlers and the scheduler are thin callers of these methods.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use anyhow::{Context, Result, bail};
+use tokio::sync::{Notify, broadcast};
+
+use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions, valid_name};
+use crate::store::{CardPatch, MemberConfig, Store, MessageExtra};
+
+pub struct Config {
+    pub home: PathBuf,
+    pub port: u16,
+    /// Turns that may run at the same time, across all groups.
+    pub max_running: usize,
+    /// Absolute path of this executable, given to agents.
+    pub bin: PathBuf,
+}
+
+/// A running turn the daemon can stop.
+pub struct RunHandle {
+    pub pid: Option<u32>,
+    pub stop: Arc<Notify>,
+}
+
+pub struct App {
+    pub cfg: Config,
+    store: Mutex<Store>,
+    events: broadcast::Sender<Event>,
+    /// Pinged whenever someone may need waking.
+    pub wake: Notify,
+    /// member id -> running turn
+    pub running: Mutex<HashMap<i64, RunHandle>>,
+}
+
+/// Who wakes for a message. Pure routing policy:
+/// - `@all` wakes every member except the sender;
+/// - `@name` wakes that member (never the sender);
+/// - a boss message that mentions no member goes to the lead.
+pub fn route<'a>(sender: &str, mentions: &[String], members: &'a [Member]) -> Vec<&'a Member> {
+    let everyone = mentions.iter().any(|m| m == ALL);
+    let mut targets: Vec<&Member> = members
+        .iter()
+        .filter(|m| m.name != sender && (everyone || mentions.contains(&m.name)))
+        .collect();
+    if targets.is_empty() && sender == BOSS {
+        targets.extend(members.iter().filter(|m| m.is_lead));
+    }
+    targets
+}
+
+impl App {
+    pub fn new(cfg: Config, store: Store) -> Arc<Self> {
+        let (events, _) = broadcast::channel(1024);
+        Arc::new(Self { cfg, store: Mutex::new(store), events, wake: Notify::new(), running: Mutex::new(HashMap::new()) })
+    }
+
+    pub fn db(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    pub fn emit(&self, e: Event) {
+        let _ = self.events.send(e);
+    }
+
+    pub fn emit_member(&self, m: &Member) {
+        self.emit(Event::Member { group_id: m.group_id, member: m.clone() });
+    }
+
+    pub fn runs_dir(&self) -> PathBuf {
+        self.cfg.home.join("runs")
+    }
+
+    // ------------------------------------------------------------ groups
+
+    pub fn create_group(&self, name: &str, cwd: &str, lead: MemberConfig) -> Result<Group> {
+        let name = name.trim();
+        if name.is_empty() {
+            bail!("the group needs a name");
+        }
+        let cwd = std::fs::canonicalize(cwd).with_context(|| format!("project directory {cwd:?}"))?;
+        let cwd = dunce(&cwd);
+        let lead = MemberConfig {
+            engine: Some(lead.engine.unwrap_or_else(|| "claude".into())),
+            role: Some(lead.role.unwrap_or_else(|| "Team lead: triages the boss's requests, plans, assigns and integrates work".into())),
+            ..lead
+        };
+        check_engine(lead.engine.as_deref())?;
+        let (group, member) = {
+            let db = self.db();
+            let g = db.create_group(name, &cwd)?;
+            let m = db.create_member(g.id, "lead", true, &lead)?;
+            (g, m)
+        };
+        self.emit(Event::Group { group: group.clone() });
+        self.emit_member(&member);
+        Ok(group)
+    }
+
+    pub fn update_group(&self, id: i64, name: Option<&str>, cwd: Option<&str>, chain_budget: Option<i64>) -> Result<Group> {
+        let g = self.db().update_group(id, name, cwd, chain_budget)?;
+        self.emit(Event::Group { group: g.clone() });
+        Ok(g)
+    }
+
+    pub fn delete_group(&self, id: i64) -> Result<()> {
+        let members = self.db().members(id)?;
+        for m in &members {
+            self.stop(m.id);
+        }
+        self.db().delete_group(id)?;
+        self.emit(Event::GroupRemoved { group_id: id });
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ messages
+
+    /// Posts a message and routes it to whoever it wakes.
+    pub fn post(&self, group_id: i64, sender: &str, text: &str, extra: &MessageExtra) -> Result<Message> {
+        let text = text.trim();
+        if text.is_empty() && extra.attachments.is_empty() {
+            bail!("empty message");
+        }
+        let (msg, woken, group) = {
+            let db = self.db();
+            let members = db.members(group_id)?;
+            if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
+                bail!("{sender:?} is not in this group");
+            }
+            let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
+            let mut mentions: Vec<String> = parse_mentions(text).into_iter().filter(known).collect();
+            // Replying to a message wakes its author, as if they had been mentioned.
+            if let Some(id) = extra.reply_to {
+                let author = db.message(group_id, id)?.sender;
+                if author != sender && members.iter().any(|m| m.name == author) && !mentions.contains(&author) {
+                    mentions.push(author);
+                }
+            }
+            let kind = if sender == SYSTEM { "system" } else { "chat" };
+            let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
+
+            let group = if sender == BOSS {
+                db.reset_chain(group_id)?;
+                Some(db.group(group_id)?)
+            } else {
+                None
+            };
+            let mut woken = vec![];
+            for m in route(sender, &mentions, &members) {
+                db.route(m.id, msg.id)?;
+                // A new request revives a member that failed or was stopped.
+                if m.status == "error" || m.status == "stopped" {
+                    woken.push(db.set_status(m.id, "idle", "")?);
+                }
+            }
+            (msg, woken, group)
+        };
+        self.emit(Event::Message { group_id, message: msg.clone() });
+        for m in &woken {
+            self.emit_member(m);
+        }
+        if let Some(g) = group {
+            self.emit(Event::Group { group: g });
+        }
+        self.wake.notify_one();
+        Ok(msg)
+    }
+
+    pub fn system_message(&self, group_id: i64, text: &str) {
+        if let Err(e) = self.post(group_id, SYSTEM, text, &MessageExtra::default()) {
+            eprintln!("quattro: posting a system message failed: {e:#}");
+        }
+    }
+
+    /// What a member has not seen yet; marks it seen and its routed messages read.
+    pub fn read_unseen(&self, member_id: i64, limit: i64) -> Result<(Vec<Message>, i64)> {
+        let db = self.db();
+        let m = db.member(member_id)?;
+        let msgs: Vec<Message> = db
+            .messages(m.group_id, m.cursor, None, limit)?
+            .into_iter()
+            .filter(|x| x.sender != m.name)
+            .collect();
+        let total = db.count_unseen(m.group_id, m.cursor, &m.name)?;
+        let upto = db.max_message_id(m.group_id)?;
+        db.advance_cursor(m.id, upto)?;
+        db.ack_upto(m.id, upto)?;
+        Ok((msgs.clone(), total - msgs.len() as i64))
+    }
+
+    // ------------------------------------------------------------ members
+
+    pub fn member(&self, group_id: i64, name: &str) -> Result<Member> {
+        self.db().member_by_name(group_id, name)
+    }
+
+    /// Adds a member. Only the lead (or the boss) may recruit.
+    pub fn recruit(&self, group_id: i64, by: &str, name: &str, cfg: MemberConfig) -> Result<Member> {
+        self.require_lead_or_boss(group_id, by)?;
+        if !valid_name(name) {
+            bail!("invalid name {name:?}: lowercase letters, digits, '-' or '_', starting with a letter");
+        }
+        check_engine(cfg.engine.as_deref())?;
+        let m = {
+            let db = self.db();
+            if db.member_by_name(group_id, name).is_ok() {
+                bail!("there already is a member named {name}");
+            }
+            db.create_member(group_id, name, false, &cfg)?
+        };
+        self.emit_member(&m);
+        let model = m.model.as_deref().map(|x| format!(", {x}")).unwrap_or_default();
+        self.system_message(group_id, &format!("{by} added {} ({}{model}) to the group: {}", m.name, m.engine, m.role));
+        Ok(m)
+    }
+
+    pub fn dismiss(&self, group_id: i64, by: &str, name: &str) -> Result<()> {
+        self.require_lead_or_boss(group_id, by)?;
+        let m = self.member(group_id, name)?;
+        if m.is_lead {
+            bail!("the lead cannot be dismissed");
+        }
+        self.stop(m.id);
+        self.db().remove_member(m.id)?;
+        self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
+        self.system_message(group_id, &format!("{by} removed {} from the group", m.name));
+        Ok(())
+    }
+
+    pub fn configure(&self, group_id: i64, name: &str, cfg: MemberConfig) -> Result<Member> {
+        if cfg.engine.is_some() {
+            check_engine(cfg.engine.as_deref())?;
+        }
+        let m = self.member(group_id, name)?;
+        let m = self.db().configure_member(m.id, &cfg)?;
+        self.emit_member(&m);
+        Ok(m)
+    }
+
+    /// Forgets the member's conversation; its next turn starts fresh.
+    pub fn reset_session(&self, group_id: i64, name: &str) -> Result<Member> {
+        let m = self.member(group_id, name)?;
+        self.db().set_session(m.id, None)?;
+        let m = self.db().member(m.id)?;
+        self.emit_member(&m);
+        Ok(m)
+    }
+
+    /// Lets a failed or stopped member run its pending messages again.
+    pub fn retry(&self, group_id: i64, name: &str) -> Result<Member> {
+        let m = self.member(group_id, name)?;
+        if m.status == "working" {
+            return Ok(m);
+        }
+        let m = self.db().set_status(m.id, "idle", "")?;
+        self.emit_member(&m);
+        self.wake.notify_one();
+        Ok(m)
+    }
+
+    /// Asks a running turn to stop; no-op when the member is not running.
+    pub fn stop(&self, member_id: i64) -> bool {
+        let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        match running.get(&member_id) {
+            Some(h) => {
+                h.stop.notify_one();
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn require_lead_or_boss(&self, group_id: i64, by: &str) -> Result<()> {
+        if by == BOSS {
+            return Ok(());
+        }
+        let lead = self.db().lead(group_id)?;
+        if lead.name != by {
+            bail!("only the lead can change who is on the team; ask @{}", lead.name);
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ cards
+
+    pub fn create_card(&self, group_id: i64, by: &str, title: &str, body: &str, assignee: Option<&str>) -> Result<Card> {
+        if title.trim().is_empty() {
+            bail!("the card needs a title");
+        }
+        let assignee = assignee.filter(|a| !a.is_empty());
+        if let Some(a) = assignee {
+            self.member(group_id, a)?;
+        }
+        let c = self.db().create_card(group_id, title.trim(), body, assignee, by)?;
+        self.emit(Event::Card { group_id, card: c.clone() });
+        Ok(c)
+    }
+
+    pub fn update_card(&self, group_id: i64, id: i64, patch: CardPatch) -> Result<Card> {
+        if let Some(a) = patch.assignee.as_deref().filter(|a| !a.is_empty()) {
+            self.member(group_id, a)?;
+        }
+        let c = self.db().update_card(group_id, id, &patch)?;
+        self.emit(Event::Card { group_id, card: c.clone() });
+        Ok(c)
+    }
+}
+
+fn check_engine(engine: Option<&str>) -> Result<()> {
+    match engine {
+        Some(e) if crate::model::ENGINES.contains(&e) => Ok(()),
+        Some(e) => bail!("unknown engine {e:?} (use {})", crate::model::ENGINES.join(", ")),
+        None => bail!("an engine is required ({})", crate::model::ENGINES.join(", ")),
+    }
+}
+
+/// A canonical path without Windows' `\\?\` prefix.
+pub fn dunce(p: &std::path::Path) -> String {
+    let s = p.to_string_lossy();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(name: &str, lead: bool) -> Member {
+        Member {
+            id: 0,
+            group_id: 1,
+            name: name.into(),
+            role: String::new(),
+            engine: "claude".into(),
+            model: None,
+            effort: None,
+            instructions: String::new(),
+            is_lead: lead,
+            session_id: None,
+            status: "idle".into(),
+            activity: String::new(),
+            cursor: 0,
+            created_at: String::new(),
+        }
+    }
+
+    fn names(v: Vec<&Member>) -> Vec<&str> {
+        v.into_iter().map(|m| m.name.as_str()).collect()
+    }
+
+    #[test]
+    fn routing() {
+        let team = vec![member("lead", true), member("fe", false), member("be", false)];
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(names(route(BOSS, &[], &team)), ["lead"]);
+        assert_eq!(names(route(BOSS, &s(&["fe"]), &team)), ["fe"]);
+        assert_eq!(names(route("fe", &[], &team)), Vec::<&str>::new());
+        assert_eq!(names(route("fe", &s(&["boss"]), &team)), Vec::<&str>::new());
+        assert_eq!(names(route("fe", &s(&["all"]), &team)), ["lead", "be"]);
+        assert_eq!(names(route("fe", &s(&["fe", "be"]), &team)), ["be"]);
+    }
+}

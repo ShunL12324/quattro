@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8f8f9">
+  <title>The Aviary · Quattro member identities</title>
+  <style>
+    * { box-sizing: border-box }
+    :root {
+      color-scheme: light;
+      --paper: #f8f8f9; --ink: #141517; --soft: #555b60; --line: #d6d7da;
+      --serif: "Instrument Serif", "Baskerville", "Georgia", serif;
+      --sans: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+      --mono: "IBM Plex Mono", "Consolas", monospace;
+    }
+    html { scroll-behavior: smooth }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--sans) }
+    main, header, footer { width: min(1192px, calc(100% - 80px)); margin: 0 auto }
+    header, nav, .wordmark, .section-head, .scale-title, .person-head, .person, .team-title { display: flex; align-items: center }
+    header { padding: 20px 0; border-bottom: 1px solid var(--line); justify-content: space-between; gap: 20px }
+    .wordmark { gap: 10px; font-size: 17px; font-weight: 650; letter-spacing: -.04em }
+    .wordmark span { padding-left: 14px; margin-left: 4px; border-left: 1px solid var(--line); color: var(--soft); font-size: 13px; font-weight: 400; letter-spacing: 0 }
+    nav { gap: 24px }
+    a { color: inherit; text-decoration: none }
+    nav a { color: var(--soft); font-size: 13px }
+    nav a:hover, nav a:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 5px }
+    a:focus-visible, button:focus-visible { outline: 2px solid #577281; outline-offset: 4px }
+    .intro { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 24px; padding: 42px 0 38px }
+    h1,h2,h3,p,figure { margin: 0 }
+    h1 { font: normal clamp(58px, 7vw, 96px)/1.02 var(--serif); letter-spacing: -.065em }
+    h1 em { font-weight: 400 }
+    .intro p { margin-top: 12px; max-width: 450px; color: var(--soft); font-size: 15px }
+    .lead { display: flex; align-items: center; gap: 20px; padding: 12px 20px 12px 26px; border-left: 1px solid var(--line) }
+    .pair { display: flex; align-items: flex-end; gap: 8px }
+    .avatar { display: inline-block; width: var(--size); height: var(--size); flex: 0 0 var(--size); border-radius: 32%; overflow: hidden; vertical-align: middle }
+    .lead strong { font-size: 17px; font-weight: 600 }.lead small, .person small { display: block; color: var(--soft); font-size: 12px }
+    section { scroll-margin-top: 20px }
+    .section-head { justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--ink); padding: 16px 0 20px }
+    h2 { font: 500 20px/1.2 var(--sans); letter-spacing: -.035em }
+    .measure { font: 12px/1.4 var(--mono); color: var(--soft); white-space: nowrap }
+    .specimens { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); margin-bottom: 24px }
+    .specimens figure { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 0 17px }
+    .specimens figure:nth-child(n+9) { border-top: 1px solid var(--line); padding-top: 20px }
+    figcaption { font-size: 13px; text-align: center }
+    .bird-action { display: inline-flex; align-items: center; padding: 0; border-radius: 32% }
+    .revisions { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 24px 16px; margin: 0 0 38px }
+    .revision { display: grid; grid-template-columns: repeat(2,56px); justify-content: center; gap: 8px 16px }
+    .revision figcaption { grid-column: 1 / -1; font-weight: 600 }
+    .revision small { display: block; color: var(--soft); text-align: center; margin-top: 4px }
+    .revision-after { display: block; line-height: 0 }
+    .small-set { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 40px; border-top: 1px solid var(--line); padding-top: 18px }
+    .small-set .measure { margin-right: auto }
+    .small-row, .strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+    .controls { display: flex; gap: 3px; padding: 3px; background: #e9eaec; border-radius: 10px }
+    button { background: transparent; border: 0; font: inherit; font-size: 12px; color: var(--soft); border-radius: 7px; padding: 4px 10px; cursor: pointer }
+    button[aria-pressed="true"] { background: white; color: var(--ink) }
+    .proofs, .workspace { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 38px }
+    .theme { min-width: 0; padding: 19px 20px 20px; border-radius: 16px; background: var(--surface); color: var(--primary); border: 1px solid var(--stroke) }
+    .graphite { --surface: #1c1d1f; --raised: #26272a; --primary: #f3f4f5; --secondary: #c4c6ca; --muted: #979a9f; --stroke: #36383c }
+    .paper { --surface: #f8f8f9; --raised: #fff; --primary: #141517; --secondary: #43474c; --muted: #61666d; --stroke: #d6d7da }
+    h3 { font-size: 14px; font-weight: 600 }
+    .size-line { display: flex; align-items: center; gap: 12px; margin-top: 18px }
+    .size-line .measure { color: var(--muted); width: 25px; flex: 0 0 25px }
+    .strip { column-gap: 2px; row-gap: 6px }
+    .workspace .theme { padding: 24px }
+    .chat { display: flex; gap: 10px; align-items: flex-start; margin: 18px 0 24px }
+    .person-head { gap: 8px; height: 23px }.person-head strong { font-size: 13px; font-weight: 600 }
+    .time, .minor { font-size: 12px; color: var(--muted) }
+    .chat p { margin-top: 2px; color: var(--secondary); font-size: 14px; line-height: 21px }
+    .typing-demo { display: flex; gap: 9px; align-items: center; margin: -8px 0 20px; min-height: 30px }
+    .typing-demo button { margin-left: auto; color: var(--primary); background: var(--raised); border: 1px solid var(--stroke) }
+    .task { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; margin-top: 10px; background: var(--raised); border: 1px solid var(--stroke); border-radius: 10px; font-size: 13px }
+    .task-owner { margin-left: auto; display: flex; gap: 6px; align-items: center; color: var(--secondary); font-size: 12px }
+    .team-title { justify-content: space-between }
+    .team { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 20px }
+    .person { gap: 10px; line-height: 1.35 }.person strong { font-size: 13px; font-weight: 600 }.person small { font-size: 12px }
+    footer { padding: 14px 0 26px; border-top: 1px solid var(--line); color: var(--soft); font-size: 12px }
+    @media(max-width:940px) { .proofs, .workspace { grid-template-columns: 1fr }.small-set { align-items: flex-start }.small-row { max-width: 640px } }
+    @media(max-width:790px) { main,header,footer { width: calc(100% - 40px) }.specimens { grid-template-columns: repeat(4,minmax(0,1fr)) }.specimens figure:nth-child(n+5) { border-top: 1px solid var(--line) }.lead { flex-direction: column; align-items: flex-start; gap: 8px }.small-set { display: grid } }
+    @media(max-width:540px) { .intro { grid-template-columns: 1fr; padding: 26px 0; gap: 20px }.lead { padding: 0; border: 0; flex-direction: row; align-items: center; gap: 16px }.specimens { grid-template-columns: repeat(3,minmax(0,1fr)) }.specimens figure:nth-child(n+4) { border-top: 1px solid var(--line) } .wordmark span { display: none } nav { gap: 12px }.theme,.workspace .theme { padding: 16px }.team { gap: 12px 8px } }
+    @media(max-width:340px) { .specimens { grid-template-columns: repeat(2,minmax(0,1fr)) } }
+    @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wordmark">
+      <svg width="24" height="24" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" aria-hidden="true"><path d="M36.16 51.56 A20 20 0 0 1 13.21 38.84 M12.05 30.6 A20 20 0 0 1 30.6 12.05 M38.84 13.21 A20 20 0 0 1 51.56 36.84 M38.36 38.36 L51.8 51.8"/></svg>
+      Quattro <span>Member identities</span>
+    </div>
+    <nav aria-label="Preview sections"><a href="#collection">Collection</a><a href="#scale">Scale</a><a href="#workspace">Workspace</a></nav>
+  </header>
+  <main>
+    <div class="intro">
+      <div><h1>The <em>Aviary</em></h1><p>A field guide to the team. Hover or tap a portrait to see a blink, a curious tilt, or a small flick of feathers.</p></div>
+      <figure class="lead"><div id="lead-pair" class="pair"></div><div><strong>Arctic tern</strong><small>Team lead · 88 / 56 px</small></div></figure>
+    </div>
+    <section id="collection">
+      <div class="section-head"><h2>Member collection</h2><span class="measure">16 forms · 88 px</span></div>
+      <div class="specimens" id="specimens"></div>
+      <div class="small-set"><span class="measure">56 px</span><div class="small-row" id="smalls"></div></div>
+    </section>
+    <section id="revisions">
+      <div class="section-head"><h2>Before &amp; after</h2><span class="measure">56 px</span></div>
+      <div class="revisions">
+          <figure class="revision">
+            <figcaption>Arctic tern</figcaption>
+            <div><span class="avatar" style="--size:56px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%" role="img" aria-label="Arctic tern, team lead" style="display:block;border-radius:32%;overflow:hidden"><rect width="64" height="64" rx="20.48" fill="#374853"/><path fill="#ECF1F2" d="M4 13 Q5 11 9 13 Q24 18 34 30 C36 27 40 19 46 12 Q52 5 56 4 Q58 4 56 8 C52 17 49 26 46 35 Q52 33 55 36 L62 37 Q62 38 55 40 Q52 44 45 44 L30 47 L15 59 Q12 60 14 56 L20 46 L8 47 Q6 47 9 45 L25 38 Q18 29 4 15 Q3 14 4 13Z"/><path fill="#9AB3BE" d="M34 32 C43 24 47 13 54 9 Q48 20 44 34 L38 39Z"/><path fill="#9AB3BE" d="M8 15 Q22 23 32 35 Q22 31 17 25Z"/><path fill="#374853" d="M46 37 Q51 33 55 37 Q51 39 47 39Z"/><circle cx="52" cy="37" r="0.85" fill="#ECF1F2"/></svg></span><small>Before</small></div>
+            <div><span class="revision-after" data-id="tern"></span><small>After</small></div>
+          </figure>
+          <figure class="revision">
+            <figcaption>Hoopoe</figcaption>
+            <div><span class="avatar" style="--size:56px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%" role="img" aria-label="Hoopoe" style="display:block;border-radius:32%;overflow:hidden"><rect width="64" height="64" rx="20.48" fill="#CAD9D2"/><path fill="#253D38" d="M6 10 Q7 8 10 10 L22 19 L15 7 Q15 4 18 6 L29 18 L25 5 Q25 2 28 5 L36 20 Q35 11 38 11 L43 24 Q46 26 46 31 C53 33 59 38 62 45 Q55 38 44 36 Q40 42 35 44 L28 59 Q15 58 8 53 Q18 46 22 34 Q23 29 26 26 L9 21 Q6 20 8 18 L19 20Z"/><path fill="#77988A" d="M10 14 L27 24 L22 23Z M19 10 L32 23 L28 22Z M29 9 L36 23 L33 22Z"/><path fill="#CAD9D2" d="M14 47 Q21 49 31 47 L29 51 Q21 53 12 50Z"/><path d="M15 55 Q20 57 26 55" fill="none" stroke="#CAD9D2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="39.5" cy="29" r="1.8" fill="#CAD9D2"/></svg></span><small>Before</small></div>
+            <div><span class="revision-after" data-id="hoopoe"></span><small>After</small></div>
+          </figure>
+          <figure class="revision">
+            <figcaption>Shoebill</figcaption>
+            <div><span class="avatar" style="--size:56px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%" role="img" aria-label="Shoebill" style="display:block;border-radius:32%;overflow:hidden"><rect width="64" height="64" rx="20.48" fill="#CBD8DD"/><path fill="#253944" d="M13 60 Q14 49 19 44 Q12 40 13 33 L10 35 Q11 25 16 21 Q15 16 21 14 L18 10 Q25 10 30 14 Q33 9 38 8 L37 13 Q48 12 52 20 Q57 29 51 38 L54 36 Q53 43 46 47 L50 60Z"/><path fill="#7294A3" d="M23 25 Q31 19 40 24 C45 27 46 37 44 42 Q42 47 35 50 Q28 48 24 43 Q21 39 23 25Z"/><path fill="#CBD8DD" d="M32 26 Q34 23 35 27 L37 40 L34 45 Q35 37 32 26Z"/><path fill="#CBD8DD" d="M16 23 Q20 22 24 26 L22 29 Q18 28 16 23Z M42 25 Q46 21 51 21 Q49 27 45 29Z"/><circle cx="21" cy="26" r="1.35" fill="#253944"/><circle cx="46.5" cy="25.5" r="1.35" fill="#253944"/></svg></span><small>Before</small></div>
+            <div><span class="revision-after" data-id="shoebill"></span><small>After</small></div>
+          </figure>
+          <figure class="revision">
+            <figcaption>Roadrunner</figcaption>
+            <div><span class="avatar" style="--size:56px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%" role="img" aria-label="Roadrunner" style="display:block;border-radius:32%;overflow:hidden"><rect width="64" height="64" rx="20.48" fill="#CAD9D2"/><path fill="#253D38" d="M3 20 Q3 18 6 19 L28 30 Q34 31 37 27 L42 22 L39 17 Q39 15 41 16 L45 18 L43 12 Q43 10 45 12 L50 16 L51 12 Q52 11 53 14 L55 21 L61 24 Q62 25 60 25 L54 26 Q49 30 44 38 Q40 43 29 42 Q22 41 18 35 L5 26 Q3 25 6 25 L13 27Z"/><path fill="#77988A" d="M12 25 L30 32 Q36 32 40 29 Q34 38 26 36Z"/><path fill="#CAD9D2" d="M47 23 Q51 22 54 24 L48 25Z"/><circle cx="50.5" cy="20.4" r="1.2" fill="#CAD9D2"/><path d="M29 41 L25 49 L14 49 M38 41 L42 47 L51 53 L56 53" fill="none" stroke="#253D38" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small>Before</small></div>
+            <div><span class="revision-after" data-id="roadrunner"></span><small>After</small></div>
+          </figure>
+      </div>
+    </section>
+    <section id="scale">
+      <div class="section-head"><h2>Small-size proof</h2><div class="controls" role="group" aria-label="Proof palette"><button type="button" data-mode="assigned" aria-pressed="true">Assigned tones</button><button type="button" data-mode="single" aria-pressed="false">Single ink</button></div></div>
+      <div class="proofs"><div class="theme graphite"><h3>Graphite</h3><div class="proof"></div></div><div class="theme paper"><h3>Paper</h3><div class="proof"></div></div></div>
+    </section>
+    <section id="workspace">
+      <div class="section-head"><h2>In the workspace</h2></div>
+      <div class="workspace">
+        <div class="theme graphite">
+          <h3>Group chat</h3>
+          <div class="chat"><div id="chat-avatar"></div><div><div class="person-head"><strong>Mira</strong><span class="minor">Research</span><time class="time">10:42</time></div><p>The interview notes are ready. I grouped the recurring themes for our review.</p></div></div>
+          <div class="typing-demo"><span id="typing-avatar"></span><span class="minor" id="typing-state" aria-live="polite">Mira is idle</span><button type="button" id="typing-toggle" aria-pressed="false">Preview typing</button></div>
+          <h3>Task panel</h3>
+          <div class="task"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>Review interview themes<span class="task-owner"><span id="task-avatar"></span>Ellis</span></div>
+        </div>
+        <div class="theme paper"><div class="team-title"><h3>Research studio</h3><span class="minor">8 agents</span></div><div class="team" id="team"></div></div>
+      </div>
+    </section>
+  </main>
+  <footer>Assignment rule · Reserve the tern for the lead. Give each member an unused bird and keep it across chats and tasks.</footer>
+  <script src="./astra-avatars.js"></script>
+  <script>
+    const { FORMS, svg, play } = window.QAvatarsAstra;
+    const byId = new Map(FORMS.map(f => [f.id, f]));
+    function avatar(id, size, tone) {
+      return `<span class="avatar" style="--size:${size}px" title="${byId.get(id).name}">${svg(id, tone)}</span>`;
+    }
+    const put = (id, html) => { document.getElementById(id).innerHTML = html; };
+    const action = id => `<button type="button" class="bird-action" aria-label="Animate ${byId.get(id).name}">${avatar(id,88)}</button>`;
+    for (const el of document.querySelectorAll(".revision-after")) el.innerHTML = avatar(el.dataset.id,56);
+    const members = FORMS.filter(f => f.role === "member");
+    put("lead-pair", action("tern") + avatar("tern",56));
+    put("specimens", members.map(f => `<figure>${action(f.id)}<figcaption>${f.name}</figcaption></figure>`).join(""));
+    put("smalls", members.map(f => avatar(f.id,56)).join(""));
+
+    // Keep potentially confusable birds adjacent in the small-size proof.
+    const pairs = ["tern","hummingbird","curlew","kiwi","pelican","toucan","owl","shoebill","hoopoe","woodpecker","cormorant","fantail","quail","roadrunner","puffin","penguin","swan"];
+    function proof(mode) {
+      document.querySelectorAll(".proof").forEach(el => {
+        el.innerHTML = [28,20].map(size => `<div class="size-line"><span class="measure">${size}px</span><div class="strip">${pairs.map(id => avatar(id, size, mode === "single" ? 3 : undefined)).join("")}</div></div>`).join("");
+      });
+      document.querySelectorAll("[data-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
+    }
+    document.querySelectorAll("[data-mode]").forEach(button => button.addEventListener("click", () => proof(button.dataset.mode)));
+    proof("assigned");
+    put("chat-avatar", avatar("curlew",28));
+    put("typing-avatar", avatar("curlew",20));
+    put("task-avatar", avatar("owl",20));
+    document.addEventListener("pointerover", event => {
+      const bird = event.target.closest("svg[data-bird]");
+      if (event.pointerType !== "touch" && bird && !bird.contains(event.relatedTarget)) play(bird);
+    });
+    document.addEventListener("click", event => {
+      const bird = event.target.closest("svg[data-bird]") || event.target.closest(".bird-action")?.querySelector("svg");
+      if (bird) play(bird, "activate");
+    });
+    const toggle = document.getElementById("typing-toggle");
+    toggle.addEventListener("click", () => {
+      const typing = toggle.getAttribute("aria-pressed") !== "true";
+      toggle.setAttribute("aria-pressed", String(typing));
+      toggle.textContent = typing ? "Stop typing" : "Preview typing";
+      document.getElementById("typing-state").textContent = typing ? "Mira is typing…" : "Mira is idle";
+      play(document.querySelector("#typing-avatar svg"), typing ? "typing" : "stop");
+    });
+    const team = [
+      ["tern","Robin","Team lead"], ["curlew","Mira","Research"],
+      ["owl","Ellis","Editorial"], ["puffin","Wren","Design"],
+      ["hoopoe","Sol","Operations"], ["kiwi","Alex","Finance"],
+      ["cormorant","Kit","Engineering"], ["swan","Jules","Partnerships"],
+    ];
+    put("team", team.map(([id,name,role]) => `<div class="person">${avatar(id,28)}<div><strong>${name}</strong><small>${role}</small></div></div>`).join(""));
+  </script>
+</body>
+</html>
