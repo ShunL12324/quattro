@@ -25,7 +25,7 @@ function tokenize(text: string, names: Set<string>, cards: Set<number>) {
     .join("");
 }
 
-function Body({ text, names, cards }: { text: string; names: Set<string>; cards: Card[] }) {
+export function MarkdownBody({ text, names, cards }: { text: string; names: Set<string>; cards: Card[] }) {
   const ids = useMemo(() => new Set(cards.map((c) => c.id)), [cards]);
   const md = useMemo(() => tokenize(text, names, ids), [text, names, ids]);
   return (
@@ -39,7 +39,7 @@ function Body({ text, names, cards }: { text: string; names: Set<string>; cards:
           if (href.startsWith("card:")) {
             const c = cards.find((x) => x.id === +href.slice(5));
             return c ? (
-              <button className="taskref" title={`#${c.id} ${c.title}`} onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare /><span className="taskref-txt">#{c.id} {c.title}</span></button>
+              <button type="button" className="taskref" title={`#${c.id} ${c.title}`} onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare /><span className="taskref-txt">#{c.id} {c.title}</span></button>
             ) : <>{children}</>;
           }
           return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
@@ -128,7 +128,7 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
         </div>
       ) : m.sender === "boss" ? (
         <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
-          <div className="bubble">{quote}{m.text && <Body text={m.text} names={names} cards={cards} />}<Files paths={m.attachments} /></div>
+          <div className="bubble">{quote}{m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}<Files paths={m.attachments} /></div>
           <Actions m={m} groupId={groupId} />
         </div>
       ) : (
@@ -137,7 +137,7 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
           <div className="msg-main">
             <div className="msg-head"><span className="msg-name">{m.sender}</span>{needs && <Flag kind="needs" />}<span className="msg-time">{hhmm(m.created_at)}</span></div>
             {quote}
-            {m.text && <div className="msg-body"><Body text={m.text} names={names} cards={cards} /></div>}
+            {m.text && <div className="msg-body"><MarkdownBody text={m.text} names={names} cards={cards} /></div>}
             <Files paths={m.attachments} />
             <Actions m={m} groupId={groupId} />
           </div>

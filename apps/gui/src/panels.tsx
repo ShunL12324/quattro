@@ -2,9 +2,8 @@
 // and the task detail sheet.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { ENGINES, STATUSES, type Card, type CardStatus, type Member, type Message } from "./api";
+import { MarkdownBody } from "./chat";
 import { Avatar, EngineMark, Flag, Icon, Pips, STAGES, STATUS_STAGE, WorkDot, formsFor } from "./design";
 import { actions, useStore, waitingOnBoss } from "./store";
 import { Dialog, Seg, hhmm, previewText } from "./ui";
@@ -122,10 +121,12 @@ export function Board({ groupId }: { groupId: number }) {
 // ------------------------------------------------------------------ task sheet
 export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number }) {
   const api = useStore((s) => s.api)!;
-  const card = useStore((s) => s.cards[groupId]?.find((c) => c.id === cardId));
+  const cardList = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const card = cardList.find((c) => c.id === cardId);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
   const forms = useMemo(() => formsFor(members), [members]);
+  const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
   const [tab, setTab] = useState<"body" | "msgs">("body");
   const [busy, setBusy] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
@@ -171,10 +172,7 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
       </div>
       <div className="sheet-body" ref={bodyRef}>
         {tab === "body" ? (
-          <div className="md">{card.body.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={{
-            a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
-            table: ({ children }) => <div className="md-table"><table>{children}</table></div>,
-          }}>{card.body}</Markdown> : <span className="t4">还没有说明</span>}</div>
+          <div className="md">{card.body.trim() ? <MarkdownBody text={card.body} names={names} cards={cardList} /> : <span className="t4">还没有说明</span>}</div>
         ) : (
           <div className="sheet-msgs">
             {related.map((m) => <button key={m.id} className="sheet-msg" onClick={() => {
