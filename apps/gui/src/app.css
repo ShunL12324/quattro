@@ -58,7 +58,8 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 .md { font-size: var(--text-md); line-height: 1.6; }
 .md p:first-child { margin-top: 0; }
 .sheet-msgs { display: grid; gap: 10px; }
-.sheet-msg { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--text-sm); cursor: pointer; }
+.sheet-preview { display: block; }
+.sheet-msg { border: 0; text-align: start; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--text-sm); cursor: pointer; }
 .sheet-msg:hover { background: var(--surface-hover); }
 
 /* board: column already names the stage, so cards only show flags */

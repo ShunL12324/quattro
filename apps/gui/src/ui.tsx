@@ -47,6 +47,7 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
     place(!first.current);
     first.current = false;
   }, [value]);
+  useLayoutEffect(() => () => { runs.current.forEach((run) => run.stop()); }, []);
   // Re-measure only on real size changes (fonts loading, window resizing). Attached once:
   // a fresh observer fires immediately, which would snap the thumb mid-spring.
   useEffect(() => {

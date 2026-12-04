@@ -94,17 +94,17 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
     <Fragment>
       {day && <div className="rule">{dayLabel(m.created_at)}</div>}
       {m.kind === "system" ? (
-        <div className={`event ${/fail|error|失败|退出码/i.test(m.text) ? "event--danger" : ""}`}>
+        <div id={`m${m.id}`} tabIndex={-1} className={`event ${/fail|error|失败|退出码/i.test(m.text) ? "event--danger" : ""}`}>
           <Icon name={/fail|error|失败|退出码/i.test(m.text) ? "warning" : /added|recruit|加入|招募/i.test(m.text) ? "recruit" : /removed|dismiss|离开|移出/i.test(m.text) ? "person" : "lamp"} size={14} />
           <span>{m.text}</span>
         </div>
       ) : m.sender === "boss" ? (
-        <div className="msg msg--boss" id={`m${m.id}`}>
+        <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
           <div className="bubble">{quote}<Body text={m.text} names={names} cards={cards} /><Files paths={m.attachments} /></div>
           <Actions m={m} groupId={groupId} />
         </div>
       ) : (
-        <div className={`msg ${needs ? "msg--needs" : ""}`} id={`m${m.id}`}>
+        <div className={`msg ${needs ? "msg--needs" : ""}`} tabIndex={-1} id={`m${m.id}`}>
           <Avatar form={forms[m.sender]} title={m.sender} />
           <div className="msg-main">
             <div className="msg-head"><span className="msg-name">{m.sender}</span>{needs && <Flag kind="needs" />}<span className="msg-time">{hhmm(m.created_at)}</span></div>

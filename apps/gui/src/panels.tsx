@@ -1,6 +1,7 @@
 // Side panel (team grid + only what waits on the boss), the board (3 stages),
 // and the task detail sheet.
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ENGINES, STATUSES, type Card, type CardStatus, type Member, type Message } from "./api";
@@ -146,7 +147,12 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
           <div className="md">{card.body.trim() ? <Markdown remarkPlugins={[remarkGfm]}>{card.body}</Markdown> : <span className="t4">还没有说明</span>}</div>
         ) : (
           <div className="sheet-msgs">
-            {related.map((m) => <div key={m.id} className="sheet-msg" onClick={() => { actions.openCard(null); setTimeout(() => document.getElementById(`m${m.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50); }}><b>{m.sender}</b><span className="t4"> · {hhmm(m.created_at)}</span><div>{m.text.slice(0, 200)}</div></div>)}
+            {related.map((m) => <button key={m.id} className="sheet-msg" onClick={() => {
+              flushSync(() => { actions.openCard(null); actions.setView("chat"); });
+              const target = document.getElementById(`m${m.id}`);
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }}><b>{m.sender}</b><span className="t4"> · {hhmm(m.created_at)}</span><span className="sheet-preview">{m.text.slice(0, 200)}</span></button>)}
             {!related.length && <span className="t4">群里还没有提到这张卡</span>}
           </div>
         )}
