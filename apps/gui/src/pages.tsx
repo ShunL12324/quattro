@@ -83,7 +83,7 @@ export function Settings({ groupId }: { groupId: number }) {
         </div>
       )}
       <div className="set-group">
-        <Row k="删除这个群" d="成员和看板一起删除；工作目录里的文件不受影响">
+        <Row k="删除这个群" d="成员、消息和看板一起删除；工作目录里的文件不受影响">
           <button className="btn btn--danger" onClick={async () => {
             if (!(await confirmAction({ title: `删除群 ${group.name}？`, body: "成员、消息和看板会一起删除；工作目录里的文件不受影响。", action: "删除", danger: true }))) return;
             try { await api.deleteGroup(groupId); actions.setView("chat"); await actions.reload(); }
