@@ -94,7 +94,10 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
     <Fragment>
       {day && <div className="rule">{dayLabel(m.created_at)}</div>}
       {m.kind === "system" ? (
-        <div className="event"><Icon name="warning" size={14} /><span>{m.text}</span></div>
+        <div className={`event ${/fail|error|失败|退出码/i.test(m.text) ? "event--danger" : ""}`}>
+          <Icon name={/fail|error|失败|退出码/i.test(m.text) ? "warning" : /added|recruit|加入|招募/i.test(m.text) ? "recruit" : /removed|dismiss|离开|移出/i.test(m.text) ? "person" : "lamp"} size={14} />
+          <span>{m.text}</span>
+        </div>
       ) : m.sender === "boss" ? (
         <div className="msg msg--boss" id={`m${m.id}`}>
           <div className="bubble">{quote}<Body text={m.text} names={names} cards={cards} /><Files paths={m.attachments} /></div>

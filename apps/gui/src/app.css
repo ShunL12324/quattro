@@ -91,3 +91,16 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
 .toast--float { position: fixed; right: 20px; bottom: 20px; z-index: 60; }
 .banner { grid-row: 2; }
+
+/* previews clamp; message markdown stays compact (headings ≤ 16px, tables flat) */
+.needs-text { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.msg-body h1, .msg-body h2, .msg-body h3, .bubble h1, .bubble h2, .bubble h3 { margin: 8px 0 4px; font-size: var(--text-lg); line-height: var(--lh-lg); font-weight: var(--weight-semibold); }
+.msg-body h4, .msg-body h5, .msg-body h6 { margin: 6px 0 2px; font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.msg-body table { margin-top: 6px; border-collapse: collapse; font-size: var(--text-sm); }
+.msg-body th, .msg-body td { padding: 5px 12px; text-align: left; border-bottom: 1px solid var(--line-faint); }
+.msg-body th { color: var(--text-3); font-weight: var(--weight-medium); }
+.msg-body blockquote { margin: 6px 0 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--text-2); }
+.msg-body li input[type=checkbox] { margin: 0 6px 0 0; vertical-align: -1px; accent-color: var(--text-2); }
+.msg-body ul:has(input[type=checkbox]) { list-style: none; padding-left: 2px; }
+/* thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
