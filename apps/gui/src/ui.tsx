@@ -93,6 +93,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
   const root = useRef<HTMLDivElement>(null);
   const hl = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const current = items.find((i) => i.id === value);
 
   useEffect(() => {
@@ -108,8 +109,43 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
     const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[sel];
     if (!row || !hl.current) return;
     hl.current.style.height = row.offsetHeight + "px";
+    const menu = list.current!;
+    if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
     animate(hl.current, { y: row.offsetTop }, { type: "spring", stiffness: 900, damping: 60 });
   }, [sel, open]);
+
+  useLayoutEffect(() => {
+    const pop = popup.current;
+    const trigger = root.current;
+    if (!open || !pop || !trigger) return;
+    pop.showPopover();
+    const place = () => {
+      const rect = trigger.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom - 14;
+      const above = rect.top - 14;
+      const menu = pop.firstElementChild as HTMLElement;
+      const list = menu.querySelector<HTMLElement>(".menu-list")!;
+      const naturalHeight = menu.offsetHeight + list.scrollHeight - list.clientHeight;
+      const up = below < naturalHeight && above > below;
+      pop.style.left = rect.left + "px";
+      pop.style.width = rect.width + "px";
+      pop.style.top = up ? "auto" : rect.bottom + 6 + "px";
+      pop.style.bottom = up ? window.innerHeight - rect.top + 6 + "px" : "auto";
+      pop.style.setProperty("--menu-room", Math.max(0, up ? above : below) + "px");
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(trigger);
+    window.addEventListener("resize", place);
+    document.addEventListener("scroll", place, true);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", place);
+      document.removeEventListener("scroll", place, true);
+      pop.hidePopover();
+    };
+  }, [open, items.length]);
 
   const choose = (i: number) => { const it = items[i]; if (it) { onChange(it.id); setOpen(false); } };
   return (
@@ -126,7 +162,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
         <span className="select-chev" style={{ transform: open ? "rotate(180deg)" : "", transition: "transform 220ms var(--ease-standard)" }}><Icon name="chevron-down" size={16} /></span>
       </button>
       {open && (
-        <div className="select-pop">
+        <div ref={popup} popover="manual" className="select-pop">
           <div className="menu select-menu pop-in">
             <div className="menu-list" ref={list}>
               <div className="menu-hl" ref={hl} />
