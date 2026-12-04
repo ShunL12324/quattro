@@ -67,6 +67,14 @@ pub enum Cmd {
     Guide { topic: Option<String> },
     /// Show who you are acting as
     Whoami,
+    /// List an engine's models and reasoning efforts (as the engine itself reports them)
+    Models {
+        /// claude, codex or agy
+        engine: String,
+        /// Ask the engine again instead of using the cached list
+        #[arg(long)]
+        refresh: bool,
+    },
     /// Manage groups (boss)
     #[command(subcommand)]
     Group(GroupCmd),
@@ -139,9 +147,12 @@ pub struct MemberArgs {
     /// One line: what this member does
     #[arg(long)]
     pub role: Option<String>,
-    /// Model id ("" = the engine's default)
+    /// Model id from `quattro models ENGINE` ("" = the engine's default)
     #[arg(long)]
     pub model: Option<String>,
+    /// Reasoning effort from `quattro models ENGINE` ("" = the model's default)
+    #[arg(long)]
+    pub effort: Option<String>,
     /// Standing instructions the member always sees
     #[arg(long)]
     pub instructions: Option<String>,
@@ -149,7 +160,7 @@ pub struct MemberArgs {
 
 impl MemberArgs {
     fn json(&self) -> Value {
-        json!({ "engine": self.engine, "role": self.role, "model": self.model, "instructions": self.instructions })
+        json!({ "engine": self.engine, "role": self.role, "model": self.model, "effort": self.effort, "instructions": self.instructions })
     }
 }
 
@@ -328,6 +339,19 @@ pub fn run(cli: Cli) -> Result<()> {
             print!("{}", c.send("GET", &ctx.path(&format!("/guide/{topic}{member}")), None)?);
         }
         Cmd::Whoami => println!("{} in group {}", ctx.me, ctx.group),
+        Cmd::Models { engine, refresh } => {
+            let list: Vec<Value> = c.json("GET", &format!("/api/engines/{engine}/models{}", if refresh { "?refresh=true" } else { "" }), None)?;
+            for m in list {
+                let efforts: Vec<&str> = m["efforts"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                println!(
+                    "{}{}\t{}\tefforts: {}",
+                    m["id"].as_str().unwrap_or_default(),
+                    if m["default"] == true { " (default)" } else { "" },
+                    m["label"].as_str().unwrap_or_default(),
+                    if efforts.is_empty() { "-".to_string() } else { efforts.join(" ") },
+                );
+            }
+        }
         Cmd::Configure { name, cfg } => {
             let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(cfg.json()))?;
             println!("{}: {} {} — {}", m.name, m.engine, m.model.unwrap_or_default(), m.role);

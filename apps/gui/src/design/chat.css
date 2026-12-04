@@ -75,4 +75,9 @@
 /* member actions moved to the name line in the app; restore the calm rhythm */
 .msg { padding-bottom: 10px; }
 .msg--needs { padding-bottom: 10px; }
-.msg-head .msg-actions { position: static; margin-left: 2px; }
+
+/* final: member actions sit under the text in a lane each message reserves below itself,
+ * so they never touch the next message (8px above + 24px below the text) */
+.msg { padding: 8px 28px 24px; }
+.msg-main > .msg-actions { position: absolute; top: calc(100% + 2px); left: -4px; }
+.msg--needs { padding: 10px 12px 30px; }
