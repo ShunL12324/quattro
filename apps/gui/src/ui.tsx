@@ -19,8 +19,10 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
   const edges = useRef({ l: 0, r: 0 });
   const runs = useRef<{ stop: () => void }[]>([]);
 
+  const valueRef = useRef(value);
+  valueRef.current = value;
   const place = (spring: boolean) => {
-    const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(value)}"]`);
+    const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(valueRef.current)}"]`);
     if (!btn || !thumb.current) return;
     const l2 = btn.offsetLeft, r2 = l2 + btn.offsetWidth;
     const paint = () => {
@@ -45,11 +47,18 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
     place(!first.current);
     first.current = false;
   }, [value]);
+  // Re-measure only on real size changes (fonts loading, window resizing). Attached once:
+  // a fresh observer fires immediately, which would snap the thumb mid-spring.
   useEffect(() => {
-    const ro = new ResizeObserver(() => place(false));
+    let last = "";
+    const ro = new ResizeObserver(([entry]) => {
+      const size = `${Math.round(entry.contentRect.width)}x${Math.round(entry.contentRect.height)}`;
+      if (last && size !== last) place(false);
+      last = size;
+    });
     if (root.current) ro.observe(root.current);
     return () => ro.disconnect();
-  }, [value]);
+  }, []);
 
   return (
     <div ref={root} className={`seg ${fill ? "seg--fill" : ""} ${small ? "seg--sm" : ""}`} role="tablist"
