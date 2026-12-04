@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { animate } from "motion";
 import type { Card, Member } from "./api";
 import { Avatar, Icon, Pips, STATUS_STAGE } from "./design";
-import { actions, useStore } from "./store";
+import { actions, getState, useStore } from "./store";
 import { SPRING } from "./design/setup";
 
 interface Upload { name: string; size: number; image: boolean; path?: string; error?: string }
@@ -20,6 +20,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Upload[]>([]);
   const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
+  const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [focus, setFocus] = useState(false);
   const [drop, setDrop] = useState(false);
@@ -32,7 +33,6 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
-  useEffect(() => { setText(""); setFiles([]); setMenu(null); setFailed(""); }, [groupId]);
   useEffect(() => { if (replyId) input.current?.focus(); }, [replyId]);
 
   // auto-grow up to 40% of the window
@@ -109,18 +109,23 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   };
 
   // ------------------------------------------------------------ send
-  const ready = (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path || f.error);
+  const ready = !sending && (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path);
   const send = async () => {
     if (!ready) return;
+    setSending(true);
     const arrow = sendBtn.current?.querySelector(".mv");
     if (arrow) animate(arrow, { y: [0, -14], opacity: [1, 0] }, { duration: 0.16 }).then(() => animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop));
     const body = text.trim(), attachments = files.filter((f) => f.path).map((f) => f.path!);
     try {
       await api.post(groupId, body, { reply_to: replyId, attachments });
-      setText(""); setFiles([]); setFailed("");
-      actions.reply(groupId, null);
+      setText((draft) => draft === text ? "" : draft);
+      setFiles((current) => current.filter((file) => !files.includes(file)));
+      setFailed("");
+      if (getState().replyTo[groupId] === replyId) actions.reply(groupId, null);
     } catch (e) {
       setFailed(String((e as Error).message) || "没有送达");
+    } finally {
+      setSending(false);
     }
   };
 
@@ -182,8 +187,8 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           <button className="icon-btn" title="提到成员 (@)" onClick={() => { const el = input.current!; el.focus(); el.setRangeText((el.value && !/\s$/.test(el.value.slice(0, el.selectionStart)) ? " " : "") + "@", el.selectionStart, el.selectionEnd, "end"); setText(el.value); requestAnimationFrame(refreshMenu); }}><Icon name="at" size={18} /></button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
           <span className="grow" />
-          {failed && <span className="err-msg">没有送达，点这里重试</span>}
-          <button ref={sendBtn} className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`} title="发送 · Enter（Shift+Enter 换行）" onClick={send}>
+          {failed && <span className="err-msg">没有送达：{failed}</span>}
+          <button disabled={!ready} aria-busy={sending} ref={sendBtn} className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`} title="发送 · Enter（Shift+Enter 换行）" onClick={send}>
             <Icon name={failed ? "retry" : "send"} size={failed ? 16 : 18} />
           </button>
         </div>
