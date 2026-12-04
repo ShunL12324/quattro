@@ -20,13 +20,19 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 .shell--panel { grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--panel-w); transition: grid-template-columns 360ms var(--ease-standard); }
 .shell--panel.panel-off { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0px; }
 .panel-col { min-width: 0; overflow: hidden; background: var(--surface-panel); }
-.panel-col > .panel { width: var(--panel-w); height: 100%; overflow-y: auto; transition: opacity 180ms var(--ease-standard) 80ms; }
+.panel-col > .panel { width: var(--panel-w); height: 100%; grid-template-rows: auto auto auto auto; overflow-y: auto; transition: opacity 180ms var(--ease-standard) 80ms; }
+.panel-col > .panel > .panel-body { overflow: visible; }
 .panel-off .panel-col > .panel { opacity: 0; transition-delay: 0ms; transition-duration: 120ms; }
 .rail { overflow-y: auto; }
 .rail-hl { transition: none; }
 button.rail-item, button.mg { border: 0; background-color: transparent; text-align: start; }
 button.rail-item.on { background-color: var(--surface-raised); }
 button.card, button.taskref { border: 0; text-align: start; }
+.rail-foot .icon-btn.on { background: var(--surface-raised); color: var(--text-1); }
+.taskref { max-width: 100%; transition: background var(--dur-fast); }
+.taskref-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taskref:hover { background: var(--surface-hover); }
+.taskref:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .count.dot { min-width: 7px; width: 7px; height: 7px; padding: 0; background: var(--text-3); }
 .canvas { min-width: 0; overflow: hidden; }
 
@@ -70,9 +76,11 @@ button.card, button.taskref { border: 0; text-align: start; }
 .sheet-msg:hover { background: var(--surface-hover); }
 
 /* board: column already names the stage, so cards only show flags */
-.board { height: 100%; box-sizing: border-box; overflow: auto; }
-.board .card .track { display: none; }
-.board .card .task-flags:empty { display: none; }
+.board { height: 100%; box-sizing: border-box; overflow: hidden; }
+.board .col-body { overflow-y: auto; min-height: 0; }
+.board .card { transition: background var(--dur-fast); }
+.board .card:hover { background: var(--surface-hover); }
+.board .card:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 
 /* pages */
 .page { height: 100%; overflow-y: auto; }
