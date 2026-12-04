@@ -164,7 +164,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="新建群" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!cwd.trim() || busy} aria-busy={busy} onClick={create}>建群</button></>}>
       <label className="field"><Label icon="folder">主要工作目录</Label>
-        <div className="input-row"><input className="input input--mono" value={cwd} placeholder="~/projects/…" onChange={(e) => { setCwd(e.target.value); setErr(""); }} onKeyDown={onEnter} /><button className="btn" onClick={pick}><Icon name="folder" size={16} />选择</button></div>
+        <div className="input-row"><input className="input input--mono" autoFocus value={cwd} placeholder="~/projects/…" onChange={(e) => { setCwd(e.target.value); setErr(""); }} onKeyDown={onEnter} />{inTauri && <button type="button" className="btn" onClick={pick}><Icon name="folder" size={16} />选择</button>}</div>
       </label>
       <label className="field"><Label icon="chat">群名</Label><input className="input" value={name} placeholder="默认取目录名" onChange={(e) => { setName(e.target.value); setErr(""); }} onKeyDown={onEnter} /></label>
       <div className="dialog-sec"><Icon name="baton" size={14} />负责人</div>

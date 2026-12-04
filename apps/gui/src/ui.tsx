@@ -212,6 +212,7 @@ export function DialogLayer({ title, onClose, children, palette = false }: { tit
   useLayoutEffect(() => {
     const dialog = layer.current!;
     dialog.showModal();
+    dialog.querySelector<HTMLElement>(".dialog-body input, .dialog-body textarea, .palette input")?.focus();
     return () => dialog.close();
   }, []);
   return <dialog ref={layer} aria-label={title} className={`dialog-layer${palette ? " palette-layer" : ""}`}

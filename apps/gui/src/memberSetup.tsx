@@ -91,10 +91,8 @@ export function EffortPicker({ engine, model, value, onChange }: { engine: Engin
   const current = value && efforts.includes(value) ? value : "default";
   const def = m?.default_effort ? `默认（${effortLabel(m.default_effort)}）` : "默认";
   return (
-    <div style={{ width: "100%" }}>
-      <Seg fill value={current} onChange={(e: string) => onChange(e === "default" ? null : e)}
-        options={[{ value: "default", label: def }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]} />
-    </div>
+    <Seg fill value={current} onChange={(e: string) => onChange(e === "default" ? null : e)}
+      options={[{ value: "default", label: def }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]} />
   );
 }
 
