@@ -149,7 +149,7 @@ export const actions = {
     set((s) => ({ view, focusMember, openCard: view === "settings" || view === "member" ? null : s.openCard }));
   },
   openCard(id: number | null) {
-    set({ openCard: id });
+    set((s) => ({ openCard: id, view: id !== null && (s.view === "settings" || s.view === "member") ? "chat" : s.view }));
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));

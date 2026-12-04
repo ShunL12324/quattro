@@ -17,6 +17,7 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
   const root = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLSpanElement>(null);
   const edges = useRef({ l: 0, r: 0 });
+  const target = useRef({ l: 0, r: 0 });
   const runs = useRef<{ stop: () => void }[]>([]);
 
   const valueRef = useRef(value);
@@ -25,6 +26,7 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
     const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(valueRef.current)}"]`);
     if (!btn || !thumb.current) return;
     const l2 = btn.offsetLeft, r2 = l2 + btn.offsetWidth;
+    target.current = { l: l2, r: r2 };
     const paint = () => {
       thumb.current!.style.transform = `translateX(${edges.current.l - 3}px)`;
       thumb.current!.style.width = `${edges.current.r - edges.current.l}px`;
@@ -43,10 +45,24 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
     ];
   };
   const first = useRef(true);
+  const prevValue = useRef(value);
   useLayoutEffect(() => {
-    place(!first.current);
-    first.current = false;
-  }, [value]);
+    if (first.current) {
+      first.current = false;
+      prevValue.current = value;
+      place(false);
+      return;
+    }
+    if (prevValue.current !== value) {
+      prevValue.current = value;
+      place(true);
+      return;
+    }
+    const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(value)}"]`);
+    if (btn && (btn.offsetLeft !== target.current.l || btn.offsetLeft + btn.offsetWidth !== target.current.r)) {
+      place(false);
+    }
+  });
   useLayoutEffect(() => () => { runs.current.forEach((run) => run.stop()); }, []);
   // Re-measure only on real size changes (fonts loading, window resizing). Attached once:
   // a fresh observer fires immediately, which would snap the thumb mid-spring.
@@ -91,7 +107,7 @@ export interface SelectItem {
   desc?: string;
   tag?: string;
 }
-export function Select({ items, value, onChange, placeholder = "未选择", foot }: { items: SelectItem[]; value: string | null; onChange: (id: string) => void; placeholder?: string; foot?: ReactNode }) {
+export function Select({ items, value, onChange, placeholder = "未选择", foot, empty }: { items: SelectItem[]; value: string | null; onChange: (id: string) => void; placeholder?: string; foot?: ReactNode; empty?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -108,7 +124,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
   }, [open]);
   useEffect(() => {
     if (open) setSel(Math.max(0, items.findIndex((i) => i.id === value)));
-  }, [open]);
+  }, [open, items.length, value]);
   useLayoutEffect(() => {
     const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[sel];
     if (!row || !hl.current) return;
@@ -117,7 +133,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
     if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
     else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
     animate(hl.current, { y: row.offsetTop }, { type: "spring", stiffness: 900, damping: 60 });
-  }, [sel, open]);
+  }, [sel, open, items.length]);
 
   useLayoutEffect(() => {
     const pop = popup.current;
@@ -158,8 +174,9 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
         onKeyDown={(e) => {
           if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); return; }
           if (!open) return;
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setSel((sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length); }
-          else if (e.key === "Enter") { e.preventDefault(); choose(sel); }
+          if (e.key === "Tab") { setOpen(false); return; }
+          if (items.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setSel((sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length); }
+          else if (items.length && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(sel); }
           else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
         }}>
         <span className="select-value">{current ? <>{current.label}{current.tag && <span className="select-tag">{current.tag}</span>}</> : <span className="t4">{placeholder}</span>}</span>
@@ -169,7 +186,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
         <div ref={popup} popover="manual" className="select-pop">
           <div className="menu select-menu pop-in">
             <div className="menu-list" ref={list}>
-              <div className="menu-hl" ref={hl} />
+              {items.length > 0 && <div className="menu-hl" ref={hl} />}
               {items.map((it, i) => (
                 <div key={it.id} className="menu-item" onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); choose(i); }}>
                   <div>
@@ -179,6 +196,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
                   <span className="right">{it.id === value && <Icon name="check" size={14} />}</span>
                 </div>
               ))}
+              {!items.length && empty}
             </div>
             {foot && <div className="menu-foot">{foot}</div>}
           </div>
@@ -213,11 +231,6 @@ export function Dialog({ title, onClose, children, foot, width = 480 }: { title:
   );
 }
 
-export const EFFORTS: Record<string, string[]> = {
-  claude: ["low", "medium", "high", "xhigh", "max"],
-  codex: ["minimal", "low", "medium", "high", "xhigh"],
-  agy: ["low", "medium", "high"],
-};
 export const EFFORT_CN: Record<string, string> = { none: "关闭", minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高", ultra: "极限" };
 
 export const hhmm = (iso: string) => {
