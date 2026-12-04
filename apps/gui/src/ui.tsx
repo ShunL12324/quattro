@@ -170,7 +170,7 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
   const choose = (i: number) => { const it = items[i]; if (it) { onChange(it.id); setOpen(false); } };
   return (
     <div ref={root} className={`select ${open ? "open" : ""}`}>
-      <button type="button" className="select-trigger" aria-expanded={open} onClick={() => setOpen(!open)}
+      <button type="button" className="select-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); return; }
           if (!open) return;
@@ -185,10 +185,10 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
       {open && (
         <div ref={popup} popover="manual" className="select-pop">
           <div className="menu select-menu pop-in">
-            <div className="menu-list" ref={list}>
+            <div className="menu-list" role="listbox" ref={list}>
               {items.length > 0 && <div className="menu-hl" ref={hl} />}
               {items.map((it, i) => (
-                <div key={it.id} className="menu-item" onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); choose(i); }}>
+                <div key={it.id} role="option" tabIndex={-1} aria-selected={it.id === value} className="menu-item" onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); choose(i); }}>
                   <div>
                     <div className="nm">{it.label}{it.tag && <span className="select-tag">{it.tag}</span>}</div>
                     {it.desc && <div className="desc">{it.desc}</div>}
@@ -245,3 +245,23 @@ export const dayLabel = (iso: string) => {
   const md = `${d.getMonth() + 1}月${d.getDate()}日`;
   return same(d, today) ? `今天 ${md}` : same(d, y) ? `昨天 ${md}` : md;
 };
+
+export const fileName = (p: string) => p.split(/[\\/]/).pop()!.replace(/^\d{8}-\d{9}-/, "");
+
+/** A message as one calm line of text for previews: no markdown syntax, optional @boss strip. */
+export const plain = (t: string, keepBoss = false) =>
+  t
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(keepBoss ? /(?!)/ : /@boss\b\s*/g, "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\|?[\s:|-]+\|[\s:|-]*$/gm, " ")
+    .replace(/[*`~|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export const previewText = (m: { text: string; attachments?: string[] }, keepBoss = true) =>
+  plain(m.text, keepBoss) || (m.attachments?.length ? m.attachments.map(fileName).join("、") : "");
