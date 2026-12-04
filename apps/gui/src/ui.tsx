@@ -185,6 +185,9 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
   const choose = (i: number) => { const it = items[i]; if (it) { onChange(it.id); setOpen(false); } };
   return (
     <div ref={root} className={`select ${open ? "open" : ""}`}
+      onBlur={(e) => {
+        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
+      }}
       onKeyDown={(e) => {
         if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); trigger.current?.focus(); }
       }}>

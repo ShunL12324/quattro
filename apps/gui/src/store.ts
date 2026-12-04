@@ -195,13 +195,15 @@ function applyEvent(e: DaemonEvent) {
         const { [e.group_id]: _c, ...cards } = s.cards;
         const { [e.group_id]: _r, ...replyTo } = s.replyTo;
         const { [e.group_id]: _l, ...loaded } = s.loaded;
+        const { [e.group_id]: _s, ...seen } = s.seen;
+        localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
         return {
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
           openCard: wasActive ? null : s.openCard,
           view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
           focusMember: wasActive ? null : s.focusMember,
-          messages, members, cards, replyTo, loaded,
+          messages, members, cards, replyTo, loaded, seen,
         };
       });
       if (wasActive && next !== null) void loadGroup(next).catch((err) => { if (state.active === next) actions.fail(String((err as Error).message)); });

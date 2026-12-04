@@ -68,9 +68,26 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     return () => { observer.disconnect(); window.removeEventListener("resize", fit); };
   }, [text]);
 
-  const mirror = esc(text)
-    .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "all" ? `${p}<span class="tok-at">@${n}</span>` : m))
-    .replace(/(^|[^\w&/])#(?:card-)?(\d+)\b/g, (m, p, id) => (ids.has(+id) ? `${p}<span class="tok-task">${m.slice(p.length)}</span>` : m)) + (text.endsWith("\n") ? " " : "");
+  const mirror = text
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+    .map((part, i) => {
+      if (i % 2) return esc(part);
+      const tokenRe = /(^|[^\w/])@([a-z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
+      let out = "", last = 0, m: RegExpExecArray | null;
+      while ((m = tokenRe.exec(part))) {
+        out += esc(part.slice(last, m.index));
+        if (m[2] !== undefined) {
+          const pre = m[1], name = m[2];
+          out += esc(pre) + (names.has(name) || name === "all" ? `<span class="tok-at">@${esc(name)}</span>` : `@${esc(name)}`);
+        } else {
+          const pre = m[3], id = m[4], raw = m[0].slice(pre.length);
+          out += esc(pre) + (ids.has(+id) ? `<span class="tok-task">${esc(raw)}</span>` : esc(raw));
+        }
+        last = m.index + m[0].length;
+      }
+      return out + esc(part.slice(last));
+    })
+    .join("") + (text.endsWith("\n") ? " " : "");
 
   // ------------------------------------------------------------ @ / # menus
   const tokenBefore = () => {
