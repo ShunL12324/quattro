@@ -16,6 +16,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 
 ## SPEAK
 - the boss wrote to you (mentioned you, replied to your message, or — as lead — wrote without `@`) ⇒ ALWAYS answer in the chat, even if only one short line. silence reads as "not received"
+- answers and reports to the boss are plain messages: never start them with `@boss` (an `@boss` files the message under 待你决定 as if the boss had to act). `@boss` only when the boss must decide or answer (see ESCALATION)
 - ✓ otherwise post iff:
   - you took work someone waits on and they would otherwise wonder
   - blocked | need a decision → `@` the one who decides (see ESCALATION), then end turn (you are woken on reply)
