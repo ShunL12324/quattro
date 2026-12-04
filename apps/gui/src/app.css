@@ -127,6 +127,7 @@ button.card, button.taskref { border: 0; text-align: start; }
 .member-activity { display: flex; align-items: center; gap: 8px; margin: -6px 0 16px; font-size: var(--text-sm); color: var(--text-3); }
 .page-title .chip { max-width: 45%; min-width: 0; }
 .chip-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-group { display: flow-root; }
 .run-row { width: 100%; border: 0; background: none; text-align: start; display: flex; align-items: center; gap: 10px; padding: 10px 18px; font-size: var(--text-sm); cursor: pointer; }
 .run-row:hover { background: var(--surface-hover); }
 .run-row:last-child { border-bottom-left-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }

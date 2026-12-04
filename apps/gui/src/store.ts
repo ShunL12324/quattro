@@ -27,6 +27,8 @@ export interface State {
   replyTo: Record<number, number | null>;
   /** Last message id the boss has seen, per group (persisted). */
   seen: Record<number, number>;
+  /** Increments on daemon run events so open member pages refresh live. */
+  runSeq: number;
 }
 
 const SEEN_KEY = "quattro.seen";
@@ -55,6 +57,7 @@ let state: State = {
   loaded: {},
   replyTo: {},
   seen: loadSeen(),
+  runSeq: 0,
 };
 const listeners = new Set<() => void>();
 
@@ -97,13 +100,17 @@ async function loadGroup(id: number) {
   const api = state.api!;
   const [detail, messages] = await Promise.all([api.group(id), api.messages(id)]);
   if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
-  set((s) => ({
-    members: { ...s.members, [id]: sortMembers(detail.members) },
-    cards: { ...s.cards, [id]: detail.cards },
-    messages: { ...s.messages, [id]: mergeMessages(s.messages[id], messages) },
-    loaded: { ...s.loaded, [id]: true },
-    groups: s.groups.map((g) => g.id === id ? { ...g, ...detail.group } : g),
-  }));
+  set((s) => {
+    const merged = mergeMessages(s.messages[id], messages);
+    const lastId = merged[merged.length - 1]?.id ?? 0;
+    return {
+      members: { ...s.members, [id]: sortMembers(detail.members) },
+      cards: { ...s.cards, [id]: detail.cards },
+      messages: { ...s.messages, [id]: merged },
+      loaded: { ...s.loaded, [id]: true },
+      groups: s.groups.map((g) => g.id === id ? { ...g, ...detail.group, last_message_id: Math.max(g.last_message_id ?? 0, lastId), waiting: waitingOnBoss(merged).length } : g),
+    };
+  });
   if (state.active === id && !document.hidden) markSeen(id);
 }
 
@@ -173,9 +180,12 @@ export const actions = {
 
 function applyEvent(e: DaemonEvent) {
   switch (e.kind) {
-    case "group":
+    case "group": {
+      const hadNone = state.active === null;
       set((s) => ({ groups: upsert(s.groups, e.group) }));
+      if (hadNone) void actions.select(e.group.id);
       break;
+    }
     case "group_removed": {
       const wasActive = state.active === e.group_id;
       const next = wasActive ? (state.groups.find((g) => g.id !== e.group_id)?.id ?? null) : state.active;
@@ -199,7 +209,7 @@ function applyEvent(e: DaemonEvent) {
     }
     case "message": {
       const m = e.message;
-      const toBoss = m.mentions.includes("boss") && m.sender !== "boss";
+      const toBoss = m.kind !== "system" && m.mentions.includes("boss") && m.sender !== "boss";
       set((s) => {
         const loaded = s.messages[e.group_id];
         return {
@@ -224,6 +234,7 @@ function applyEvent(e: DaemonEvent) {
       set((s) => ({ cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], e.card) } }));
       break;
     case "run":
+      set((s) => ({ runSeq: s.runSeq + 1 }));
       break;
   }
 }
@@ -246,7 +257,7 @@ async function notify(groupId: number, m: Message) {
 export function waitingOnBoss(messages: Message[]): Message[] {
   let lastBoss = 0;
   for (const m of messages) if (m.sender === "boss") lastBoss = m.id;
-  return messages.filter((m) => m.id > lastBoss && m.sender !== "boss" && m.mentions.includes("boss"));
+  return messages.filter((m) => m.id > lastBoss && m.kind !== "system" && m.sender !== "boss" && m.mentions.includes("boss"));
 }
 
 /** Members answering the boss's latest message who have not spoken since ("XXX 正在输入"). */
