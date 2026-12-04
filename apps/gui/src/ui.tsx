@@ -65,12 +65,16 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
     <div ref={root} className={`seg ${fill ? "seg--fill" : ""} ${small ? "seg--sm" : ""}`} role="tablist"
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        const i = options.findIndex((o) => o.value === value) + (e.key === "ArrowRight" ? 1 : -1);
-        if (options[i]) { e.preventDefault(); onChange(options[i].value); }
+        const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>("button");
+        const from = Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement);
+        const i = (from + (e.key === "ArrowRight" ? 1 : -1) + options.length) % options.length;
+        e.preventDefault();
+        buttons[i].focus();
+        onChange(options[i].value);
       }}>
       <span className="thumb" ref={thumb} />
       {options.map((o) => (
-        <button key={o.value} data-v={o.value} className={o.value === value ? "on" : ""} role="tab" aria-selected={o.value === value}
+        <button key={o.value} data-v={o.value} className={o.value === value ? "on" : ""} role="tab" tabIndex={o.value === value ? 0 : -1} aria-selected={o.value === value}
           onPointerDown={(e) => { if (e.button === 0 && o.value !== value) onChange(o.value); }}
           onClick={() => o.value !== value && onChange(o.value)}>
           {o.label}

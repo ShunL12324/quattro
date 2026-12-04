@@ -20,6 +20,18 @@ export function TitleBar() {
   const view = useStore((s) => s.view);
   const panelOpen = useStore((s) => s.panelOpen);
   const waiting = useStore((s) => (s.active !== null ? (s.groups.find((g) => g.id === s.active)?.waiting ?? 0) : 0));
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    if (!inTauri || isMac) return;
+    let active = true;
+    const sync = async () => {
+      const value = await (await win()).isMaximized();
+      if (active) setMaximized(value);
+    };
+    void sync();
+    window.addEventListener("resize", sync);
+    return () => { active = false; window.removeEventListener("resize", sync); };
+  }, []);
   const showPanelToggle = !!group && view === "chat";
   return (
     <div className={`titlebar ${isMac ? "titlebar--mac" : ""}`} data-tauri-drag-region>
@@ -37,16 +49,16 @@ export function TitleBar() {
       {group && view === "member" && <div className="tb-group"><span className="gm"><Icon name="person" size={12} /></span><b>成员 · {group.name}</b></div>}
       <div className="tb-right">
         {showPanelToggle && (
-          <button className={`icon-btn tb-panel ${panelOpen ? "on" : ""}`} aria-expanded={panelOpen} title={`收起 / 展开侧栏（${isMac ? "⌘" : "Ctrl"} + \\）` } onClick={() => actions.togglePanel()}>
+          <button className={`icon-btn tb-panel ${panelOpen ? "on" : ""}`} aria-expanded={panelOpen} title={`收起 / 展开侧栏（${isMac ? "⌘" : "Ctrl"} + \\）`} onClick={() => actions.togglePanel()}>
             <Icon name="panel" size={16} />
             {!panelOpen && waiting > 0 && <span className="count count--needs">{waiting}</span>}
           </button>
         )}
         {inTauri && !isMac && (
           <div className="win-btns">
-            <button onClick={async () => (await win()).minimize()}><Icon name="win-min" size={16} /></button>
-            <button onClick={async () => (await win()).toggleMaximize()}><Icon name="win-max" size={16} /></button>
-            <button className="close" onClick={async () => (await win()).close()}><Icon name="win-close" size={16} /></button>
+            <button title="最小化" onClick={async () => (await win()).minimize()}><Icon name="win-min" size={16} /></button>
+            <button title={maximized ? "还原" : "最大化"} onClick={async () => (await win()).toggleMaximize()}><Icon name={maximized ? "win-restore" : "win-max"} size={16} /></button>
+            <button className="close" title="关闭窗口" onClick={async () => (await win()).close()}><Icon name="win-close" size={16} /></button>
           </div>
         )}
       </div>
@@ -95,13 +107,12 @@ export function Rail() {
           const unread = g.id !== active && (g.last_message_id ?? 0) > (seen[g.id] ?? 0);
           const waiting = g.waiting ?? 0;
           return (
-            <div key={g.id} className={`rail-item ${g.id === active ? "on" : ""} ${unread ? "unread" : ""}`} tabIndex={0}
-              onPointerEnter={(e) => enter(e.currentTarget)} onClick={() => void actions.select(g.id)}
-              onKeyDown={(e) => e.key === "Enter" && void actions.select(g.id)}>
+            <button key={g.id} aria-current={g.id === active ? "true" : undefined} className={`rail-item ${g.id === active ? "on" : ""} ${unread ? "unread" : ""}`}
+              onPointerEnter={(e) => enter(e.currentTarget)} onClick={() => void actions.select(g.id)}>
               <span className="gm">{groupMark(g.name)}</span>
               <span className="nm">{g.name}</span>
               {waiting > 0 ? <span className="count count--needs" title={`${waiting} 件待你决定`}>{waiting}</span> : unread ? <span className="count dot" /> : null}
-            </div>
+            </button>
           );
         })}
       </div>
@@ -178,7 +189,7 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(sel + 1, items.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(sel - 1, 0)); }
-              else if (e.key === "Enter") run(sel);
+              else if (e.key === "Enter") { e.preventDefault(); run(sel); }
             }} />
         </div>
         <div className="palette-list">

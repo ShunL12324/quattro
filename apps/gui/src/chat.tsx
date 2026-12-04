@@ -1,7 +1,7 @@
 // The conversation: messages with inline @ mentions and #card refs, attachments,
 // reply quotes, ghost quick actions, and the "XXX 正在输入" row above the composer.
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
+import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Card, Member, Message } from "./api";
 import { Avatar, Flag, Icon, Pips, STATUS_STAGE, formsFor } from "./design";
@@ -29,7 +29,7 @@ function Body({ text, names, cards }: { text: string; names: Set<string>; cards:
   const ids = useMemo(() => new Set(cards.map((c) => c.id)), [cards]);
   const md = useMemo(() => tokenize(text, names, ids), [text, names, ids]);
   return (
-    <Markdown remarkPlugins={[remarkGfm]} urlTransform={(u) => u}
+    <Markdown remarkPlugins={[remarkGfm]} urlTransform={(url) => /^(mention:[a-z][\w-]*|card:\d+)$/.test(url) ? url : defaultUrlTransform(url)}
       components={{
         a: ({ href = "", children }) => {
           if (href.startsWith("mention:")) {
@@ -39,7 +39,7 @@ function Body({ text, names, cards }: { text: string; names: Set<string>; cards:
           if (href.startsWith("card:")) {
             const c = cards.find((x) => x.id === +href.slice(5));
             return c ? (
-              <span className="taskref" onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare />#{c.id} {c.title}</span>
+              <button className="taskref" onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare />#{c.id} {c.title}</button>
             ) : <>{children}</>;
           }
           return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
