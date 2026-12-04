@@ -7,7 +7,7 @@ import { Avatar, Icon, Pips, STATUS_STAGE } from "./design";
 import { actions, getState, useStore } from "./store";
 import { SPRING } from "./design/setup";
 
-interface Upload { name: string; size: number; image: boolean; path?: string; error?: string }
+interface Upload { id: number; name: string; size: number; image: boolean; path?: string; error?: string }
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
@@ -30,6 +30,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   const hl = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const sendBtn = useRef<HTMLButtonElement>(null);
+  const nextUpload = useRef(0);
 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
@@ -102,11 +103,12 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   // ------------------------------------------------------------ attachments
   const addFiles = (list: FileList | File[]) => {
     for (const f of Array.from(list)) {
-      const u: Upload = { name: f.name || "粘贴的图片.png", size: f.size, image: f.type.startsWith("image/") };
+      const id = ++nextUpload.current;
+      const u: Upload = { id, name: f.name || "粘贴的图片.png", size: f.size, image: f.type.startsWith("image/") };
       setFiles((fs) => [...fs, u]);
       api.upload(groupId, f).then(
-        (r) => setFiles((fs) => fs.map((x) => (x === u ? { ...x, path: r.path } : x))),
-        (e) => setFiles((fs) => fs.map((x) => (x === u ? { ...x, error: String(e.message) } : x))),
+        (r) => setFiles((fs) => fs.map((x) => (x.id === id ? { ...x, path: r.path } : x))),
+        (e) => setFiles((fs) => fs.map((x) => (x.id === id ? { ...x, error: String(e.message) } : x))),
       );
     }
   };
@@ -149,12 +151,12 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
         )}
         {files.length > 0 && (
           <div className="attachments">
-            {files.map((f, i) => (
-              <span className={`att ${f.error ? "att--error" : ""}`} key={i} title={f.error || f.path}>
+            {files.map((f) => (
+              <span className={`att ${f.error ? "att--error" : ""}`} key={f.id} title={f.error || f.path}>
                 <span className="att-thumb"><Icon name={f.image ? "image" : "file"} size={14} /></span>
                 <span className="att-name">{f.name}</span>
                 <span className="att-size">{f.error ? "上传失败" : f.path ? kb(f.size) : "上传中…"}</span>
-                <button className="att-x" title="移除" onClick={() => setFiles((fs) => fs.filter((x) => x !== f))}><Icon name="close" size={10} /></button>
+                <button className="att-x" title="移除" onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}><Icon name="close" size={10} /></button>
               </span>
             ))}
           </div>

@@ -1,5 +1,5 @@
 // Full-canvas pages: group settings (group + lead) and a member's page (config + runs).
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type Engine, type Member, type Run } from "./api";
 import { Avatar, EngineMark, Icon, WorkDot, formsFor } from "./design";
 import { actions, useStore } from "./store";
@@ -100,14 +100,33 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const forms = useMemo(() => formsFor(members), [members]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [log, setLog] = useState<{ id: number; text: string } | null>(null);
-  useEffect(() => { setLog(null); }, [groupId, name]);
+  const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
+  const [resetDone, setResetDone] = useState(false);
+  const resetTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
+  useEffect(() => { setLog(null); setResetDone(false); }, [groupId, name]);
   useEffect(() => {
     let active = true;
     api.runs(groupId, name).then((list) => { if (active) setRuns(list); }, () => { if (active) setRuns([]); });
     return () => { active = false; };
   }, [api, groupId, name, m?.status]);
   if (!m) return <div className="page"><div className="page-body"><div className="panel-quiet">这个成员已经不在群里了</div></div></div>;
-  const act = (a: "stop" | "retry" | "reset") => api.memberAction(groupId, m.name, a).catch((e) => actions.fail(String(e.message)));
+  const act = async (a: "stop" | "retry" | "reset") => {
+    if (busyAct) return;
+    setBusyAct(a);
+    try {
+      await api.memberAction(groupId, m.name, a);
+      if (a === "reset") {
+        setResetDone(true);
+        clearTimeout(resetTimer.current);
+        resetTimer.current = window.setTimeout(() => setResetDone(false), 1400);
+      }
+    } catch (e) {
+      actions.fail(String((e as Error).message));
+    } finally {
+      setBusyAct(null);
+    }
+  };
   const toggleLog = async (id: number) => {
     if (log?.id === id) { setLog(null); return; }
     try { setLog({ id, text: await api.runLog(id) }); }
@@ -125,13 +144,18 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         <span className="chip" title={m.model ?? undefined}><EngineMark id={m.engine} size={13} /><span className="chip-txt">{ENGINES.find((e) => e[0] === m.engine)?.[1]}{m.model ? ` · ${m.model}` : ""}</span></span>
       </div>
       {m.status === "working" && <div className="member-activity"><Icon name="stage-active" size={14} />{m.activity || "工作中"}</div>}
+      {(m.status === "error" || m.status === "stopped") && (
+        <div className={`member-activity ${m.status === "error" ? "t-danger" : ""}`}>
+          <Icon name="stage-blocked" size={14} />{m.status === "error" ? "上一轮出错，可重试" : "已停止"}
+        </div>
+      )}
       <div className="set-group">
         <MemberConfigRows groupId={groupId} m={m} />
         <Row k="会话" d="停止这一轮、重试失败的一轮，或清空上下文重新开始">
           <div className="input-row" style={{ justifyContent: "flex-end" }}>
-            {m.status === "working" && <button className="btn btn--sm" onClick={() => act("stop")}><Icon name="stop" size={14} />停止</button>}
-            {(m.status === "error" || m.status === "stopped") && <button className="btn btn--sm" onClick={() => act("retry")}><Icon name="retry" size={14} />重试</button>}
-            <button className="btn btn--sm" onClick={() => act("reset")}><Icon name="retry" size={14} />新会话</button>
+            {m.status === "working" && <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("stop")}><Icon name="stop" size={14} />停止</button>}
+            {(m.status === "error" || m.status === "stopped") && <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("retry")}><Icon name="retry" size={14} />重试</button>}
+            <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("reset")}><Icon name={resetDone ? "check" : "retry"} size={14} />{resetDone ? "已开启新会话" : "新会话"}</button>
             {!m.is_lead && <button className="btn btn--sm btn--danger" onClick={async () => {
               if (!confirm(`让 ${m.name} 离开？`)) return;
               try { await api.dismiss(groupId, m.name); actions.setView("chat"); }

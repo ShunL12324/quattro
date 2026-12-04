@@ -170,6 +170,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
 
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
@@ -177,6 +178,17 @@ export function ChatView({ groupId }: { groupId: number }) {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, typing.length, groupId]);
+  useEffect(() => {
+    const el = scroller.current;
+    const inner = content.current;
+    if (!el || !inner) return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(inner);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [groupId]);
   useEffect(() => { stick.current = true; loadingOlder.current = false; hasMore.current = true; }, [groupId]);
 
   return (
@@ -198,7 +210,7 @@ export function ChatView({ groupId }: { groupId: number }) {
             }
           }
         }}>
-        <div className="chat">
+        <div className="chat" ref={content}>
           {loaded && !messages.length && <div className="chat-empty">说一句你要什么，lead 会接手。</div>}
           {messages.map((m, i) => (
             <Row key={m.id} m={m} prev={messages[i - 1]} forms={forms} names={names} cards={cards} groupId={groupId}
