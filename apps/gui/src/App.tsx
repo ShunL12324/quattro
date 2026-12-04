@@ -48,7 +48,7 @@ export default function App() {
           ) : view === "member" && focusMember ? (
             <MemberPage groupId={active} name={focusMember} />
           ) : (
-            <ChatView groupId={active} />
+            <ChatView key={active} groupId={active} />
           )}
         </section>
         {chat && active !== null && <div className="panel-col" inert={!panelOpen}><Panel groupId={active} /></div>}
