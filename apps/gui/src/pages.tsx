@@ -25,7 +25,7 @@ function Field({ value, onSave, mono = false, num = false, area = false, placeho
   return area ? (
     <textarea className="textarea" value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={commit} />
   ) : (
-    <input className={`input ${mono ? "input--mono" : ""} ${num ? "input--num" : ""}`} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} />
+    <input className={`input ${mono ? "input--mono" : ""} ${num ? "input--num" : ""}`} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && e.currentTarget.blur()} />
   );
 }
 
