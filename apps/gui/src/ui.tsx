@@ -254,6 +254,31 @@ export function Dialog({ title, onClose, children, foot, width = 480 }: { title:
   );
 }
 
+// ------------------------------------------------------------------ confirm
+// In-app confirmation (instead of the browser's native confirm()). `ConfirmHost` is
+// mounted once in App; `confirmAction` resolves true when the action is confirmed.
+interface ConfirmRequest { title: string; body?: ReactNode; action: string; danger?: boolean; resolve: (ok: boolean) => void }
+let openConfirm: ((r: ConfirmRequest) => void) | null = null;
+export const confirmAction = (req: Omit<ConfirmRequest, "resolve">) =>
+  new Promise<boolean>((resolve) => (openConfirm ? openConfirm({ ...req, resolve }) : resolve(false)));
+
+export function ConfirmHost() {
+  const [req, setReq] = useState<ConfirmRequest | null>(null);
+  useEffect(() => {
+    openConfirm = setReq;
+    return () => { openConfirm = null; };
+  }, []);
+  if (!req) return null;
+  const done = (ok: boolean) => { req.resolve(ok); setReq(null); };
+  return (
+    <Dialog title={req.title} width={420} onClose={() => done(false)}
+      foot={<><button className="btn btn--ghost" onClick={() => done(false)}>取消</button>
+        <button className={`btn ${req.danger ? "btn--danger" : "btn--primary"}`} autoFocus onClick={() => done(true)}>{req.action}</button></>}>
+      {req.body && <p className="confirm-body">{req.body}</p>}
+    </Dialog>
+  );
+}
+
 export const EFFORT_CN: Record<string, string> = { none: "关闭", minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高", ultra: "极限" };
 
 export const hhmm = (iso: string) => {

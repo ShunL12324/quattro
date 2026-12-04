@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type Engine, type Member, type Run } from "./api";
 import { Avatar, EngineMark, Icon, WorkDot, formsFor } from "./design";
 import { actions, useStore } from "./store";
-import { hhmm } from "./ui";
+import { hhmm, confirmAction } from "./ui";
 import { EffortPicker, EnginePicker, ModelPicker } from "./memberSetup";
 
 const EMPTY: never[] = [];
@@ -85,7 +85,7 @@ export function Settings({ groupId }: { groupId: number }) {
       <div className="set-group">
         <Row k="删除这个群" d="成员和看板一起删除；工作目录里的文件不受影响">
           <button className="btn btn--danger" onClick={async () => {
-            if (!confirm(`删除群 ${group.name}？`)) return;
+            if (!(await confirmAction({ title: `删除群 ${group.name}？`, body: "成员、消息和看板会一起删除；工作目录里的文件不受影响。", action: "删除", danger: true }))) return;
             try { await api.deleteGroup(groupId); actions.setView("chat"); await actions.reload(); }
             catch (e) { actions.fail(String((e as Error).message)); }
           }}>删除</button>
@@ -174,7 +174,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             {(m.status === "error" || m.status === "stopped") && <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("retry")}><Icon name="retry" size={14} />重试</button>}
             <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("reset")}><Icon name={resetDone ? "check" : "retry"} size={14} />{resetDone ? "已开启新会话" : "新会话"}</button>
             {!m.is_lead && <button className="btn btn--sm btn--danger" onClick={async () => {
-              if (!confirm(`让 ${m.name} 离开？`)) return;
+              if (!(await confirmAction({ title: `让 ${m.name} 离开？`, body: "它正在跑的一轮会停止；它负责的卡片保留原负责人，需要 lead 改派；聊天记录保留。", action: "移出", danger: true }))) return;
               try { await api.dismiss(groupId, m.name); actions.setView("chat"); }
               catch (e) { actions.fail(String((e as Error).message)); }
             }}>移出</button>}

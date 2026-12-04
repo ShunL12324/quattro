@@ -6,6 +6,7 @@ import { Icon, LogoMark, iconMotion } from "./design";
 import { Board, Panel, TaskSheet } from "./panels";
 import { MemberPage, Settings } from "./pages";
 import { actions, useStore } from "./store";
+import { ConfirmHost } from "./ui";
 
 export default function App() {
   const [boot, setBoot] = useState<string | null>(null);
@@ -82,6 +83,7 @@ export default function App() {
       </div>
       {error && <div ref={toastRef} className="toast toast--float" role="alert"><Icon name="warning" size={16} /><span className="grow">{error}</span><button className="icon-btn icon-btn--sm" aria-label="关闭" onClick={() => actions.fail(null)}><Icon name="close" size={12} /></button></div>}
       {creating && <NewGroup onClose={() => setCreating(false)} />}
+      <ConfirmHost />
     </div>
   );
 }
