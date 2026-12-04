@@ -149,7 +149,7 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
       </div>
       <div className="sheet-body">
         {tab === "body" ? (
-          <div className="md">{card.body.trim() ? <Markdown remarkPlugins={[remarkGfm]}>{card.body}</Markdown> : <span className="t4">还没有说明</span>}</div>
+          <div className="md">{card.body.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={{ table: ({ children }) => <div className="md-table"><table>{children}</table></div> }}>{card.body}</Markdown> : <span className="t4">还没有说明</span>}</div>
         ) : (
           <div className="sheet-msgs">
             {related.map((m) => <button key={m.id} className="sheet-msg" onClick={() => {
