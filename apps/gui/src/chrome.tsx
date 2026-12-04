@@ -177,13 +177,15 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
 function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
+  const members = useStore((s) => (s.active !== null ? (s.members[s.active] ?? EMPTY) : EMPTY));
   const cards = useStore((s) => (s.active !== null ? (s.cards[s.active] ?? EMPTY) : EMPTY));
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const items = useMemo(() => {
     const all = [
-      ...groups.map((g) => ({ key: `g${g.id}`, icon: "chat", label: g.name, hint: "切换到群", run: () => actions.select(g.id) })),
+      ...groups.map((g) => ({ key: `g${g.id}`, icon: "chat", label: g.name, hint: g.id === active ? "当前群" : "切换到群", run: () => actions.select(g.id) })),
+      ...members.map((m) => ({ key: `m${m.id}`, icon: "person", label: `@${m.name}`, hint: m.role || (m.is_lead ? "负责人 · 成员" : "打开成员"), run: () => actions.setView("member", m.name) })),
       ...cards.map((c) => ({ key: `c${c.id}`, icon: "tasks", label: `#${c.id} ${c.title}`, hint: "打开任务", run: () => actions.openCard(c.id) })),
       { key: "new", icon: "plus", label: "新建群", hint: "", run: onNew },
       ...(active !== null ? [
@@ -193,8 +195,8 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
       ] : []),
     ];
     const t = q.trim().toLowerCase();
-    return t ? all.filter((i) => i.label.toLowerCase().includes(t)) : all;
-  }, [q, groups, cards, active]);
+    return t ? all.filter((i) => i.label.toLowerCase().includes(t) || i.hint.toLowerCase().includes(t)) : all;
+  }, [q, groups, members, cards, active, onNew]);
   const idx = items.length ? Math.min(sel, items.length - 1) : 0;
   useLayoutEffect(() => {
     const row = list.current?.querySelectorAll<HTMLElement>(".palette-item")[idx];
@@ -208,19 +210,21 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
     <DialogLayer title="搜索" palette onClose={onClose}>
       <div className="palette pop-in">
         <div className="palette-input"><Icon name="search" size={16} />
-          <input autoFocus value={q} placeholder="搜索群、任务，或输入命令" onChange={(e) => { setQ(e.target.value); setSel(0); }}
+          <input autoFocus value={q} placeholder="搜索群、成员、任务，或输入命令" onChange={(e) => { setQ(e.target.value); setSel(0); }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (!items.length) return;
               if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(idx + 1, items.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(idx - 1, 0)); }
+              else if (e.key === "Home") { e.preventDefault(); setSel(0); }
+              else if (e.key === "End") { e.preventDefault(); setSel(items.length - 1); }
               else if (e.key === "Enter") { e.preventDefault(); run(idx); }
             }} />
         </div>
         <div className="palette-list" role="listbox" ref={list}>
           {items.map((it, i) => (
             <div key={it.key} role="option" aria-selected={i === idx} className={`palette-item ${i === idx ? "on" : ""}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); run(i); }}>
-              <Icon name={it.icon} size={16} /><span className="grow">{it.label}</span><span className="t4 small">{it.hint}</span>
+              <Icon name={it.icon} size={16} /><span className="grow">{it.label}</span>{it.hint && <span className="palette-hint t4 small">{it.hint}</span>}
             </div>
           ))}
           {!items.length && <div className="panel-quiet">没有匹配的结果</div>}
