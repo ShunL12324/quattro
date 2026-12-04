@@ -150,8 +150,11 @@ button.card, button.taskref { border: 0; text-align: start; }
 .dialog-body { overflow-y: auto; }
 .select-pop[popover] { position: fixed; inset: auto; margin: 0; border: 0; padding: 0; overflow: visible; color: inherit; background: transparent; }
 .select-pop .select-menu { display: flex; flex-direction: column; max-height: var(--menu-room); }
-.select-menu .menu-list { overflow-y: auto; min-height: 0; }
-.select-menu .menu-foot { flex: none; }
+.select-menu .menu-list { overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.select-menu .menu-foot { flex: none; min-width: 0; }
+.menu-item > div { min-width: 0; }
+.menu-item .nm { display: flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-tag { flex: none; }
 .dialog-layer:not([open]) { display: none; }
 .dialog-layer::backdrop { background: transparent; }
 .dialog-layer { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; margin: 0; padding: 0; color: inherit; font: inherit; position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--scrim); }
@@ -173,7 +176,8 @@ button.card, button.taskref { border: 0; text-align: start; }
 .lbl--icon { display: inline-flex; align-items: center; gap: 6px; }
 .lbl--icon .ic { color: var(--text-3); }
 .dialog-sec { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line-faint); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-2); }
-.model-src { display: inline-flex; align-items: center; gap: 6px; }
+.model-src { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.model-src .t-danger { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-danger { color: var(--danger); }
 
 /* scrollbars: no arrows, a slim rounded thumb that shows while the area is hovered */
