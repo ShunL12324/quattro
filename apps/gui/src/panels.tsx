@@ -104,7 +104,8 @@ export function Board({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const forms = useMemo(() => formsFor(members), [members]);
   return (
-    <div className="board">
+    // a click on empty board space closes the task peek; cards swap it
+    <div className="board" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) actions.openCard(null); }}>
       {STATUSES.map((st, i) => {
         const col = cards.filter((c) => c.status === st).sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
         return (
