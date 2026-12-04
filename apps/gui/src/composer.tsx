@@ -1,0 +1,190 @@
+// Composer: @ mentions live inline in the text (highlighted through a mirror layer),
+// # references a task, attachments sit on top, a reply bar says who this answers.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { animate } from "motion";
+import type { Card, Member } from "./api";
+import { Avatar, Icon, Pips, STATUS_STAGE } from "./design";
+import { actions, useStore } from "./store";
+import { SPRING } from "./design/setup";
+
+interface Upload { name: string; size: number; image: boolean; path?: string; error?: string }
+type MenuItem = { key: string; word: string; node: ReactNode };
+
+const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
+const kb = (n: number) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
+
+export function Composer({ groupId, members, cards, forms, typing }: { groupId: number; members: Member[]; cards: Card[]; forms: Record<string, string>; typing: ReactNode }) {
+  const api = useStore((s) => s.api)!;
+  const replyId = useStore((s) => s.replyTo[groupId] ?? null);
+  const replyMsg = useStore((s) => (replyId ? s.messages[groupId]?.find((m) => m.id === replyId) : undefined));
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<Upload[]>([]);
+  const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
+  const [failed, setFailed] = useState("");
+  const [focus, setFocus] = useState(false);
+  const [drop, setDrop] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const hl = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const sendBtn = useRef<HTMLButtonElement>(null);
+
+  const names = new Set(members.map((m) => m.name));
+  const ids = new Set(cards.map((c) => c.id));
+  useEffect(() => { setText(""); setFiles([]); setMenu(null); setFailed(""); }, [groupId]);
+  useEffect(() => { if (replyId) input.current?.focus(); }, [replyId]);
+
+  // auto-grow up to 40% of the window
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, window.innerHeight * 0.4) + "px";
+  }, [text]);
+
+  const mirror = esc(text)
+    .replace(/(^|[^\w])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "all" ? `${p}<span class="tok-at">@${n}</span>` : m))
+    .replace(/(^|[^\w])#(\d+)/g, (m, p, id) => (ids.has(+id) ? `${p}<span class="tok-task">#${id}</span>` : m)) + (text.endsWith("\n") ? " " : "");
+
+  // ------------------------------------------------------------ @ / # menus
+  const tokenBefore = () => {
+    const el = input.current!;
+    const m = /(^|[^\w])([@#])([\w-]*)$/.exec(el.value.slice(0, el.selectionStart));
+    return m ? { kind: m[2] as "@" | "#", q: m[3].toLowerCase(), start: el.selectionStart - m[3].length } : null;
+  };
+  const items: MenuItem[] = !menu ? [] : menu.kind === "@"
+    ? [...members, { name: "all", role: "全体成员（很少需要）", id: -1 } as unknown as Member]
+        .filter((m) => m.name.startsWith(menu.q))
+        .map((m) => ({ key: m.name, word: m.name, node: <>{m.id > 0 ? <Avatar form={forms[m.name]} size="sm" /> : <span className="av av--sm"><Icon name="team" size={12} /></span>}<div><div className="nm">{m.name}</div><div className="desc">{m.role}</div></div><span className="right">{m.status === "working" ? "忙" : ""}</span></> }))
+    : cards.filter((c) => c.status !== "done" && (String(c.id).startsWith(menu.q) || c.title.toLowerCase().includes(menu.q)))
+        .map((c) => ({ key: String(c.id), word: String(c.id), node: <><span className="t3" style={{ width: 28 }}>#{c.id}</span><div><div className="nm">{c.title}</div></div><span><Pips stage={STATUS_STAGE[c.status]} bare /></span></> }));
+  const refreshMenu = () => {
+    const t = tokenBefore();
+    setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind ? old.sel : 0 } : null));
+  };
+  useLayoutEffect(() => {
+    if (!menu || !hl.current) return;
+    const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[Math.min(menu.sel, items.length - 1)];
+    if (!row) return;
+    hl.current.style.height = row.offsetHeight + "px";
+    animate(hl.current, { y: row.offsetTop }, SPRING.follow);
+  }, [menu?.sel, items.length, menu?.kind]);
+  const pick = (i: number) => {
+    const it = items[i];
+    if (!it || !menu) return;
+    const el = input.current!;
+    const before = el.value.slice(0, menu.start), after = el.value.slice(el.selectionStart);
+    const next = before + it.word + " " + after;
+    setText(next);
+    setMenu(null);
+    requestAnimationFrame(() => { const pos = before.length + it.word.length + 1; el.setSelectionRange(pos, pos); el.focus(); });
+  };
+
+  // ------------------------------------------------------------ attachments
+  const addFiles = (list: FileList | File[]) => {
+    for (const f of Array.from(list)) {
+      const u: Upload = { name: f.name || "粘贴的图片.png", size: f.size, image: f.type.startsWith("image/") };
+      setFiles((fs) => [...fs, u]);
+      api.upload(groupId, f).then(
+        (r) => setFiles((fs) => fs.map((x) => (x === u ? { ...x, path: r.path } : x))),
+        (e) => setFiles((fs) => fs.map((x) => (x === u ? { ...x, error: String(e.message) } : x))),
+      );
+    }
+  };
+
+  // ------------------------------------------------------------ send
+  const ready = (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path || f.error);
+  const send = async () => {
+    if (!ready) return;
+    const arrow = sendBtn.current?.querySelector(".mv");
+    if (arrow) animate(arrow, { y: [0, -14], opacity: [1, 0] }, { duration: 0.16 }).then(() => animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop));
+    const body = text.trim(), attachments = files.filter((f) => f.path).map((f) => f.path!);
+    try {
+      await api.post(groupId, body, { reply_to: replyId, attachments });
+      setText(""); setFiles([]); setFailed("");
+      actions.reply(groupId, null);
+    } catch (e) {
+      setFailed(String((e as Error).message) || "没有送达");
+    }
+  };
+
+  return (
+    <div className="composer-wrap">
+      <div className="typing-slot">{typing}</div>
+      <div className={`composer ${focus ? "focus" : ""} ${failed ? "error" : ""} ${drop ? "drop" : ""}`}
+        onDragOver={(e) => { e.preventDefault(); setDrop(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false); }}
+        onDrop={(e) => { e.preventDefault(); setDrop(false); addFiles(e.dataTransfer.files); }}>
+        {replyMsg && (
+          <div className="reply-ctx-wrap" style={{ height: "auto" }}>
+            <div className="reply-ctx">
+              <span className="grow">回复 <b>{replyMsg.sender}</b><span className="q">{replyMsg.text.replace(/\s+/g, " ").slice(0, 60)}</span></span>
+              <button className="icon-btn icon-btn--sm" onClick={() => actions.reply(groupId, null)}><Icon name="close" size={12} /></button>
+            </div>
+          </div>
+        )}
+        {files.length > 0 && (
+          <div className="attachments">
+            {files.map((f, i) => (
+              <span className={`att ${f.error ? "att--error" : ""}`} key={i} title={f.error || f.path}>
+                <span className="att-thumb"><Icon name={f.image ? "image" : "file"} size={14} /></span>
+                <span className="att-name">{f.name}</span>
+                <span className="att-size">{f.error ? "上传失败" : f.path ? kb(f.size) : "上传中…"}</span>
+                <button className="att-x" title="移除" onClick={() => setFiles((fs) => fs.filter((x) => x !== f))}><Icon name="close" size={10} /></button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="composer-edit">
+          <div className="composer-mirror" aria-hidden dangerouslySetInnerHTML={{ __html: mirror }} />
+          <textarea ref={input} className="composer-textarea" rows={2} value={text} placeholder="说你要什么。不 @ 人就交给 lead。"
+            onChange={(e) => { setText(e.target.value); setFailed(""); requestAnimationFrame(refreshMenu); }}
+            onClick={refreshMenu} onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); setTimeout(() => setMenu(null), 120); }}
+            onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
+            onKeyDown={(e) => {
+              if (menu && items.length) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenu({ ...menu, sel: (menu.sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length }); return; }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(menu.sel); return; }
+                if (e.key === "Escape") { setMenu(null); return; }
+              }
+              // an inserted @name deletes as a unit
+              if (e.key === "Backspace") {
+                const el = e.currentTarget;
+                if (el.selectionStart === el.selectionEnd) {
+                  const before = el.value.slice(0, el.selectionStart), m = /(^|[^\w])@([a-z][\w-]*) ?$/.exec(before);
+                  if (m && names.has(m[2])) { e.preventDefault(); const cut = before.length - m[0].length + m[1].length; setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart)); requestAnimationFrame(() => el.setSelectionRange(cut, cut)); return; }
+                }
+              }
+              if (e.key === "Escape" && replyId) { actions.reply(groupId, null); return; }
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+            }} />
+        </div>
+        <div className="composer-foot">
+          <button className="icon-btn" title="附件（也可以拖入或粘贴）" onClick={() => fileInput.current?.click()}><Icon name="attach" size={18} /></button>
+          <button className="icon-btn" title="提到成员 (@)" onClick={() => { const el = input.current!; el.focus(); el.setRangeText((el.value && !/\s$/.test(el.value.slice(0, el.selectionStart)) ? " " : "") + "@", el.selectionStart, el.selectionEnd, "end"); setText(el.value); requestAnimationFrame(refreshMenu); }}><Icon name="at" size={18} /></button>
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+          <span className="grow" />
+          {failed && <span className="err-msg">没有送达，点这里重试</span>}
+          <button ref={sendBtn} className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`} title="发送 · Enter（Shift+Enter 换行）" onClick={send}>
+            <Icon name={failed ? "retry" : "send"} size={failed ? 16 : 18} />
+          </button>
+        </div>
+        <div className="drop-hint"><Icon name="attach" size={18} />松开即可附加</div>
+        {menu && items.length > 0 && (
+          <div className="composer-menu">
+            <div className="menu pop-in">
+              <div className="menu-label label">{menu.kind === "@" ? "提到成员 · 会叫醒对方" : "引用任务"}</div>
+              <div className="menu-list" ref={list}>
+                <div className="menu-hl" ref={hl} />
+                {items.map((it, i) => (
+                  <div key={it.key} className="menu-item" onMouseEnter={() => setMenu({ ...menu, sel: i })} onMouseDown={(e) => { e.preventDefault(); pick(i); }}>{it.node}</div>
+                ))}
+              </div>
+              <div className="menu-foot"><span><span className="kbd">↑↓</span> 选择</span><span><span className="kbd">↵</span> 确认</span><span><span className="kbd">Esc</span> 关闭</span></div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

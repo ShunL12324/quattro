@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Astra icons · Quattro</title>
+  <style>
+    :root { color-scheme:light; --ink:#1c1d1f; --paper:#f8f8f9; --muted:#5e646e; --blue:#384f9d; --rule:#d7d9df; --mono:"IBM Plex Mono",Consolas,monospace; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.5 Inter,"Segoe UI",sans-serif; }
+    h1,h2,h3,p,figure { margin:0; } button,select { font:inherit; } button { color:inherit; cursor:pointer; }
+    a { color:inherit; text-decoration:none; } a:hover { text-decoration:underline; }
+    :focus-visible { outline:2px solid #829bff; outline-offset:3px; }
+    .wrap { width:min(1280px,calc(100% - clamp(32px,8vw,128px))); margin:auto; }
+    header { border-bottom:1px solid var(--rule); }
+    .header-inner,nav,.brand,.section-head,.panel-head,.tools,.context-foot,.sample-row,.task-state { display:flex; align-items:center; }
+    .header-inner { height:62px; justify-content:space-between; gap:24px; }
+    .brand { gap:11px; font-weight:650; letter-spacing:-.03em; } .brand small { padding-left:12px; border-left:1px solid var(--rule); font-size:13px; color:var(--muted); font-weight:450; letter-spacing:0; }
+    nav { gap:24px; font-size:13px; } main { padding-bottom:64px; }
+    .hero { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:36px; padding:48px 0; border-bottom:1px solid var(--rule); }
+    .eyebrow,.technical,.caption,.group-title { font:11px/1.4 var(--mono); }
+    .eyebrow,.group-title { text-transform:uppercase; letter-spacing:.115em; }
+    .eyebrow { color:var(--blue); }
+    h1 { font-size:clamp(52px,6.2vw,94px); line-height:1; letter-spacing:-.072em; font-weight:560; margin:10px 0 16px; }
+    .intro p { max-width:42ch; color:var(--muted); font-size:clamp(15px,1.25vw,18px); }
+    .drawing { background:#e7ebf6; color:#2e478f; border-radius:18px; padding:21px 24px 16px; }
+    .drawing-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:15px; }
+    .drawing figure { display:grid; justify-items:center; gap:9px; }
+    .keyline { display:grid; place-items:center; width:min(100%,104px); aspect-ratio:1; position:relative;
+      background-image:linear-gradient(#adbad84d 1px,transparent 1px),linear-gradient(90deg,#adbad84d 1px,transparent 1px); background-size:12.5% 12.5%; outline:1px solid #adbad85c; }
+    .keyline::before { content:""; position:absolute; inset:12.5%; border:1px dashed #96a8d0; border-radius:50%; }
+    .keyline svg { width:100%; height:100%; position:relative; } figcaption { color:var(--muted); }
+    section { padding-top:32px; scroll-margin-top:12px; }
+    .section-head,.panel-head { justify-content:space-between; gap:16px; }
+    .section-head { margin-bottom:14px; } h2 { font-size:24px; letter-spacing:-.045em; font-weight:600; }
+    .technical { color:var(--muted); } .i { display:block; flex:none; overflow:visible; } .i .lamp { fill:currentColor; stroke:none; }
+    .contexts { display:grid; grid-template-columns:1fr 1.12fr 1.12fr; gap:12px; }
+    .context { display:flex; flex-direction:column; gap:16px; padding:15px 16px 17px; background:#fff; border:1px solid var(--rule); border-radius:12px; min-width:0; }
+    .caption { color:var(--muted); } .context-foot,.sample-row { justify-content:space-between; gap:8px; margin-top:auto; min-height:32px; }
+    .tools { gap:3px; }
+    .icon-btn { height:32px; width:32px; display:grid; place-items:center; border-radius:9px; } .icon-btn:hover { background:#e9ecf3; }
+    .selected { background:#e9ecf3; color:#334977; }
+    .divider { width:1px; height:16px; background:var(--rule); margin:0 3px; }
+    .send { color:white; background:#384753; } .send:hover { background:#263642; }
+    .task-name { font-size:13px; font-weight:550; } .task-state { gap:5px; color:var(--blue); font-size:12px; white-space:nowrap; }
+    .duo { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .plate { border:1px solid var(--rule); border-radius:16px; padding:16px; color:var(--ink); background:#f8f8f9; --line:#dfe1e6; --label:#5d6470; --hover:#e9ecf3; }
+    .plate.dark { background:#1c1d1f; color:#f3f4f7; --line:#35373d; --label:#a6abb5; --hover:#2b2e36; border-color:#1c1d1f; }
+    .panel-head { margin-bottom:18px; } .panel-head h3 { display:flex; align-items:center; gap:9px; font-size:16px; letter-spacing:-.025em; }
+    .swatch { width:12px; height:12px; border:1px solid var(--label); border-radius:50%; }
+    .panel-head .technical,.group-title,.icon-name { color:var(--label); }
+    .group-title { font-size:10px; padding-top:12px; margin:7px 0 6px; border-top:1px solid var(--line); }
+    .glyphs { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; }
+    .icon-cell { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:61px; border-radius:7px; }
+    .icon-cell:hover { background:var(--hover); }
+    .icon-name { font:10px/1.2 var(--mono); text-align:center; overflow-wrap:anywhere; }
+    select { color:var(--ink); border:1px solid var(--rule); background:white; padding:5px 24px 5px 9px; border-radius:6px; min-height:32px; font-size:13px; }
+    .ramp { display:grid; grid-template-columns:repeat(6,1fr); border:1px solid var(--rule); border-radius:14px; overflow:hidden; }
+    .ramp figure { display:grid; justify-items:center; padding:16px 2px 12px; } .ramp figure + figure { border-left:1px solid var(--rule); }
+    .sample-icon { display:grid; place-items:center; height:36px; } .ramp figcaption { font:11px var(--mono); }
+    .compare { display:grid; grid-template-columns:repeat(auto-fill,minmax(142px,1fr)); gap:8px; }
+    .pair { padding:12px; background:white; border:1px solid var(--rule); border-radius:10px; }
+    .pair h3 { font:12px var(--mono); margin-bottom:10px; } .pair-icons { display:grid; grid-template-columns:1fr 1fr; }
+    .pair-icons figure { display:grid; justify-items:center; gap:6px; } .pair-icons figure + figure { border-left:1px solid var(--rule); }
+    .pair-icons figcaption { font-size:10px; } .pair-icons .icon-cell { min-height:32px; }
+    .ic-stage-active .spin { transform-origin:12px 12px; }
+    @media (prefers-reduced-motion:no-preference) { .icon-cell:hover .spin,.icon-btn:hover .spin { animation:turn .85s ease-out; } @keyframes turn { to { transform:rotate(360deg); } } }
+    @media (max-width:1050px) { .glyphs { grid-template-columns:repeat(5,minmax(0,1fr)); } .contexts { grid-template-columns:1fr 1fr 1.25fr; } .context { padding:12px; } }
+    @media (max-width:800px) { .glyphs { grid-template-columns:repeat(4,minmax(0,1fr)); } .contexts { grid-template-columns:repeat(2,1fr); } .context:last-child { grid-column:1/-1; } .hero { gap:20px; } .drawing { padding:16px; } }
+    @media (max-width:630px) { nav { gap:12px; } .brand small { display:none; } .hero,.duo,.contexts { grid-template-columns:1fr; } .hero { padding:28px 0; } .glyphs { grid-template-columns:repeat(5,minmax(0,1fr)); } .section-head { align-items:baseline; } .drawing { padding:20px 16px 12px; } }
+    @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+  </style>
+</head>
+<body>
+  <header><div class="wrap header-inner">
+    <a class="brand" href="../design.html#icons"><span id="brand-mark"></span>Quattro <small>Design studies</small></a>
+    <nav aria-label="Specimen sections"><a href="#family">Family</a><a href="#sizes">Sizes</a><a href="#comparison">Compare</a></nav>
+  </div></header>
+  <main class="wrap">
+    <div class="hero">
+      <div class="intro"><span class="eyebrow">Quattro icon family</span><h1>Astra icons</h1><p>The Q opens at four o’clock. A lens handle, clock hand and status mark each take a different turn through that opening.</p></div>
+      <div class="drawing"><div class="drawing-grid" id="construction"></div></div>
+    </div>
+    <section aria-labelledby="context-title"><div class="section-head"><h2 id="context-title">In context</h2></div><div class="contexts" id="contexts"></div></section>
+    <section id="family"><div class="section-head"><h2>The family</h2><span class="technical" id="glyph-count"></span></div><div class="duo" id="plates"></div></section>
+    <section id="sizes"><div class="section-head"><h2>Size ramp</h2><select id="size-choice" aria-label="Icon for size ramp"></select></div><div class="ramp" id="ramp"></div></section>
+    <section id="comparison"><div class="section-head"><h2>Side by side</h2><select id="compare-choice" aria-label="Comparison group"></select></div><div class="compare" id="compare"></div></section>
+  </main>
+  <script src="../js/lib/logo.js"></script>
+  <script src="../js/lib/icons.js"></script>
+  <script src="astra-icons.js"></script>
+  <script>
+    (() => {
+      const { icon, ICONS } = QIconsAstra;
+      const labels = { messaging:"Messaging", tasks:"Tasks & stages", team:"Team", actions:"Actions", system:"System", window:"Window controls" };
+      const names = Object.keys(ICONS);
+      const inGroup = group => names.filter(name => ICONS[name].group === group);
+      const byId = id => document.getElementById(id);
+      byId("glyph-count").textContent = `${names.length} glyphs · 24 px`;
+      byId("brand-mark").innerHTML = QLogo.mark({ size:28, variant:"mono" });
+      byId("construction").innerHTML = ["search","clock","stage-done"].map(name =>
+        `<figure><div class="keyline">${icon(name,{size:96})}</div><figcaption class="technical">${name}</figcaption></figure>`).join("");
+
+      const tool = (name, cls = "", size = 18) => `<span class="icon-btn ${cls}" role="img" aria-label="${name}" title="${name}">${icon(name,{size})}</span>`;
+      byId("contexts").innerHTML = `
+        <div class="context"><span class="caption">Workspace toolbar · 32 px</span><div class="tools">
+          ${tool("chat","selected")}${tool("board")}${tool("team")}<span class="divider"></span>${tool("search")}${tool("panel")}
+        </div></div>
+        <div class="context"><span class="caption">Composer footer</span><div class="context-foot"><div class="tools">
+          ${tool("attach")}${tool("at")}${tool("hash")}</div>${tool("send","send")}
+        </div></div>
+        <div class="context"><span class="caption">Task row</span><div class="sample-row"><span class="task-name">Review icon set</span>
+          <span class="task-state">${icon("stage-review",{size:16})}In review</span>${tool("more","",16)}
+        </div></div>`;
+      function plate(name, color, cls) {
+        const groups = Object.entries(labels).map(([group,label]) => `
+          <h4 class="group-title">${label}</h4><div class="glyphs">${inGroup(group).map(n =>
+            `<div class="icon-cell">${icon(n,{size:24})}<span class="icon-name">${n}</span></div>`).join("")}</div>`).join("");
+        return `<article class="plate ${cls}"><div class="panel-head"><h3><i class="swatch"></i>${name}</h3><span class="technical">${color}</span></div>${groups}</article>`;
+      }
+      byId("plates").innerHTML = plate("Graphite","#1c1d1f","dark") + plate("Porcelain","#f8f8f9","light");
+      const sizeChoice = byId("size-choice");
+      sizeChoice.innerHTML = names.map(n => `<option>${n}</option>`).join("");
+      sizeChoice.value = "search";
+      function showSizes() {
+        byId("ramp").innerHTML = [14,16,18,20,22,24].map(size =>
+          `<figure><span class="sample-icon">${icon(sizeChoice.value,{size})}</span><figcaption>${size} px</figcaption></figure>`).join("");
+      }
+      sizeChoice.addEventListener("change",showSizes);
+      showSizes();
+      const compareChoice = byId("compare-choice");
+      compareChoice.innerHTML = Object.entries(labels).map(([key,label]) => `<option value="${key}">${label}</option>`).join("");
+      function showComparison() {
+        byId("compare").innerHTML = inGroup(compareChoice.value).map(n => `<article class="pair"><h3>${n}</h3><div class="pair-icons">
+          <figure><span class="icon-cell">${QIcons.icon(n,{size:24})}</span><figcaption>Current</figcaption></figure>
+          <figure><span class="icon-cell">${icon(n,{size:24})}</span><figcaption>Astra</figcaption></figure></div></article>`).join("");
+      }
+      compareChoice.addEventListener("change",showComparison);
+      showComparison();
+    })();
+  </script>
+  <script>
+    // Load the same hover recipes as the spec after the static specimen is ready.
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const load = src => new Promise((resolve,reject) => {
+        const script = document.createElement("script");
+        script.src = src; script.onload = resolve; script.onerror = reject;
+        document.head.append(script);
+      });
+      load("https://cdn.jsdelivr.net/npm/motion@15.0.0/dist/motion.js")
+        .then(() => load("../js/core.js")).then(() => load("../js/icon-motion.js"))
+        .catch(() => {});
+    }
+  </script>
+</body>
+</html>

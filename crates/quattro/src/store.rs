@@ -1,0 +1,675 @@
+//! SQLite repository. Methods are small and synchronous; callers hold the
+//! store behind a mutex for the duration of one logical operation.
+
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::model::{Card, Group, Member, Message, Run, now};
+
+pub struct Store {
+    conn: Connection,
+}
+
+const SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS groups (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    cwd TEXT NOT NULL,
+    chain_budget INTEGER NOT NULL DEFAULT 30,
+    chain_used INTEGER NOT NULL DEFAULT 0,
+    paused INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS members (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT '',
+    engine TEXT NOT NULL,
+    model TEXT,
+    effort TEXT,
+    instructions TEXT NOT NULL DEFAULT '',
+    is_lead INTEGER NOT NULL DEFAULT 0,
+    session_id TEXT,
+    status TEXT NOT NULL DEFAULT 'idle',
+    activity TEXT NOT NULL DEFAULT '',
+    cursor INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    removed INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS members_name ON members(group_id, name) WHERE removed = 0;
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    sender TEXT NOT NULL,
+    text TEXT NOT NULL,
+    mentions TEXT NOT NULL DEFAULT '[]',
+    kind TEXT NOT NULL DEFAULT 'chat',
+    reply_to INTEGER,
+    attachments TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_group ON messages(group_id, id);
+-- Messages routed to a member. A row is pending until a run claims it,
+-- and done once acked (the run succeeded or the member read it).
+CREATE TABLE IF NOT EXISTS inbox (
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    run_id INTEGER,
+    acked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (member_id, message_id)
+);
+CREATE TABLE IF NOT EXISTS cards (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'todo',
+    flags TEXT NOT NULL DEFAULT '',
+    assignee TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    member TEXT NOT NULL,
+    engine TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    status TEXT NOT NULL DEFAULT 'running',
+    error TEXT,
+    log_path TEXT NOT NULL DEFAULT ''
+);
+"#;
+
+const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, cursor, created_at";
+
+fn group_row(r: &Row) -> rusqlite::Result<Group> {
+    Ok(Group {
+        id: r.get("id")?,
+        name: r.get("name")?,
+        cwd: r.get("cwd")?,
+        chain_budget: r.get("chain_budget")?,
+        chain_used: r.get("chain_used")?,
+        paused: r.get("paused")?,
+        created_at: r.get("created_at")?,
+    })
+}
+
+fn member_row(r: &Row) -> rusqlite::Result<Member> {
+    Ok(Member {
+        id: r.get("id")?,
+        group_id: r.get("group_id")?,
+        name: r.get("name")?,
+        role: r.get("role")?,
+        engine: r.get("engine")?,
+        model: r.get("model")?,
+        effort: r.get("effort")?,
+        instructions: r.get("instructions")?,
+        is_lead: r.get("is_lead")?,
+        session_id: r.get("session_id")?,
+        status: r.get("status")?,
+        activity: r.get("activity")?,
+        cursor: r.get("cursor")?,
+        created_at: r.get("created_at")?,
+    })
+}
+
+fn message_row(r: &Row) -> rusqlite::Result<Message> {
+    let mentions: String = r.get("mentions")?;
+    Ok(Message {
+        id: r.get("id")?,
+        group_id: r.get("group_id")?,
+        sender: r.get("sender")?,
+        text: r.get("text")?,
+        mentions: serde_json::from_str(&mentions).unwrap_or_default(),
+        kind: r.get("kind")?,
+        reply_to: r.get("reply_to")?,
+        attachments: serde_json::from_str(&r.get::<_, String>("attachments")?).unwrap_or_default(),
+        created_at: r.get("created_at")?,
+    })
+}
+
+fn card_row(r: &Row) -> rusqlite::Result<Card> {
+    Ok(Card {
+        id: r.get("id")?,
+        group_id: r.get("group_id")?,
+        title: r.get("title")?,
+        body: r.get("body")?,
+        status: r.get("status")?,
+        flags: r.get::<_, String>("flags")?.split(',').filter(|f| !f.is_empty()).map(String::from).collect(),
+        assignee: r.get("assignee")?,
+        created_by: r.get("created_by")?,
+        created_at: r.get("created_at")?,
+        updated_at: r.get("updated_at")?,
+    })
+}
+
+fn run_row(r: &Row) -> rusqlite::Result<Run> {
+    Ok(Run {
+        id: r.get("id")?,
+        group_id: r.get("group_id")?,
+        member_id: r.get("member_id")?,
+        member: r.get("member")?,
+        engine: r.get("engine")?,
+        started_at: r.get("started_at")?,
+        ended_at: r.get("ended_at")?,
+        status: r.get("status")?,
+        error: r.get("error")?,
+        log_path: r.get("log_path")?,
+    })
+}
+
+/// Brings an older database up to the current schema.
+fn migrate(conn: &Connection) -> Result<()> {
+    let has_flags = conn.prepare("SELECT 1 FROM pragma_table_info('cards') WHERE name = 'flags'")?.exists([])?;
+    let has_effort = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'effort'")?.exists([])?;
+    if !has_effort {
+        conn.execute_batch("ALTER TABLE members ADD COLUMN effort TEXT;")?;
+    }
+    let has_attachments = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'attachments'")?.exists([])?;
+    if !has_attachments {
+        conn.execute_batch(
+            "ALTER TABLE messages ADD COLUMN reply_to INTEGER;
+             ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';",
+        )?;
+    }
+    if !has_flags {
+        conn.execute_batch(
+            "ALTER TABLE cards ADD COLUMN flags TEXT NOT NULL DEFAULT '';
+             UPDATE cards SET status = 'doing', flags = 'review' WHERE status = 'review';",
+        )?;
+    }
+    Ok(())
+}
+
+/// Optional parts of a message beyond its text.
+#[derive(Default, Clone, serde::Deserialize)]
+pub struct MessageExtra {
+    pub reply_to: Option<i64>,
+    #[serde(default)]
+    pub attachments: Vec<String>,
+}
+
+/// Fields of a member that can be set on creation or edited later.
+#[derive(Default, Clone, serde::Deserialize)]
+pub struct MemberConfig {
+    pub role: Option<String>,
+    pub engine: Option<String>,
+    /// `Some("")` clears the model (use the engine default).
+    pub model: Option<String>,
+    /// `Some("")` clears the effort (use the engine default).
+    pub effort: Option<String>,
+    pub instructions: Option<String>,
+}
+
+/// Fields of a card that can be edited.
+#[derive(Default, Clone, serde::Deserialize)]
+pub struct CardPatch {
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub status: Option<String>,
+    /// Replaces the whole flag set.
+    pub flags: Option<Vec<String>>,
+    /// `Some("")` unassigns.
+    pub assignee: Option<String>,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
+        conn.execute_batch(SCHEMA)?;
+        migrate(&conn)?;
+        Ok(Self { conn })
+    }
+
+    #[cfg(test)]
+    pub fn memory() -> Self {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        Self { conn }
+    }
+
+    // ------------------------------------------------------------ groups
+
+    pub fn groups(&self) -> Result<Vec<Group>> {
+        let mut st = self.conn.prepare("SELECT * FROM groups ORDER BY id")?;
+        Ok(st.query_map([], group_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn group(&self, id: i64) -> Result<Group> {
+        self.conn
+            .query_row("SELECT * FROM groups WHERE id = ?", [id], group_row)
+            .optional()?
+            .with_context(|| format!("no group {id}"))
+    }
+
+    /// Finds a group by id or name.
+    pub fn find_group(&self, key: &str) -> Result<Group> {
+        if let Ok(id) = key.parse::<i64>() {
+            return self.group(id);
+        }
+        self.conn
+            .query_row("SELECT * FROM groups WHERE name = ?", [key], group_row)
+            .optional()?
+            .with_context(|| format!("no group named {key:?}"))
+    }
+
+    pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
+        self.conn.execute(
+            "INSERT INTO groups (name, cwd, created_at) VALUES (?, ?, ?)",
+            params![name, cwd, now()],
+        )?;
+        self.group(self.conn.last_insert_rowid())
+    }
+
+    pub fn update_group(&self, id: i64, name: Option<&str>, cwd: Option<&str>, chain_budget: Option<i64>) -> Result<Group> {
+        if let Some(v) = name {
+            self.conn.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, id])?;
+        }
+        if let Some(v) = cwd {
+            self.conn.execute("UPDATE groups SET cwd = ? WHERE id = ?", params![v, id])?;
+        }
+        if let Some(v) = chain_budget {
+            self.conn.execute("UPDATE groups SET chain_budget = ? WHERE id = ?", params![v, id])?;
+        }
+        self.group(id)
+    }
+
+    pub fn delete_group(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM groups WHERE id = ?", [id])?;
+        Ok(())
+    }
+
+    /// The boss spoke: agents may wake each other again.
+    pub fn reset_chain(&self, group_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE groups SET chain_used = 0, paused = 0 WHERE id = ?", [group_id])?;
+        Ok(())
+    }
+
+    pub fn charge_chain(&self, group_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE groups SET chain_used = chain_used + 1 WHERE id = ?", [group_id])?;
+        Ok(())
+    }
+
+    /// Marks the group paused; returns false if it already was.
+    pub fn pause_chain(&self, group_id: i64) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE groups SET paused = 1 WHERE id = ? AND paused = 0", [group_id])? > 0)
+    }
+
+    // ------------------------------------------------------------ members
+
+    pub fn members(&self, group_id: i64) -> Result<Vec<Member>> {
+        let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND removed = 0 ORDER BY is_lead DESC, id");
+        let mut st = self.conn.prepare(&sql)?;
+        Ok(st.query_map([group_id], member_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn member(&self, id: i64) -> Result<Member> {
+        let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE id = ?");
+        self.conn.query_row(&sql, [id], member_row).optional()?.with_context(|| format!("no member {id}"))
+    }
+
+    pub fn member_by_name(&self, group_id: i64, name: &str) -> Result<Member> {
+        let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND name = ? AND removed = 0");
+        self.conn
+            .query_row(&sql, params![group_id, name], member_row)
+            .optional()?
+            .with_context(|| format!("no member named {name:?}"))
+    }
+
+    pub fn lead(&self, group_id: i64) -> Result<Member> {
+        let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND is_lead = 1 AND removed = 0");
+        self.conn.query_row(&sql, [group_id], member_row).optional()?.context("the group has no lead")
+    }
+
+    pub fn create_member(&self, group_id: i64, name: &str, is_lead: bool, cfg: &MemberConfig) -> Result<Member> {
+        let engine = cfg.engine.as_deref().context("engine is required")?;
+        // A new member starts having seen everything posted before it joined.
+        let cursor = self.max_message_id(group_id)?;
+        self.conn.execute(
+            "INSERT INTO members (group_id, name, role, engine, model, effort, instructions, is_lead, cursor, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                group_id,
+                name,
+                cfg.role.as_deref().unwrap_or(""),
+                engine,
+                cfg.model.as_deref().filter(|m| !m.is_empty()),
+                cfg.effort.as_deref().filter(|e| !e.is_empty()),
+                cfg.instructions.as_deref().unwrap_or(""),
+                is_lead,
+                cursor,
+                now()
+            ],
+        )?;
+        self.member(self.conn.last_insert_rowid())
+    }
+
+    pub fn configure_member(&self, id: i64, cfg: &MemberConfig) -> Result<Member> {
+        let before = self.member(id)?;
+        if let Some(v) = &cfg.role {
+            self.conn.execute("UPDATE members SET role = ? WHERE id = ?", params![v, id])?;
+        }
+        if let Some(v) = &cfg.engine {
+            self.conn.execute("UPDATE members SET engine = ? WHERE id = ?", params![v, id])?;
+            if *v != before.engine {
+                // Another engine cannot resume this conversation.
+                self.set_session(id, None)?;
+            }
+        }
+        if let Some(v) = &cfg.model {
+            let model = Some(v.as_str()).filter(|m| !m.is_empty());
+            self.conn.execute("UPDATE members SET model = ? WHERE id = ?", params![model, id])?;
+        }
+        if let Some(v) = &cfg.effort {
+            let effort = Some(v.as_str()).filter(|e| !e.is_empty());
+            self.conn.execute("UPDATE members SET effort = ? WHERE id = ?", params![effort, id])?;
+        }
+        if let Some(v) = &cfg.instructions {
+            self.conn.execute("UPDATE members SET instructions = ? WHERE id = ?", params![v, id])?;
+        }
+        self.member(id)
+    }
+
+    pub fn remove_member(&self, id: i64) -> Result<()> {
+        self.conn.execute("UPDATE members SET removed = 1 WHERE id = ?", [id])?;
+        self.conn.execute("DELETE FROM inbox WHERE member_id = ?", [id])?;
+        Ok(())
+    }
+
+    pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
+        self.conn.execute(
+            "UPDATE members SET status = ?, activity = ? WHERE id = ?",
+            params![status, activity, id],
+        )?;
+        self.member(id)
+    }
+
+    pub fn set_activity(&self, id: i64, activity: &str) -> Result<Member> {
+        self.conn.execute("UPDATE members SET activity = ? WHERE id = ?", params![activity, id])?;
+        self.member(id)
+    }
+
+    pub fn set_session(&self, id: i64, session: Option<&str>) -> Result<()> {
+        self.conn.execute("UPDATE members SET session_id = ? WHERE id = ?", params![session, id])?;
+        Ok(())
+    }
+
+    pub fn advance_cursor(&self, id: i64, to: i64) -> Result<()> {
+        self.conn.execute("UPDATE members SET cursor = MAX(cursor, ?) WHERE id = ?", params![to, id])?;
+        Ok(())
+    }
+
+    /// After a daemon restart nothing is running: interrupted members wait
+    /// for an explicit retry, since their turn may have changed files.
+    pub fn recover_interrupted(&self) -> Result<()> {
+        self.conn.execute_batch(
+            "UPDATE inbox SET run_id = NULL WHERE acked = 0;
+             UPDATE runs SET status = 'failed', error = 'interrupted: the daemon stopped', ended_at = started_at WHERE status = 'running';
+             UPDATE members SET status = 'error', activity = 'interrupted: the daemon stopped' WHERE status = 'working';",
+        )?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ messages
+
+    pub fn insert_message(&self, group_id: i64, sender: &str, text: &str, mentions: &[String], kind: &str, extra: &MessageExtra) -> Result<Message> {
+        self.conn.execute(
+            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![group_id, sender, text, serde_json::to_string(mentions)?, kind, extra.reply_to, serde_json::to_string(&extra.attachments)?, now()],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        Ok(self.conn.query_row("SELECT * FROM messages WHERE id = ?", [id], message_row)?)
+    }
+
+    pub fn message(&self, group_id: i64, id: i64) -> Result<Message> {
+        self.conn
+            .query_row("SELECT * FROM messages WHERE group_id = ? AND id = ?", params![group_id, id], message_row)
+            .optional()?
+            .with_context(|| format!("no message #{id}"))
+    }
+
+    /// Messages that mention the boss and came after the boss last spoke: what waits on them.
+    pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM messages WHERE group_id = ?1 AND mentions LIKE '%\"boss\"%' AND id >
+               (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1 AND sender = 'boss')",
+            [group_id],
+            |r| r.get(0),
+        )?)
+    }
+
+    pub fn max_message_id(&self, group_id: i64) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?",
+            [group_id],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Messages oldest first. `before` pages backwards; `limit` keeps the newest.
+    pub fn messages(&self, group_id: i64, after: i64, before: Option<i64>, limit: i64) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id > ? AND id < ? ORDER BY id DESC LIMIT ?) ORDER BY id",
+        )?;
+        let before = before.unwrap_or(i64::MAX);
+        Ok(st.query_map(params![group_id, after, before, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Number of messages after `after`, not sent by `except`.
+    pub fn count_unseen(&self, group_id: i64, after: i64, except: &str) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM messages WHERE group_id = ? AND id > ? AND sender != ?",
+            params![group_id, after, except],
+            |r| r.get(0),
+        )?)
+    }
+
+    // ------------------------------------------------------------ inbox
+
+    pub fn route(&self, member_id: i64, message_id: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO inbox (member_id, message_id) VALUES (?, ?)",
+            params![member_id, message_id],
+        )?;
+        Ok(())
+    }
+
+    /// Idle members with unclaimed, unacked routed messages.
+    pub fn members_to_wake(&self) -> Result<Vec<Member>> {
+        let sql = format!(
+            "SELECT {MEMBER_COLS} FROM members m WHERE removed = 0 AND status = 'idle' AND EXISTS
+             (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL)
+             ORDER BY id"
+        );
+        let mut st = self.conn.prepare(&sql)?;
+        Ok(st.query_map([], member_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Pending routed messages of a member, oldest first.
+    pub fn pending(&self, member_id: i64) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.* FROM inbox i JOIN messages m ON m.id = i.message_id
+             WHERE i.member_id = ? AND i.acked = 0 AND i.run_id IS NULL ORDER BY m.id",
+        )?;
+        Ok(st.query_map([member_id], message_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Gives every pending routed message of the member to a run.
+    pub fn claim(&self, member_id: i64, run_id: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE inbox SET run_id = ? WHERE member_id = ? AND acked = 0 AND run_id IS NULL",
+            params![run_id, member_id],
+        )?;
+        Ok(())
+    }
+
+    /// The run succeeded: what it claimed is done.
+    pub fn ack_run(&self, run_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE inbox SET acked = 1 WHERE run_id = ?", [run_id])?;
+        Ok(())
+    }
+
+    /// The run failed or was stopped: its claims become pending again.
+    pub fn release_run(&self, run_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE inbox SET run_id = NULL WHERE run_id = ? AND acked = 0", [run_id])?;
+        Ok(())
+    }
+
+    /// The member read messages up to `upto` itself.
+    pub fn ack_upto(&self, member_id: i64, upto: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE inbox SET acked = 1 WHERE member_id = ? AND message_id <= ?",
+            params![member_id, upto],
+        )?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ cards
+
+    pub fn cards(&self, group_id: i64) -> Result<Vec<Card>> {
+        let mut st = self.conn.prepare("SELECT * FROM cards WHERE group_id = ? ORDER BY id")?;
+        Ok(st.query_map([group_id], card_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn card(&self, group_id: i64, id: i64) -> Result<Card> {
+        self.conn
+            .query_row("SELECT * FROM cards WHERE group_id = ? AND id = ?", params![group_id, id], card_row)
+            .optional()?
+            .with_context(|| format!("no card #{id}"))
+    }
+
+    pub fn create_card(&self, group_id: i64, title: &str, body: &str, assignee: Option<&str>, by: &str) -> Result<Card> {
+        let t = now();
+        self.conn.execute(
+            "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![group_id, title, body, assignee, by, t, t],
+        )?;
+        self.card(group_id, self.conn.last_insert_rowid())
+    }
+
+    pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
+        self.card(group_id, id)?;
+        if let Some(s) = &p.status {
+            if !crate::model::CARD_STATUSES.contains(&s.as_str()) {
+                bail!("unknown status {s:?} (use {})", crate::model::CARD_STATUSES.join(", "));
+            }
+        }
+        if let Some(fs) = &p.flags {
+            if let Some(bad) = fs.iter().find(|f| !crate::model::CARD_FLAGS.contains(&f.as_str())) {
+                bail!("unknown flag {bad:?} (use {})", crate::model::CARD_FLAGS.join(", "));
+            }
+        }
+        // Finishing a card settles everything that was pending on it.
+        let flags = if p.status.as_deref() == Some("done") { Some(String::new()) } else { p.flags.as_ref().map(|fs| fs.join(",")) };
+        if let Some(f) = flags {
+            self.conn.execute("UPDATE cards SET flags = ? WHERE id = ?", params![f, id])?;
+        }
+        let fields: [(&str, Option<Option<&str>>); 4] = [
+            ("title", p.title.as_deref().map(Some)),
+            ("body", p.body.as_deref().map(Some)),
+            ("status", p.status.as_deref().map(Some)),
+            ("assignee", p.assignee.as_deref().map(|a| Some(a).filter(|a| !a.is_empty()))),
+        ];
+        for (col, value) in fields {
+            if let Some(v) = value {
+                self.conn.execute(&format!("UPDATE cards SET {col} = ? WHERE id = ?"), params![v, id])?;
+            }
+        }
+        self.conn.execute("UPDATE cards SET updated_at = ? WHERE id = ?", params![now(), id])?;
+        self.card(group_id, id)
+    }
+
+    // ------------------------------------------------------------ runs
+
+    pub fn create_run(&self, m: &Member, log_path: &str) -> Result<Run> {
+        self.conn.execute(
+            "INSERT INTO runs (group_id, member_id, member, engine, started_at, log_path) VALUES (?, ?, ?, ?, ?, ?)",
+            params![m.group_id, m.id, m.name, m.engine, now(), log_path],
+        )?;
+        self.run(self.conn.last_insert_rowid())
+    }
+
+    pub fn set_run_log(&self, id: i64, log_path: &str) -> Result<()> {
+        self.conn.execute("UPDATE runs SET log_path = ? WHERE id = ?", params![log_path, id])?;
+        Ok(())
+    }
+
+    pub fn finish_run(&self, id: i64, status: &str, error: Option<&str>) -> Result<Run> {
+        self.conn.execute(
+            "UPDATE runs SET status = ?, error = ?, ended_at = ? WHERE id = ?",
+            params![status, error, now(), id],
+        )?;
+        self.run(id)
+    }
+
+    pub fn run(&self, id: i64) -> Result<Run> {
+        Ok(self.conn.query_row("SELECT * FROM runs WHERE id = ?", [id], run_row)?)
+    }
+
+    pub fn runs(&self, group_id: i64, member: Option<&str>, limit: i64) -> Result<Vec<Run>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM runs WHERE group_id = ? AND (? IS NULL OR member = ?) ORDER BY id DESC LIMIT ?",
+        )?;
+        Ok(st
+            .query_map(params![group_id, member, member, limit], run_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> (Store, Group, Member) {
+        let s = Store::memory();
+        let g = s.create_group("demo", "/tmp/demo").unwrap();
+        let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let lead = s.create_member(g.id, "lead", true, &cfg).unwrap();
+        (s, g, lead)
+    }
+
+    #[test]
+    fn claims_survive_failed_runs() {
+        let (s, g, lead) = setup();
+        let msg = s.insert_message(g.id, "boss", "hi", &[], "chat", &MessageExtra::default()).unwrap();
+        s.route(lead.id, msg.id).unwrap();
+        assert_eq!(s.members_to_wake().unwrap().len(), 1);
+
+        let run = s.create_run(&lead, "").unwrap();
+        s.claim(lead.id, run.id).unwrap();
+        assert!(s.members_to_wake().unwrap().is_empty());
+
+        s.release_run(run.id).unwrap();
+        assert_eq!(s.pending(lead.id).unwrap().len(), 1);
+
+        let run = s.create_run(&lead, "").unwrap();
+        s.claim(lead.id, run.id).unwrap();
+        s.ack_run(run.id).unwrap();
+        assert!(s.pending(lead.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn card_patch() {
+        let (s, g, _) = setup();
+        let c = s.create_card(g.id, "t", "", Some("fe"), "lead").unwrap();
+        let c = s.update_card(g.id, c.id, &CardPatch { status: Some("doing".into()), assignee: Some("".into()), ..Default::default() }).unwrap();
+        assert_eq!(c.status, "doing");
+        assert_eq!(c.assignee, None);
+        assert!(s.update_card(g.id, c.id, &CardPatch { status: Some("nope".into()), ..Default::default() }).is_err());
+        assert!(s.update_card(g.id, c.id, &CardPatch { status: Some("review".into()), ..Default::default() }).is_err());
+        let c = s.update_card(g.id, c.id, &CardPatch { flags: Some(vec!["review".into(), "blocked".into()]), ..Default::default() }).unwrap();
+        assert_eq!(c.flags, ["review", "blocked"]);
+        assert!(s.update_card(g.id, c.id, &CardPatch { flags: Some(vec!["late".into()]), ..Default::default() }).is_err());
+        let c = s.update_card(g.id, c.id, &CardPatch { status: Some("done".into()), ..Default::default() }).unwrap();
+        assert!(c.flags.is_empty());
+    }
+}

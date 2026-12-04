@@ -1,0 +1,61 @@
+import { useEffect, useState } from "react";
+import { Api, connect } from "./api";
+import { ChatView } from "./chat";
+import { NewGroup, Rail, TitleBar } from "./chrome";
+import { Icon, LogoMark } from "./design";
+import { Board, Panel, TaskSheet } from "./panels";
+import { MemberPage, Settings } from "./pages";
+import { actions, useStore } from "./store";
+
+export default function App() {
+  const [boot, setBoot] = useState<string | null>(null);
+  const api = useStore((s) => s.api);
+  const active = useStore((s) => s.active);
+  const view = useStore((s) => s.view);
+  const focusMember = useStore((s) => s.focusMember);
+  const openCard = useStore((s) => s.openCard);
+  const panelOpen = useStore((s) => s.panelOpen);
+  const connected = useStore((s) => s.connected);
+  const error = useStore((s) => s.error);
+  const hasGroups = useStore((s) => s.groups.length > 0);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    connect().then((url) => actions.start(new Api(url))).catch((e) => setBoot(String(e?.message ?? e)));
+  }, []);
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => actions.fail(null), 5000);
+    return () => clearTimeout(t);
+  }, [error]);
+
+  const chat = view === "chat";
+  return (
+    <div className="app mat-frame">
+      <TitleBar />
+      {!connected && api && <div className="banner"><Icon name="link" size={16} /><span className="grow">与后台的连接断了，正在重连…</span></div>}
+      <div className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""}`}>
+        <Rail />
+        <section className="canvas">
+          {boot ? (
+            <div className="empty"><LogoMark size={48} /><h3>没能启动后台</h3><p className="t3">{boot}</p></div>
+          ) : !hasGroups ? (
+            <div className="empty"><LogoMark size={56} /><h3>先建一个群</h3><p className="t3">一个群对应一个项目。负责人会按需要自己招人。</p><button className="btn btn--primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} />新建群</button></div>
+          ) : active === null ? null : view === "board" ? (
+            <Board groupId={active} />
+          ) : view === "settings" ? (
+            <Settings groupId={active} />
+          ) : view === "member" && focusMember ? (
+            <MemberPage groupId={active} name={focusMember} />
+          ) : (
+            <ChatView groupId={active} />
+          )}
+        </section>
+        {chat && active !== null && <div className="panel-col"><Panel groupId={active} /></div>}
+        {active !== null && openCard !== null && <TaskSheet groupId={active} cardId={openCard} />}
+      </div>
+      {error && <div className="toast toast--float"><Icon name="warning" size={16} /><span className="grow">{error}</span><button className="icon-btn icon-btn--sm" onClick={() => actions.fail(null)}><Icon name="close" size={12} /></button></div>}
+      {creating && <NewGroup onClose={() => setCreating(false)} />}
+    </div>
+  );
+}

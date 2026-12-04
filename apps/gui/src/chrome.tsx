@@ -1,0 +1,194 @@
+// Window chrome: the title bar (brand · current group · chat/board · panel toggle ·
+// window controls) and the rail (search · groups with counts · new group).
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ENGINES, inTauri, type Engine } from "./api";
+import { EngineMark, Icon, LogoMark, Wordmark, groupMark } from "./design";
+import { actions, useStore } from "./store";
+import { Dialog, Seg } from "./ui";
+
+const isMac = navigator.userAgent.includes("Mac");
+
+async function win() {
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow();
+}
+
+export function TitleBar() {
+  const group = useStore((s) => s.groups.find((g) => g.id === s.active));
+  const view = useStore((s) => s.view);
+  const panelOpen = useStore((s) => s.panelOpen);
+  const waiting = useStore((s) => (s.active !== null ? (s.groups.find((g) => g.id === s.active)?.waiting ?? 0) : 0));
+  const showPanelToggle = view === "chat";
+  return (
+    <div className={`titlebar ${isMac ? "titlebar--mac" : ""}`} data-tauri-drag-region>
+      {!isMac && <div className="brand" data-tauri-drag-region><LogoMark size={18} /><Wordmark height={9} /></div>}
+      {group && (view === "chat" || view === "board") && (
+        <>
+          <div className="tb-group"><span className="gm">{groupMark(group.name)}</span><b>{group.name}</b></div>
+          <Seg small value={view} onChange={(v) => actions.setView(v)} options={[
+            { value: "chat", label: <><Icon name="chat" size={14} />对话</> },
+            { value: "board", label: <><Icon name="board" size={14} />看板</> },
+          ]} />
+        </>
+      )}
+      {group && view === "settings" && <div className="tb-group"><span className="gm"><Icon name="dial" size={12} /></span><b>群设置 · {group.name}</b></div>}
+      {group && view === "member" && <div className="tb-group"><span className="gm"><Icon name="person" size={12} /></span><b>成员 · {group.name}</b></div>}
+      <div className="tb-right">
+        {showPanelToggle && (
+          <button className={`icon-btn tb-panel ${panelOpen ? "on" : ""}`} title="收起 / 展开侧栏（Ctrl / ⌘ + \）" onClick={() => actions.togglePanel()}>
+            <Icon name="panel" size={16} />
+            {!panelOpen && waiting > 0 && <span className="count count--needs">{waiting}</span>}
+          </button>
+        )}
+        {inTauri && !isMac && (
+          <div className="win-btns">
+            <button onClick={async () => (await win()).minimize()}><Icon name="win-min" size={16} /></button>
+            <button onClick={async () => (await win()).toggleMaximize()}><Icon name="win-max" size={16} /></button>
+            <button className="close" onClick={async () => (await win()).close()}><Icon name="win-close" size={16} /></button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Rail() {
+  const groups = useStore((s) => s.groups);
+  const active = useStore((s) => s.active);
+  const seen = useStore((s) => s.seen);
+  const [creating, setCreating] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const hl = useRef<HTMLDivElement>(null);
+  const shown = useRef(false);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(true); }
+      if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); actions.togglePanel(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+
+  const enter = (el: HTMLElement) => {
+    if (!hl.current) return;
+    hl.current.style.transition = shown.current ? "transform 260ms cubic-bezier(.2,.9,.3,1), opacity 80ms" : "opacity 80ms";
+    hl.current.style.transform = `translateY(${el.offsetTop}px)`;
+    hl.current.style.opacity = "1";
+    shown.current = true;
+  };
+  return (
+    <aside className="rail">
+      <button className="rail-search" onClick={() => setPalette(true)}>
+        <Icon name="search" size={16} /><span className="grow">搜索</span><span className="kbd">{isMac ? "⌘" : "Ctrl"}</span><span className="kbd">K</span>
+      </button>
+      <div className="rail-head">
+        <span className="label"><i>01</i>群</span>
+        <button className="icon-btn icon-btn--sm" title="新建群" onClick={() => setCreating(true)}><Icon name="plus" size={14} /></button>
+      </div>
+      <div className="rail-list" onPointerLeave={() => { shown.current = false; if (hl.current) hl.current.style.opacity = "0"; }}>
+        <div className="rail-hl" ref={hl} />
+        {groups.map((g) => {
+          const unread = g.id !== active && (g.last_message_id ?? 0) > (seen[g.id] ?? 0);
+          const waiting = g.waiting ?? 0;
+          return (
+            <div key={g.id} className={`rail-item ${g.id === active ? "on" : ""} ${unread ? "unread" : ""}`} tabIndex={0}
+              onPointerEnter={(e) => enter(e.currentTarget)} onClick={() => void actions.select(g.id)}
+              onKeyDown={(e) => e.key === "Enter" && void actions.select(g.id)}>
+              <span className="gm">{groupMark(g.name)}</span>
+              <span className="nm">{g.name}</span>
+              {waiting > 0 ? <span className="count count--needs" title={`${waiting} 件待你决定`}>{waiting}</span> : unread ? <span className="count dot" /> : null}
+            </div>
+          );
+        })}
+      </div>
+      <div className="rail-foot">
+        <button className="icon-btn" title="群设置" onClick={() => actions.setView("settings")}><Icon name="dial" size={18} /></button>
+      </div>
+      {creating && <NewGroup onClose={() => setCreating(false)} />}
+      {palette && <Palette onClose={() => setPalette(false)} onNew={() => { setPalette(false); setCreating(true); }} />}
+    </aside>
+  );
+}
+
+export function NewGroup({ onClose }: { onClose: () => void }) {
+  const api = useStore((s) => s.api)!;
+  const [cwd, setCwd] = useState("");
+  const [name, setName] = useState("");
+  const [engine, setEngine] = useState<Engine>("claude");
+  const [err, setErr] = useState("");
+  const pick = async () => {
+    if (!inTauri) return;
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const dir = await open({ directory: true });
+    if (typeof dir === "string") {
+      setCwd(dir);
+      if (!name) setName(dir.split(/[\\/]/).filter(Boolean).pop() ?? "");
+    }
+  };
+  const create = async () => {
+    try {
+      const g = await api.createGroup(name.trim() || cwd.split(/[\\/]/).pop() || "group", cwd.trim(), { engine, role: "负责人" });
+      await actions.reload();
+      await actions.select(g.id);
+      onClose();
+    } catch (e) {
+      setErr(String((e as Error).message));
+    }
+  };
+  return (
+    <Dialog title="新建群" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!cwd.trim()} onClick={create}>建群</button></>}>
+      <label className="field"><span className="lbl">主要工作目录</span>
+        <div className="input-row"><input className="input input--mono" value={cwd} placeholder="~/projects/…" onChange={(e) => setCwd(e.target.value)} /><button className="btn" onClick={pick}><Icon name="folder" size={16} />选择</button></div>
+      </label>
+      <label className="field"><span className="lbl">群名</span><input className="input" value={name} placeholder="默认取目录名" onChange={(e) => setName(e.target.value)} /></label>
+      <div className="field"><span className="lbl">负责人</span>
+        <Seg fill value={engine} onChange={setEngine} options={ENGINES.map(([id, n]) => ({ value: id, label: <><EngineMark id={id} color={id === engine} />{n}</> }))} />
+        <span className="help">模型和自定义提示可以稍后在群设置里改</span>
+      </div>
+      {err && <div className="err-msg">{err}</div>}
+    </Dialog>
+  );
+}
+
+function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
+  const groups = useStore((s) => s.groups);
+  const cards = useStore((s) => (s.active !== null ? (s.cards[s.active] ?? []) : []));
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  const items = useMemo(() => {
+    const all = [
+      ...groups.map((g) => ({ key: `g${g.id}`, icon: "chat", label: g.name, hint: "切换到群", run: () => actions.select(g.id) })),
+      ...cards.map((c) => ({ key: `c${c.id}`, icon: "tasks", label: `#${c.id} ${c.title}`, hint: "打开任务", run: () => actions.openCard(c.id) })),
+      { key: "new", icon: "plus", label: "新建群", hint: "", run: onNew },
+      { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.setView("settings") },
+      { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
+    ];
+    const t = q.trim().toLowerCase();
+    return t ? all.filter((i) => i.label.toLowerCase().includes(t)) : all;
+  }, [q, groups, cards]);
+  const run = (i: number) => { const it = items[i]; if (it) { onClose(); void it.run(); } };
+  return (
+    <div className="dialog-layer palette-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette pop-in">
+        <div className="palette-input"><Icon name="search" size={16} />
+          <input autoFocus value={q} placeholder="搜索群、任务，或输入命令" onChange={(e) => { setQ(e.target.value); setSel(0); }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") onClose();
+              else if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(sel + 1, items.length - 1)); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(sel - 1, 0)); }
+              else if (e.key === "Enter") run(sel);
+            }} />
+        </div>
+        <div className="palette-list">
+          {items.map((it, i) => (
+            <div key={it.key} className={`palette-item ${i === sel ? "on" : ""}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); run(i); }}>
+              <Icon name={it.icon} size={16} /><span className="grow">{it.label}</span><span className="t4 small">{it.hint}</span>
+            </div>
+          ))}
+          {!items.length && <div className="panel-quiet">没有匹配的结果</div>}
+        </div>
+      </div>
+    </div>
+  );
+}

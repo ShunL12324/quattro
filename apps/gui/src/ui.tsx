@@ -1,0 +1,176 @@
+// Shared controls built on the design system's CSS: segmented control, select, dialog.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { animate } from "motion";
+import { Icon } from "./design";
+
+// ------------------------------------------------------------------ segmented control
+// The thumb's two edges are separate springs: the edge in the direction of travel
+// leads (stiff), the other follows (soft) — a liquid slide with no bounce.
+const LEAD = { type: "spring", stiffness: 620, damping: 44 } as const;
+const TRAIL = { type: "spring", stiffness: 260, damping: 30 } as const;
+
+export interface SegOption<T extends string> {
+  value: T;
+  label: ReactNode;
+}
+export function Seg<T extends string>({ options, value, onChange, fill = false, small = false }: { options: SegOption<T>[]; value: T; onChange: (v: T) => void; fill?: boolean; small?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  const edges = useRef({ l: 0, r: 0 });
+  const runs = useRef<{ stop: () => void }[]>([]);
+
+  const place = (spring: boolean) => {
+    const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(value)}"]`);
+    if (!btn || !thumb.current) return;
+    const l2 = btn.offsetLeft, r2 = l2 + btn.offsetWidth;
+    const paint = () => {
+      thumb.current!.style.transform = `translateX(${edges.current.l - 3}px)`;
+      thumb.current!.style.width = `${edges.current.r - edges.current.l}px`;
+    };
+    runs.current.forEach((r) => r.stop());
+    runs.current = [];
+    const e = edges.current;
+    if (!spring || !(e.r > e.l)) {
+      e.l = l2; e.r = r2;
+      return paint();
+    }
+    const right = l2 > e.l;
+    runs.current = [
+      animate(e.l, l2, { ...(right ? TRAIL : LEAD), onUpdate: (v) => { e.l = v; paint(); } }),
+      animate(e.r, r2, { ...(right ? LEAD : TRAIL), onUpdate: (v) => { e.r = v; paint(); } }),
+    ];
+  };
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    place(!first.current);
+    first.current = false;
+  }, [value]);
+  useEffect(() => {
+    const ro = new ResizeObserver(() => place(false));
+    if (root.current) ro.observe(root.current);
+    return () => ro.disconnect();
+  }, [value]);
+
+  return (
+    <div ref={root} className={`seg ${fill ? "seg--fill" : ""} ${small ? "seg--sm" : ""}`} role="tablist"
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const i = options.findIndex((o) => o.value === value) + (e.key === "ArrowRight" ? 1 : -1);
+        if (options[i]) { e.preventDefault(); onChange(options[i].value); }
+      }}>
+      <span className="thumb" ref={thumb} />
+      {options.map((o) => (
+        <button key={o.value} data-v={o.value} className={o.value === value ? "on" : ""} role="tab" aria-selected={o.value === value}
+          onPointerDown={(e) => { if (e.button === 0 && o.value !== value) onChange(o.value); }}
+          onClick={() => o.value !== value && onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ select
+export interface SelectItem {
+  id: string;
+  label: string;
+  desc?: string;
+  tag?: string;
+}
+export function Select({ items, value, onChange, placeholder = "未选择", foot }: { items: SelectItem[]; value: string | null; onChange: (id: string) => void; placeholder?: string; foot?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const hl = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const current = items.find((i) => i.id === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  useEffect(() => {
+    if (open) setSel(Math.max(0, items.findIndex((i) => i.id === value)));
+  }, [open]);
+  useLayoutEffect(() => {
+    const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[sel];
+    if (!row || !hl.current) return;
+    hl.current.style.height = row.offsetHeight + "px";
+    animate(hl.current, { y: row.offsetTop }, { type: "spring", stiffness: 900, damping: 60 });
+  }, [sel, open]);
+
+  const choose = (i: number) => { const it = items[i]; if (it) { onChange(it.id); setOpen(false); } };
+  return (
+    <div ref={root} className={`select ${open ? "open" : ""}`}>
+      <button type="button" className="select-trigger" onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); return; }
+          if (!open) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setSel((sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length); }
+          else if (e.key === "Enter") { e.preventDefault(); choose(sel); }
+          else if (e.key === "Escape") setOpen(false);
+        }}>
+        <span className="select-value">{current ? <>{current.label}{current.tag && <span className="select-tag">{current.tag}</span>}</> : <span className="t4">{placeholder}</span>}</span>
+        <span className="select-chev" style={{ transform: open ? "rotate(180deg)" : "", transition: "transform 220ms var(--ease-standard)" }}><Icon name="chevron-down" size={16} /></span>
+      </button>
+      {open && (
+        <div className="select-pop">
+          <div className="menu select-menu pop-in">
+            <div className="menu-list" ref={list}>
+              <div className="menu-hl" ref={hl} />
+              {items.map((it, i) => (
+                <div key={it.id} className="menu-item" onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); choose(i); }}>
+                  <div>
+                    <div className="nm">{it.label}{it.tag && <span className="select-tag">{it.tag}</span>}</div>
+                    {it.desc && <div className="desc">{it.desc}</div>}
+                  </div>
+                  <span className="right">{it.id === value && <Icon name="check" size={14} />}</span>
+                </div>
+              ))}
+            </div>
+            {foot && <div className="menu-foot">{foot}</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ dialog
+export function Dialog({ title, onClose, children, foot, width = 480 }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; width?: number }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div className="dialog-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog pop-in" style={{ width }}>
+        <div className="dialog-head"><h4>{title}</h4><button className="icon-btn" onClick={onClose}><Icon name="close" size={16} /></button></div>
+        <div className="dialog-body">{children}</div>
+        {foot && <div className="dialog-foot">{foot}</div>}
+      </div>
+    </div>
+  );
+}
+
+export const EFFORTS: Record<string, string[]> = {
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  codex: ["minimal", "low", "medium", "high", "xhigh"],
+  agy: ["low", "medium", "high"],
+};
+export const EFFORT_CN: Record<string, string> = { minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高" };
+
+export const hhmm = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(+d) ? iso.slice(11, 16) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+};
+export const dayLabel = (iso: string) => {
+  const d = new Date(iso), today = new Date();
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const y = new Date(); y.setDate(today.getDate() - 1);
+  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return same(d, today) ? `今天 ${md}` : same(d, y) ? `昨天 ${md}` : md;
+};

@@ -1,0 +1,178 @@
+// Types mirror crates/quattro/src/model.rs; the client wraps the daemon's HTTP API.
+
+export type Engine = "claude" | "codex" | "agy";
+export const ENGINES: [Engine, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["agy", "Antigravity"]];
+export const STATUSES = ["todo", "doing", "done"] as const;
+export type CardStatus = (typeof STATUSES)[number];
+export type CardFlag = "review" | "blocked" | "needs";
+
+export interface Group {
+  id: number;
+  name: string;
+  cwd: string;
+  chain_budget: number;
+  chain_used: number;
+  paused: boolean;
+  created_at: string;
+  /** Only in the list response: newest message id, and how many messages wait on the boss. */
+  last_message_id?: number;
+  waiting?: number;
+}
+
+export interface Member {
+  id: number;
+  group_id: number;
+  name: string;
+  role: string;
+  engine: Engine;
+  model: string | null;
+  effort: string | null;
+  instructions: string;
+  is_lead: boolean;
+  session_id: string | null;
+  status: "idle" | "working" | "error" | "stopped";
+  activity: string;
+  cursor: number;
+  created_at: string;
+}
+
+export interface Message {
+  id: number;
+  group_id: number;
+  sender: string;
+  text: string;
+  mentions: string[];
+  kind: "chat" | "system";
+  reply_to: number | null;
+  attachments: string[];
+  created_at: string;
+}
+
+export interface Card {
+  id: number;
+  group_id: number;
+  title: string;
+  body: string;
+  status: CardStatus;
+  flags: CardFlag[];
+  assignee: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Run {
+  id: number;
+  group_id: number;
+  member_id: number;
+  member: string;
+  engine: Engine;
+  started_at: string;
+  ended_at: string | null;
+  status: "running" | "ok" | "failed" | "stopped";
+  error: string | null;
+  log_path: string;
+}
+
+export interface ModelInfo {
+  id: string;
+  label: string;
+  default: boolean;
+}
+
+export type DaemonEvent =
+  | { kind: "group"; group: Group }
+  | { kind: "group_removed"; group_id: number }
+  | { kind: "message"; group_id: number; message: Message }
+  | { kind: "member"; group_id: number; member: Member }
+  | { kind: "member_removed"; group_id: number; name: string }
+  | { kind: "card"; group_id: number; card: Card }
+  | { kind: "run"; group_id: number; run: Run };
+
+export interface MemberConfig {
+  role?: string;
+  engine?: Engine;
+  model?: string;
+  effort?: string;
+  instructions?: string;
+}
+
+export const inTauri = "__TAURI_INTERNALS__" in window;
+
+/** Resolves the daemon URL, starting the daemon through the desktop shell when needed. */
+export async function connect(): Promise<string> {
+  if (inTauri) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string>("ensure_daemon");
+  }
+  return import.meta.env.VITE_QUATTRO_URL ?? "http://127.0.0.1:47821";
+}
+
+export class Api {
+  constructor(readonly base: string) {}
+
+  private async call<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
+    const res = await fetch(this.base + path, {
+      method,
+      headers: raw ? { "content-type": "application/octet-stream" } : body === undefined ? undefined : { "content-type": "application/json" },
+      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let msg = text;
+      try {
+        msg = JSON.parse(text).error ?? text;
+      } catch {
+        /* plain text error */
+      }
+      throw new Error(msg);
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return text as T;
+    }
+  }
+
+  private g(id: number, rest = "") {
+    return `/api/groups/${id}${rest}`;
+  }
+
+  groups = () => this.call<Group[]>("GET", "/api/groups");
+  group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));
+  createGroup = (name: string, cwd: string, lead: MemberConfig) => this.call<Group>("POST", "/api/groups", { name, cwd, lead });
+  updateGroup = (id: number, patch: Partial<Pick<Group, "name" | "cwd" | "chain_budget">>) => this.call<Group>("PATCH", this.g(id), patch);
+  deleteGroup = (id: number) => this.call("DELETE", this.g(id));
+
+  messages = (id: number, opts: { before?: number; limit?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.before) q.set("before", String(opts.before));
+    q.set("limit", String(opts.limit ?? 200));
+    return this.call<Message[]>("GET", this.g(id, `/messages?${q}`));
+  };
+  post = (id: number, text: string, extra: { reply_to?: number | null; attachments?: string[] } = {}) =>
+    this.call<Message>("POST", this.g(id, "/messages"), { text, ...extra });
+  upload = (id: number, file: File) =>
+    this.call<{ path: string; size: number }>("POST", this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`), undefined, file);
+
+  recruit = (id: number, name: string, cfg: MemberConfig) => this.call<Member>("POST", this.g(id, "/members"), { name, by: "boss", ...cfg });
+  configure = (id: number, name: string, cfg: MemberConfig) => this.call<Member>("PATCH", this.g(id, `/members/${name}`), cfg);
+  memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") => this.call<Member>("POST", this.g(id, `/members/${name}/${action}`));
+  dismiss = (id: number, name: string) => this.call("DELETE", this.g(id, `/members/${name}?by=boss`));
+
+  createCard = (id: number, title: string, body = "") => this.call<Card>("POST", this.g(id, "/cards"), { title, body, by: "boss" });
+  updateCard = (id: number, cardId: number, patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string }) =>
+    this.call<Card>("PATCH", this.g(id, `/cards/${cardId}`), patch);
+
+  runs = (id: number, member?: string) => this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${member}` : ""}`));
+  runLog = (runId: number) => this.call<string>("GET", `/api/runs/${runId}/log?lines=400`);
+  models = (engine: Engine) => this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models`);
+
+  events(onEvent: (e: DaemonEvent) => void, onState: (connected: boolean) => void): () => void {
+    const es = new EventSource(this.base + "/api/events");
+    es.onopen = () => onState(true);
+    es.onerror = () => onState(false);
+    es.onmessage = (m) => onEvent(JSON.parse(m.data));
+    return () => es.close();
+  }
+}

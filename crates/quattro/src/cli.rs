@@ -1,0 +1,387 @@
+//! The `quattro` command line: agents (and the boss, from a terminal) talk
+//! to the daemon through these commands. Identity comes from the
+//! environment the daemon sets for agents; without it you act as the boss.
+
+use std::io::Read;
+
+use anyhow::{Result, bail};
+use clap::{Args, Parser, Subcommand};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::model::{BOSS, CARD_STATUSES, Card, Group, Member, Message};
+use crate::prompts::{format_card, format_message, format_team};
+
+pub const DEFAULT_PORT: u16 = 47821;
+
+#[derive(Parser)]
+#[command(name = "quattro", version, about = "A group chat for a team of CLI coding agents")]
+pub struct Cli {
+    /// Group id or name (default: $QUATTRO_GROUP, or the only group)
+    #[arg(long, short, global = true)]
+    pub group: Option<String>,
+    #[command(subcommand)]
+    pub cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+pub enum Cmd {
+    /// Run the daemon (the GUI starts it for you)
+    Daemon {
+        #[arg(long, env = "QUATTRO_PORT", default_value_t = DEFAULT_PORT)]
+        port: u16,
+        /// Turns that may run at once
+        #[arg(long, default_value_t = 4)]
+        max_running: usize,
+    },
+    /// Post a message; `@name` wakes that member. No text or `-` reads stdin.
+    Say { text: Vec<String> },
+    /// Show messages you have not seen yet
+    Read {
+        /// Show history before this message id instead (does not mark anything read)
+        #[arg(long)]
+        before: Option<i64>,
+        #[arg(long, default_value_t = 50)]
+        limit: i64,
+    },
+    /// List team members and what they are doing
+    Team,
+    /// Show the task board
+    Board {
+        /// Include done cards
+        #[arg(long)]
+        all: bool,
+    },
+    /// Create or change cards
+    #[command(subcommand)]
+    Card(CardCmd),
+    /// Add a member to the team (lead only)
+    Recruit {
+        name: String,
+        #[command(flatten)]
+        cfg: MemberArgs,
+    },
+    /// Remove a member from the team (lead only)
+    Dismiss { name: String },
+    /// Print detailed rules: board, worktree, collab, recruit
+    Guide { topic: Option<String> },
+    /// Show who you are acting as
+    Whoami,
+    /// Manage groups (boss)
+    #[command(subcommand)]
+    Group(GroupCmd),
+    /// Change a member's engine, model, role or instructions (boss)
+    Configure {
+        name: String,
+        #[command(flatten)]
+        cfg: MemberArgs,
+    },
+    /// Stop a member's running turn (boss)
+    Stop { name: String },
+    /// Run a failed or stopped member's pending messages again (boss)
+    Retry { name: String },
+}
+
+#[derive(Subcommand)]
+pub enum CardCmd {
+    /// Add a card
+    Add {
+        title: String,
+        /// Assignee
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long, default_value = "")]
+        body: String,
+    },
+    /// Show one card
+    Show { id: i64 },
+    /// Move a card: todo, doing, done
+    Move { id: i64, status: String },
+    /// Set or clear a flag: review, blocked, needs
+    Flag {
+        id: i64,
+        flag: String,
+        /// Clear the flag instead of setting it
+        #[arg(long)]
+        off: bool,
+    },
+    /// Assign a card ("" unassigns)
+    Assign { id: i64, name: String },
+    /// Edit a card's title or body
+    Edit {
+        id: i64,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        body: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum GroupCmd {
+    /// List groups
+    List,
+    /// Create a group for a project directory, with its lead
+    Create {
+        name: String,
+        #[arg(long)]
+        cwd: String,
+        #[command(flatten)]
+        lead: MemberArgs,
+    },
+}
+
+#[derive(Args, Default)]
+pub struct MemberArgs {
+    /// claude, codex or agy
+    #[arg(long)]
+    pub engine: Option<String>,
+    /// One line: what this member does
+    #[arg(long)]
+    pub role: Option<String>,
+    /// Model id ("" = the engine's default)
+    #[arg(long)]
+    pub model: Option<String>,
+    /// Standing instructions the member always sees
+    #[arg(long)]
+    pub instructions: Option<String>,
+}
+
+impl MemberArgs {
+    fn json(&self) -> Value {
+        json!({ "engine": self.engine, "role": self.role, "model": self.model, "instructions": self.instructions })
+    }
+}
+
+// ---------------------------------------------------------------- client
+
+struct Client {
+    base: String,
+    agent: ureq::Agent,
+}
+
+impl Client {
+    fn new() -> Self {
+        let base = std::env::var("QUATTRO_URL").unwrap_or_else(|_| {
+            let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT);
+            format!("http://127.0.0.1:{port}")
+        });
+        let agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        Self { base, agent }
+    }
+
+    fn send(&self, method: &str, path: &str, body: Option<Value>) -> Result<String> {
+        let url = format!("{}{path}", self.base);
+        let res = match (method, body) {
+            ("GET", _) => self.agent.get(&url).call(),
+            ("DELETE", _) => self.agent.delete(&url).call(),
+            ("POST", b) => self.agent.post(&url).send_json(b.unwrap_or(json!({}))),
+            ("PATCH", b) => self.agent.patch(&url).send_json(b.unwrap_or(json!({}))),
+            _ => unreachable!(),
+        };
+        let mut res = res.map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
+        let status = res.status();
+        let text = res.body_mut().read_to_string()?;
+        if !status.is_success() {
+            let msg = serde_json::from_str::<Value>(&text)
+                .ok()
+                .and_then(|v| v["error"].as_str().map(String::from))
+                .unwrap_or(text);
+            bail!("{msg}");
+        }
+        Ok(text)
+    }
+
+    fn json<T: DeserializeOwned>(&self, method: &str, path: &str, body: Option<Value>) -> Result<T> {
+        Ok(serde_json::from_str(&self.send(method, path, body)?)?)
+    }
+}
+
+/// Who the caller is and which group it acts in.
+struct Ctx {
+    client: Client,
+    me: String,
+    group: String,
+}
+
+impl Ctx {
+    fn new(group: Option<String>) -> Result<Self> {
+        let client = Client::new();
+        let me = std::env::var("QUATTRO_MEMBER").unwrap_or_else(|_| BOSS.into());
+        let group = match group.or_else(|| std::env::var("QUATTRO_GROUP").ok()) {
+            Some(g) => g,
+            None => {
+                let groups: Vec<Group> = client.json("GET", "/api/groups", None)?;
+                match groups.as_slice() {
+                    [only] => only.id.to_string(),
+                    [] => bail!("there are no groups yet; create one with `quattro group create`"),
+                    _ => bail!("several groups exist; pick one with --group"),
+                }
+            }
+        };
+        Ok(Self { client, me, group })
+    }
+
+    fn path(&self, rest: &str) -> String {
+        format!("/api/groups/{}{rest}", urlencode(&self.group))
+    }
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------- commands
+
+pub fn run(cli: Cli) -> Result<()> {
+    if let Cmd::Group(GroupCmd::List) = cli.cmd {
+        let groups: Vec<Group> = Client::new().json("GET", "/api/groups", None)?;
+        for g in groups {
+            println!("{}  {}  {}", g.id, g.name, g.cwd);
+        }
+        return Ok(());
+    }
+    if let Cmd::Group(GroupCmd::Create { name, cwd, lead }) = &cli.cmd {
+        let g: Group =
+            Client::new().json("POST", "/api/groups", Some(json!({ "name": name, "cwd": cwd, "lead": lead.json() })))?;
+        println!("created group {} ({}) at {}", g.id, g.name, g.cwd);
+        return Ok(());
+    }
+
+    let ctx = Ctx::new(cli.group)?;
+    let c = &ctx.client;
+    match cli.cmd {
+        Cmd::Say { text } => {
+            let text = if text.is_empty() || text == ["-"] {
+                let mut s = String::new();
+                std::io::stdin().read_to_string(&mut s)?;
+                s
+            } else {
+                text.join(" ")
+            };
+            let m: Message = c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text })))?;
+            println!("posted #{}", m.id);
+        }
+        Cmd::Read { before: Some(before), limit } => {
+            let msgs: Vec<Message> = c.json("GET", &ctx.path(&format!("/messages?before={before}&limit={limit}")), None)?;
+            print_messages(&msgs, &ctx.me);
+        }
+        Cmd::Read { before: None, limit } => {
+            if ctx.me == BOSS {
+                let msgs: Vec<Message> = c.json("GET", &ctx.path(&format!("/messages?limit={limit}")), None)?;
+                print_messages(&msgs, &ctx.me);
+                return Ok(());
+            }
+            let v: Value = c.json("POST", &ctx.path("/read"), Some(json!({ "member": ctx.me, "limit": limit })))?;
+            let msgs: Vec<Message> = serde_json::from_value(v["messages"].clone())?;
+            if msgs.is_empty() {
+                println!("no new messages");
+            }
+            print_messages(&msgs, &ctx.me);
+            let omitted = v["omitted"].as_i64().unwrap_or(0);
+            if let (true, Some(first)) = (omitted > 0, msgs.first()) {
+                println!("({omitted} older unseen messages; `quattro read --before {}` shows them)", first.id);
+            }
+        }
+        Cmd::Team => {
+            let team: Vec<Member> = c.json("GET", &ctx.path("/members"), None)?;
+            print!("{}", format_team(&team));
+        }
+        Cmd::Board { all } => {
+            let cards: Vec<Card> = c.json("GET", &ctx.path("/cards"), None)?;
+            for status in CARD_STATUSES {
+                if *status == "done" && !all {
+                    let n = cards.iter().filter(|c| c.status == "done").count();
+                    if n > 0 {
+                        println!("\n## done\n({n} cards; --all shows them)");
+                    }
+                    continue;
+                }
+                println!("\n## {status}");
+                for card in cards.iter().filter(|c| c.status == *status) {
+                    println!("- {}", format_card(card));
+                }
+            }
+        }
+        Cmd::Card(cmd) => card(&ctx, cmd)?,
+        Cmd::Recruit { name, cfg } => {
+            let mut body = cfg.json();
+            body["name"] = json!(name);
+            body["by"] = json!(ctx.me);
+            let m: Member = c.json("POST", &ctx.path("/members"), Some(body))?;
+            println!("{} joined ({}): {}", m.name, m.engine, m.role);
+        }
+        Cmd::Dismiss { name } => {
+            c.send("DELETE", &ctx.path(&format!("/members/{name}?by={}", urlencode(&ctx.me))), None)?;
+            println!("{name} left the group");
+        }
+        Cmd::Guide { topic: None } => {
+            println!("Topics: board, worktree, collab, recruit. Run `quattro guide <topic>`.");
+        }
+        Cmd::Guide { topic: Some(topic) } => {
+            let member = if ctx.me == BOSS { String::new() } else { format!("?member={}", urlencode(&ctx.me)) };
+            print!("{}", c.send("GET", &ctx.path(&format!("/guide/{topic}{member}")), None)?);
+        }
+        Cmd::Whoami => println!("{} in group {}", ctx.me, ctx.group),
+        Cmd::Configure { name, cfg } => {
+            let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(cfg.json()))?;
+            println!("{}: {} {} — {}", m.name, m.engine, m.model.unwrap_or_default(), m.role);
+        }
+        Cmd::Stop { name } => {
+            c.send("POST", &ctx.path(&format!("/members/{name}/stop")), None)?;
+            println!("asked {name} to stop");
+        }
+        Cmd::Retry { name } => {
+            c.send("POST", &ctx.path(&format!("/members/{name}/retry")), None)?;
+            println!("{name} will run its pending messages again");
+        }
+        Cmd::Daemon { .. } | Cmd::Group(_) => unreachable!(),
+    }
+    Ok(())
+}
+
+fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
+    let c = &ctx.client;
+    let patch = |id: i64, body: Value| -> Result<Card> { c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body)) };
+    let card: Card = match cmd {
+        CardCmd::Add { title, to, body } => c.json(
+            "POST",
+            &ctx.path("/cards"),
+            Some(json!({ "by": ctx.me, "title": title, "body": body, "assignee": to })),
+        )?,
+        CardCmd::Show { id } => {
+            let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
+            println!("{}\ncreated by {} · updated {}\n\n{}", format_card(&card), card.created_by, card.updated_at, card.body);
+            return Ok(());
+        }
+        CardCmd::Move { id, status } => patch(id, json!({ "status": status }))?,
+        CardCmd::Flag { id, flag, off } => {
+            let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
+            let mut flags: Vec<String> = card.flags.into_iter().filter(|f| *f != flag).collect();
+            if !off {
+                flags.push(flag);
+            }
+            patch(id, json!({ "flags": flags }))?
+        }
+        CardCmd::Assign { id, name } => patch(id, json!({ "assignee": name }))?,
+        CardCmd::Edit { id, title, body } => {
+            if title.is_none() && body.is_none() {
+                bail!("nothing to change: pass --title and/or --body");
+            }
+            patch(id, json!({ "title": title, "body": body }))?
+        }
+    };
+    println!("{}", format_card(&card));
+    Ok(())
+}
+
+fn print_messages(msgs: &[Message], me: &str) {
+    for m in msgs {
+        println!("{}", format_message(m, m.mentions.iter().any(|x| x == me)));
+    }
+}

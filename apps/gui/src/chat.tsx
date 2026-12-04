@@ -1,0 +1,170 @@
+// The conversation: messages with inline @ mentions and #card refs, attachments,
+// reply quotes, ghost quick actions, and the "XXX 正在输入" row above the composer.
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import type { Card, Member, Message } from "./api";
+import { Avatar, Flag, Icon, Pips, STATUS_STAGE, formsFor } from "./design";
+import { actions, typingFor, useStore, waitingOnBoss } from "./store";
+import { dayLabel, hhmm } from "./ui";
+import { Composer } from "./composer";
+
+const EMPTY: never[] = [];
+
+/** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). */
+function tokenize(text: string, names: Set<string>, cards: Set<number>) {
+  return text
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part
+            .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "boss" || n === "all" ? `${p}[@${n}](mention:${n})` : m))
+            .replace(/(^|[^\w&])#(?:card-)?(\d+)\b/g, (m, p, id) => (cards.has(+id) ? `${p}[#${id}](card:${id})` : m)),
+    )
+    .join("");
+}
+
+function Body({ text, names, cards }: { text: string; names: Set<string>; cards: Card[] }) {
+  const ids = useMemo(() => new Set(cards.map((c) => c.id)), [cards]);
+  const md = useMemo(() => tokenize(text, names, ids), [text, names, ids]);
+  return (
+    <Markdown remarkPlugins={[remarkGfm]} urlTransform={(u) => u}
+      components={{
+        a: ({ href = "", children }) => {
+          if (href.startsWith("mention:")) {
+            const n = href.slice(8);
+            return <span className={`mention ${n === "boss" ? "mention--boss" : ""}`}>{children}</span>;
+          }
+          if (href.startsWith("card:")) {
+            const c = cards.find((x) => x.id === +href.slice(5));
+            return c ? (
+              <span className="taskref" onClick={() => actions.openCard(c.id)}><Pips stage={STATUS_STAGE[c.status]} bare />#{c.id} {c.title}</span>
+            ) : <>{children}</>;
+          }
+          return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+        },
+      }}>
+      {md}
+    </Markdown>
+  );
+}
+
+const fileName = (p: string) => p.split(/[\\/]/).pop()!.replace(/^\d{8}-\d{9}-/, "");
+const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
+export function Files({ paths }: { paths: string[] }) {
+  if (!paths.length) return null;
+  return (
+    <div className="bubble-files">
+      {paths.map((p) => (
+        <span className="att" key={p} title={p}>
+          <span className="att-thumb"><Icon name={isImage(p) ? "image" : "file"} size={14} /></span>
+          <span className="att-name">{fileName(p)}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Actions({ m, groupId }: { m: Message; groupId: number }) {
+  const api = useStore((s) => s.api)!;
+  const [copied, setCopied] = useState(false);
+  const [carded, setCarded] = useState(false);
+  return (
+    <div className="msg-actions" role="toolbar" aria-label="消息操作">
+      <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} /></button>
+      <button className={`icon-btn ${copied ? "done" : ""}`} title="复制" onClick={async () => { await navigator.clipboard.writeText(m.text); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>
+        <Icon name={copied ? "check" : "copy"} size={14} />
+      </button>
+      <button className={`icon-btn ${carded ? "done" : ""}`} title="转成任务卡" onClick={async () => { await api.createCard(groupId, m.text.split("\n")[0].slice(0, 80), `来自 ${m.sender} 的消息 #${m.id}:\n\n${m.text}`); setCarded(true); }}>
+        <Icon name={carded ? "check" : "tasks"} size={14} />
+      </button>
+    </div>
+  );
+}
+
+const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, quoted }: {
+  m: Message; prev?: Message; forms: Record<string, string>; names: Set<string>; cards: Card[]; groupId: number; needs: boolean; quoted?: Message;
+}) {
+  const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
+  const quote = quoted && (
+    <div className="bubble-quote"><Icon name="reply" size={12} />{quoted.sender} · {quoted.text.replace(/\s+/g, " ").slice(0, 40)}</div>
+  );
+  return (
+    <Fragment>
+      {day && <div className="rule">{dayLabel(m.created_at)}</div>}
+      {m.kind === "system" ? (
+        <div className="event"><Icon name="warning" size={14} /><span>{m.text}</span></div>
+      ) : m.sender === "boss" ? (
+        <div className="msg msg--boss" id={`m${m.id}`}>
+          <div className="bubble">{quote}<Body text={m.text} names={names} cards={cards} /><Files paths={m.attachments} /></div>
+          <Actions m={m} groupId={groupId} />
+        </div>
+      ) : (
+        <div className={`msg ${needs ? "msg--needs" : ""}`} id={`m${m.id}`}>
+          <Avatar form={forms[m.sender]} title={m.sender} />
+          <div className="msg-main">
+            <div className="msg-head"><span className="msg-name">{m.sender}</span>{needs && <Flag kind="needs" />}<span className="msg-time">{hhmm(m.created_at)}</span></div>
+            {quote}
+            <div className="msg-body"><Body text={m.text} names={names} cards={cards} /></div>
+            <Files paths={m.attachments} />
+            <Actions m={m} groupId={groupId} />
+          </div>
+        </div>
+      )}
+    </Fragment>
+  );
+});
+
+export function Typing({ names, forms }: { names: string[]; forms: Record<string, string> }) {
+  if (!names.length) return null;
+  return (
+    <div className="typing">
+      <span className="typing-avs">{names.map((n) => <Avatar key={n} form={forms[n]} size="sm" typing />)}</span>
+      <span><b>{names.join("、")}</b> 正在输入</span>
+      <span className="q4"><i /><i /><i /><i /></span>
+    </div>
+  );
+}
+
+export function ChatView({ groupId }: { groupId: number }) {
+  const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const forms = useMemo(() => formsFor(members), [members]);
+  const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
+  const waiting = useMemo(() => new Set(waitingOnBoss(messages).map((m) => m.id)), [messages]);
+  const typing = typingFor(messages, members);
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, typing.length, groupId]);
+  useEffect(() => { stick.current = true; }, [groupId]);
+
+  return (
+    <div className="chat-col">
+      <div className="chat-scroll" ref={scroller}
+        onScroll={async (e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          if (el.scrollTop < 60 && messages.length >= 100) {
+            const h = el.scrollHeight;
+            if (await actions.loadOlder(groupId)) requestAnimationFrame(() => (el.scrollTop += el.scrollHeight - h));
+          }
+        }}>
+        <div className="chat">
+          {!messages.length && <div className="chat-empty">说一句你要什么，lead 会接手。</div>}
+          {messages.map((m, i) => (
+            <Row key={m.id} m={m} prev={messages[i - 1]} forms={forms} names={names} cards={cards} groupId={groupId}
+              needs={waiting.has(m.id)} quoted={m.reply_to ? byId.get(m.reply_to) : undefined} />
+          ))}
+        </div>
+      </div>
+      <Composer groupId={groupId} members={members} cards={cards} forms={forms} typing={<Typing names={typing} forms={forms} />} />
+    </div>
+  );
+}

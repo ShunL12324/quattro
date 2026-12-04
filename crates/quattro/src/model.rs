@@ -1,0 +1,176 @@
+//! Shared data types: what the daemon stores and what the API returns.
+
+use serde::{Deserialize, Serialize};
+
+/// Reserved sender name of the human boss.
+pub const BOSS: &str = "boss";
+/// Reserved sender name of daemon notices.
+pub const SYSTEM: &str = "system";
+/// Mention that addresses every agent member.
+pub const ALL: &str = "all";
+
+pub const ENGINES: &[&str] = &["claude", "codex", "agy"];
+/// Three stages. Review is not a stage: not every card needs one.
+pub const CARD_STATUSES: &[&str] = &["todo", "doing", "done"];
+/// Flags sit beside the stage and can combine: awaiting review, blocked, waiting on the boss.
+pub const CARD_FLAGS: &[&str] = &["review", "blocked", "needs"];
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Group {
+    pub id: i64,
+    pub name: String,
+    pub cwd: String,
+    /// How many agent-to-agent wakes may happen before the boss speaks again.
+    pub chain_budget: i64,
+    /// Agent-triggered runs since the boss last spoke.
+    pub chain_used: i64,
+    /// Agents stop waking each other until the boss speaks again.
+    pub paused: bool,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Member {
+    pub id: i64,
+    pub group_id: i64,
+    pub name: String,
+    pub role: String,
+    pub engine: String,
+    pub model: Option<String>,
+    /// Reasoning effort passed to the engine (low · medium · high · …); `None` = engine default.
+    pub effort: Option<String>,
+    /// Standing custom instructions appended to the system prompt.
+    pub instructions: String,
+    pub is_lead: bool,
+    /// The engine's conversation id, used to resume the member's context.
+    pub session_id: Option<String>,
+    /// idle | working | error | stopped. Only idle members are woken; a new
+    /// routed message or an explicit retry turns error/stopped back to idle.
+    pub status: String,
+    /// One line about what the member is doing right now.
+    pub activity: String,
+    /// Id of the newest message the member has seen.
+    pub cursor: i64,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Message {
+    pub id: i64,
+    pub group_id: i64,
+    pub sender: String,
+    pub text: String,
+    pub mentions: Vec<String>,
+    /// chat | system
+    pub kind: String,
+    /// The message this one answers (quick action "reply"); its author is woken.
+    pub reply_to: Option<i64>,
+    /// Absolute paths of attached files (copied under `<cwd>/.quattro/attachments/`).
+    pub attachments: Vec<String>,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Card {
+    pub id: i64,
+    pub group_id: i64,
+    pub title: String,
+    pub body: String,
+    pub status: String,
+    pub flags: Vec<String>,
+    pub assignee: Option<String>,
+    pub created_by: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Run {
+    pub id: i64,
+    pub group_id: i64,
+    pub member_id: i64,
+    pub member: String,
+    pub engine: String,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    /// running | ok | failed | stopped
+    pub status: String,
+    pub error: Option<String>,
+    pub log_path: String,
+}
+
+/// Live update pushed to the GUI over server-sent events.
+#[derive(Serialize, Clone, Debug)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Event {
+    Group { group: Group },
+    GroupRemoved { group_id: i64 },
+    Message { group_id: i64, message: Message },
+    Member { group_id: i64, member: Member },
+    MemberRemoved { group_id: i64, name: String },
+    Card { group_id: i64, card: Card },
+    Run { group_id: i64, run: Run },
+}
+
+/// A valid member name: lowercase ASCII letters, digits, `-`, `_`; starts with a letter.
+pub fn valid_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_lowercase())
+        && name.len() <= 24
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+        && ![BOSS, SYSTEM, ALL].contains(&name)
+}
+
+/// Extracts `@name` mentions (lowercased, deduplicated, in order). An `@`
+/// preceded by a letter or digit (an email address) is not a mention.
+pub fn parse_mentions(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '@' && (i == 0 || !chars[i - 1].is_ascii_alphanumeric()) {
+            let mut j = i + 1;
+            while j < chars.len()
+                && (chars[j].is_ascii_alphanumeric() || chars[j] == '-' || chars[j] == '_')
+            {
+                j += 1;
+            }
+            if j > i + 1 {
+                let name = chars[i + 1..j].iter().collect::<String>().to_ascii_lowercase();
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+pub fn now() -> String {
+    chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mentions() {
+        assert_eq!(parse_mentions("@fe 看一下, cc @be2."), vec!["fe", "be2"]);
+        assert_eq!(parse_mentions("mail a@b.com"), Vec::<String>::new());
+        assert_eq!(parse_mentions("@Lead @lead"), vec!["lead"]);
+        assert_eq!(parse_mentions("你好@fe，谢谢"), vec!["fe"]);
+        assert_eq!(parse_mentions("@dev_ ok"), vec!["dev_"]);
+    }
+
+    #[test]
+    fn names() {
+        assert!(valid_name("be2"));
+        assert!(!valid_name("2be"));
+        assert!(!valid_name("boss"));
+        assert!(!valid_name("Fe"));
+    }
+}

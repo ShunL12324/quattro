@@ -1,0 +1,131 @@
+//! Prompt text for agents: the standing system rules, the per-turn wake
+//! prompt, and the detailed guides served by `quattro guide`.
+
+use std::path::Path;
+
+use crate::model::{Card, Group, Member, Message, BOSS};
+
+const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
+const LEAD: &str = include_str!("../prompts/lead.md");
+
+pub const GUIDES: &[(&str, &str)] = &[
+    ("board", include_str!("../prompts/guide-board.md")),
+    ("worktree", include_str!("../prompts/guide-worktree.md")),
+    ("collab", include_str!("../prompts/guide-collab.md")),
+    ("recruit", include_str!("../prompts/guide-recruit.md")),
+];
+
+/// Values substituted into `{{key}}` placeholders.
+pub struct Vars<'a> {
+    pub member: &'a Member,
+    pub group: &'a Group,
+    pub bin: &'a str,
+}
+
+impl Vars<'_> {
+    fn render(&self, template: &str) -> String {
+        let lead_topics = if self.member.is_lead { "|recruit" } else { "" };
+        template
+            .replace("{{name}}", &self.member.name)
+            .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
+            .replace("{{group}}", &self.group.name)
+            .replace("{{cwd}}", &self.group.cwd)
+            .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
+            .replace("{{bin}}", self.bin)
+            .replace("{{lead_topics}}", lead_topics)
+    }
+}
+
+/// `<parent>/<repo>.worktrees` next to the project directory.
+pub fn worktrees_dir(cwd: &str) -> String {
+    let p = Path::new(cwd);
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
+    let parent = p.parent().unwrap_or(p);
+    parent.join(format!("{name}.worktrees")).to_string_lossy().replace('\\', "/")
+}
+
+/// Standing rules for a member: playbook, lead duties, custom instructions.
+pub fn system(v: &Vars) -> String {
+    let mut s = v.render(PLAYBOOK);
+    if v.member.is_lead {
+        s.push_str(&v.render(LEAD));
+    }
+    let custom = v.member.instructions.trim();
+    if !custom.is_empty() {
+        s.push_str("\n## Standing instructions from the boss\n\n");
+        s.push_str(custom);
+        s.push('\n');
+    }
+    s
+}
+
+pub fn guide(v: &Vars, topic: &str) -> Option<String> {
+    GUIDES.iter().find(|(t, _)| *t == topic).map(|(_, text)| v.render(text))
+}
+
+/// One line per message: `► #12 [10:31] boss: text`.
+pub fn format_message(m: &Message, for_me: bool) -> String {
+    let time = m.created_at.get(11..16).unwrap_or("");
+    let marker = if for_me { "►" } else { " " };
+    let sender = if m.kind == "system" { "(system)" } else { &m.sender };
+    let text = m.text.trim().replace('\n', "\n      ");
+    let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
+    let files = if m.attachments.is_empty() { String::new() } else { format!("\n      attachments: {}", m.attachments.join(", ")) };
+    format!("{marker} #{} [{time}] {sender}: {reply}{text}{files}", m.id)
+}
+
+pub fn format_team(team: &[Member]) -> String {
+    let mut s = format!("- {BOSS}: the human boss\n");
+    for m in team {
+        let lead = if m.is_lead { ", lead" } else { "" };
+        let state = match m.status.as_str() {
+            "working" if !m.activity.is_empty() => format!("working: {}", m.activity),
+            other => other.to_string(),
+        };
+        s.push_str(&format!("- {} ({}{lead}): {} [{state}]\n", m.name, m.engine, m.role));
+    }
+    s
+}
+
+pub fn format_card(c: &Card) -> String {
+    let who = c.assignee.as_deref().unwrap_or("unassigned");
+    let flags: String = c.flags.iter().map(|f| format!(" +{f}")).collect();
+    format!("#card-{} [{}{flags}] {} ({who})", c.id, c.status, c.title)
+}
+
+/// What a member sees when woken.
+pub struct Wake<'a> {
+    pub group: &'a Group,
+    pub team: &'a [Member],
+    /// Routed and recent messages, oldest first, with "addressed to me" flags.
+    pub messages: &'a [(Message, bool)],
+    /// Unseen messages left out of `messages`.
+    pub omitted: i64,
+    pub my_cards: &'a [Card],
+}
+
+pub fn wake(w: &Wake) -> String {
+    let mut s = format!("[quattro] You were woken up in \"{}\".\n\n## Team\n{}\n", w.group.name, format_team(w.team));
+    s.push_str("## New messages (oldest first, ► = addressed to you)\n");
+    for (m, mine) in w.messages {
+        s.push_str(&format_message(m, *mine));
+        s.push('\n');
+    }
+    if w.omitted > 0 {
+        let first = w.messages.first().map(|(m, _)| m.id).unwrap_or(0);
+        s.push_str(&format!(
+            "({} older unseen messages are not shown; `quattro read --before {first}` shows them.)\n",
+            w.omitted
+        ));
+    }
+    if !w.my_cards.is_empty() {
+        s.push_str("\n## Your open cards\n");
+        for c in w.my_cards {
+            s.push_str(&format!("- {}\n", format_card(c)));
+        }
+    }
+    s.push_str(
+        "\nDecide what to do now. Others only see what you post with `quattro say`; your final answer is not shown to anyone.\n",
+    );
+    s
+}

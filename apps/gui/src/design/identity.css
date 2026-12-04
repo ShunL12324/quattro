@@ -1,0 +1,45 @@
+/* Identity: drawn avatars, engine marks, the working dot, flags. */
+
+/* The clipped tile leaves the felt silhouette visible on either surface. */
+.av { --s: 28px; position: relative; flex: none; display: block; width: var(--s); height: var(--s); border-radius: calc(var(--s) * 0.32); overflow: hidden; background: #222; user-select: none; }
+[data-theme="paper"] .av { background: #f5f5f5; }
+.av > svg { display: block; width: 100%; height: 100%; border-radius: inherit !important; }
+.av--sm { --s: 20px; } .av--lg { --s: 40px; } .av--xl { --s: 56px; } .av--2xl { --s: 88px; }
+
+.av:not(.av--lg,.av--xl,.av--2xl) .felt-fine { display: none; }
+
+/* engine mark: official logo, shown in the member info row (not on the avatar) */
+.eng-mark { display: block; flex: none; }
+.eng { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--text-xs); }
+
+/* who line: name + role + engine, aligned on one line */
+.who { display: inline-flex; align-items: center; gap: 8px; }
+.who .role { font-size: var(--text-xs); color: var(--text-3); }
+
+/* working: a neutral dot that breathes slowly beside the name */
+.work-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-2); animation: q-breathe 2.4s ease-in-out infinite; }
+
+/* flags: short pills with a glyph; can coexist with any stage and with each other */
+.flag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; }
+.flag .i { width: 12px; height: 12px; }
+.flag--needs { color: var(--signal); background: var(--signal-soft); }
+.flag--blocked { color: var(--danger); background: var(--danger-soft); }
+
+/* avatar specimens */
+.av-row { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
+.av-row figure { margin: 0; display: grid; gap: 10px; justify-items: center; }
+.av-row figcaption { font-size: var(--text-xs); color: var(--text-4); }
+.av-set { display: grid; grid-template-columns: minmax(90px,.75fr) repeat(4,minmax(130px,1fr)); gap: 16px; }
+.av-company h4 { text-align: center; margin: 0 0 16px; color: var(--text-3); font-size: var(--text-xs); }
+.av-cast { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 4px; }
+.av-company:first-child .av-cast { grid-template-columns: 1fr; }
+.av-set figcaption { text-align: center; }
+@media (max-width: 1140px) {
+  .av-set { grid-template-columns: repeat(auto-fit,minmax(136px,1fr)); }
+}
+.av-set figure { margin: 0; display: grid; gap: 8px; justify-items: center; }
+.av-set figcaption { font-size: var(--text-xs); color: var(--text-3); }
+.flag--review { color: var(--text-1); background: var(--surface-hover); }
+
+.av { background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line-faint); }
+.av--icon { display: grid; place-items: center; } .av--icon > svg { width: 12px; height: 12px; }
