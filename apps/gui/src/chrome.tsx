@@ -1,6 +1,6 @@
 // Window chrome: the title bar (brand · current group · chat/board · panel toggle ·
 // window controls) and the rail (search · groups with counts · new group).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { inTauri } from "./api";
 import { Icon, LogoMark, Wordmark, groupMark } from "./design";
 import { Label, SetupFields, type Setup } from "./memberSetup";
@@ -176,20 +176,33 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
 
 function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const groups = useStore((s) => s.groups);
+  const active = useStore((s) => s.active);
   const cards = useStore((s) => (s.active !== null ? (s.cards[s.active] ?? EMPTY) : EMPTY));
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
   const items = useMemo(() => {
     const all = [
       ...groups.map((g) => ({ key: `g${g.id}`, icon: "chat", label: g.name, hint: "切换到群", run: () => actions.select(g.id) })),
       ...cards.map((c) => ({ key: `c${c.id}`, icon: "tasks", label: `#${c.id} ${c.title}`, hint: "打开任务", run: () => actions.openCard(c.id) })),
       { key: "new", icon: "plus", label: "新建群", hint: "", run: onNew },
-      { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.setView("settings") },
-      { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
+      ...(active !== null ? [
+        { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
+        { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
+        { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.setView("settings") },
+      ] : []),
     ];
     const t = q.trim().toLowerCase();
     return t ? all.filter((i) => i.label.toLowerCase().includes(t)) : all;
-  }, [q, groups, cards]);
+  }, [q, groups, cards, active]);
+  const idx = items.length ? Math.min(sel, items.length - 1) : 0;
+  useLayoutEffect(() => {
+    const row = list.current?.querySelectorAll<HTMLElement>(".palette-item")[idx];
+    const box = list.current;
+    if (!row || !box) return;
+    if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+  }, [idx, items.length]);
   const run = (i: number) => { const it = items[i]; if (it) { onClose(); void it.run(); } };
   return (
     <DialogLayer title="搜索" palette onClose={onClose}>
@@ -198,14 +211,15 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
           <input autoFocus value={q} placeholder="搜索群、任务，或输入命令" onChange={(e) => { setQ(e.target.value); setSel(0); }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(sel + 1, items.length - 1)); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(sel - 1, 0)); }
-              else if (e.key === "Enter") { e.preventDefault(); run(sel); }
+              if (!items.length) return;
+              if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(idx + 1, items.length - 1)); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(idx - 1, 0)); }
+              else if (e.key === "Enter") { e.preventDefault(); run(idx); }
             }} />
         </div>
-        <div className="palette-list">
+        <div className="palette-list" ref={list}>
           {items.map((it, i) => (
-            <div key={it.key} className={`palette-item ${i === sel ? "on" : ""}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); run(i); }}>
+            <div key={it.key} className={`palette-item ${i === idx ? "on" : ""}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); run(i); }}>
               <Icon name={it.icon} size={16} /><span className="grow">{it.label}</span><span className="t4 small">{it.hint}</span>
             </div>
           ))}
