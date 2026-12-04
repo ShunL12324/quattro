@@ -53,8 +53,14 @@ button.card, button.taskref { border: 0; text-align: start; }
 .event { display: flex; align-items: center; gap: 8px; margin: 4px 28px; font-size: var(--text-xs); color: var(--text-3); }
 
 /* composer menu floats above the composer */
-.composer-menu { position: absolute; left: 8px; bottom: calc(100% + 8px); z-index: 10; }
-.composer-menu .menu { max-height: 320px; overflow-y: auto; }
+.composer-menu { position: absolute; left: 8px; bottom: calc(100% + 8px); z-index: 10; max-width: calc(100% - 16px); }
+.composer-menu .menu { display: flex; flex-direction: column; max-width: 100%; max-height: min(320px, calc(100dvh - 180px)); overflow: hidden; }
+.composer-menu .menu-list { overflow-y: auto; min-height: 0; }
+.composer-menu .menu-label, .composer-menu .menu-foot { flex: none; }
+.composer-foot .icon-btn, .composer-foot .send { flex: none; }
+.composer-foot .err-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att:focus-within .att-x, .att--error .att-x { opacity: 1; }
+.att-x:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .att--error .att-size { color: var(--danger); }
 
 /* side panel */
