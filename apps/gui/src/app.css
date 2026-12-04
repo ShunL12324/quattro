@@ -7,6 +7,7 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 
 /* shared interactive focus & disabled states */
 :is(.icon-btn, .rail-item, .rail-search, .select-trigger, .send, .taskref, .card, .sheet-msg, .att-x, .mg):focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+.icon-btn, .send { flex: none; }
 .icon-btn:disabled { opacity: 0.4; pointer-events: none; }
 
 /* title bar: draggable everywhere except controls; native caption area on macOS */
@@ -25,6 +26,7 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 .shell--panel.panel-off { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0px; }
 .panel-col { min-width: 0; overflow: hidden; background: var(--surface-panel); }
 .panel-col > .panel { width: var(--panel-w); height: 100%; grid-template-rows: auto auto auto auto; overflow-y: auto; transition: opacity 180ms var(--ease-standard) 80ms; }
+.shell--panel .panel-col > .panel > * { opacity: 1; transition: none; }
 .panel-col > .panel > .panel-body { overflow: visible; }
 .panel-off .panel-col > .panel { opacity: 0; transition-delay: 0ms; transition-duration: 120ms; }
 .rail { overflow: hidden; }
@@ -82,7 +84,6 @@ button.card, button.taskref { border: 0; text-align: start; }
 .composer-menu .menu { display: flex; flex-direction: column; max-width: 100%; max-height: min(320px, calc(100dvh - 180px)); overflow: hidden; }
 .composer-menu .menu-list { overflow-y: auto; min-height: 0; }
 .composer-menu .menu-label, .composer-menu .menu-foot { flex: none; }
-.composer-foot .icon-btn, .composer-foot .send { flex: none; }
 .composer-foot .err-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att { max-width: 100%; min-width: 0; }
 .att-name { min-width: 0; }
@@ -170,6 +171,7 @@ button.card, button.taskref { border: 0; text-align: start; }
 .pop-in { animation: pop-in 220ms var(--ease-spring-css); }
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
 .toast--float { position: fixed; right: 20px; bottom: 20px; z-index: 60; max-width: calc(100vw - 40px); }
+.toast--float .ic-warning { color: var(--danger); }
 .toast--float .grow { min-width: 0; overflow-wrap: anywhere; }
 .banner { grid-row: 2; }
 
