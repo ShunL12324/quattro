@@ -161,7 +161,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           <textarea ref={input} className="composer-textarea" rows={2} value={text} placeholder="说你要什么。不 @ 人就交给 lead。"
             onChange={(e) => { setText(e.target.value); setFailed(""); requestAnimationFrame(refreshMenu); }}
             onScroll={(e) => { if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop; }}
-            onClick={refreshMenu} onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); setTimeout(() => setMenu(null), 120); }}
+            onClick={refreshMenu} onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); setMenu(null); }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;

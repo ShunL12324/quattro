@@ -1,6 +1,6 @@
 // Side panel (team grid + only what waits on the boss), the board (3 stages),
 // and the task detail sheet.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -28,10 +28,10 @@ export function Panel({ groupId }: { groupId: number }) {
       <div className="panel-head"><Icon name="team" size={16} /><h2>成员</h2><span className="panel-count">{members.length}</span></div>
       <div className="member-grid">
         {members.map((m) => (
-          <div className="mg" key={m.id} title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}`} onClick={() => actions.setView("member", m.name)}>
+          <button className="mg" key={m.id} title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}`} onClick={() => actions.setView("member", m.name)}>
             <Avatar form={forms[m.name]} size="lg" />
             <span className="mg-name">{m.name}{m.status === "working" && <WorkDot />}</span>
-          </div>
+          </button>
         ))}
         <button className="mg mg--add" title="手动添加成员（通常由 lead 按需招募）" onClick={() => setAdding(true)}>
           <span className="mg-plus"><Icon name="plus" size={16} /></span><span className="mg-name">添加</span>
@@ -81,13 +81,13 @@ function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void })
 // ------------------------------------------------------------------ board
 function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
   return (
-    <div className="card" onClick={() => actions.openCard(c.id)}>
-      <div className="task-head"><span className="task-title">{c.title}</span><span className="task-id">#{c.id}</span></div>
-      <div className="task-state"><Pips stage={STATUS_STAGE[c.status]} /><span className="task-flags">{c.flags.map((f) => <Flag key={f} kind={f} />)}</span></div>
-      <div className="task-meta">
+    <button className="card" onClick={() => actions.openCard(c.id)}>
+      <span className="task-head"><span className="task-title">{c.title}</span><span className="task-id">#{c.id}</span></span>
+      <span className="task-state"><Pips stage={STATUS_STAGE[c.status]} /><span className="task-flags">{c.flags.map((f) => <Flag key={f} kind={f} />)}</span></span>
+      <span className="task-meta">
         {c.assignee ? <span className="owner"><Avatar form={forms[c.assignee]} size="sm" />{c.assignee}</span> : <span className="t4">未分派</span>}
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }
 
@@ -118,10 +118,13 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
   const forms = useMemo(() => formsFor(members), [members]);
   const [tab, setTab] = useState<"body" | "msgs">("body");
+  const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && actions.openCard(null);
+    const opener = document.activeElement as HTMLElement | null;
+    close.current?.focus({ preventScroll: true });
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("dialog[open]") && actions.openCard(null);
     window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    return () => { window.removeEventListener("keydown", esc); opener?.focus({ preventScroll: true }); };
   }, []);
   if (!card) return null;
   const related = messages.filter((m) => new RegExp(`#(card-)?${card.id}\\b`).test(m.text));
@@ -132,7 +135,7 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
     <div className="sheet slide-in">
       <div className="sheet-head">
         <div className="sheet-bar"><span className="t4">#{card.id}</span>{card.flags.map((f) => <Flag key={f} kind={f} />)}<span className="grow" />
-          <button className="icon-btn" title="关闭" onClick={() => actions.openCard(null)}><Icon name="close" size={16} /></button></div>
+          <button ref={close} className="icon-btn" title="关闭" onClick={() => actions.openCard(null)}><Icon name="close" size={16} /></button></div>
         <h2>{card.title}</h2>
         <Pips stage={STATUS_STAGE[card.status]} lg />
         <div className="facts">
