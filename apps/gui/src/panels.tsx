@@ -76,10 +76,10 @@ function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void })
   };
   return (
     <Dialog title="添加成员" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!name.trim() || busy} aria-busy={busy} onClick={add}>添加</button></>}>
-      <label className="field"><Label icon="person">名字</Label><input className="input" autoFocus value={name} placeholder="fe · be2 · writer（小写字母、数字、- _）" onChange={(e) => { setName(e.target.value.toLowerCase()); setErr(""); }} onKeyDown={onEnter} /><span className="help">大家用 @名字 叫醒它</span></label>
+      <label className="field"><Label icon="person">名字</Label><input className="input" maxLength={24} value={name} placeholder="fe · be2 · writer（小写字母、数字、- _）" onChange={(e) => { setName(e.target.value.toLowerCase()); setErr(""); }} onKeyDown={onEnter} /><span className="help">大家用 @名字 叫醒它</span></label>
       <label className="field"><Label icon="edit">角色</Label><input className="input" value={role} placeholder="一句话：它负责什么" onChange={(e) => { setRole(e.target.value); setErr(""); }} onKeyDown={onEnter} /></label>
       <SetupFields value={setup} onChange={setSetup} />
-      {err && <div className="err-msg">{err}</div>}
+      {err && <div className="err-msg" role="alert">{err}</div>}
     </Dialog>
   );
 }
