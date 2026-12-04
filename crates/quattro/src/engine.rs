@@ -19,6 +19,9 @@ pub struct TurnInput<'a> {
     pub prompt: &'a str,
     /// A per-run directory the adapter may write files into.
     pub run_dir: &'a Path,
+    /// Who the turn runs as (QUATTRO_URL / QUATTRO_GROUP / QUATTRO_MEMBER). Set on the
+    /// process; engines that filter their tools' environment must pass these through.
+    pub identity: &'a [(String, String)],
 }
 
 /// A process to start: program, arguments, and what to write to its stdin.
@@ -190,6 +193,11 @@ impl Engine for Codex {
         }
         if let Some(e) = t.effort {
             args.extend(["-c".into(), format!("model_reasoning_effort={e}")]);
+        }
+        // Codex filters the environment its shell commands see; without these, `quattro say`
+        // would not know who is speaking. (JSON strings are valid TOML strings.)
+        for (k, v) in t.identity {
+            args.extend(["-c".into(), format!("shell_environment_policy.set.{k}={}", serde_json::to_string(v)?)]);
         }
         // `-` reads the prompt from stdin.
         args.push("-".into());
