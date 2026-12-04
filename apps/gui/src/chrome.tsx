@@ -19,7 +19,7 @@ export function TitleBar() {
   const view = useStore((s) => s.view);
   const panelOpen = useStore((s) => s.panelOpen);
   const waiting = useStore((s) => (s.active !== null ? (s.groups.find((g) => g.id === s.active)?.waiting ?? 0) : 0));
-  const showPanelToggle = view === "chat";
+  const showPanelToggle = !!group && view === "chat";
   return (
     <div className={`titlebar ${isMac ? "titlebar--mac" : ""}`} data-tauri-drag-region>
       {!isMac && <div className="brand" data-tauri-drag-region><LogoMark size={18} /><Wordmark height={9} /></div>}
@@ -36,7 +36,7 @@ export function TitleBar() {
       {group && view === "member" && <div className="tb-group"><span className="gm"><Icon name="person" size={12} /></span><b>成员 · {group.name}</b></div>}
       <div className="tb-right">
         {showPanelToggle && (
-          <button className={`icon-btn tb-panel ${panelOpen ? "on" : ""}`} title="收起 / 展开侧栏（Ctrl / ⌘ + \）" onClick={() => actions.togglePanel()}>
+          <button className={`icon-btn tb-panel ${panelOpen ? "on" : ""}`} aria-expanded={panelOpen} title={`收起 / 展开侧栏（${isMac ? "⌘" : "Ctrl"} + \\）` } onClick={() => actions.togglePanel()}>
             <Icon name="panel" size={16} />
             {!panelOpen && waiting > 0 && <span className="count count--needs">{waiting}</span>}
           </button>

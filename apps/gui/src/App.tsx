@@ -51,7 +51,7 @@ export default function App() {
             <ChatView groupId={active} />
           )}
         </section>
-        {chat && active !== null && <div className="panel-col"><Panel groupId={active} /></div>}
+        {chat && active !== null && <div className="panel-col" inert={!panelOpen}><Panel groupId={active} /></div>}
         {active !== null && openCard !== null && <TaskSheet groupId={active} cardId={openCard} />}
       </div>
       {error && <div className="toast toast--float"><Icon name="warning" size={16} /><span className="grow">{error}</span><button className="icon-btn icon-btn--sm" onClick={() => actions.fail(null)}><Icon name="close" size={12} /></button></div>}
