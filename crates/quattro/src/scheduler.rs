@@ -234,6 +234,11 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
 async fn attempt(app: &Arc<App>, t: &Turn, session: Option<&str>, run_dir: &Path, log_path: &Path) -> Result<Outcome> {
     let engine = engine::get(&t.member.engine).with_context(|| format!("unknown engine {}", t.member.engine))?;
     let cwd = PathBuf::from(&t.group.cwd);
+    let identity = vec![
+        ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
+        ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
+        ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
+    ];
     let inv = engine.invocation(&TurnInput {
         model: t.member.model.as_deref(),
         effort: t.member.effort.as_deref(),
@@ -241,6 +246,7 @@ async fn attempt(app: &Arc<App>, t: &Turn, session: Option<&str>, run_dir: &Path
         system: &t.system,
         prompt: &t.prompt,
         run_dir,
+        identity: &identity,
     })?;
     std::fs::write(run_dir.join("prompt.md"), &t.prompt)?;
     log(log_path, &format!("--- {} {} ---", inv.program, inv.args.join(" ")));
@@ -248,9 +254,7 @@ async fn attempt(app: &Arc<App>, t: &Turn, session: Option<&str>, run_dir: &Path
     let mut cmd = Command::new(&inv.program);
     cmd.args(&inv.args)
         .current_dir(&cwd)
-        .env("QUATTRO_URL", format!("http://127.0.0.1:{}", app.cfg.port))
-        .env("QUATTRO_GROUP", t.group.id.to_string())
-        .env("QUATTRO_MEMBER", &t.member.name)
+        .envs(identity.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .env("PATH", path_with_bin(&app.cfg.bin))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
