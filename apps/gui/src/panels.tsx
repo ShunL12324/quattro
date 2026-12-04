@@ -94,7 +94,7 @@ function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
         <span className="task-state"><span className="task-flags">{c.flags.map((f) => <Flag key={f} kind={f} />)}</span></span>
       )}
       <span className="task-meta">
-        {c.assignee ? <span className="owner"><Avatar form={forms[c.assignee]} size="sm" />{c.assignee}</span> : <span className="t4">未分派</span>}
+        {c.assignee ? <span className="owner"><Avatar form={forms[c.assignee]} seed={`${c.group_id}:${c.assignee}`} size="sm" /><span className="owner-txt">{c.assignee}</span></span> : <span className="t4">未分派</span>}
       </span>
     </button>
   );
@@ -127,10 +127,12 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
   const forms = useMemo(() => formsFor(members), [members]);
   const [tab, setTab] = useState<"body" | "msgs">("body");
+  const [busy, setBusy] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setTab("body");
+    setBusy(false);
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [cardId]);
   useEffect(() => {
@@ -141,10 +143,18 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
     return () => { window.removeEventListener("keydown", esc); opener?.focus({ preventScroll: true }); };
   }, []);
   if (!card) return null;
-  const related = messages.filter((m) => new RegExp(`(^|[^\\w&/])#(?:card-)?${card.id}\\b`).test(m.text));
+  const cardRe = new RegExp(`(^|[^\\w&/#])#(?:card-)?${card.id}\\b`);
+  const related = messages.filter((m) => m.text.split(/(```[\s\S]*?```|`[^`\n]*`)/g).some((part, i) => i % 2 === 0 && cardRe.test(part)));
   const owner = members.find((m) => m.name === card.assignee);
-  const move = (status: CardStatus) => api.updateCard(groupId, card.id, { status }).catch((e) => actions.fail(String(e.message)));
-  const toggle = (f: "review" | "blocked" | "needs") => api.updateCard(groupId, card.id, { flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] }).catch((e) => actions.fail(String(e.message)));
+  const patch = async (p: Parameters<typeof api.updateCard>[2]) => {
+    if (busy) return;
+    setBusy(true);
+    try { await api.updateCard(groupId, card.id, p); }
+    catch (e) { actions.fail(String((e as Error).message)); }
+    finally { setBusy(false); }
+  };
+  const move = (status: CardStatus) => void patch({ status });
+  const toggle = (f: "review" | "blocked" | "needs") => void patch({ flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] });
   return (
     <div className="sheet slide-in">
       <div className="sheet-head">
@@ -153,7 +163,7 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
         <h2>{card.title}</h2>
         <Pips stage={STATUS_STAGE[card.status]} lg />
         <div className="facts">
-          <span className="k">负责人</span><span className="v">{owner ? <><Avatar form={forms[owner.name]} size="sm" />{owner.name} · <EngineMark id={owner.engine} size={12} />{ENGINES.find((e) => e[0] === owner.engine)?.[1]}</> : <span className="t4">未分派</span>}</span>
+          <span className="k">负责人</span><span className="v">{card.assignee ? <><Avatar form={forms[card.assignee]} seed={`${groupId}:${card.assignee}`} size="sm" />{card.assignee}{owner && <> · <EngineMark id={owner.engine} size={12} />{ENGINES.find((e) => e[0] === owner.engine)?.[1]}</>}</> : <span className="t4">未分派</span>}</span>
           <span className="k">建卡</span><span className="v">{card.created_by} · {hhmm(card.created_at)}</span>
           <span className="k">更新</span><span className="v">{hhmm(card.updated_at)}</span>
         </div>
@@ -178,8 +188,8 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
         )}
         <div className="sheet-actions">
           <span className="t3">通常由 lead 推进。你也可以：</span><span className="grow" />
-          {card.status !== "done" && <button className="btn btn--sm" onClick={() => toggle("review")}><Icon name="stage-review" size={14} />{card.flags.includes("review") ? "取消待评审" : "标记待评审"}</button>}
-          {card.status !== "done" ? <button className="btn btn--sm" onClick={() => move("done")}><Icon name="check" size={14} />完成</button> : <button className="btn btn--sm" onClick={() => move("doing")}><Icon name="retry" size={14} />重新打开</button>}
+          {card.status !== "done" && <button className="btn btn--sm" disabled={busy} onClick={() => toggle("review")}><Icon name="stage-review" size={14} />{card.flags.includes("review") ? "取消待评审" : "标记待评审"}</button>}
+          {card.status !== "done" ? <button className="btn btn--sm" disabled={busy} onClick={() => move("done")}><Icon name="check" size={14} />完成</button> : <button className="btn btn--sm" disabled={busy} onClick={() => move("doing")}><Icon name="retry" size={14} />重新打开</button>}
         </div>
       </div>
     </div>

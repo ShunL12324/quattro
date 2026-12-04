@@ -112,9 +112,15 @@ button.card, button.taskref { border: 0; text-align: start; }
 
 /* board: column already names the stage, so cards only show flags */
 .board { height: 100%; box-sizing: border-box; overflow: hidden; }
-.board .col-body { overflow-y: auto; min-height: 0; }
-.board .card { transition: background var(--dur-fast); }
+.board .col-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.board .card { grid-template-columns: minmax(0, 1fr); min-width: 0; transition: background var(--dur-fast); }
 .board .card:hover { background: var(--surface-hover); }
+.board .task-head, .board .task-meta, .board .owner { min-width: 0; }
+.board .task-title { min-width: 0; overflow-wrap: anywhere; }
+.board .task-id { flex: none; }
+.board .task-flags { flex-wrap: wrap; }
+.board .owner-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-bar, .sheet-actions { flex-wrap: wrap; }
 
 /* pages (the spec page grid had a sub-nav column the app does not use) */
 .app .page { display: block; height: 100%; overflow-y: auto; }
