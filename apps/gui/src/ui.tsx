@@ -114,13 +114,13 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
   const choose = (i: number) => { const it = items[i]; if (it) { onChange(it.id); setOpen(false); } };
   return (
     <div ref={root} className={`select ${open ? "open" : ""}`}>
-      <button type="button" className="select-trigger" onClick={() => setOpen(!open)}
+      <button type="button" className="select-trigger" aria-expanded={open} onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); return; }
           if (!open) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setSel((sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length); }
           else if (e.key === "Enter") { e.preventDefault(); choose(sel); }
-          else if (e.key === "Escape") setOpen(false);
+          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
         }}>
         <span className="select-value">{current ? <>{current.label}{current.tag && <span className="select-tag">{current.tag}</span>}</> : <span className="t4">{placeholder}</span>}</span>
         <span className="select-chev" style={{ transform: open ? "rotate(180deg)" : "", transition: "transform 220ms var(--ease-standard)" }}><Icon name="chevron-down" size={16} /></span>
@@ -149,20 +149,27 @@ export function Select({ items, value, onChange, placeholder = "未选择", foot
 }
 
 // ------------------------------------------------------------------ dialog
+export function DialogLayer({ title, onClose, children, palette = false }: { title: string; onClose: () => void; children: ReactNode; palette?: boolean }) {
+  const layer = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = layer.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return <dialog ref={layer} aria-label={title} className={`dialog-layer${palette ? " palette-layer" : ""}`}
+    onCancel={(e) => { e.preventDefault(); onClose(); }}
+    onMouseDown={(e) => e.target === e.currentTarget && onClose()}>{children}</dialog>;
+}
+
 export function Dialog({ title, onClose, children, foot, width = 480 }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; width?: number }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
   return (
-    <div className="dialog-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <DialogLayer title={title} onClose={onClose}>
       <div className="dialog pop-in" style={{ width }}>
-        <div className="dialog-head"><h4>{title}</h4><button className="icon-btn" onClick={onClose}><Icon name="close" size={16} /></button></div>
+        <div className="dialog-head"><h4>{title}</h4><button className="icon-btn" aria-label="关闭" onClick={onClose}><Icon name="close" size={16} /></button></div>
         <div className="dialog-body">{children}</div>
         {foot && <div className="dialog-foot">{foot}</div>}
       </div>
-    </div>
+    </DialogLayer>
   );
 }
 

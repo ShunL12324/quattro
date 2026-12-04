@@ -5,7 +5,7 @@ import { inTauri } from "./api";
 import { Icon, LogoMark, Wordmark, groupMark } from "./design";
 import { Label, SetupFields, type Setup } from "./memberSetup";
 import { actions, useStore } from "./store";
-import { Dialog, Seg } from "./ui";
+import { Dialog, DialogLayer, Seg } from "./ui";
 
 const isMac = navigator.userAgent.includes("Mac");
 
@@ -64,6 +64,7 @@ export function Rail() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(true); }
       if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); actions.togglePanel(); }
     };
@@ -168,14 +169,13 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
   }, [q, groups, cards]);
   const run = (i: number) => { const it = items[i]; if (it) { onClose(); void it.run(); } };
   return (
-    <div className="dialog-layer palette-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <DialogLayer title="搜索" palette onClose={onClose}>
       <div className="palette pop-in">
         <div className="palette-input"><Icon name="search" size={16} />
           <input autoFocus value={q} placeholder="搜索群、任务，或输入命令" onChange={(e) => { setQ(e.target.value); setSel(0); }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              if (e.key === "Escape") onClose();
-              else if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(sel + 1, items.length - 1)); }
+              if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(sel + 1, items.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(sel - 1, 0)); }
               else if (e.key === "Enter") run(sel);
             }} />
@@ -189,6 +189,6 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
           {!items.length && <div className="panel-quiet">没有匹配的结果</div>}
         </div>
       </div>
-    </div>
+    </DialogLayer>
   );
 }
