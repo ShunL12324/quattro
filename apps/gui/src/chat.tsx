@@ -20,7 +20,7 @@ function tokenize(text: string, names: Set<string>, cards: Set<number>) {
         ? part
         : part
             .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "boss" || n === "all" ? `${p}[@${n}](mention:${n})` : m))
-            .replace(/(^|[^\w&])#(?:card-)?(\d+)\b/g, (m, p, id) => (cards.has(+id) ? `${p}[#${id}](card:${id})` : m)),
+            .replace(/(^|[^\w&/])#(?:card-)?(\d+)\b/g, (m, p, id) => (cards.has(+id) ? `${p}[#${id}](card:${id})` : m)),
     )
     .join("");
 }

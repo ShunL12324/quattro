@@ -105,7 +105,7 @@ export function WorkDot() {
 
 /** Group mark: two letters on a small tile. */
 export const groupMark = (name: string) => {
-  const parts = name.split(/[-_\s.]+/).filter(Boolean);
-  const s = parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2);
+  const parts = name.trim().split(/[-_\s.]+/).filter(Boolean);
+  const s = parts.length > 1 ? ([...parts[0]][0] ?? "") + ([...parts[1]][0] ?? "") : [...name.trim()].slice(0, 2).join("");
   return s.toUpperCase();
 };
