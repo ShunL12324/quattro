@@ -3,6 +3,7 @@ mod app;
 mod cli;
 mod engine;
 mod model;
+mod models;
 mod prompts;
 mod scheduler;
 mod store;

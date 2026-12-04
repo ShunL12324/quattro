@@ -257,11 +257,13 @@ impl Engine for Agy {
         if let Some(id) = t.session_id {
             args.extend(["--conversation".into(), id.into()]);
         }
-        if let Some(m) = t.model {
-            args.extend(["--model".into(), m.into()]);
-        }
-        if let Some(e) = t.effort {
-            args.extend(["--effort".into(), e.into()]);
+        // agy names a model's effort in its id (`gemini-4-neon-high`): a chosen model and
+        // effort combine into one leveled id; an effort alone uses `--effort`.
+        match (t.model, t.effort) {
+            (Some(m), Some(e)) => args.extend(["--model".into(), format!("{m}-{e}")]),
+            (Some(m), None) => args.extend(["--model".into(), m.into()]),
+            (None, Some(e)) => args.extend(["--effort".into(), e.into()]),
+            (None, None) => {}
         }
         // agy has no per-invocation system prompt flag: the rules travel with
         // every prompt so edits apply to resumed conversations too.

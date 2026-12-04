@@ -1,0 +1,249 @@
+//! Which models (and reasoning efforts) each engine offers, asked from the engine's own
+//! CLI the way it reports them — never from provider APIs, never touching credentials:
+//!   claude — `claude -p --input-format stream-json` + a `list_models` control request
+//!   codex  — `codex app-server`, JSON-RPC `initialize` then `model/list`
+//!   agy    — `agy acp`, `session/new`; models come back in the session's options
+//! Results are cached per engine; `refresh` asks again.
+
+use std::collections::HashMap;
+use std::process::Stdio;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, Command};
+
+#[derive(Serialize, Clone, Debug)]
+pub struct ModelInfo {
+    pub id: String,
+    pub label: String,
+    pub description: Option<String>,
+    pub default: bool,
+    /// Reasoning efforts this model accepts (empty: the engine has no effort setting for it).
+    pub efforts: Vec<String>,
+    pub default_effort: Option<String>,
+}
+
+const TTL: Duration = Duration::from_secs(30 * 60);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(45);
+static CACHE: Mutex<Option<HashMap<String, (Instant, Vec<ModelInfo>)>>> = Mutex::new(None);
+
+pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
+    if !refresh {
+        if let Some((at, v)) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(engine).cloned()) {
+            if at.elapsed() < TTL {
+                return Ok(v);
+            }
+        }
+    }
+    let models = tokio::time::timeout(PROBE_TIMEOUT, probe(engine))
+        .await
+        .with_context(|| format!("{engine} did not list its models within {}s", PROBE_TIMEOUT.as_secs()))??;
+    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(engine.to_string(), (Instant::now(), models.clone()));
+    Ok(models)
+}
+
+async fn probe(engine: &str) -> Result<Vec<ModelInfo>> {
+    match engine {
+        "claude" => claude().await,
+        "codex" => codex().await,
+        "agy" => agy().await,
+        other => bail!("unknown engine {other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------- process plumbing
+
+/// A line-oriented JSON conversation with a child process over stdin/stdout.
+struct Session {
+    child: Child,
+    lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+}
+
+impl Session {
+    fn start(program: &str, args: &[&str]) -> Result<Self> {
+        let mut cmd = Command::new(program);
+        cmd.args(args)
+            .current_dir(std::env::temp_dir())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let mut child = cmd.spawn().with_context(|| format!("starting {program} (is it installed and on PATH?)"))?;
+        let lines = BufReader::new(child.stdout.take().context("no stdout")?).lines();
+        Ok(Self { child, lines })
+    }
+
+    async fn send(&mut self, v: &Value) -> Result<()> {
+        let stdin = self.child.stdin.as_mut().context("no stdin")?;
+        stdin.write_all(format!("{v}\n").as_bytes()).await?;
+        stdin.flush().await?;
+        Ok(())
+    }
+
+    /// Reads lines until one satisfies `pick`.
+    async fn until<T>(&mut self, mut pick: impl FnMut(&Value) -> Option<T>) -> Result<T> {
+        while let Some(line) = self.lines.next_line().await? {
+            if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                if let Some(t) = pick(&v) {
+                    return Ok(t);
+                }
+            }
+        }
+        bail!("the process exited before answering")
+    }
+}
+
+fn strs(v: &Value) -> Vec<String> {
+    v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+fn str_at<'a>(v: &'a Value, p: &str) -> Option<&'a str> {
+    v.pointer(p).and_then(Value::as_str)
+}
+
+// ---------------------------------------------------------------- claude
+
+async fn claude() -> Result<Vec<ModelInfo>> {
+    let mut s = Session::start("claude", &["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])?;
+    s.send(&json!({ "type": "control_request", "request_id": "quattro-models", "request": { "subtype": "list_models" } })).await?;
+    let resp = s
+        .until(|v| (v["type"] == "control_response" && str_at(v, "/response/request_id") == Some("quattro-models")).then(|| v["response"].clone()))
+        .await?;
+    if resp["subtype"] != "success" {
+        bail!("claude: {}", str_at(&resp, "/error").unwrap_or("list_models failed"));
+    }
+    let list = resp.pointer("/response/models").and_then(Value::as_array).cloned().unwrap_or_default();
+    // "default" is not a model of its own: it marks which real model is the default.
+    let default_model = list.iter().find(|m| m["value"] == "default").and_then(|m| str_at(m, "/resolvedModel")).map(String::from);
+    Ok(list
+        .iter()
+        .filter(|m| m["value"] != "default" && m["disabled"] != true)
+        .map(|m| {
+            // Key rows by the versioned model id (claude-opus-5-5), not the alias (opus).
+            let id = str_at(m, "/resolvedModel").or(str_at(m, "/value")).unwrap_or_default().to_string();
+            ModelInfo {
+                default: default_model.is_some() && str_at(m, "/resolvedModel").map(String::from) == default_model,
+                label: str_at(m, "/displayName").unwrap_or(&id).to_string(),
+                description: str_at(m, "/description").map(String::from),
+                efforts: if m["supportsEffort"] == true { strs(&m["supportedEffortLevels"]) } else { vec![] },
+                default_effort: None,
+                id,
+            }
+        })
+        .collect())
+}
+
+// ---------------------------------------------------------------- codex
+
+async fn codex() -> Result<Vec<ModelInfo>> {
+    let mut s = Session::start("codex", &["app-server"])?;
+    s.send(&json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "quattro", "version": env!("CARGO_PKG_VERSION") } } })).await?;
+    s.until(|v| (v["id"] == 1).then_some(())).await?;
+    s.send(&json!({ "method": "initialized" })).await?;
+    s.send(&json!({ "id": 2, "method": "model/list", "params": { "limit": 100, "includeHidden": false } })).await?;
+    let resp = s.until(|v| (v["id"] == 2).then(|| v.clone())).await?;
+    if let Some(e) = resp.get("error") {
+        bail!("codex: {}", str_at(e, "/message").unwrap_or("model/list failed"));
+    }
+    let data = resp.pointer("/result/data").and_then(Value::as_array).cloned().unwrap_or_default();
+    Ok(data
+        .iter()
+        .filter(|m| m["hidden"] != true)
+        .map(|m| {
+            let id = str_at(m, "/model").or(str_at(m, "/id")).unwrap_or_default().to_string();
+            let efforts = m["supportedReasoningEfforts"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|e| str_at(e, "/reasoningEffort").map(String::from)).collect())
+                .unwrap_or_default();
+            ModelInfo {
+                label: str_at(m, "/displayName").unwrap_or(&id).to_string(),
+                description: str_at(m, "/description").map(String::from),
+                default: m["isDefault"] == true,
+                efforts,
+                default_effort: str_at(m, "/defaultReasoningEffort").map(String::from),
+                id,
+            }
+        })
+        .collect())
+}
+
+// ---------------------------------------------------------------- agy (Antigravity, ACP)
+
+const LEVELS: &[&str] = &["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// `gemini-4-neon-high` → (`gemini-4-neon`, `high`).
+fn split_level(id: &str) -> (&str, Option<&str>) {
+    for l in LEVELS {
+        if let Some(base) = id.strip_suffix(&format!("-{l}")) {
+            return (base, Some(l));
+        }
+    }
+    (id, None)
+}
+
+async fn agy() -> Result<Vec<ModelInfo>> {
+    let mut s = Session::start("agy", &["acp"])?;
+    s.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": 1, "clientCapabilities": {} } })).await?;
+    s.until(|v| (v["id"] == 1).then_some(())).await?;
+    let cwd = std::env::temp_dir().to_string_lossy().replace('\\', "/");
+    s.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "session/new", "params": { "cwd": cwd, "mcpServers": [] } })).await?;
+    let resp = s.until(|v| (v["id"] == 2).then(|| v.clone())).await?;
+    if let Some(e) = resp.get("error") {
+        bail!("agy: {}", str_at(e, "/message").unwrap_or("session/new failed"));
+    }
+    let r = &resp["result"];
+    // Be a polite client: close the throwaway session before the process goes away.
+    if let Some(id) = str_at(r, "/sessionId") {
+        let _ = s.send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "session/close", "params": { "sessionId": id } })).await;
+    }
+    // Efforts per family, from the leveled ids in availableModels.
+    let mut efforts: HashMap<String, Vec<String>> = HashMap::new();
+    for m in r.pointer("/models/availableModels").and_then(Value::as_array).into_iter().flatten() {
+        if let (base, Some(level)) = split_level(str_at(m, "/modelId").unwrap_or_default()) {
+            let e = efforts.entry(base.to_string()).or_default();
+            if !e.iter().any(|x| x == level) {
+                e.push(level.to_string());
+            }
+        }
+    }
+    for e in efforts.values_mut() {
+        e.sort_by_key(|l| LEVELS.iter().position(|x| x == l));
+    }
+    let opts = r["configOptions"].as_array().cloned().unwrap_or_default();
+    let model_opt = opts.iter().find(|o| o["category"] == "model" || o["id"] == "model").context("agy reported no model option")?;
+    let effort_default = opts.iter().find(|o| o["id"] == "thought_level").and_then(|o| str_at(o, "/currentValue")).map(String::from);
+    let current = str_at(model_opt, "/currentValue").unwrap_or_default().to_string();
+    Ok(model_opt["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|o| {
+            let id = str_at(o, "/value").unwrap_or_default().to_string();
+            ModelInfo {
+                label: str_at(o, "/name").unwrap_or(&id).to_string(),
+                description: str_at(o, "/description").map(String::from),
+                default: id == current,
+                efforts: efforts.get(&id).cloned().unwrap_or_default(),
+                default_effort: effort_default.clone(),
+                id,
+            }
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_level;
+
+    #[test]
+    fn levels() {
+        assert_eq!(split_level("gemini-4-neon-high"), ("gemini-4-neon", Some("high")));
+        assert_eq!(split_level("gemini-4-neon-xhigh"), ("gemini-4-neon", Some("xhigh")));
+        assert_eq!(split_level("gemini-pro-orchestrator"), ("gemini-pro-orchestrator", None));
+    }
+}

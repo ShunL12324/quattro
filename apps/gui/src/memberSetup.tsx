@@ -1,0 +1,89 @@
+// Engine · model · reasoning effort, as one reusable picker. Models and efforts come from
+// each engine's own CLI via the daemon (GET /api/engines/{engine}/models), cached here.
+import { useEffect, useState } from "react";
+import { ENGINES, type Engine, type ModelInfo } from "./api";
+import { EngineMark, Icon } from "./design";
+import { useStore } from "./store";
+import { EFFORT_CN, Seg, Select } from "./ui";
+
+const cache = new Map<Engine, Promise<ModelInfo[]>>();
+
+/** The engine's model list; `refresh()` asks the CLI again. */
+export function useModels(engine: Engine) {
+  const api = useStore((s) => s.api)!;
+  const [state, setState] = useState<{ models: ModelInfo[]; loading: boolean; error: string }>({ models: [], loading: true, error: "" });
+  const load = (refresh = false) => {
+    if (refresh || !cache.has(engine)) cache.set(engine, api.models(engine, refresh));
+    setState((s) => ({ ...s, loading: true, error: "" }));
+    const p = cache.get(engine)!;
+    p.then(
+      (models) => setState({ models, loading: false, error: "" }),
+      (e) => { cache.delete(engine); setState({ models: [], loading: false, error: String(e.message) }); },
+    );
+  };
+  useEffect(() => load(), [engine]);
+  return { ...state, refresh: () => load(true) };
+}
+
+export interface Setup {
+  engine: Engine;
+  /** `null` = the engine's default model. */
+  model: string | null;
+  /** `null` = the model's default effort. */
+  effort: string | null;
+}
+
+export const effortLabel = (e: string) => EFFORT_CN[e] ?? e;
+
+/** Field label with a leading icon (dialogs and forms). */
+export function Label({ icon, children }: { icon: string; children: React.ReactNode }) {
+  return <span className="lbl lbl--icon"><Icon name={icon} size={14} />{children}</span>;
+}
+
+export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e: Engine) => void }) {
+  return <Seg fill value={value} onChange={onChange} options={ENGINES.map(([id, n]) => ({ value: id, label: <><EngineMark id={id} color={id === value} />{n}</> }))} />;
+}
+
+export function ModelPicker({ engine, value, onChange }: { engine: Engine; value: string | null; onChange: (m: string | null) => void }) {
+  const { models, loading, error, refresh } = useModels(engine);
+  const def = models.find((m) => m.default);
+  const name = ENGINES.find((e) => e[0] === engine)?.[1];
+  return (
+    <Select
+      value={value ?? def?.id ?? null}
+      placeholder={loading ? "正在读取模型列表…" : error ? "读取失败，点开重试" : "未选择"}
+      onChange={(id) => onChange(id === def?.id ? null : id)}
+      items={models.map((m) => ({ id: m.id, label: m.id, desc: [m.label !== m.id ? m.label : "", m.description ?? ""].filter(Boolean).join(" · ") || undefined, tag: m.default ? "默认" : undefined }))}
+      foot={<><span className="model-src"><EngineMark id={engine} size={12} />{error ? <span className="t-danger">{error}</span> : <>来自 {name}</>}</span><span className="grow" />
+        <button className="icon-btn icon-btn--sm" title="重新读取" onMouseDown={(e) => { e.preventDefault(); refresh(); }}><Icon name="retry" size={14} /></button></>} />
+  );
+}
+
+export function EffortPicker({ engine, model, value, onChange }: { engine: Engine; model: string | null; value: string | null; onChange: (e: string | null) => void }) {
+  const { models } = useModels(engine);
+  const m = models.find((x) => x.id === model) ?? models.find((x) => x.default);
+  const efforts = m?.efforts ?? [];
+  if (!efforts.length) return <span className="t4 small">{m ? "这个模型没有推理强度选项" : "—"}</span>;
+  const current = value && efforts.includes(value) ? value : "default";
+  const def = m?.default_effort ? `默认（${effortLabel(m.default_effort)}）` : "默认";
+  return (
+    <div style={{ width: "100%" }}>
+      <Seg fill value={current} onChange={(e: string) => onChange(e === "default" ? null : e)}
+        options={[{ value: "default", label: def }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]} />
+    </div>
+  );
+}
+
+/** The three pickers stacked as form fields (dialogs). */
+export function SetupFields({ value, onChange }: { value: Setup; onChange: (s: Setup) => void }) {
+  return (
+    <>
+      <div className="field"><Label icon="terminal">引擎</Label>
+        <EnginePicker value={value.engine} onChange={(engine) => onChange({ engine, model: null, effort: null })} /></div>
+      <div className="field"><Label icon="dial">模型</Label>
+        <ModelPicker engine={value.engine} value={value.model} onChange={(model) => onChange({ ...value, model, effort: null })} /></div>
+      <div className="field"><Label icon="stages">推理强度</Label>
+        <EffortPicker engine={value.engine} model={value.model} value={value.effort} onChange={(effort) => onChange({ ...value, effort })} /></div>
+    </>
+  );
+}

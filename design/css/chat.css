@@ -63,3 +63,16 @@
 .event a { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 /* the conversation and its composer keep a readable measure on wide windows */
 .chat, .composer-wrap { width: 100%; max-width: var(--content-max); margin-inline: auto; }
+
+/* your own messages: the ghost actions sit to the left of the bubble on its last line,
+ * so they never reach into the next message; requests reserve room under their text */
+.msg--boss { display: flex; flex-direction: row-reverse; align-items: flex-end; justify-content: flex-start; gap: 6px; }
+.msg--boss > .msg-actions { position: static; margin-bottom: 4px; }
+.msg--needs { padding-bottom: 26px; }
+/* a little air between the text and the ghost row (still inside the gap to the next message) */
+.msg-main > .msg-actions { top: calc(100% + 3px); left: -4px; }
+.msg-actions .icon-btn { width: 20px; height: 20px; border-radius: 6px; }
+/* member actions moved to the name line in the app; restore the calm rhythm */
+.msg { padding-bottom: 10px; }
+.msg--needs { padding-bottom: 10px; }
+.msg-head .msg-actions { position: static; margin-left: 2px; }

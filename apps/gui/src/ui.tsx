@@ -161,7 +161,7 @@ export const EFFORTS: Record<string, string[]> = {
   codex: ["minimal", "low", "medium", "high", "xhigh"],
   agy: ["low", "medium", "high"],
 };
-export const EFFORT_CN: Record<string, string> = { minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高" };
+export const EFFORT_CN: Record<string, string> = { none: "关闭", minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高", ultra: "极限" };
 
 export const hhmm = (iso: string) => {
   const d = new Date(iso);

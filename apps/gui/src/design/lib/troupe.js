@@ -160,6 +160,8 @@
 
   const active = new Map();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // A page can force a mode with data-motion="full" | "reduce"; otherwise follow the OS.
+  const off = (el) => { const mode = el.closest('[data-motion]')?.dataset.motion; return mode === 'reduce' || (mode !== 'full' && reduced.matches); };
   function stop(el) {
     const state = active.get(el);
     if (!state) return;
@@ -169,7 +171,7 @@
   }
   function play(el, kind = 'hover') {
     if (!el?.matches?.('svg[data-troupe]')) return;
-    if (kind === 'stop' || reduced.matches || el.closest('[data-motion="reduce"]')) return stop(el);
+    if (kind === 'stop' || off(el)) return stop(el);
     if (kind !== 'hover' && kind !== 'typing') return;
     const current = active.get(el);
     if (current && (current.kind === 'typing' || current.kind === kind)) return current.end;
@@ -200,7 +202,7 @@
   }
   function stopIfReduced() {
     for (const el of active.keys()) {
-      if (reduced.matches || el.closest('[data-motion="reduce"]')) stop(el);
+      if (off(el)) stop(el);
     }
   }
   reduced.addEventListener('change',stopIfReduced);
