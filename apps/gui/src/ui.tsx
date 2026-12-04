@@ -308,9 +308,10 @@ export const plain = (t: string, keepBoss = false) =>
     .replace(/^\s*>\s?/gm, "")
     .replace(/^\s*[-*+]\s+/gm, "")
     .replace(/^\|?[\s:|-]+\|[\s:|-]*$/gm, " ")
+    .replace(/#card-(\d+)/g, "#$1")
     .replace(/[*`~|]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
-export const previewText = (m: { text: string; attachments?: string[] }, keepBoss = true) =>
+export const previewText = (m: { text: string; attachments?: string[] }, keepBoss = false) =>
   plain(m.text, keepBoss) || (m.attachments?.length ? m.attachments.map(fileName).join("、") : "");
