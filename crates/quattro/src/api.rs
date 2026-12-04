@@ -176,16 +176,15 @@ async fn upload_attachment(State(app): AppState, Path(key): Path<String>, Query(
     ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": body.len() }))
 }
 
-/// Models offered per engine. A seed list for now; probing each CLI comes later.
-async fn engine_models(Path(engine): Path<String>) -> ApiResult {
-    let m = |id: &str, label: &str, default: bool| json!({ "id": id, "label": label, "default": default });
-    let list = match engine.as_str() {
-        "claude" => vec![m("opus", "Opus", false), m("sonnet", "Sonnet", true), m("haiku", "Haiku", false), m("fable", "Fable", false)],
-        "codex" => vec![m("gpt-6.2-sol", "gpt-6.2-sol", true), m("gpt-6.2-astra", "gpt-6.2-astra", false), m("gpt-6.2-terra", "gpt-6.2-terra", false), m("gpt-6.2-luna", "gpt-6.2-luna", false)],
-        "agy" => vec![m("gemini-4-carbon", "Gemini 4 Carbon", true), m("gemini-4-neon", "Gemini 4 Neon", false), m("gemini-4-hydrogen", "Gemini 4 Hydrogen", false)],
-        other => return Err(anyhow::anyhow!("unknown engine {other:?}").into()),
-    };
-    ok(list)
+#[derive(Deserialize)]
+struct ModelsQuery {
+    #[serde(default)]
+    refresh: bool,
+}
+
+/// Models and reasoning efforts an engine offers, as its own CLI reports them (cached).
+async fn engine_models(Path(engine): Path<String>, Query(q): Query<ModelsQuery>) -> ApiResult {
+    ok(crate::models::list(&engine, q.refresh).await?)
 }
 
 #[derive(Deserialize)]

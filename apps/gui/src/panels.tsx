@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ENGINES, STATUSES, type Card, type CardStatus, type Engine, type Member, type Message } from "./api";
+import { ENGINES, STATUSES, type Card, type CardStatus, type Member, type Message } from "./api";
 import { Avatar, EngineMark, Flag, Icon, Pips, STAGES, STATUS_STAGE, WorkDot, formsFor } from "./design";
 import { actions, useStore, waitingOnBoss } from "./store";
 import { Dialog, Seg, hhmm } from "./ui";
+import { Label, SetupFields, type Setup } from "./memberSetup";
 
 const EMPTY: never[] = [];
 
@@ -60,19 +61,17 @@ function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void })
   const api = useStore((s) => s.api)!;
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
-  const [engine, setEngine] = useState<Engine>("claude");
+  const [setup, setSetup] = useState<Setup>({ engine: "claude", model: null, effort: null });
   const [err, setErr] = useState("");
   const add = async () => {
-    try { await api.recruit(groupId, name.trim(), { engine, role: role.trim() }); onClose(); }
+    try { await api.recruit(groupId, name.trim(), { engine: setup.engine, model: setup.model ?? undefined, effort: setup.effort ?? undefined, role: role.trim() }); onClose(); }
     catch (e) { setErr(String((e as Error).message)); }
   };
   return (
     <Dialog title="添加成员" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!name.trim()} onClick={add}>添加</button></>}>
-      <label className="field"><span className="lbl">名字</span><input className="input" autoFocus value={name} placeholder="fe · be2 · writer（小写字母、数字、- _）" onChange={(e) => setName(e.target.value.toLowerCase())} /><span className="help">大家用 @名字 叫醒它</span></label>
-      <label className="field"><span className="lbl">角色</span><input className="input" value={role} placeholder="一句话：它负责什么" onChange={(e) => setRole(e.target.value)} /></label>
-      <div className="field"><span className="lbl">引擎</span>
-        <Seg fill value={engine} onChange={setEngine} options={ENGINES.map(([id, n]) => ({ value: id, label: <><EngineMark id={id} color={id === engine} />{n}</> }))} />
-      </div>
+      <label className="field"><Label icon="person">名字</Label><input className="input" autoFocus value={name} placeholder="fe · be2 · writer（小写字母、数字、- _）" onChange={(e) => setName(e.target.value.toLowerCase())} /><span className="help">大家用 @名字 叫醒它</span></label>
+      <label className="field"><Label icon="edit">角色</Label><input className="input" value={role} placeholder="一句话：它负责什么" onChange={(e) => setRole(e.target.value)} /></label>
+      <SetupFields value={setup} onChange={setSetup} />
       {err && <div className="err-msg">{err}</div>}
     </Dialog>
   );

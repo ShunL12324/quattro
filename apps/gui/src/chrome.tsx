@@ -1,8 +1,9 @@
 // Window chrome: the title bar (brand · current group · chat/board · panel toggle ·
 // window controls) and the rail (search · groups with counts · new group).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, inTauri, type Engine } from "./api";
-import { EngineMark, Icon, LogoMark, Wordmark, groupMark } from "./design";
+import { inTauri } from "./api";
+import { Icon, LogoMark, Wordmark, groupMark } from "./design";
+import { Label, SetupFields, type Setup } from "./memberSetup";
 import { actions, useStore } from "./store";
 import { Dialog, Seg } from "./ui";
 
@@ -115,7 +116,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   const api = useStore((s) => s.api)!;
   const [cwd, setCwd] = useState("");
   const [name, setName] = useState("");
-  const [engine, setEngine] = useState<Engine>("claude");
+  const [lead, setLead] = useState<Setup>({ engine: "claude", model: null, effort: null });
   const [err, setErr] = useState("");
   const pick = async () => {
     if (!inTauri) return;
@@ -128,7 +129,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   };
   const create = async () => {
     try {
-      const g = await api.createGroup(name.trim() || cwd.split(/[\\/]/).pop() || "group", cwd.trim(), { engine, role: "负责人" });
+      const g = await api.createGroup(name.trim() || cwd.split(/[\\/]/).pop() || "group", cwd.trim(), { engine: lead.engine, model: lead.model ?? undefined, effort: lead.effort ?? undefined, role: "负责人" });
       await actions.reload();
       await actions.select(g.id);
       onClose();
@@ -138,14 +139,12 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog title="新建群" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!cwd.trim()} onClick={create}>建群</button></>}>
-      <label className="field"><span className="lbl">主要工作目录</span>
+      <label className="field"><Label icon="folder">主要工作目录</Label>
         <div className="input-row"><input className="input input--mono" value={cwd} placeholder="~/projects/…" onChange={(e) => setCwd(e.target.value)} /><button className="btn" onClick={pick}><Icon name="folder" size={16} />选择</button></div>
       </label>
-      <label className="field"><span className="lbl">群名</span><input className="input" value={name} placeholder="默认取目录名" onChange={(e) => setName(e.target.value)} /></label>
-      <div className="field"><span className="lbl">负责人</span>
-        <Seg fill value={engine} onChange={setEngine} options={ENGINES.map(([id, n]) => ({ value: id, label: <><EngineMark id={id} color={id === engine} />{n}</> }))} />
-        <span className="help">模型和自定义提示可以稍后在群设置里改</span>
-      </div>
+      <label className="field"><Label icon="chat">群名</Label><input className="input" value={name} placeholder="默认取目录名" onChange={(e) => setName(e.target.value)} /></label>
+      <div className="dialog-sec"><Icon name="baton" size={14} />负责人</div>
+      <SetupFields value={lead} onChange={setLead} />
       {err && <div className="err-msg">{err}</div>}
     </Dialog>
   );

@@ -102,5 +102,23 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 .msg-body blockquote { margin: 6px 0 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--text-2); }
 .msg-body li input[type=checkbox] { margin: 0 6px 0 0; vertical-align: -1px; accent-color: var(--text-2); }
 .msg-body ul:has(input[type=checkbox]) { list-style: none; padding-left: 2px; }
-/* thin, quiet scrollbars */
-* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+
+/* scrollbars: no arrows, a slim rounded thumb that shows while the area is hovered */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; background-color: transparent; }
+:hover::-webkit-scrollbar-thumb { background-color: var(--line); }
+::-webkit-scrollbar-thumb:hover { background-color: var(--line-strong); }
+
+/* member messages: ghost actions sit on the name line, after the time (no extra height) */
+.msg-head .msg-actions { position: static; margin-left: 2px; }
+.msg:hover .msg-time, .msg:focus-within .msg-time { opacity: 1; }
+
+/* form labels with an icon; a quiet section line inside dialogs */
+.lbl--icon { display: inline-flex; align-items: center; gap: 6px; }
+.lbl--icon .ic { color: var(--text-3); }
+.dialog-sec { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line-faint); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-2); }
+.model-src { display: inline-flex; align-items: center; gap: 6px; }
+.t-danger { color: var(--danger); }

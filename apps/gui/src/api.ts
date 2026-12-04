@@ -77,7 +77,11 @@ export interface Run {
 export interface ModelInfo {
   id: string;
   label: string;
+  description: string | null;
   default: boolean;
+  /** Reasoning efforts this model accepts; empty when the engine has none for it. */
+  efforts: string[];
+  default_effort: string | null;
 }
 
 export type DaemonEvent =
@@ -166,7 +170,7 @@ export class Api {
 
   runs = (id: number, member?: string) => this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${member}` : ""}`));
   runLog = (runId: number) => this.call<string>("GET", `/api/runs/${runId}/log?lines=400`);
-  models = (engine: Engine) => this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models`);
+  models = (engine: Engine, refresh = false) => this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 
   events(onEvent: (e: DaemonEvent) => void, onState: (connected: boolean) => void): () => void {
     const es = new EventSource(this.base + "/api/events");

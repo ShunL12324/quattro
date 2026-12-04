@@ -5,6 +5,8 @@ import "@fontsource/instrument-sans/500.css";
 import "@fontsource/instrument-sans/600.css";
 import "@fontsource/instrument-sans/700.css";
 import "@fontsource/fragment-mono/400.css";
+// Motion always plays, whatever the OS "reduce animations" setting says (product decision).
+document.documentElement.dataset.motion = "full";
 // Design system (shared with design/): globals first, then the drawing libraries.
 import "./design/setup";
 import "./design/lib/icons.js";

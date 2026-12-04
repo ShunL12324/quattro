@@ -1,9 +1,10 @@
 // Full-canvas pages: group settings (group + lead) and a member's page (config + runs).
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type Engine, type Member, type ModelInfo, type Run } from "./api";
+import { ENGINES, type Engine, type Member, type Run } from "./api";
 import { Avatar, EngineMark, Icon, WorkDot, formsFor } from "./design";
 import { actions, useStore } from "./store";
-import { EFFORTS, EFFORT_CN, Seg, Select, hhmm } from "./ui";
+import { hhmm } from "./ui";
+import { EffortPicker, EnginePicker, ModelPicker } from "./memberSetup";
 
 const EMPTY: never[] = [];
 
@@ -28,31 +29,15 @@ function Field({ value, onSave, mono = false, num = false, area = false, placeho
   );
 }
 
-/** Engine · model · effort · instructions for one member. */
+/** Engine · model · effort · instructions for one member (saved as you change them). */
 function MemberConfigRows({ groupId, m }: { groupId: number; m: Member }) {
   const api = useStore((s) => s.api)!;
-  const [models, setModels] = useState<ModelInfo[]>([]);
-  useEffect(() => { api.models(m.engine).then(setModels, () => setModels([])); }, [m.engine]);
   const save = (cfg: Parameters<typeof api.configure>[2]) => api.configure(groupId, m.name, cfg).catch((e) => actions.fail(String(e.message)));
-  const efforts = EFFORTS[m.engine] ?? [];
-  const def = models.find((x) => x.default);
   return (
     <>
-      <Row k="引擎" d="切换会开始新会话">
-        <Seg fill value={m.engine} onChange={(e: Engine) => save({ engine: e, model: "", effort: "" })}
-          options={ENGINES.map(([id, n]) => ({ value: id, label: <><EngineMark id={id} color={id === m.engine} />{n}</> }))} />
-      </Row>
-      <Row k="模型" d="列表由引擎报告">
-        <Select value={m.model ?? def?.id ?? null} onChange={(id) => save({ model: id === def?.id ? "" : id })}
-          items={models.map((x) => ({ id: x.id, label: x.label, tag: x.default ? "默认" : undefined }))}
-          foot={<span><EngineMark id={m.engine} size={12} />来自 {ENGINES.find((e) => e[0] === m.engine)?.[1]}</span>} />
-      </Row>
-      <Row k="推理强度" d="越高越慢，也越仔细">
-        <div style={{ width: "100%" }}>
-          <Seg fill value={m.effort ?? "default"} onChange={(e: string) => save({ effort: e === "default" ? "" : e })}
-            options={[{ value: "default", label: "默认" }, ...efforts.map((e) => ({ value: e, label: EFFORT_CN[e] ?? e }))]} />
-        </div>
-      </Row>
+      <Row k="引擎" d="切换会开始新会话"><EnginePicker value={m.engine} onChange={(e: Engine) => save({ engine: e, model: "", effort: "" })} /></Row>
+      <Row k="模型" d="列表由引擎自己报告"><ModelPicker engine={m.engine} value={m.model} onChange={(model) => save({ model: model ?? "", effort: "" })} /></Row>
+      <Row k="推理强度" d="越高越慢，也越仔细"><EffortPicker engine={m.engine} model={m.model} value={m.effort} onChange={(effort) => save({ effort: effort ?? "" })} /></Row>
       <Row k="自定义提示" d="每一轮都附加到系统提示后面" top>
         <Field area value={m.instructions} placeholder="例如：合并前必须跑完 cargo test。" onSave={(v) => save({ instructions: v })} />
       </Row>
