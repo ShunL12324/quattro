@@ -46,8 +46,11 @@ export function formsFor(members: Member[]): Record<string, string> {
 }
 
 const SIZES = { sm: "av--sm", md: "", lg: "av--lg", xl: "av--xl", xxl: "av--2xl" } as const;
-export function Avatar({ form, size = "md", title, typing = false }: { form?: string; size?: keyof typeof SIZES; title?: string; typing?: boolean }) {
-  const html = useMemo(() => (form ? avatars().svg(form) : ""), [form]);
+export function Avatar({ form, seed, size = "md", title, typing = false }: { form?: string; seed?: string; size?: keyof typeof SIZES; title?: string; typing?: boolean }) {
+  const html = useMemo(() => {
+    const resolved = form || (seed ? avatars().assign(seed, {}).form : "");
+    return resolved ? avatars().svg(resolved) : "";
+  }, [form, seed]);
   return <span className={`av ${SIZES[size]} ${typing ? "is-typing" : ""}`} title={title} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

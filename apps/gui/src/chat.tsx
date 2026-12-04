@@ -20,7 +20,7 @@ function tokenize(text: string, names: Set<string>, cards: Set<number>) {
         ? part
         : part
             .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "boss" || n === "all" ? `${p}[@${n}](mention:${n})` : m))
-            .replace(/(^|[^\w&/])#(?:card-)?(\d+)\b/g, (m, p, id) => (cards.has(+id) ? `${p}[#${id}](card:${id})` : m)),
+            .replace(/(^|[^\w&/#])#(?:card-)?(\d+)\b/g, (m, p, id) => (cards.has(+id) ? `${p}[#${id}](card:${id})` : m)),
     )
     .join("");
 }
@@ -133,7 +133,7 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
         </div>
       ) : (
         <div className={`msg ${needs ? "msg--needs" : ""}`} tabIndex={-1} id={`m${m.id}`}>
-          <Avatar form={forms[m.sender]} title={m.sender} />
+          <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
           <div className="msg-main">
             <div className="msg-head"><span className="msg-name">{m.sender}</span>{needs && <Flag kind="needs" />}<span className="msg-time">{hhmm(m.created_at)}</span></div>
             {quote}
