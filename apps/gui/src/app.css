@@ -197,3 +197,7 @@ button.card, button.taskref { border: 0; text-align: start; }
 :hover::-webkit-scrollbar-thumb { background-color: var(--line); }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--line-strong); }
 .confirm-body { margin: 0; font-size: var(--text-sm); color: var(--text-2); line-height: 1.6; }
+
+/* side columns scale with the window so the conversation keeps room on small screens
+ * (960px: rail 200 + panel 272 → ~490px of conversation; wide screens keep 232 / 336) */
+:root { --rail-w: clamp(200px, 17vw, 232px); --panel-w: clamp(272px, 24vw, 336px); }
