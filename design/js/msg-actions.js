@@ -8,8 +8,8 @@
   </div>`;
 
   // Toolbars are added lazily, so messages inserted later (live answers) get one too.
-  // Members: on the name line after the time. Boss: beside the bubble.
-  const slot = (msg) => $(".msg-head", msg) || msg;
+  // Members: under the text (in the lane below it). Boss: beside the bubble.
+  const slot = (msg) => $(".msg-main", msg) || msg;
   const ensure = (msg) => {
     const host = slot(msg);
     if (host && !$(".msg-actions", msg)) host.insertAdjacentHTML("beforeend", bar());

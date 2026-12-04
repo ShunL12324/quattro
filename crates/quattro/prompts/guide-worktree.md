@@ -6,7 +6,7 @@ main checkout `{{cwd}}` = lead's. others: read-only there (reading, quick checks
 ```
 path    {{worktrees}}/<id>-<slug>
 branch  q/<id>-<slug>          base: main|master (unless the lead says otherwise)
-$ git -C "{{cwd}}" worktree add "{{worktrees}}/12-login-fix" -b q/12-login-fix
+$ git -C "{{cwd}}" worktree add "{{worktrees}}/<id>-<slug>" -b q/<id>-<slug>
 ```
 
 ## RULES

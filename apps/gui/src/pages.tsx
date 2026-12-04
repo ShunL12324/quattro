@@ -89,7 +89,10 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       <div className="page-title">
         <button className="icon-btn" title="返回对话" onClick={() => actions.setView("chat")}><Icon name="reply" size={16} /></button>
         <Avatar form={forms[m.name]} size="xl" />
-        <h2>{m.name} <span className="t3 small">{m.role || (m.is_lead ? "负责人" : "")}</span>{m.status === "working" && <WorkDot />}</h2>
+        <div className="who-block">
+          <h2>{m.name}{m.status === "working" && <WorkDot />}</h2>
+          <div className="role-line" title={m.role}>{m.role || (m.is_lead ? "负责人" : "")}</div>
+        </div>
         <span className="chip"><EngineMark id={m.engine} size={13} />{ENGINES.find((e) => e[0] === m.engine)?.[1]}{m.model ? ` · ${m.model}` : ""}</span>
       </div>
       {m.status === "working" && <div className="member-activity"><Icon name="stage-active" size={14} />{m.activity || "工作中"}</div>}

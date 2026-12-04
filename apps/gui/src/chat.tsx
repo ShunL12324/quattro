@@ -107,10 +107,11 @@ const Row = memo(function Row({ m, prev, forms, names, cards, groupId, needs, qu
         <div className={`msg ${needs ? "msg--needs" : ""}`} id={`m${m.id}`}>
           <Avatar form={forms[m.sender]} title={m.sender} />
           <div className="msg-main">
-            <div className="msg-head"><span className="msg-name">{m.sender}</span>{needs && <Flag kind="needs" />}<span className="msg-time">{hhmm(m.created_at)}</span><Actions m={m} groupId={groupId} /></div>
+            <div className="msg-head"><span className="msg-name">{m.sender}</span>{needs && <Flag kind="needs" />}<span className="msg-time">{hhmm(m.created_at)}</span></div>
             {quote}
             <div className="msg-body"><Body text={m.text} names={names} cards={cards} /></div>
             <Files paths={m.attachments} />
+            <Actions m={m} groupId={groupId} />
           </div>
         </div>
       )}

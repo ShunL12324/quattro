@@ -3,14 +3,15 @@ idle members cost nothing (they run only when `@`'d) but every member adds coord
 
 ## RECRUIT
 ```
-$ quattro recruit NAME --engine claude|codex|agy --role "one line" [--model M] [--instructions "standing rules"]
+$ quattro recruit NAME --engine claude|codex|agy --role "one line" [--model ID] [--effort LEVEL] [--instructions "standing rules"]
 ```
 | arg | rule |
 |---|---|
-| NAME | short, `[a-z0-9_-]` (fe · be2 · reviewer) = their `@handle` |
-| --role | one line: what this person is for ("Backend: Rust services + SQLite schema") |
+| NAME | short, `[a-z][a-z0-9_-]*` = their `@handle` |
+| --role | one line: what this member is responsible for |
 | --engine | `claude` general coding · careful refactors · review / `codex` focused implementation · debugging / `agy` (Gemini) frontend · browser checks · research |
-| --model | omit → engine default |
+| --model | a model id from `quattro models ENGINE`; omit → engine default |
+| --effort | one of the levels `quattro models ENGINE` lists for that model; omit → model default |
 | --instructions | standing rules the member always sees |
 
 then → introduce them + give the first assignment with `@NAME`
