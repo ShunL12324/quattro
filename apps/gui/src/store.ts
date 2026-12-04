@@ -8,7 +8,8 @@ export type View = "chat" | "board" | "settings" | "member";
 export interface State {
   api: Api | null;
   error: string | null;
-  connected: boolean;
+  connected: boolean | null;
+  groupsLoaded: boolean;
   groups: Group[];
   active: number | null;
   view: View;
@@ -38,7 +39,8 @@ const loadSeen = (): Record<number, number> => {
 let state: State = {
   api: null,
   error: null,
-  connected: false,
+  connected: null,
+  groupsLoaded: false,
   groups: [],
   active: null,
   view: "chat",
@@ -88,39 +90,55 @@ function markSeen(groupId: number) {
   set({ seen });
 }
 
+async function loadGroup(id: number) {
+  const api = state.api!;
+  const [detail, messages] = await Promise.all([api.group(id), api.messages(id)]);
+  if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
+  set((s) => ({
+    members: { ...s.members, [id]: sortMembers(detail.members) },
+    cards: { ...s.cards, [id]: detail.cards },
+    messages: { ...s.messages, [id]: mergeMessages(s.messages[id], messages) },
+    groups: s.groups.map((g) => g.id === id ? { ...g, ...detail.group } : g),
+  }));
+  if (state.active === id && !document.hidden) markSeen(id);
+}
+
+function mergeMessages(current: Message[] = [], incoming: Message[]) {
+  const byId = new Map(current.map((m) => [m.id, m]));
+  for (const m of incoming) byId.set(m.id, m);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
 export const actions = {
-  async start(api: Api) {
-    set({ api, error: null });
-    api.events(applyEvent, (connected) => {
-      const wasDown = !state.connected;
+  start(api: Api) {
+    set({ api, connected: null, error: null });
+    const refresh = () => { void actions.reload().catch((e) => actions.fail(String(e.message))); };
+    const close = api.events(applyEvent, (connected) => {
+      const reconnect = connected && state.connected === false;
       set({ connected });
-      // Fill whatever the stream missed while it was down.
-      if (connected && wasDown) void actions.reload();
+      if (reconnect) refresh();
     });
-    await actions.reload();
+    refresh();
+    return close;
   },
 
   async reload() {
     const api = state.api;
     if (!api) return;
     const groups = await api.groups();
-    const active = state.active && groups.some((g) => g.id === state.active) ? state.active : (groups[0]?.id ?? null);
-    set({ groups });
-    if (active !== null) await actions.select(active);
-    else set({ active: null });
+    if (api !== state.api) return;
+    const current = state.active;
+    const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
+    set({ groups, groupsLoaded: true });
+    if (active === null) set({ active: null, openCard: null, view: "chat" });
+    else if (active === current) await loadGroup(active);
+    else await actions.select(active);
   },
 
   async select(id: number) {
-    const api = state.api!;
     set({ active: id, openCard: null, view: state.view === "member" ? "chat" : state.view });
-    const [detail, messages] = await Promise.all([api.group(id), api.messages(id)]);
-    set((s) => ({
-      members: { ...s.members, [id]: sortMembers(detail.members) },
-      cards: { ...s.cards, [id]: detail.cards },
-      messages: { ...s.messages, [id]: messages },
-      groups: s.groups.map((g) => (g.id === id ? { ...g, ...detail.group } : g)),
-    }));
-    markSeen(id);
+    try { await loadGroup(id); }
+    catch (e) { if (state.active === id) actions.fail(String((e as Error).message)); }
   },
 
   setView(view: View, focusMember: string | null = null) {
@@ -140,7 +158,7 @@ export const actions = {
     const list = state.messages[id] ?? [];
     if (!list.length) return false;
     const older = await state.api!.messages(id, { before: list[0].id, limit: 100 });
-    set((s) => ({ messages: { ...s.messages, [id]: [...older, ...(s.messages[id] ?? [])] } }));
+    set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
     return older.length > 0;
   },
 
@@ -166,10 +184,10 @@ function applyEvent(e: DaemonEvent) {
       set((s) => {
         const loaded = s.messages[e.group_id];
         return {
-          messages: loaded ? { ...s.messages, [e.group_id]: upsert(loaded, m) } : s.messages,
+          messages: { ...s.messages, [e.group_id]: upsert(loaded, m) },
           // Rail counts: newest id for unread; the boss speaking clears what waited on them.
           groups: s.groups.map((g) =>
-            g.id !== e.group_id ? g : { ...g, last_message_id: m.id, waiting: m.sender === "boss" ? 0 : (g.waiting ?? 0) + (toBoss ? 1 : 0) },
+            g.id !== e.group_id || m.id <= (g.last_message_id ?? 0) ? g : { ...g, last_message_id: m.id, waiting: m.sender === "boss" ? 0 : (g.waiting ?? 0) + (toBoss ? 1 : 0) },
           ),
         };
       });

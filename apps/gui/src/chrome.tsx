@@ -7,6 +7,7 @@ import { Label, SetupFields, type Setup } from "./memberSetup";
 import { actions, useStore } from "./store";
 import { Dialog, DialogLayer, Seg } from "./ui";
 
+const EMPTY: never[] = [];
 const isMac = navigator.userAgent.includes("Mac");
 
 async function win() {
@@ -153,7 +154,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
 
 function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const groups = useStore((s) => s.groups);
-  const cards = useStore((s) => (s.active !== null ? (s.cards[s.active] ?? []) : []));
+  const cards = useStore((s) => (s.active !== null ? (s.cards[s.active] ?? EMPTY) : EMPTY));
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const items = useMemo(() => {
