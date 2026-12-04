@@ -159,7 +159,8 @@ export const actions = {
   },
 
   setView(view: View, focusMember: string | null = null) {
-    set((s) => ({ view, focusMember, openCard: view === "settings" || view === "member" ? null : s.openCard }));
+    // switching views closes the task peek (it belongs to the view it was opened from)
+    set({ view, focusMember, openCard: null });
   },
   openCard(id: number | null) {
     set((s) => ({ openCard: id, view: id !== null && (s.view === "settings" || s.view === "member") ? "chat" : s.view }));
