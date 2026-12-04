@@ -58,14 +58,14 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   }, [text]);
 
   const mirror = esc(text)
-    .replace(/(^|[^\w])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "all" ? `${p}<span class="tok-at">@${n}</span>` : m))
-    .replace(/(^|[^\w])#(\d+)/g, (m, p, id) => (ids.has(+id) ? `${p}<span class="tok-task">#${id}</span>` : m)) + (text.endsWith("\n") ? " " : "");
+    .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) => (names.has(n) || n === "all" ? `${p}<span class="tok-at">@${n}</span>` : m))
+    .replace(/(^|[^\w&])#(?:card-)?(\d+)\b/g, (m, p, id) => (ids.has(+id) ? `${p}<span class="tok-task">${m.slice(p.length)}</span>` : m)) + (text.endsWith("\n") ? " " : "");
 
   // ------------------------------------------------------------ @ / # menus
   const tokenBefore = () => {
     const el = input.current;
-    if (!el || el !== document.activeElement) return null;
-    const m = /(^|[^\w])([@#])([\w-]*)$/.exec(el.value.slice(0, el.selectionStart));
+    if (!el || el !== document.activeElement || el.selectionStart !== el.selectionEnd) return null;
+    const m = /(^|[^\w/])([@#])([\w-]*)$/.exec(el.value.slice(0, el.selectionStart));
     return m ? { kind: m[2] as "@" | "#", q: m[3].toLowerCase(), start: el.selectionStart - m[3].length } : null;
   };
   const items: MenuItem[] = !menu ? [] : menu.kind === "@"
@@ -79,14 +79,17 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
   useLayoutEffect(() => {
-    if (!menu || !hl.current) return;
-    const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[Math.min(menu.sel, items.length - 1)];
+    if (!menu || !hl.current || !list.current) return;
+    const row = list.current.querySelectorAll<HTMLElement>(".menu-item")[Math.min(menu.sel, items.length - 1)];
     if (!row) return;
     hl.current.style.height = row.offsetHeight + "px";
+    const menuList = list.current;
+    if (row.offsetTop < menuList.scrollTop) menuList.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > menuList.scrollTop + menuList.clientHeight) menuList.scrollTop = row.offsetTop + row.offsetHeight - menuList.clientHeight;
     animate(hl.current, { y: row.offsetTop }, SPRING.follow);
   }, [menu?.sel, items.length, menu?.kind]);
   const pick = (i: number) => {
-    const it = items[i];
+    const it = items[Math.min(i, items.length - 1)];
     if (!it || !menu) return;
     const el = input.current!;
     const before = el.value.slice(0, menu.start), after = el.value.slice(el.selectionStart);
@@ -133,9 +136,9 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     <div className="composer-wrap">
       <div className="typing-slot">{typing}</div>
       <div className={`composer ${focus ? "focus" : ""} ${failed ? "error" : ""} ${drop ? "drop" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setDrop(true); }}
+        onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDrop(true); }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false); }}
-        onDrop={(e) => { e.preventDefault(); setDrop(false); addFiles(e.dataTransfer.files); }}>
+        onDrop={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDrop(false); addFiles(e.dataTransfer.files); }}>
         {replyMsg && (
           <div className="reply-ctx-wrap" style={{ height: "auto" }}>
             <div className="reply-ctx">
@@ -160,22 +163,24 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           <div ref={mirrorLayer} className="composer-mirror" aria-hidden dangerouslySetInnerHTML={{ __html: mirror }} />
           <textarea ref={input} className="composer-textarea" rows={2} value={text} placeholder="说你要什么。不 @ 人就交给 lead。"
             onChange={(e) => { setText(e.target.value); setFailed(""); requestAnimationFrame(refreshMenu); }}
+            onSelect={refreshMenu}
             onScroll={(e) => { if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop; }}
             onClick={refreshMenu} onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); setMenu(null); }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (menu && items.length) {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenu({ ...menu, sel: (menu.sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length }); return; }
-                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(menu.sel); return; }
-                if (e.key === "Escape") { setMenu(null); return; }
+                const cur = Math.min(menu.sel, items.length - 1);
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenu({ ...menu, sel: (cur + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length }); return; }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(cur); return; }
+                if (e.key === "Escape") { e.preventDefault(); setMenu(null); return; }
               }
               // an inserted @name deletes as a unit
               if (e.key === "Backspace") {
                 const el = e.currentTarget;
                 if (el.selectionStart === el.selectionEnd) {
-                  const before = el.value.slice(0, el.selectionStart), m = /(^|[^\w])@([a-z][\w-]*) ?$/.exec(before);
-                  if (m && names.has(m[2])) { e.preventDefault(); const cut = before.length - m[0].length + m[1].length; setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart)); requestAnimationFrame(() => el.setSelectionRange(cut, cut)); return; }
+                  const before = el.value.slice(0, el.selectionStart), m = /(^|[^\w/])@([a-z][\w-]*) ?$/.exec(before);
+                  if (m && (names.has(m[2]) || m[2] === "all")) { e.preventDefault(); const cut = before.length - m[0].length + m[1].length; setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart)); requestAnimationFrame(() => el.setSelectionRange(cut, cut)); return; }
                 }
               }
               if (e.key === "Escape" && replyId) { actions.reply(groupId, null); return; }
@@ -187,7 +192,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           <button className="icon-btn" title="提到成员 (@)" onClick={() => { const el = input.current!; el.focus(); el.setRangeText((el.value && !/\s$/.test(el.value.slice(0, el.selectionStart)) ? " " : "") + "@", el.selectionStart, el.selectionEnd, "end"); setText(el.value); requestAnimationFrame(refreshMenu); }}><Icon name="at" size={18} /></button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
           <span className="grow" />
-          {failed && <span className="err-msg">没有送达：{failed}</span>}
+          {failed && <span className="err-msg" title={failed}>没有送达：{failed}</span>}
           <button disabled={!ready} aria-busy={sending} ref={sendBtn} className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`} title="发送 · Enter（Shift+Enter 换行）" onClick={send}>
             <Icon name={failed ? "retry" : "send"} size={failed ? 16 : 18} />
           </button>
