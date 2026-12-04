@@ -152,6 +152,12 @@ export const actions = {
     catch (e) { if (state.active === id) actions.fail(String((e as Error).message)); }
   },
 
+  /** User opened a group (rail, palette, new group): always land in its conversation. */
+  open(id: number) {
+    set({ view: "chat", focusMember: null });
+    return actions.select(id);
+  },
+
   setView(view: View, focusMember: string | null = null) {
     set((s) => ({ view, focusMember, openCard: view === "settings" || view === "member" ? null : s.openCard }));
   },

@@ -109,7 +109,7 @@ export function Rail() {
           const waiting = g.waiting ?? 0;
           return (
             <button key={g.id} aria-current={g.id === active ? "true" : undefined} className={`rail-item ${g.id === active ? "on" : ""} ${unread ? "unread" : ""}`}
-              onPointerEnter={(e) => enter(e.currentTarget)} onClick={() => void actions.select(g.id)}>
+              onPointerEnter={(e) => enter(e.currentTarget)} onClick={() => void actions.open(g.id)}>
               <span className="gm">{groupMark(g.name)}</span>
               <span className="nm">{g.name}</span>
               {waiting > 0 ? <span className="count count--needs" title={`${waiting} 件待你决定`}>{waiting}</span> : unread ? <span className="count dot" /> : null}
@@ -150,7 +150,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       const g = await api.createGroup(name.trim() || cwd.split(/[\\/]/).filter(Boolean).pop() || "group", cwd.trim(), { engine: lead.engine, model: lead.model ?? undefined, effort: lead.effort ?? undefined, role: "负责人" });
       await actions.reload();
       actions.setView("chat");
-      await actions.select(g.id);
+      await actions.open(g.id);
       onClose();
     } catch (e) {
       setErr(String((e as Error).message));
@@ -184,7 +184,7 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
   const list = useRef<HTMLDivElement>(null);
   const items = useMemo(() => {
     const all = [
-      ...groups.map((g) => ({ key: `g${g.id}`, icon: "chat", label: g.name, hint: g.id === active ? "当前群" : "切换到群", run: () => actions.select(g.id) })),
+      ...groups.map((g) => ({ key: `g${g.id}`, icon: "chat", label: g.name, hint: g.id === active ? "当前群" : "切换到群", run: () => actions.open(g.id) })),
       ...members.map((m) => ({ key: `m${m.id}`, icon: "person", label: `@${m.name}`, hint: m.role || (m.is_lead ? "负责人 · 成员" : "打开成员"), run: () => actions.setView("member", m.name) })),
       ...cards.map((c) => ({ key: `c${c.id}`, icon: "tasks", label: `#${c.id} ${c.title}`, hint: "打开任务", run: () => actions.openCard(c.id) })),
       { key: "new", icon: "plus", label: "新建群", hint: "", run: onNew },
