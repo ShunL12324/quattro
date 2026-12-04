@@ -48,7 +48,8 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
 
   // ------------------------------------------------------------ @ / # menus
   const tokenBefore = () => {
-    const el = input.current!;
+    const el = input.current;
+    if (!el || el !== document.activeElement) return null;
     const m = /(^|[^\w])([@#])([\w-]*)$/.exec(el.value.slice(0, el.selectionStart));
     return m ? { kind: m[2] as "@" | "#", q: m[3].toLowerCase(), start: el.selectionStart - m[3].length } : null;
   };
@@ -60,7 +61,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
         .map((c) => ({ key: String(c.id), word: String(c.id), node: <><span className="t3" style={{ width: 28 }}>#{c.id}</span><div><div className="nm">{c.title}</div></div><span><Pips stage={STATUS_STAGE[c.status]} bare /></span></> }));
   const refreshMenu = () => {
     const t = tokenBefore();
-    setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind ? old.sel : 0 } : null));
+    setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
   useLayoutEffect(() => {
     if (!menu || !hl.current) return;
@@ -142,6 +143,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
             onClick={refreshMenu} onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); setTimeout(() => setMenu(null), 120); }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (menu && items.length) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenu({ ...menu, sel: (menu.sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length }); return; }
                 if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(menu.sel); return; }
@@ -156,7 +158,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
                 }
               }
               if (e.key === "Escape" && replyId) { actions.reply(groupId, null); return; }
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
             }} />
         </div>
         <div className="composer-foot">

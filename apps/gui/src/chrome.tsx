@@ -173,6 +173,7 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
         <div className="palette-input"><Icon name="search" size={16} />
           <input autoFocus value={q} placeholder="搜索群、任务，或输入命令" onChange={(e) => { setQ(e.target.value); setSel(0); }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (e.key === "Escape") onClose();
               else if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(sel + 1, items.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(sel - 1, 0)); }
