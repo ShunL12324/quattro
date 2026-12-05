@@ -24,6 +24,7 @@ export function Seg<T extends string>({ options, value, onChange, fill = false, 
   valueRef.current = value;
   const place = (spring: boolean) => {
     const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(valueRef.current)}"]`);
+    if (thumb.current) thumb.current.style.opacity = btn ? "" : "0";
     if (!btn || !thumb.current) return;
     const l2 = btn.offsetLeft, r2 = l2 + btn.offsetWidth;
     target.current = { l: l2, r: r2 };

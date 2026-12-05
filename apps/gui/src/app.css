@@ -216,3 +216,21 @@ button.card, button.taskref { border: 0; text-align: start; }
 .typing-slot:empty { display: none; }
 .typing-slot:not(:empty) { padding-bottom: 6px; animation: typing-in var(--dur-base, .2s) var(--ease-out, ease-out); }
 @keyframes typing-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* group header: the current group's name and controls span its conversation and side panel;
+ * the title bar above is window chrome only */
+.shell { grid-template-rows: auto minmax(0, 1fr); }
+.shell > .rail { grid-row: 1 / -1; }
+.shell > .canvas, .shell > .panel-col { grid-row: 2; }
+.ghead { grid-row: 1; grid-column: 2 / -1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 12px 0 20px; background: var(--surface-canvas); border-top-left-radius: 16px; box-shadow: inset 0 -1px 0 var(--line-faint); }
+.shell:has(> .ghead) > .canvas { border-top-left-radius: 0; }
+.shell:has(> .ghead) > .sheet { top: 52px; }
+.ghead-name { min-width: 0; display: flex; align-items: center; gap: 10px; font-size: var(--text-lg); }
+.ghead-name b { font-weight: var(--weight-semibold); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ghead-name .gm { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-size: 10.5px; font-weight: var(--weight-semibold); color: var(--text-2); background: var(--surface-hover); }
+.ghead-tools { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
+.ghead-tools .seg { margin-right: 8px; }
+.ghead-tools .icon-btn.on { color: var(--text-1); }
+.ghead-tools .icon-btn:disabled { opacity: .35; }
+.ghead-panel { position: relative; }
+.ghead-panel .count { position: absolute; top: 1px; right: -1px; transform: scale(.85); box-shadow: 0 0 0 2px var(--surface-canvas); }

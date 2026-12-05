@@ -1,5 +1,5 @@
-// Window chrome: the title bar (brand · current group · chat/board · panel toggle ·
-// window controls) and the rail (search · groups with counts · new group).
+// Window chrome: the title bar (brand · window controls), the rail (search · groups with
+// counts · new group) and the group header (name · chat/board · settings · panel toggle).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { inTauri } from "./api";
 import { Icon, LogoMark, Wordmark, groupMark } from "./design";
@@ -16,10 +16,6 @@ async function win() {
 }
 
 export function TitleBar() {
-  const group = useStore((s) => s.groups.find((g) => g.id === s.active));
-  const view = useStore((s) => s.view);
-  const panelOpen = useStore((s) => s.panelOpen);
-  const waiting = useStore((s) => (s.active !== null ? (s.groups.find((g) => g.id === s.active)?.waiting ?? 0) : 0));
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
     if (!inTauri || isMac) return;
@@ -32,29 +28,10 @@ export function TitleBar() {
     window.addEventListener("resize", sync);
     return () => { active = false; window.removeEventListener("resize", sync); };
   }, []);
-  const showPanelToggle = !!group && view === "chat";
   return (
     <div className={`titlebar ${isMac ? "titlebar--mac" : ""}`} data-tauri-drag-region>
       {!isMac && <div className="brand" data-tauri-drag-region><LogoMark size={18} /><Wordmark height={9} /></div>}
-      {group && (view === "chat" || view === "board") && (
-        <>
-          {/* the switch comes first so its position never depends on the group name's length */}
-          <Seg small value={view} onChange={(v) => actions.setView(v)} options={[
-            { value: "chat", label: <><Icon name="chat" size={14} />对话</> },
-            { value: "board", label: <><Icon name="board" size={14} />看板</> },
-          ]} />
-          <div className="tb-group"><span className="gm">{groupMark(group.name)}</span><b>{group.name}</b></div>
-        </>
-      )}
-      {group && view === "settings" && <div className="tb-group"><span className="gm"><Icon name="dial" size={12} /></span><b>群设置 · {group.name}</b></div>}
-      {group && view === "member" && <div className="tb-group"><span className="gm"><Icon name="person" size={12} /></span><b>成员 · {group.name}</b></div>}
-      <div className="tb-right">
-        {showPanelToggle && (
-          <button className={`icon-btn tb-panel ${panelOpen ? "on" : ""}`} aria-expanded={panelOpen} title={`收起 / 展开侧栏（${isMac ? "⌘" : "Ctrl"} + \\）`} onClick={() => actions.togglePanel()}>
-            <Icon name="panel" size={16} />
-            {!panelOpen && waiting > 0 && <span className="count count--needs">{waiting}</span>}
-          </button>
-        )}
+      <div className="tb-right" data-tauri-drag-region>
         {inTauri && !isMac && (
           <div className="win-btns">
             <button title="最小化" onClick={async () => (await win()).minimize()}><Icon name="win-min" size={16} /></button>
@@ -67,10 +44,36 @@ export function TitleBar() {
   );
 }
 
+/** Everything that belongs to the current group, above its conversation and side panel.
+ * Name on the left; the controls sit at a fixed spot on the right so they never move with the name. */
+export function GroupHeader() {
+  const group = useStore((s) => s.groups.find((g) => g.id === s.active));
+  const view = useStore((s) => s.view);
+  const panelOpen = useStore((s) => s.panelOpen);
+  if (!group) return null;
+  const waiting = group.waiting ?? 0;
+  const page = view === "chat" || view === "board" ? view : "none";
+  return (
+    <header className="ghead">
+      <div className="ghead-name"><span className="gm">{groupMark(group.name)}</span><b title={group.cwd}>{group.name}</b></div>
+      <div className="ghead-tools">
+        <Seg small value={page} onChange={(v) => actions.setView(v as "chat" | "board")} options={[
+          { value: "chat", label: <><Icon name="chat" size={14} />对话</> },
+          { value: "board", label: <><Icon name="board" size={14} />看板</> },
+        ]} />
+        <button className={`icon-btn ${view === "settings" ? "on" : ""}`} aria-current={view === "settings" ? "page" : undefined} title="群设置" onClick={() => actions.setView(view === "settings" ? "chat" : "settings")}><Icon name="dial" size={16} /></button>
+        <button className={`icon-btn ghead-panel ${panelOpen && view === "chat" ? "on" : ""}`} disabled={view !== "chat"} aria-expanded={panelOpen} title={`收起 / 展开侧栏（${isMac ? "⌘" : "Ctrl"} + \\）`} onClick={() => actions.togglePanel()}>
+          <Icon name="panel" size={16} />
+          {!panelOpen && view === "chat" && waiting > 0 && <span className="count count--needs">{waiting}</span>}
+        </button>
+      </div>
+    </header>
+  );
+}
+
 export function Rail() {
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
-  const view = useStore((s) => s.view);
   const seen = useStore((s) => s.seen);
   const [creating, setCreating] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -118,9 +121,6 @@ export function Rail() {
             </button>
           );
         })}
-      </div>
-      <div className="rail-foot">
-        <button className={`icon-btn ${view === "settings" ? "on" : ""}`} aria-current={view === "settings" ? "page" : undefined} disabled={active === null} title="群设置" onClick={() => actions.setView(view === "settings" ? "chat" : "settings")}><Icon name="dial" size={18} /></button>
       </div>
       {creating && <NewGroup onClose={() => setCreating(false)} />}
       {palette && <Palette onClose={() => setPalette(false)} onNew={() => { setPalette(false); setCreating(true); }} />}
