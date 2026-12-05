@@ -586,6 +586,15 @@ fn short_id(session: &str) -> String {
     session.split('-').next().unwrap_or(session).to_string()
 }
 
+/// Stops the member's session while it is idle (`claude stop` keeps the conversation; the next
+/// turn wakes it with `--resume`).
+pub async fn park(session: &str) {
+    if live(session).is_some_and(|l| l.status == "idle") {
+        let home = dirs::home_dir().unwrap_or_default();
+        let _ = claude(&home, &["stop".into(), short_id(session)]).await;
+    }
+}
+
 /// Ends a member's session for good (its conversation is dropped from Claude Code's list).
 pub async fn forget(session: &str) {
     let home = dirs::home_dir().unwrap_or_default();

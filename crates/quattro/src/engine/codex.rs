@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -37,6 +37,8 @@ struct Server {
     threads: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
     /// threads started or resumed by this process (others must be resumed first)
     loaded: Mutex<HashSet<String>>,
+    /// turns on this server (counted while the server slot is held, so parking cannot race one)
+    turns: AtomicUsize,
     alive: AtomicBool,
 }
 
@@ -45,10 +47,12 @@ fn slot() -> &'static tokio::sync::Mutex<Option<Arc<Server>>> {
     SERVER.get_or_init(|| tokio::sync::Mutex::new(None))
 }
 
-/// The running app-server, started on first use (and again if it went down).
+/// The running app-server, started on first use (and again if it went down or was put away),
+/// with a turn counted on it.
 async fn server(path: &str) -> Result<Arc<Server>> {
     let mut slot = slot().lock().await;
     if let Some(s) = slot.as_ref().filter(|s| s.alive.load(Ordering::SeqCst)) {
+        s.turns.fetch_add(1, Ordering::SeqCst);
         return Ok(s.clone());
     }
     let mut cmd = Command::new("codex");
@@ -70,11 +74,16 @@ async fn server(path: &str) -> Result<Arc<Server>> {
         answers: Mutex::new(HashMap::new()),
         threads: Mutex::new(HashMap::new()),
         loaded: Mutex::new(HashSet::new()),
+        turns: AtomicUsize::new(0),
         alive: AtomicBool::new(true),
     });
     tokio::spawn(async move {
+        // an empty line asks the writer to end: stdin closes and the app-server exits
         while let Some(line) = rx.recv().await {
-            if stdin.write_all(line.as_bytes()).await.is_err() || stdin.write_all(b"\n").await.is_err() {
+            if line.is_empty()
+                || stdin.write_all(line.as_bytes()).await.is_err()
+                || stdin.write_all(b"\n").await.is_err()
+            {
                 break;
             }
         }
@@ -103,6 +112,7 @@ async fn server(path: &str) -> Result<Arc<Server>> {
     .await
     .context("codex app-server did not initialize")?;
     srv.notify("initialized", json!({}));
+    srv.turns.fetch_add(1, Ordering::SeqCst);
     *slot = Some(srv.clone());
     Ok(srv)
 }
@@ -257,11 +267,17 @@ async fn start_turn(srv: &Server, ctx: &TurnCtx<'_>, thread: &str, text: &str) -
 pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let path = ctx.env.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.clone()).unwrap_or_default();
     let srv = server(&path).await?;
-    let thread = thread(&srv, &ctx).await?;
+    let out = turn(&srv, &mut ctx).await;
+    srv.turns.fetch_sub(1, Ordering::SeqCst);
+    out
+}
+
+async fn turn(srv: &Server, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
+    let thread = thread(srv, ctx).await?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     let (tx, mut events) = mpsc::unbounded_channel();
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
-    let out = follow(&srv, &mut ctx, &thread, &mut events).await;
+    let out = follow(srv, ctx, &thread, &mut events).await;
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
     let mut out = out?;
     out.session = Some(thread);
@@ -371,6 +387,17 @@ fn activity(item: &Value, completed: bool) -> Option<String> {
         "reasoning" if !completed => Some("thinking".into()),
         "agentMessage" if completed => str_at(item, "/text").filter(|t| !t.trim().is_empty()).map(|t| one_line(t, 120)),
         _ => None,
+    }
+}
+
+/// No Codex member is working: put the app-server away (threads are resumed when it restarts).
+pub async fn park() {
+    let mut slot = slot().lock().await;
+    if slot.as_ref().is_some_and(|s| s.turns.load(Ordering::SeqCst) == 0)
+        && let Some(s) = slot.take()
+    {
+        s.alive.store(false, Ordering::SeqCst);
+        let _ = s.out.send(String::new());
     }
 }
 

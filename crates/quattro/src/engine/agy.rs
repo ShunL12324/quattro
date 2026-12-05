@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -37,6 +37,8 @@ struct Agent {
     open: Mutex<Option<(String, String)>>,
     /// what the process was started with (folder, environment): a change needs a new process
     started_with: String,
+    /// turns on this process (counted while the process map is held, so parking cannot race one)
+    turns: AtomicUsize,
     alive: AtomicBool,
 }
 
@@ -63,6 +65,7 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
     if let Some(a) =
         all.get(&ctx.member.id).filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with)
     {
+        a.turns.fetch_add(1, Ordering::SeqCst);
         return Ok(a.clone());
     }
     if let Some(old) = all.remove(&ctx.member.id) {
@@ -91,6 +94,7 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
         sessions: Mutex::new(HashMap::new()),
         open: Mutex::new(None),
         started_with,
+        turns: AtomicUsize::new(0),
         alive: AtomicBool::new(true),
     });
     tokio::spawn(async move {
@@ -120,6 +124,7 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
     a.call("initialize", json!({ "protocolVersion": 1, "clientCapabilities": {} }), ANSWER)
         .await
         .context("agy acp did not initialize")?;
+    a.turns.fetch_add(1, Ordering::SeqCst);
     all.insert(ctx.member.id, a.clone());
     Ok(a)
 }
@@ -269,11 +274,17 @@ fn prompt(a: &Agent, session: &str, text: &str) -> Result<oneshot::Receiver<Resu
 /// Runs the member's turn in its session.
 pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let a = agent(&ctx).await?;
-    let session = session(&a, &ctx).await?;
+    let out = turn(&a, &mut ctx).await;
+    a.turns.fetch_sub(1, Ordering::SeqCst);
+    out
+}
+
+async fn turn(a: &Agent, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
+    let session = session(a, ctx).await?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     let (tx, mut updates) = mpsc::unbounded_channel();
     a.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone(), tx);
-    let out = follow(&a, &mut ctx, &session, &mut updates).await;
+    let out = follow(a, ctx, &session, &mut updates).await;
     a.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&session);
     let mut out = out?;
     out.session = Some(session);
@@ -362,6 +373,17 @@ async fn follow(
                 return Ok(out);
             }
         }
+    }
+}
+
+/// The member is idle: end its process (its session is loaded again next turn).
+pub async fn park(member_id: i64) {
+    let mut all = agents().lock().await;
+    if all.get(&member_id).is_some_and(|a| a.turns.load(Ordering::SeqCst) == 0)
+        && let Some(a) = all.remove(&member_id)
+    {
+        a.alive.store(false, Ordering::SeqCst);
+        let _ = a.out.send(String::new());
     }
 }
 
