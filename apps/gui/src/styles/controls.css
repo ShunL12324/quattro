@@ -707,7 +707,21 @@
   outline: 0;
 }
 
-/* an engine this machine cannot run (not installed / failing): said quietly in the picker */
+/* an engine this machine cannot run (not installed / failing): dimmed, and named quietly below the picker */
+.engine-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.engine-off {
+  display: inline-flex;
+  gap: inherit;
+  align-items: center;
+  opacity: 0.5;
+}
+
 .engine-note {
   font-size: var(--text-2xs);
   color: var(--text-4);

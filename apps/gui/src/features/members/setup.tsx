@@ -20,22 +20,26 @@ export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e:
     const s = status.find((x) => x.id === id);
     return s && !s.available && s.error ? (s.missing ? "未安装" : "不可用") : null;
   };
+  // engines this machine cannot run: dimmed in the control and named once below it (labels stay short)
+  const off = ENGINES.filter(([id]) => note(id)).map(([id, n]) => `${n} ${note(id)}`);
   return (
-    <Seg
-      fill
-      value={value}
-      onChange={onChange}
-      options={ENGINES.map(([id, n]) => ({
-        value: id,
-        label: (
-          <>
-            <EngineMark id={id} color={id === value} />
-            {n}
-            {note(id) && <span className="engine-note">{note(id)}</span>}
-          </>
-        ),
-      }))}
-    />
+    <div className="engine-pick">
+      <Seg
+        fill
+        value={value}
+        onChange={onChange}
+        options={ENGINES.map(([id, n]) => ({
+          value: id,
+          label: (
+            <span className={note(id) ? "engine-off" : undefined}>
+              <EngineMark id={id} color={id === value} />
+              {n}
+            </span>
+          ),
+        }))}
+      />
+      {off.length > 0 && <span className="engine-note">{off.join(" · ")}</span>}
+    </div>
   );
 }
 
