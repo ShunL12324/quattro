@@ -30,11 +30,6 @@
   background: var(--surface-hover);
 }
 
-.btn:focus-visible {
-  outline: 0;
-  box-shadow: var(--shadow-1), var(--focus-ring);
-}
-
 .btn--primary {
   background: var(--text-1);
   color: var(--text-inverse);

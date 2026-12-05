@@ -2,6 +2,7 @@
 
 /* shared interactive focus & disabled states */
 :is(
+  .btn,
   .icon-btn,
   .rail-item,
   .rail-search,
