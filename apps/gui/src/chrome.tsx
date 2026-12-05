@@ -5,7 +5,7 @@ import { inTauri } from "./api";
 import { Icon, LogoMark, Wordmark, groupMark } from "./design";
 import { Label, SetupFields, type Setup } from "./memberSetup";
 import { actions, getState, useStore } from "./store";
-import { Dialog, DialogLayer, Seg } from "./ui";
+import { Dialog, DialogLayer, Key, Seg } from "./ui";
 
 const EMPTY: never[] = [];
 const isMac = navigator.userAgent.includes("Mac");
@@ -44,7 +44,8 @@ export function TitleBar() {
   );
 }
 
-/** Everything that belongs to the current group, above its conversation and side panel.
+/** The current group's name and view controls, above its conversation and side panel
+ * (group settings sit at the bottom of the side panel).
  * Name on the left; the controls sit at a fixed spot on the right so they never move with the name. */
 export function GroupHeader() {
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
@@ -61,7 +62,6 @@ export function GroupHeader() {
           { value: "chat", label: <><Icon name="chat" size={14} />对话</> },
           { value: "board", label: <><Icon name="board" size={14} />看板</> },
         ]} />
-        <button className={`icon-btn ${view === "settings" ? "on" : ""}`} aria-current={view === "settings" ? "page" : undefined} title="群设置" onClick={() => actions.setView(view === "settings" ? "chat" : "settings")}><Icon name="dial" size={16} /></button>
         <button className={`icon-btn ghead-panel ${panelOpen && view === "chat" ? "on" : ""}`} disabled={view !== "chat"} aria-expanded={panelOpen} title={`收起 / 展开侧栏（${isMac ? "⌘" : "Ctrl"} + \\）`} onClick={() => actions.togglePanel()}>
           <Icon name="panel" size={16} />
           {!panelOpen && view === "chat" && waiting > 0 && <span className="count count--needs">{waiting}</span>}
@@ -100,7 +100,7 @@ export function Rail() {
   return (
     <aside className="rail">
       <button className="rail-search" onClick={() => setPalette(true)}>
-        <Icon name="search" size={16} /><span className="grow">搜索</span><span className="kbd">{isMac ? "⌘" : "Ctrl"}</span><span className="kbd">K</span>
+        <Icon name="search" size={16} /><span className="grow">搜索</span><Key k={isMac ? "⌘" : "Ctrl"} /><Key k="K" />
       </button>
       <div className="rail-head">
         <span className="label"><i>01</i>群</span>

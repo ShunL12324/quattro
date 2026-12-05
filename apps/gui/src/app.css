@@ -234,3 +234,29 @@ button.card, button.taskref { border: 0; text-align: start; }
 .ghead-tools .icon-btn:disabled { opacity: .35; }
 .ghead-panel { position: relative; }
 .ghead-panel .count { position: absolute; top: 1px; right: -1px; transform: scale(.85); box-shadow: 0 0 0 2px var(--surface-canvas); }
+
+/* side panel: members · 待你决定 (scrolls) · 群设置 pinned at the bottom */
+.panel-col > .panel { grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: hidden; }
+.panel-col > .panel > .panel-body { overflow-y: auto; overscroll-behavior: contain; }
+.needs--jump { cursor: pointer; transition: background var(--dur-fast); }
+.needs--jump:hover { background: var(--surface-hover); }
+.needs--jump:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+.panel-foot { padding: 8px 12px 12px; box-shadow: inset 0 1px 0 var(--line-faint); }
+.panel-link { width: 100%; height: var(--h-ctl); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); font: inherit; font-size: var(--text-sm); cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast); }
+.panel-link:hover { background: var(--line-faint); color: var(--text-1); }
+.panel-link:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+.panel-link svg:last-child { color: var(--text-4); }
+/* a message reached from the side panel flashes once */
+.msg.flash { animation: msg-flash 1.4s var(--ease-standard); }
+@keyframes msg-flash { 0%, 35% { background: var(--surface-raised); } 100% { background: transparent; } }
+
+/* drawn keycaps (Key): glyphs are strokes, sized by the 12px grid */
+.kbd .kbd-glyph { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.kbd { height: 20px; min-width: 20px; padding: 0 5px; }
+.menu-foot > span { display: inline-flex; align-items: center; gap: 6px; }
+.rail-search .kbd { padding: 0 1px; }
+.rail-search .kbd + .kbd { margin-left: 2px; }
+/* mention menu: 28px marks balance the two-line rows; @all gets a tile like an avatar */
+.composer-menu .menu-item > .av { --s: 28px; }
+.composer-menu .menu-item > .av--all { display: grid; place-items: center; color: var(--text-2); background: var(--surface-hover); }
+.panel-link > .grow { flex: 1; text-align: start; }

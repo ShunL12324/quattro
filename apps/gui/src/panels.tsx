@@ -12,6 +12,17 @@ import { Label, SetupFields, type Setup } from "./memberSetup";
 const EMPTY: never[] = [];
 
 // ------------------------------------------------------------------ side panel
+/** Scrolls the conversation to a message and flashes it. */
+function jumpTo(id: number) {
+  const target = document.getElementById(`m${id}`);
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  target.classList.remove("flash");
+  void target.offsetWidth; // restart the animation
+  target.classList.add("flash");
+}
+
 export function Panel({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
@@ -35,22 +46,23 @@ export function Panel({ groupId }: { groupId: number }) {
       <div className="panel-head panel-head--tasks"><Icon name="at" size={16} /><h2>待你决定</h2><span className="panel-count">{waiting.length}</span></div>
       <div className="panel-body">
         {waiting.map((m) => (
-          <div className="needs" key={m.id}>
+          // the card jumps to the question in the conversation; the button answers it
+          <div className="needs needs--jump" key={m.id} role="button" tabIndex={0} title="跳到对话里的这条"
+            onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) jumpTo(m.id); }}
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); jumpTo(m.id); } }}>
             <div className="needs-q">
               <div className="from"><Flag kind="needs" /><span>{m.sender} · {hhmm(m.created_at)}</span></div>
               <div className="needs-text">{previewText(m, false)}</div>
             </div>
             <div className="needs-actions">
               <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} />回复 {m.sender}</button>
-              <button className="btn btn--sm btn--ghost" onClick={() => {
-                const target = document.getElementById(`m${m.id}`);
-                target?.focus({ preventScroll: true });
-                target?.scrollIntoView({ behavior: "smooth", block: "center" });
-              }}>查看</button>
             </div>
           </div>
         ))}
         {!waiting.length && <div className="panel-quiet"><Icon name="check" size={14} />没有需要你决定的事</div>}
+      </div>
+      <div className="panel-foot">
+        <button className="panel-link" onClick={() => actions.setView("settings")}><Icon name="dial" size={16} /><span className="grow">群设置</span><Icon name="chevron-right" size={14} /></button>
       </div>
       {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
     </aside>
