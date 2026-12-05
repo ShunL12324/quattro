@@ -1,5 +1,5 @@
 // One message in the conversation, with its ghost quick actions.
-import { Fragment, memo, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 
 import { Avatar, Flag, Icon } from "../../design";
 import { type Card, type Message, type Turn } from "../../lib/api";
@@ -7,8 +7,8 @@ import { dayLabel, hhmm, previewText } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
-/** The lane under a message: `lead` stays (the boss's 已读); the time and buttons show on hover / focus. */
-function Actions({ m, groupId, lead }: { m: Message; groupId: number; lead?: ReactNode }) {
+/** The lane under a message: its time and buttons, shown on hover / focus. */
+function Actions({ m, groupId }: { m: Message; groupId: number }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -24,7 +24,6 @@ function Actions({ m, groupId, lead }: { m: Message; groupId: number; lead?: Rea
   };
   return (
     <div className="msg-actions">
-      {lead}
       <span className="msg-tools" role="toolbar" aria-label="消息操作">
         <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}>
           <Icon name="reply" size={16} />
@@ -166,12 +165,16 @@ export const MessageRow = memo(function MessageRow({
         </div>
       ) : m.sender === "boss" ? (
         <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
-          <div className="bubble">
-            {quote}
-            {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
-            <Files paths={m.attachments} />
+          {/* 已读 sits to the left of the bubble, at its foot */}
+          <div className="boss-row">
+            {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
+            <div className="bubble">
+              {quote}
+              {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
+              <Files paths={m.attachments} />
+            </div>
           </div>
-          <Actions m={m} groupId={groupId} lead={receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />} />
+          <Actions m={m} groupId={groupId} />
         </div>
       ) : (
         <div className={`msg ${needs ? "msg--needs" : ""}`} tabIndex={-1} id={`m${m.id}`}>
