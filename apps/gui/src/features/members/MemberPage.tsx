@@ -57,7 +57,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     return () => {
       active = false;
     };
-  }, [api, openRun, m?.status, runSeq]);
+  }, [api, openRun, m?.status, m?.activity, runSeq]);
   if (!m)
     return (
       <div className="page">
