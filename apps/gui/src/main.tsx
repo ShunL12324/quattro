@@ -27,7 +27,7 @@ import "./design/composer.css";
 import "./design/window.css";
 import "./design/pages.css";
 import "./app.css";
-import App from "./App";
+import App from "./app/App";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

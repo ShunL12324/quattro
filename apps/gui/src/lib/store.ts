@@ -1,7 +1,9 @@
 // App state: a small external store fed by the daemon's event stream.
-
 import { useSyncExternalStore } from "react";
-import type { Api, Card, DaemonEvent, Group, Member, Message } from "./api";
+import { Api, type Card, type DaemonEvent, type Group, type Member, type Message } from "./api";
+
+/** Shared empty list for selectors (a stable reference keeps memoized values stable). */
+export const EMPTY: never[] = [];
 
 export type View = "chat" | "board" | "member";
 

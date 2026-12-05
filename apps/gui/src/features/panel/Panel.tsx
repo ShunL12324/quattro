@@ -1,0 +1,66 @@
+// Side panel: members, the decisions waiting on the boss, and the group's settings.
+import { useMemo, useState } from "react";
+import { Avatar, Flag, formsFor, Icon, WorkDot } from "../../design";
+import { Recruit } from "../members/Recruit";
+import { GroupSettings } from "./GroupSettings";
+import { type Member, type Message } from "../../lib/api";
+import { hhmm, previewText } from "../../lib/format";
+import { actions, EMPTY, useStore, waitingOnBoss } from "../../lib/store";
+
+/** Scrolls the conversation to a message and flashes it. */
+function jumpTo(id: number) {
+  const target = document.getElementById(`m${id}`);
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  target.classList.remove("flash");
+  void target.offsetWidth; // restart the animation
+  target.classList.add("flash");
+}
+
+export function Panel({ groupId }: { groupId: number }) {
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
+  const forms = useMemo(() => formsFor(members), [members]);
+  const waiting = useMemo(() => waitingOnBoss(messages), [messages]);
+  const [adding, setAdding] = useState(false);
+  return (
+    <aside className="panel">
+      <div className="panel-head"><Icon name="team" size={16} /><h2>成员</h2><span className="panel-count">{members.length}</span></div>
+      <div className="member-grid">
+        {members.map((m) => (
+          <button className="mg" key={m.id} title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}`} onClick={() => actions.setView("member", m.name)}>
+            <Avatar form={forms[m.name]} size="lg" />
+            <span className="mg-name"><span className="mg-txt">{m.name}</span>{m.status === "working" && <WorkDot />}</span>
+          </button>
+        ))}
+        <button className="mg mg--add" title="手动添加成员（通常由 lead 按需招募）" onClick={() => setAdding(true)}>
+          <span className="mg-plus"><Icon name="plus" size={16} /></span><span className="mg-name">添加</span>
+        </button>
+      </div>
+      <div className="panel-scroll">
+      <div className="panel-head panel-head--tasks"><Icon name="at" size={16} /><h2>待你决定</h2><span className="panel-count">{waiting.length}</span></div>
+      <div className="panel-body">
+        {waiting.map((m) => (
+          // the card jumps to the question in the conversation; the button answers it
+          <div className="needs needs--jump" key={m.id} role="button" tabIndex={0} title="跳到对话里的这条"
+            onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) jumpTo(m.id); }}
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); jumpTo(m.id); } }}>
+            <div className="needs-q">
+              <div className="from"><Flag kind="needs" /><span>{m.sender} · {hhmm(m.created_at)}</span></div>
+              <div className="needs-text">{previewText(m, false)}</div>
+            </div>
+            <div className="needs-actions">
+              <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} />回复 {m.sender}</button>
+            </div>
+          </div>
+        ))}
+        {!waiting.length && <div className="panel-quiet"><Icon name="check" size={14} />没有需要你决定的事</div>}
+      </div>
+      <div className="panel-head panel-head--set" id="group-settings"><Icon name="dial" size={16} /><h2>群设置</h2></div>
+      <GroupSettings groupId={groupId} />
+      </div>
+      {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
+    </aside>
+  );
+}

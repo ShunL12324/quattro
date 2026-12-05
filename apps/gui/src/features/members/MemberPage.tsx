@@ -1,98 +1,13 @@
-// Group settings (inline in the side panel) and a member's page (config + runs).
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, type Engine, type Member, type Run } from "./api";
-import { Avatar, EngineMark, Icon, WorkDot, formsFor } from "./design";
-import { actions, useStore } from "./store";
-import { hhmm, confirmAction } from "./ui";
-import { EffortPicker, EnginePicker, ModelPicker } from "./memberSetup";
+// A member's page: configuration, session controls and recent runs.
+import { useEffect, useMemo, useRef, useState, Fragment } from "react";
+import { Avatar, EngineMark, formsFor, Icon, WorkDot } from "../../design";
+import { MemberConfigRows, SettingRow } from "./MemberConfig";
+import { ENGINES, type Member, type Run } from "../../lib/api";
+import { hhmm } from "../../lib/format";
+import { actions, EMPTY, useStore } from "../../lib/store";
+import { confirmAction } from "../../ui/Confirm";
 
-const EMPTY: never[] = [];
 const RUN_STATUS: Record<Run["status"], string> = { ok: "完成", running: "进行中", stopped: "已停止", failed: "失败" };
-
-function Row({ k, d, children, top = false }: { k: string; d?: string; children: React.ReactNode; top?: boolean }) {
-  return (
-    <div className="set-row" style={top ? { alignItems: "start" } : undefined}>
-      <div><div className="k">{k}</div>{d && <div className="d">{d}</div>}</div>
-      <div className="v">{children}</div>
-    </div>
-  );
-}
-
-/** Text input that saves on blur / Enter, not on every keystroke. Reverts if saving fails. */
-function Field({ value, onSave, mono = false, num = false, area = false, placeholder }: { value: string; onSave: (v: string) => Promise<boolean> | void; mono?: boolean; num?: boolean; area?: boolean; placeholder?: string }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  const commit = async () => {
-    const next = area ? v : v.trim();
-    if (next === value) { if (v !== value) setV(value); return; }
-    if (num) {
-      const n = Number(next);
-      if (!next || !Number.isFinite(n) || n < 0) { setV(value); return; }
-      const normalized = String(Math.round(n));
-      setV(normalized);
-      if (normalized === value) return;
-      if ((await onSave(normalized)) === false) setV(value);
-      return;
-    }
-    setV(next);
-    if ((await onSave(next)) === false) setV(value);
-  };
-  return area ? (
-    <textarea className="textarea" value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => void commit()} />
-  ) : (
-    <input className={`input ${mono ? "input--mono" : ""} ${num ? "input--num" : ""}`} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => void commit()} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && e.currentTarget.blur()} />
-  );
-}
-
-/** Engine · model · effort · instructions for one member (saved as you change them). */
-function MemberConfigRows({ groupId, m, row: R = Row }: { groupId: number; m: Member; row?: typeof Row }) {
-  const api = useStore((s) => s.api)!;
-  const save = (cfg: Parameters<typeof api.configure>[2]) =>
-    api.configure(groupId, m.name, cfg).then(() => true, (e) => { actions.fail(String(e.message)); return false; });
-  return (
-    <>
-      <R k="引擎" d="切换会开始新会话"><EnginePicker value={m.engine} onChange={(e: Engine) => void save({ engine: e, model: "", effort: "" })} /></R>
-      <R k="模型" d="列表由引擎自己报告"><ModelPicker engine={m.engine} value={m.model} onChange={(model) => void save({ model: model ?? "", effort: "" })} /></R>
-      <R k="推理强度" d="越高越慢，也越仔细"><EffortPicker engine={m.engine} model={m.model} value={m.effort} onChange={(effort) => void save({ effort: effort ?? "" })} /></R>
-      <R k="自定义提示" d="每一轮都附加到系统提示后面" top>
-        <Field area value={m.instructions} placeholder="例如：合并前必须跑完 cargo test。" onSave={(v) => save({ instructions: v })} />
-      </R>
-    </>
-  );
-}
-
-/** One stacked field for the side panel: label, control, hint. */
-function PRow({ k, d, children }: { k: string; d?: string; children: React.ReactNode }) {
-  return <div className="pset-row"><div className="k">{k}</div>{children}{d && <div className="d">{d}</div>}</div>;
-}
-
-/** The group's settings, inline at the bottom of the side panel (saved as you change them). */
-export function GroupSettings({ groupId }: { groupId: number }) {
-  const api = useStore((s) => s.api)!;
-  const group = useStore((s) => s.groups.find((g) => g.id === groupId));
-  const lead = useStore((s) => (s.members[groupId] ?? EMPTY).find((m: Member) => m.is_lead));
-  if (!group) return null;
-  const save = (p: Parameters<typeof api.updateGroup>[1]) =>
-    api.updateGroup(groupId, p).then(async () => { await actions.reload(); return true; }, (e) => { actions.fail(String(e.message)); return false; });
-  return (
-    <div className="pset">
-      <PRow k="群名"><Field value={group.name} onSave={(v) => { const name = v.trim(); return name ? save({ name }) : Promise.resolve(false); }} /></PRow>
-      <PRow k="主要工作目录" d="成员默认在这里开始；不是硬限制"><Field mono value={group.cwd} onSave={(v) => { const cwd = v.trim(); return cwd ? save({ cwd }) : Promise.resolve(false); }} /></PRow>
-      <PRow k="成员间接力上限" d="你不发言时，成员最多互相唤醒多少次"><Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} /></PRow>
-      {lead && (
-        <>
-          <div className="pset-sub">负责人 · {lead.name}</div>
-          <MemberConfigRows groupId={groupId} m={lead} row={PRow} />
-        </>
-      )}
-      <button className="btn btn--ghost pset-delete" onClick={async () => {
-        if (!(await confirmAction({ title: `删除群 ${group.name}？`, body: "成员、消息和看板会一起删除；工作目录里的文件不受影响。", action: "删除", danger: true }))) return;
-        try { await api.deleteGroup(groupId); await actions.reload(); }
-        catch (e) { actions.fail(String((e as Error).message)); }
-      }}><Icon name="trash" size={14} />删除这个群</button>
-    </div>
-  );
-}
 
 export function MemberPage({ groupId, name }: { groupId: number; name: string }) {
   const api = useStore((s) => s.api)!;
@@ -167,7 +82,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       )}
       <div className="set-group">
         <MemberConfigRows groupId={groupId} m={m} />
-        <Row k="会话" d="停止这一轮、重试失败的一轮，或清空上下文重新开始">
+        <SettingRow k="会话" d="停止这一轮、重试失败的一轮，或清空上下文重新开始">
           <div className="input-row" style={{ justifyContent: "flex-end" }}>
             {m.status === "working" && <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("stop")}><Icon name="stop" size={14} />停止</button>}
             {(m.status === "error" || m.status === "stopped") && <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("retry")}><Icon name="retry" size={14} />重试</button>}
@@ -178,7 +93,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
               catch (e) { actions.fail(String((e as Error).message)); }
             }}>移出</button>}
           </div>
-        </Row>
+        </SettingRow>
       </div>
       <div className="set-group">
         <div className="set-group-title"><span className="label">最近运行</span></div>
