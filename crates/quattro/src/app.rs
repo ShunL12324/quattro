@@ -42,10 +42,8 @@ pub struct App {
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
 /// background session).
 fn forget_session(m: &Member) {
-    if let Some(session) = m.session_id.clone() {
-        let engine = m.engine.clone();
-        tokio::spawn(async move { crate::engine::forget(&engine, &session).await });
-    }
+    let m = m.clone();
+    tokio::spawn(async move { crate::engine::forget(&m).await });
 }
 
 /// Who wakes for a message. Pure routing policy:
