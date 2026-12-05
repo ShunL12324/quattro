@@ -1,5 +1,6 @@
 // Types mirror crates/quattro/src/model.rs; the client wraps the daemon's HTTP API.
 
+
 export type Engine = "claude" | "codex" | "agy";
 export const ENGINES: [Engine, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["agy", "Antigravity"]];
 export const STATUSES = ["todo", "doing", "done"] as const;

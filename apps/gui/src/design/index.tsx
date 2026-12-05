@@ -1,7 +1,7 @@
 // React bindings for the design system: icons, avatars, engine marks, the logo,
 // stage pips and flags. The drawings themselves live in ./lib (shared with design/).
 import { useMemo } from "react";
-import type { Member } from "../api";
+import type { Member } from "../lib/api";
 
 type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];

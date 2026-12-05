@@ -1,0 +1,81 @@
+// The conversation: message list (sticks to the bottom) with the floating composer.
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { formsFor } from "../../design";
+import { Composer } from "./Composer";
+import { MessageRow } from "./MessageRow";
+import { Typing } from "./Typing";
+import { type Card, type Member } from "../../lib/api";
+import { actions, EMPTY, typingFor, useStore, waitingOnBoss } from "../../lib/store";
+
+export function ChatView({ groupId }: { groupId: number }) {
+  const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
+  const loaded = useStore((s) => !!s.loaded[groupId]);
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const forms = useMemo(() => formsFor(members), [members]);
+  const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
+  const waiting = useMemo(() => new Set(waitingOnBoss(messages).map((m) => m.id)), [messages]);
+  const typing = typingFor(messages, members);
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const col = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const loadingOlder = useRef(false);
+  const hasMore = useRef(true);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, typing.length, groupId]);
+  useEffect(() => {
+    const el = scroller.current;
+    const inner = content.current;
+    if (!el || !inner) return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(inner);
+    ro.observe(el);
+    // the composer floats over the conversation; the scroller reserves its height at the bottom
+    const dock = col.current?.querySelector<HTMLElement>(".composer-wrap");
+    const reserve = new ResizeObserver(() => {
+      el.style.setProperty("--dock-h", `${dock?.offsetHeight ?? 0}px`);
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    if (dock) reserve.observe(dock);
+    return () => { ro.disconnect(); reserve.disconnect(); };
+  }, [groupId]);
+  useEffect(() => { stick.current = true; loadingOlder.current = false; hasMore.current = true; }, [groupId]);
+
+  return (
+    <div className="chat-col" ref={col}>
+      <div className="chat-scroll" ref={scroller}
+        onScroll={async (e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          if (!loadingOlder.current && hasMore.current && el.scrollTop < 60 && messages.length >= 100) {
+            loadingOlder.current = true;
+            const h = el.scrollHeight;
+            try {
+              if (await actions.loadOlder(groupId)) requestAnimationFrame(() => (el.scrollTop += el.scrollHeight - h));
+              else hasMore.current = false;
+            } catch (err) {
+              actions.fail(String((err as Error).message));
+            } finally {
+              loadingOlder.current = false;
+            }
+          }
+        }}>
+        <div className="chat" ref={content}>
+          {loaded && !messages.length && <div className="chat-empty">说一句你要什么，lead 会接手。</div>}
+          {messages.map((m, i) => (
+            <MessageRow key={m.id} m={m} prev={messages[i - 1]} forms={forms} names={names} cards={cards} groupId={groupId}
+              needs={waiting.has(m.id)} quoted={m.reply_to ? byId.get(m.reply_to) : undefined} />
+          ))}
+        </div>
+      </div>
+      <Composer groupId={groupId} members={members} cards={cards} forms={forms} typing={<Typing names={typing} forms={forms} />} />
+    </div>
+  );
+}

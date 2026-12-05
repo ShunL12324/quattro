@@ -2,11 +2,12 @@
 // # references a task, attachments sit on top, a reply bar says who this answers.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { animate } from "motion";
-import type { Card, Member } from "./api";
-import { Avatar, Icon, Pips, STATUS_STAGE } from "./design";
-import { actions, getState, useStore } from "./store";
-import { SPRING } from "./design/setup";
-import { previewText, Key } from "./ui";
+import { Avatar, Icon, Pips, STATUS_STAGE } from "../../design";
+import { SPRING } from "../../design/setup";
+import { type Card, type Member } from "../../lib/api";
+import { previewText } from "../../lib/format";
+import { actions, getState, useStore } from "../../lib/store";
+import { Key } from "../../ui/Key";
 
 interface Upload { id: number; name: string; size: number; image: boolean; path?: string; error?: string }
 type MenuItem = { key: string; word: string; node: ReactNode };

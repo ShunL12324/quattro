@@ -1,13 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Api, connect } from "./api";
-import { ChatView } from "./chat";
-import { GroupHeader, NewGroup, Rail, TitleBar } from "./chrome";
-import { Icon, LogoMark, iconMotion } from "./design";
-import { Board, Panel, TaskSheet } from "./panels";
-import { MemberPage } from "./pages";
-import { prefetchModels } from "./memberSetup";
-import { actions, useStore } from "./store";
-import { ConfirmHost } from "./ui";
+import { GroupHeader } from "./GroupHeader";
+import { NewGroup } from "./NewGroup";
+import { Rail } from "./Rail";
+import { TitleBar } from "./TitleBar";
+import { Icon, iconMotion, LogoMark } from "../design";
+import { Board } from "../features/board/Board";
+import { TaskSheet } from "../features/board/TaskSheet";
+import { ChatView } from "../features/chat/ChatView";
+import { MemberPage } from "../features/members/MemberPage";
+import { prefetchModels } from "../features/members/setup";
+import { Panel } from "../features/panel/Panel";
+import { Api, connect } from "../lib/api";
+import { actions, useStore } from "../lib/store";
+import { ConfirmHost } from "../ui/Confirm";
 
 export default function App() {
   const [boot, setBoot] = useState<string | null>(null);

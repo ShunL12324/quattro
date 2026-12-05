@@ -3,10 +3,13 @@
 // last lists in localStorage, fetches all engines at launch and refreshes them quietly, so a
 // picker never waits once the app has seen the engine.
 import { useEffect, useSyncExternalStore } from "react";
-import { ENGINES, type Api, type Engine, type ModelInfo } from "./api";
-import { EngineMark, Icon } from "./design";
-import { useStore } from "./store";
-import { EFFORT_CN, Seg, Select } from "./ui";
+import { EngineMark, Icon } from "../../design";
+import { Api, type Engine, ENGINES, type ModelInfo } from "../../lib/api";
+import { EFFORT_CN } from "../../lib/format";
+import { useStore } from "../../lib/store";
+import { Label } from "../../ui/Label";
+import { Seg } from "../../ui/Seg";
+import { Select } from "../../ui/Select";
 
 type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
 const REFRESH_MS = 30 * 60 * 1000;
@@ -74,11 +77,6 @@ export interface Setup {
 }
 
 export const effortLabel = (e: string) => EFFORT_CN[e] ?? e;
-
-/** Field label with a leading icon (dialogs and forms). */
-export function Label({ icon, children }: { icon: string; children: React.ReactNode }) {
-  return <span className="lbl lbl--icon"><Icon name={icon} size={14} />{children}</span>;
-}
 
 export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e: Engine) => void }) {
   return <Seg fill value={value} onChange={onChange} options={ENGINES.map(([id, n]) => ({ value: id, label: <><EngineMark id={id} color={id === value} />{n}</> }))} />;
