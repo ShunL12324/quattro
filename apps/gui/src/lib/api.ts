@@ -152,7 +152,12 @@ export interface Turn {
   status: string;
   started_at: string;
   ended_at: string | null;
-  files: { path: string; status: string; diffable: boolean }[];
+  files: TurnFile[];
+}
+export interface TurnFile {
+  path: string;
+  status: string;
+  diffable: boolean;
 }
 
 export class Api {

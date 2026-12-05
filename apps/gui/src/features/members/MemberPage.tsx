@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
 import { formsFor } from "../../design/helpers";
 import { ENGINES, type Member, type Run } from "../../lib/api";
-import { hhmm } from "../../lib/format";
+import { activityLabel, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
@@ -24,10 +24,10 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const logText = log && log.run === openRun ? log.text : null;
   // from a failure notice: open the newest run as soon as the runs are known
   const openLatest = useStore((s) => s.openLatestRun);
-  if (openLatest && runs.length && openRun === null) {
-    setOpenRun(runs[0].id);
-    actions.latestRunShown();
-  }
+  if (openLatest && runs.length && openRun === null) setOpenRun(runs[0].id);
+  useEffect(() => {
+    if (openLatest && openRun !== null) actions.latestRunShown();
+  }, [openLatest, openRun]);
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
   const [resetDone, setResetDone] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);
@@ -64,6 +64,33 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       active = false;
     };
   }, [api, openRun, m?.status, m?.activity, runSeq]);
+  const toggleLog = (id: number) => {
+    setOpenRun((cur) => (cur === id ? null : id));
+  };
+  const runList = (
+    <div className="set-group">
+      <div className="set-group-title">
+        <span className="label">最近运行</span>
+      </div>
+      {runs.map((r) => (
+        <Fragment key={r.id}>
+          <button type="button" className="run-row" aria-expanded={openRun === r.id} onClick={() => toggleLog(r.id)}>
+            <Icon
+              name={r.status === "running" ? "stage-active" : r.status === "ok" ? "stage-done" : "stage-blocked"}
+              size={14}
+            />
+            <span>{hhmm(r.started_at)}</span>
+            <span className="t3 grow run-msg" title={r.error ?? undefined}>
+              {r.error ?? RUN_STATUS[r.status]}
+            </span>
+            <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
+          </button>
+          {openRun === r.id && logText !== null && <RunLog text={logText} />}
+        </Fragment>
+      ))}
+      {!runs.length && <div className="panel-quiet">还没有运行记录</div>}
+    </div>
+  );
   if (!m)
     return (
       <div className="page">
@@ -74,7 +101,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             </button>
             <h2>{name}</h2>
           </div>
-          <div className="panel-quiet">这个成员已经不在群里了</div>
+          <div className="panel-quiet">这个成员已经不在群里了；下面是它的运行记录</div>
+          {runList}
         </div>
       </div>
     );
@@ -93,9 +121,6 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     } finally {
       setBusyAct(null);
     }
-  };
-  const toggleLog = (id: number) => {
-    setOpenRun((cur) => (cur === id ? null : id));
   };
   return (
     <div className="page">
@@ -125,7 +150,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         {m.status === "working" && (
           <div className="member-activity">
             <Icon name="stage-active" size={14} />
-            {m.activity || "工作中"}
+            <span title={m.activity || undefined}>{activityLabel(m.activity)}</span>
           </div>
         )}
         {(m.status === "error" || m.status === "stopped") && (
@@ -181,33 +206,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             </div>
           </SettingRow>
         </div>
-        <div className="set-group">
-          <div className="set-group-title">
-            <span className="label">最近运行</span>
-          </div>
-          {runs.map((r) => (
-            <Fragment key={r.id}>
-              <button
-                type="button"
-                className="run-row"
-                aria-expanded={openRun === r.id}
-                onClick={() => toggleLog(r.id)}
-              >
-                <Icon
-                  name={r.status === "running" ? "stage-active" : r.status === "ok" ? "stage-done" : "stage-blocked"}
-                  size={14}
-                />
-                <span>{hhmm(r.started_at)}</span>
-                <span className="t3 grow run-msg" title={r.error ?? undefined}>
-                  {r.error ?? RUN_STATUS[r.status]}
-                </span>
-                <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
-              </button>
-              {openRun === r.id && logText !== null && <RunLog text={logText} />}
-            </Fragment>
-          ))}
-          {!runs.length && <div className="panel-quiet">还没有运行记录</div>}
-        </div>
+        {runList}
       </div>
     </div>
   );

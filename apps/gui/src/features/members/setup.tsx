@@ -38,7 +38,20 @@ export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e:
           ),
         }))}
       />
-      {off.length > 0 && <span className="engine-note">{off.join(" · ")}</span>}
+      {off.length > 0 && (
+        // why (the daemon's first line of the probe error, on hover) and what to do
+        <span
+          className="engine-note"
+          title={
+            status
+              .filter((s) => !s.available && s.error)
+              .map((s) => `${ENGINES.find(([id]) => id === s.id)?.[1]}：${s.error!.split("\n")[0]}`)
+              .join("\n") || undefined
+          }
+        >
+          {off.join(" · ")} —— 装好并登录对应的命令行工具后会自动出现
+        </span>
+      )}
     </div>
   );
 }

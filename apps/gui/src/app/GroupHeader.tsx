@@ -58,8 +58,9 @@ export function GroupHeader() {
           改动
         </button>
         <button
-          className={`icon-btn ghead-panel ${panelOpen && view === "chat" ? "on" : ""}`}
-          disabled={view !== "chat"}
+          // only the conversation has a side panel; elsewhere the button keeps its place, unseen
+          className={`icon-btn ghead-panel ${panelOpen && view === "chat" ? "on" : ""} ${view !== "chat" ? "is-away" : ""}`}
+          aria-hidden={view !== "chat"}
           aria-expanded={panelOpen}
           title={`收起 / 展开侧栏（${isMac ? "⌘" : "Ctrl"} + \\）`}
           onClick={() => actions.togglePanel()}

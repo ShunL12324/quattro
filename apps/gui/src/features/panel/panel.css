@@ -43,6 +43,7 @@
 
 .needs-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
 }
 
@@ -187,11 +188,15 @@
   margin-top: 8px;
 }
 
-/* the whole question, as written (options on their lines, code blocks): the list itself scrolls */
+/* the card is a summary: the first lines of the question as written, faded out (the conversation has it
+ * in full); the fade stops at the clamp height, so a shorter question never reaches it */
 .needs-text {
+  max-height: calc(1.55em * 4);
+  overflow: hidden;
   font-size: var(--text-md);
   line-height: 1.55;
   overflow-wrap: anywhere;
+  mask-image: linear-gradient(to bottom, #000 calc(1.55em * 4 - 1.4em), transparent calc(1.55em * 4));
 }
 
 .needs--jump {
@@ -306,4 +311,14 @@
 
 .panel-fold:hover h2 {
   color: var(--text-1);
+}
+
+.needs.is-full .needs-text {
+  max-height: none;
+  mask-image: none;
+}
+
+.needs-hint {
+  font-size: var(--text-2xs);
+  color: var(--text-4);
 }

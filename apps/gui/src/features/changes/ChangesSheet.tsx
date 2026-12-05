@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "../../design";
-import { type ChangeRoot, inTauri, type Turn } from "../../lib/api";
+import { type ChangeRoot, inTauri, type Turn, type TurnFile } from "../../lib/api";
 import { hhmm } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Diff } from "./Diff";
@@ -12,7 +12,7 @@ import { Diff } from "./Diff";
 type Open = { title: string; sub: string; load: () => Promise<string | null>; reveal?: string };
 
 const KIND: Record<ChangeRoot["kind"], string> = {
-  repo: "仓库",
+  repo: "git 仓库",
   nested: "嵌套仓库",
   submodule: "子模块",
   worktree: "成员分支",
@@ -27,6 +27,7 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
   const api = useStore((s) => s.api)!;
   const runSeq = useStore((s) => s.runSeq);
   const focusRun = useStore((s) => s.changesRun);
+  const focusFile = useStore((s) => s.changesFile);
   const cwd = useStore((s) => s.groups.find((g) => g.id === groupId)?.cwd ?? "");
   const [roots, setRoots] = useState<ChangeRoot[] | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -34,6 +35,9 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
   const [open, setOpen] = useState<Open | null>(null);
   const [diff, setDiff] = useState<string | null | undefined>(undefined);
   const close = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // focus is inside the sheet (only then does closing hand it back to the opener)
+  const inside = useRef(false);
 
   // refreshed whenever a turn starts or ends
   useEffect(() => {
@@ -67,21 +71,48 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     close.current?.focus({ preventScroll: true });
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
-      actions.showChanges(false);
-    };
-    window.addEventListener("keydown", esc);
     return () => {
-      window.removeEventListener("keydown", esc);
-      opener?.focus({ preventScroll: true });
+      if (inside.current) opener?.focus({ preventScroll: true });
     };
   }, []);
+  // Esc: a diff goes back to the list; the list closes the sheet
+  const inDiff = open !== null;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (inDiff) setOpen(null);
+      else actions.showChanges(false);
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [inDiff]);
+
+  // the turn asked for is scrolled into view once its list is there
+  const loaded = roots !== null;
+  useEffect(() => {
+    if (loaded && focusRun !== null)
+      body.current?.querySelector(".changes-turn.is-focus")?.scrollIntoView({ block: "nearest" });
+  }, [loaded, focusRun]);
 
   const show = (o: Open) => {
     setDiff(undefined);
     setOpen(o);
   };
+  const showTurnFile = (t: Turn, f: TurnFile) =>
+    show({
+      title: f.path,
+      sub: `${t.member} · ${hhmm(t.ended_at ?? t.started_at)} 这一轮`,
+      load: async () => (f.diffable ? (await api.runDiff(t.run, f.path)).text : null),
+      reveal: f.status !== "D" ? joinPath(cwd, f.path) : undefined,
+    });
+  // a turn that changed one file opens on that file (once, when the turns arrive)
+  const [autoOpened, setAutoOpened] = useState(false);
+  if (!autoOpened && focusFile && turns.length) {
+    setAutoOpened(true);
+    const t = turns.find((x) => x.run === focusRun);
+    const f = t?.files.find((x) => x.path === focusFile);
+    if (t && f) showTurnFile(t, f);
+  }
   const reveal = async (path: string) => {
     const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
     await revealItemInDir(path).catch((e) => actions.fail(String((e as Error).message ?? e)));
@@ -89,7 +120,11 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
 
   const dirty = (roots ?? []).filter((r) => r.files.length || r.ahead.length);
   return (
-    <div className="sheet slide-in changes">
+    <div
+      className="sheet slide-in changes"
+      onFocusCapture={() => (inside.current = true)}
+      onBlurCapture={(e) => (inside.current = e.currentTarget.contains(e.relatedTarget as Node | null))}
+    >
       <div className="sheet-head">
         <div className="sheet-bar">
           {open ? (
@@ -110,9 +145,9 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
             <Icon name="close" size={16} />
           </button>
         </div>
-        <div className="changes-sub t3">{open ? open.sub : "只读：团队在这个群的目录里改了什么"}</div>
+        <div className="changes-sub t3">{open ? open.sub : "团队在这个目录里改了哪些文件（只能看，不能改）"}</div>
       </div>
-      <div className="sheet-body changes-body">
+      <div ref={body} className="sheet-body changes-body">
         {open ? (
           diff === undefined ? (
             <div className="panel-quiet">正在读取…</div>
@@ -133,33 +168,19 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
                 {turns
                   .filter((t, i) => i < 8 || t.run === focusRun)
                   .map((t) => (
-                    <div
-                      className={`changes-turn ${t.run === focusRun ? "is-focus" : ""}`}
-                      key={t.run}
-                      ref={t.run === focusRun ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
-                    >
+                    <div className={`changes-turn ${t.run === focusRun ? "is-focus" : ""}`} key={t.run}>
                       <div className="changes-turn-head">
                         <b>{t.member}</b>
                         <span className="t3">{hhmm(t.ended_at ?? t.started_at)}</span>
                         <span className="t4">{t.files.length} 个文件</span>
                       </div>
                       {t.files.slice(0, t.run === focusRun ? undefined : 30).map((f) => (
-                        <button
-                          key={f.path}
-                          className="changes-file"
-                          onClick={() =>
-                            show({
-                              title: f.path,
-                              sub: `${t.member} · ${hhmm(t.ended_at ?? t.started_at)} 这一轮`,
-                              load: async () => (f.diffable ? (await api.runDiff(t.run, f.path)).text : null),
-                              reveal: f.status !== "D" ? joinPath(cwd, f.path) : undefined,
-                            })
-                          }
-                        >
+                        <button key={f.path} className="changes-file" onClick={() => showTurnFile(t, f)}>
                           <span className={`chg chg--${f.status === "?" ? "A" : f.status}`}>
                             {STATUS[f.status] ?? f.status}
                           </span>
                           <span className="changes-path">{f.path}</span>
+                          <Go />
                         </button>
                       ))}
                       {t.run !== focusRun && t.files.length > 30 && (
@@ -184,7 +205,7 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
               <section className="changes-sec">
                 <div className="panel-quiet">
                   <Icon name="check" size={14} />
-                  所有仓库都没有未提交的改动
+                  文件里的改动都已提交到 git
                 </div>
               </section>
             )}
@@ -195,7 +216,7 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
                   <span className="changes-kind">{KIND[r.kind]}</span>
                   {r.branch && <span className="t4 mono">{r.branch}</span>}
                 </h3>
-                {r.files.length > 0 && <div className="changes-label">还没提交的</div>}
+                {r.files.length > 0 && <div className="changes-label">还没提交（已在文件里，还没记进 git 历史）</div>}
                 {r.files.map((f) => (
                   <button
                     key={f.path}
@@ -203,7 +224,7 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
                     onClick={() =>
                       show({
                         title: f.path,
-                        sub: `${r.name} · 未提交`,
+                        sub: `${r.name} · 还没提交`,
                         load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
                         reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
                       })
@@ -213,6 +234,7 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
                       {STATUS[f.status] ?? f.status}
                     </span>
                     <span className="changes-path">{f.path}</span>
+                    <Go />
                   </button>
                 ))}
                 {r.ahead.length > 0 && (
@@ -230,11 +252,12 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
                     <span className="changes-path">
                       {r.ahead.length} 个提交还没合入 {r.base}
                     </span>
+                    <Go />
                   </button>
                 )}
                 {r.recent.length > 0 && (
                   <details className="changes-recent">
-                    <summary>最近提交</summary>
+                    <summary>最近的 git 提交</summary>
                     {r.recent.map((c) => (
                       <button
                         key={c.sha}
@@ -260,5 +283,15 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** The row opens its diff: said on every row, quietly (the arrow moves on hover and focus). */
+function Go() {
+  return (
+    <span className="changes-go">
+      看改动
+      <Icon name="chevron-right" size={12} />
+    </span>
   );
 }

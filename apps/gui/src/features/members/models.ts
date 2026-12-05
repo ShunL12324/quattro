@@ -73,6 +73,12 @@ export function useEngineStatus(): EngineStatus[] {
   );
 }
 
+/** The engine a new member starts on: the first this machine can run (Claude Code until that is known). */
+export function useDefaultEngine(): Engine {
+  const st = useEngineStatus();
+  return ENGINES.find(([id]) => st.find((x) => x.id === id)?.available)?.[0] ?? "claude";
+}
+
 /** Fetches every installed engine's models now and every REFRESH_MS; returns the stop function. */
 export function prefetchModels(api: Api) {
   const all = async (refresh: boolean) => {
@@ -83,11 +89,17 @@ export function prefetchModels(api: Api) {
       if (s?.available) lists[e].load(() => api.models(e), refresh);
       else if (!s?.error) lists[e].load(() => api.models(e), false);
     }
-    setTimeout(() => void loadStatus(api), 5000);
+    // the probes just started report their outcome a little later
+    clearTimeout(again);
+    again = window.setTimeout(() => void loadStatus(api), 5000);
   };
+  let again: number | undefined;
   void all(true);
   const timer = window.setInterval(() => void all(true), REFRESH_MS);
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    clearTimeout(again);
+  };
 }
 
 export function useModels(engine: Engine) {

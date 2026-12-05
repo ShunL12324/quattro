@@ -5,12 +5,16 @@ import { useState } from "react";
 import { useStore } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
 import { Label } from "../../ui/Label";
+import { useDefaultEngine } from "./models";
 import { type Setup, SetupFields } from "./setup";
 export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
   const api = useStore((s) => s.api)!;
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
-  const [setup, setSetup] = useState<Setup>({ engine: "claude", model: null, effort: null });
+  const [picked, setSetup] = useState<Setup | null>(null);
+  // until the boss picks, the first engine this machine can run
+  const defaultEngine = useDefaultEngine();
+  const setup = picked ?? { engine: defaultEngine, model: null, effort: null };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // mirrors the daemon's valid_name: starts with a-z; a-z 0-9 - _; not a reserved name

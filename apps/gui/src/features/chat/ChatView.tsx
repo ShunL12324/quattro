@@ -140,7 +140,7 @@ export function ChatView({ groupId }: { groupId: number }) {
               成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。
             </div>
           ) : (
-            <Typing members={working} forms={forms} />
+            <Typing members={working} forms={forms} messages={messages} />
           )
         }
       />
