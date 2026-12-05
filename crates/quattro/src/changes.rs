@@ -240,7 +240,8 @@ pub fn collect(dir: &Path) -> Vec<Root> {
                     .and_then(|p| dir.canonicalize().ok().and_then(|d| p.strip_prefix(d).ok().map(Path::to_path_buf)));
                 match rel {
                     Some(r) if !r.as_os_str().is_empty() => r.to_string_lossy().replace('\\', "/"),
-                    _ => ".".into(),
+                    // the group's own directory goes by its folder name
+                    _ => dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into()),
                 }
             } else {
                 crate::app::dunce(path)
@@ -380,12 +381,12 @@ mod tests {
 
         let roots = collect(&top);
         let kind = |n: &str| roots.iter().find(|r| r.name == n).map(|r| r.kind);
-        assert_eq!(kind("."), Some("repo"));
+        assert_eq!(kind("app"), Some("repo"));
         assert_eq!(kind("deps/lib"), Some("submodule"));
         assert_eq!(kind("tools/gen"), Some("nested"));
         assert_eq!(kind("fe/1-x"), Some("worktree"));
         // the parent repo does not repeat what belongs to the submodule or the nested repo
-        let main = roots.iter().find(|r| r.name == ".").unwrap();
+        let main = roots.iter().find(|r| r.name == "app").unwrap();
         assert!(
             main.files.iter().all(|f| !f.path.starts_with("deps/") && !f.path.starts_with("tools/")),
             "{:?}",
