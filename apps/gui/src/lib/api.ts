@@ -122,6 +122,32 @@ export async function connect(): Promise<string> {
   return import.meta.env.VITE_QUATTRO_URL ?? "http://127.0.0.1:47821";
 }
 
+/** One repository under a group's directory (see the daemon's changes.rs). */
+export interface ChangeRoot {
+  path: string;
+  name: string;
+  kind: "repo" | "nested" | "submodule" | "worktree";
+  branch: string;
+  base: string | null;
+  files: { path: string; status: string }[];
+  ahead: Commit[];
+  recent: Commit[];
+}
+export interface Commit {
+  sha: string;
+  subject: string;
+  when: string;
+}
+/** A turn that changed files in the group's directory. */
+export interface Turn {
+  run: number;
+  member: string;
+  status: string;
+  started_at: string;
+  ended_at: string | null;
+  files: { path: string; status: string; diffable: boolean }[];
+}
+
 export class Api {
   constructor(readonly base: string) {}
 
@@ -159,6 +185,15 @@ export class Api {
   groups = () => this.call<Group[]>("GET", "/api/groups");
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.call<Message[]>("GET", `/api/groups/${id}/asks`);
+  changes = (id: number) => this.call<{ roots: ChangeRoot[] }>("GET", `/api/groups/${id}/changes`);
+  turns = (id: number) => this.call<Turn[]>("GET", `/api/groups/${id}/turns`);
+  diff = (id: number, root: string, what: string, file?: string) =>
+    this.call<{ text: string }>(
+      "GET",
+      `/api/groups/${id}/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`,
+    );
+  runDiff = (run: number, file: string) =>
+    this.call<{ text: string | null }>("GET", `/api/runs/${run}/diff?${new URLSearchParams({ file })}`);
   group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });

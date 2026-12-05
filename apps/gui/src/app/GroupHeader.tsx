@@ -12,6 +12,7 @@ export function GroupHeader() {
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
   const view = useStore((s) => s.view);
   const panelOpen = useStore((s) => s.panelOpen);
+  const openChanges = useStore((s) => s.openChanges);
   if (!group) return null;
   const waiting = group.waiting ?? 0;
   const page = view === "chat" || view === "board" ? view : "none";
@@ -47,6 +48,14 @@ export function GroupHeader() {
             },
           ]}
         />
+        <button
+          className={`icon-btn ${openChanges ? "on" : ""}`}
+          aria-pressed={openChanges}
+          title="改动：团队改了哪些文件"
+          onClick={() => actions.showChanges(!openChanges)}
+        >
+          <Icon name="branch" size={16} />
+        </button>
         <button
           className={`icon-btn ghead-panel ${panelOpen && view === "chat" ? "on" : ""}`}
           disabled={view !== "chat"}
