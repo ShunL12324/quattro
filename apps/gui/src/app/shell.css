@@ -517,7 +517,8 @@
   display: none;
 }
 
-.shell--sheet > .changes {
+.shell.shell--sheet > .changes.sheet {
+  top: auto;
   position: relative;
   z-index: auto;
   grid-row: 2;
