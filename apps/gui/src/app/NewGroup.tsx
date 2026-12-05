@@ -119,7 +119,9 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
           <span>负责人</span>
           <span className="dialog-group-hint">接收你的消息、拆任务、找人 · 保持默认即可开始</span>
         </div>
-        <SetupFields value={lead} onChange={setLead} />
+        <div className="dialog-group-body">
+          <SetupFields value={lead} onChange={setLead} />
+        </div>
       </section>
       {err && (
         <div className="err-msg" role="alert">
