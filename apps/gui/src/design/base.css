@@ -1,48 +1,164 @@
 /* Base: reset, type helpers, flat materials. Built only on tokens.css. */
 
-* { box-sizing: border-box; }
-html { background: var(--surface-frame); scroll-behavior: smooth; }
-body {
-  margin: 0; font-family: var(--font-sans); font-size: var(--text-md); line-height: var(--lh-md);
-  color: var(--text-1); background: var(--surface-frame); -webkit-font-smoothing: antialiased;
-  font-feature-settings: "tnum" 1; transition: background var(--dur-slow) var(--ease-standard), color var(--dur-slow) var(--ease-standard);
+* {
+  box-sizing: border-box;
 }
-button, input, textarea, select { font: inherit; color: inherit; }
-::selection { background: var(--line-strong); color: var(--text-1); }
-a { color: inherit; }
 
-.mono { font-family: var(--font-mono); font-size: 0.86em; letter-spacing: -0.01em; }
-.t1 { color: var(--text-1); } .t2 { color: var(--text-2); } .t3 { color: var(--text-3); } .t4 { color: var(--text-4); }
-.small { font-size: var(--text-xs); }
-.grow { flex: 1; }
-.fill { position: absolute; inset: 0; }
-.row-end { display: flex; gap: 18px; align-items: flex-end; }
-.i { flex: none; display: block; overflow: visible; }
-.i .lamp { fill: currentColor; stroke: none; }
+html {
+  background: var(--surface-frame);
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
+  color: var(--text-1);
+  background: var(--surface-frame);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1;
+  transition:
+    background var(--dur-slow) var(--ease-standard),
+    color var(--dur-slow) var(--ease-standard);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--line-strong);
+  color: var(--text-1);
+}
+
+a {
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  letter-spacing: -0.01em;
+}
+
+.t1 {
+  color: var(--text-1);
+}
+
+.t2 {
+  color: var(--text-2);
+}
+
+.t3 {
+  color: var(--text-3);
+}
+
+.t4 {
+  color: var(--text-4);
+}
+
+.small {
+  font-size: var(--text-xs);
+}
+
+.grow {
+  flex: 1;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+}
+
+.row-end {
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+}
+
+.i {
+  flex: none;
+  display: block;
+  overflow: visible;
+}
+
+.i .lamp {
+  fill: currentColor;
+  stroke: none;
+}
 
 /* label: sentence case, normal tracking, optional index */
 .label {
-  font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: var(--weight-medium);
-  color: var(--text-3); display: inline-flex; gap: 8px; align-items: baseline;
+  font-size: var(--text-xs);
+  line-height: var(--lh-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-3);
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
 }
-.label i { font-style: normal; font-weight: var(--weight-regular); color: var(--text-4); }
-.label--signal { color: var(--signal); }
-.label--signal i { color: var(--signal-line); }
+
+.label i {
+  font-style: normal;
+  font-weight: var(--weight-regular);
+  color: var(--text-4);
+}
+
+.label--signal {
+  color: var(--signal);
+}
+
+.label--signal i {
+  color: var(--signal-line);
+}
 
 /* ------------------------------------------------------------------ flat materials */
+
 /* frame: the darkest layer, with a barely-there grain (texture, not light) */
-.mat-frame { position: relative; background-color: var(--surface-frame); }
-.mat-frame::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 0;
-  background-image: var(--grain); background-size: 160px; opacity: var(--grain-opacity); mix-blend-mode: overlay;
+.mat-frame {
+  position: relative;
+  background-color: var(--surface-frame);
 }
-.mat-frame > * { position: relative; z-index: 1; }
+
+.mat-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 0;
+  background-image: var(--grain);
+  background-size: 160px;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: overlay;
+}
+
+.mat-frame > * {
+  position: relative;
+  z-index: 1;
+}
+
 /* plate: a flat raised surface separated by a hairline */
-.mat-plate { background: var(--surface-raised); box-shadow: var(--shadow-1); }
+.mat-plate {
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
 /* well: a flat recessed surface */
-.mat-well { background: var(--surface-sunken); box-shadow: var(--well-shadow); }
+.mat-well {
+  background: var(--surface-sunken);
+  box-shadow: var(--well-shadow);
+}
+
 /* engineering paper: only in empty regions, fading out from the center */
 .mat-dots {
-  background-image: var(--dots); background-size: 12px 12px; background-position: center;
-  -webkit-mask-image: radial-gradient(ellipse at center, #000 18%, transparent 72%); mask-image: radial-gradient(ellipse at center, #000 18%, transparent 72%);
+  background-image: var(--dots);
+  background-size: 12px 12px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse at center, #000 18%, transparent 72%);
 }

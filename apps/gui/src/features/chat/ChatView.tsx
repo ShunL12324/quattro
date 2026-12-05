@@ -1,12 +1,12 @@
 // The conversation: message list (sticks to the bottom) with the floating composer.
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { formsFor } from "../../design";
+
+import { formsFor } from "../../design/helpers";
+import { type Card, type Member } from "../../lib/api";
+import { actions, EMPTY, typingFor, useStore, waitingOnBoss } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow } from "./MessageRow";
 import { Typing } from "./Typing";
-import { type Card, type Member } from "../../lib/api";
-import { actions, EMPTY, typingFor, useStore, waitingOnBoss } from "../../lib/store";
-
 export function ChatView({ groupId }: { groupId: number }) {
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
@@ -44,13 +44,22 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (stick.current) el.scrollTop = el.scrollHeight;
     });
     if (dock) reserve.observe(dock);
-    return () => { ro.disconnect(); reserve.disconnect(); };
+    return () => {
+      ro.disconnect();
+      reserve.disconnect();
+    };
   }, [groupId]);
-  useEffect(() => { stick.current = true; loadingOlder.current = false; hasMore.current = true; }, [groupId]);
+  useEffect(() => {
+    stick.current = true;
+    loadingOlder.current = false;
+    hasMore.current = true;
+  }, [groupId]);
 
   return (
     <div className="chat-col" ref={col}>
-      <div className="chat-scroll" ref={scroller}
+      <div
+        className="chat-scroll"
+        ref={scroller}
         onScroll={async (e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -66,16 +75,32 @@ export function ChatView({ groupId }: { groupId: number }) {
               loadingOlder.current = false;
             }
           }
-        }}>
+        }}
+      >
         <div className="chat" ref={content}>
           {loaded && !messages.length && <div className="chat-empty">说一句你要什么，lead 会接手。</div>}
           {messages.map((m, i) => (
-            <MessageRow key={m.id} m={m} prev={messages[i - 1]} forms={forms} names={names} cards={cards} groupId={groupId}
-              needs={waiting.has(m.id)} quoted={m.reply_to ? byId.get(m.reply_to) : undefined} />
+            <MessageRow
+              key={m.id}
+              m={m}
+              prev={messages[i - 1]}
+              forms={forms}
+              names={names}
+              cards={cards}
+              groupId={groupId}
+              needs={waiting.has(m.id)}
+              quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
+            />
           ))}
         </div>
       </div>
-      <Composer groupId={groupId} members={members} cards={cards} forms={forms} typing={<Typing names={typing} forms={forms} />} />
+      <Composer
+        groupId={groupId}
+        members={members}
+        cards={cards}
+        forms={forms}
+        typing={<Typing names={typing} forms={forms} />}
+      />
     </div>
   );
 }

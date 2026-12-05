@@ -1,7 +1,7 @@
 // App state: a small external store fed by the daemon's event stream.
 import { useSyncExternalStore } from "react";
-import { Api, type Card, type DaemonEvent, type Group, type Member, type Message } from "./api";
 
+import { type Api, type Card, type DaemonEvent, type Group, type Member, type Message } from "./api";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 
@@ -110,7 +110,16 @@ async function loadGroup(id: number) {
       cards: { ...s.cards, [id]: detail.cards },
       messages: { ...s.messages, [id]: merged },
       loaded: { ...s.loaded, [id]: true },
-      groups: s.groups.map((g) => g.id === id ? { ...g, ...detail.group, last_message_id: Math.max(g.last_message_id ?? 0, lastId), waiting: waitingOnBoss(merged).length } : g),
+      groups: s.groups.map((g) =>
+        g.id === id
+          ? {
+              ...g,
+              ...detail.group,
+              last_message_id: Math.max(g.last_message_id ?? 0, lastId),
+              waiting: waitingOnBoss(merged).length,
+            }
+          : g,
+      ),
     };
   });
   if (state.active === id && !document.hidden) markSeen(id);
@@ -125,7 +134,9 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
 export const actions = {
   start(api: Api) {
     set({ api, connected: null, error: null });
-    const refresh = () => { void actions.reload().catch((e) => actions.fail(String(e.message))); };
+    const refresh = () => {
+      void actions.reload().catch((e) => actions.fail(String(e.message)));
+    };
     const close = api.events(applyEvent, (connected) => {
       const reconnect = connected && state.connected === false;
       set({ connected });
@@ -150,8 +161,11 @@ export const actions = {
 
   async select(id: number) {
     set({ active: id, openCard: null, view: state.view === "member" ? "chat" : state.view });
-    try { await loadGroup(id); }
-    catch (e) { if (state.active === id) actions.fail(String((e as Error).message)); }
+    try {
+      await loadGroup(id);
+    } catch (e) {
+      if (state.active === id) actions.fail(String((e as Error).message));
+    }
   },
 
   /** User opened a group (rail, palette, new group): always land in its conversation. */
@@ -170,7 +184,10 @@ export const actions = {
   /** Group settings live at the bottom of the side panel: open it and scroll there. */
   openSettings() {
     set({ view: "chat", openCard: null, focusMember: null, panelOpen: true });
-    window.setTimeout(() => document.getElementById("group-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
+    window.setTimeout(
+      () => document.getElementById("group-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      400,
+    );
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));
@@ -217,10 +234,18 @@ function applyEvent(e: DaemonEvent) {
           openCard: wasActive ? null : s.openCard,
           view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
           focusMember: wasActive ? null : s.focusMember,
-          messages, members, cards, replyTo, loaded, seen,
+          messages,
+          members,
+          cards,
+          replyTo,
+          loaded,
+          seen,
         };
       });
-      if (wasActive && next !== null) void loadGroup(next).catch((err) => { if (state.active === next) actions.fail(String((err as Error).message)); });
+      if (wasActive && next !== null)
+        void loadGroup(next).catch((err) => {
+          if (state.active === next) actions.fail(String((err as Error).message));
+        });
       break;
     }
     case "message": {
@@ -230,14 +255,24 @@ function applyEvent(e: DaemonEvent) {
       set((s) => {
         const loaded = s.messages[e.group_id];
         const list = upsert(loaded, m);
-        const waiting = (g: Group) => loaded ? waitingOnBoss(list).length
-          : m.sender === "boss" && m.reply_to == null ? 0 : (g.waiting ?? 0) + (m.kind === "ask" ? 1 : 0);
+        const waiting = (g: Group) =>
+          loaded
+            ? waitingOnBoss(list).length
+            : m.sender === "boss" && m.reply_to == null
+              ? 0
+              : (g.waiting ?? 0) + (m.kind === "ask" ? 1 : 0);
         return {
           messages: { ...s.messages, [e.group_id]: list },
           // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
           groups: s.groups.map((g) =>
-            g.id !== e.group_id || m.id <= (g.last_message_id ?? 0) ? g
-              : { ...g, last_message_id: m.id, last_mention_id: toBoss ? m.id : g.last_mention_id, waiting: waiting(g) },
+            g.id !== e.group_id || m.id <= (g.last_message_id ?? 0)
+              ? g
+              : {
+                  ...g,
+                  last_message_id: m.id,
+                  last_mention_id: toBoss ? m.id : g.last_mention_id,
+                  waiting: waiting(g),
+                },
           ),
         };
       });
@@ -249,7 +284,9 @@ function applyEvent(e: DaemonEvent) {
       set((s) => ({ members: { ...s.members, [e.group_id]: sortMembers(upsert(s.members[e.group_id], e.member)) } }));
       break;
     case "member_removed":
-      set((s) => ({ members: { ...s.members, [e.group_id]: (s.members[e.group_id] ?? []).filter((m) => m.name !== e.name) } }));
+      set((s) => ({
+        members: { ...s.members, [e.group_id]: (s.members[e.group_id] ?? []).filter((m) => m.name !== e.name) },
+      }));
       break;
     case "card":
       set((s) => ({ cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], e.card) } }));
@@ -280,7 +317,10 @@ export function waitingOnBoss(messages: Message[]): Message[] {
   const open = new Map<number, Message>();
   for (const m of messages) {
     if (m.kind === "ask") open.set(m.id, m);
-    else if (m.sender === "boss") { if (m.reply_to == null) open.clear(); else open.delete(m.reply_to); }
+    else if (m.sender === "boss") {
+      if (m.reply_to == null) open.clear();
+      else open.delete(m.reply_to);
+    }
   }
   return [...open.values()];
 }

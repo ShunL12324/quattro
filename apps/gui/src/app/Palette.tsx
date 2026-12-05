@@ -1,9 +1,9 @@
 // Command palette (Ctrl/⌘ K): groups, members, tasks and commands.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+
 import { Icon } from "../design";
 import { actions, EMPTY, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
-
 export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
@@ -14,15 +14,35 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const list = useRef<HTMLDivElement>(null);
   const items = useMemo(() => {
     const all = [
-      ...groups.map((g) => ({ key: `g${g.id}`, icon: "chat", label: g.name, hint: g.id === active ? "当前群" : "切换到群", run: () => actions.open(g.id) })),
-      ...members.map((m) => ({ key: `m${m.id}`, icon: "person", label: `@${m.name}`, hint: m.role || (m.is_lead ? "负责人 · 成员" : "打开成员"), run: () => actions.setView("member", m.name) })),
-      ...cards.map((c) => ({ key: `c${c.id}`, icon: "tasks", label: `#${c.id} ${c.title}`, hint: "打开任务", run: () => actions.openCard(c.id) })),
+      ...groups.map((g) => ({
+        key: `g${g.id}`,
+        icon: "chat",
+        label: g.name,
+        hint: g.id === active ? "当前群" : "切换到群",
+        run: () => actions.open(g.id),
+      })),
+      ...members.map((m) => ({
+        key: `m${m.id}`,
+        icon: "person",
+        label: `@${m.name}`,
+        hint: m.role || (m.is_lead ? "负责人 · 成员" : "打开成员"),
+        run: () => actions.setView("member", m.name),
+      })),
+      ...cards.map((c) => ({
+        key: `c${c.id}`,
+        icon: "tasks",
+        label: `#${c.id} ${c.title}`,
+        hint: "打开任务",
+        run: () => actions.openCard(c.id),
+      })),
       { key: "new", icon: "plus", label: "新建群", hint: "", run: onNew },
-      ...(active !== null ? [
-        { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
-        { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
-        { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.openSettings() },
-      ] : []),
+      ...(active !== null
+        ? [
+            { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
+            { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
+            { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.openSettings() },
+          ]
+        : []),
     ];
     const t = q.trim().toLowerCase();
     return t ? all.filter((i) => i.label.toLowerCase().includes(t) || i.hint.toLowerCase().includes(t)) : all;
@@ -33,28 +53,67 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     const box = list.current;
     if (!row || !box) return;
     if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight)
+      box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
   }, [idx, items.length]);
-  const run = (i: number) => { const it = items[i]; if (it) { onClose(); void it.run(); } };
+  const run = (i: number) => {
+    const it = items[i];
+    if (it) {
+      onClose();
+      void it.run();
+    }
+  };
   return (
     <DialogLayer title="搜索" palette onClose={onClose}>
       <div className="palette pop-in">
-        <div className="palette-input"><Icon name="search" size={16} />
-          <input autoFocus value={q} placeholder="搜索群、成员、任务，或输入命令" onChange={(e) => { setQ(e.target.value); setSel(0); }}
+        <div className="palette-input">
+          <Icon name="search" size={16} />
+          <input
+            autoFocus
+            value={q}
+            placeholder="搜索群、成员、任务，或输入命令"
+            onChange={(e) => {
+              setQ(e.target.value);
+              setSel(0);
+            }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (!items.length) return;
-              if (e.key === "ArrowDown") { e.preventDefault(); setSel(Math.min(idx + 1, items.length - 1)); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); setSel(Math.max(idx - 1, 0)); }
-              else if (e.key === "Home") { e.preventDefault(); setSel(0); }
-              else if (e.key === "End") { e.preventDefault(); setSel(items.length - 1); }
-              else if (e.key === "Enter") { e.preventDefault(); run(idx); }
-            }} />
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setSel(Math.min(idx + 1, items.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setSel(Math.max(idx - 1, 0));
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                setSel(0);
+              } else if (e.key === "End") {
+                e.preventDefault();
+                setSel(items.length - 1);
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                run(idx);
+              }
+            }}
+          />
         </div>
         <div className="palette-list" role="listbox" ref={list}>
           {items.map((it, i) => (
-            <div key={it.key} role="option" aria-selected={i === idx} className={`palette-item ${i === idx ? "on" : ""}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); run(i); }}>
-              <Icon name={it.icon} size={16} /><span className="grow">{it.label}</span>{it.hint && <span className="palette-hint t4 small">{it.hint}</span>}
+            <div
+              key={it.key}
+              role="option"
+              aria-selected={i === idx}
+              className={`palette-item ${i === idx ? "on" : ""}`}
+              onMouseEnter={() => setSel(i)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                run(i);
+              }}
+            >
+              <Icon name={it.icon} size={16} />
+              <span className="grow">{it.label}</span>
+              {it.hint && <span className="palette-hint t4 small">{it.hint}</span>}
             </div>
           ))}
           {!items.length && <div className="panel-quiet">没有匹配的结果</div>}

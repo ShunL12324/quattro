@@ -1,0 +1,43 @@
+// Non-component helpers of the design system: access to the drawing libraries on window,
+// icon motion, avatar forms, stages, group marks.
+import { type Member } from "../lib/api";
+export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
+export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
+
+export type Avatars = {
+  assign: (id: string, o: { lead?: boolean; taken?: string[] }) => { form: string };
+  svg: (form: string) => string;
+};
+export const avatars = () => lib("QAvatars") as unknown as Avatars;
+
+export function iconMotion(svg: Element | null | undefined, on: boolean) {
+  if (svg) (lib("Q").iconMotion as unknown as ((el: Element, active: boolean) => void) | undefined)?.(svg, on);
+}
+
+/** Stable, team-unique portraits: assigned in join order, the lead always gets the director. */
+export function formsFor(members: Member[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const taken: string[] = [];
+  for (const m of [...members].sort((a, b) => a.id - b.id)) {
+    const { form } = avatars().assign(`${m.group_id}:${m.name}`, { lead: m.is_lead, taken });
+    taken.push(form);
+    out[m.name] = form;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ stages & flags
+export const STAGES = ["待开始", "进行中", "已完成"] as const;
+
+export const STATUS_STAGE: Record<string, number> = { todo: 0, doing: 1, done: 2 };
+
+/** Group mark: two letters on a small tile. */
+export const groupMark = (name: string) => {
+  const parts = name
+    .trim()
+    .split(/[-_\s.]+/)
+    .filter(Boolean);
+  const s =
+    parts.length > 1 ? ([...parts[0]][0] ?? "") + ([...parts[1]][0] ?? "") : [...name.trim()].slice(0, 2).join("");
+  return s.toUpperCase();
+};
