@@ -40,6 +40,10 @@ Stop rule: stop when a round finds no 阻断/严重 problem, or after 3 rounds; 
    write `rounds/<N>/review-<name>.md`: for every entry 做 / 不做 / 以后, why, and for 做 the
    smallest change that fixes it. Claude writes `review-claude.md` the same way.
    Product rules the boss already set (see project memory) are not up for debate.
+   Start them with `orca orchestration worker-start` using `ux/review-spec.md`. Codex (Astra)
+   often leaves the spec unsent in its input: read its terminal right after starting
+   (`orca terminal read --terminal <handle>`) and, if the prompt is still in the input line,
+   `orca terminal send --terminal <handle> --enter`.
 
 5. **Decisions** — `rounds/<N>/decisions.md`: an entry is done when most reviewers say 做;
    where they disagree, Astra's and Claude's views decide. Each decision says what changes and
