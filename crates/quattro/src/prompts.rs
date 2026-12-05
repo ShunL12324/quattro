@@ -20,6 +20,8 @@ pub struct Vars<'a> {
     pub member: &'a Member,
     pub group: &'a Group,
     pub bin: &'a str,
+    /// A folder of the member's own, outside the project (message drafts and other scratch files).
+    pub scratch: &'a str,
 }
 
 impl Vars<'_> {
@@ -32,6 +34,7 @@ impl Vars<'_> {
             .replace("{{cwd}}", &self.group.cwd)
             .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
             .replace("{{bin}}", self.bin)
+            .replace("{{scratch}}", self.scratch)
             .replace("{{lead_topics}}", lead_topics)
     }
 }
@@ -96,6 +99,17 @@ pub fn format_card(c: &Card) -> String {
     let who = c.assignee.as_deref().unwrap_or("unassigned");
     let flags: String = c.flags.iter().map(|f| format!(" +{f}")).collect();
     format!("#card-{} [{}{flags}] {} ({who})", c.id, c.status, c.title)
+}
+
+/// Messages for a member that arrive while its turn is running (engines that take input mid-turn).
+pub fn live(messages: &[Message]) -> String {
+    let mut s = String::from("[quattro] New messages for you while you work (oldest first):\n");
+    for m in messages {
+        s.push_str(&format_message(m, true));
+        s.push('\n');
+    }
+    s.push_str("\nAnswer in the chat with `quattro say` (that is all anyone sees), then carry on or change course.\n");
+    s
 }
 
 /// What a member sees when woken.

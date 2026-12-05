@@ -2,27 +2,21 @@
 //! those messages for a run, runs one headless turn of the member's engine
 //! and settles the run (ack on success, release on failure or stop).
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
-use tokio::sync::Notify;
+use anyhow::Result;
+use tokio::sync::{Notify, mpsc};
 
 use crate::app::{App, RunHandle};
-use crate::engine::{self, EngineEvent, TurnInput};
+use crate::engine::{self, Outcome};
 use crate::model::{BOSS, Event, Group, Member, Message, Run};
 use crate::prompts::{self, Vars, Wake};
 use crate::snapshots;
 
 /// Unrouted chat shown as context in a wake prompt.
 const AMBIENT_LIMIT: i64 = 30;
-/// A turn longer than this is stopped.
-const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 
 pub async fn run(app: Arc<App>) {
     loop {
@@ -60,6 +54,8 @@ struct Turn {
     system: String,
     prompt: String,
     stop: Arc<Notify>,
+    /// Messages that arrive while the turn runs, for engines that take them mid-turn.
+    live: Option<mpsc::UnboundedReceiver<String>>,
 }
 
 /// Whether agents may start another agent-triggered run in a group.
@@ -137,32 +133,31 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     drop(db);
 
     let bin = app.cfg.bin.to_string_lossy().replace('\\', "/");
-    let vars = Vars { member: &member, group: &group, bin: &bin };
+    let scratch_dir = app.scratch_dir(member.id);
+    std::fs::create_dir_all(&scratch_dir)?;
+    let scratch = scratch_dir.to_string_lossy().replace('\\', "/");
+    let vars = Vars { member: &member, group: &group, bin: &bin, scratch: &scratch };
     let system = prompts::system(&vars);
     let prompt = prompts::wake(&Wake { group: &group, team: &team, messages: &messages, omitted, my_cards: &my_cards });
-    let turn = Turn { member, group, run, system, prompt, stop: Arc::new(Notify::new()) };
+    // engines that take messages mid-turn get them through this channel (see App::post)
+    let (input, live) = if engine::live_input(&member.engine) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        (Some(tx), Some(rx))
+    } else {
+        (None, None)
+    };
+    let turn = Turn { member, group, run, system, prompt, stop: Arc::new(Notify::new()), live };
 
     app.running
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(turn.member.id, RunHandle { pid: None, stop: turn.stop.clone() });
+        .insert(turn.member.id, RunHandle { stop: turn.stop.clone(), run_id: turn.run.id, input });
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
     Ok(Some(turn))
 }
 
-/// How one attempt of a turn ended.
-#[derive(Default)]
-struct Outcome {
-    ok: bool,
-    stopped: bool,
-    error: Option<String>,
-    session: Option<String>,
-    /// The agent did something (a tool call or text), so a retry could repeat work.
-    did_work: bool,
-}
-
-async fn execute(app: Arc<App>, t: Turn) {
+async fn execute(app: Arc<App>, mut t: Turn) {
     let run_dir = app.runs_dir().join(t.run.id.to_string());
     let log_path = run_dir.join("output.log");
     // what the directory looked like before the turn (best effort: a failure only loses the record)
@@ -178,16 +173,41 @@ async fn execute(app: Arc<App>, t: Turn) {
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
-        let mut out = attempt(&app, &t, t.member.session_id.as_deref(), &run_dir, &log_path).await?;
-        // A resume that failed before doing anything: start a fresh conversation once.
-        if !out.ok && !out.stopped && !out.did_work && t.member.session_id.is_some() {
-            log(&log_path, "--- resume failed; retrying with a new conversation ---");
-            out = attempt(&app, &t, None, &run_dir, &log_path).await?;
-        }
-        anyhow::Ok(out)
+        let env = vec![
+            ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
+            ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
+            ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
+            ("PATH".to_string(), path_with_bin(&app.cfg.bin).to_string_lossy().into_owned()),
+        ];
+        let member_id = t.member.id;
+        let report = |a: String| {
+            if let Ok(m) = app.db().set_activity(member_id, &a) {
+                app.emit_member(&m);
+            }
+        };
+        let ctx = engine::TurnCtx {
+            member: &t.member,
+            group_name: &t.group.name,
+            cwd: &cwd,
+            home: &home,
+            system: &t.system,
+            prompt: &t.prompt,
+            session: t.member.session_id.as_deref(),
+            run_dir: &run_dir,
+            log: &log_path,
+            env: &env,
+            stop: &t.stop,
+            live: t.live.as_mut(),
+            activity: &report,
+        };
+        engine::run_turn(&t.member.engine, ctx).await
     }
     .await;
     let out = result.unwrap_or_else(|e| Outcome { error: Some(format!("{e:#}")), ..Default::default() });
+    // the turn is over: messages from now on wait for the next one
+    if let Some(rx) = t.live.as_mut() {
+        rx.close();
+    }
     if let Some(before) = before {
         let dir = run_dir.clone();
         let _ = tokio::task::spawn_blocking(move || -> Result<()> {
@@ -256,134 +276,6 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
     app.wake.notify_one();
 }
 
-/// Runs the engine process once and follows its event stream.
-async fn attempt(app: &Arc<App>, t: &Turn, session: Option<&str>, run_dir: &Path, log_path: &Path) -> Result<Outcome> {
-    let engine = engine::get(&t.member.engine).with_context(|| format!("unknown engine {}", t.member.engine))?;
-    let cwd = PathBuf::from(&t.group.cwd);
-    let identity = vec![
-        ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
-        ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
-        ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
-    ];
-    let inv = engine.invocation(&TurnInput {
-        model: t.member.model.as_deref(),
-        effort: t.member.effort.as_deref(),
-        session_id: session,
-        system: &t.system,
-        prompt: &t.prompt,
-        run_dir,
-        identity: &identity,
-    })?;
-    std::fs::write(run_dir.join("prompt.md"), &t.prompt)?;
-    log(log_path, &format!("--- {} {} ---", inv.program, inv.args.join(" ")));
-
-    let mut cmd = Command::new(&inv.program);
-    cmd.args(&inv.args)
-        .current_dir(&cwd)
-        .envs(identity.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .env("PATH", path_with_bin(&app.cfg.bin))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let mut child = cmd.spawn().with_context(|| format!("starting {} (is it installed and on PATH?)", inv.program))?;
-    let pid = child.id();
-    if let Some(h) = app.running.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&t.member.id) {
-        h.pid = pid;
-    }
-
-    let mut stdin = child.stdin.take().context("no stdin")?;
-    stdin.write_all(inv.stdin.as_bytes()).await?;
-    drop(stdin);
-
-    let stderr = child.stderr.take().context("no stderr")?;
-    let err_log = log_path.to_path_buf();
-    let stderr_task = tokio::spawn(async move {
-        let mut tail: Vec<String> = vec![];
-        let mut lines = BufReader::new(stderr).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            log(&err_log, &format!("[stderr] {line}"));
-            if !line.trim().is_empty() {
-                tail.push(line);
-                if tail.len() > 8 {
-                    tail.remove(0);
-                }
-            }
-        }
-        tail.join("\n")
-    });
-
-    let stdout = child.stdout.take().context("no stdout")?;
-    let mut lines = BufReader::new(stdout).lines();
-    let mut out = Outcome::default();
-    let mut finished: Option<(bool, Option<String>)> = None;
-    let follow = async {
-        while let Ok(Some(line)) = lines.next_line().await {
-            log(log_path, &line);
-            for ev in engine.parse_line(&line) {
-                match ev {
-                    EngineEvent::Session(id) => out.session = Some(id),
-                    EngineEvent::Activity(a) => {
-                        out.did_work = true;
-                        if let Ok(m) = app.db().set_activity(t.member.id, &a) {
-                            app.emit_member(&m);
-                        }
-                    }
-                    EngineEvent::Finished { ok, error } => finished = Some((ok, error)),
-                }
-            }
-        }
-    };
-    let stopped = tokio::select! {
-        _ = follow => false,
-        _ = t.stop.notified() => true,
-        _ = tokio::time::sleep(MAX_TURN) => {
-            out.error = Some(format!("the turn ran longer than {} minutes", MAX_TURN.as_secs() / 60));
-            true
-        }
-    };
-    if stopped {
-        kill_tree(pid, &mut child).await;
-        out.stopped = out.error.is_none();
-    }
-    let status = child.wait().await?;
-    let stderr_tail = stderr_task.await.unwrap_or_default();
-    if !out.stopped && out.error.is_none() {
-        match finished {
-            Some((ok, error)) => {
-                out.ok = ok;
-                out.error = error;
-            }
-            None => {
-                out.ok = false;
-                let tail = if stderr_tail.is_empty() { String::new() } else { format!(": {stderr_tail}") };
-                out.error = Some(format!("{} exited with {status} before finishing the turn{tail}", inv.program));
-            }
-        }
-    }
-    log(log_path, &format!("--- exit {status} ---"));
-    Ok(out)
-}
-
-/// Stops the engine and everything it started.
-async fn kill_tree(pid: Option<u32>, child: &mut tokio::process::Child) {
-    #[cfg(windows)]
-    if let Some(pid) = pid {
-        let _ = Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(0x0800_0000)
-            .status()
-            .await;
-    }
-    #[cfg(not(windows))]
-    let _ = pid;
-    let _ = child.start_kill();
-}
-
 /// PATH with the directory of this executable first, so agents find `quattro`.
 fn path_with_bin(bin: &Path) -> std::ffi::OsString {
     let mut dirs: Vec<PathBuf> = bin.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default();
@@ -391,10 +283,4 @@ fn path_with_bin(bin: &Path) -> std::ffi::OsString {
         dirs.extend(std::env::split_paths(&path));
     }
     std::env::join_paths(dirs).unwrap_or_default()
-}
-
-fn log(path: &Path, line: &str) {
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{line}");
-    }
 }
