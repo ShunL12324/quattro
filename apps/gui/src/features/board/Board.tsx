@@ -1,10 +1,11 @@
 // Task board: three stage columns, cards show only their flags.
 import { useMemo } from "react";
 
-import { Avatar, Flag } from "../../design";
+import { Avatar, Flag, Icon } from "../../design";
 import { formsFor, STAGES } from "../../design/helpers";
 import { type Card, type Member, STATUSES } from "../../lib/api";
 import { actions, EMPTY, useStore } from "../../lib/store";
+import { EmptyStage } from "./EmptyStage";
 function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
   return (
     <button className="card" onClick={() => actions.openCard(c.id)}>
@@ -52,13 +53,6 @@ export function Board({ groupId }: { groupId: number }) {
         if (!(e.target as HTMLElement).closest("button, a")) actions.openCard(null);
       }}
     >
-      {!cards.length && (
-        <div className="board-hint">
-          还没有任务卡。较大的工作，lead 会拆成任务卡放在这里跟进；小事直接在对话里完成。
-          <br />
-          你也可以在任何一条消息上选「转成任务卡」。
-        </div>
-      )}
       {STATUSES.map((st, i) => {
         const col = cards.filter((c) => c.status === st).sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
         return (
@@ -69,15 +63,18 @@ export function Board({ groupId }: { groupId: number }) {
               <span className="t4">{col.length}</span>
             </div>
             <div className="col-body">
-              {col.length ? (
-                col.map((c) => <CardTile key={c.id} c={c} forms={forms} />)
-              ) : (
-                <div className="col-empty">{cards.length > 0 && "暂无"}</div>
-              )}
+              {col.length ? col.map((c) => <CardTile key={c.id} c={c} forms={forms} />) : <EmptyStage stage={i} />}
             </div>
           </div>
         );
       })}
+      {/* how cards come to exist, said once below the columns while there are none */}
+      {!cards.length && (
+        <div className="board-hint">
+          <Icon name="chat" size={14} />
+          较大的工作 lead 会建成任务卡，小事直接在对话里完成。你也可以在任何一条消息上选「转成任务卡」。
+        </div>
+      )}
     </div>
   );
 }
