@@ -13,6 +13,7 @@ const ICON: Record<RunStep["kind"], string> = {
   error: "warning",
   done: "check",
   raw: "system",
+  input: "reply",
 };
 
 export function RunLog({ text }: { text: string }) {
