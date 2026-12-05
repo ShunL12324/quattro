@@ -468,3 +468,16 @@
     transform: translate(1px, -0.5px);
   }
 }
+
+/* the card's owner is running: its current step beside its name */
+.owner-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

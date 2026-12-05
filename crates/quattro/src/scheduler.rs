@@ -111,6 +111,9 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
 
     let run = db.create_run(m, "")?;
     db.claim(m.id, run.id)?;
+    // everything posted so far is now read by this member (the "working" event carries it: 已读)
+    let read_to = db.max_message_id(m.group_id)?;
+    db.advance_cursor(m.id, read_to)?;
     let member = db.set_status(m.id, "working", "starting")?;
 
     // Routed messages always; recent unrouted chat as context, capped.
@@ -124,7 +127,6 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         }
     }
     messages.sort_by_key(|(x, _)| x.id);
-    db.advance_cursor(m.id, db.max_message_id(m.group_id)?)?;
 
     let team = db.members(m.group_id)?;
     let my_cards: Vec<_> = db

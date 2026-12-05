@@ -3,11 +3,9 @@
 import type { ReactNode } from "react";
 
 import { Icon } from "../../design";
-import { type Member } from "../../lib/api";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { actions, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
-import { MemberConfigRows } from "../members/MemberConfig";
 /** One stacked field for the side panel: label, control, hint. */
 function PRow({ k, d, children }: { k: string; d?: string; children: ReactNode }) {
   return (
@@ -23,7 +21,6 @@ function PRow({ k, d, children }: { k: string; d?: string; children: ReactNode }
 export function GroupSettings({ groupId }: { groupId: number }) {
   const api = useStore((s) => s.api)!;
   const group = useStore((s) => s.groups.find((g) => g.id === groupId));
-  const lead = useStore((s) => (s.members[groupId] ?? EMPTY).find((m: Member) => m.is_lead));
   if (!group) return null;
   const save = (p: Parameters<typeof api.updateGroup>[1]) =>
     api.updateGroup(groupId, p).then(
@@ -60,12 +57,6 @@ export function GroupSettings({ groupId }: { groupId: number }) {
       <PRow k="成员自动接力上限" d="你不在时，成员之间最多连续叫醒对方几次；到上限就停下等你">
         <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
       </PRow>
-      {lead && (
-        <>
-          <div className="pset-sub">负责人 · {lead.name}</div>
-          <MemberConfigRows groupId={groupId} m={lead} row={PRow} />
-        </>
-      )}
       <button
         className="btn btn--ghost pset-delete"
         onClick={async () => {

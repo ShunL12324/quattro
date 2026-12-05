@@ -5,8 +5,7 @@ import { formsFor } from "../../design/helpers";
 import { type Card, type Member, type Message, type Turn } from "../../lib/api";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
-import { MessageRow } from "./MessageRow";
-import { Typing } from "./Typing";
+import { MessageRow, type Receipt } from "./MessageRow";
 export function ChatView({ groupId }: { groupId: number }) {
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
@@ -45,6 +44,20 @@ export function ChatView({ groupId }: { groupId: number }) {
   }, [turns, messages]);
   const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  // 已读 under the boss's latest message: who it reached (as the daemon routes it) and who has picked it up
+  const receipt = useMemo((): { id: number; r: Receipt } | null => {
+    let last: Message | undefined;
+    for (let i = messages.length - 1; i >= 0 && !last; i--) if (messages[i].sender === "boss") last = messages[i];
+    if (!last) return null;
+    const ment = last.mentions;
+    const to = ment.includes("all")
+      ? members
+      : members.filter((x) => ment.includes(x.name) || x.name === (last.reply_to && byId.get(last.reply_to)?.sender));
+    const reached = to.length ? to : members.filter((x) => x.is_lead);
+    const read = reached.filter((x) => x.cursor >= last.id).map((x) => x.name);
+    const unread = reached.filter((x) => x.cursor < last.id).map((x) => x.name);
+    return { id: last.id, r: { read: read.join(","), unread: unread.join(",") } };
+  }, [messages, members, byId]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -125,6 +138,7 @@ export function ChatView({ groupId }: { groupId: number }) {
               needs={waiting.has(m.id)}
               turn={turnOf.get(m.id)}
               quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
+              receipt={receipt?.id === m.id ? receipt.r : undefined}
             />
           ))}
         </div>
@@ -139,9 +153,7 @@ export function ChatView({ groupId }: { groupId: number }) {
             <div className="typing typing--paused">
               成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。
             </div>
-          ) : (
-            <Typing members={working} forms={forms} messages={messages} />
-          )
+          ) : null
         }
       />
     </div>

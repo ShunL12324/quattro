@@ -63,6 +63,37 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
   );
 }
 
+/** Who a boss message reached: those who have picked it up, and those who have not yet (names, comma-joined). */
+export interface Receipt {
+  read: string;
+  unread: string;
+}
+
+/** 已读 under the boss's latest message: read = the member has taken it into a turn (it is responding). */
+function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
+  const read = r.read ? r.read.split(",") : [];
+  const unread = r.unread ? r.unread.split(",") : [];
+  if (!read.length && !unread.length) return null;
+  return (
+    <div
+      className="read-mark"
+      title={[read.length ? `${read.join("、")} 已读` : "", unread.length ? `${unread.join("、")} 未读` : ""]
+        .filter(Boolean)
+        .join(" · ")}
+    >
+      {read.length > 0 && (
+        <span className="read-avs">
+          {read.slice(0, 4).map((n) => (
+            <Avatar key={n} form={forms[n]} seed={`${groupId}:${n}`} size="sm" />
+          ))}
+        </span>
+      )}
+      {read.length > 0 && <span>已读</span>}
+      {unread.length > 0 && <span className="t4">{read.length ? `${unread.length} 人未读` : "未读"}</span>}
+    </div>
+  );
+}
+
 export const MessageRow = memo(function MessageRow({
   m,
   prev,
@@ -73,6 +104,7 @@ export const MessageRow = memo(function MessageRow({
   needs,
   turn,
   quoted,
+  receipt,
 }: {
   m: Message;
   prev?: Message;
@@ -84,6 +116,8 @@ export const MessageRow = memo(function MessageRow({
   /** The turn this message ended, when it changed files (the 改动 chip). */
   turn?: Turn;
   quoted?: Message;
+  /** Set on the boss's latest message: who has read it. */
+  receipt?: Receipt;
 }) {
   const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
   const quoteTxt = quoted ? previewText(quoted).slice(0, 48) : "";
@@ -159,6 +193,7 @@ export const MessageRow = memo(function MessageRow({
             {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
             <Files paths={m.attachments} />
           </div>
+          {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
           <Actions m={m} groupId={groupId} />
         </div>
       ) : (

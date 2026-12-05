@@ -1,12 +1,15 @@
 // Task board: three stage columns, cards show only their flags.
 import { useMemo } from "react";
 
-import { Avatar, Flag, Icon } from "../../design";
+import { Avatar, Flag, Icon, WorkDot } from "../../design";
 import { formsFor, STAGES } from "../../design/helpers";
 import { type Card, type Member, STATUSES } from "../../lib/api";
+import { activityLabel } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { EmptyStage } from "./EmptyStage";
-function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
+function CardTile({ c, forms, activity }: { c: Card; forms: Record<string, string>; activity?: string }) {
+  // the owner is running right now (its current step, as on its tile in the side panel)
+  const running = activity !== undefined;
   return (
     <button className="card" onClick={() => actions.openCard(c.id)}>
       <span className="task-head">
@@ -25,8 +28,14 @@ function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
       <span className="task-meta">
         {c.assignee ? (
           <span className="owner">
-            <Avatar form={forms[c.assignee]} seed={`${c.group_id}:${c.assignee}`} size="sm" />
+            <Avatar form={forms[c.assignee]} seed={`${c.group_id}:${c.assignee}`} size="sm" typing={running} />
             <span className="owner-txt">{c.assignee}</span>
+            {running && (
+              <span className="owner-act" title={activity || undefined}>
+                <WorkDot />
+                {activityLabel(activity)}
+              </span>
+            )}
             {!(c.assignee in forms) && (
               <span className="left-tag" title={`${c.assignee} 已离开群`}>
                 （已离群）
@@ -45,6 +54,10 @@ export function Board({ groupId }: { groupId: number }) {
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const forms = useMemo(() => formsFor(members), [members]);
+  const busy = useMemo(
+    () => new Map(members.filter((m) => m.status === "working").map((m) => [m.name, m.activity])),
+    [members],
+  );
   return (
     // a click on empty board space closes the task peek; cards swap it
     <div
@@ -63,7 +76,13 @@ export function Board({ groupId }: { groupId: number }) {
               <span className="t4">{col.length}</span>
             </div>
             <div className="col-body">
-              {col.length ? col.map((c) => <CardTile key={c.id} c={c} forms={forms} />) : <EmptyStage stage={i} />}
+              {col.length ? (
+                col.map((c) => (
+                  <CardTile key={c.id} c={c} forms={forms} activity={c.assignee ? busy.get(c.assignee) : undefined} />
+                ))
+              ) : (
+                <EmptyStage stage={i} />
+              )}
             </div>
           </div>
         );

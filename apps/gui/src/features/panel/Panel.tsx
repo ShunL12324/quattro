@@ -50,7 +50,7 @@ export function Panel({ groupId }: { groupId: number }) {
             title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
             onClick={() => actions.setView("member", m.name)}
           >
-            <Avatar form={forms[m.name]} size="lg" />
+            <Avatar form={forms[m.name]} size="lg" typing={m.status === "working"} />
             <span className="mg-name">
               <span className="mg-txt">{m.name}</span>
               {m.status === "working" && <WorkDot />}
