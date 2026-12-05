@@ -20,7 +20,7 @@
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   height: var(--titlebar-h);
   padding-left: 16px;
   user-select: none;
@@ -273,11 +273,6 @@
   opacity: 0;
 }
 
-/* review: title bar group sits flush with the conversation's left edge; rows share heights */
-.titlebar {
-  gap: 10px;
-}
-
 .rail-item,
 .rail-hl {
   border-radius: var(--radius-sm);
@@ -291,7 +286,6 @@
 
 .empty {
   position: relative;
-  align-content: center;
   padding: 40px;
   height: 100%;
   display: grid;
@@ -355,15 +349,6 @@
   min-width: 0;
 }
 
-.shell--panel {
-  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--panel-w);
-  transition: grid-template-columns 360ms var(--ease-standard);
-}
-
-.shell--panel.panel-off {
-  grid-template-columns: var(--rail-w) minmax(0, 1fr) 0;
-}
-
 .panel-col {
   min-width: 0;
   overflow: hidden;
@@ -374,7 +359,7 @@
 .panel-col > .panel {
   width: var(--panel-w);
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden;
   transition: opacity 180ms var(--ease-standard) 80ms;
   grid-template-rows: auto auto minmax(0, 1fr);
 }
@@ -502,10 +487,6 @@
 }
 
 /* side panel: members · 待你决定 (scrolls) · 群设置 pinned at the bottom */
-.panel-col > .panel {
-  overflow: hidden;
-}
-
 .rail-search .kbd + .kbd {
   margin-left: 2px;
 }

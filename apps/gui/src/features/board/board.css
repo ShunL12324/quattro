@@ -212,11 +212,6 @@
   gap: 7px;
 }
 
-.facts {
-  display: grid;
-  gap: 10px 12px;
-}
-
 .facts .k {
   color: var(--text-3);
 }

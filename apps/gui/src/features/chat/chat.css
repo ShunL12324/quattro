@@ -16,7 +16,6 @@
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 14px;
-  padding-bottom: 10px;
   padding: 8px 28px 26px;
 }
 
@@ -108,7 +107,6 @@ code.c {
   background: var(--signal-wash);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal-line) 32%, transparent);
   transition: background 180ms var(--ease-standard);
-  padding-bottom: 10px;
   padding: 10px 12px 30px;
 }
 
@@ -251,7 +249,7 @@ code.c {
 /* a little air between the text and the ghost row (still inside the gap to the next message) */
 .msg-main > .msg-actions {
   position: absolute;
-  top: calc(100% - 2px);
+  top: calc(100% + 1px);
   z-index: 2;
   left: -5px;
 }
@@ -303,16 +301,6 @@ code.c {
   margin-inline: auto;
 }
 
-/* a little air between the text and the ghost row (still inside the gap to the next message) */
-.msg-main > .msg-actions {
-  top: calc(100% + 3px);
-}
-
-.msg-main > .msg-actions {
-  position: absolute;
-  top: calc(100% + 1px);
-}
-
 .bubble-files {
   display: flex;
   flex-wrap: wrap;
@@ -335,12 +323,8 @@ code.c {
 }
 
 .chat-scroll {
-  overflow: hidden;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding-bottom: 6px;
-  overflow-y: auto;
   display: block;
+  overflow: hidden auto;
   padding: 12px 0 6px;
 }
 
@@ -425,10 +409,6 @@ code.c {
 
 .msg-head + .bubble-files {
   margin-top: 4px;
-}
-
-.event {
-  color: var(--text-3);
 }
 
 :is(.msg-body, .bubble, .md) p {
