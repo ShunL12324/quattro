@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Api, connect } from "./api";
 import { ChatView } from "./chat";
-import { NewGroup, Rail, TitleBar } from "./chrome";
+import { GroupHeader, NewGroup, Rail, TitleBar } from "./chrome";
 import { Icon, LogoMark, iconMotion } from "./design";
 import { Board, Panel, TaskSheet } from "./panels";
 import { MemberPage, Settings } from "./pages";
@@ -61,6 +61,7 @@ export default function App() {
       {connected === false && api && <div ref={bannerRef} className="banner" role="status"><Icon name="link" size={16} /><span className="grow">与后台的连接断了，正在重连…</span></div>}
       <div className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""}`}>
         <Rail />
+        {groupsLoaded && active !== null && <GroupHeader />}
         <section className="canvas">
           {boot ? (
             <div className="empty"><LogoMark size={48} /><h3>没能启动后台</h3><p className="t3">{boot}</p></div>
