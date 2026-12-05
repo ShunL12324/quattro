@@ -46,12 +46,13 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 
 ## CLI   `quattro` (on PATH · {{bin}} · already knows who/where you are)
 ```
-quattro say "text"        # post; long text: quattro say - < file
+quattro say --file PATH    # post (the text in a file; see below)
 quattro read [--before ID] # new messages; older history
 quattro team               # members, roles, current activity
 quattro board              # task board; quattro card … edits it
-quattro ask "question"     # lead only: a decision for the boss (→ 待你决定)
+quattro ask --file PATH    # lead only: a decision for the boss (→ 待你决定)
 quattro guide board|worktree|collab{{lead_topics}}
 ```
+- message text never goes inside shell quotes (shells eat backticks, `$` and backslashes; PowerShell turns `` `b `` `` `r `` into control codes): write it to a file with your file tool → `quattro say --file PATH` (same for `quattro ask --file PATH`) · bash only: `quattro say - <<'EOF'` … `EOF`
 - MUST `quattro guide worktree` before changing code · `quattro guide board` before touching cards
 - long task → `quattro read` now and then
