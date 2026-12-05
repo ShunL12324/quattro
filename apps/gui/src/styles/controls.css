@@ -1,6 +1,7 @@
-/* Controls: buttons, chips, tags, lamps, segmented, switch, inputs, menus. Flat:
- * solid fills and hairlines; shadows only on floating layers. */
+/* Controls: buttons, icon buttons, inputs, segmented control, select, menus, keycaps, tags, counts, fields. */
 
+/* review: a flat edge keeps secondary buttons visible on any surface; inside raised
+ * containers (cards, sheets, dialogs) they sit as wells instead of vanishing */
 .btn {
   height: var(--h-ctl);
   display: inline-flex;
@@ -43,17 +44,6 @@
   background: var(--text-2);
 }
 
-/* the one amber button: answering something that waits on the boss */
-.btn--signal {
-  background: var(--signal-fill);
-  color: var(--on-signal);
-  box-shadow: none;
-}
-
-.btn--signal:hover {
-  background: var(--signal-fill-hover);
-}
-
 .btn--ghost {
   background: transparent;
   box-shadow: none;
@@ -77,11 +67,6 @@
   font-size: var(--text-sm);
   gap: 6px;
   border-radius: 8px;
-}
-
-.btn--icon {
-  width: var(--h-ctl);
-  padding: 0;
 }
 
 .btn[disabled] {
@@ -119,15 +104,15 @@
 .kbd {
   display: inline-grid;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
   border-radius: var(--radius-xs);
   font-size: var(--text-xs);
   line-height: 1;
   color: var(--text-3);
   background: var(--surface-raised);
   box-shadow: var(--shadow-1);
+  height: 20px;
+  min-width: 20px;
+  padding: 0 5px;
 }
 
 /* chip: meta plate, same height as buttons in its row */
@@ -160,11 +145,6 @@
   white-space: nowrap;
 }
 
-.tag--signal {
-  color: var(--signal);
-  background: var(--signal-soft);
-}
-
 .badge {
   min-width: 20px;
   height: 20px;
@@ -177,44 +157,6 @@
   line-height: 1;
   color: var(--text-2);
   background: var(--surface-sunken);
-}
-
-/* status dot: solid, no glow. off = hollow ring. */
-.led {
-  --c: var(--lamp-white);
-
-  display: inline-block;
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--c);
-}
-
-.led.off {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-.led.amber {
-  --c: var(--lamp-amber);
-}
-
-.led.red {
-  --c: var(--lamp-red);
-}
-
-.led.white {
-  --c: var(--lamp-white);
-}
-
-.led.lg {
-  width: 9px;
-  height: 9px;
-}
-
-.led.breathe {
-  animation: q-breathe 2.6s ease-in-out infinite;
 }
 
 /* segmented: a flat well; the thumb (moved by springs in JS) is a flat plate */
@@ -287,24 +229,9 @@
   transition: background var(--dur-base);
 }
 
-.switch .knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 9px;
-  background: var(--text-3);
-  transition: background var(--dur-base);
-}
-
 .switch.on {
   background: var(--text-1);
   box-shadow: none;
-}
-
-.switch.on .knob {
-  background: var(--surface-canvas);
 }
 
 /* inputs */
@@ -343,7 +270,7 @@
   min-height: 88px;
   padding: 8px 10px;
   line-height: 19px;
-  resize: vertical;
+  resize: none;
 }
 
 .input:focus,
@@ -411,6 +338,7 @@
 .menu-item .nm {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  align-items: center;
 }
 
 .menu-item .nm em {
@@ -441,71 +369,6 @@
   border-top: 1px solid var(--line-faint);
   font-size: var(--text-xs);
   color: var(--text-4);
-}
-
-/* exceptions: absent when all is well */
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 14px;
-  font-size: var(--text-sm);
-  color: var(--text-1);
-  background: var(--danger-soft);
-}
-
-.banner .ic {
-  color: var(--danger);
-}
-
-.toast {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 380px;
-  padding: 10px 10px 10px 14px;
-  border-radius: var(--radius-lg);
-  font-size: var(--text-sm);
-  background: var(--surface-overlay);
-  box-shadow: var(--shadow-3);
-}
-
-.dialog {
-  position: relative;
-  width: 480px;
-  border-radius: var(--radius-xl);
-  background: var(--surface-overlay);
-  box-shadow: var(--shadow-3);
-  overflow: hidden;
-}
-
-.dialog-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 18px 18px 6px 22px;
-}
-
-.dialog-head h4 {
-  margin: 0;
-  flex: 1;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-}
-
-.dialog-body {
-  display: grid;
-  gap: 18px;
-  padding: 10px 22px 20px;
-}
-
-.dialog-foot {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  padding: 12px 18px;
-  box-shadow: inset 0 1px 0 var(--line-faint);
 }
 
 /* unread count: a solid pill, the way chat apps mark unread. Amber = waiting on you. */
@@ -557,10 +420,6 @@
   background: var(--line);
 }
 
-.send.ready:active {
-  background: var(--text-2);
-}
-
 /* fill: the control spans its container; segments share the width equally */
 .seg--fill {
   display: flex;
@@ -605,10 +464,6 @@
   box-shadow: var(--focus-ring);
 }
 
-.select-lead:empty {
-  display: none;
-}
-
 .select-value {
   flex: 1;
   min-width: 0;
@@ -625,13 +480,17 @@
 }
 
 .select-tag {
-  margin-left: 8px;
-  padding: 1px 6px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
   font-weight: var(--weight-medium);
-  color: var(--text-3);
   background: var(--surface-hover);
+  flex: none;
+  margin-left: 3px;
+  padding: 1px 4px;
+  align-self: flex-start;
+  transform: translateY(-4px);
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--text-3);
 }
 
 .select-pop {
@@ -659,6 +518,8 @@
 .select-menu .menu-foot {
   align-items: center;
   gap: 6px;
+  flex: none;
+  min-width: 0;
 }
 
 .select-menu .menu-foot span {
@@ -700,6 +561,151 @@
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-.textarea {
-  resize: none;
+.err-msg {
+  padding-right: 10px;
+  font-size: var(--text-xs);
+  color: var(--danger);
+}
+
+.err-msg:empty {
+  display: none;
+}
+
+.seg--sm {
+  height: 30px;
+}
+
+.seg--sm button,
+.seg--sm .thumb {
+  height: 24px;
+}
+
+.icon-btn,
+.send {
+  flex: none;
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.count.dot {
+  min-width: 7px;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  background: var(--text-3);
+}
+
+.chip-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-pop[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  background: transparent;
+}
+
+.select-pop .select-menu {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--menu-room);
+}
+
+.select-menu .menu-list {
+  overflow: hidden auto;
+  min-height: 0;
+}
+
+.menu-item > div {
+  min-width: 0;
+}
+
+.menu-item .nm {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* form labels with an icon; a quiet section line inside dialogs */
+.lbl--icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lbl--icon .ic {
+  color: var(--text-3);
+}
+
+.model-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.model-src .t-danger {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field > .help.help--err {
+  color: var(--danger);
+}
+
+.count.count--at {
+  color: var(--surface-frame);
+  background: var(--text-1);
+}
+
+/* drawn keycaps (Key): glyphs are strokes, sized by the 12px grid */
+.kbd .kbd-glyph {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* defaults are marked with a corner badge, not an inline pill or an extra option */
+.corner-tag {
+  position: absolute;
+  top: -7px;
+  right: -3px;
+  z-index: 2;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  display: inline-grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+  background: var(--surface-hover);
+  pointer-events: none;
 }

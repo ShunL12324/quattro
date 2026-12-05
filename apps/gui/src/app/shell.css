@@ -1,0 +1,516 @@
+/* Window shell: title bar, rail, group header, canvas, side-panel column. */
+
+.win {
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
+  width: 1280px;
+  height: 800px;
+  border-radius: 12px;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--text-md);
+  box-shadow: var(--shadow-win);
+  transform-origin: top left;
+}
+
+/* title bar: draggable everywhere except controls; native caption area on macOS */
+.titlebar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: var(--titlebar-h);
+  padding-left: 16px;
+  user-select: none;
+}
+
+.titlebar .brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--text-1);
+  width: calc(var(--rail-w) - 16px - 10px);
+}
+
+.titlebar .brand .q-wordmark-svg {
+  color: var(--text-2);
+}
+
+.tb-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.win-btns {
+  display: flex;
+  height: 100%;
+  padding-right: 4px;
+}
+
+/* Caption buttons keep the 46px Windows hit area (snap layouts hook the maximize button),
+ * but the hover is a rounded pill inset inside it, matching the rest of the UI. */
+.win-btns button {
+  position: relative;
+  width: 46px;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  cursor: default;
+}
+
+.win-btns button::before {
+  content: "";
+  position: absolute;
+  inset: 8px 5px;
+  border-radius: 10px;
+  background: transparent;
+  transition: background var(--dur-instant);
+}
+
+.win-btns button > * {
+  position: relative;
+}
+
+.win-btns button:hover {
+  color: var(--text-1);
+}
+
+.win-btns button:hover::before {
+  background: var(--surface-hover);
+}
+
+.win-btns button:active::before {
+  background: var(--line);
+}
+
+.win-btns button.close:hover {
+  color: #fff;
+}
+
+.win-btns button.close:hover::before {
+  background: #d4493f;
+}
+
+.win-btns button.close:active::before {
+  background: #b83c33;
+}
+
+/* group header: the current group's name and controls span its conversation and side panel;
+ * the title bar above is window chrome only */
+.shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  min-height: 0;
+  grid-row: 3;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.shell--panel {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--panel-w);
+  transition: grid-template-columns 360ms var(--ease-standard);
+}
+
+/* rail on the frame; conversation and panel form one inset sheet (rounded top-left only),
+ * stepping one tone lighter from rail → conversation → panel */
+.rail {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 10px 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* head: the + button's center lines up with the counts' column (rail-item right padding) */
+
+/* search lives at the top of the rail (Ctrl/⌘ K opens the command palette over the window) */
+.rail-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--h-ctl);
+  margin: 6px 0 4px;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text-4);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.rail-search:hover {
+  background: var(--surface-hover);
+  color: var(--text-3);
+}
+
+.rail-search .kbd {
+  background: transparent;
+  box-shadow: none;
+  min-width: 0;
+  padding: 0 1px;
+}
+
+.rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 3px 10px 10px;
+}
+
+.rail-list {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.rail-hl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--line-faint);
+  pointer-events: none;
+  opacity: 0;
+  transition: none;
+}
+
+.rail-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.rail-item.on {
+  color: var(--text-1);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.rail-item .gm {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: var(--weight-semibold);
+  color: var(--text-3);
+  background: var(--surface-sunken);
+  box-shadow: var(--well-shadow);
+}
+
+.rail-item.on .gm {
+  color: var(--text-1);
+}
+
+.rail-item .nm {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-item.unread {
+  color: var(--text-1);
+  font-weight: var(--weight-semibold);
+}
+
+.rail-item.unread .gm {
+  color: var(--text-1);
+}
+
+/* canvas: the one bright sheet */
+.canvas {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  background: var(--surface-canvas);
+  border-top-left-radius: 16px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.shell--panel.panel-off {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) 0;
+}
+
+/* collapsed: the panel content fades as the column closes */
+.shell--panel .panel > * {
+  transition: opacity 200ms var(--ease-standard);
+}
+
+.shell--panel.panel-off .panel > * {
+  opacity: 0;
+}
+
+/* review: title bar group sits flush with the conversation's left edge; rows share heights */
+.titlebar {
+  gap: 10px;
+}
+
+.rail-item,
+.rail-hl {
+  border-radius: var(--radius-sm);
+}
+
+/* caption glyphs stay above the hover pill (icons are wrapped in display:contents spans) */
+.win-btns button svg {
+  position: relative;
+  z-index: 1;
+}
+
+.empty {
+  position: relative;
+  align-content: center;
+  padding: 40px;
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.empty > * {
+  position: relative;
+}
+
+.empty > .fill {
+  position: absolute;
+}
+
+.empty h3 {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-2xl);
+}
+
+.empty p {
+  max-width: 380px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  margin: 0;
+}
+
+.app {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--titlebar-h) auto minmax(0, 1fr);
+  height: 100vh;
+  color: var(--text-1);
+  font-size: var(--text-md);
+  background: var(--surface-frame);
+}
+
+.titlebar--mac {
+  padding-left: var(--rail-w);
+}
+
+.titlebar .seg,
+.titlebar button,
+.titlebar .tb-group {
+  -webkit-app-region: no-drag;
+}
+
+.titlebar > .brand,
+.titlebar > .seg,
+.tb-right,
+.tb-group .gm {
+  flex-shrink: 0;
+}
+
+.tb-group,
+.rail-item {
+  min-width: 0;
+}
+
+.shell--panel {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--panel-w);
+  transition: grid-template-columns 360ms var(--ease-standard);
+}
+
+.shell--panel.panel-off {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) 0;
+}
+
+.panel-col {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface-panel);
+}
+
+/* side panel: members fixed; 待你决定 (own scroll, capped) and 群设置 scroll together below */
+.panel-col > .panel {
+  width: var(--panel-w);
+  height: 100%;
+  overflow-y: auto;
+  transition: opacity 180ms var(--ease-standard) 80ms;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.shell--panel .panel-col > .panel > * {
+  opacity: 1;
+  transition: none;
+}
+
+.panel-col > .panel > .panel-body {
+  overflow: visible;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rail-search,
+.rail-head,
+.rail-foot {
+  flex: none;
+}
+
+/* pages (the spec page grid had a sub-nav column the app does not use) */
+.app .page {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.app .page-body {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 28px 36px 48px;
+  overflow: visible;
+}
+
+.shell > .rail {
+  grid-row: 1 / -1;
+}
+
+.shell > .canvas,
+.shell > .panel-col {
+  grid-row: 2;
+}
+
+.ghead {
+  grid-row: 1;
+  grid-column: 2 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 12px 0 20px;
+  background: var(--surface-canvas);
+  border-top-left-radius: 16px;
+  box-shadow: inset 0 -1px 0 var(--line-faint);
+}
+
+.shell:has(> .ghead) > .canvas {
+  border-top-left-radius: 0;
+}
+
+.shell:has(> .ghead) > .sheet {
+  top: 52px;
+}
+
+.ghead-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-lg);
+}
+
+.ghead-name b {
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ghead-name .gm {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: var(--weight-semibold);
+  color: var(--text-2);
+  background: var(--surface-hover);
+}
+
+.ghead-tools {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ghead-tools .seg {
+  margin-right: 8px;
+}
+
+.ghead-tools .icon-btn.on {
+  color: var(--text-1);
+}
+
+.ghead-tools .icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.ghead-panel {
+  position: relative;
+}
+
+.ghead-panel .count {
+  position: absolute;
+  top: 1px;
+  right: -1px;
+  transform: scale(0.85);
+  box-shadow: 0 0 0 2px var(--surface-canvas);
+}
+
+/* side panel: members · 待你决定 (scrolls) · 群设置 pinned at the bottom */
+.panel-col > .panel {
+  overflow: hidden;
+}
+
+.rail-search .kbd + .kbd {
+  margin-left: 2px;
+}
+
+.panel-col > .panel .panel-body {
+  max-height: 340px;
+  overflow-y: auto;
+}

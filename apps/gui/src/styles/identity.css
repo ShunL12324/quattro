@@ -1,0 +1,81 @@
+/* Identity: avatars, engine marks. */
+
+/* Identity: drawn avatars, engine marks, the working dot, flags. */
+
+/* The clipped tile leaves the felt silhouette visible on either surface. */
+.av {
+  --s: 28px;
+
+  position: relative;
+  flex: none;
+  display: block;
+  width: var(--s);
+  height: var(--s);
+  border-radius: calc(var(--s) * 0.32);
+  overflow: hidden;
+  user-select: none;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-faint);
+}
+
+.av > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit !important;
+}
+
+.av--sm {
+  --s: 20px;
+}
+
+.av--lg {
+  --s: 40px;
+}
+
+.av--xl {
+  --s: 56px;
+}
+
+.av--2xl {
+  --s: 88px;
+}
+
+.av:not(.av--lg, .av--xl, .av--2xl) .felt-fine {
+  display: none;
+}
+
+/* engine mark: official logo, shown in the member info row (not on the avatar) */
+.eng-mark {
+  display: block;
+  flex: none;
+}
+
+@media (max-width: 1140px) {
+  .av-set {
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  }
+}
+
+.typing-avs {
+  display: inline-flex;
+}
+
+.typing-avs:empty {
+  display: none;
+}
+
+.typing-avs .av {
+  --s: 18px;
+
+  box-shadow: 0 0 0 2px var(--surface-canvas);
+}
+
+.typing-avs .av + .av {
+  margin-left: -4px;
+}
+
+.typing-avs,
+.typing .q4 {
+  flex: none;
+}

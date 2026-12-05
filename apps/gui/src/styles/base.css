@@ -1,0 +1,278 @@
+/* Element defaults, text utilities, focus, scrollbars, shared keyframes. */
+
+/* ------------------------------------------------------------------ keyframes (CSS loops only) */
+@keyframes q-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes q-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes q-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes q-breathe {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes q-draw {
+  from {
+    stroke-dashoffset: var(--len, 100);
+  }
+}
+
+@keyframes q-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes q4 {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+@keyframes av-blink {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  45%,
+  55% {
+    transform: scaleY(0.12);
+  }
+}
+
+/* Base: reset, type helpers, flat materials. Built only on tokens.css. */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--surface-frame);
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--lh-md);
+  color: var(--text-1);
+  background: var(--surface-frame);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1;
+  transition:
+    background var(--dur-slow) var(--ease-standard),
+    color var(--dur-slow) var(--ease-standard);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--line-strong);
+  color: var(--text-1);
+}
+
+a {
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  letter-spacing: -0.01em;
+}
+
+.t3 {
+  color: var(--text-3);
+}
+
+.t4 {
+  color: var(--text-4);
+}
+
+.small {
+  font-size: var(--text-xs);
+}
+
+.grow {
+  flex: 1;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+}
+
+.i {
+  flex: none;
+  display: block;
+  overflow: visible;
+}
+
+.i .lamp {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* label: sentence case, normal tracking, optional index */
+.label {
+  font-size: var(--text-xs);
+  line-height: var(--lh-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-3);
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.label i {
+  font-style: normal;
+  font-weight: var(--weight-regular);
+  color: var(--text-4);
+}
+
+/* ------------------------------------------------------------------ flat materials */
+
+/* frame: the darkest layer, with a barely-there grain (texture, not light) */
+.mat-frame {
+  position: relative;
+  background-color: var(--surface-frame);
+}
+
+.mat-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 0;
+  background-image: var(--grain);
+  background-size: 160px;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: overlay;
+}
+
+.mat-frame > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* App-level layout on top of the shared design CSS (design/css/*). The spec's window
+ * mockups are fixed 1280×800; here the same structure fills the real window. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.svgbox {
+  display: contents;
+}
+
+button.rail-item,
+button.mg {
+  border: 0;
+  background-color: transparent;
+  text-align: start;
+}
+
+button.rail-item.on {
+  background-color: var(--surface-raised);
+}
+
+button.card,
+button.taskref {
+  border: 0;
+  text-align: start;
+}
+
+.slide-in {
+  animation: sheet-in 320ms var(--ease-enter);
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.pop-in {
+  animation: pop-in 220ms var(--ease-spring-css);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+.t-danger {
+  color: var(--danger);
+}
+
+/* scrollbars: no arrows, a slim rounded thumb that shows while the area is hovered */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: transparent;
+}
+
+:hover::-webkit-scrollbar-thumb {
+  background-color: var(--line);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--line-strong);
+}

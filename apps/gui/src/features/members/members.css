@@ -1,0 +1,229 @@
+/* Member page: settings rows, session controls, recent runs. */
+
+/* who line: name + role + engine, aligned on one line */
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.who .role {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.timeline {
+  display: grid;
+}
+
+/* team & settings: sub-nav + content */
+.page {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.subnav {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 18px 10px;
+  box-shadow: inset -1px 0 0 var(--line-faint);
+}
+
+.subnav .label {
+  padding: 12px 10px 8px;
+}
+
+.subnav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.subnav a:hover {
+  color: var(--text-1);
+  background: var(--line-faint);
+}
+
+.subnav a.on {
+  color: var(--text-1);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.page-body {
+  padding: 30px 38px;
+  overflow: hidden;
+}
+
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.page-title h2 {
+  flex: 1;
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-2xl);
+  line-height: var(--lh-2xl);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-group {
+  margin-bottom: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+  display: flow-root;
+}
+
+.set-group-title {
+  padding: 16px 18px 2px;
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 46%);
+  gap: 24px;
+  align-items: center;
+  padding: 14px 18px;
+  box-shadow: inset 0 -1px 0 var(--line-faint);
+}
+
+.set-row:last-child {
+  box-shadow: none;
+}
+
+.set-row .k {
+  font-size: var(--text-sm);
+  line-height: 20px;
+  font-weight: var(--weight-medium);
+}
+
+.set-row .d {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.set-row .v {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.log {
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--text-2);
+  background: var(--surface-sunken);
+  margin: 0 12px 12px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* a segmented control in a settings row fills the value column, like the inputs around it */
+.set-row .v > .seg,
+.field .seg {
+  width: 100%;
+}
+
+.set-row .v > .seg button,
+.field .seg button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 8px;
+  justify-content: center;
+}
+
+.page-body,
+.sheet-body {
+  overflow-y: auto;
+}
+
+.set-row {
+  padding: 12px 18px;
+}
+
+.who-block {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.who-block h2 {
+  flex: none;
+}
+
+.role-line {
+  font-size: var(--text-sm);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 16px;
+  font-size: var(--text-sm);
+  color: var(--text-3);
+}
+
+.page-title .chip {
+  max-width: 45%;
+  min-width: 0;
+}
+
+.run-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.run-row:hover {
+  background: var(--surface-hover);
+}
+
+.run-row:last-child {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+.run-row:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+}
+
+.run-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

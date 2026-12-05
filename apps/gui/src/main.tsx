@@ -17,17 +17,7 @@ import "./design/lib/engines.js";
 import "./design/lib/logo.js";
 import "./design/lib/wordmark.js";
 import "./design/icon-motion.js";
-import "./design/tokens.css";
-import "./design/base.css";
-import "./design/controls.css";
-import "./design/identity.css";
-import "./design/gauge.css";
-import "./design/tasks.css";
-import "./design/chat.css";
-import "./design/composer.css";
-import "./design/window.css";
-import "./design/pages.css";
-import "./app.css";
+import "./styles/index.css";
 
 import App from "./app/App";
 

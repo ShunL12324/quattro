@@ -1,9 +1,7 @@
-/* Quattro design primitives — direction "soft instrument": flat, rounded, neutral greys.
- * Single source of truth for color, material, type, space, shape, elevation and motion.
- * The app maps these into Tailwind's @theme inline; the spec uses them directly.
- * Themes: "graphite" (default, dark) and "paper" (light), switched by [data-theme]. */
+/* Design tokens: type, space, radii, motion, colours (dark default, paper theme). */
 
-/* ------------------------------------------------------------------ type */
+/* side columns scale with the window so the conversation keeps room on small screens
+ * (960px: rail 200 + panel 272 → ~490px of conversation; wide screens keep 232 / 336) */
 :root {
   --font-sans: "Instrument Sans", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
   --font-serif: "Instrument Serif", "Noto Serif SC", "Songti SC", serif;
@@ -64,8 +62,6 @@
 
   /* ---------------------------------------------------------------- layout */
   --titlebar-h: 44px;
-  --rail-w: 232px;
-  --panel-w: 336px;
   --content-max: 860px;
 
   /* ---------------------------------------------------------------- motion
@@ -92,6 +88,8 @@
   /* avatar ink is the same in both themes: the faces are printed, not lit */
   --av-ink: #1a1f26;
   --av-white: #f3f5f8;
+  --rail-w: clamp(200px, 17vw, 232px);
+  --panel-w: clamp(272px, 24vw, 336px);
 }
 
 /* ------------------------------------------------------------------ graphite (dark, default) */
@@ -221,67 +219,12 @@
   animation: none !important;
 }
 
-/* ------------------------------------------------------------------ keyframes (CSS loops only) */
-@keyframes q-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--rise));
-  }
+[data-theme="paper"] .av {
+  background: #f5f5f5;
 }
 
-@keyframes q-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes q-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes q-breathe {
-  50% {
-    opacity: 0.35;
-    transform: scale(0.8);
-  }
-}
-
-@keyframes q-draw {
-  from {
-    stroke-dashoffset: var(--len, 100);
-  }
-}
-
-@keyframes q-caret {
-  50% {
-    opacity: 0;
-  }
-}
-
-@keyframes q4 {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.35;
-  }
-
-  30% {
-    transform: translateY(-3px);
-    opacity: 1;
-  }
-}
-
-@keyframes av-blink {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-
-  45%,
-  55% {
-    transform: scaleY(0.12);
-  }
+[data-theme="paper"] .sheet {
+  box-shadow:
+    -1px 0 0 var(--line),
+    -16px 0 36px #0000001a;
 }
