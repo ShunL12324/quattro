@@ -19,4 +19,4 @@ $ git -C "{{cwd}}" worktree add "{{worktrees}}/<id>-<slug>" -b q/<id>-<slug>
 ## LEAD
 - review: diff + tests → merge in the main checkout
 - after merge: `git worktree remove <path>` · `git branch -d <branch>`
-- never discard unmerged work without asking its owner | @boss
+- never discard unmerged work without asking its owner | the boss (lead: `quattro ask`)

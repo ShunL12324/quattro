@@ -202,3 +202,4 @@ button.card, button.taskref { border: 0; text-align: start; }
  * (960px: rail 200 + panel 272 → ~490px of conversation; wide screens keep 232 / 336) */
 :root { --rail-w: clamp(200px, 17vw, 232px); --panel-w: clamp(272px, 24vw, 336px); }
 .field > .help.help--err { color: var(--danger); }
+.count.count--at { color: var(--surface-frame); background: var(--text-1); }

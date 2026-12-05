@@ -68,10 +68,11 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     let time = m.created_at.get(11..16).unwrap_or("");
     let marker = if for_me { "►" } else { " " };
     let sender = if m.kind == "system" { "(system)" } else { &m.sender };
+    let ask = if m.kind == "ask" { "[decision request] " } else { "" };
     let text = m.text.trim().replace('\n', "\n      ");
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
     let files = if m.attachments.is_empty() { String::new() } else { format!("\n      attachments: {}", m.attachments.join(", ")) };
-    format!("{marker} #{} [{time}] {sender}: {reply}{text}{files}", m.id)
+    format!("{marker} #{} [{time}] {sender}: {ask}{reply}{text}{files}", m.id)
 }
 
 pub fn format_team(team: &[Member]) -> String {

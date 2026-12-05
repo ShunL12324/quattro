@@ -61,7 +61,7 @@ pub struct Message {
     pub sender: String,
     pub text: String,
     pub mentions: Vec<String>,
-    /// chat | system
+    /// chat | system | ask (a decision request to the boss)
     pub kind: String,
     /// The message this one answers (quick action "reply"); its author is woken.
     pub reply_to: Option<i64>,

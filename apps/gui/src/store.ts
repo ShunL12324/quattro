@@ -218,14 +218,19 @@ function applyEvent(e: DaemonEvent) {
     }
     case "message": {
       const m = e.message;
+      // an @boss (asks carry one too) draws the boss's eye; only asks wait for a decision
       const toBoss = m.kind !== "system" && m.mentions.includes("boss") && m.sender !== "boss";
       set((s) => {
         const loaded = s.messages[e.group_id];
+        const list = upsert(loaded, m);
+        const waiting = (g: Group) => loaded ? waitingOnBoss(list).length
+          : m.sender === "boss" && m.reply_to == null ? 0 : (g.waiting ?? 0) + (m.kind === "ask" ? 1 : 0);
         return {
-          messages: { ...s.messages, [e.group_id]: upsert(loaded, m) },
-          // Rail counts: newest id for unread; the boss speaking clears what waited on them.
+          messages: { ...s.messages, [e.group_id]: list },
+          // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
           groups: s.groups.map((g) =>
-            g.id !== e.group_id || m.id <= (g.last_message_id ?? 0) ? g : { ...g, last_message_id: m.id, waiting: m.sender === "boss" ? 0 : (g.waiting ?? 0) + (toBoss ? 1 : 0) },
+            g.id !== e.group_id || m.id <= (g.last_message_id ?? 0) ? g
+              : { ...g, last_message_id: m.id, last_mention_id: toBoss ? m.id : g.last_mention_id, waiting: waiting(g) },
           ),
         };
       });
@@ -262,11 +267,15 @@ async function notify(groupId: number, m: Message) {
 
 // ------------------------------------------------------------------ derived
 
-/** Messages that wait on the boss: they mention @boss and came after the boss last spoke. */
+/** Open decision requests (`quattro ask`). The boss answers one by replying to it, or with a
+ * plain message after it; a reply to some other message leaves it open. (Mirrors the daemon.) */
 export function waitingOnBoss(messages: Message[]): Message[] {
-  let lastBoss = 0;
-  for (const m of messages) if (m.sender === "boss") lastBoss = m.id;
-  return messages.filter((m) => m.id > lastBoss && m.kind !== "system" && m.sender !== "boss" && m.mentions.includes("boss"));
+  const open = new Map<number, Message>();
+  for (const m of messages) {
+    if (m.kind === "ask") open.set(m.id, m);
+    else if (m.sender === "boss") { if (m.reply_to == null) open.clear(); else open.delete(m.reply_to); }
+  }
+  return [...open.values()];
 }
 
 /** Members answering the boss's latest message who have not spoken since ("XXX 正在输入"). */

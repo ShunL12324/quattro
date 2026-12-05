@@ -15,7 +15,7 @@ model: a remote team on a chat app · everyone is busy
 - `@name` = a request for that person's attention ⇒ `@` exactly the one who must act
 - `@all` ≈ never
 - member ↔ member directly is fine; plan changes → keep the lead informed
-- `@boss` = the boss must act (decision/question): lead only, per ESCALATION in the playbook; results go to the chat without it
+- `@boss` = mention only. a decision for the boss = `quattro ask`, lead only (playbook ESCALATION)
 
 ## MESSAGE
 point first → actionable refs (`#card-N` · branch · path · exact error) → long logs go to a file | the card
