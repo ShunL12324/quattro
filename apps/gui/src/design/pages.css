@@ -1,69 +1,427 @@
 /* Page-level pieces: task detail sheet, team/settings pages, empty state. */
 
-.sheet { position: absolute; z-index: 4; top: 0; right: 0; bottom: 0; width: 560px; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--surface-overlay); box-shadow: -1px 0 0 var(--line), -24px 0 48px #00000040; }
-.sheet-head { display: grid; gap: 14px; padding: 18px 22px 16px; box-shadow: inset 0 -1px 0 var(--line-faint); }
-.sheet-bar { display: flex; align-items: center; gap: 8px; }
-.sheet-head h2 { margin: 0; font-size: var(--text-xl); line-height: var(--lh-xl); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); }
-.sheet-body { display: grid; gap: 20px; align-content: start; padding: 16px 22px; overflow: hidden; }
-.sheet-actions { display: flex; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line-faint); font-size: var(--text-xs); }
-.facts { display: grid; grid-template-columns: 88px 1fr; gap: 10px 12px; margin: 0; font-size: var(--text-sm); }
-.facts dt { color: var(--text-3); }
-.facts dd { margin: 0; display: flex; align-items: center; gap: 7px; }
-.timeline { display: grid; }
-.tl { position: relative; display: grid; grid-template-columns: 20px 1fr; gap: 10px; padding-bottom: 14px; }
-.tl::before { content: ""; position: absolute; left: 9.5px; top: 21px; bottom: 1px; width: 1px; background: var(--line); }
-.tl:last-child::before { display: none; }
-.tl .dot { width: 20px; height: 20px; display: grid; place-items: center; color: var(--text-3); }
-.tl .what { font-size: var(--text-sm); }
-.tl .when { margin-left: 6px; font-size: var(--text-xs); color: var(--text-4); }
-.tl .quote { margin-top: 5px; font-size: var(--text-sm); color: var(--text-2); }
-.files { display: grid; border-radius: var(--radius-md); overflow: hidden; background: var(--surface-sunken); }
-.file-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 64px 76px; gap: 10px; align-items: center; padding: 8px 12px; font-size: var(--text-xs); box-shadow: inset 0 -1px 0 var(--line-faint); cursor: pointer; }
-.file-row:last-child { box-shadow: none; }
-.file-k { font-size: var(--text-xs); color: var(--text-4); }
-.file-name { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.diff-bar { display: flex; gap: 1px; height: 3px; overflow: hidden; border-radius: 1px; background: var(--line-faint); }
-.diff-bar .a { background: var(--ok); } .diff-bar .d { background: var(--danger); }
-.diff-stat { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; font-family: var(--font-mono); font-size: var(--text-xs); }
-.diff-stat .add { color: var(--ok); } .diff-stat .del { color: var(--danger); }
-.diff { margin: 0; padding: 8px 0; border-radius: var(--radius-md); overflow: hidden; font-family: var(--font-mono); font-size: 11px; line-height: 18px; color: var(--text-2); background: var(--surface-sunken); }
-.diff span { display: block; padding: 0 12px; white-space: pre; }
-.diff .hunk { color: var(--text-4); }
-.diff .add { background: var(--ok-soft); color: var(--text-1); }
-.diff .del { background: var(--danger-soft); }
+.sheet {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 560px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--surface-overlay);
+  box-shadow:
+    -1px 0 0 var(--line),
+    -24px 0 48px #00000040;
+}
+
+.sheet-head {
+  display: grid;
+  gap: 14px;
+  padding: 18px 22px 16px;
+  box-shadow: inset 0 -1px 0 var(--line-faint);
+}
+
+.sheet-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-head h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: var(--lh-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.sheet-body {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+  padding: 16px 22px;
+  overflow: hidden;
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-faint);
+  font-size: var(--text-xs);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 10px 12px;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.facts dt {
+  color: var(--text-3);
+}
+
+.facts dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.timeline {
+  display: grid;
+}
+
+.tl {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+
+.tl::before {
+  content: "";
+  position: absolute;
+  left: 9.5px;
+  top: 21px;
+  bottom: 1px;
+  width: 1px;
+  background: var(--line);
+}
+
+.tl:last-child::before {
+  display: none;
+}
+
+.tl .dot {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+
+.tl .what {
+  font-size: var(--text-sm);
+}
+
+.tl .when {
+  margin-left: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-4);
+}
+
+.tl .quote {
+  margin-top: 5px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.files {
+  display: grid;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-sunken);
+}
+
+.file-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 64px 76px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: var(--text-xs);
+  box-shadow: inset 0 -1px 0 var(--line-faint);
+  cursor: pointer;
+}
+
+.file-row:last-child {
+  box-shadow: none;
+}
+
+.file-k {
+  font-size: var(--text-xs);
+  color: var(--text-4);
+}
+
+.file-name {
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-bar {
+  display: flex;
+  gap: 1px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--line-faint);
+}
+
+.diff-bar .a {
+  background: var(--ok);
+}
+
+.diff-bar .d {
+  background: var(--danger);
+}
+
+.diff-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.diff-stat .add {
+  color: var(--ok);
+}
+
+.diff-stat .del {
+  color: var(--danger);
+}
+
+.diff {
+  margin: 0;
+  padding: 8px 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text-2);
+  background: var(--surface-sunken);
+}
+
+.diff span {
+  display: block;
+  padding: 0 12px;
+  white-space: pre;
+}
+
+.diff .hunk {
+  color: var(--text-4);
+}
+
+.diff .add {
+  background: var(--ok-soft);
+  color: var(--text-1);
+}
+
+.diff .del {
+  background: var(--danger-soft);
+}
 
 /* team & settings: sub-nav + content */
-.page { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 0; }
-.subnav { display: grid; gap: 2px; align-content: start; padding: 18px 10px; box-shadow: inset -1px 0 0 var(--line-faint); }
-.subnav .label { padding: 12px 10px 8px; }
-.subnav a { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: var(--text-sm); color: var(--text-2); text-decoration: none; }
-.subnav a:hover { color: var(--text-1); background: var(--line-faint); }
-.subnav a.on { color: var(--text-1); background: var(--surface-raised); box-shadow: var(--shadow-1); }
-.page-body { padding: 30px 38px; overflow: hidden; }
-.page-title { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
-.page-title h2 { flex: 1; margin: 0; font-weight: var(--weight-semibold); font-size: var(--text-2xl); line-height: var(--lh-2xl); }
-.set-group { margin-bottom: 18px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-1); }
-.set-group-title { padding: 16px 18px 2px; }
-.set-row { display: grid; grid-template-columns: 1fr minmax(260px, 46%); gap: 24px; align-items: center; padding: 14px 18px; box-shadow: inset 0 -1px 0 var(--line-faint); }
-.set-row:last-child { box-shadow: none; }
-.set-row .k { font-size: var(--text-sm); line-height: 20px; font-weight: var(--weight-medium); }
-.set-row .d { margin-top: 2px; font-size: var(--text-xs); color: var(--text-3); }
-.set-row .v { display: flex; justify-content: flex-end; }
-.mem-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 16px 18px; }
-.mem-v { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
-.log { padding: 10px 0; border-radius: var(--radius-md); overflow: hidden; font-family: var(--font-mono); font-size: 11px; line-height: 20px; color: var(--text-2); background: var(--surface-sunken); }
-.log-line { display: grid; grid-template-columns: 56px 64px 1fr; padding: 0 14px; }
-.log-line .ts { color: var(--text-4); } .log-line .kind { color: var(--text-3); }
-.log-line.say .kind { color: var(--text-1); }
-.log-line.err .kind, .log-line.err .txt { color: var(--danger); }
-.empty { position: relative; display: grid; justify-items: center; align-content: center; gap: 16px; padding: 40px; text-align: center; }
-.empty > * { position: relative; }
-.empty > .fill { position: absolute; }
-.empty h3 { margin: 0; font-weight: var(--weight-semibold); font-size: var(--text-2xl); }
-.empty p { margin: 0; max-width: 380px; font-size: var(--text-sm); color: var(--text-2); }
-/* a segmented control in a settings row fills the value column, like the inputs around it */
-.set-row .v > .seg, .field .seg { width: 100%; }
-.set-row .v > .seg button, .field .seg button { flex: 1 1 auto; min-width: 0; padding: 0 8px; justify-content: center; }
+.page {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 0;
+}
 
-.page-body, .sheet-body { overflow-y: auto; }
-.set-row { padding: 12px 18px; }
+.subnav {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 18px 10px;
+  box-shadow: inset -1px 0 0 var(--line-faint);
+}
+
+.subnav .label {
+  padding: 12px 10px 8px;
+}
+
+.subnav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.subnav a:hover {
+  color: var(--text-1);
+  background: var(--line-faint);
+}
+
+.subnav a.on {
+  color: var(--text-1);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.page-body {
+  padding: 30px 38px;
+  overflow: hidden;
+}
+
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.page-title h2 {
+  flex: 1;
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-2xl);
+  line-height: var(--lh-2xl);
+}
+
+.set-group {
+  margin-bottom: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.set-group-title {
+  padding: 16px 18px 2px;
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 46%);
+  gap: 24px;
+  align-items: center;
+  padding: 14px 18px;
+  box-shadow: inset 0 -1px 0 var(--line-faint);
+}
+
+.set-row:last-child {
+  box-shadow: none;
+}
+
+.set-row .k {
+  font-size: var(--text-sm);
+  line-height: 20px;
+  font-weight: var(--weight-medium);
+}
+
+.set-row .d {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.set-row .v {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mem-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  padding: 16px 18px;
+}
+
+.mem-v {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.log {
+  padding: 10px 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--text-2);
+  background: var(--surface-sunken);
+}
+
+.log-line {
+  display: grid;
+  grid-template-columns: 56px 64px 1fr;
+  padding: 0 14px;
+}
+
+.log-line .ts {
+  color: var(--text-4);
+}
+
+.log-line .kind {
+  color: var(--text-3);
+}
+
+.log-line.say .kind {
+  color: var(--text-1);
+}
+
+.log-line.err .kind,
+.log-line.err .txt {
+  color: var(--danger);
+}
+
+.empty {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: 40px;
+  text-align: center;
+}
+
+.empty > * {
+  position: relative;
+}
+
+.empty > .fill {
+  position: absolute;
+}
+
+.empty h3 {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-2xl);
+}
+
+.empty p {
+  margin: 0;
+  max-width: 380px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+/* a segmented control in a settings row fills the value column, like the inputs around it */
+.set-row .v > .seg,
+.field .seg {
+  width: 100%;
+}
+
+.set-row .v > .seg button,
+.field .seg button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 8px;
+  justify-content: center;
+}
+
+.page-body,
+.sheet-body {
+  overflow-y: auto;
+}
+
+.set-row {
+  padding: 12px 18px;
+}

@@ -1,21 +1,41 @@
 // Composer: @ mentions live inline in the text (highlighted through a mirror layer),
 // # references a task, attachments sit on top, a reply bar says who this answers.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { animate } from "motion";
-import { Avatar, Icon, Pips, STATUS_STAGE } from "../../design";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { Avatar, Icon, Pips } from "../../design";
+import { STATUS_STAGE } from "../../design/helpers";
 import { SPRING } from "../../design/setup";
 import { type Card, type Member } from "../../lib/api";
 import { previewText } from "../../lib/format";
 import { actions, getState, useStore } from "../../lib/store";
 import { Key } from "../../ui/Key";
-
-interface Upload { id: number; name: string; size: number; image: boolean; path?: string; error?: string }
+interface Upload {
+  id: number;
+  name: string;
+  size: number;
+  image: boolean;
+  path?: string;
+  error?: string;
+}
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 const kb = (n: number) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
 
-export function Composer({ groupId, members, cards, forms, typing }: { groupId: number; members: Member[]; cards: Card[]; forms: Record<string, string>; typing: ReactNode }) {
+export function Composer({
+  groupId,
+  members,
+  cards,
+  forms,
+  typing,
+}: {
+  groupId: number;
+  members: Member[];
+  cards: Card[];
+  forms: Record<string, string>;
+  typing: ReactNode;
+}) {
   const api = useStore((s) => s.api)!;
   const replyId = useStore((s) => s.replyTo[groupId] ?? null);
   const replyMsg = useStore((s) => (replyId ? s.messages[groupId]?.find((m) => m.id === replyId) : undefined));
@@ -38,13 +58,18 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
-  useEffect(() => { if (replyId) input.current?.focus(); }, [replyId]);
+  useEffect(() => {
+    if (replyId) input.current?.focus();
+  }, [replyId]);
   useEffect(() => {
     if (!drop) return;
     const clear = () => setDrop(false);
     window.addEventListener("drop", clear);
     window.addEventListener("dragend", clear);
-    return () => { window.removeEventListener("drop", clear); window.removeEventListener("dragend", clear); };
+    return () => {
+      window.removeEventListener("drop", clear);
+      window.removeEventListener("dragend", clear);
+    };
   }, [drop]);
 
   // auto-grow up to 40% of the window
@@ -62,33 +87,47 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     fit();
     let width = el.offsetWidth;
     const observer = new ResizeObserver(() => {
-      if (width !== el.offsetWidth) { width = el.offsetWidth; fit(); }
+      if (width !== el.offsetWidth) {
+        width = el.offsetWidth;
+        fit();
+      }
     });
     observer.observe(el);
     window.addEventListener("resize", fit);
-    return () => { observer.disconnect(); window.removeEventListener("resize", fit); };
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
   }, [text]);
 
-  const mirror = text
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
-    .map((part, i) => {
-      if (i % 2) return esc(part);
-      const tokenRe = /(^|[^\w/])@([a-z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
-      let out = "", last = 0, m: RegExpExecArray | null;
-      while ((m = tokenRe.exec(part))) {
-        out += esc(part.slice(last, m.index));
-        if (m[2] !== undefined) {
-          const pre = m[1], name = m[2];
-          out += esc(pre) + (names.has(name) || name === "all" ? `<span class="tok-at">@${esc(name)}</span>` : `@${esc(name)}`);
-        } else {
-          const pre = m[3], id = m[4], raw = m[0].slice(pre.length);
-          out += esc(pre) + (ids.has(+id) ? `<span class="tok-task">${esc(raw)}</span>` : esc(raw));
+  const mirror =
+    text
+      .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+      .map((part, i) => {
+        if (i % 2) return esc(part);
+        const tokenRe = /(^|[^\w/])@([a-z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
+        let out = "",
+          last = 0,
+          m: RegExpExecArray | null;
+        while ((m = tokenRe.exec(part))) {
+          out += esc(part.slice(last, m.index));
+          if (m[2] !== undefined) {
+            const pre = m[1],
+              name = m[2];
+            out +=
+              esc(pre) +
+              (names.has(name) || name === "all" ? `<span class="tok-at">@${esc(name)}</span>` : `@${esc(name)}`);
+          } else {
+            const pre = m[3],
+              id = m[4],
+              raw = m[0].slice(pre.length);
+            out += esc(pre) + (ids.has(+id) ? `<span class="tok-task">${esc(raw)}</span>` : esc(raw));
+          }
+          last = m.index + m[0].length;
         }
-        last = m.index + m[0].length;
-      }
-      return out + esc(part.slice(last));
-    })
-    .join("") + (text.endsWith("\n") ? " " : "");
+        return out + esc(part.slice(last));
+      })
+      .join("") + (text.endsWith("\n") ? " " : "");
 
   // ------------------------------------------------------------ @ / # menus
   const tokenBefore = () => {
@@ -101,25 +140,74 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     return hash ? { kind: "#" as const, q: hash[2].toLowerCase(), start: el.selectionStart - hash[2].length } : null;
   };
   const byCardId = menu?.kind === "#" && /^(?:card-?)?\d*$/.test(menu.q);
-  const items: MenuItem[] = !menu ? [] : menu.kind === "@"
-    ? [...members, { name: "all", role: "全体成员（很少需要）", id: -1 } as unknown as Member]
-        .filter((m) => m.name.includes(menu.q))
-        .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
-        .map((m) => ({ key: m.name, word: m.name, node: <>{m.id > 0 ? <Avatar form={forms[m.name]} /> : <span className="av av--all"><Icon name="team" size={16} /></span>}<div><div className="nm">{m.name}</div><div className="desc">{m.role}</div></div><span className="right">{m.status === "working" ? "忙" : ""}</span></> }))
-    : cards.filter((c) => c.status !== "done" && (byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, "")) || c.title.toLowerCase().includes(menu.q)))
-        .map((c) => ({ key: String(c.id), word: String(c.id), node: <><span className="t3" style={{ width: 28 }}>#{c.id}</span><div><div className="nm">{c.title}</div></div><span><Pips stage={STATUS_STAGE[c.status]} bare /></span></> }));
+  const items: MenuItem[] = !menu
+    ? []
+    : menu.kind === "@"
+      ? [...members, { name: "all", role: "全体成员（很少需要）", id: -1 } as unknown as Member]
+          .filter((m) => m.name.includes(menu.q))
+          .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
+          .map((m) => ({
+            key: m.name,
+            word: m.name,
+            node: (
+              <>
+                {m.id > 0 ? (
+                  <Avatar form={forms[m.name]} />
+                ) : (
+                  <span className="av av--all">
+                    <Icon name="team" size={16} />
+                  </span>
+                )}
+                <div>
+                  <div className="nm">{m.name}</div>
+                  <div className="desc">{m.role}</div>
+                </div>
+                <span className="right">{m.status === "working" ? "忙" : ""}</span>
+              </>
+            ),
+          }))
+      : cards
+          .filter(
+            (c) =>
+              c.status !== "done" &&
+              ((byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, ""))) ||
+                c.title.toLowerCase().includes(menu.q)),
+          )
+          .map((c) => ({
+            key: String(c.id),
+            word: String(c.id),
+            node: (
+              <>
+                <span className="t3" style={{ width: 28 }}>
+                  #{c.id}
+                </span>
+                <div>
+                  <div className="nm">{c.title}</div>
+                </div>
+                <span>
+                  <Pips stage={STATUS_STAGE[c.status]} bare />
+                </span>
+              </>
+            ),
+          }));
   const refreshMenu = () => {
     const t = tokenBefore();
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
+  const menuSel = menu ? Math.min(menu.sel, items.length - 1) : -1;
   useLayoutEffect(() => {
-    if (!menu || !items.length || !hl.current || !list.current) { wasMenuOpen.current = false; hlAnim.current?.stop(); return; }
-    const row = list.current.querySelectorAll<HTMLElement>(".menu-item")[Math.min(menu.sel, items.length - 1)];
+    if (menuSel < 0 || !hl.current || !list.current) {
+      wasMenuOpen.current = false;
+      hlAnim.current?.stop();
+      return;
+    }
+    const row = list.current.querySelectorAll<HTMLElement>(".menu-item")[menuSel];
     if (!row) return;
     hl.current.style.height = row.offsetHeight + "px";
     const menuList = list.current;
     if (row.offsetTop < menuList.scrollTop) menuList.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > menuList.scrollTop + menuList.clientHeight) menuList.scrollTop = row.offsetTop + row.offsetHeight - menuList.clientHeight;
+    else if (row.offsetTop + row.offsetHeight > menuList.scrollTop + menuList.clientHeight)
+      menuList.scrollTop = row.offsetTop + row.offsetHeight - menuList.clientHeight;
     hlAnim.current?.stop();
     if (!wasMenuOpen.current) {
       wasMenuOpen.current = true;
@@ -127,17 +215,24 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     } else {
       hlAnim.current = animate(hl.current, { y: row.offsetTop }, SPRING.follow);
     }
-    return () => { hlAnim.current?.stop(); };
-  }, [menu?.sel, items.length, menu?.kind]);
+    return () => {
+      hlAnim.current?.stop();
+    };
+  }, [menuSel, items.length, menu?.kind]);
   const pick = (i: number) => {
     const it = items[Math.min(i, items.length - 1)];
     if (!it || !menu) return;
     const el = input.current!;
-    const before = el.value.slice(0, menu.start), after = el.value.slice(el.selectionStart);
+    const before = el.value.slice(0, menu.start),
+      after = el.value.slice(el.selectionStart);
     const next = before + it.word + " " + after;
     setText(next);
     setMenu(null);
-    requestAnimationFrame(() => { const pos = before.length + it.word.length + 1; el.setSelectionRange(pos, pos); el.focus(); });
+    requestAnimationFrame(() => {
+      const pos = before.length + it.word.length + 1;
+      el.setSelectionRange(pos, pos);
+      el.focus();
+    });
   };
 
   // ------------------------------------------------------------ attachments
@@ -159,11 +254,15 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     if (!ready) return;
     setSending(true);
     const arrow = sendBtn.current?.querySelector(".ic-send .mv");
-    if (arrow) animate(arrow, { y: [0, -14], opacity: [1, 0] }, { duration: 0.16 }).then(() => animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop));
-    const body = text.trim(), attachments = files.filter((f) => f.path).map((f) => f.path!);
+    if (arrow)
+      animate(arrow, { y: [0, -14], opacity: [1, 0] }, { duration: 0.16 }).then(() =>
+        animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop),
+      );
+    const body = text.trim(),
+      attachments = files.filter((f) => f.path).map((f) => f.path!);
     try {
       await api.post(groupId, body, { reply_to: replyId, attachments });
-      setText((draft) => draft === text ? "" : draft);
+      setText((draft) => (draft === text ? "" : draft));
       setFiles((current) => current.filter((file) => !files.includes(file)));
       setFailed("");
       if (getState().replyTo[groupId] === replyId) actions.reply(groupId, null);
@@ -177,15 +276,39 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
   return (
     <div className="composer-wrap">
       <div className="typing-slot">{typing}</div>
-      <div className={`composer ${focus ? "focus" : ""} ${failed ? "error" : ""} ${drop ? "drop" : ""}`}
-        onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDrop(true); }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false); }}
-        onDrop={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDrop(false); addFiles(e.dataTransfer.files); }}>
+      <div
+        className={`composer ${focus ? "focus" : ""} ${failed ? "error" : ""} ${drop ? "drop" : ""}`}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDrop(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDrop(false);
+          addFiles(e.dataTransfer.files);
+        }}
+      >
         {replyMsg && (
           <div className="reply-ctx-wrap" style={{ height: "auto" }}>
             <div className="reply-ctx">
-              <span className="grow">回复 <b>{replyMsg.sender}</b><span className="q">{previewText(replyMsg).slice(0, 60)}</span></span>
-              <button type="button" className="icon-btn icon-btn--sm" aria-label="取消回复" title="取消回复" onClick={() => actions.reply(groupId, null)}><Icon name="close" size={12} /></button>
+              <span className="grow">
+                回复 <b>{replyMsg.sender}</b>
+                <span className="q">{previewText(replyMsg).slice(0, 60)}</span>
+              </span>
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                aria-label="取消回复"
+                title="取消回复"
+                onClick={() => actions.reply(groupId, null)}
+              >
+                <Icon name="close" size={12} />
+              </button>
             </div>
           </div>
         )}
@@ -193,62 +316,159 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
           <div className="attachments">
             {files.map((f) => (
               <span className={`att ${f.error ? "att--error" : ""}`} key={f.id} title={f.error || f.path}>
-                <span className="att-thumb"><Icon name={f.image ? "image" : "file"} size={14} /></span>
+                <span className="att-thumb">
+                  <Icon name={f.image ? "image" : "file"} size={14} />
+                </span>
                 <span className="att-name">{f.name}</span>
                 <span className="att-size">{f.error ? "上传失败" : f.path ? kb(f.size) : "上传中…"}</span>
-                <button className="att-x" title="移除" onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}><Icon name="close" size={10} /></button>
+                <button
+                  className="att-x"
+                  title="移除"
+                  onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
+                >
+                  <Icon name="close" size={10} />
+                </button>
               </span>
             ))}
           </div>
         )}
         <div className="composer-edit">
           <div ref={mirrorLayer} className="composer-mirror" aria-hidden dangerouslySetInnerHTML={{ __html: mirror }} />
-          <textarea ref={input} className="composer-textarea" rows={2} value={text} placeholder="说你要什么。不 @ 人就交给 lead。"
-            onChange={(e) => { setText(e.target.value); setFailed(""); requestAnimationFrame(refreshMenu); }}
+          <textarea
+            ref={input}
+            className="composer-textarea"
+            rows={2}
+            value={text}
+            placeholder="说你要什么。不 @ 人就交给 lead。"
+            onChange={(e) => {
+              setText(e.target.value);
+              setFailed("");
+              requestAnimationFrame(refreshMenu);
+            }}
             onSelect={refreshMenu}
-            onScroll={(e) => { if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop; }}
-            onClick={refreshMenu} onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); setMenu(null); }}
-            onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
+            onScroll={(e) => {
+              if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop;
+            }}
+            onClick={refreshMenu}
+            onFocus={() => setFocus(true)}
+            onBlur={() => {
+              setFocus(false);
+              setMenu(null);
+            }}
+            onPaste={(e) => {
+              if (e.clipboardData.files.length) {
+                e.preventDefault();
+                addFiles(e.clipboardData.files);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (menu && items.length) {
                 const cur = Math.min(menu.sel, items.length - 1);
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenu({ ...menu, sel: (cur + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length }); return; }
-                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(cur); return; }
-                if (e.key === "Escape") { e.preventDefault(); setMenu(null); return; }
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setMenu({ ...menu, sel: (cur + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length });
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  pick(cur);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setMenu(null);
+                  return;
+                }
               }
               // an inserted @name deletes as a unit
               if (e.key === "Backspace") {
                 const el = e.currentTarget;
                 if (el.selectionStart === el.selectionEnd) {
-                  const before = el.value.slice(0, el.selectionStart), m = /(^|[^\w/])@([a-z][\w-]*) ?$/.exec(before);
-                  if (m && (names.has(m[2]) || m[2] === "all")) { e.preventDefault(); const cut = before.length - m[0].length + m[1].length; setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart)); requestAnimationFrame(() => el.setSelectionRange(cut, cut)); return; }
+                  const before = el.value.slice(0, el.selectionStart),
+                    m = /(^|[^\w/])@([a-z][\w-]*) ?$/.exec(before);
+                  if (m && (names.has(m[2]) || m[2] === "all")) {
+                    e.preventDefault();
+                    const cut = before.length - m[0].length + m[1].length;
+                    setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart));
+                    requestAnimationFrame(() => el.setSelectionRange(cut, cut));
+                    return;
+                  }
                 }
               }
-              if (e.key === "Escape" && replyId) { actions.reply(groupId, null); return; }
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
-            }} />
+              if (e.key === "Escape" && replyId) {
+                actions.reply(groupId, null);
+                return;
+              }
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+          />
         </div>
         <div className="composer-foot">
-          <button type="button" className="icon-btn" title="附件（也可以拖入或粘贴）" onClick={() => fileInput.current?.click()}><Icon name="attach" size={18} /></button>
-          <button type="button" className="icon-btn" title="提到成员 (@)" onClick={() => {
-            const el = input.current!;
-            el.focus();
-            const head = el.value.slice(0, el.selectionStart);
-            if (!/(^|[^\w/])@$/.test(head)) {
-              el.setRangeText((head && !/\s$/.test(head) ? " " : "") + "@", el.selectionStart, el.selectionEnd, "end");
-              setText(el.value);
-            }
-            requestAnimationFrame(refreshMenu);
-          }}><Icon name="at" size={18} /></button>
-          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+          <button
+            type="button"
+            className="icon-btn"
+            title="附件（也可以拖入或粘贴）"
+            onClick={() => fileInput.current?.click()}
+          >
+            <Icon name="attach" size={18} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title="提到成员 (@)"
+            onClick={() => {
+              const el = input.current!;
+              el.focus();
+              const head = el.value.slice(0, el.selectionStart);
+              if (!/(^|[^\w/])@$/.test(head)) {
+                el.setRangeText(
+                  (head && !/\s$/.test(head) ? " " : "") + "@",
+                  el.selectionStart,
+                  el.selectionEnd,
+                  "end",
+                );
+                setText(el.value);
+              }
+              requestAnimationFrame(refreshMenu);
+            }}
+          >
+            <Icon name="at" size={18} />
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
           <span className="grow" />
-          {failed && <span className="err-msg" role="alert" title={failed}>没有送达：{failed}</span>}
-          <button disabled={!ready} aria-busy={sending} ref={sendBtn} className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`} title="发送 · Enter（Shift+Enter 换行）" onClick={send}>
+          {failed && (
+            <span className="err-msg" role="alert" title={failed}>
+              没有送达：{failed}
+            </span>
+          )}
+          <button
+            disabled={!ready}
+            aria-busy={sending}
+            ref={sendBtn}
+            className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`}
+            title="发送 · Enter（Shift+Enter 换行）"
+            onClick={send}
+          >
             <Icon name={failed ? "retry" : "send"} size={failed ? 16 : 18} />
           </button>
         </div>
-        <div className="drop-hint"><Icon name="attach" size={18} />松开即可附加</div>
+        <div className="drop-hint">
+          <Icon name="attach" size={18} />
+          松开即可附加
+        </div>
         {menu && items.length > 0 && (
           <div className="composer-menu">
             <div className="menu pop-in">
@@ -256,10 +476,36 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
               <div className="menu-list" role="listbox" ref={list}>
                 <div className="menu-hl" ref={hl} />
                 {items.map((it, i) => (
-                  <div key={it.key} role="option" tabIndex={-1} aria-selected={i === Math.min(menu.sel, items.length - 1)} className="menu-item" onMouseEnter={() => setMenu({ ...menu, sel: i })} onMouseDown={(e) => { e.preventDefault(); pick(i); }}>{it.node}</div>
+                  <div
+                    key={it.key}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === Math.min(menu.sel, items.length - 1)}
+                    className="menu-item"
+                    onMouseEnter={() => setMenu({ ...menu, sel: i })}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pick(i);
+                    }}
+                  >
+                    {it.node}
+                  </div>
                 ))}
               </div>
-              <div className="menu-foot"><span><Key k="↑↓" />选择</span><span><Key k="↵" />确认</span><span><Key k="Esc" />关闭</span></div>
+              <div className="menu-foot">
+                <span>
+                  <Key k="↑↓" />
+                  选择
+                </span>
+                <span>
+                  <Key k="↵" />
+                  确认
+                </span>
+                <span>
+                  <Key k="Esc" />
+                  关闭
+                </span>
+              </div>
             </div>
           </div>
         )}

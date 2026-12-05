@@ -1,12 +1,13 @@
 // New-group dialog: working directory plus the lead's engine, model and effort.
+import type { KeyboardEvent } from "react";
 import { useState } from "react";
+
 import { Icon } from "../design";
 import { type Setup, SetupFields } from "../features/members/setup";
 import { inTauri } from "../lib/api";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
 import { Label } from "../ui/Label";
-
 export function NewGroup({ onClose }: { onClose: () => void }) {
   const api = useStore((s) => s.api)!;
   const [cwd, setCwd] = useState("");
@@ -28,7 +29,12 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
     if (!cwd.trim() || busy) return;
     setBusy(true);
     try {
-      const g = await api.createGroup(name.trim() || cwd.split(/[\\/]/).filter(Boolean).pop() || "group", cwd.trim(), { engine: lead.engine, model: lead.model ?? undefined, effort: lead.effort ?? undefined, role: "负责人" });
+      const g = await api.createGroup(name.trim() || cwd.split(/[\\/]/).filter(Boolean).pop() || "group", cwd.trim(), {
+        engine: lead.engine,
+        model: lead.model ?? undefined,
+        effort: lead.effort ?? undefined,
+        role: "负责人",
+      });
       await actions.reload();
       actions.setView("chat");
       await actions.open(g.id);
@@ -39,18 +45,72 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
-  const onEnter = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.preventDefault(); void create(); }
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+      e.preventDefault();
+      void create();
+    }
   };
   return (
-    <Dialog title="新建群" onClose={onClose} foot={<><button className="btn btn--ghost" onClick={onClose}>取消</button><button className="btn btn--primary" disabled={!cwd.trim() || busy} aria-busy={busy} onClick={create}>建群</button></>}>
-      <label className="field"><Label icon="folder">主要工作目录</Label>
-        <div className="input-row"><input className="input input--mono" autoFocus value={cwd} placeholder="~/projects/…" onChange={(e) => { setCwd(e.target.value); setErr(""); }} onKeyDown={onEnter} />{inTauri && <button type="button" className="btn" onClick={pick}><Icon name="folder" size={16} />选择</button>}</div>
+    <Dialog
+      title="新建群"
+      onClose={onClose}
+      foot={
+        <>
+          <button className="btn btn--ghost" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn btn--primary" disabled={!cwd.trim() || busy} aria-busy={busy} onClick={create}>
+            建群
+          </button>
+        </>
+      }
+    >
+      <label className="field">
+        <Label icon="folder">主要工作目录</Label>
+        <div className="input-row">
+          <input
+            className="input input--mono"
+            autoFocus
+            value={cwd}
+            placeholder="~/projects/…"
+            onChange={(e) => {
+              setCwd(e.target.value);
+              setErr("");
+            }}
+            onKeyDown={onEnter}
+          />
+          {inTauri && (
+            <button type="button" className="btn" onClick={pick}>
+              <Icon name="folder" size={16} />
+              选择
+            </button>
+          )}
+        </div>
       </label>
-      <label className="field"><Label icon="chat">群名</Label><input className="input" value={name} placeholder="默认取目录名" onChange={(e) => { setName(e.target.value); setErr(""); }} onKeyDown={onEnter} /></label>
-      <div className="dialog-sec"><Icon name="baton" size={14} />负责人</div>
+      <label className="field">
+        <Label icon="chat">群名</Label>
+        <input
+          className="input"
+          value={name}
+          placeholder="默认取目录名"
+          onChange={(e) => {
+            setName(e.target.value);
+            setErr("");
+          }}
+          onKeyDown={onEnter}
+        />
+      </label>
+      <div className="dialog-sec">
+        <Icon name="baton" size={14} />
+        负责人
+      </div>
       <SetupFields value={lead} onChange={setLead} />
-      {err && <div className="err-msg" role="alert">{err}</div>}
+      {err && (
+        <div className="err-msg" role="alert">
+          {err}
+        </div>
+      )}
     </Dialog>
   );
 }

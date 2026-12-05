@@ -1,8 +1,11 @@
 // Types mirror crates/quattro/src/model.rs; the client wraps the daemon's HTTP API.
 
-
 export type Engine = "claude" | "codex" | "agy";
-export const ENGINES: [Engine, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["agy", "Antigravity"]];
+export const ENGINES: [Engine, string][] = [
+  ["claude", "Claude Code"],
+  ["codex", "Codex"],
+  ["agy", "Antigravity"],
+];
 export const STATUSES = ["todo", "doing", "done"] as const;
 export type CardStatus = (typeof STATUSES)[number];
 export type CardFlag = "review" | "blocked" | "needs";
@@ -122,7 +125,11 @@ export class Api {
   private async call<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
     const res = await fetch(this.base + path, {
       method,
-      headers: raw ? { "content-type": "application/octet-stream" } : body === undefined ? undefined : { "content-type": "application/json" },
+      headers: raw
+        ? { "content-type": "application/octet-stream" }
+        : body === undefined
+          ? undefined
+          : { "content-type": "application/json" },
       body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
     const text = await res.text();
@@ -148,8 +155,10 @@ export class Api {
 
   groups = () => this.call<Group[]>("GET", "/api/groups");
   group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));
-  createGroup = (name: string, cwd: string, lead: MemberConfig) => this.call<Group>("POST", "/api/groups", { name, cwd, lead });
-  updateGroup = (id: number, patch: Partial<Pick<Group, "name" | "cwd" | "chain_budget">>) => this.call<Group>("PATCH", this.g(id), patch);
+  createGroup = (name: string, cwd: string, lead: MemberConfig) =>
+    this.call<Group>("POST", "/api/groups", { name, cwd, lead });
+  updateGroup = (id: number, patch: Partial<Pick<Group, "name" | "cwd" | "chain_budget">>) =>
+    this.call<Group>("PATCH", this.g(id), patch);
   deleteGroup = (id: number) => this.call("DELETE", this.g(id));
 
   messages = (id: number, opts: { before?: number; limit?: number } = {}) => {
@@ -161,20 +170,35 @@ export class Api {
   post = (id: number, text: string, extra: { reply_to?: number | null; attachments?: string[] } = {}) =>
     this.call<Message>("POST", this.g(id, "/messages"), { text, ...extra });
   upload = (id: number, file: File) =>
-    this.call<{ path: string; size: number }>("POST", this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`), undefined, file);
+    this.call<{ path: string; size: number }>(
+      "POST",
+      this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`),
+      undefined,
+      file,
+    );
 
-  recruit = (id: number, name: string, cfg: MemberConfig) => this.call<Member>("POST", this.g(id, "/members"), { name, by: "boss", ...cfg });
-  configure = (id: number, name: string, cfg: MemberConfig) => this.call<Member>("PATCH", this.g(id, `/members/${encodeURIComponent(name)}`), cfg);
-  memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") => this.call<Member>("POST", this.g(id, `/members/${encodeURIComponent(name)}/${action}`));
-  dismiss = (id: number, name: string) => this.call("DELETE", this.g(id, `/members/${encodeURIComponent(name)}?by=boss`));
+  recruit = (id: number, name: string, cfg: MemberConfig) =>
+    this.call<Member>("POST", this.g(id, "/members"), { name, by: "boss", ...cfg });
+  configure = (id: number, name: string, cfg: MemberConfig) =>
+    this.call<Member>("PATCH", this.g(id, `/members/${encodeURIComponent(name)}`), cfg);
+  memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") =>
+    this.call<Member>("POST", this.g(id, `/members/${encodeURIComponent(name)}/${action}`));
+  dismiss = (id: number, name: string) =>
+    this.call("DELETE", this.g(id, `/members/${encodeURIComponent(name)}?by=boss`));
 
-  createCard = (id: number, title: string, body = "") => this.call<Card>("POST", this.g(id, "/cards"), { title, body, by: "boss" });
-  updateCard = (id: number, cardId: number, patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string }) =>
-    this.call<Card>("PATCH", this.g(id, `/cards/${cardId}`), patch);
+  createCard = (id: number, title: string, body = "") =>
+    this.call<Card>("POST", this.g(id, "/cards"), { title, body, by: "boss" });
+  updateCard = (
+    id: number,
+    cardId: number,
+    patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string },
+  ) => this.call<Card>("PATCH", this.g(id, `/cards/${cardId}`), patch);
 
-  runs = (id: number, member?: string) => this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`));
+  runs = (id: number, member?: string) =>
+    this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`));
   runLog = (runId: number) => this.call<string>("GET", `/api/runs/${runId}/log?lines=400`);
-  models = (engine: Engine, refresh = false) => this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
+  models = (engine: Engine, refresh = false) =>
+    this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 
   events(onEvent: (e: DaemonEvent) => void, onState: (connected: boolean) => void): () => void {
     const es = new EventSource(this.base + "/api/events");
@@ -182,7 +206,11 @@ export class Api {
     es.onerror = () => onState(false);
     es.onmessage = (m) => {
       if (!m.data) return;
-      try { onEvent(JSON.parse(m.data)); } catch { /* ignore malformed SSE frame */ }
+      try {
+        onEvent(JSON.parse(m.data));
+      } catch {
+        /* ignore malformed SSE frame */
+      }
     };
     return () => es.close();
   }

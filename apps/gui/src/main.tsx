@@ -1,10 +1,11 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
 import "@fontsource/instrument-sans/400.css";
 import "@fontsource/instrument-sans/500.css";
 import "@fontsource/instrument-sans/600.css";
 import "@fontsource/instrument-sans/700.css";
 import "@fontsource/fragment-mono/400.css";
+
+import React from "react";
+import ReactDOM from "react-dom/client";
 // Motion always plays, whatever the OS "reduce animations" setting says (product decision).
 document.documentElement.dataset.motion = "full";
 // Design system (shared with design/): globals first, then the drawing libraries.
@@ -27,6 +28,7 @@ import "./design/composer.css";
 import "./design/window.css";
 import "./design/pages.css";
 import "./app.css";
+
 import App from "./app/App";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
