@@ -59,6 +59,10 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
       >
         <Icon name={carded ? "check" : "tasks"} size={16} />
       </button>
+      {/* when it was said: with the actions, for every message (the boss's too) */}
+      <time className="msg-time" dateTime={m.created_at} title={new Date(m.created_at).toLocaleString()}>
+        {hhmm(m.created_at)}
+      </time>
     </div>
   );
 }
@@ -209,7 +213,6 @@ export const MessageRow = memo(function MessageRow({
                   已决定
                 </span>
               )}
-              <span className="msg-time">{hhmm(m.created_at)}</span>
             </div>
             {quote}
             {m.text && (

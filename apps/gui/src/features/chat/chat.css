@@ -31,15 +31,17 @@
   font-size: var(--text-sm);
 }
 
+/* the time sits in the actions row: after the buttons, or before them under the boss's bubble */
 .msg-time {
+  align-self: center;
+  padding: 0 6px;
   font-size: var(--text-2xs);
   color: var(--text-4);
-  opacity: 0;
-  transition: opacity var(--dur-fast);
+  font-variant-numeric: tabular-nums;
 }
 
-.msg:hover .msg-time {
-  opacity: 1;
+.msg--boss .msg-time {
+  order: -1;
 }
 
 .msg-body {
@@ -367,11 +369,6 @@ code.c {
   text-align: center;
   color: var(--text-4);
   font-size: var(--text-sm);
-}
-
-.msg:hover .msg-time,
-.msg:focus-within .msg-time {
-  opacity: 1;
 }
 
 .bubble-quote:hover {
