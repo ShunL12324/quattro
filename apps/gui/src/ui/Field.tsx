@@ -57,6 +57,7 @@ export function Field({
     <input
       className={`input ${mono ? "input--mono" : ""} ${num ? "input--num" : ""}`}
       value={v}
+      title={v || undefined}
       placeholder={placeholder}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => void commit()}

@@ -223,3 +223,86 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* a run's log as readable steps */
+.runlog {
+  margin: 0 12px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.runlog--empty {
+  padding: 12px;
+  font-size: var(--text-sm);
+  color: var(--text-3);
+}
+
+.runlog-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 4px 12px;
+  font-size: var(--text-xs);
+}
+
+.runlog > .log {
+  margin: 0;
+  background: none;
+}
+
+.runlog-steps {
+  display: grid;
+  gap: 2px;
+  max-height: 420px;
+  margin: 0;
+  padding: 4px 12px 12px;
+  overflow: auto;
+  list-style: none;
+}
+
+.runlog-step {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 6px 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.runlog-step > svg,
+.runlog-step > .svgbox {
+  margin-top: 3px;
+  color: var(--text-4);
+}
+
+.runlog-step--error,
+.runlog-step.is-failed {
+  color: var(--danger);
+}
+
+.runlog-step--text {
+  color: var(--text-1);
+}
+
+.runlog-title {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.runlog-title.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.runlog-body details summary {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.runlog-body .log {
+  margin: 6px 0 0;
+  max-height: 240px;
+}
