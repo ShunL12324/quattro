@@ -77,10 +77,27 @@ pub fn one_line(s: &str, max: usize) -> String {
 
 /// Describes a tool call from its name and input, e.g. "Bash: cargo test".
 fn describe_tool(name: &str, input: Option<&Value>) -> String {
-    let detail = input.and_then(|i| {
-        ["command", "file_path", "path", "pattern", "url", "query", "description"]
-            .iter()
-            .find_map(|k| i.get(*k).and_then(Value::as_str))
+    // engines name the same argument differently (file_path, Path, AbsolutePath, CommandLine, …)
+    const KEYS: [&str; 12] = [
+        "command",
+        "commandline",
+        "cmd",
+        "file_path",
+        "filepath",
+        "absolutepath",
+        "targetfile",
+        "path",
+        "pattern",
+        "url",
+        "query",
+        "description",
+    ];
+    let detail = input.and_then(Value::as_object).and_then(|o| {
+        KEYS.iter().find_map(|k| {
+            o.iter()
+                .find(|(key, _)| key.replace(['_', '-'], "").eq_ignore_ascii_case(&k.replace('_', "")))
+                .and_then(|(_, v)| v.as_str())
+        })
     });
     match detail {
         Some(d) => format!("{name}: {}", one_line(d, 100)),
@@ -306,6 +323,17 @@ impl Engine for Agy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_arguments_whatever_their_name() {
+        let cmd = serde_json::json!({ "CommandLine": "git status", "Cwd": "x" });
+        assert_eq!(describe_tool("run_command", Some(&cmd)), "run_command: git status");
+        let file = serde_json::json!({ "AbsolutePath": "/p/app.js" });
+        assert_eq!(describe_tool("view_file", Some(&file)), "view_file: /p/app.js");
+        let claude = serde_json::json!({ "file_path": "a.rs" });
+        assert_eq!(describe_tool("Read", Some(&claude)), "Read: a.rs");
+        assert_eq!(describe_tool("thing", None), "thing");
+    }
 
     #[test]
     fn claude_events() {

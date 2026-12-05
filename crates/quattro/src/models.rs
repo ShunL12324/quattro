@@ -45,6 +45,36 @@ struct Cache {
     file: Option<PathBuf>,
     entries: HashMap<String, Entry>,
     probing: Vec<String>,
+    /// The last failed probe per engine (when, why): not retried before TTL unless asked.
+    failures: HashMap<String, (SystemTime, String)>,
+}
+
+/// Whether an engine can be used on this machine (for pickers: "未安装" instead of a failed turn).
+#[derive(Serialize)]
+pub struct EngineStatus {
+    pub id: &'static str,
+    pub available: bool,
+    /// the engine's CLI is not on this machine
+    pub missing: bool,
+    pub error: Option<String>,
+}
+
+pub fn status() -> Vec<EngineStatus> {
+    with(|c| {
+        ENGINES
+            .iter()
+            .map(|&id| {
+                let ok = c.entries.get(id).is_some_and(|e| !e.models.is_empty());
+                let error = if ok { None } else { c.failures.get(id).map(|(_, why)| why.clone()) };
+                let missing = error.as_deref().is_some_and(|e| e.contains("is it installed"));
+                EngineStatus { id, available: ok, missing, error }
+            })
+            .collect()
+    })
+}
+
+fn failed_recently(c: &Cache, engine: &str) -> Option<String> {
+    c.failures.get(engine).filter(|(at, _)| at.elapsed().unwrap_or(TTL) < TTL).map(|(_, why)| why.clone())
 }
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
@@ -65,7 +95,10 @@ pub fn start(home: &Path) {
     tokio::spawn(async {
         loop {
             for engine in ENGINES {
-                let fresh = with(|c| c.entries.get(engine).is_some_and(|e| e.at.elapsed().unwrap_or(TTL) < TTL));
+                let fresh = with(|c| {
+                    c.entries.get(engine).is_some_and(|e| e.at.elapsed().unwrap_or(TTL) < TTL)
+                        || failed_recently(c, engine).is_some()
+                });
                 if !fresh {
                     let _ = fetch(engine).await; // an engine that is not installed just stays empty
                 }
@@ -79,6 +112,12 @@ pub fn start(home: &Path) {
 pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
     if !ENGINES.contains(&engine) {
         bail!("unknown engine {engine:?}");
+    }
+    // an engine that just failed (usually: not installed) answers from memory instead of probing again
+    if !refresh
+        && let Some(why) = with(|c| (!c.entries.contains_key(engine)).then(|| failed_recently(c, engine)).flatten())
+    {
+        bail!("{why}");
     }
     if !refresh && let Some(e) = with(|c| c.entries.get(engine).cloned()) {
         if e.at.elapsed().unwrap_or(TTL) >= TTL {
@@ -117,6 +156,14 @@ async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
         .and_then(|r| r);
     with(|c| {
         c.probing.retain(|e| e != engine);
+        match &result {
+            Ok(_) => {
+                c.failures.remove(engine);
+            }
+            Err(e) => {
+                c.failures.insert(engine.to_string(), (SystemTime::now(), format!("{e:#}")));
+            }
+        }
         if let Ok(models) = &result {
             c.entries.insert(engine.to_string(), Entry { at: SystemTime::now(), models: models.clone() });
             if let (Some(file), Ok(json)) = (&c.file, serde_json::to_vec(&c.entries)) {
