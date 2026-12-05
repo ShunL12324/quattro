@@ -1,6 +1,6 @@
 // PreToolUse guard for the ux-tester agent: a first-time user only has the app in a browser.
-//   Bash: only `cd "<ux/.browser>" && playwright-cli -s=ux-... <command>` (no file:// pages)
-//   Read: only what the browser session wrote (ux/.browser/.playwright-cli: screenshots, snapshots, console)
+//   Bash: only `cd "<ux/.browser/<session>>" && playwright-cli -s=<session> <command>` (no file:// pages)
+//   Read: only what a browser session wrote (ux/.browser/<session>/.playwright-cli: screenshots, snapshots)
 // Exit code 2 blocks the call and tells the agent why.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,6 @@ const BROWSER_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   ".browser",
 );
-const SHOTS = path.join(BROWSER_DIR, ".playwright-cli");
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -45,29 +44,30 @@ const allow = () => {
 if (tool === "Bash") {
   const cmd = String(input.command ?? "").trim();
   const m = cmd.match(
-    /^cd\s+"([^"]+)"\s*&&\s*playwright-cli\s+-s=ux-[\w-]+\s+([\s\S]+)$/,
+    /^cd\s+"([^"]+)"\s*&&\s*playwright-cli\s+-s=(ux-[\w-]+)\s+([\s\S]+)$/,
   );
   if (!m)
     deny(
       'run only: cd "<browser dir>" && playwright-cli -s=<your session> <command>',
     );
-  if (norm(m[1]) !== norm(BROWSER_DIR)) deny("wrong working directory");
-  if (/[;&|`]|\$\(/.test(m[2].replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, "")))
+  // each tester works in its own session directory, named like the session
+  if (norm(m[1]) !== norm(path.join(BROWSER_DIR, m[2]))) deny("wrong working directory");
+  const args = m[3];
+  if (/[;&|`]|\$\(/.test(args.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, "")))
     deny("one playwright-cli command at a time");
   if (
-    /file:|view-source:|chrome:|localhost:(?!1430\b)\d+|127\.0\.0\.1/.test(m[2])
+    /file:|view-source:|chrome:|localhost:(?!1430\b)\d+|127\.0\.0\.1/.test(args)
   )
     deny("stay on the app's page");
-  if (/require\(|import\(|process\.|child_process|\bfs\b/.test(m[2]))
+  if (/require\(|import\(|process\.|child_process|\bfs\b/.test(args))
     deny("page scripts only");
   allow();
 }
 if (tool === "Read") {
   const p = norm(String(input.file_path ?? ""));
-  if (
-    !p.startsWith(SHOTS.toLowerCase() + path.sep) ||
-    !/\.(png|jpe?g|yml|log)$/.test(p)
-  )
+  // <browser>/<session>/.playwright-cli/<file>
+  const rel = path.relative(norm(BROWSER_DIR), p).split(path.sep);
+  if (rel.length !== 3 || !/^ux-[\w-]+$/.test(rel[0]) || rel[1] !== ".playwright-cli" || !/\.(png|jpe?g|yml|log)$/.test(p))
     deny("you can only open your browser session's screenshots and snapshots");
   allow();
 }

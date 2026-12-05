@@ -5,6 +5,5 @@ apps/gui/src-tauri/gen/
 .playwright-mcp/
 
 # UX loop: browser workspace output and screenshots
-ux/.browser/.playwright-cli/
+ux/.browser/
 ux/rounds/*/*.log
-ux/.browser/.playwright/
