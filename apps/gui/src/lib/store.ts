@@ -5,7 +5,9 @@ import { type Api, type Card, type DaemonEvent, type Group, type Member, type Me
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 
-export type View = "chat" | "board" | "member";
+export type View = "chat" | "member";
+/** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
+export type PanelTab = "tasks" | "changes" | "files" | "settings";
 
 export interface State {
   api: Api | null;
@@ -17,17 +19,17 @@ export interface State {
   view: View;
   /** Member shown on the member page. */
   focusMember: string | null;
-  /** Card open in the detail sheet. */
+  /** The side panel's open tab. */
+  panelTab: PanelTab;
+  /** The panel shows a detail (a task, a diff, a file) and is wider for it. */
+  panelWide: boolean;
+  /** Card open in the 任务 tab. */
   openCard: number | null;
-  /** The changes sheet is open (one sheet at a time: it and the task sheet replace each other). */
-  openChanges: boolean;
-  /** The group settings section of the side panel is unfolded. */
-  settingsOpen: boolean;
-  /** A run id to change-focus in the changes sheet (from a message's 改动 chip). */
+  /** A run to show in the 改动 tab (from a message's 本轮改动 chip). */
   changesRun: number | null;
   /** A file of that run to open straight away (a turn that changed one file). */
   changesFile: string | null;
-  /** Bumped on every request to open the sheet, so a new request starts from a fresh sheet. */
+  /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
   openLatestRun: boolean;
@@ -67,9 +69,9 @@ let state: State = {
   active: null,
   view: "chat",
   focusMember: null,
+  panelTab: "tasks",
+  panelWide: false,
   openCard: null,
-  openChanges: false,
-  settingsOpen: false,
   changesRun: null,
   changesFile: null,
   changesSeq: 0,
@@ -197,7 +199,7 @@ export const actions = {
   },
 
   async select(id: number) {
-    set({ active: id, openCard: null, openChanges: false, view: state.view === "member" ? "chat" : state.view });
+    set({ active: id, openCard: null, panelWide: false, changesRun: null, changesFile: null });
     try {
       await loadGroup(id);
     } catch (e) {
@@ -212,42 +214,35 @@ export const actions = {
   },
 
   setView(view: View, focusMember: string | null = null) {
-    // switching views closes the task peek (it belongs to the view it was opened from)
-    set({ view, focusMember, openCard: null, openChanges: false });
+    set({ view, focusMember });
   },
+  /** A tab of the side panel, shown (the conversation is where the panel lives). */
+  showTab(tab: PanelTab) {
+    set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
+  },
+  /** A task card in the 任务 tab (`null` back to the list). */
   openCard(id: number | null) {
-    set((s) => ({
-      openCard: id,
-      openChanges: id !== null ? false : s.openChanges,
-      view: id !== null && s.view === "member" ? "chat" : s.view,
-    }));
+    if (id !== null) actions.showTab("tasks");
+    set({ openCard: id });
   },
-  /** Group settings live at the bottom of the side panel: open it and scroll there. */
   openSettings() {
-    set({ view: "chat", openCard: null, openChanges: false, focusMember: null, panelOpen: true, settingsOpen: true });
-    window.setTimeout(
-      () => document.getElementById("group-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      400,
-    );
+    actions.showTab("settings");
+  },
+  /** A detail (task, diff, file) widens the panel while it is open. */
+  setPanelWide(wide: boolean) {
+    if (state.panelWide !== wide) set({ panelWide: wide });
   },
   newGroup(open: boolean) {
     set({ creating: open });
   },
-  showChanges(open: boolean, run: number | null = null, file: string | null = null) {
-    set((s) => ({
-      openChanges: open,
-      changesRun: open ? run : null,
-      changesFile: open ? file : null,
-      changesSeq: open ? s.changesSeq + 1 : s.changesSeq,
-      openCard: open ? null : s.openCard,
-    }));
-  },
-  toggleSettings(open?: boolean) {
-    set((s) => ({ settingsOpen: open ?? !s.settingsOpen }));
+  /** The 改动 tab, at a turn (and one of its files) when given. */
+  showChanges(run: number | null = null, file: string | null = null) {
+    actions.showTab("changes");
+    set((s) => ({ changesRun: run, changesFile: file, changesSeq: s.changesSeq + 1 }));
   },
   /** A member's page with its newest run's log open (the failure notice's 看日志). */
   showMemberLog(name: string) {
-    set({ view: "member", focusMember: name, openCard: null, openChanges: false, openLatestRun: true });
+    set({ view: "member", focusMember: name, openLatestRun: true });
   },
   latestRunShown() {
     set({ openLatestRun: false });
@@ -295,7 +290,7 @@ function applyEvent(e: DaemonEvent) {
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
           openCard: wasActive ? null : s.openCard,
-          openChanges: wasActive ? false : s.openChanges,
+          panelWide: wasActive ? false : s.panelWide,
           view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
           focusMember: wasActive ? null : s.focusMember,
           messages,

@@ -359,24 +359,25 @@
   background: var(--surface-panel);
 }
 
-/* side panel: members fixed; 待你决定 (own scroll, capped) and 群设置 scroll together below */
+/* side panel: members and 待你决定 on top, the tab bar, then the open tab (it scrolls) */
 .panel-col > .panel {
   width: var(--panel-w);
   height: 100%;
   overflow: hidden;
-  transition: opacity 180ms var(--ease-standard) 80ms;
+  transition:
+    opacity 180ms var(--ease-standard) 80ms,
+    width 360ms var(--ease-standard);
   grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+/* a detail (a task, a diff, a file) is open: the panel is wider for it and the conversation gives way */
+.shell.panel-wide {
+  --panel-w: clamp(420px, 40vw, 600px);
 }
 
 .shell--panel .panel-col > .panel > * {
   opacity: 1;
   transition: none;
-}
-
-.panel-col > .panel > .panel-body {
-  overflow: visible;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .rail-search,
@@ -493,42 +494,4 @@
 /* side panel: members · 待你决定 (scrolls) · 群设置 pinned at the bottom */
 .rail-search .kbd + .kbd {
   margin-left: 2px;
-}
-
-.panel-col > .panel .panel-body {
-  max-height: 340px;
-  overflow-y: auto;
-}
-
-.ghead-changes.on {
-  color: var(--text-1);
-  background: var(--surface-hover);
-}
-
-/* the changes sheet takes a column of its own beside the conversation (in place of the side
- * panel), so the chat and its composer stay readable while a diff is open */
-.shell.shell--sheet {
-  --sheet-w: clamp(340px, 40vw, 560px);
-
-  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--sheet-w);
-}
-
-.shell--sheet > .panel-col {
-  display: none;
-}
-
-.shell.shell--sheet > .changes.sheet {
-  top: auto;
-  position: relative;
-  z-index: auto;
-  grid-row: 2;
-  grid-column: 3;
-  width: auto;
-  min-width: 0;
-  box-shadow: -1px 0 0 var(--line);
-}
-
-/* the side-panel toggle away from the conversation: keeps its place so the switch beside it never moves */
-.ghead-panel.is-away {
-  visibility: hidden;
 }

@@ -130,19 +130,23 @@ export const MessageRow = memo(function MessageRow({
           tabIndex={-1}
           className={`event ${/fail|error|失败|退出码/i.test(m.text) ? "event--danger" : ""}`}
         >
-          <Icon
-            name={
-              /fail|error|失败|退出码/i.test(m.text)
-                ? "warning"
-                : /added|recruit|加入|招募/i.test(m.text)
-                  ? "recruit"
-                  : /removed|dismiss|离开|移出/i.test(m.text)
-                    ? "person"
-                    : "lamp"
-            }
-            size={14}
-          />
-          <span className="grow">{m.text}</span>
+          {/* a notice from the app, not a voice in the conversation: centred and quiet */}
+          <span className="event-pill">
+            <Icon
+              name={
+                /fail|error|失败|退出码/i.test(m.text)
+                  ? "warning"
+                  : /added|recruit|加入|招募/i.test(m.text)
+                    ? "recruit"
+                    : /removed|dismiss|离开|移出/i.test(m.text)
+                      ? "person"
+                      : "lamp"
+              }
+              size={13}
+            />
+            <span className="event-text">{m.text}</span>
+            <span className="event-time">{hhmm(m.created_at)}</span>
+          </span>
           {failedMember && (
             <span className="event-acts">
               <button className="btn btn--sm btn--ghost" onClick={() => actions.showMemberLog(failedMember)}>
@@ -203,7 +207,7 @@ export const MessageRow = memo(function MessageRow({
               <button
                 className="turn-chip"
                 title={turn.files.length === 1 ? "看这个文件改了什么" : "看这一轮改了哪些文件"}
-                onClick={() => actions.showChanges(true, turn.run, turn.files.length === 1 ? turn.files[0].path : null)}
+                onClick={() => actions.showChanges(turn.run, turn.files.length === 1 ? turn.files[0].path : null)}
               >
                 <Icon name="branch" size={12} />
                 本轮改动 · {turn.files.length} 个文件

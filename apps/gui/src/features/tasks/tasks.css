@@ -84,104 +84,9 @@
   border-radius: 12px;
 }
 
-/* board: column already names the stage, so cards only show flags */
-.board {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  padding: 16px 20px 20px;
-  min-height: 0;
-  height: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-.col {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 8px;
-  min-height: 0;
-}
-
-.col-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-}
-
-.col-head .idx {
-  font-size: var(--text-xs);
-  color: var(--text-4);
-}
-
-.col-head .nm {
-  flex: 1;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.col-body {
-  position: relative;
-  display: grid;
-  gap: 8px;
-  align-content: start;
-  padding: 6px;
-  border-radius: var(--radius-lg);
-  background: var(--surface-sunken);
-  box-shadow: var(--well-shadow);
-  min-height: 140px;
-}
-
-/* sheet */
-.sheet {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  background: var(--surface-overlay);
-  box-shadow:
-    -1px 0 0 var(--line),
-    -24px 0 48px #00000040;
-  z-index: 6;
-  width: min(560px, 100%);
-}
-
-.sheet-head {
-  display: grid;
-  gap: 14px;
-  padding: 18px 22px 16px;
-  box-shadow: inset 0 -1px 0 var(--line-faint);
-}
-
-.sheet-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sheet-head h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-tight);
-  overflow-wrap: anywhere;
-}
-
-.sheet-body {
-  display: grid;
-  gap: 20px;
-  align-content: start;
-  padding: 16px 22px;
-  overflow: hidden;
-}
-
 .sheet-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding-top: 12px;
@@ -246,51 +151,40 @@
   background: var(--surface-hover);
 }
 
-.board .col-body {
-  grid-template-columns: minmax(0, 1fr);
-  overflow: hidden auto;
-  min-height: 0;
-}
-
-.board .card {
+.task-tab .card {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   transition: background var(--dur-fast);
 }
 
-.board .card:hover {
+.task-tab .card:hover {
   background: var(--surface-hover);
 }
 
-.board .task-head,
-.board .task-meta,
-.board .owner {
+.task-tab .task-head,
+.task-tab .task-meta,
+.task-tab .owner {
   min-width: 0;
 }
 
-.board .task-title {
+.task-tab .task-title {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.board .task-id {
+.task-tab .task-id {
   flex: none;
 }
 
-.board .task-flags {
+.task-tab .task-flags {
   flex-wrap: wrap;
 }
 
-.board .owner-txt {
+.task-tab .owner-txt {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.sheet-bar,
-.sheet-actions {
-  flex-wrap: wrap;
 }
 
 /* the card's owner has left the group (the record keeps their name) */
@@ -300,23 +194,8 @@
   color: var(--text-4);
 }
 
-/* with no cards yet, one line below the columns says how cards come to exist */
-.board:has(> .board-hint) {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.board-hint {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 8px;
-  padding: 0 6px;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-}
-
-/* an empty column: a drawn record for its stage (in its sleeve · turning · filed away) and one line.
- * The art is cut from the column's own well colour, so it sits behind real content in both themes. */
+/* an empty stage: a drawn record for it (in its sleeve · turning · filed away) and one line.
+ * The art is cut from the well colour behind it, so it sits behind real content in both themes. */
 .stage-empty {
   --art-ink: color-mix(in srgb, var(--text-3) 76%, var(--surface-sunken));
   --art-light: color-mix(in srgb, var(--text-4) 41%, var(--surface-sunken));
@@ -418,7 +297,7 @@
   transition: opacity var(--dur-slow) var(--ease-standard);
 }
 
-.col-body:hover .stage-empty .ink-hover {
+.stage-empty-slot:hover .stage-empty .ink-hover {
   opacity: 1;
 }
 
@@ -480,4 +359,52 @@
   color: var(--text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* a stage of the 任务 tab: its name and count, then its cards */
+.task-stage {
+  display: grid;
+  gap: 8px;
+}
+
+.task-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-2);
+}
+
+.task-stage-head > svg {
+  color: var(--text-3);
+}
+
+.task-stage-list {
+  display: grid;
+  gap: 8px;
+}
+
+/* an empty stage: a short well with its record beside one line */
+.stage-empty-slot {
+  position: relative;
+  height: 96px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  box-shadow: var(--well-shadow);
+}
+
+/* the task detail inside the panel */
+.task-sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.task-detail {
+  display: grid;
+  gap: 16px;
 }
