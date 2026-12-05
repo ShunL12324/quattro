@@ -181,6 +181,7 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const col = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
@@ -197,12 +198,19 @@ export function ChatView({ groupId }: { groupId: number }) {
     });
     ro.observe(inner);
     ro.observe(el);
-    return () => ro.disconnect();
+    // the composer floats over the conversation; the scroller reserves its height at the bottom
+    const dock = col.current?.querySelector<HTMLElement>(".composer-wrap");
+    const reserve = new ResizeObserver(() => {
+      el.style.setProperty("--dock-h", `${dock?.offsetHeight ?? 0}px`);
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    if (dock) reserve.observe(dock);
+    return () => { ro.disconnect(); reserve.disconnect(); };
   }, [groupId]);
   useEffect(() => { stick.current = true; loadingOlder.current = false; hasMore.current = true; }, [groupId]);
 
   return (
-    <div className="chat-col">
+    <div className="chat-col" ref={col}>
       <div className="chat-scroll" ref={scroller}
         onScroll={async (e) => {
           const el = e.currentTarget;

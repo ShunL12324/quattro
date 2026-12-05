@@ -203,3 +203,16 @@ button.card, button.taskref { border: 0; text-align: start; }
 :root { --rail-w: clamp(200px, 17vw, 232px); --panel-w: clamp(272px, 24vw, 336px); }
 .field > .help.help--err { color: var(--danger); }
 .count.count--at { color: var(--surface-frame); background: var(--text-1); }
+
+/* the composer floats over the conversation (transparent dock): messages scroll beneath it,
+ * and the scroller keeps --dock-h free at the bottom so the last message clears it */
+.chat-col { grid-template-rows: minmax(0, 1fr); }
+.chat-col > .chat-scroll, .chat-col > .composer-wrap { grid-area: 1 / 1; }
+.chat-col > .chat-scroll { padding-bottom: calc(var(--dock-h, 0px) + 6px); }
+.chat-col > .composer-wrap { align-self: end; position: relative; z-index: 3; pointer-events: none; background: transparent; }
+.composer-wrap > * { pointer-events: auto; }
+/* typing takes room only while someone is typing, and eases in */
+.typing-slot { height: auto; padding-bottom: 0; }
+.typing-slot:empty { display: none; }
+.typing-slot:not(:empty) { padding-bottom: 6px; animation: typing-in var(--dur-base, .2s) var(--ease-out, ease-out); }
+@keyframes typing-in { from { opacity: 0; transform: translateY(4px); } }
