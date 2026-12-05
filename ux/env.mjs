@@ -49,9 +49,10 @@ function killTree(pid) {
   }
 }
 
-/** The testers' browser: headless Chrome at a desktop size (written per machine, not committed). */
-function browserConfig() {
-  fs.mkdirSync(path.join(BROWSER_DIR, ".playwright"), { recursive: true });
+/** A tester's browser workspace: headless Chrome at a desktop size. Each tester has its own
+ * directory, so screenshots and snapshots never mix between testers. */
+function browserConfig(dir) {
+  fs.mkdirSync(path.join(dir, ".playwright"), { recursive: true });
   const config = {
     browser: {
       browserName: "chromium",
@@ -59,7 +60,7 @@ function browserConfig() {
       contextOptions: { viewport: { width: 1280, height: 800 }, locale: "zh-CN" },
     },
   };
-  fs.writeFileSync(path.join(BROWSER_DIR, ".playwright", "cli.config.json"), JSON.stringify(config, null, 2));
+  fs.writeFileSync(path.join(dir, ".playwright", "cli.config.json"), JSON.stringify(config, null, 2));
 }
 async function reachable(url) {
   try {
@@ -125,7 +126,6 @@ async function up() {
     );
   fs.mkdirSync(base, { recursive: true });
 
-  browserConfig();
   // a frozen build of the GUI for this round, served on its own port
   const gui = `http://localhost:${GUI_PORT}/`;
   if (await reachable(gui)) throw new Error(`port ${GUI_PORT} is busy: stop the previous round first (node ux/env.mjs down <round>)`);
@@ -155,18 +155,23 @@ async function up() {
       { env: { ...process.env, QUATTRO_HOME: home } },
       path.join(dir, "daemon.log"),
     );
+    const session = `ux-r${round}-${id}`;
+    const browserDir = path.join(BROWSER_DIR, session);
+    fs.rmSync(browserDir, { recursive: true, force: true });
+    browserConfig(browserDir);
     testers.push({
       id,
+      browserDir,
       port,
       pid,
       project,
-      session: `ux-r${round}-${id}`,
+      session,
       url: `${gui}?daemon=${port}`,
     });
   }
   for (const t of testers)
     await waitFor(`http://127.0.0.1:${t.port}/api/groups`, `daemon ${t.id}`);
-  const env = { round, base, browserDir: BROWSER_DIR, gui, guiPid, testers };
+  const env = { round, base, gui, guiPid, testers };
   fs.writeFileSync(path.join(base, "env.json"), JSON.stringify(env, null, 2));
   console.log(JSON.stringify(env, null, 2));
 }
@@ -181,7 +186,7 @@ function down() {
     killTree(t.pid);
     try {
       execFileSync("playwright-cli", [`-s=${t.session}`, "close"], {
-        cwd: BROWSER_DIR,
+        cwd: t.browserDir,
         stdio: "ignore",
         shell: true,
       });

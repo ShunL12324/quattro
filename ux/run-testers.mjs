@@ -45,11 +45,10 @@ const personas = fs
   .map((l) => l.match(/^(\d+)\.\s+(.*)$/))
   .filter(Boolean)
   .map((m) => m[2]);
-const browserDir = env.browserDir.replace(/\\/g, "/");
 const TIMEOUT_MS = 75 * 60 * 1000;
 
 function prompt(t, k) {
-  const run = `cd "${browserDir}" && playwright-cli -s=${t.session}`;
+  const run = `cd "${t.browserDir.replace(/\\/g, "/")}" && playwright-cli -s=${t.session}`;
   return [
     brief,
     `你是：${personas[(k - 1) % personas.length]}`,
