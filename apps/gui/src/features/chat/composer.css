@@ -289,12 +289,15 @@
   color: var(--danger);
 }
 
+/* the composer's band: as wide as the message column and opaque, so nothing shows beside or below the
+ * composer; its top edge fades, so messages scrolling under it dissolve instead of being cut */
 .chat-col > .composer-wrap {
   align-self: end;
   position: relative;
   z-index: 3;
+  padding-top: 28px;
   pointer-events: none;
-  background: transparent;
+  background: linear-gradient(to bottom, transparent, var(--surface-canvas) 28px);
 }
 
 .composer-wrap > * {
