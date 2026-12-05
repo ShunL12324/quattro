@@ -240,8 +240,6 @@ export class Api {
   dismiss = (id: number, name: string) =>
     this.call("DELETE", this.g(id, `/members/${encodeURIComponent(name)}?by=boss`));
 
-  createCard = (id: number, title: string, body = "") =>
-    this.call<Card>("POST", this.g(id, "/cards"), { title, body, by: "boss" });
   updateCard = (
     id: number,
     cardId: number,

@@ -230,6 +230,13 @@ code.c {
  * Boss: under the bubble, right-aligned. No recipient line: the reply quote or @ says who. */
 .msg-actions {
   display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.msg-tools {
+  display: flex;
+  align-items: center;
   gap: 2px;
   opacity: 0;
   pointer-events: none;
@@ -257,10 +264,24 @@ code.c {
   top: calc(100% - 25px);
 }
 
-.msg:hover .msg-actions,
-.msg:focus-within .msg-actions {
+.msg:hover .msg-tools,
+.msg:focus-within .msg-tools {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* under the boss's bubble the tools take no room until shown: they slide in beside 已读, which stays */
+.msg--boss .msg-tools {
+  max-width: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition:
+    opacity var(--dur-fast),
+    max-width var(--dur-base) var(--ease-standard);
+}
+
+.msg--boss:is(:hover, :focus-within) .msg-tools {
+  max-width: 160px;
 }
 
 .msg-actions .icon-btn {
@@ -601,12 +622,10 @@ code.c {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-/* 已读 under the boss's latest message, in the lane below it; the message's actions take the lane on hover */
+/* 已读 under the boss's latest message: always in the lane, the time and buttons join it on hover */
 .read-mark {
-  position: absolute;
-  top: calc(100% - 23px);
-  right: 30px;
   display: inline-flex;
+  margin-right: 4px;
   align-items: center;
   gap: 5px;
   font-size: var(--text-2xs);
@@ -626,11 +645,6 @@ code.c {
 
 .read-avs .av + .av {
   margin-left: -4px;
-}
-
-.msg--boss:hover .read-mark,
-.msg--boss:focus-within .read-mark {
-  opacity: 0;
 }
 
 @keyframes read-in {

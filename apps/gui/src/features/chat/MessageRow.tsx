@@ -1,17 +1,15 @@
 // One message in the conversation, with its ghost quick actions.
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Avatar, Flag, Icon } from "../../design";
 import { type Card, type Message, type Turn } from "../../lib/api";
-import { dayLabel, fileName, hhmm, previewText } from "../../lib/format";
+import { dayLabel, hhmm, previewText } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
-function Actions({ m, groupId }: { m: Message; groupId: number }) {
-  const api = useStore((s) => s.api)!;
+/** The lane under a message: `lead` stays (the boss's 已读); the time and buttons show on hover / focus. */
+function Actions({ m, groupId, lead }: { m: Message; groupId: number; lead?: ReactNode }) {
   const [copied, setCopied] = useState(false);
-  const [carding, setCarding] = useState(false);
-  const [carded, setCarded] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
@@ -24,45 +22,21 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
       actions.fail(String((e as Error).message || "复制失败"));
     }
   };
-  const toCard = async () => {
-    if (carding || carded) return;
-    setCarding(true);
-    const firstLine = m.text
-      .split("\n")
-      .map((l) => l.trim())
-      .find(Boolean);
-    const title = (
-      firstLine || (m.attachments[0] ? fileName(m.attachments[0]) : `来自 ${m.sender} 的消息 #${m.id}`)
-    ).slice(0, 80);
-    try {
-      await api.createCard(groupId, title, `来自 ${m.sender} 的消息 #${m.id}:\n\n${m.text}`);
-      setCarded(true);
-    } catch (e) {
-      actions.fail(String((e as Error).message || "创建任务卡失败"));
-    } finally {
-      setCarding(false);
-    }
-  };
   return (
-    <div className="msg-actions" role="toolbar" aria-label="消息操作">
-      <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}>
-        <Icon name="reply" size={16} />
-      </button>
-      <button className={`icon-btn ${copied ? "done" : ""}`} title={copied ? "已复制" : "复制"} onClick={copy}>
-        <Icon name={copied ? "check" : "copy"} size={16} />
-      </button>
-      <button
-        className={`icon-btn ${carded ? "done" : ""}`}
-        aria-busy={carding}
-        title={carded ? "已转成任务卡" : "转成任务卡"}
-        onClick={toCard}
-      >
-        <Icon name={carded ? "check" : "tasks"} size={16} />
-      </button>
-      {/* when it was said: with the actions, for every message (the boss's too) */}
-      <time className="msg-time" dateTime={m.created_at} title={new Date(m.created_at).toLocaleString()}>
-        {hhmm(m.created_at)}
-      </time>
+    <div className="msg-actions">
+      {lead}
+      <span className="msg-tools" role="toolbar" aria-label="消息操作">
+        <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}>
+          <Icon name="reply" size={16} />
+        </button>
+        <button className={`icon-btn ${copied ? "done" : ""}`} title={copied ? "已复制" : "复制"} onClick={copy}>
+          <Icon name={copied ? "check" : "copy"} size={16} />
+        </button>
+        {/* when it was said: with the actions, for every message (the boss's too) */}
+        <time className="msg-time" dateTime={m.created_at} title={new Date(m.created_at).toLocaleString()}>
+          {hhmm(m.created_at)}
+        </time>
+      </span>
     </div>
   );
 }
@@ -197,8 +171,7 @@ export const MessageRow = memo(function MessageRow({
             {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
             <Files paths={m.attachments} />
           </div>
-          {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
-          <Actions m={m} groupId={groupId} />
+          <Actions m={m} groupId={groupId} lead={receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />} />
         </div>
       ) : (
         <div className={`msg ${needs ? "msg--needs" : ""}`} tabIndex={-1} id={`m${m.id}`}>
