@@ -134,9 +134,14 @@
   min-height: 140px;
 }
 
+/* an empty column on a board that has cards: said once, faintly */
 .col-empty {
+  display: grid;
+  place-items: center;
   height: 120px;
   border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  color: var(--text-4);
 }
 
 /* sheet */

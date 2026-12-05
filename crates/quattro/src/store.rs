@@ -458,7 +458,10 @@ impl Store {
             "SELECT a.* FROM messages a WHERE a.group_id = ?1 AND a.kind = 'ask' AND NOT EXISTS
                (SELECT 1 FROM messages b WHERE b.group_id = ?1 AND b.sender = 'boss' AND b.id > a.id
                   AND (b.reply_to = a.id OR (b.reply_to IS NULL AND (b.mentions = '[]'
-                       OR instr(b.mentions, '\"all\"') > 0 OR instr(b.mentions, '\"' || a.sender || '\"') > 0))))
+                       OR instr(b.mentions, '\"all\"') > 0 OR instr(b.mentions, '\"' || a.sender || '\"') > 0)
+                       -- a plain message answers only the asker's latest question (an older one needs a reply to it)
+                       AND NOT EXISTS (SELECT 1 FROM messages c WHERE c.group_id = ?1 AND c.kind = 'ask'
+                                         AND c.sender = a.sender AND c.id > a.id AND c.id < b.id))))
              ORDER BY a.id",
         )?;
         let rows = st.query_map([group_id], message_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -715,6 +718,12 @@ mod tests {
         s.insert_message(g.id, "boss", "yes", &[], "chat", &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 0);
         assert!(s.last_boss_mention(g.id).unwrap() >= b.id);
+        // with two open, a plain message answers the latest; the older one waits for a reply to it
+        let c = s.insert_message(g.id, "lead", "name it?", &boss, "ask", &none).unwrap();
+        s.insert_message(g.id, "lead", "port?", &boss, "ask", &none).unwrap();
+        s.insert_message(g.id, "boss", "8080", &[], "chat", &none).unwrap();
+        let open = s.open_asks(g.id).unwrap();
+        assert_eq!(open.iter().map(|m| m.id).collect::<Vec<_>>(), [c.id]);
     }
 
     #[test]

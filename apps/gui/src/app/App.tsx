@@ -24,6 +24,7 @@ export default function App() {
   const focusMember = useStore((s) => s.focusMember);
   const openCard = useStore((s) => s.openCard);
   const openChanges = useStore((s) => s.openChanges);
+  const changesSeq = useStore((s) => s.changesSeq);
   const panelOpen = useStore((s) => s.panelOpen);
   const connected = useStore((s) => s.connected);
   const error = useStore((s) => s.error);
@@ -85,7 +86,7 @@ export default function App() {
         </div>
       )}
       <div
-        className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""}`}
+        className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""} ${active !== null && openChanges ? "shell--sheet" : ""}`}
       >
         <Rail />
         {groupsLoaded && active !== null && <GroupHeader />}
@@ -124,7 +125,7 @@ export default function App() {
           </div>
         )}
         {active !== null && openCard !== null && <TaskSheet key={openCard} groupId={active} cardId={openCard} />}
-        {active !== null && openChanges && <ChangesSheet key={active} groupId={active} />}
+        {active !== null && openChanges && <ChangesSheet key={`${active}:${changesSeq}`} groupId={active} />}
       </div>
       {error && (
         <div ref={toastRef} className="toast toast--float" role="alert">

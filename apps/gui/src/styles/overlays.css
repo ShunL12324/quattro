@@ -240,3 +240,24 @@
   font-weight: var(--weight-regular);
   color: var(--text-3);
 }
+
+/* a command's shortcut, and the palette's own keys below the list */
+.palette-keys {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.palette-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: var(--text-2xs);
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+
+.palette-foot .kbd + .kbd,
+.palette-foot .kbd:not(:first-child) {
+  margin-left: 6px;
+}

@@ -544,6 +544,11 @@
 
 :is(.set-group, .sheet, .dialog, .needs) .btn:not(.btn--primary):not(.btn--ghost):not(.btn--danger) {
   background: var(--surface-sunken);
+}
+
+/* its hairline gives way to the focus ring */
+:is(.set-group, .sheet, .dialog, .needs)
+  .btn:not(.btn--primary):not(.btn--ghost):not(.btn--danger):not(:focus-visible) {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 

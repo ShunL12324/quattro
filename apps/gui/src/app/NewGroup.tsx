@@ -3,17 +3,24 @@ import type { KeyboardEvent } from "react";
 import { useState } from "react";
 
 import { Icon } from "../design";
+import { useDefaultEngine } from "../features/members/models";
 import { type Setup, SetupFields } from "../features/members/setup";
 import { inTauri } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
 import { Label } from "../ui/Label";
+/** The group's default name: the directory's last part (either separator, trailing ones ignored). */
+const dirName = (dir: string) => dir.trim().split(/[\\/]/).filter(Boolean).pop() ?? "";
+
 export function NewGroup({ onClose }: { onClose: () => void }) {
   const api = useStore((s) => s.api)!;
   const [cwd, setCwd] = useState("");
   const [name, setName] = useState("");
-  const [lead, setLead] = useState<Setup>({ engine: "claude", model: null, effort: null });
+  const [picked, setLead] = useState<Setup | null>(null);
+  // until the boss picks, the lead runs on the first engine this machine can run
+  const defaultEngine = useDefaultEngine();
+  const lead = picked ?? { engine: defaultEngine, model: null, effort: null };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const pick = async () => {
@@ -23,14 +30,14 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
     if (typeof dir === "string") {
       setCwd(dir);
       setErr("");
-      if (!name) setName(dir.split(/[\\/]/).filter(Boolean).pop() ?? "");
+      if (!name) setName(dirName(dir));
     }
   };
   const create = async () => {
     if (!cwd.trim() || busy) return;
     setBusy(true);
     try {
-      const g = await api.createGroup(name.trim() || cwd.split(/[\\/]/).filter(Boolean).pop() || "group", cwd.trim(), {
+      const g = await api.createGroup(name.trim() || dirName(cwd) || "group", cwd.trim(), {
         engine: lead.engine,
         model: lead.model ?? undefined,
         effort: lead.effort ?? undefined,
@@ -98,7 +105,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
         <input
           className="input"
           value={name}
-          placeholder="默认取目录名"
+          placeholder={dirName(cwd) || "默认取目录名"}
           onChange={(e) => {
             setName(e.target.value);
             setErr("");

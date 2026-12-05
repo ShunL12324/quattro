@@ -4,6 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../design";
 import { actions, EMPTY, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
+import { Key, type KeyName } from "../ui/Key";
+import { isMac } from "./platform";
 export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
@@ -35,7 +37,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         hint: "打开任务",
         run: () => actions.openCard(c.id),
       })),
-      { key: "new", icon: "plus", label: "新建群", hint: "", run: onNew },
+      {
+        key: "new",
+        icon: "plus",
+        label: "新建群",
+        hint: "",
+        keys: [isMac ? "⌘" : "Ctrl", "N"] as KeyName[],
+        run: onNew,
+      },
       ...(active !== null
         ? [
             { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
@@ -121,9 +130,22 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               <Icon name={it.icon} size={16} />
               <span className="grow">{it.label}</span>
               {it.hint && <span className="palette-hint t4 small">{it.hint}</span>}
+              {"keys" in it && it.keys && (
+                <span className="palette-keys">
+                  {it.keys.map((k) => (
+                    <Key key={k} k={k} />
+                  ))}
+                </span>
+              )}
             </div>
           ))}
           {!items.length && <div className="panel-quiet">没有匹配的结果</div>}
+        </div>
+        {/* how the list is driven, for the keyboard */}
+        <div className="palette-foot t4">
+          <Key k="↑↓" /> 选择
+          <Key k="↵" /> 打开
+          <Key k="Esc" /> 关闭
         </div>
       </div>
     </DialogLayer>

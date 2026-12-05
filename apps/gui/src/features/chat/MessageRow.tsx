@@ -106,6 +106,10 @@ export const MessageRow = memo(function MessageRow({
   );
   const api = useStore((s) => s.api)!;
   const failedMember = m.kind === "system" ? (m.text.match(/^(\S+) 这一轮失败了/)?.[1] ?? null) : null;
+  // retry only while that member is still here and still failed (an old notice keeps just the log)
+  const canRetry = useStore(
+    (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
+  );
   return (
     <Fragment>
       {day && <div className="rule">{dayLabel(m.created_at)}</div>}
@@ -133,16 +137,18 @@ export const MessageRow = memo(function MessageRow({
               <button className="btn btn--sm btn--ghost" onClick={() => actions.showMemberLog(failedMember)}>
                 看日志
               </button>
-              <button
-                className="btn btn--sm btn--ghost"
-                onClick={() =>
-                  void api
-                    .memberAction(groupId, failedMember, "retry")
-                    .catch((e) => actions.fail(String((e as Error).message)))
-                }
-              >
-                重试
-              </button>
+              {canRetry && (
+                <button
+                  className="btn btn--sm btn--ghost"
+                  onClick={() =>
+                    void api
+                      .memberAction(groupId, failedMember, "retry")
+                      .catch((e) => actions.fail(String((e as Error).message)))
+                  }
+                >
+                  重试
+                </button>
+              )}
             </span>
           )}
         </div>
@@ -178,9 +184,13 @@ export const MessageRow = memo(function MessageRow({
             )}
             <Files paths={m.attachments} />
             {turn && (
-              <button className="turn-chip" onClick={() => actions.showChanges(true, turn.run)}>
+              <button
+                className="turn-chip"
+                title={turn.files.length === 1 ? "看这个文件改了什么" : "看这一轮改了哪些文件"}
+                onClick={() => actions.showChanges(true, turn.run, turn.files.length === 1 ? turn.files[0].path : null)}
+              >
                 <Icon name="branch" size={12} />
-                改动 · {turn.files.length} 个文件
+                本轮改动 · {turn.files.length} 个文件
               </button>
             )}
             <Actions m={m} groupId={groupId} />

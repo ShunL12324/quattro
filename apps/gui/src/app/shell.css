@@ -504,3 +504,30 @@
   color: var(--text-1);
   background: var(--surface-hover);
 }
+
+/* the changes sheet takes a column of its own beside the conversation (in place of the side
+ * panel), so the chat and its composer stay readable while a diff is open */
+.shell.shell--sheet {
+  --sheet-w: clamp(340px, 40vw, 560px);
+
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--sheet-w);
+}
+
+.shell--sheet > .panel-col {
+  display: none;
+}
+
+.shell--sheet > .changes {
+  position: relative;
+  z-index: auto;
+  grid-row: 2;
+  grid-column: 3;
+  width: auto;
+  min-width: 0;
+  box-shadow: -1px 0 0 var(--line);
+}
+
+/* the side-panel toggle away from the conversation: keeps its place so the switch beside it never moves */
+.ghead-panel.is-away {
+  visibility: hidden;
+}

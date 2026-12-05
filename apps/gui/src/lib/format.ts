@@ -63,6 +63,19 @@ export const previewText = (m: { text: string; attachments?: string[] }, keepBos
 const base = (p: string) => p.trim().split(/[\\/]/).filter(Boolean).pop() ?? p;
 const clip = (s: string, n = 40) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
+/** The team's own commands, said as what they do. */
+const QUATTRO: Record<string, string> = {
+  say: "在发消息",
+  ask: "在向你提问",
+  read: "在看群消息",
+  team: "在看团队",
+  card: "在更新看板",
+  board: "在看看板",
+  guide: "在查用法",
+  recruit: "在招人",
+  dismiss: "在让成员离开",
+};
+
 /** What a member is doing, from the engine's last step ("Bash: cargo test" → "运行 cargo test"). */
 export function activityLabel(a: string): string {
   const text = a.trim();
@@ -92,14 +105,16 @@ export function activityLabel(a: string): string {
   if (["grep", "glob", "search", "grep_search", "find_by_name", "codebase_search", "list_dir"].includes(t))
     return `搜索 ${clip(arg, 24)}`;
   if (["bash", "shell", "powershell", "run_command"].includes(t)) {
-    const cmd = arg.replace(/^cd\s+\S+\s*&&\s*/, "");
-    if (/^quattro say\b/.test(cmd)) return "在发消息";
-    if (/^quattro (card|board)\b/.test(cmd)) return "在更新看板";
-    if (/^quattro read\b/.test(cmd)) return "在看群消息";
-    if (/^quattro ask\b/.test(cmd)) return "在向你提问";
-    // the program, not the whole pipeline (the full command is in the tooltip)
-    const prog = cmd.replace(/^(\w+=\S*\s+)+/, "").split(/\s+/)[0] ?? "";
-    return prog ? `运行 ${base(prog)}…` : "运行命令";
+    // the first command of the pipeline, without cd and env assignments (the full one is in the tooltip)
+    const cmd = (arg.replace(/^(\s*cd\s+("[^"]*"|\S+)\s*(&&|;)\s*)+/, "").split(/\s*(?:&&|\|\||[|;])\s*/)[0] ?? "")
+      .replace(/^(\w+=\S*\s+)+/, "")
+      .trim();
+    const q = cmd.match(/^(?:\S*[\\/])?quattro(?:\.exe)?\s+(\w+)/);
+    if (q) return QUATTRO[q[1]] ?? "在协调团队";
+    if (!cmd) return "运行命令";
+    // the program by its name, its arguments as written
+    const [prog, ...rest] = cmd.split(/\s+/);
+    return `运行 ${clip([base(prog), ...rest].join(" "), 32)}`;
   }
   if (t === "webfetch" || t === "websearch" || t === "web search") return "查资料";
   if (t === "task" || t === "agent") return "派出子任务";

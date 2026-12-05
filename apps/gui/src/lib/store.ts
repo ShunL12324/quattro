@@ -25,6 +25,10 @@ export interface State {
   settingsOpen: boolean;
   /** A run id to change-focus in the changes sheet (from a message's 改动 chip). */
   changesRun: number | null;
+  /** A file of that run to open straight away (a turn that changed one file). */
+  changesFile: string | null;
+  /** Bumped on every request to open the sheet, so a new request starts from a fresh sheet. */
+  changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
   openLatestRun: boolean;
   panelOpen: boolean;
@@ -67,6 +71,8 @@ let state: State = {
   openChanges: false,
   settingsOpen: false,
   changesRun: null,
+  changesFile: null,
+  changesSeq: 0,
   openLatestRun: false,
   panelOpen: true,
   creating: false,
@@ -227,8 +233,14 @@ export const actions = {
   newGroup(open: boolean) {
     set({ creating: open });
   },
-  showChanges(open: boolean, run: number | null = null) {
-    set((s) => ({ openChanges: open, changesRun: open ? run : null, openCard: open ? null : s.openCard }));
+  showChanges(open: boolean, run: number | null = null, file: string | null = null) {
+    set((s) => ({
+      openChanges: open,
+      changesRun: open ? run : null,
+      changesFile: open ? file : null,
+      changesSeq: open ? s.changesSeq + 1 : s.changesSeq,
+      openCard: open ? null : s.openCard,
+    }));
   },
   toggleSettings(open?: boolean) {
     set((s) => ({ settingsOpen: open ?? !s.settingsOpen }));

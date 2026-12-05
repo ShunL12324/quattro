@@ -12,6 +12,7 @@ const GLYPH: Record<string, { w: number; d: string }> = {
   },
   slash: { w: 7, d: "M1.6 2.6l3.8 7" },
   K: { w: 7.4, d: "M1.8 2.6v7M6 2.6 1.8 7.2M3.4 5.6l2.8 4" },
+  N: { w: 7.6, d: "M1.8 9.6v-7l4 7v-7" },
   c: { w: 6.6, d: "M5.4 5.4a2.5 2.5 0 1 0 0 3.2" },
   e: { w: 6.8, d: "M1.2 7.1h4.8a2.4 2.4 0 1 0-.7 1.8" },
   l: { w: 4, d: "M2 2.4v6.4q0 .8.8.8" },
@@ -29,6 +30,7 @@ const KEY_GLYPHS: Record<string, string[]> = {
   "⌘": ["cmd"],
   "\\": ["slash"],
   K: ["K"],
+  N: ["N"],
   Esc: ["e", "s", "c"],
   Ctrl: ["c", "t", "r", "l"],
 };

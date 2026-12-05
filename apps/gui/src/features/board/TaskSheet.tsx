@@ -73,7 +73,11 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
               <>
                 <Avatar form={forms[card.assignee]} seed={`${groupId}:${card.assignee}`} size="sm" />
                 {card.assignee}
-                {!owner && <span className="left-tag">已离开</span>}
+                {!owner && (
+                  <span className="left-tag" title={`${card.assignee} 已离开群`}>
+                    （已离群）
+                  </span>
+                )}
                 {owner && (
                   <>
                     {" "}

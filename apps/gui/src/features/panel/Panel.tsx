@@ -10,14 +10,16 @@ import { MarkdownBody } from "../chat/Markdown";
 import { Recruit } from "../members/Recruit";
 import { GroupSettings } from "./GroupSettings";
 /** Scrolls the conversation to a message and flashes it. */
-function jumpTo(id: number) {
+/** Scrolls the conversation to a message; false when it is not loaded (older than the chat shows). */
+function jumpTo(id: number): boolean {
   const target = document.getElementById(`m${id}`);
-  if (!target) return;
+  if (!target) return false;
   target.focus({ preventScroll: true });
   target.scrollIntoView({ behavior: "smooth", block: "center" });
   target.classList.remove("flash");
   void target.offsetWidth; // restart the animation
   target.classList.add("flash");
+  return true;
 }
 
 export function Panel({ groupId }: { groupId: number }) {
@@ -25,6 +27,11 @@ export function Panel({ groupId }: { groupId: number }) {
   const forms = useMemo(() => formsFor(members), [members]);
   const waiting = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const [adding, setAdding] = useState(false);
+  // a decision shown in full here (its message is older than the loaded chat)
+  const [full, setFull] = useState<number | null>(null);
+  const open = (id: number) => {
+    if (!jumpTo(id)) setFull((f) => (f === id ? null : id));
+  };
   const settingsOpen = useStore((s) => s.settingsOpen);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
@@ -68,18 +75,18 @@ export function Panel({ groupId }: { groupId: number }) {
           {waiting.map((m) => (
             // the card jumps to the question in the conversation; the button answers it
             <div
-              className="needs needs--jump"
+              className={`needs needs--jump ${full === m.id ? "is-full" : ""}`}
               key={m.id}
               role="button"
               tabIndex={0}
               title="跳到对话里的这条"
               onClick={(e) => {
-                if (!(e.target as HTMLElement).closest("button")) jumpTo(m.id);
+                if (!(e.target as HTMLElement).closest("button, a")) open(m.id);
               }}
               onKeyDown={(e) => {
                 if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
-                  jumpTo(m.id);
+                  open(m.id);
                 }
               }}
             >
@@ -99,6 +106,7 @@ export function Panel({ groupId }: { groupId: number }) {
                   <Icon name="reply" size={14} />
                   回复 {m.sender}
                 </button>
+                <span className="needs-hint">或直接发消息回答</span>
               </div>
             </div>
           ))}

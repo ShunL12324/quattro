@@ -7,6 +7,25 @@ import remarkGfm from "remark-gfm";
 import { Icon } from "../../design";
 import { type Card, inTauri } from "../../lib/api";
 import { actions } from "../../lib/store";
+
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+/**
+ * A line right after a list item that is not itself an item (and not indented) starts a new
+ * paragraph: in chat it is the next thought, not more of the last item (Markdown would merge it).
+ */
+function separateLists(text: string) {
+  const out: string[] = [];
+  let fence = false;
+  let prevItem = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*```/.test(line)) fence = !fence;
+    else if (!fence && prevItem && line.trim() && !LIST_ITEM.test(line) && !/^\s/.test(line)) out.push("");
+    out.push(line);
+    prevItem = !fence && LIST_ITEM.test(line);
+  }
+  return out.join("\n");
+}
+
 /** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). */
 function tokenize(text: string, names: Set<string>, cards: Set<number>) {
   return text
@@ -27,7 +46,7 @@ function tokenize(text: string, names: Set<string>, cards: Set<number>) {
 
 export function MarkdownBody({ text, names, cards }: { text: string; names: Set<string>; cards: Card[] }) {
   const ids = useMemo(() => new Set(cards.map((c) => c.id)), [cards]);
-  const md = useMemo(() => tokenize(text, names, ids), [text, names, ids]);
+  const md = useMemo(() => tokenize(separateLists(text), names, ids), [text, names, ids]);
   return (
     <Markdown
       remarkPlugins={[remarkGfm, remarkBreaks]}

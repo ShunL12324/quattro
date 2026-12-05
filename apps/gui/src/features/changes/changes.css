@@ -170,3 +170,28 @@
   font-size: var(--text-2xs);
   color: var(--text-4);
 }
+
+/* every row says it opens its diff (quiet until the row is hovered or focused) */
+.changes-go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-2xs);
+  color: var(--text-4);
+  transition: color var(--dur-fast);
+}
+
+.changes-go svg {
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.changes-file:hover .changes-go,
+.changes-file:focus-visible .changes-go {
+  color: var(--text-2);
+}
+
+.changes-file:hover .changes-go svg,
+.changes-file:focus-visible .changes-go svg {
+  transform: translateX(2px);
+}
