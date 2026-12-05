@@ -1,8 +1,8 @@
 // A member's page: configuration, session controls and recent runs.
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
-import { formsFor } from "../../design/helpers";
+import { useForms } from "../../design/helpers";
 import { ENGINES, type Member, type Run } from "../../lib/api";
 import { activityLabel, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
@@ -16,7 +16,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const runSeq = useStore((s) => s.runSeq);
   const m = members.find((x) => x.name === name);
-  const forms = useMemo(() => formsFor(members), [members]);
+  const forms = useForms(members);
   const [runs, setRuns] = useState<Run[]>([]);
   const [openRun, setOpenRun] = useState<number | null>(null);
   // the open run's log, kept with the run it belongs to

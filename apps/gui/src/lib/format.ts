@@ -11,11 +11,19 @@ export const EFFORT_CN: Record<string, string> = {
   ultra: "极限",
 };
 
+// formatters are built once (building one per message is what made long chats slow to open)
+const HHMM = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hour12: false });
+const FULL = new Intl.DateTimeFormat([], { dateStyle: "medium", timeStyle: "short" });
+
 export const hhmm = (iso: string) => {
   const d = new Date(iso);
-  return isNaN(+d)
-    ? iso.slice(11, 16)
-    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return isNaN(+d) ? iso.slice(11, 16) : HHMM.format(d);
+};
+
+/** Date and time in full (a timestamp's tooltip). */
+export const fullTime = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(+d) ? iso : FULL.format(d);
 };
 
 export const dayLabel = (iso: string) => {

@@ -1,8 +1,7 @@
 // Message markdown with @mentions and #card references turned into chips.
-import { useMemo } from "react";
-import Markdown, { defaultUrlTransform } from "react-markdown";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
+import { autolinksExtension } from "@tanstack/markdown/extensions/autolinks";
+import { renderMarkdownReact } from "@tanstack/markdown/react";
+import { type ReactNode, useMemo } from "react";
 
 import { Icon } from "../../design";
 import { type Card, inTauri } from "../../lib/api";
@@ -44,65 +43,89 @@ function tokenize(text: string, names: Set<string>, cards: Set<number>) {
     .join("");
 }
 
+// Rendered messages (TanStack Markdown), kept across mounts: reopening a group (or scrolling back) does not parse every
+// message again. Keyed by the tokenized text and the cards it shows; bounded, oldest out first.
+const rendered = new Map<string, ReactNode>();
+const RENDERED_MAX = 800;
+
 export function MarkdownBody({ text, names, cards }: { text: string; names: Set<string>; cards: Card[] }) {
   const ids = useMemo(() => new Set(cards.map((c) => c.id)), [cards]);
   const md = useMemo(() => tokenize(separateLists(text), names, ids), [text, names, ids]);
-  return (
-    <Markdown
-      remarkPlugins={[remarkGfm, remarkBreaks]}
-      urlTransform={(url) => (/^(mention:[a-z][\w-]*|card:\d+)$/.test(url) ? url : defaultUrlTransform(url))}
-      components={{
-        a: ({ href = "", children }) => {
-          if (href.startsWith("mention:")) {
-            const n = href.slice(8);
-            return <span className={`mention ${n === "boss" ? "mention--boss" : ""}`}>{children}</span>;
-          }
-          if (href.startsWith("card:")) {
-            const c = cards.find((x) => x.id === +href.slice(5));
-            return c ? (
-              <button
-                type="button"
-                className="taskref"
-                title={`查看任务 #${c.id} ${c.title}`}
-                onClick={() => actions.openCard(c.id)}
-              >
-                <Icon
-                  name={c.status === "done" ? "stage-done" : c.status === "doing" ? "stage-active" : "stage-queued"}
-                  size={12}
-                />
-                <span className="taskref-txt">
-                  #{c.id} {c.title}
-                </span>
-              </button>
-            ) : (
-              <>{children}</>
-            );
-          }
-          return (
-            <a
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              onClick={(e) => {
-                if (!inTauri || !/^(https?:|mailto:)/i.test(href)) return;
-                e.preventDefault();
-                void import("@tauri-apps/plugin-opener")
-                  .then((m) => m.openUrl(href))
-                  .catch((err) => actions.fail(String(err?.message ?? err)));
-              }}
+  // only the cards this text points at matter to its rendering
+  const shown = cards
+    .filter((c) => md.includes(`(card:${c.id})`))
+    .map((c) => `${c.id}:${c.status}:${c.title}`)
+    .join("|");
+  const key = `${shown}\n---\n${md}`;
+  let out = rendered.get(key);
+  if (out === undefined) {
+    out = render(md, cards);
+    if (rendered.size >= RENDERED_MAX) rendered.delete(rendered.keys().next().value!);
+    rendered.set(key, out);
+  }
+  return out;
+}
+
+// the app's own link kinds pass the URL policy; everything else keeps the library's (unsafe protocols removed)
+const urlTransform = (url: string, _kind: "link" | "image", defaultUrl: string) =>
+  /^(mention:[a-z][\w-]*|card:\d+)$/.test(url) ? url : defaultUrl;
+const extensions = [autolinksExtension()];
+
+function render(md: string, cards: Card[]): ReactNode {
+  return renderMarkdownReact(md, {
+    // a message that opens with --- is text, not frontmatter
+    frontmatter: false,
+    urlTransform,
+    extensions,
+    components: {
+      a: ({ href = "", children }: { href?: string; children?: ReactNode }) => {
+        if (href.startsWith("mention:")) {
+          const n = href.slice(8);
+          return <span className={`mention ${n === "boss" ? "mention--boss" : ""}`}>{children}</span>;
+        }
+        if (href.startsWith("card:")) {
+          const c = cards.find((x) => x.id === +href.slice(5));
+          return c ? (
+            <button
+              type="button"
+              className="taskref"
+              title={`查看任务 #${c.id} ${c.title}`}
+              onClick={() => actions.openCard(c.id)}
             >
-              {children}
-            </a>
+              <Icon
+                name={c.status === "done" ? "stage-done" : c.status === "doing" ? "stage-active" : "stage-queued"}
+                size={12}
+              />
+              <span className="taskref-txt">
+                #{c.id} {c.title}
+              </span>
+            </button>
+          ) : (
+            <>{children}</>
           );
-        },
-        table: ({ children }) => (
-          <div className="md-table">
-            <table>{children}</table>
-          </div>
-        ),
-      }}
-    >
-      {md}
-    </Markdown>
-  );
+        }
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              if (!inTauri || !/^(https?:|mailto:)/i.test(href)) return;
+              e.preventDefault();
+              void import("@tauri-apps/plugin-opener")
+                .then((m) => m.openUrl(href))
+                .catch((err) => actions.fail(String(err?.message ?? err)));
+            }}
+          >
+            {children}
+          </a>
+        );
+      },
+      table: ({ children }: { children?: ReactNode }) => (
+        <div className="md-table">
+          <table>{children}</table>
+        </div>
+      ),
+    },
+  });
 }

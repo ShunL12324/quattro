@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 
 import { Avatar, Flag, Icon, WorkDot } from "../../design";
-import { formsFor, STAGES } from "../../design/helpers";
+import { STAGES, useForms } from "../../design/helpers";
 import { type Card, type Member, STATUSES } from "../../lib/api";
 import { activityLabel } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
@@ -53,7 +53,7 @@ function CardTile({ c, forms, activity }: { c: Card; forms: Record<string, strin
 export function Board({ groupId }: { groupId: number }) {
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
-  const forms = useMemo(() => formsFor(members), [members]);
+  const forms = useForms(members);
   const busy = useMemo(
     () => new Map(members.filter((m) => m.status === "working").map((m) => [m.name, m.activity])),
     [members],
