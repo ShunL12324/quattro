@@ -19,6 +19,8 @@ export interface State {
   focusMember: string | null;
   /** Card open in the detail sheet. */
   openCard: number | null;
+  /** The changes sheet is open (one sheet at a time: it and the task sheet replace each other). */
+  openChanges: boolean;
   panelOpen: boolean;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
@@ -56,6 +58,7 @@ let state: State = {
   view: "chat",
   focusMember: null,
   openCard: null,
+  openChanges: false,
   panelOpen: true,
   creating: false,
   members: {},
@@ -179,7 +182,7 @@ export const actions = {
   },
 
   async select(id: number) {
-    set({ active: id, openCard: null, view: state.view === "member" ? "chat" : state.view });
+    set({ active: id, openCard: null, openChanges: false, view: state.view === "member" ? "chat" : state.view });
     try {
       await loadGroup(id);
     } catch (e) {
@@ -195,10 +198,14 @@ export const actions = {
 
   setView(view: View, focusMember: string | null = null) {
     // switching views closes the task peek (it belongs to the view it was opened from)
-    set({ view, focusMember, openCard: null });
+    set({ view, focusMember, openCard: null, openChanges: false });
   },
   openCard(id: number | null) {
-    set((s) => ({ openCard: id, view: id !== null && s.view === "member" ? "chat" : s.view }));
+    set((s) => ({
+      openCard: id,
+      openChanges: id !== null ? false : s.openChanges,
+      view: id !== null && s.view === "member" ? "chat" : s.view,
+    }));
   },
   /** Group settings live at the bottom of the side panel: open it and scroll there. */
   openSettings() {
@@ -210,6 +217,9 @@ export const actions = {
   },
   newGroup(open: boolean) {
     set({ creating: open });
+  },
+  showChanges(open: boolean) {
+    set((s) => ({ openChanges: open, openCard: open ? null : s.openCard }));
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));

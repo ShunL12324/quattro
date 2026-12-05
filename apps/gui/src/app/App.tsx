@@ -4,6 +4,7 @@ import { Icon, LogoMark } from "../design";
 import { iconMotion } from "../design/helpers";
 import { Board } from "../features/board/Board";
 import { TaskSheet } from "../features/board/TaskSheet";
+import { ChangesSheet } from "../features/changes/ChangesSheet";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { prefetchModels } from "../features/members/models";
@@ -22,6 +23,7 @@ export default function App() {
   const view = useStore((s) => s.view);
   const focusMember = useStore((s) => s.focusMember);
   const openCard = useStore((s) => s.openCard);
+  const openChanges = useStore((s) => s.openChanges);
   const panelOpen = useStore((s) => s.panelOpen);
   const connected = useStore((s) => s.connected);
   const error = useStore((s) => s.error);
@@ -122,6 +124,7 @@ export default function App() {
           </div>
         )}
         {active !== null && openCard !== null && <TaskSheet key={openCard} groupId={active} cardId={openCard} />}
+        {active !== null && openChanges && <ChangesSheet key={active} groupId={active} />}
       </div>
       {error && (
         <div ref={toastRef} className="toast toast--float" role="alert">

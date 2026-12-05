@@ -11,5 +11,6 @@
 @import "../features/chat/composer.css";
 @import "../features/panel/panel.css";
 @import "../features/board/board.css";
+@import "../features/changes/changes.css";
 @import "../features/members/members.css";
 @import "./focus.css";
