@@ -59,6 +59,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route(&format!("{g}/changes"), get(group_changes))
         .route(&format!("{g}/diff"), get(group_diff))
         .route(&format!("{g}/turns"), get(group_turns))
+        .route(&format!("{g}/tree"), get(group_tree))
+        .route(&format!("{g}/file"), get(group_file))
         .route("/api/runs/{id}/diff", get(run_diff))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
@@ -228,6 +230,26 @@ async fn group_diff(State(app): AppState, Path(key): Path<String>, Query(q): Que
     let text =
         tokio::task::spawn_blocking(move || crate::changes::diff(&dir, &q.root, &q.what, q.file.as_deref())).await??;
     ok(json!({ "text": text }))
+}
+
+#[derive(Deserialize)]
+struct PathQuery {
+    #[serde(default)]
+    path: String,
+}
+
+/// One folder of the group's directory (the side panel's file tree opens one level at a time).
+async fn group_tree(State(app): AppState, Path(key): Path<String>, Query(q): Query<PathQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let dir = std::path::PathBuf::from(&g.cwd);
+    ok(tokio::task::spawn_blocking(move || crate::files::list(&dir, &q.path)).await??)
+}
+
+/// A file of the group's directory, for preview (`text: null` when it is too large or not text).
+async fn group_file(State(app): AppState, Path(key): Path<String>, Query(q): Query<PathQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let dir = std::path::PathBuf::from(&g.cwd);
+    ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)
 }
 
 #[derive(Deserialize)]

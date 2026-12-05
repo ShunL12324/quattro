@@ -48,15 +48,22 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       ...(active !== null
         ? [
             { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
-            { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
-            { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.openSettings() },
+            { key: "tasks", icon: "tasks", label: "任务", hint: "侧栏 · 任务卡", run: () => actions.showTab("tasks") },
             {
               key: "changes",
               icon: "branch",
               label: "改动",
-              hint: "团队改了哪些文件",
-              run: () => actions.showChanges(true),
+              hint: "侧栏 · 团队改了哪些文件",
+              run: () => actions.showChanges(),
             },
+            {
+              key: "files",
+              icon: "folder",
+              label: "文件",
+              hint: "侧栏 · 项目文件",
+              run: () => actions.showTab("files"),
+            },
+            { key: "set", icon: "dial", label: "群设置", hint: "侧栏", run: () => actions.openSettings() },
           ]
         : []),
     ];

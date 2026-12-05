@@ -143,14 +143,45 @@ code.c {
   transition: color var(--dur-fast);
 }
 
+/* a notice from the app (someone joined or left, a turn failed, the team paused): centred and quiet,
+ * like the date divider; a failure keeps its next steps beside it */
 .event {
-  padding: 6px 28px 6px 70px;
-  color: var(--text-3);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: 4px 28px;
+  justify-content: center;
+  gap: 4px 8px;
+  margin: 10px 28px;
   font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.event-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(560px, 100%);
+  min-width: 0;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel);
+  line-height: var(--lh-xs);
+}
+
+.event-pill > svg {
+  flex: none;
+  color: var(--text-4);
+}
+
+.event-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.event-time {
+  flex: none;
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
 }
 
 .event b {
@@ -159,8 +190,13 @@ code.c {
 }
 
 .event--danger,
-.event--danger b {
+.event--danger b,
+.event--danger .event-pill > svg {
   color: var(--danger);
+}
+
+.event--danger .event-pill {
+  background: var(--danger-soft);
 }
 
 /* date divider: faint hairlines around a quiet date */

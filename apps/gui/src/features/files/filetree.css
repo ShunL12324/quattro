@@ -1,0 +1,103 @@
+/* The 文件 tab: the group's folder as a tree, a file as a read-only preview. */
+.tree,
+.tree ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding-inline-end: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  color: var(--text-2);
+  background: none;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.tree-row:hover {
+  color: var(--text-1);
+  background: var(--surface-hover);
+}
+
+/* a folder's chevron turns as it opens */
+.tree-row > svg:first-child {
+  flex: none;
+  color: var(--text-4);
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.tree-row.is-open > svg:first-child {
+  transform: rotate(90deg);
+}
+
+.tree-row.is-dir > svg:nth-child(2) {
+  color: var(--text-3);
+}
+
+.tree-gap {
+  flex: none;
+  width: 12px;
+}
+
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-size {
+  flex: none;
+  font-size: var(--text-2xs);
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-quiet {
+  padding-block: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-4);
+}
+
+/* a file's text, with line numbers; long lines wrap */
+.code-view {
+  margin: 0;
+  padding: 10px 0;
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+  background: var(--surface-sunken);
+  counter-reset: none;
+}
+
+.code-line {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr);
+  gap: 10px;
+  padding-inline-end: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-no {
+  text-align: end;
+  color: var(--text-4);
+  user-select: none;
+}

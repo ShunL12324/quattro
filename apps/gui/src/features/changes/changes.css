@@ -11,10 +11,6 @@
   font-size: var(--text-xs);
 }
 
-.changes-body {
-  overflow-y: auto;
-}
-
 .changes-sec {
   display: grid;
   gap: 2px;

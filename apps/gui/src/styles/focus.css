@@ -16,7 +16,6 @@
   .mg,
   .changes-file,
   .turn-chip,
-  .panel-fold,
   summary
 ):focus-visible {
   outline: 0;

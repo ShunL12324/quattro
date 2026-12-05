@@ -159,6 +159,20 @@ export interface TurnFile {
   status: string;
   diffable: boolean;
 }
+/** One entry of a folder in the group's directory (the 文件 tab's tree). */
+export interface TreeEntry {
+  name: string;
+  /** Relative to the group's directory, with `/`. */
+  path: string;
+  dir: boolean;
+  size: number | null;
+}
+/** A file of the group's directory: `text` is null when it is too large or not text. */
+export interface FilePreview {
+  path: string;
+  size: number;
+  text: string | null;
+}
 
 export class Api {
   constructor(readonly base: string) {}
@@ -206,6 +220,10 @@ export class Api {
       "GET",
       `/api/groups/${id}/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`,
     );
+  tree = (id: number, path = "") =>
+    this.call<TreeEntry[]>("GET", `/api/groups/${id}/tree?${new URLSearchParams({ path })}`);
+  file = (id: number, path: string) =>
+    this.call<FilePreview>("GET", `/api/groups/${id}/file?${new URLSearchParams({ path })}`);
   runDiff = (run: number, file: string) =>
     this.call<{ text: string | null }>("GET", `/api/runs/${run}/diff?${new URLSearchParams({ file })}`);
   group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));

@@ -1,6 +1,5 @@
-// Task detail sheet (peek over the board or the conversation).
-import { useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+// A task card opened in the 任务 tab: its stage, owner, description and the messages that mention it.
+import { useMemo, useState } from "react";
 
 import { Avatar, EngineMark, Flag, Icon, Pips } from "../../design";
 import { STATUS_STAGE, useForms } from "../../design/helpers";
@@ -9,7 +8,9 @@ import { hhmm, previewText } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { MarkdownBody } from "../chat/Markdown";
-export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number }) {
+import { Detail } from "../panel/Detail";
+
+export function TaskDetail({ groupId, cardId }: { groupId: number; cardId: number }) {
   const api = useStore((s) => s.api)!;
   const cardList = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const card = cardList.find((c) => c.id === cardId);
@@ -19,18 +20,6 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const [tab, setTab] = useState<"body" | "msgs">("body");
   const [busy, setBusy] = useState(false);
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    close.current?.focus({ preventScroll: true });
-    const esc = (e: KeyboardEvent) =>
-      e.key === "Escape" && !document.querySelector("dialog[open]") && actions.openCard(null);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("keydown", esc);
-      opener?.focus({ preventScroll: true });
-    };
-  }, []);
   if (!card) return null;
   const cardRe = new RegExp(`(^|[^\\w&/#])#(?:card-)?${card.id}\\b`);
   const related = messages.filter((m) =>
@@ -52,19 +41,20 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
   const toggle = (f: "review" | "blocked" | "needs") =>
     void patch({ flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] });
   return (
-    <div className="sheet slide-in">
-      <div className="sheet-head">
-        <div className="sheet-bar">
+    <Detail
+      back="返回任务"
+      onBack={() => actions.openCard(null)}
+      title={card.title}
+      sub={
+        <span className="task-sub">
           <span className="t4">#{card.id}</span>
           {card.flags.map((f) => (
             <Flag key={f} kind={f} />
           ))}
-          <span className="grow" />
-          <button ref={close} className="icon-btn" title="关闭" onClick={() => actions.openCard(null)}>
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-        <h2>{card.title}</h2>
+        </span>
+      }
+    >
+      <div className="task-detail">
         <Pips stage={STATUS_STAGE[card.status]} lg />
         <div className="facts">
           <span className="k">负责人</span>
@@ -122,8 +112,6 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
             },
           ]}
         />
-      </div>
-      <div className="sheet-body">
         {tab === "body" ? (
           <div className="md">
             {card.body.trim() ? (
@@ -139,10 +127,6 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
                 key={m.id}
                 className="sheet-msg"
                 onClick={() => {
-                  flushSync(() => {
-                    actions.openCard(null);
-                    actions.setView("chat");
-                  });
                   const target = document.getElementById(`m${m.id}`);
                   target?.focus({ preventScroll: true });
                   target?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -178,6 +162,6 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
           )}
         </div>
       </div>
-    </div>
+    </Detail>
   );
 }

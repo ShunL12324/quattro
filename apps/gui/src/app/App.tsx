@@ -2,9 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Icon, LogoMark } from "../design";
 import { iconMotion } from "../design/helpers";
-import { Board } from "../features/board/Board";
-import { TaskSheet } from "../features/board/TaskSheet";
-import { ChangesSheet } from "../features/changes/ChangesSheet";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { prefetchModels } from "../features/members/models";
@@ -22,9 +19,7 @@ export default function App() {
   const active = useStore((s) => s.active);
   const view = useStore((s) => s.view);
   const focusMember = useStore((s) => s.focusMember);
-  const openCard = useStore((s) => s.openCard);
-  const openChanges = useStore((s) => s.openChanges);
-  const changesSeq = useStore((s) => s.changesSeq);
+  const panelWide = useStore((s) => s.panelWide);
   const panelOpen = useStore((s) => s.panelOpen);
   const connected = useStore((s) => s.connected);
   const error = useStore((s) => s.error);
@@ -86,7 +81,7 @@ export default function App() {
         </div>
       )}
       <div
-        className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""} ${active !== null && openChanges ? "shell--sheet" : ""}`}
+        className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""} ${chat && panelWide ? "panel-wide" : ""}`}
       >
         <Rail />
         {groupsLoaded && active !== null && <GroupHeader />}
@@ -111,21 +106,17 @@ export default function App() {
                 新建群
               </button>
             </div>
-          ) : active === null ? null : view === "board" ? (
-            <Board groupId={active} />
-          ) : view === "member" && focusMember ? (
+          ) : active === null ? null : view === "member" && focusMember ? (
             <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
           ) : (
             <ChatView key={active} groupId={active} />
           )}
         </section>
         {chat && active !== null && (
-          <div className="panel-col" inert={!panelOpen || openCard !== null || openChanges}>
+          <div className="panel-col" inert={!panelOpen}>
             <Panel groupId={active} />
           </div>
         )}
-        {active !== null && openCard !== null && <TaskSheet key={openCard} groupId={active} cardId={openCard} />}
-        {active !== null && openChanges && <ChangesSheet key={`${active}:${changesSeq}`} groupId={active} />}
       </div>
       {error && (
         <div ref={toastRef} className="toast toast--float" role="alert">
