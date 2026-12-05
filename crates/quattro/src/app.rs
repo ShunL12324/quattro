@@ -90,8 +90,7 @@ impl App {
         if name.is_empty() {
             bail!("the group needs a name");
         }
-        let cwd = std::fs::canonicalize(cwd).with_context(|| format!("project directory {cwd:?}"))?;
-        let cwd = dunce(&cwd);
+        let cwd = project_dir(cwd)?;
         let lead = MemberConfig {
             engine: Some(lead.engine.unwrap_or_else(|| "claude".into())),
             role: Some(lead.role.unwrap_or_else(|| {
@@ -118,7 +117,8 @@ impl App {
         cwd: Option<&str>,
         chain_budget: Option<i64>,
     ) -> Result<Group> {
-        let g = self.db().update_group(id, name, cwd, chain_budget)?;
+        let cwd = cwd.map(project_dir).transpose()?;
+        let g = self.db().update_group(id, name, cwd.as_deref(), chain_budget)?;
         self.emit(Event::Group { group: g.clone() });
         Ok(g)
     }
@@ -244,7 +244,7 @@ impl App {
         };
         self.emit_member(&m);
         let model = m.model.as_deref().map(|x| format!(", {x}")).unwrap_or_default();
-        self.system_message(group_id, &format!("{by} added {} ({}{model}) to the group: {}", m.name, m.engine, m.role));
+        self.system_message(group_id, &format!("{by} 把 {}（{}{model}）加入了群：{}", m.name, m.engine, m.role));
         Ok(m)
     }
 
@@ -257,7 +257,7 @@ impl App {
         self.stop(m.id);
         self.db().remove_member(m.id)?;
         self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
-        self.system_message(group_id, &format!("{by} removed {} from the group", m.name));
+        self.system_message(group_id, &format!("{by} 让 {} 离开了群", m.name));
         Ok(())
     }
 
@@ -352,6 +352,27 @@ fn check_engine(engine: Option<&str>) -> Result<()> {
         Some(e) if crate::model::ENGINES.contains(&e) => Ok(()),
         Some(e) => bail!("unknown engine {e:?} (use {})", crate::model::ENGINES.join(", ")),
         None => bail!("an engine is required ({})", crate::model::ENGINES.join(", ")),
+    }
+}
+
+/// A project directory as the boss typed it, made usable: `~` expanded, relative made absolute,
+/// and checked to be a folder. Symlinks are kept (a resolved path reads as "not what I typed").
+pub fn project_dir(input: &str) -> Result<String> {
+    let input = input.trim();
+    if input.is_empty() {
+        bail!("请填写工作目录");
+    }
+    let expanded = match input.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
+            dirs::home_dir().context("找不到用户主目录")?.join(rest.trim_start_matches(['/', '\\']))
+        }
+        _ => PathBuf::from(input),
+    };
+    let path = std::path::absolute(&expanded).with_context(|| format!("无法识别的路径：{input}"))?;
+    match std::fs::metadata(&path) {
+        Ok(m) if m.is_dir() => Ok(dunce(&path)),
+        Ok(_) => bail!("这不是文件夹：{}", dunce(&path)),
+        Err(_) => bail!("找不到这个文件夹：{}", dunce(&path)),
     }
 }
 

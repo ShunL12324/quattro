@@ -7,6 +7,7 @@ import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
 import { SPRING } from "../../design/setup";
 import { type Card, type Member } from "../../lib/api";
+import { focusComposer } from "../../lib/focus";
 import { previewText } from "../../lib/format";
 import { actions, getState, useStore } from "../../lib/store";
 import { Key } from "../../ui/Key";
@@ -58,6 +59,11 @@ export function Composer({
 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
+  // entering a group puts the caret here (a dialog that is still open keeps it)
+  useEffect(() => {
+    const frame = requestAnimationFrame(focusComposer);
+    return () => cancelAnimationFrame(frame);
+  }, [groupId]);
   useEffect(() => {
     if (replyId) input.current?.focus();
   }, [replyId]);

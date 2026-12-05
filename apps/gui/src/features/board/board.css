@@ -86,6 +86,7 @@
 
 /* board: column already names the stage, so cards only show flags */
 .board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
@@ -295,4 +296,19 @@
 .sheet-bar,
 .sheet-actions {
   flex-wrap: wrap;
+}
+
+/* an empty board explains itself instead of showing three blank columns */
+.board-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  padding: 40px;
+  text-align: center;
+  font-size: var(--text-sm);
+  line-height: 1.8;
+  color: var(--text-3);
+  pointer-events: none;
 }

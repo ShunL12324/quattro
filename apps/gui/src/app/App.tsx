@@ -27,7 +27,7 @@ export default function App() {
   const error = useStore((s) => s.error);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
-  const [creating, setCreating] = useState(false);
+  const creating = useStore((s) => s.creating);
   const bannerRef = useRef<HTMLDivElement>(null);
   const toastRef = useRef<HTMLDivElement>(null);
 
@@ -103,7 +103,7 @@ export default function App() {
               <LogoMark size={56} />
               <h3>先建一个群</h3>
               <p className="t3">一个群对应一个项目。负责人会按需要自己招人。</p>
-              <button className="btn btn--primary" onClick={() => setCreating(true)}>
+              <button className="btn btn--primary" onClick={() => actions.newGroup(true)}>
                 <Icon name="plus" size={16} />
                 新建群
               </button>
@@ -132,7 +132,7 @@ export default function App() {
           </button>
         </div>
       )}
-      {creating && <NewGroup onClose={() => setCreating(false)} />}
+      {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       <ConfirmHost />
     </div>
   );

@@ -47,6 +47,13 @@ export function Board({ groupId }: { groupId: number }) {
         if (!(e.target as HTMLElement).closest("button, a")) actions.openCard(null);
       }}
     >
+      {!cards.length && (
+        <div className="board-hint">
+          还没有任务卡。较大的工作，lead 会拆成任务卡放在这里跟进；小事直接在对话里完成。
+          <br />
+          你也可以在任何一条消息上选「转成任务卡」。
+        </div>
+      )}
       {STATUSES.map((st, i) => {
         const col = cards.filter((c) => c.status === st).sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
         return (

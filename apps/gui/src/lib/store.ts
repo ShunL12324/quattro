@@ -20,8 +20,12 @@ export interface State {
   /** Card open in the detail sheet. */
   openCard: number | null;
   panelOpen: boolean;
+  /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
+  creating: boolean;
   members: Record<number, Member[]>;
   messages: Record<number, Message[]>;
+  /** Open decisions per group, as the daemon counts them (the panel list and the highlights). */
+  asks: Record<number, Message[]>;
   cards: Record<number, Card[]>;
   /** Groups whose initial detail + message history have finished loading. */
   loaded: Record<number, boolean>;
@@ -53,8 +57,10 @@ let state: State = {
   focusMember: null,
   openCard: null,
   panelOpen: true,
+  creating: false,
   members: {},
   messages: {},
+  asks: {},
   cards: {},
   loaded: {},
   replyTo: {},
@@ -98,9 +104,21 @@ function markSeen(groupId: number) {
   set({ seen });
 }
 
+/** Re-reads a group's open decisions (after a decision or a boss message lands). */
+async function refreshAsks(id: number) {
+  const api = state.api;
+  if (!api) return;
+  const asks = await api.asks(id);
+  if (state.api !== api) return;
+  set((s) => ({
+    asks: { ...s.asks, [id]: asks },
+    groups: s.groups.map((g) => (g.id === id ? { ...g, waiting: asks.length } : g)),
+  }));
+}
+
 async function loadGroup(id: number) {
   const api = state.api!;
-  const [detail, messages] = await Promise.all([api.group(id), api.messages(id)]);
+  const [detail, messages, asks] = await Promise.all([api.group(id), api.messages(id), api.asks(id)]);
   if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
     const merged = mergeMessages(s.messages[id], messages);
@@ -109,6 +127,7 @@ async function loadGroup(id: number) {
       members: { ...s.members, [id]: sortMembers(detail.members) },
       cards: { ...s.cards, [id]: detail.cards },
       messages: { ...s.messages, [id]: merged },
+      asks: { ...s.asks, [id]: asks },
       loaded: { ...s.loaded, [id]: true },
       groups: s.groups.map((g) =>
         g.id === id
@@ -116,7 +135,7 @@ async function loadGroup(id: number) {
               ...g,
               ...detail.group,
               last_message_id: Math.max(g.last_message_id ?? 0, lastId),
-              waiting: waitingOnBoss(merged).length,
+              waiting: asks.length,
             }
           : g,
       ),
@@ -189,6 +208,9 @@ export const actions = {
       400,
     );
   },
+  newGroup(open: boolean) {
+    set({ creating: open });
+  },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));
   },
@@ -255,12 +277,6 @@ function applyEvent(e: DaemonEvent) {
       set((s) => {
         const loaded = s.messages[e.group_id];
         const list = upsert(loaded, m);
-        const waiting = (g: Group) =>
-          loaded
-            ? waitingOnBoss(list).length
-            : m.sender === "boss" && m.reply_to == null
-              ? 0
-              : (g.waiting ?? 0) + (m.kind === "ask" ? 1 : 0);
         return {
           messages: { ...s.messages, [e.group_id]: list },
           // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
@@ -271,11 +287,12 @@ function applyEvent(e: DaemonEvent) {
                   ...g,
                   last_message_id: m.id,
                   last_mention_id: toBoss ? m.id : g.last_mention_id,
-                  waiting: waiting(g),
                 },
           ),
         };
       });
+      // a new decision, or the boss speaking (which may answer some), changes what is open
+      if (m.kind === "ask" || m.sender === "boss") void refreshAsks(e.group_id).catch(() => {});
       if (state.active === e.group_id && !document.hidden) markSeen(e.group_id);
       if (toBoss && (document.hidden || state.active !== e.group_id)) void notify(e.group_id, m);
       break;
@@ -311,31 +328,7 @@ async function notify(groupId: number, m: Message) {
 
 // ------------------------------------------------------------------ derived
 
-/** Open decision requests (`quattro ask`). The boss answers one by replying to it, or with a
- * plain message after it; a reply to some other message leaves it open. (Mirrors the daemon.) */
-export function waitingOnBoss(messages: Message[]): Message[] {
-  const open = new Map<number, Message>();
-  for (const m of messages) {
-    if (m.kind === "ask") open.set(m.id, m);
-    else if (m.sender === "boss") {
-      if (m.reply_to == null) open.clear();
-      else open.delete(m.reply_to);
-    }
-  }
-  return [...open.values()];
-}
-
-/** Members answering the boss's latest message who have not spoken since ("XXX 正在输入"). */
-export function typingFor(messages: Message[], members: Member[]): string[] {
-  const boss = [...messages].reverse().find((m) => m.sender === "boss");
-  if (!boss) return [];
-  let woken = boss.mentions.filter((n) => n !== "boss" && n !== "all");
-  if (boss.mentions.includes("all")) woken = members.map((m) => m.name);
-  if (boss.reply_to) {
-    const author = messages.find((m) => m.id === boss.reply_to)?.sender;
-    if (author && author !== "boss" && !woken.includes(author)) woken.push(author);
-  }
-  if (!woken.length) woken = members.filter((m) => m.is_lead).map((m) => m.name);
-  const spoke = new Set(messages.filter((m) => m.id > boss.id).map((m) => m.sender));
-  return woken.filter((n) => !spoke.has(n) && members.find((m) => m.name === n)?.status === "working");
+/** Members at work right now, the lead first (the typing row shows them and their current step). */
+export function workingMembers(members: Member[]): Member[] {
+  return members.filter((m) => m.status === "working").sort((a, b) => Number(b.is_lead) - Number(a.is_lead));
 }

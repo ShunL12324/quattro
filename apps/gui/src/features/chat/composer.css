@@ -323,3 +323,14 @@
   color: var(--text-2);
   background: var(--surface-hover);
 }
+
+/* the current step of the member at work, fading in as it changes */
+.typing-act {
+  margin-left: 6px;
+  color: var(--text-3);
+  animation: typing-in var(--dur-base) var(--ease-standard);
+}
+
+.typing--paused {
+  color: var(--text-3);
+}

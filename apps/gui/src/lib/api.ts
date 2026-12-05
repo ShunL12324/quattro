@@ -157,6 +157,8 @@ export class Api {
   }
 
   groups = () => this.call<Group[]>("GET", "/api/groups");
+  /** Decisions still waiting on the boss, oldest first. */
+  asks = (id: number) => this.call<Message[]>("GET", `/api/groups/${id}/asks`);
   group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });

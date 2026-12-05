@@ -148,7 +148,7 @@ export function SetupFields({ value, onChange }: { value: Setup; onChange: (s: S
         />
       </div>
       <div className="field">
-        <Label icon="stages">推理强度</Label>
+        <Label icon="lamp">推理强度</Label>
         <EffortPicker
           engine={value.engine}
           model={value.model}
