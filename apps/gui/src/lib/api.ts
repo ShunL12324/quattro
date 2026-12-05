@@ -116,6 +116,9 @@ export async function connect(): Promise<string> {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<string>("ensure_daemon");
   }
+  // in a plain browser, ?daemon=PORT picks the daemon (used by the UX test environments)
+  const port = new URLSearchParams(location.search).get("daemon");
+  if (port && /^\d+$/.test(port)) return `http://127.0.0.1:${port}`;
   return import.meta.env.VITE_QUATTRO_URL ?? "http://127.0.0.1:47821";
 }
 
