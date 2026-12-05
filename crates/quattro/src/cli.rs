@@ -36,6 +36,8 @@ pub enum Cmd {
     },
     /// Post a message; `@name` wakes that member. No text or `-` reads stdin.
     Say { text: Vec<String> },
+    /// Ask the boss for a decision (lead only). It waits under 待你决定 until the boss answers.
+    Ask { text: Vec<String> },
     /// Show messages you have not seen yet
     Read {
         /// Show history before this message id instead (does not mark anything read)
@@ -286,14 +288,11 @@ pub fn run(cli: Cli) -> Result<()> {
     let c = &ctx.client;
     match cli.cmd {
         Cmd::Say { text } => {
-            let text = if text.is_empty() || text == ["-"] {
-                let mut s = String::new();
-                std::io::stdin().read_to_string(&mut s)?;
-                s
-            } else {
-                text.join(" ")
-            };
-            let m: Message = c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text })))?;
+            let m: Message = c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text_arg(text)? })))?;
+            println!("posted #{}", m.id);
+        }
+        Cmd::Ask { text } => {
+            let m: Message = c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text_arg(text)?, "ask": true })))?;
             println!("posted #{}", m.id);
         }
         Cmd::Read { before: Some(before), limit } => {
@@ -413,5 +412,16 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
 fn print_messages(msgs: &[Message], me: &str) {
     for m in msgs {
         println!("{}", format_message(m, m.mentions.iter().any(|x| x == me)));
+    }
+}
+
+/// Message text from arguments; none or `-` reads stdin.
+fn text_arg(text: Vec<String>) -> Result<String> {
+    if text.is_empty() || text == ["-"] {
+        let mut s = String::new();
+        std::io::stdin().read_to_string(&mut s)?;
+        Ok(s)
+    } else {
+        Ok(text.join(" "))
     }
 }

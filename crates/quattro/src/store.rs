@@ -194,6 +194,9 @@ pub struct MessageExtra {
     pub reply_to: Option<i64>,
     #[serde(default)]
     pub attachments: Vec<String>,
+    /// A decision request to the boss (`quattro ask`, lead only): kind `ask`.
+    #[serde(default)]
+    pub ask: bool,
 }
 
 /// Fields of a member that can be set on creation or edited later.
@@ -437,11 +440,22 @@ impl Store {
             .with_context(|| format!("no message #{id}"))
     }
 
-    /// Messages that mention the boss and came after the boss last spoke: what waits on them.
+    /// Open decision requests (kind `ask`). The boss answers one by replying to it, or with a
+    /// plain message after it; a reply to some other message leaves it open.
     pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
         Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM messages WHERE group_id = ?1 AND kind = 'chat' AND mentions LIKE '%\"boss\"%' AND id >
-               (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?1 AND sender = 'boss')",
+            "SELECT COUNT(*) FROM messages a WHERE a.group_id = ?1 AND a.kind = 'ask' AND NOT EXISTS
+               (SELECT 1 FROM messages b WHERE b.group_id = ?1 AND b.sender = 'boss' AND b.id > a.id
+                  AND (b.reply_to IS NULL OR b.reply_to = a.id))",
+            [group_id],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Newest message that mentions the boss (an `@boss`, not a decision): drives the rail's "@" badge.
+    pub fn last_boss_mention(&self, group_id: i64) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ? AND kind != 'system' AND sender != 'boss' AND mentions LIKE '%\"boss\"%'",
             [group_id],
             |r| r.get(0),
         )?)
@@ -658,15 +672,23 @@ mod tests {
     }
 
     #[test]
-    fn boss_waiting_counts_chat_since_the_boss_spoke() {
+    fn only_asks_wait_on_the_boss_until_answered() {
         let (s, g, _) = setup();
         let boss = vec!["boss".to_string()];
         let none = MessageExtra::default();
-        s.insert_message(g.id, "lead", "@boss which one?", &boss, "chat", &none).unwrap();
-        s.insert_message(g.id, "system", "until @boss posts", &boss, "system", &none).unwrap();
-        assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
-        s.insert_message(g.id, "boss", "this one", &[], "chat", &none).unwrap();
+        // a plain @boss is a mention, not a decision
+        s.insert_message(g.id, "lead", "@boss done", &boss, "chat", &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 0);
+        let a = s.insert_message(g.id, "lead", "A or B?", &boss, "ask", &none).unwrap();
+        let b = s.insert_message(g.id, "lead", "ship now?", &boss, "ask", &none).unwrap();
+        assert_eq!(s.boss_waiting(g.id).unwrap(), 2);
+        // replying to one answers only that one
+        s.insert_message(g.id, "boss", "A", &[], "chat", &MessageExtra { reply_to: Some(a.id), ..Default::default() }).unwrap();
+        assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
+        // a plain boss message answers whatever is still open
+        s.insert_message(g.id, "boss", "yes", &[], "chat", &none).unwrap();
+        assert_eq!(s.boss_waiting(g.id).unwrap(), 0);
+        assert!(s.last_boss_mention(g.id).unwrap() >= b.id);
     }
 
     #[test]

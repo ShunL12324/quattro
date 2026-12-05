@@ -105,12 +105,12 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
   };
   return (
     <div className="msg-actions" role="toolbar" aria-label="消息操作">
-      <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={14} /></button>
+      <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}><Icon name="reply" size={16} /></button>
       <button className={`icon-btn ${copied ? "done" : ""}`} title={copied ? "已复制" : "复制"} onClick={copy}>
-        <Icon name={copied ? "check" : "copy"} size={14} />
+        <Icon name={copied ? "check" : "copy"} size={16} />
       </button>
       <button className={`icon-btn ${carded ? "done" : ""}`} aria-busy={carding} title={carded ? "已转成任务卡" : "转成任务卡"} onClick={toCard}>
-        <Icon name={carded ? "check" : "tasks"} size={14} />
+        <Icon name={carded ? "check" : "tasks"} size={16} />
       </button>
     </div>
   );

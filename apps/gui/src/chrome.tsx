@@ -38,11 +38,12 @@ export function TitleBar() {
       {!isMac && <div className="brand" data-tauri-drag-region><LogoMark size={18} /><Wordmark height={9} /></div>}
       {group && (view === "chat" || view === "board") && (
         <>
-          <div className="tb-group"><span className="gm">{groupMark(group.name)}</span><b>{group.name}</b></div>
+          {/* the switch comes first so its position never depends on the group name's length */}
           <Seg small value={view} onChange={(v) => actions.setView(v)} options={[
             { value: "chat", label: <><Icon name="chat" size={14} />对话</> },
             { value: "board", label: <><Icon name="board" size={14} />看板</> },
           ]} />
+          <div className="tb-group"><span className="gm">{groupMark(group.name)}</span><b>{group.name}</b></div>
         </>
       )}
       {group && view === "settings" && <div className="tb-group"><span className="gm"><Icon name="dial" size={12} /></span><b>群设置 · {group.name}</b></div>}
@@ -107,12 +108,13 @@ export function Rail() {
         {groups.map((g) => {
           const unread = g.id !== active && (g.last_message_id ?? 0) > (seen[g.id] ?? 0);
           const waiting = g.waiting ?? 0;
+          const mentioned = g.id !== active && (g.last_mention_id ?? 0) > (seen[g.id] ?? 0);
           return (
             <button key={g.id} aria-current={g.id === active ? "true" : undefined} className={`rail-item ${g.id === active ? "on" : ""} ${unread ? "unread" : ""}`}
               onPointerEnter={(e) => enter(e.currentTarget)} onClick={() => void actions.open(g.id)}>
               <span className="gm">{groupMark(g.name)}</span>
               <span className="nm">{g.name}</span>
-              {waiting > 0 ? <span className="count count--needs" title={`${waiting} 件待你决定`}>{waiting}</span> : unread ? <span className="count dot" /> : null}
+              {waiting > 0 ? <span className="count count--needs" title={`${waiting} 件待你决定`}>{waiting}</span> : mentioned ? <span className="count count--at" title="有人 @ 你">@</span> : unread ? <span className="count dot" /> : null}
             </button>
           );
         })}

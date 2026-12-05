@@ -88,6 +88,7 @@ async fn list_groups(State(app): AppState) -> ApiResult {
         let mut v = serde_json::to_value(&g)?;
         v["last_message_id"] = json!(db.max_message_id(g.id)?);
         v["waiting"] = json!(db.boss_waiting(g.id)?);
+        v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
         out.push(v);
     }
     ok(out)

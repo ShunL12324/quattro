@@ -145,7 +145,16 @@ impl App {
                     mentions.push(author);
                 }
             }
-            let kind = if sender == SYSTEM { "system" } else { "chat" };
+            // A decision request waits under 待你决定 until the boss answers; only the lead asks.
+            if extra.ask {
+                if !members.iter().any(|m| m.name == sender && m.is_lead) {
+                    bail!("only the lead asks the boss for a decision; members bring it to @lead");
+                }
+                if !mentions.iter().any(|n| n == BOSS) {
+                    mentions.insert(0, BOSS.to_string());
+                }
+            }
+            let kind = if sender == SYSTEM { "system" } else if extra.ask { "ask" } else { "chat" };
             let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
 
             let group = if sender == BOSS {

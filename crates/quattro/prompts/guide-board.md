@@ -13,7 +13,7 @@ chat = talk · board = the truth the boss reads ⇒ keep it current
 |---|---|---|
 | +review | owner hands back work that needs review | lead approves → `done`, or removes flag + `@owner` with fixes |
 | +blocked | cannot proceed (reason in body + `@` whoever can unblock) | unblocked |
-| +needs | waiting on a `@boss` decision (asked in chat) | boss answered |
+| +needs | waiting on a boss decision (`quattro ask`) | boss answered |
 
 ## REVIEW POLICY
 - review required: code to be merged · schema/infra/CI · security · anything risky or user-facing

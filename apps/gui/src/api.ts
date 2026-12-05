@@ -16,6 +16,8 @@ export interface Group {
   created_at: string;
   /** Only in the list response: newest message id, and how many messages wait on the boss. */
   last_message_id?: number;
+  /** newest message mentioning @boss (rail "@" badge while unread) */
+  last_mention_id?: number;
   waiting?: number;
 }
 
@@ -42,7 +44,8 @@ export interface Message {
   sender: string;
   text: string;
   mentions: string[];
-  kind: "chat" | "system";
+  /** ask = a decision request to the boss (`quattro ask`), shown under 待你决定 until answered */
+  kind: "chat" | "system" | "ask";
   reply_to: number | null;
   attachments: string[];
   created_at: string;
