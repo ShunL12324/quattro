@@ -165,16 +165,18 @@ export const MessageRow = memo(function MessageRow({
         </div>
       ) : m.sender === "boss" ? (
         <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
-          {/* 已读 sits to the left of the bubble, at its foot */}
-          <div className="boss-row">
-            {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
+          {/* the lane under the bubble spans it: 已读 at its left edge, the time and buttons at its right */}
+          <div className="boss-col">
             <div className="bubble">
               {quote}
               {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
               <Files paths={m.attachments} />
             </div>
+            <div className="boss-lane">
+              {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
+              <Actions m={m} groupId={groupId} />
+            </div>
           </div>
-          <Actions m={m} groupId={groupId} />
         </div>
       ) : (
         <div className={`msg ${needs ? "msg--needs" : ""}`} tabIndex={-1} id={`m${m.id}`}>

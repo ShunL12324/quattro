@@ -255,15 +255,6 @@ code.c {
   left: -5px;
 }
 
-/* your own messages: the ghost actions sit under the bubble, right-aligned with it,
- * in the same lane below the message as members' actions */
-.msg--boss > .msg-actions {
-  z-index: 2;
-  position: absolute;
-  right: 24px;
-  top: calc(100% - 25px);
-}
-
 .msg:hover .msg-tools,
 .msg:focus-within .msg-tools {
   opacity: 1;
@@ -608,20 +599,37 @@ code.c {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-/* the bubble with 已读 to its left, at its foot */
-.boss-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: 8px;
-  width: 100%;
+/* the boss's bubble and the lane under it, as wide as the bubble (the lane sits in the gap below,
+ * so nothing shifts): 已读 at the bubble's left edge, the time and buttons at its right */
+.boss-col {
+  position: relative;
+  display: grid;
+  max-width: min(560px, 78%);
   min-width: 0;
+}
+
+.boss-col > .bubble {
+  max-width: none;
+  justify-self: end;
+}
+
+.boss-lane {
+  position: absolute;
+  top: calc(100% + 1px);
+  right: -4px;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+}
+
+.boss-lane > .msg-actions {
+  margin-left: auto;
 }
 
 .read-mark {
   display: inline-flex;
   flex: none;
-  padding-bottom: 2px;
   align-items: center;
   gap: 5px;
   font-size: var(--text-2xs);
