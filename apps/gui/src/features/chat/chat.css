@@ -603,3 +603,42 @@ code.c {
   color: var(--text-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+
+/* 已读 under the boss's latest message, in the lane below it; the message's actions take the lane on hover */
+.read-mark {
+  position: absolute;
+  top: calc(100% - 23px);
+  right: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+  transition: opacity var(--dur-fast) var(--ease-standard);
+  animation: read-in var(--dur-slow) var(--ease-enter);
+}
+
+.read-avs {
+  display: inline-flex;
+}
+
+.read-avs .av {
+  width: 16px;
+  height: 16px;
+}
+
+.read-avs .av + .av {
+  margin-left: -4px;
+}
+
+.msg--boss:hover .read-mark,
+.msg--boss:focus-within .read-mark {
+  opacity: 0;
+}
+
+@keyframes read-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
