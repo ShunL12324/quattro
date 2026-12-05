@@ -3,3 +3,7 @@ node_modules/
 apps/gui/dist/
 apps/gui/src-tauri/gen/
 .playwright-mcp/
+
+# UX loop: browser workspace output and screenshots
+ux/.browser/.playwright-cli/
+ux/rounds/*/*.log
