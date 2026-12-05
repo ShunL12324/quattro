@@ -31,7 +31,7 @@ export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e:
         options={ENGINES.map(([id, n]) => ({
           value: id,
           label: (
-            <span className={note(id) ? "engine-off" : undefined}>
+            <span className={note(id) ? "engine-opt engine-off" : "engine-opt"}>
               <EngineMark id={id} color={id === value} />
               {n}
             </span>
