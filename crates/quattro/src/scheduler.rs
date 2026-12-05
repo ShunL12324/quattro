@@ -17,6 +17,7 @@ use crate::app::{App, RunHandle};
 use crate::engine::{self, EngineEvent, TurnInput};
 use crate::model::{BOSS, Event, Group, Member, Message, Run};
 use crate::prompts::{self, Vars, Wake};
+use crate::snapshots;
 
 /// Unrouted chat shown as context in a wake prompt.
 const AMBIENT_LIMIT: i64 = 30;
@@ -162,6 +163,16 @@ struct Outcome {
 async fn execute(app: Arc<App>, t: Turn) {
     let run_dir = app.runs_dir().join(t.run.id.to_string());
     let log_path = run_dir.join("output.log");
+    // what the directory looked like before the turn (best effort: a failure only loses the record)
+    let (home, group_id, cwd) = (app.cfg.home.clone(), t.group.id, PathBuf::from(&t.group.cwd));
+    let before = {
+        let (home, cwd) = (home.clone(), cwd.clone());
+        tokio::task::spawn_blocking(move || snapshots::Store::new(&home, group_id).snapshot(&cwd))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten()
+    };
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
@@ -175,6 +186,19 @@ async fn execute(app: Arc<App>, t: Turn) {
     }
     .await;
     let out = result.unwrap_or_else(|e| Outcome { error: Some(format!("{e:#}")), ..Default::default() });
+    if let Some(before) = before {
+        let dir = run_dir.clone();
+        let _ = tokio::task::spawn_blocking(move || -> Result<()> {
+            if let Some(after) = snapshots::Store::new(&home, group_id).snapshot(&cwd)? {
+                let changes = snapshots::compare(&before, &after);
+                if !changes.is_empty() {
+                    snapshots::save(&dir, &changes)?;
+                }
+            }
+            Ok(())
+        })
+        .await;
+    }
     settle(&app, &t, out);
 }
 

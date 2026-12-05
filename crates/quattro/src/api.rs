@@ -4,6 +4,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
@@ -54,6 +55,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/engines/{engine}/models", get(engine_models))
         .route(&format!("{g}/read"), post(read_unseen))
         .route(&format!("{g}/asks"), get(list_asks))
+        .route(&format!("{g}/changes"), get(group_changes))
+        .route(&format!("{g}/diff"), get(group_diff))
+        .route(&format!("{g}/turns"), get(group_turns))
+        .route("/api/runs/{id}/diff", get(run_diff))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
@@ -150,6 +155,73 @@ async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): 
 async fn list_asks(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.db().open_asks(g.id)?)
+}
+
+/// Every repository under the group's directory with its uncommitted files, unmerged worktree
+/// commits and recent commits (read-only; git runs off the async runtime).
+async fn group_changes(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let dir = std::path::PathBuf::from(&g.cwd);
+    let roots = tokio::task::spawn_blocking(move || crate::changes::collect(&dir)).await?;
+    ok(json!({ "roots": roots }))
+}
+
+/// The group's recent turns that changed files in its directory (newest first).
+async fn group_turns(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let runs = app.db().runs(g.id, None, 60)?;
+    let turns: Vec<Value> = runs
+        .into_iter()
+        .filter_map(|r| {
+            let dir = std::path::Path::new(&r.log_path).parent()?.to_path_buf();
+            let files = crate::snapshots::load(&dir);
+            (!files.is_empty()).then(|| {
+                let files: Vec<Value> = files
+                    .iter()
+                    .map(|f| {
+                        let diffable = (f.status == "A" || f.before.is_some()) && (f.status == "D" || f.after.is_some());
+                        json!({ "path": f.path, "status": f.status, "diffable": diffable })
+                    })
+                    .collect();
+                json!({ "run": r.id, "member": r.member, "status": r.status, "ended_at": r.ended_at, "started_at": r.started_at, "files": files })
+            })
+        })
+        .take(20)
+        .collect();
+    ok(turns)
+}
+
+#[derive(Deserialize)]
+struct FileQuery {
+    file: String,
+}
+
+/// One file a turn changed, as a unified diff (`text: null` when its content was not kept).
+async fn run_diff(State(app): AppState, Path(id): Path<i64>, Query(q): Query<FileQuery>) -> ApiResult {
+    let run = app.db().run(id)?;
+    let dir = std::path::Path::new(&run.log_path).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let change = crate::snapshots::load(&dir)
+        .into_iter()
+        .find(|c| c.path == q.file)
+        .context("this turn did not change that file")?;
+    let store = crate::snapshots::Store::new(&app.cfg.home, run.group_id);
+    ok(json!({ "text": crate::snapshots::diff(&store, &change)? }))
+}
+
+#[derive(Deserialize)]
+struct DiffQuery {
+    root: String,
+    /// working · ahead · a commit sha
+    what: String,
+    file: Option<String>,
+}
+
+async fn group_diff(State(app): AppState, Path(key): Path<String>, Query(q): Query<DiffQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let dir = std::path::PathBuf::from(&g.cwd);
+    let text =
+        tokio::task::spawn_blocking(move || crate::changes::diff(&dir, &q.root, &q.what, q.file.as_deref())).await??;
+    ok(json!({ "text": text }))
 }
 
 #[derive(Deserialize)]
