@@ -187,13 +187,12 @@
   margin-top: 8px;
 }
 
+/* the whole question: it is what the boss decides on (the list itself scrolls) */
 .needs-text {
   font-size: var(--text-md);
   line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .needs--jump {
@@ -284,4 +283,14 @@
 .pset-row .seg button svg {
   width: 13px;
   height: 13px;
+}
+
+/* a member whose last turn failed (quiet: a small dot, the member page has the details) */
+.err-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--danger);
 }

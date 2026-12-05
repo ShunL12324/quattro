@@ -100,7 +100,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
             app.system_message(
                 g.id,
                 &format!(
-                    "Agents have woken each other {} times since the boss last spoke. They will not wake each other again until @boss posts.",
+                    "老板上次发言后，成员之间已经连续互相叫醒 {} 次，团队先停下了；老板发言后会继续。",
                     g.chain_budget
                 ),
             );
@@ -219,7 +219,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
                 app.system_message(
                     t.group.id,
                     &format!(
-                        "{}'s turn failed: {why}. Its messages stay pending; post to it or retry it to run again.",
+                        "{} 这一轮失败了：{why}。发给它的消息还在，给它发消息或在成员页重试即可继续。",
                         t.member.name
                     ),
                 );

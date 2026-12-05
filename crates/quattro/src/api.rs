@@ -53,6 +53,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route(&format!("{g}/attachments"), post(upload_attachment))
         .route("/api/engines/{engine}/models", get(engine_models))
         .route(&format!("{g}/read"), post(read_unseen))
+        .route(&format!("{g}/asks"), get(list_asks))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
@@ -143,6 +144,12 @@ struct Page {
 async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): Query<Page>) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.db().messages(g.id, q.after, q.before, q.limit.unwrap_or(200).clamp(1, 1000))?)
+}
+
+/// Decisions still waiting on the boss (independent of how much chat the client has loaded).
+async fn list_asks(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.db().open_asks(g.id)?)
 }
 
 #[derive(Deserialize)]

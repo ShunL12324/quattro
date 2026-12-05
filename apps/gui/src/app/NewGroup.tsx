@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Icon } from "../design";
 import { type Setup, SetupFields } from "../features/members/setup";
 import { inTauri } from "../lib/api";
+import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
 import { Label } from "../ui/Label";
@@ -39,6 +40,8 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       actions.setView("chat");
       await actions.open(g.id);
       onClose();
+      // the closing dialog hands focus back to its opener; the caret belongs in the new chat
+      requestAnimationFrame(focusComposer);
     } catch (e) {
       setErr(String((e as Error).message));
     } finally {
@@ -101,11 +104,14 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
           onKeyDown={onEnter}
         />
       </label>
-      <div className="dialog-sec">
-        <Icon name="baton" size={14} />
-        负责人
-      </div>
-      <SetupFields value={lead} onChange={setLead} />
+      <section className="dialog-group" aria-label="负责人">
+        <div className="dialog-group-head">
+          <Icon name="person" size={14} />
+          <span>负责人</span>
+          <span className="dialog-group-hint">接收你的消息，拆任务、找人</span>
+        </div>
+        <SetupFields value={lead} onChange={setLead} />
+      </section>
       {err && (
         <div className="err-msg" role="alert">
           {err}

@@ -3,16 +3,15 @@ import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "../design";
 import { groupMark } from "../design/helpers";
+import { focusComposer } from "../lib/focus";
 import { actions, getState, useStore } from "../lib/store";
 import { Key } from "../ui/Key";
-import { NewGroup } from "./NewGroup";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
 export function Rail() {
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
   const seen = useStore((s) => s.seen);
-  const [creating, setCreating] = useState(false);
   const [palette, setPalette] = useState(false);
   const hl = useRef<HTMLDivElement>(null);
   const shown = useRef(false);
@@ -20,6 +19,31 @@ export function Rail() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]") || e.altKey || e.shiftKey) return;
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "n" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        e.preventDefault();
+        actions.newGroup(true);
+      }
+      // "/" from anywhere but a text field jumps to the composer
+      const t = e.target as HTMLElement | null;
+      const editing = t?.closest?.("input, textarea, select, [contenteditable='true']");
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !editing &&
+        getState().view === "chat" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        e.preventDefault();
+        focusComposer();
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette(true);
@@ -54,7 +78,11 @@ export function Rail() {
         <span className="label">
           <i>01</i>群
         </span>
-        <button className="icon-btn icon-btn--sm" title="新建群" onClick={() => setCreating(true)}>
+        <button
+          className="icon-btn icon-btn--sm"
+          title={`新建群（${isMac ? "⌘" : "Ctrl"} N）`}
+          onClick={() => actions.newGroup(true)}
+        >
           <Icon name="plus" size={14} />
         </button>
       </div>
@@ -95,13 +123,12 @@ export function Rail() {
           );
         })}
       </div>
-      {creating && <NewGroup onClose={() => setCreating(false)} />}
       {palette && (
         <Palette
           onClose={() => setPalette(false)}
           onNew={() => {
             setPalette(false);
-            setCreating(true);
+            actions.newGroup(true);
           }}
         />
       )}

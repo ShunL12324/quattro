@@ -47,7 +47,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           }}
         />
       </PRow>
-      <PRow k="主要工作目录" d="成员默认在这里开始；不是硬限制">
+      <PRow k="主要工作目录" d="成员从这里开始工作；需要时它们也能读写这台电脑上的其他目录">
         <Field
           mono
           value={group.cwd}
@@ -57,7 +57,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           }}
         />
       </PRow>
-      <PRow k="成员间接力上限" d="你不发言时，成员最多互相唤醒多少次">
+      <PRow k="成员间接力上限" d="你不在时，成员之间最多连续互相叫醒几次；到了就暂停，等你说话再继续">
         <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
       </PRow>
       {lead && (

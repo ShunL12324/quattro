@@ -3,8 +3,7 @@ import { useMemo } from "react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { Pips } from "../../design";
-import { STATUS_STAGE } from "../../design/helpers";
+import { Icon } from "../../design";
 import { type Card, inTauri } from "../../lib/api";
 import { actions } from "../../lib/store";
 /** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). */
@@ -44,10 +43,13 @@ export function MarkdownBody({ text, names, cards }: { text: string; names: Set<
               <button
                 type="button"
                 className="taskref"
-                title={`#${c.id} ${c.title}`}
+                title={`查看任务 #${c.id} ${c.title}`}
                 onClick={() => actions.openCard(c.id)}
               >
-                <Pips stage={STATUS_STAGE[c.status]} bare />
+                <Icon
+                  name={c.status === "done" ? "stage-done" : c.status === "doing" ? "stage-active" : "stage-queued"}
+                  size={12}
+                />
                 <span className="taskref-txt">
                   #{c.id} {c.title}
                 </span>

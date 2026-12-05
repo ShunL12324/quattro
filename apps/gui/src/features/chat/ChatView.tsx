@@ -2,8 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { formsFor } from "../../design/helpers";
-import { type Card, type Member } from "../../lib/api";
-import { actions, EMPTY, typingFor, useStore, waitingOnBoss } from "../../lib/store";
+import { type Card, type Member, type Message } from "../../lib/api";
+import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow } from "./MessageRow";
 import { Typing } from "./Typing";
@@ -14,8 +14,10 @@ export function ChatView({ groupId }: { groupId: number }) {
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useMemo(() => formsFor(members), [members]);
   const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
-  const waiting = useMemo(() => new Set(waitingOnBoss(messages).map((m) => m.id)), [messages]);
-  const typing = typingFor(messages, members);
+  const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
+  const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
+  const working = workingMembers(members);
+  const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -27,7 +29,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, typing.length, groupId]);
+  }, [messages.length, working.length, groupId]);
   useEffect(() => {
     const el = scroller.current;
     const inner = content.current;
@@ -105,7 +107,15 @@ export function ChatView({ groupId }: { groupId: number }) {
         members={members}
         cards={cards}
         forms={forms}
-        typing={<Typing names={typing} forms={forms} />}
+        typing={
+          paused && !working.length ? (
+            <div className="typing typing--paused">
+              成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。
+            </div>
+          ) : (
+            <Typing members={working} forms={forms} />
+          )
+        }
       />
     </div>
   );

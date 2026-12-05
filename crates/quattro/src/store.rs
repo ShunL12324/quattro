@@ -450,16 +450,23 @@ impl Store {
             .with_context(|| format!("no message #{id}"))
     }
 
-    /// Open decision requests (kind `ask`). The boss answers one by replying to it, or with a
-    /// plain message after it; a reply to some other message leaves it open.
-    pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
-        Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM messages a WHERE a.group_id = ?1 AND a.kind = 'ask' AND NOT EXISTS
+    /// Open decision requests (kind `ask`), oldest first. One is answered by a reply to it, or by a
+    /// plain boss message that reaches its asker (no `@`, `@all`, or `@asker`); a boss message to
+    /// someone else, or a reply to another message, leaves it open.
+    pub fn open_asks(&self, group_id: i64) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT a.* FROM messages a WHERE a.group_id = ?1 AND a.kind = 'ask' AND NOT EXISTS
                (SELECT 1 FROM messages b WHERE b.group_id = ?1 AND b.sender = 'boss' AND b.id > a.id
-                  AND (b.reply_to IS NULL OR b.reply_to = a.id))",
-            [group_id],
-            |r| r.get(0),
-        )?)
+                  AND (b.reply_to = a.id OR (b.reply_to IS NULL AND (b.mentions = '[]'
+                       OR instr(b.mentions, '\"all\"') > 0 OR instr(b.mentions, '\"' || a.sender || '\"') > 0))))
+             ORDER BY a.id",
+        )?;
+        let rows = st.query_map([group_id], message_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    pub fn boss_waiting(&self, group_id: i64) -> Result<i64> {
+        Ok(self.open_asks(group_id)?.len() as i64)
     }
 
     /// Newest message that mentions the boss (an `@boss`, not a decision): drives the rail's "@" badge.
@@ -701,7 +708,10 @@ mod tests {
         s.insert_message(g.id, "boss", "A", &[], "chat", &MessageExtra { reply_to: Some(a.id), ..Default::default() })
             .unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
-        // a plain boss message answers whatever is still open
+        // a boss message to someone else does not answer the lead's question
+        s.insert_message(g.id, "boss", "@fe tweak it", &["fe".to_string()], "chat", &none).unwrap();
+        assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
+        // a plain boss message (it goes to the lead) answers whatever is still open
         s.insert_message(g.id, "boss", "yes", &[], "chat", &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 0);
         assert!(s.last_boss_mention(g.id).unwrap() >= b.id);

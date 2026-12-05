@@ -46,6 +46,8 @@ export function Seg<T extends string>({
     const paint = () => {
       thumb.current!.style.transform = `translateX(${edges.current.l - 3}px)`;
       thumb.current!.style.width = `${edges.current.r - edges.current.l}px`;
+      // until the thumb has a size, the selected button draws its own background (CSS)
+      root.current?.toggleAttribute("data-placed", edges.current.r > edges.current.l);
     };
     runs.current.forEach((r) => r.stop());
     runs.current = [];
@@ -104,7 +106,10 @@ export function Seg<T extends string>({
     let last = "";
     const ro = new ResizeObserver(([entry]) => {
       const size = `${Math.round(entry.contentRect.width)}x${Math.round(entry.contentRect.height)}`;
-      if (last && size !== last) place(false);
+      // a control first measured while hidden (inside a dialog that is not shown yet) has a
+      // zero-width thumb: place it the moment it gets a real size
+      const unplaced = edges.current.r <= edges.current.l && entry.contentRect.width > 0;
+      if (unplaced || (last && size !== last)) place(false);
       last = size;
     });
     if (root.current) ro.observe(root.current);

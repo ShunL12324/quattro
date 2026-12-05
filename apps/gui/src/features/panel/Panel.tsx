@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import { Avatar, Flag, Icon, WorkDot } from "../../design";
 import { formsFor } from "../../design/helpers";
 import { type Member, type Message } from "../../lib/api";
-import { hhmm, previewText } from "../../lib/format";
-import { actions, EMPTY, useStore, waitingOnBoss } from "../../lib/store";
+import { activityLabel, hhmm, previewText } from "../../lib/format";
+import { actions, EMPTY, useStore } from "../../lib/store";
 import { Recruit } from "../members/Recruit";
 import { GroupSettings } from "./GroupSettings";
 /** Scrolls the conversation to a message and flashes it. */
@@ -21,9 +21,8 @@ function jumpTo(id: number) {
 
 export function Panel({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
-  const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
   const forms = useMemo(() => formsFor(members), [members]);
-  const waiting = useMemo(() => waitingOnBoss(messages), [messages]);
+  const waiting = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const [adding, setAdding] = useState(false);
   return (
     <aside className="panel">
@@ -37,13 +36,14 @@ export function Panel({ groupId }: { groupId: number }) {
           <button
             className="mg"
             key={m.id}
-            title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}`}
+            title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
             onClick={() => actions.setView("member", m.name)}
           >
             <Avatar form={forms[m.name]} size="lg" />
             <span className="mg-name">
               <span className="mg-txt">{m.name}</span>
               {m.status === "working" && <WorkDot />}
+              {m.status === "error" && <span className="err-dot" title="上一轮出错，点开查看" />}
             </span>
           </button>
         ))}

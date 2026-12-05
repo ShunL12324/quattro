@@ -82,22 +82,15 @@ code.c {
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
   background: var(--surface-sunken);
+
+  /* reads as a button: a hairline edge, brighter on hover */
+  box-shadow: inset 0 0 0 1px var(--line-faint);
   cursor: pointer;
   max-width: 100%;
-  transition: background var(--dur-fast);
-}
-
-.taskref .pips {
-  gap: 2.5px;
-}
-
-.taskref .pips i {
-  width: 4px;
-  height: 4px;
-}
-
-.taskref .pips i.now {
-  width: 10px;
+  transition:
+    background var(--dur-fast),
+    box-shadow var(--dur-fast),
+    color var(--dur-fast);
 }
 
 /* a request for the boss: a flat soft-amber row that clears once answered */
@@ -359,6 +352,8 @@ code.c {
 
 .taskref:hover {
   background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-1);
 }
 
 .msg-body,
@@ -562,4 +557,17 @@ code.c {
   100% {
     background: transparent;
   }
+}
+
+/* a decision the boss has answered: neutral, never amber */
+.decided {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+  background: var(--surface-hover);
 }

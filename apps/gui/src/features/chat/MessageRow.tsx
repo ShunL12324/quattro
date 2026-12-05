@@ -140,6 +140,12 @@ export const MessageRow = memo(function MessageRow({
             <div className="msg-head">
               <span className="msg-name">{m.sender}</span>
               {needs && <Flag kind="needs" />}
+              {m.kind === "ask" && !needs && (
+                <span className="decided">
+                  <Icon name="check" size={12} />
+                  已决定
+                </span>
+              )}
               <span className="msg-time">{hhmm(m.created_at)}</span>
             </div>
             {quote}
