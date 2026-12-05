@@ -49,6 +49,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
         .with_context(|| format!("port {port} is taken (is a quattro daemon already running?)"))?;
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
     tokio::spawn(scheduler::run(app.clone()));
+    models::start(&home);
     axum::serve(listener, api::router(app)).await?;
     Ok(())
 }

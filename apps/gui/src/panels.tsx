@@ -8,6 +8,7 @@ import { Avatar, EngineMark, Flag, Icon, Pips, STAGES, STATUS_STAGE, WorkDot, fo
 import { actions, useStore, waitingOnBoss } from "./store";
 import { Dialog, Seg, hhmm, previewText } from "./ui";
 import { Label, SetupFields, type Setup } from "./memberSetup";
+import { GroupSettings } from "./pages";
 
 const EMPTY: never[] = [];
 
@@ -43,6 +44,7 @@ export function Panel({ groupId }: { groupId: number }) {
           <span className="mg-plus"><Icon name="plus" size={16} /></span><span className="mg-name">添加</span>
         </button>
       </div>
+      <div className="panel-scroll">
       <div className="panel-head panel-head--tasks"><Icon name="at" size={16} /><h2>待你决定</h2><span className="panel-count">{waiting.length}</span></div>
       <div className="panel-body">
         {waiting.map((m) => (
@@ -61,8 +63,8 @@ export function Panel({ groupId }: { groupId: number }) {
         ))}
         {!waiting.length && <div className="panel-quiet"><Icon name="check" size={14} />没有需要你决定的事</div>}
       </div>
-      <div className="panel-foot">
-        <button className="panel-link" onClick={() => actions.setView("settings")}><Icon name="dial" size={16} /><span className="grow">群设置</span><Icon name="chevron-right" size={14} /></button>
+      <div className="panel-head panel-head--set" id="group-settings"><Icon name="dial" size={16} /><h2>群设置</h2></div>
+      <GroupSettings groupId={groupId} />
       </div>
       {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
     </aside>
