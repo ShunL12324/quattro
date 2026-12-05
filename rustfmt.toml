@@ -1,0 +1,4 @@
+# Formatting for the whole workspace (cargo fmt). Wide lines match the compact style of the code.
+edition = "2024"
+max_width = 120
+use_small_heuristics = "Max"

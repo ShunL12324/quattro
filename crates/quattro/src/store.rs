@@ -172,7 +172,8 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_effort {
         conn.execute_batch("ALTER TABLE members ADD COLUMN effort TEXT;")?;
     }
-    let has_attachments = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'attachments'")?.exists([])?;
+    let has_attachments =
+        conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'attachments'")?.exists([])?;
     if !has_attachments {
         conn.execute_batch(
             "ALTER TABLE messages ADD COLUMN reply_to INTEGER;
@@ -266,14 +267,17 @@ impl Store {
     }
 
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
-        self.conn.execute(
-            "INSERT INTO groups (name, cwd, created_at) VALUES (?, ?, ?)",
-            params![name, cwd, now()],
-        )?;
+        self.conn.execute("INSERT INTO groups (name, cwd, created_at) VALUES (?, ?, ?)", params![name, cwd, now()])?;
         self.group(self.conn.last_insert_rowid())
     }
 
-    pub fn update_group(&self, id: i64, name: Option<&str>, cwd: Option<&str>, chain_budget: Option<i64>) -> Result<Group> {
+    pub fn update_group(
+        &self,
+        id: i64,
+        name: Option<&str>,
+        cwd: Option<&str>,
+        chain_budget: Option<i64>,
+    ) -> Result<Group> {
         if let Some(v) = name {
             self.conn.execute("UPDATE groups SET name = ? WHERE id = ?", params![v, id])?;
         }
@@ -310,7 +314,8 @@ impl Store {
     // ------------------------------------------------------------ members
 
     pub fn members(&self, group_id: i64) -> Result<Vec<Member>> {
-        let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND removed = 0 ORDER BY is_lead DESC, id");
+        let sql =
+            format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND removed = 0 ORDER BY is_lead DESC, id");
         let mut st = self.conn.prepare(&sql)?;
         Ok(st.query_map([group_id], member_row)?.collect::<rusqlite::Result<_>>()?)
     }
@@ -389,10 +394,7 @@ impl Store {
     }
 
     pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
-        self.conn.execute(
-            "UPDATE members SET status = ?, activity = ? WHERE id = ?",
-            params![status, activity, id],
-        )?;
+        self.conn.execute("UPDATE members SET status = ?, activity = ? WHERE id = ?", params![status, activity, id])?;
         self.member(id)
     }
 
@@ -424,7 +426,15 @@ impl Store {
 
     // ------------------------------------------------------------ messages
 
-    pub fn insert_message(&self, group_id: i64, sender: &str, text: &str, mentions: &[String], kind: &str, extra: &MessageExtra) -> Result<Message> {
+    pub fn insert_message(
+        &self,
+        group_id: i64,
+        sender: &str,
+        text: &str,
+        mentions: &[String],
+        kind: &str,
+        extra: &MessageExtra,
+    ) -> Result<Message> {
         self.conn.execute(
             "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             params![group_id, sender, text, serde_json::to_string(mentions)?, kind, extra.reply_to, serde_json::to_string(&extra.attachments)?, now()],
@@ -462,11 +472,9 @@ impl Store {
     }
 
     pub fn max_message_id(&self, group_id: i64) -> Result<i64> {
-        Ok(self.conn.query_row(
-            "SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?",
-            [group_id],
-            |r| r.get(0),
-        )?)
+        Ok(self
+            .conn
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?", [group_id], |r| r.get(0))?)
     }
 
     /// Messages oldest first. `before` pages backwards; `limit` keeps the newest.
@@ -540,10 +548,8 @@ impl Store {
 
     /// The member read messages up to `upto` itself.
     pub fn ack_upto(&self, member_id: i64, upto: i64) -> Result<()> {
-        self.conn.execute(
-            "UPDATE inbox SET acked = 1 WHERE member_id = ? AND message_id <= ?",
-            params![member_id, upto],
-        )?;
+        self.conn
+            .execute("UPDATE inbox SET acked = 1 WHERE member_id = ? AND message_id <= ?", params![member_id, upto])?;
         Ok(())
     }
 
@@ -561,7 +567,14 @@ impl Store {
             .with_context(|| format!("no card #{id}"))
     }
 
-    pub fn create_card(&self, group_id: i64, title: &str, body: &str, assignee: Option<&str>, by: &str) -> Result<Card> {
+    pub fn create_card(
+        &self,
+        group_id: i64,
+        title: &str,
+        body: &str,
+        assignee: Option<&str>,
+        by: &str,
+    ) -> Result<Card> {
         let t = now();
         self.conn.execute(
             "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -572,18 +585,22 @@ impl Store {
 
     pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
         self.card(group_id, id)?;
-        if let Some(s) = &p.status {
-            if !crate::model::CARD_STATUSES.contains(&s.as_str()) {
-                bail!("unknown status {s:?} (use {})", crate::model::CARD_STATUSES.join(", "));
-            }
+        if let Some(s) = &p.status
+            && !crate::model::CARD_STATUSES.contains(&s.as_str())
+        {
+            bail!("unknown status {s:?} (use {})", crate::model::CARD_STATUSES.join(", "));
         }
-        if let Some(fs) = &p.flags {
-            if let Some(bad) = fs.iter().find(|f| !crate::model::CARD_FLAGS.contains(&f.as_str())) {
-                bail!("unknown flag {bad:?} (use {})", crate::model::CARD_FLAGS.join(", "));
-            }
+        if let Some(fs) = &p.flags
+            && let Some(bad) = fs.iter().find(|f| !crate::model::CARD_FLAGS.contains(&f.as_str()))
+        {
+            bail!("unknown flag {bad:?} (use {})", crate::model::CARD_FLAGS.join(", "));
         }
         // Finishing a card settles everything that was pending on it.
-        let flags = if p.status.as_deref() == Some("done") { Some(String::new()) } else { p.flags.as_ref().map(|fs| fs.join(",")) };
+        let flags = if p.status.as_deref() == Some("done") {
+            Some(String::new())
+        } else {
+            p.flags.as_ref().map(|fs| fs.join(","))
+        };
         if let Some(f) = flags {
             self.conn.execute("UPDATE cards SET flags = ? WHERE id = ?", params![f, id])?;
         }
@@ -630,12 +647,10 @@ impl Store {
     }
 
     pub fn runs(&self, group_id: i64, member: Option<&str>, limit: i64) -> Result<Vec<Run>> {
-        let mut st = self.conn.prepare(
-            "SELECT * FROM runs WHERE group_id = ? AND (? IS NULL OR member = ?) ORDER BY id DESC LIMIT ?",
-        )?;
-        Ok(st
-            .query_map(params![group_id, member, member, limit], run_row)?
-            .collect::<rusqlite::Result<_>>()?)
+        let mut st = self
+            .conn
+            .prepare("SELECT * FROM runs WHERE group_id = ? AND (? IS NULL OR member = ?) ORDER BY id DESC LIMIT ?")?;
+        Ok(st.query_map(params![group_id, member, member, limit], run_row)?.collect::<rusqlite::Result<_>>()?)
     }
 }
 
@@ -683,7 +698,8 @@ mod tests {
         let b = s.insert_message(g.id, "lead", "ship now?", &boss, "ask", &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 2);
         // replying to one answers only that one
-        s.insert_message(g.id, "boss", "A", &[], "chat", &MessageExtra { reply_to: Some(a.id), ..Default::default() }).unwrap();
+        s.insert_message(g.id, "boss", "A", &[], "chat", &MessageExtra { reply_to: Some(a.id), ..Default::default() })
+            .unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
         // a plain boss message answers whatever is still open
         s.insert_message(g.id, "boss", "yes", &[], "chat", &none).unwrap();
@@ -695,14 +711,28 @@ mod tests {
     fn card_patch() {
         let (s, g, _) = setup();
         let c = s.create_card(g.id, "t", "", Some("fe"), "lead").unwrap();
-        let c = s.update_card(g.id, c.id, &CardPatch { status: Some("doing".into()), assignee: Some("".into()), ..Default::default() }).unwrap();
+        let c = s
+            .update_card(
+                g.id,
+                c.id,
+                &CardPatch { status: Some("doing".into()), assignee: Some("".into()), ..Default::default() },
+            )
+            .unwrap();
         assert_eq!(c.status, "doing");
         assert_eq!(c.assignee, None);
         assert!(s.update_card(g.id, c.id, &CardPatch { status: Some("nope".into()), ..Default::default() }).is_err());
         assert!(s.update_card(g.id, c.id, &CardPatch { status: Some("review".into()), ..Default::default() }).is_err());
-        let c = s.update_card(g.id, c.id, &CardPatch { flags: Some(vec!["review".into(), "blocked".into()]), ..Default::default() }).unwrap();
+        let c = s
+            .update_card(
+                g.id,
+                c.id,
+                &CardPatch { flags: Some(vec!["review".into(), "blocked".into()]), ..Default::default() },
+            )
+            .unwrap();
         assert_eq!(c.flags, ["review", "blocked"]);
-        assert!(s.update_card(g.id, c.id, &CardPatch { flags: Some(vec!["late".into()]), ..Default::default() }).is_err());
+        assert!(
+            s.update_card(g.id, c.id, &CardPatch { flags: Some(vec!["late".into()]), ..Default::default() }).is_err()
+        );
         let c = s.update_card(g.id, c.id, &CardPatch { status: Some("done".into()), ..Default::default() }).unwrap();
         assert!(c.flags.is_empty());
     }

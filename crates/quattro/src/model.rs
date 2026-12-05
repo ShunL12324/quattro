@@ -130,9 +130,7 @@ pub fn parse_mentions(text: &str) -> Vec<String> {
     while i < chars.len() {
         if chars[i] == '@' && (i == 0 || !chars[i - 1].is_ascii_alphanumeric()) {
             let mut j = i + 1;
-            while j < chars.len()
-                && (chars[j].is_ascii_alphanumeric() || chars[j] == '-' || chars[j] == '_')
-            {
+            while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '-' || chars[j] == '_') {
                 j += 1;
             }
             if j > i + 1 {
