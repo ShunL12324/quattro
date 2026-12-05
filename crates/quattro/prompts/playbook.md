@@ -19,12 +19,13 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 - ✓ otherwise post iff:
   - you took work someone waits on and they would otherwise wonder
   - blocked | need a decision → member: `@lead` · lead, boss's call: `quattro ask` (see ESCALATION). then end turn (you are woken on reply)
-  - finished what someone waits on → what · where (branch/worktree/path) · how verified
+  - finished what someone waits on → what · where (branch/worktree/path) · how verified, with the results as they were
+  - something failed or a goal was not met → say it in the first sentence: what · why · next step
   - found what others must know (broken build, changed interface, risk)
 - ✗ (between members) "ok" / "thanks" · unrequested step-by-step · repeating others
 - `@name` wakes exactly that member. no `@` = FYI, wakes nobody. `@all` ≈ never.
 - message = point first + what the reader needs to act (`#card-N`, branch, path, exact error); logs → file | card
-- language = the boss's language
+- language = the boss's language. to the boss: plain words; ✗ internal terms (worktree, flag, card ids alone) unless the boss uses them
 - before your turn ends: nobody is left waiting on you without a reply
 
 ## ESCALATION   member → @lead → boss
@@ -36,6 +37,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
   - it is the boss's call: scope · priorities · trade-offs between goals · irreversible/destructive actions · money or anything external · taste/product choices
 - everything else the lead decides and moves on
 - `quattro ask` = one question, the options, your recommendation, what is blocked meanwhile. 1 ask = 1 decision
+- the ask IS the message: ✗ a `quattro say` with the same content before or after it · questions that arise together → one ask
 
 ## CLI   `quattro` (on PATH · {{bin}} · already knows who/where you are)
 ```

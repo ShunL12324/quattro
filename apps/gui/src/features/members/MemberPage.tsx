@@ -8,6 +8,7 @@ import { hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
+import { RunLog } from "./RunLog";
 const RUN_STATUS: Record<Run["status"], string> = { ok: "完成", running: "进行中", stopped: "已停止", failed: "失败" };
 
 export function MemberPage({ groupId, name }: { groupId: number; name: string }) {
@@ -196,7 +197,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                 </span>
                 <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
               </button>
-              {openRun === r.id && logText !== null && <pre className="log">{logText || "暂无日志"}</pre>}
+              {openRun === r.id && logText !== null && <RunLog text={logText} />}
             </Fragment>
           ))}
           {!runs.length && <div className="panel-quiet">还没有运行记录</div>}
