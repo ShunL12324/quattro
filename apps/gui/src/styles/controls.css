@@ -1,7 +1,6 @@
 /* Controls: buttons, icon buttons, inputs, segmented control, select, menus, keycaps, tags, counts, fields. */
 
-/* review: a flat edge keeps secondary buttons visible on any surface; inside raised
- * containers (cards, sheets, dialogs) they sit as wells instead of vanishing */
+/* inside raised containers (cards, sheets, dialogs) secondary buttons sit as wells */
 .btn {
   height: var(--h-ctl);
   display: inline-flex;
@@ -19,7 +18,9 @@
   font-weight: var(--weight-medium);
   color: var(--text-1);
   background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
+
+  /* a flat edge keeps secondary buttons visible on any surface */
+  box-shadow: inset 0 0 0 1px var(--line-faint);
   transition:
     background var(--dur-fast),
     color var(--dur-fast);
@@ -224,8 +225,8 @@
   border: 0;
   padding: 0;
   cursor: pointer;
-  background: var(--surface-sunken);
-  box-shadow: var(--well-shadow);
+  background: var(--line-faint);
+  box-shadow: inset 0 0 0 1px var(--line);
   transition: background var(--dur-base);
 }
 
@@ -336,9 +337,14 @@
 }
 
 .menu-item .nm {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  align-items: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .menu-item .nm em {
@@ -541,12 +547,6 @@
   animation: q-spin 0.9s linear infinite;
 }
 
-/* review: a flat edge keeps secondary buttons visible on any surface; inside raised
- * containers (cards, sheets, dialogs) they sit as wells instead of vanishing */
-.btn {
-  box-shadow: inset 0 0 0 1px var(--line-faint);
-}
-
 :is(.set-group, .sheet, .dialog, .needs) .btn:not(.btn--primary):not(.btn--ghost):not(.btn--danger) {
   background: var(--surface-sunken);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -554,11 +554,6 @@
 
 :is(.set-group, .sheet, .dialog, .needs) .btn:not(.btn--primary):not(.btn--ghost):not(.btn--danger):hover {
   background: var(--surface-hover);
-}
-
-.switch {
-  background: var(--line-faint);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .err-msg {
@@ -629,14 +624,6 @@
 
 .menu-item > div {
   min-width: 0;
-}
-
-.menu-item .nm {
-  display: flex;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* form labels with an icon; a quiet section line inside dialogs */
