@@ -56,8 +56,12 @@ fn with<T>(f: impl FnOnce(&mut Cache) -> T) -> T {
 /// Loads the saved lists and keeps every engine's list fresh for the daemon's lifetime.
 pub fn start(home: &Path) {
     let file = home.join("models.json");
-    let saved: HashMap<String, Entry> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    with(|c| { c.file = Some(file); c.entries = saved; });
+    let saved: HashMap<String, Entry> =
+        std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    with(|c| {
+        c.file = Some(file);
+        c.entries = saved;
+    });
     tokio::spawn(async {
         loop {
             for engine in ENGINES {
@@ -76,14 +80,14 @@ pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
     if !ENGINES.contains(&engine) {
         bail!("unknown engine {engine:?}");
     }
-    if !refresh {
-        if let Some(e) = with(|c| c.entries.get(engine).cloned()) {
-            if e.at.elapsed().unwrap_or(TTL) >= TTL {
-                let engine = engine.to_string();
-                tokio::spawn(async move { let _ = fetch(&engine).await; });
-            }
-            return Ok(e.models);
+    if !refresh && let Some(e) = with(|c| c.entries.get(engine).cloned()) {
+        if e.at.elapsed().unwrap_or(TTL) >= TTL {
+            let engine = engine.to_string();
+            tokio::spawn(async move {
+                let _ = fetch(&engine).await;
+            });
         }
+        return Ok(e.models);
     }
     fetch(engine).await
 }
@@ -92,14 +96,18 @@ pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
 async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
     let busy = with(|c| {
         let busy = c.probing.iter().any(|e| e == engine);
-        if !busy { c.probing.push(engine.to_string()); }
+        if !busy {
+            c.probing.push(engine.to_string());
+        }
         busy
     });
     if busy {
         // another probe is running: wait for it instead of starting a second CLI
         for _ in 0..(PROBE_TIMEOUT.as_millis() / 250) {
             tokio::time::sleep(Duration::from_millis(250)).await;
-            if !with(|c| c.probing.iter().any(|e| e == engine)) { break; }
+            if !with(|c| c.probing.iter().any(|e| e == engine)) {
+                break;
+            }
         }
         return with(|c| c.entries.get(engine).map(|e| e.models.clone())).context("model probe failed");
     }
@@ -162,10 +170,10 @@ impl Session {
     /// Reads lines until one satisfies `pick`.
     async fn until<T>(&mut self, mut pick: impl FnMut(&Value) -> Option<T>) -> Result<T> {
         while let Some(line) = self.lines.next_line().await? {
-            if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                if let Some(t) = pick(&v) {
-                    return Ok(t);
-                }
+            if let Ok(v) = serde_json::from_str::<Value>(&line)
+                && let Some(t) = pick(&v)
+            {
+                return Ok(t);
             }
         }
         bail!("the process exited before answering")
@@ -182,17 +190,27 @@ fn str_at<'a>(v: &'a Value, p: &str) -> Option<&'a str> {
 // ---------------------------------------------------------------- claude
 
 async fn claude() -> Result<Vec<ModelInfo>> {
-    let mut s = Session::start("claude", &["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])?;
-    s.send(&json!({ "type": "control_request", "request_id": "quattro-models", "request": { "subtype": "list_models" } })).await?;
+    let mut s = Session::start(
+        "claude",
+        &["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
+    )?;
+    s.send(
+        &json!({ "type": "control_request", "request_id": "quattro-models", "request": { "subtype": "list_models" } }),
+    )
+    .await?;
     let resp = s
-        .until(|v| (v["type"] == "control_response" && str_at(v, "/response/request_id") == Some("quattro-models")).then(|| v["response"].clone()))
+        .until(|v| {
+            (v["type"] == "control_response" && str_at(v, "/response/request_id") == Some("quattro-models"))
+                .then(|| v["response"].clone())
+        })
         .await?;
     if resp["subtype"] != "success" {
         bail!("claude: {}", str_at(&resp, "/error").unwrap_or("list_models failed"));
     }
     let list = resp.pointer("/response/models").and_then(Value::as_array).cloned().unwrap_or_default();
     // "default" is not a model of its own: it marks which real model is the default.
-    let default_model = list.iter().find(|m| m["value"] == "default").and_then(|m| str_at(m, "/resolvedModel")).map(String::from);
+    let default_model =
+        list.iter().find(|m| m["value"] == "default").and_then(|m| str_at(m, "/resolvedModel")).map(String::from);
     Ok(list
         .iter()
         .filter(|m| m["value"] != "default" && m["disabled"] != true)
@@ -264,7 +282,8 @@ async fn agy() -> Result<Vec<ModelInfo>> {
     s.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": 1, "clientCapabilities": {} } })).await?;
     s.until(|v| (v["id"] == 1).then_some(())).await?;
     let cwd = std::env::temp_dir().to_string_lossy().replace('\\', "/");
-    s.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "session/new", "params": { "cwd": cwd, "mcpServers": [] } })).await?;
+    s.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "session/new", "params": { "cwd": cwd, "mcpServers": [] } }))
+        .await?;
     let resp = s.until(|v| (v["id"] == 2).then(|| v.clone())).await?;
     if let Some(e) = resp.get("error") {
         bail!("agy: {}", str_at(e, "/message").unwrap_or("session/new failed"));
@@ -272,7 +291,9 @@ async fn agy() -> Result<Vec<ModelInfo>> {
     let r = &resp["result"];
     // Be a polite client: close the throwaway session before the process goes away.
     if let Some(id) = str_at(r, "/sessionId") {
-        let _ = s.send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "session/close", "params": { "sessionId": id } })).await;
+        let _ = s
+            .send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "session/close", "params": { "sessionId": id } }))
+            .await;
     }
     // Efforts per family, from the leveled ids in availableModels.
     let mut efforts: HashMap<String, Vec<String>> = HashMap::new();
@@ -288,8 +309,10 @@ async fn agy() -> Result<Vec<ModelInfo>> {
         e.sort_by_key(|l| LEVELS.iter().position(|x| x == l));
     }
     let opts = r["configOptions"].as_array().cloned().unwrap_or_default();
-    let model_opt = opts.iter().find(|o| o["category"] == "model" || o["id"] == "model").context("agy reported no model option")?;
-    let effort_default = opts.iter().find(|o| o["id"] == "thought_level").and_then(|o| str_at(o, "/currentValue")).map(String::from);
+    let model_opt =
+        opts.iter().find(|o| o["category"] == "model" || o["id"] == "model").context("agy reported no model option")?;
+    let effort_default =
+        opts.iter().find(|o| o["id"] == "thought_level").and_then(|o| str_at(o, "/currentValue")).map(String::from);
     let current = str_at(model_opt, "/currentValue").unwrap_or_default().to_string();
     Ok(model_opt["options"]
         .as_array()

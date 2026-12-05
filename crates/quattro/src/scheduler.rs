@@ -113,11 +113,8 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let member = db.set_status(m.id, "working", "starting")?;
 
     // Routed messages always; recent unrouted chat as context, capped.
-    let ambient: Vec<Message> = db
-        .messages(m.group_id, m.cursor, None, AMBIENT_LIMIT)?
-        .into_iter()
-        .filter(|x| x.sender != m.name)
-        .collect();
+    let ambient: Vec<Message> =
+        db.messages(m.group_id, m.cursor, None, AMBIENT_LIMIT)?.into_iter().filter(|x| x.sender != m.name).collect();
     let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - ambient.len() as i64).max(0);
     let mut messages: Vec<(Message, bool)> = pending.into_iter().map(|x| (x, true)).collect();
     for x in ambient {
@@ -142,10 +139,10 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let prompt = prompts::wake(&Wake { group: &group, team: &team, messages: &messages, omitted, my_cards: &my_cards });
     let turn = Turn { member, group, run, system, prompt, stop: Arc::new(Notify::new()) };
 
-    app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
-        turn.member.id,
-        RunHandle { pid: None, stop: turn.stop.clone() },
-    );
+    app.running
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(turn.member.id, RunHandle { pid: None, stop: turn.stop.clone() });
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
     Ok(Some(turn))
@@ -221,7 +218,10 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
                 app.system_message(
                     t.group.id,
-                    &format!("{}'s turn failed: {why}. Its messages stay pending; post to it or retry it to run again.", t.member.name),
+                    &format!(
+                        "{}'s turn failed: {why}. Its messages stay pending; post to it or retry it to run again.",
+                        t.member.name
+                    ),
                 );
             }
         }

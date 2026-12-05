@@ -260,8 +260,11 @@ pub fn run(cli: Cli) -> Result<()> {
         return Ok(());
     }
     if let Cmd::Group(GroupCmd::Create { name, cwd, lead }) = &cli.cmd {
-        let g: Group =
-            Client::new().json("POST", "/api/groups", Some(json!({ "name": name, "cwd": cwd, "lead": lead.json() })))?;
+        let g: Group = Client::new().json(
+            "POST",
+            "/api/groups",
+            Some(json!({ "name": name, "cwd": cwd, "lead": lead.json() })),
+        )?;
         println!("created group {} ({}) at {}", g.id, g.name, g.cwd);
         return Ok(());
     }
@@ -270,9 +273,14 @@ pub fn run(cli: Cli) -> Result<()> {
     if let Cmd::Models { engine, refresh } = &cli.cmd {
         let (engine, refresh) = (engine.clone(), *refresh);
         let c = Client::new();
-        let list: Vec<Value> = c.json("GET", &format!("/api/engines/{engine}/models{}", if refresh { "?refresh=true" } else { "" }), None)?;
+        let list: Vec<Value> = c.json(
+            "GET",
+            &format!("/api/engines/{engine}/models{}", if refresh { "?refresh=true" } else { "" }),
+            None,
+        )?;
         for m in list {
-            let efforts: Vec<&str> = m["efforts"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            let efforts: Vec<&str> =
+                m["efforts"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
             println!(
                 "{}{}\t{}\tefforts: {}",
                 m["id"].as_str().unwrap_or_default(),
@@ -288,22 +296,28 @@ pub fn run(cli: Cli) -> Result<()> {
     let c = &ctx.client;
     match cli.cmd {
         Cmd::Say { text } => {
-            let m: Message = c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text_arg(text)? })))?;
+            let m: Message =
+                c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text_arg(text)? })))?;
             println!("posted #{}", m.id);
         }
         Cmd::Ask { text } => {
-            let m: Message = c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text_arg(text)?, "ask": true })))?;
+            let m: Message = c.json(
+                "POST",
+                &ctx.path("/messages"),
+                Some(json!({ "sender": ctx.me, "text": text_arg(text)?, "ask": true })),
+            )?;
             println!("posted #{}", m.id);
         }
         Cmd::Read { before: Some(before), limit } => {
-            let msgs: Vec<Message> = c.json("GET", &ctx.path(&format!("/messages?before={before}&limit={limit}")), None)?;
+            let msgs: Vec<Message> =
+                c.json("GET", &ctx.path(&format!("/messages?before={before}&limit={limit}")), None)?;
             print_messages(&msgs, &ctx.me);
         }
         Cmd::Read { before: None, limit } => {
             if ctx.me == BOSS {
                 let msgs: Vec<Message> = c.json("GET", &ctx.path(&format!("/messages?limit={limit}")), None)?;
                 print_messages(&msgs, &ctx.me);
-        return Ok(());
+                return Ok(());
             }
             let v: Value = c.json("POST", &ctx.path("/read"), Some(json!({ "member": ctx.me, "limit": limit })))?;
             let msgs: Vec<Message> = serde_json::from_value(v["messages"].clone())?;
@@ -376,7 +390,8 @@ pub fn run(cli: Cli) -> Result<()> {
 
 fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
     let c = &ctx.client;
-    let patch = |id: i64, body: Value| -> Result<Card> { c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body)) };
+    let patch =
+        |id: i64, body: Value| -> Result<Card> { c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body)) };
     let card: Card = match cmd {
         CardCmd::Add { title, to, body } => c.json(
             "POST",
@@ -385,7 +400,13 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         )?,
         CardCmd::Show { id } => {
             let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
-            println!("{}\ncreated by {} · updated {}\n\n{}", format_card(&card), card.created_by, card.updated_at, card.body);
+            println!(
+                "{}\ncreated by {} · updated {}\n\n{}",
+                format_card(&card),
+                card.created_by,
+                card.updated_at,
+                card.body
+            );
             return Ok(());
         }
         CardCmd::Move { id, status } => patch(id, json!({ "status": status }))?,

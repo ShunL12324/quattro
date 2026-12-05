@@ -166,7 +166,12 @@ struct Upload {
 
 /// Saves an attachment under `<cwd>/.quattro/attachments/` and returns its absolute path;
 /// members read it from there like any other file.
-async fn upload_attachment(State(app): AppState, Path(key): Path<String>, Query(q): Query<Upload>, body: axum::body::Bytes) -> ApiResult {
+async fn upload_attachment(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<Upload>,
+    body: axum::body::Bytes,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::Path::new(&g.cwd).join(".quattro").join("attachments");
     std::fs::create_dir_all(&dir)?;
@@ -226,7 +231,11 @@ async fn recruit(State(app): AppState, Path(key): Path<String>, Json(b): Json<Re
     ok(app.recruit(g.id, b.by.as_deref().unwrap_or(BOSS), &b.name, b.cfg)?)
 }
 
-async fn configure(State(app): AppState, Path((key, name)): Path<(String, String)>, Json(b): Json<MemberConfig>) -> ApiResult {
+async fn configure(
+    State(app): AppState,
+    Path((key, name)): Path<(String, String)>,
+    Json(b): Json<MemberConfig>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.configure(g.id, &name, b)?)
 }
@@ -283,7 +292,11 @@ async fn create_card(State(app): AppState, Path(key): Path<String>, Json(b): Jso
     ok(app.create_card(g.id, b.by.as_deref().unwrap_or(BOSS), &b.title, &b.body, b.assignee.as_deref())?)
 }
 
-async fn update_card(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<CardPatch>) -> ApiResult {
+async fn update_card(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<CardPatch>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.update_card(g.id, id, b)?)
 }
@@ -319,7 +332,11 @@ struct GuideQuery {
     member: Option<String>,
 }
 
-async fn guide(State(app): AppState, Path((key, topic)): Path<(String, String)>, Query(q): Query<GuideQuery>) -> ApiResult<String> {
+async fn guide(
+    State(app): AppState,
+    Path((key, topic)): Path<(String, String)>,
+    Query(q): Query<GuideQuery>,
+) -> ApiResult<String> {
     let g = group(&app, &key)?;
     let member = match q.member {
         Some(name) => app.member(g.id, &name)?,

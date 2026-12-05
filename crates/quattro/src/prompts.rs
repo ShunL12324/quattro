@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::model::{Card, Group, Member, Message, BOSS};
+use crate::model::{BOSS, Card, Group, Member, Message};
 
 const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
 const LEAD: &str = include_str!("../prompts/lead.md");
@@ -71,7 +71,11 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     let ask = if m.kind == "ask" { "[decision request] " } else { "" };
     let text = m.text.trim().replace('\n', "\n      ");
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
-    let files = if m.attachments.is_empty() { String::new() } else { format!("\n      attachments: {}", m.attachments.join(", ")) };
+    let files = if m.attachments.is_empty() {
+        String::new()
+    } else {
+        format!("\n      attachments: {}", m.attachments.join(", "))
+    };
     format!("{marker} #{} [{time}] {sender}: {ask}{reply}{text}{files}", m.id)
 }
 

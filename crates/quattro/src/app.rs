@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use tokio::sync::{Notify, broadcast};
 
 use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions, valid_name};
-use crate::store::{CardPatch, MemberConfig, Store, MessageExtra};
+use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
 pub struct Config {
     pub home: PathBuf,
@@ -43,10 +43,8 @@ pub struct App {
 /// - a boss message that mentions no member goes to the lead.
 pub fn route<'a>(sender: &str, mentions: &[String], members: &'a [Member]) -> Vec<&'a Member> {
     let everyone = mentions.iter().any(|m| m == ALL);
-    let mut targets: Vec<&Member> = members
-        .iter()
-        .filter(|m| m.name != sender && (everyone || mentions.contains(&m.name)))
-        .collect();
+    let mut targets: Vec<&Member> =
+        members.iter().filter(|m| m.name != sender && (everyone || mentions.contains(&m.name))).collect();
     if targets.is_empty() && sender == BOSS {
         targets.extend(members.iter().filter(|m| m.is_lead));
     }
@@ -56,7 +54,13 @@ pub fn route<'a>(sender: &str, mentions: &[String], members: &'a [Member]) -> Ve
 impl App {
     pub fn new(cfg: Config, store: Store) -> Arc<Self> {
         let (events, _) = broadcast::channel(1024);
-        Arc::new(Self { cfg, store: Mutex::new(store), events, wake: Notify::new(), running: Mutex::new(HashMap::new()) })
+        Arc::new(Self {
+            cfg,
+            store: Mutex::new(store),
+            events,
+            wake: Notify::new(),
+            running: Mutex::new(HashMap::new()),
+        })
     }
 
     pub fn db(&self) -> MutexGuard<'_, Store> {
@@ -90,7 +94,9 @@ impl App {
         let cwd = dunce(&cwd);
         let lead = MemberConfig {
             engine: Some(lead.engine.unwrap_or_else(|| "claude".into())),
-            role: Some(lead.role.unwrap_or_else(|| "Team lead: triages the boss's requests, plans, assigns and integrates work".into())),
+            role: Some(lead.role.unwrap_or_else(|| {
+                "Team lead: triages the boss's requests, plans, assigns and integrates work".into()
+            })),
             ..lead
         };
         check_engine(lead.engine.as_deref())?;
@@ -105,7 +111,13 @@ impl App {
         Ok(group)
     }
 
-    pub fn update_group(&self, id: i64, name: Option<&str>, cwd: Option<&str>, chain_budget: Option<i64>) -> Result<Group> {
+    pub fn update_group(
+        &self,
+        id: i64,
+        name: Option<&str>,
+        cwd: Option<&str>,
+        chain_budget: Option<i64>,
+    ) -> Result<Group> {
         let g = self.db().update_group(id, name, cwd, chain_budget)?;
         self.emit(Event::Group { group: g.clone() });
         Ok(g)
@@ -137,7 +149,8 @@ impl App {
             }
             let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
             // System notices inform; they never wake anyone or wait on the boss.
-            let mut mentions: Vec<String> = if sender == SYSTEM { vec![] } else { parse_mentions(text).into_iter().filter(known).collect() };
+            let mut mentions: Vec<String> =
+                if sender == SYSTEM { vec![] } else { parse_mentions(text).into_iter().filter(known).collect() };
             // Replying to a message wakes its author, as if they had been mentioned.
             if let Some(id) = extra.reply_to {
                 let author = db.message(group_id, id)?.sender;
@@ -154,7 +167,13 @@ impl App {
                     mentions.insert(0, BOSS.to_string());
                 }
             }
-            let kind = if sender == SYSTEM { "system" } else if extra.ask { "ask" } else { "chat" };
+            let kind = if sender == SYSTEM {
+                "system"
+            } else if extra.ask {
+                "ask"
+            } else {
+                "chat"
+            };
             let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
 
             let group = if sender == BOSS {
@@ -194,11 +213,8 @@ impl App {
     pub fn read_unseen(&self, member_id: i64, limit: i64) -> Result<(Vec<Message>, i64)> {
         let db = self.db();
         let m = db.member(member_id)?;
-        let msgs: Vec<Message> = db
-            .messages(m.group_id, m.cursor, None, limit)?
-            .into_iter()
-            .filter(|x| x.sender != m.name)
-            .collect();
+        let msgs: Vec<Message> =
+            db.messages(m.group_id, m.cursor, None, limit)?.into_iter().filter(|x| x.sender != m.name).collect();
         let total = db.count_unseen(m.group_id, m.cursor, &m.name)?;
         let upto = db.max_message_id(m.group_id)?;
         db.advance_cursor(m.id, upto)?;
@@ -301,7 +317,14 @@ impl App {
 
     // ------------------------------------------------------------ cards
 
-    pub fn create_card(&self, group_id: i64, by: &str, title: &str, body: &str, assignee: Option<&str>) -> Result<Card> {
+    pub fn create_card(
+        &self,
+        group_id: i64,
+        by: &str,
+        title: &str,
+        body: &str,
+        assignee: Option<&str>,
+    ) -> Result<Card> {
         if title.trim().is_empty() {
             bail!("the card needs a title");
         }

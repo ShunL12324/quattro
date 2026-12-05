@@ -155,9 +155,8 @@ impl Engine for Claude {
                     out.push(EngineEvent::Session(id.into()));
                 }
                 let ok = !v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
-                let error = (!ok).then(|| {
-                    str_at(&v, "/result").or(str_at(&v, "/subtype")).unwrap_or("error").to_string()
-                });
+                let error =
+                    (!ok).then(|| str_at(&v, "/result").or(str_at(&v, "/subtype")).unwrap_or("error").to_string());
                 out.push(EngineEvent::Finished { ok, error });
             }
             _ => {}
@@ -179,13 +178,7 @@ impl Engine for Codex {
         // A JSON string literal is also a valid TOML basic string.
         let instructions = serde_json::to_string(t.system)?;
         args.extend(
-            [
-                "--json",
-                "--dangerously-bypass-approvals-and-sandbox",
-                "--skip-git-repo-check",
-                "-c",
-            ]
-            .map(String::from),
+            ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "-c"].map(String::from),
         );
         args.push(format!("developer_instructions={instructions}"));
         if let Some(m) = t.model {
@@ -216,16 +209,12 @@ impl Engine for Codex {
             Some("item.started") | Some("item.completed") => {
                 let item = &v["item"];
                 let activity = match str_at(item, "/type") {
-                    Some("command_execution") => {
-                        Some(describe_tool("shell", Some(item)))
-                    }
+                    Some("command_execution") => Some(describe_tool("shell", Some(item))),
                     Some("agent_message") => str_at(item, "/text").map(|t| one_line(t, 120)),
                     Some("reasoning") => Some("thinking".into()),
                     Some("file_change") => Some("editing files".into()),
                     Some("web_search") => Some(describe_tool("web search", Some(item))),
-                    Some("mcp_tool_call") => {
-                        Some(format!("mcp: {}", str_at(item, "/tool").unwrap_or("tool")))
-                    }
+                    Some("mcp_tool_call") => Some(format!("mcp: {}", str_at(item, "/tool").unwrap_or("tool"))),
                     _ => None,
                 };
                 out.extend(activity.filter(|a| !a.is_empty()).map(EngineEvent::Activity));
@@ -253,15 +242,10 @@ pub struct Agy;
 
 impl Engine for Agy {
     fn invocation(&self, t: &TurnInput) -> Result<Invocation> {
-        let mut args: Vec<String> = [
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-            "--dangerously-skip-permissions",
-        ]
-        .map(String::from)
-        .to_vec();
+        let mut args: Vec<String> =
+            ["--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions"]
+                .map(String::from)
+                .to_vec();
         if let Some(id) = t.session_id {
             args.extend(["--conversation".into(), id.into()]);
         }
