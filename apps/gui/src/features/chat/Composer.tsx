@@ -86,15 +86,18 @@ export function Composer({
     };
     fit();
     let width = el.offsetWidth;
+    let frame = 0;
+    // fit() resizes the observed textarea itself, so it runs on the next frame, not inside the callback
     const observer = new ResizeObserver(() => {
-      if (width !== el.offsetWidth) {
-        width = el.offsetWidth;
-        fit();
-      }
+      if (width === el.offsetWidth) return;
+      width = el.offsetWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
     });
     observer.observe(el);
     window.addEventListener("resize", fit);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", fit);
     };

@@ -39,12 +39,18 @@ export function ChatView({ groupId }: { groupId: number }) {
     ro.observe(el);
     // the composer floats over the conversation; the scroller reserves its height at the bottom
     const dock = col.current?.querySelector<HTMLElement>(".composer-wrap");
+    // writing the padding resizes the observed scroller, so it lands on the next frame
+    let frame = 0;
     const reserve = new ResizeObserver(() => {
-      el.style.setProperty("--dock-h", `${dock?.offsetHeight ?? 0}px`);
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        el.style.setProperty("--dock-h", `${dock?.offsetHeight ?? 0}px`);
+        if (stick.current) el.scrollTop = el.scrollHeight;
+      });
     });
     if (dock) reserve.observe(dock);
     return () => {
+      cancelAnimationFrame(frame);
       ro.disconnect();
       reserve.disconnect();
     };
