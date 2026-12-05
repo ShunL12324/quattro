@@ -1,0 +1,388 @@
+//! Antigravity members run on `agy acp` (the Agent Client Protocol, JSON-RPC over stdio), the
+//! official binary's long-lived mode: one process per member (its environment says who the
+//! member is) holding one session while the member's setup is unchanged. A turn is a
+//! `session/prompt`, answered when the turn ends; a message that arrives meanwhile is another
+//! prompt, which the running turn takes over (observed with agy 1.5.25: the first prompt ends at
+//! once and the new one carries on with both). Quattro never touches agy's credentials.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::{mpsc, oneshot};
+
+use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+
+/// A turn longer than this is stopped.
+const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
+/// How long setup requests (initialize, session/new, …) may take.
+const ANSWER: Duration = Duration::from_secs(90);
+
+/// One member's `agy acp` process.
+struct Agent {
+    out: mpsc::UnboundedSender<String>,
+    next: AtomicI64,
+    answers: Mutex<HashMap<i64, oneshot::Sender<Result<Value, String>>>>,
+    /// session id -> the turn following it
+    sessions: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
+    /// the session this process has open, and the setup it was opened with
+    open: Mutex<Option<(String, String)>>,
+    /// what the process was started with (folder, environment): a change needs a new process
+    started_with: String,
+    alive: AtomicBool,
+}
+
+fn agents() -> &'static tokio::sync::Mutex<HashMap<i64, Arc<Agent>>> {
+    static AGENTS: OnceLock<tokio::sync::Mutex<HashMap<i64, Arc<Agent>>>> = OnceLock::new();
+    AGENTS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
+}
+
+fn hash(parts: &[&str]) -> String {
+    let mut h = Sha256::new();
+    for p in parts {
+        h.update(p.as_bytes());
+        h.update([0]);
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The member's agent process, started on first use (again if it went down or its folder or
+/// environment changed).
+async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
+    let env_key: Vec<String> = ctx.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let started_with = hash(&[&ctx.cwd.to_string_lossy(), &env_key.join("\n")]);
+    let mut all = agents().lock().await;
+    if let Some(a) =
+        all.get(&ctx.member.id).filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with)
+    {
+        return Ok(a.clone());
+    }
+    if let Some(old) = all.remove(&ctx.member.id) {
+        old.alive.store(false, Ordering::SeqCst);
+        let _ = old.out.send(String::new()); // its writer ends; the process exits on EOF
+    }
+    let mut cmd = Command::new("agy");
+    cmd.args(["acp", "--dangerously-skip-permissions"])
+        .current_dir(ctx.cwd)
+        .envs(ctx.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let mut child = cmd.spawn().context("starting agy acp (is Antigravity installed and on PATH?)")?;
+    let mut stdin = child.stdin.take().context("no stdin")?;
+    let stdout = child.stdout.take().context("no stdout")?;
+    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let a = Arc::new(Agent {
+        out: tx,
+        next: AtomicI64::new(1),
+        answers: Mutex::new(HashMap::new()),
+        sessions: Mutex::new(HashMap::new()),
+        open: Mutex::new(None),
+        started_with,
+        alive: AtomicBool::new(true),
+    });
+    tokio::spawn(async move {
+        // an empty line asks the writer to end (stdin closes, the process exits)
+        while let Some(line) = rx.recv().await {
+            if line.is_empty()
+                || stdin.write_all(line.as_bytes()).await.is_err()
+                || stdin.write_all(b"\n").await.is_err()
+            {
+                break;
+            }
+        }
+    });
+    let reader = a.clone();
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if let Some(v) = parse_json(&line) {
+                reader.dispatch(v);
+            }
+        }
+        reader.alive.store(false, Ordering::SeqCst);
+        reader.answers.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        reader.sessions.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        let _ = child.wait().await;
+    });
+    a.call("initialize", json!({ "protocolVersion": 1, "clientCapabilities": {} }), ANSWER)
+        .await
+        .context("agy acp did not initialize")?;
+    all.insert(ctx.member.id, a.clone());
+    Ok(a)
+}
+
+impl Agent {
+    fn dispatch(&self, v: Value) {
+        let id = v.get("id").and_then(Value::as_i64);
+        match (id, v.get("method").and_then(Value::as_str)) {
+            (Some(id), None) => {
+                if let Some(tx) = self.answers.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
+                    let r = match v.get("error") {
+                        Some(e) => Err(str_at(e, "/message").unwrap_or("error").to_string()),
+                        None => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
+                    };
+                    let _ = tx.send(r);
+                }
+            }
+            // the agent asks something: allow tool calls (members have full access everywhere);
+            // nothing else is offered to it (no client file system or terminal)
+            (Some(id), Some(method)) => {
+                let answer = if method == "session/request_permission" {
+                    let option = v
+                        .pointer("/params/options")
+                        .and_then(Value::as_array)
+                        .and_then(|o| {
+                            o.iter()
+                                .find(|x| str_at(x, "/kind").is_some_and(|k| k.starts_with("allow")))
+                                .or_else(|| o.first())
+                        })
+                        .and_then(|x| str_at(x, "/optionId"))
+                        .unwrap_or("allow")
+                        .to_string();
+                    json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": { "outcome": "selected", "optionId": option } } })
+                } else {
+                    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("quattro does not answer {method}") } })
+                };
+                let _ = self.out.send(answer.to_string());
+            }
+            (None, Some(_)) => {
+                if let Some(s) = v.pointer("/params/sessionId").and_then(Value::as_str)
+                    && let Some(tx) = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(s)
+                {
+                    let _ = tx.send(v);
+                }
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// Sends a request; the answer arrives on the returned receiver.
+    fn request(&self, method: &str, params: Value) -> Result<oneshot::Receiver<Result<Value, String>>> {
+        let id = self.next.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = oneshot::channel();
+        self.answers.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
+        self.out
+            .send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string())
+            .map_err(|_| anyhow!("agy acp is not running"))?;
+        Ok(rx)
+    }
+
+    async fn call(&self, method: &str, params: Value, wait: Duration) -> Result<Value> {
+        let rx = self.request(method, params)?;
+        match tokio::time::timeout(wait, rx).await {
+            Ok(Ok(Ok(v))) => Ok(v),
+            Ok(Ok(Err(e))) => Err(anyhow!("agy {method}: {e}")),
+            Ok(Err(_)) => Err(anyhow!("agy acp stopped while answering {method}")),
+            Err(_) => Err(anyhow!("agy acp did not answer {method}")),
+        }
+    }
+
+    fn notify(&self, method: &str, params: Value) {
+        let _ = self.out.send(json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string());
+    }
+}
+
+/// The model id to use: agy names a model's effort in its id (`gemini-4-neon-high`).
+fn model_id(model: Option<&str>, effort: Option<&str>, current: Option<&str>) -> Option<String> {
+    const LEVELS: [&str; 5] = ["-low", "-medium", "-high", "-xhigh", "-max"];
+    let base = |m: &str| LEVELS.iter().find_map(|l| m.strip_suffix(l)).unwrap_or(m).to_string();
+    match (model, effort) {
+        (Some(m), Some(e)) => Some(format!("{}-{e}", base(m))),
+        (Some(m), None) => Some(m.to_string()),
+        (None, Some(e)) => current.map(|c| format!("{}-{e}", base(c))),
+        (None, None) => None,
+    }
+}
+
+fn state_file(ctx: &TurnCtx) -> PathBuf {
+    ctx.home.join("members").join(ctx.member.id.to_string()).join("agy.json")
+}
+
+/// The member's session in its process: its own (loaded if the process has not opened it) while
+/// the setup is unchanged, else a new one with the member's rules and model.
+async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
+    let setup =
+        hash(&[ctx.system, ctx.member.model.as_deref().unwrap_or(""), ctx.member.effort.as_deref().unwrap_or("")]);
+    let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
+    let mine = ctx.session.filter(|s| {
+        saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s) && str_at(v, "/setup") == Some(&setup))
+    });
+    let open = a.open.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let cwd = ctx.cwd.to_string_lossy().into_owned();
+    let meta = json!({ "antigravity": { "systemPrompt": { "append": ctx.system } } });
+    let id = match (mine, open) {
+        (Some(s), Some((o, _))) if o == s => s.to_string(),
+        (Some(s), _) => {
+            match a
+                .call("session/load", json!({ "sessionId": s, "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER)
+                .await
+            {
+                Ok(_) => {
+                    log(ctx.log, "--- agy: loaded the member's session ---");
+                    s.to_string()
+                }
+                Err(e) => {
+                    log(ctx.log, &format!("--- agy: could not load the session ({e:#}); a new one ---"));
+                    new_session(a, ctx, &cwd, &meta).await?
+                }
+            }
+        }
+        (None, _) => new_session(a, ctx, &cwd, &meta).await?,
+    };
+    *a.open.lock().unwrap_or_else(|e| e.into_inner()) = Some((id.clone(), setup.clone()));
+    let file = state_file(ctx);
+    std::fs::create_dir_all(file.parent().unwrap_or(ctx.home))?;
+    std::fs::write(file, json!({ "session": id, "setup": setup }).to_string())?;
+    Ok(id)
+}
+
+async fn new_session(a: &Agent, ctx: &TurnCtx<'_>, cwd: &str, meta: &Value) -> Result<String> {
+    let r = a.call("session/new", json!({ "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER).await?;
+    let id = str_at(&r, "/sessionId").context("session/new returned no session id")?.to_string();
+    let current = str_at(&r, "/models/currentModelId");
+    if let Some(m) = model_id(ctx.member.model.as_deref(), ctx.member.effort.as_deref(), current) {
+        a.call("session/set_model", json!({ "sessionId": id, "modelId": m }), ANSWER)
+            .await
+            .with_context(|| format!("choosing the model {m}"))?;
+    }
+    log(ctx.log, "--- agy: a new session ---");
+    Ok(id)
+}
+
+fn prompt(a: &Agent, session: &str, text: &str) -> Result<oneshot::Receiver<Result<Value, String>>> {
+    a.request("session/prompt", json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] }))
+}
+
+/// Runs the member's turn in its session.
+pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
+    let a = agent(&ctx).await?;
+    let session = session(&a, &ctx).await?;
+    std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
+    let (tx, mut updates) = mpsc::unbounded_channel();
+    a.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone(), tx);
+    let out = follow(&a, &mut ctx, &session, &mut updates).await;
+    a.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&session);
+    let mut out = out?;
+    out.session = Some(session);
+    Ok(out)
+}
+
+async fn follow(
+    a: &Agent,
+    ctx: &mut TurnCtx<'_>,
+    session: &str,
+    updates: &mut mpsc::UnboundedReceiver<Value>,
+) -> Result<Outcome> {
+    let mut out = Outcome::default();
+    // the newest prompt: the turn is over when it is answered (an earlier one ends when a newer
+    // one takes over)
+    let mut answer = prompt(a, session, ctx.prompt)?;
+    let mut stopping = false;
+    let mut text = String::new();
+    let deadline = tokio::time::sleep(MAX_TURN);
+    tokio::pin!(deadline);
+    loop {
+        let incoming = async {
+            match ctx.live.as_mut() {
+                Some(rx) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = ctx.stop.notified(), if !stopping => {
+                stopping = true;
+                a.notify("session/cancel", json!({ "sessionId": session }));
+            }
+            Some(msg) = incoming => {
+                log(ctx.log, &format!("--- live input ---\n{msg}"));
+                answer = prompt(a, session, &msg)?;
+            }
+            Some(v) = updates.recv() => {
+                log(ctx.log, &v.to_string());
+                let u = &v["params"]["update"];
+                match str_at(u, "/sessionUpdate") {
+                    Some("tool_call") => {
+                        out.did_work = true;
+                        let name = str_at(u, "/name").or(str_at(u, "/title")).unwrap_or("tool");
+                        (ctx.activity)(describe_tool(name, u.get("args").or(u.get("rawInput"))));
+                    }
+                    Some("agent_message_chunk") => {
+                        text.push_str(str_at(u, "/content/text").unwrap_or(""));
+                    }
+                    _ => {}
+                }
+            }
+            r = &mut answer => {
+                // a newer prompt may have arrived just now: it carries the turn on
+                if let Some(rx) = ctx.live.as_mut() {
+                    rx.close();
+                    let queued: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+                    if !queued.is_empty() && !stopping {
+                        let msg = queued.join("\n\n");
+                        log(ctx.log, &format!("--- live input ---\n{msg}"));
+                        answer = prompt(a, session, &msg)?;
+                        continue;
+                    }
+                }
+                if !text.trim().is_empty() {
+                    out.did_work = true;
+                    (ctx.activity)(one_line(&text, 120));
+                }
+                match r {
+                    Ok(Ok(v)) => match str_at(&v, "/stopReason") {
+                        Some("end_turn") => out.ok = true,
+                        Some("cancelled") => out.stopped = true,
+                        other => out.error = Some(format!("the turn ended: {}", other.unwrap_or("unknown"))),
+                    },
+                    Ok(Err(e)) if stopping => {
+                        let _ = e;
+                        out.stopped = true;
+                    }
+                    Ok(Err(e)) => out.error = Some(one_line(&e, 300)),
+                    Err(_) => out.error = Some("agy acp stopped during the turn".into()),
+                }
+                return Ok(out);
+            }
+            _ = &mut deadline => {
+                a.notify("session/cancel", json!({ "sessionId": session }));
+                out.error = Some(format!("the turn ran longer than {} minutes", MAX_TURN.as_secs() / 60));
+                return Ok(out);
+            }
+        }
+    }
+}
+
+/// The member's conversation is over: end its process (a new session starts next time).
+pub async fn forget(member_id: i64) {
+    if let Some(a) = agents().lock().await.remove(&member_id) {
+        a.alive.store(false, Ordering::SeqCst);
+        let _ = a.out.send(String::new());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn model_ids_carry_the_effort() {
+        assert_eq!(model_id(Some("gemini-4-neon"), Some("low"), None).as_deref(), Some("gemini-4-neon-low"));
+        assert_eq!(model_id(Some("gemini-4-neon-high"), Some("low"), None).as_deref(), Some("gemini-4-neon-low"));
+        assert_eq!(model_id(Some("gemini-4-carbon-medium"), None, None).as_deref(), Some("gemini-4-carbon-medium"));
+        assert_eq!(model_id(None, Some("xhigh"), Some("gemini-4-neon-high")).as_deref(), Some("gemini-4-neon-xhigh"));
+        assert_eq!(model_id(None, None, Some("gemini-4-neon-high")), None);
+    }
+}

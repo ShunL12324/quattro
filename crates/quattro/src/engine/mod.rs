@@ -5,7 +5,8 @@
 //!   which takes messages mid-turn ([`claude`]).
 //! - Codex: one thread per member on a Codex app-server the daemon keeps; messages that arrive
 //!   mid-turn are added to the running turn ([`codex`]).
-//! - Antigravity: one process per turn for now ([`process`]).
+//! - Antigravity: one `agy acp` process and session per member; a message that arrives mid-turn
+//!   is another prompt, which the running turn takes over ([`agy`]).
 
 use std::io::Write;
 use std::path::Path;
@@ -16,9 +17,9 @@ use tokio::sync::{Notify, mpsc};
 
 use crate::model::Member;
 
+pub mod agy;
 pub mod claude;
 pub mod codex;
-pub mod process;
 
 /// Everything an engine needs to run one turn of a member.
 pub struct TurnCtx<'a> {
@@ -63,22 +64,24 @@ pub struct Outcome {
 
 /// Whether the engine takes messages while a turn runs.
 pub fn live_input(engine: &str) -> bool {
-    matches!(engine, "claude" | "codex")
+    matches!(engine, "claude" | "codex" | "agy")
 }
 
 pub async fn run_turn(engine: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
     match engine {
         "claude" => claude::run_turn(ctx).await,
         "codex" => codex::run_turn(ctx).await,
-        other => process::run_turn(other, ctx).await,
+        "agy" => agy::run_turn(ctx).await,
+        other => anyhow::bail!("unknown engine {other}"),
     }
 }
 
 /// A member's conversation is over (session reset, member dismissed): free what the engine keeps.
-pub async fn forget(engine: &str, session: &str) {
-    match engine {
-        "claude" => claude::forget(session).await,
-        "codex" => codex::forget(session).await,
+pub async fn forget(member: &Member) {
+    match (member.engine.as_str(), member.session_id.as_deref()) {
+        ("claude", Some(s)) => claude::forget(s).await,
+        ("codex", Some(s)) => codex::forget(s).await,
+        ("agy", _) => agy::forget(member.id).await,
         _ => {}
     }
 }
