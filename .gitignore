@@ -7,3 +7,4 @@ apps/gui/src-tauri/gen/
 # UX loop: browser workspace output and screenshots
 ux/.browser/.playwright-cli/
 ux/rounds/*/*.log
+ux/.browser/.playwright/

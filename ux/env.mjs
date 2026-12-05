@@ -1,10 +1,11 @@
-// UX test environments: one isolated daemon + sample project per tester, one shared GUI dev server.
+// UX test environments: one isolated daemon + sample project per tester, and one frozen build of
+// the GUI per round (so changes made during a round never reach the testers).
 //
 //   node ux/env.mjs up <round> [count]   start (default 10 testers); writes <base>/env.json
 //   node ux/env.mjs down <round>         stop the round's daemons and browser sessions
 //
 // Every tester starts like a first launch: an empty data directory (no groups), its own port,
-// its own browser session. The GUI is opened as http://localhost:1430/?daemon=<port>.
+// its own browser session (headless Chrome). The GUI is opened as http://localhost:1430/?daemon=<port>.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -30,7 +31,36 @@ if (!["up", "down"].includes(cmd) || !roundArg) {
 const round = String(roundArg).padStart(2, "0");
 const base = path.join(os.tmpdir(), "quattro-ux", `r${round}`);
 
+const CHROME = {
+  win32: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  darwin: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  linux: "/usr/bin/google-chrome",
+}[process.platform];
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Stops a process and everything it started (a daemon and its engine turns, a server). */
+function killTree(pid) {
+  try {
+    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    else process.kill(-pid, "SIGTERM"); // detached children lead their own process group
+  } catch {
+    /* already gone */
+  }
+}
+
+/** The testers' browser: headless Chrome at a desktop size (written per machine, not committed). */
+function browserConfig() {
+  fs.mkdirSync(path.join(BROWSER_DIR, ".playwright"), { recursive: true });
+  const config = {
+    browser: {
+      browserName: "chromium",
+      launchOptions: { executablePath: CHROME, headless: true, env: {} },
+      contextOptions: { viewport: { width: 1280, height: 800 }, locale: "zh-CN" },
+    },
+  };
+  fs.writeFileSync(path.join(BROWSER_DIR, ".playwright", "cli.config.json"), JSON.stringify(config, null, 2));
+}
 async function reachable(url) {
   try {
     const res = await fetch(url);
@@ -95,25 +125,15 @@ async function up() {
     );
   fs.mkdirSync(base, { recursive: true });
 
-  // shared GUI dev server (its own port, independent of `tauri dev`)
+  browserConfig();
+  // a frozen build of the GUI for this round, served on its own port
   const gui = `http://localhost:${GUI_PORT}/`;
-  if (!(await reachable(gui))) {
-    detached(
-      "pnpm",
-      [
-        "--dir",
-        path.join(ROOT, "apps", "gui"),
-        "exec",
-        "vite",
-        "--port",
-        String(GUI_PORT),
-        "--strictPort",
-      ],
-      { shell: true },
-      path.join(base, "..", "vite.log"),
-    );
-    await waitFor(gui, "GUI dev server", 60000);
-  }
+  if (await reachable(gui)) throw new Error(`port ${GUI_PORT} is busy: stop the previous round first (node ux/env.mjs down <round>)`);
+  const guiDir = path.join(base, "gui");
+  const appDir = path.join(ROOT, "apps", "gui");
+  execFileSync("pnpm", ["exec", "vite", "build", "--outDir", guiDir, "--emptyOutDir"], { cwd: appDir, stdio: "ignore", shell: true });
+  const guiPid = detached("pnpm", ["exec", "vite", "preview", "--outDir", guiDir, "--port", String(GUI_PORT), "--strictPort"], { cwd: appDir, shell: true }, path.join(base, "gui.log"));
+  await waitFor(gui, "GUI server", 60000);
 
   const cachedModels = path.join(os.homedir(), ".quattro", "models.json");
   const testers = [];
@@ -146,7 +166,7 @@ async function up() {
   }
   for (const t of testers)
     await waitFor(`http://127.0.0.1:${t.port}/api/groups`, `daemon ${t.id}`);
-  const env = { round, base, browserDir: BROWSER_DIR, gui, testers };
+  const env = { round, base, browserDir: BROWSER_DIR, gui, guiPid, testers };
   fs.writeFileSync(path.join(base, "env.json"), JSON.stringify(env, null, 2));
   console.log(JSON.stringify(env, null, 2));
 }
@@ -156,17 +176,9 @@ function down() {
   if (!fs.existsSync(file))
     return console.log(`nothing to stop for round ${round}`);
   const env = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (env.guiPid) killTree(env.guiPid);
   for (const t of env.testers) {
-    try {
-      // the whole tree: the daemon and any engine turn it is still running
-      if (process.platform === "win32")
-        execFileSync("taskkill", ["/PID", String(t.pid), "/T", "/F"], {
-          stdio: "ignore",
-        });
-      else process.kill(-t.pid);
-    } catch {
-      /* already gone */
-    }
+    killTree(t.pid);
     try {
       execFileSync("playwright-cli", [`-s=${t.session}`, "close"], {
         cwd: BROWSER_DIR,
