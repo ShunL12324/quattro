@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Api, Card, DaemonEvent, Group, Member, Message } from "./api";
 
-export type View = "chat" | "board" | "settings" | "member";
+export type View = "chat" | "board" | "member";
 
 export interface State {
   api: Api | null;
@@ -163,7 +163,12 @@ export const actions = {
     set({ view, focusMember, openCard: null });
   },
   openCard(id: number | null) {
-    set((s) => ({ openCard: id, view: id !== null && (s.view === "settings" || s.view === "member") ? "chat" : s.view }));
+    set((s) => ({ openCard: id, view: id !== null && s.view === "member" ? "chat" : s.view }));
+  },
+  /** Group settings live at the bottom of the side panel: open it and scroll there. */
+  openSettings() {
+    set({ view: "chat", openCard: null, focusMember: null, panelOpen: true });
+    window.setTimeout(() => document.getElementById("group-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));

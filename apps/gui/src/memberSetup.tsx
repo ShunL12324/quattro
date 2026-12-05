@@ -1,16 +1,20 @@
 // Engine · model · reasoning effort, as one reusable picker. Models and efforts come from
-// each engine's own CLI via the daemon (GET /api/engines/{engine}/models), cached here.
+// each engine's own CLI via the daemon (GET /api/engines/{engine}/models). The app keeps the
+// last lists in localStorage, fetches all engines at launch and refreshes them quietly, so a
+// picker never waits once the app has seen the engine.
 import { useEffect, useSyncExternalStore } from "react";
-import { ENGINES, type Engine, type ModelInfo } from "./api";
+import { ENGINES, type Api, type Engine, type ModelInfo } from "./api";
 import { EngineMark, Icon } from "./design";
 import { useStore } from "./store";
 import { EFFORT_CN, Seg, Select } from "./ui";
 
 type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
-const initial: ModelState = { models: [], loading: true, error: "" };
+const REFRESH_MS = 30 * 60 * 1000;
+const cacheKey = (engine: Engine) => `quattro.models.${engine}`;
 
-function modelList() {
-  let state = initial;
+function modelList(engine: Engine) {
+  const cached: ModelInfo[] = (() => { try { return JSON.parse(localStorage.getItem(cacheKey(engine)) ?? "[]"); } catch { return []; } })();
+  let state: ModelState = { models: cached, loading: !cached.length, error: "" };
   let latest: Promise<ModelInfo[]> | undefined;
   const listeners = new Set<() => void>();
   const publish = (next: ModelState) => {
@@ -26,19 +30,32 @@ function modelList() {
     load(fetchModels: () => Promise<ModelInfo[]>, refresh = false) {
       if (latest && !refresh) return;
       const request = latest = fetchModels();
-      publish({ ...state, loading: true, error: "" });
+      // with a cached list the refresh is silent; only an empty picker shows "loading"
+      if (!state.models.length) publish({ ...state, loading: true, error: "" });
       request.then(
-        (models) => { if (request === latest) publish({ models, loading: false, error: "" }); },
+        (models) => {
+          if (request !== latest) return;
+          localStorage.setItem(cacheKey(engine), JSON.stringify(models));
+          publish({ models, loading: false, error: "" });
+        },
         (e) => {
           if (request !== latest) return;
           latest = undefined;
-          publish({ models: [], loading: false, error: String(e.message) });
+          publish({ models: state.models, loading: false, error: state.models.length ? "" : String(e.message) });
         },
       );
     },
   };
 }
-const lists = { claude: modelList(), codex: modelList(), agy: modelList() };
+const lists = { claude: modelList("claude"), codex: modelList("codex"), agy: modelList("agy") };
+
+/** Fetches every engine's models now and every REFRESH_MS; returns the stop function. */
+export function prefetchModels(api: Api) {
+  const all = (refresh: boolean) => ENGINES.forEach(([e]) => lists[e].load(() => api.models(e), refresh));
+  all(true);
+  const timer = window.setInterval(() => all(true), REFRESH_MS);
+  return () => clearInterval(timer);
+}
 
 export function useModels(engine: Engine) {
   const api = useStore((s) => s.api)!;
@@ -88,11 +105,13 @@ export function EffortPicker({ engine, model, value, onChange }: { engine: Engin
   const m = models.find((x) => x.id === model) ?? models.find((x) => x.default);
   const efforts = m?.efforts ?? [];
   if (!efforts.length) return <span className="t4 small">{m ? "这个模型没有推理强度选项" : "—"}</span>;
-  const current = value && efforts.includes(value) ? value : "default";
-  const def = m?.default_effort ? `默认（${effortLabel(m.default_effort)}）` : "默认";
+  // null = the model's default; the default level carries a corner badge and picking it stores null
+  const def = m?.default_effort && efforts.includes(m.default_effort) ? m.default_effort : null;
+  const current = value && efforts.includes(value) ? value : (def ?? "default");
+  const options = efforts.map((e) => ({ value: e, label: <>{effortLabel(e)}{e === def && <span className="corner-tag">默认</span>}</> }));
   return (
-    <Seg fill value={current} onChange={(e: string) => onChange(e === "default" ? null : e)}
-      options={[{ value: "default", label: def }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]} />
+    <Seg fill value={current} onChange={(e: string) => onChange(e === def ? null : e)}
+      options={def ? options : [{ value: "default", label: <>默认</> }, ...options]} />
   );
 }
 

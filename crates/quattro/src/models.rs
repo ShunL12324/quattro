@@ -3,20 +3,23 @@
 //!   claude — `claude -p --input-format stream-json` + a `list_models` control request
 //!   codex  — `codex app-server`, JSON-RPC `initialize` then `model/list`
 //!   agy    — `agy acp`, `session/new`; models come back in the session's options
-//! Results are cached per engine; `refresh` asks again.
+//! Results are cached per engine (in memory and in `<home>/models.json`, so a restart answers
+//! at once). The daemon probes every engine at start and again every TTL; a stale entry is
+//! still served while a background probe replaces it. Only a never-seen engine waits.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ModelInfo {
     pub id: String,
     pub label: String,
@@ -29,21 +32,91 @@ pub struct ModelInfo {
 
 const TTL: Duration = Duration::from_secs(30 * 60);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(45);
-static CACHE: Mutex<Option<HashMap<String, (Instant, Vec<ModelInfo>)>>> = Mutex::new(None);
+const ENGINES: [&str; 3] = ["claude", "codex", "agy"];
 
-pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
-    if !refresh {
-        if let Some((at, v)) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(engine).cloned()) {
-            if at.elapsed() < TTL {
-                return Ok(v);
+#[derive(Serialize, Deserialize, Clone)]
+struct Entry {
+    at: SystemTime,
+    models: Vec<ModelInfo>,
+}
+
+#[derive(Default)]
+struct Cache {
+    file: Option<PathBuf>,
+    entries: HashMap<String, Entry>,
+    probing: Vec<String>,
+}
+
+static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+fn with<T>(f: impl FnOnce(&mut Cache) -> T) -> T {
+    f(CACHE.lock().unwrap().get_or_insert_with(Cache::default))
+}
+
+/// Loads the saved lists and keeps every engine's list fresh for the daemon's lifetime.
+pub fn start(home: &Path) {
+    let file = home.join("models.json");
+    let saved: HashMap<String, Entry> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    with(|c| { c.file = Some(file); c.entries = saved; });
+    tokio::spawn(async {
+        loop {
+            for engine in ENGINES {
+                let fresh = with(|c| c.entries.get(engine).is_some_and(|e| e.at.elapsed().unwrap_or(TTL) < TTL));
+                if !fresh {
+                    let _ = fetch(engine).await; // an engine that is not installed just stays empty
+                }
             }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+}
+
+/// The engine's models: cached when possible (stale entries refresh in the background).
+pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
+    if !ENGINES.contains(&engine) {
+        bail!("unknown engine {engine:?}");
+    }
+    if !refresh {
+        if let Some(e) = with(|c| c.entries.get(engine).cloned()) {
+            if e.at.elapsed().unwrap_or(TTL) >= TTL {
+                let engine = engine.to_string();
+                tokio::spawn(async move { let _ = fetch(&engine).await; });
+            }
+            return Ok(e.models);
         }
     }
-    let models = tokio::time::timeout(PROBE_TIMEOUT, probe(engine))
+    fetch(engine).await
+}
+
+/// Probes the engine and stores the result (one probe per engine at a time).
+async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
+    let busy = with(|c| {
+        let busy = c.probing.iter().any(|e| e == engine);
+        if !busy { c.probing.push(engine.to_string()); }
+        busy
+    });
+    if busy {
+        // another probe is running: wait for it instead of starting a second CLI
+        for _ in 0..(PROBE_TIMEOUT.as_millis() / 250) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            if !with(|c| c.probing.iter().any(|e| e == engine)) { break; }
+        }
+        return with(|c| c.entries.get(engine).map(|e| e.models.clone())).context("model probe failed");
+    }
+    let result = tokio::time::timeout(PROBE_TIMEOUT, probe(engine))
         .await
-        .with_context(|| format!("{engine} did not list its models within {}s", PROBE_TIMEOUT.as_secs()))??;
-    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(engine.to_string(), (Instant::now(), models.clone()));
-    Ok(models)
+        .with_context(|| format!("{engine} did not list its models within {}s", PROBE_TIMEOUT.as_secs()))
+        .and_then(|r| r);
+    with(|c| {
+        c.probing.retain(|e| e != engine);
+        if let Ok(models) = &result {
+            c.entries.insert(engine.to_string(), Entry { at: SystemTime::now(), models: models.clone() });
+            if let (Some(file), Ok(json)) = (&c.file, serde_json::to_vec(&c.entries)) {
+                let _ = std::fs::write(file, json);
+            }
+        }
+    });
+    result
 }
 
 async fn probe(engine: &str) -> Result<Vec<ModelInfo>> {

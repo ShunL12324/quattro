@@ -193,7 +193,7 @@ function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void })
       ...(active !== null ? [
         { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
         { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
-        { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.setView("settings") },
+        { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.openSettings() },
       ] : []),
     ];
     const t = q.trim().toLowerCase();

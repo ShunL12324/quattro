@@ -4,7 +4,8 @@ import { ChatView } from "./chat";
 import { GroupHeader, NewGroup, Rail, TitleBar } from "./chrome";
 import { Icon, LogoMark, iconMotion } from "./design";
 import { Board, Panel, TaskSheet } from "./panels";
-import { MemberPage, Settings } from "./pages";
+import { MemberPage } from "./pages";
+import { prefetchModels } from "./memberSetup";
 import { actions, useStore } from "./store";
 import { ConfirmHost } from "./ui";
 
@@ -31,6 +32,8 @@ export default function App() {
       .catch((e) => { if (active) setBoot(String(e?.message ?? e)); });
     return () => { active = false; close?.(); };
   }, []);
+  // model lists load once at launch and refresh quietly; pickers read the cache
+  useEffect(() => (api ? prefetchModels(api) : undefined), [api]);
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {
       if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
@@ -71,8 +74,6 @@ export default function App() {
             <div className="empty"><LogoMark size={56} /><h3>先建一个群</h3><p className="t3">一个群对应一个项目。负责人会按需要自己招人。</p><button className="btn btn--primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} />新建群</button></div>
           ) : active === null ? null : view === "board" ? (
             <Board groupId={active} />
-          ) : view === "settings" ? (
-            <Settings groupId={active} />
           ) : view === "member" && focusMember ? (
             <MemberPage groupId={active} name={focusMember} />
           ) : (

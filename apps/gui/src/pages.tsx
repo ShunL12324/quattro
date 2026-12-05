@@ -1,4 +1,4 @@
-// Full-canvas pages: group settings (group + lead) and a member's page (config + runs).
+// Group settings (inline in the side panel) and a member's page (config + runs).
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type Engine, type Member, type Run } from "./api";
 import { Avatar, EngineMark, Icon, WorkDot, formsFor } from "./design";
@@ -45,23 +45,29 @@ function Field({ value, onSave, mono = false, num = false, area = false, placeho
 }
 
 /** Engine · model · effort · instructions for one member (saved as you change them). */
-function MemberConfigRows({ groupId, m }: { groupId: number; m: Member }) {
+function MemberConfigRows({ groupId, m, row: R = Row }: { groupId: number; m: Member; row?: typeof Row }) {
   const api = useStore((s) => s.api)!;
   const save = (cfg: Parameters<typeof api.configure>[2]) =>
     api.configure(groupId, m.name, cfg).then(() => true, (e) => { actions.fail(String(e.message)); return false; });
   return (
     <>
-      <Row k="引擎" d="切换会开始新会话"><EnginePicker value={m.engine} onChange={(e: Engine) => void save({ engine: e, model: "", effort: "" })} /></Row>
-      <Row k="模型" d="列表由引擎自己报告"><ModelPicker engine={m.engine} value={m.model} onChange={(model) => void save({ model: model ?? "", effort: "" })} /></Row>
-      <Row k="推理强度" d="越高越慢，也越仔细"><EffortPicker engine={m.engine} model={m.model} value={m.effort} onChange={(effort) => void save({ effort: effort ?? "" })} /></Row>
-      <Row k="自定义提示" d="每一轮都附加到系统提示后面" top>
+      <R k="引擎" d="切换会开始新会话"><EnginePicker value={m.engine} onChange={(e: Engine) => void save({ engine: e, model: "", effort: "" })} /></R>
+      <R k="模型" d="列表由引擎自己报告"><ModelPicker engine={m.engine} value={m.model} onChange={(model) => void save({ model: model ?? "", effort: "" })} /></R>
+      <R k="推理强度" d="越高越慢，也越仔细"><EffortPicker engine={m.engine} model={m.model} value={m.effort} onChange={(effort) => void save({ effort: effort ?? "" })} /></R>
+      <R k="自定义提示" d="每一轮都附加到系统提示后面" top>
         <Field area value={m.instructions} placeholder="例如：合并前必须跑完 cargo test。" onSave={(v) => save({ instructions: v })} />
-      </Row>
+      </R>
     </>
   );
 }
 
-export function Settings({ groupId }: { groupId: number }) {
+/** One stacked field for the side panel: label, control, hint. */
+function PRow({ k, d, children }: { k: string; d?: string; children: React.ReactNode }) {
+  return <div className="pset-row"><div className="k">{k}</div>{children}{d && <div className="d">{d}</div>}</div>;
+}
+
+/** The group's settings, inline at the bottom of the side panel (saved as you change them). */
+export function GroupSettings({ groupId }: { groupId: number }) {
   const api = useStore((s) => s.api)!;
   const group = useStore((s) => s.groups.find((g) => g.id === groupId));
   const lead = useStore((s) => (s.members[groupId] ?? EMPTY).find((m: Member) => m.is_lead));
@@ -69,29 +75,22 @@ export function Settings({ groupId }: { groupId: number }) {
   const save = (p: Parameters<typeof api.updateGroup>[1]) =>
     api.updateGroup(groupId, p).then(async () => { await actions.reload(); return true; }, (e) => { actions.fail(String(e.message)); return false; });
   return (
-    <div className="page"><div className="page-body">
-      <div className="page-title"><button className="icon-btn" title="返回对话" onClick={() => actions.setView("chat")}><Icon name="reply" size={16} /></button><h2>群设置</h2></div>
-      <div className="set-group">
-        <Row k="群名"><Field value={group.name} onSave={(v) => { const name = v.trim(); return name ? save({ name }) : Promise.resolve(false); }} /></Row>
-        <Row k="主要工作目录" d="成员默认在这里开始；不是硬限制"><Field mono value={group.cwd} onSave={(v) => { const cwd = v.trim(); return cwd ? save({ cwd }) : Promise.resolve(false); }} /></Row>
-        <Row k="成员间接力上限" d="你不发言时，成员最多互相唤醒多少次"><Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} /></Row>
-      </div>
+    <div className="pset">
+      <PRow k="群名"><Field value={group.name} onSave={(v) => { const name = v.trim(); return name ? save({ name }) : Promise.resolve(false); }} /></PRow>
+      <PRow k="主要工作目录" d="成员默认在这里开始；不是硬限制"><Field mono value={group.cwd} onSave={(v) => { const cwd = v.trim(); return cwd ? save({ cwd }) : Promise.resolve(false); }} /></PRow>
+      <PRow k="成员间接力上限" d="你不发言时，成员最多互相唤醒多少次"><Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} /></PRow>
       {lead && (
-        <div className="set-group">
-          <div className="set-group-title"><span className="label">负责人 · {lead.name}</span></div>
-          <MemberConfigRows groupId={groupId} m={lead} />
-        </div>
+        <>
+          <div className="pset-sub">负责人 · {lead.name}</div>
+          <MemberConfigRows groupId={groupId} m={lead} row={PRow} />
+        </>
       )}
-      <div className="set-group">
-        <Row k="删除这个群" d="成员、消息和看板一起删除；工作目录里的文件不受影响">
-          <button className="btn btn--danger" onClick={async () => {
-            if (!(await confirmAction({ title: `删除群 ${group.name}？`, body: "成员、消息和看板会一起删除；工作目录里的文件不受影响。", action: "删除", danger: true }))) return;
-            try { await api.deleteGroup(groupId); actions.setView("chat"); await actions.reload(); }
-            catch (e) { actions.fail(String((e as Error).message)); }
-          }}>删除</button>
-        </Row>
-      </div>
-    </div></div>
+      <button className="btn btn--ghost pset-delete" onClick={async () => {
+        if (!(await confirmAction({ title: `删除群 ${group.name}？`, body: "成员、消息和看板会一起删除；工作目录里的文件不受影响。", action: "删除", danger: true }))) return;
+        try { await api.deleteGroup(groupId); await actions.reload(); }
+        catch (e) { actions.fail(String((e as Error).message)); }
+      }}><Icon name="trash" size={14} />删除这个群</button>
+    </div>
   );
 }
 
