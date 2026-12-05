@@ -364,7 +364,12 @@ pub fn project_dir(input: &str) -> Result<String> {
     }
     let expanded = match input.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
-            dirs::home_dir().context("找不到用户主目录")?.join(rest.trim_start_matches(['/', '\\']))
+            let home = dirs::home_dir().context("找不到用户主目录")?;
+            // `home.join("")` would add a trailing separator
+            match rest.trim_start_matches(['/', '\\']) {
+                "" => home,
+                rest => home.join(rest),
+            }
         }
         _ => PathBuf::from(input),
     };
