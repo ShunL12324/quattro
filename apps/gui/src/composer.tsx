@@ -6,7 +6,7 @@ import type { Card, Member } from "./api";
 import { Avatar, Icon, Pips, STATUS_STAGE } from "./design";
 import { actions, getState, useStore } from "./store";
 import { SPRING } from "./design/setup";
-import { previewText } from "./ui";
+import { previewText, Key } from "./ui";
 
 interface Upload { id: number; name: string; size: number; image: boolean; path?: string; error?: string }
 type MenuItem = { key: string; word: string; node: ReactNode };
@@ -104,7 +104,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
     ? [...members, { name: "all", role: "全体成员（很少需要）", id: -1 } as unknown as Member]
         .filter((m) => m.name.includes(menu.q))
         .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
-        .map((m) => ({ key: m.name, word: m.name, node: <>{m.id > 0 ? <Avatar form={forms[m.name]} size="sm" /> : <span className="av av--sm"><Icon name="team" size={12} /></span>}<div><div className="nm">{m.name}</div><div className="desc">{m.role}</div></div><span className="right">{m.status === "working" ? "忙" : ""}</span></> }))
+        .map((m) => ({ key: m.name, word: m.name, node: <>{m.id > 0 ? <Avatar form={forms[m.name]} /> : <span className="av av--all"><Icon name="team" size={16} /></span>}<div><div className="nm">{m.name}</div><div className="desc">{m.role}</div></div><span className="right">{m.status === "working" ? "忙" : ""}</span></> }))
     : cards.filter((c) => c.status !== "done" && (byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, "")) || c.title.toLowerCase().includes(menu.q)))
         .map((c) => ({ key: String(c.id), word: String(c.id), node: <><span className="t3" style={{ width: 28 }}>#{c.id}</span><div><div className="nm">{c.title}</div></div><span><Pips stage={STATUS_STAGE[c.status]} bare /></span></> }));
   const refreshMenu = () => {
@@ -258,7 +258,7 @@ export function Composer({ groupId, members, cards, forms, typing }: { groupId: 
                   <div key={it.key} role="option" tabIndex={-1} aria-selected={i === Math.min(menu.sel, items.length - 1)} className="menu-item" onMouseEnter={() => setMenu({ ...menu, sel: i })} onMouseDown={(e) => { e.preventDefault(); pick(i); }}>{it.node}</div>
                 ))}
               </div>
-              <div className="menu-foot"><span><span className="kbd">↑↓</span> 选择</span><span><span className="kbd">↵</span> 确认</span><span><span className="kbd">Esc</span> 关闭</span></div>
+              <div className="menu-foot"><span><Key k="↑↓" />选择</span><span><Key k="↵" />确认</span><span><Key k="Esc" />关闭</span></div>
             </div>
           </div>
         )}
