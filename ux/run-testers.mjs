@@ -18,6 +18,17 @@ if (!roundArg) {
   process.exit(2);
 }
 const round = String(roundArg).padStart(2, "0");
+
+// Claude Code skips an agent's own hooks when the repo folder is not trusted; the tester would then
+// have no guard and, under dontAsk, every command denied. Check before spending a round.
+{
+  const trust = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".claude.json"), "utf8")).projects ?? {};
+  const key = Object.keys(trust).find((k) => path.resolve(k).toLowerCase() === ROOT.toLowerCase());
+  if (!key || !trust[key].hasTrustDialogAccepted) {
+    console.error(`Claude Code does not trust ${ROOT} yet: open it once with \`claude\` there and accept the trust dialog.`);
+    process.exit(1);
+  }
+}
 const env = JSON.parse(
   fs.readFileSync(
     path.join(os.tmpdir(), "quattro-ux", `r${round}`, "env.json"),
