@@ -3,9 +3,10 @@ import { useMemo, useState } from "react";
 
 import { Avatar, Flag, Icon, WorkDot } from "../../design";
 import { formsFor } from "../../design/helpers";
-import { type Member, type Message } from "../../lib/api";
-import { activityLabel, hhmm, previewText } from "../../lib/format";
+import { type Card, type Member, type Message } from "../../lib/api";
+import { activityLabel, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
+import { MarkdownBody } from "../chat/Markdown";
 import { Recruit } from "../members/Recruit";
 import { GroupSettings } from "./GroupSettings";
 /** Scrolls the conversation to a message and flashes it. */
@@ -24,6 +25,9 @@ export function Panel({ groupId }: { groupId: number }) {
   const forms = useMemo(() => formsFor(members), [members]);
   const waiting = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const [adding, setAdding] = useState(false);
+  const settingsOpen = useStore((s) => s.settingsOpen);
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
   return (
     <aside className="panel">
       <div className="panel-head">
@@ -86,7 +90,9 @@ export function Panel({ groupId }: { groupId: number }) {
                     {m.sender} · {hhmm(m.created_at)}
                   </span>
                 </div>
-                <div className="needs-text">{previewText(m, false)}</div>
+                <div className="needs-text">
+                  <MarkdownBody text={m.text} names={names} cards={cards} />
+                </div>
               </div>
               <div className="needs-actions">
                 <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}>
@@ -103,11 +109,18 @@ export function Panel({ groupId }: { groupId: number }) {
             </div>
           )}
         </div>
-        <div className="panel-head panel-head--set" id="group-settings">
+        <button
+          className="panel-head panel-head--set panel-fold"
+          id="group-settings"
+          aria-expanded={settingsOpen}
+          onClick={() => actions.toggleSettings()}
+        >
           <Icon name="dial" size={16} />
           <h2>群设置</h2>
-        </div>
-        <GroupSettings groupId={groupId} />
+          <span className="grow" />
+          <Icon name={settingsOpen ? "chevron-down" : "chevron-right"} size={14} />
+        </button>
+        {settingsOpen && <GroupSettings groupId={groupId} />}
       </div>
       {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
     </aside>

@@ -77,6 +77,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
             autoFocus
             value={cwd}
             placeholder="~/projects/…"
+            title={cwd || undefined}
             onChange={(e) => {
               setCwd(e.target.value);
               setErr("");
@@ -90,6 +91,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
             </button>
           )}
         </div>
+        <span className="help">团队会在这里读写文件。想先看方案再动手，就在对话里说"先给方案，等我同意再改"。</span>
       </label>
       <label className="field">
         <Label icon="chat">群名</Label>
@@ -108,7 +110,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
         <div className="dialog-group-head">
           <Icon name="person" size={14} />
           <span>负责人</span>
-          <span className="dialog-group-hint">接收你的消息，拆任务、找人</span>
+          <span className="dialog-group-hint">接收你的消息、拆任务、找人 · 保持默认即可开始</span>
         </div>
         <SetupFields value={lead} onChange={setLead} />
       </section>

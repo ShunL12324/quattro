@@ -122,6 +122,13 @@ export async function connect(): Promise<string> {
   return import.meta.env.VITE_QUATTRO_URL ?? "http://127.0.0.1:47821";
 }
 
+export interface EngineStatus {
+  id: Engine;
+  available: boolean;
+  missing: boolean;
+  error: string | null;
+}
+
 /** One repository under a group's directory (see the daemon's changes.rs). */
 export interface ChangeRoot {
   path: string;
@@ -184,6 +191,8 @@ export class Api {
 
   groups = () => this.call<Group[]>("GET", "/api/groups");
   /** Decisions still waiting on the boss, oldest first. */
+  /** Which engines this machine can run. */
+  engines = () => this.call<EngineStatus[]>("GET", "/api/engines");
   asks = (id: number) => this.call<Message[]>("GET", `/api/groups/${id}/asks`);
   changes = (id: number) => this.call<{ roots: ChangeRoot[] }>("GET", `/api/groups/${id}/changes`);
   turns = (id: number) => this.call<Turn[]>("GET", `/api/groups/${id}/turns`);

@@ -47,6 +47,11 @@
   border-radius: 10px;
   font-size: var(--text-xs);
   color: var(--text-2);
+  background: var(--surface-sunken);
+}
+
+/* answering an open decision: the one place the reply bar is amber */
+.reply-ctx--ask {
   background: var(--signal-soft);
 }
 
@@ -333,4 +338,9 @@
 
 .typing--paused {
   color: var(--text-3);
+}
+
+.typing-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-4);
 }

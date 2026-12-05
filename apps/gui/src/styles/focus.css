@@ -12,7 +12,9 @@
   .card,
   .sheet-msg,
   .att-x,
-  .mg
+  .mg,
+  .changes-file,
+  summary
 ):focus-visible {
   outline: 0;
   box-shadow: var(--focus-ring);

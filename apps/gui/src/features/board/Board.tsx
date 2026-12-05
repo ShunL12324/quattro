@@ -26,6 +26,7 @@ function CardTile({ c, forms }: { c: Card; forms: Record<string, string> }) {
           <span className="owner">
             <Avatar form={forms[c.assignee]} seed={`${c.group_id}:${c.assignee}`} size="sm" />
             <span className="owner-txt">{c.assignee}</span>
+            {!(c.assignee in forms) && <span className="left-tag">已离开</span>}
           </span>
         ) : (
           <span className="t4">未分派</span>

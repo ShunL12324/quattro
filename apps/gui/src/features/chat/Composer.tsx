@@ -39,7 +39,13 @@ export function Composer({
 }) {
   const api = useStore((s) => s.api)!;
   const replyId = useStore((s) => s.replyTo[groupId] ?? null);
-  const replyMsg = useStore((s) => (replyId ? s.messages[groupId]?.find((m) => m.id === replyId) : undefined));
+  // the replied message may be older than the loaded chat (an old decision from the panel)
+  const replyMsg = useStore((s) =>
+    replyId
+      ? (s.messages[groupId]?.find((m) => m.id === replyId) ?? s.asks[groupId]?.find((m) => m.id === replyId))
+      : undefined,
+  );
+  const replyAsk = useStore((s) => !!replyId && !!s.asks[groupId]?.some((m) => m.id === replyId));
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Upload[]>([]);
   const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
@@ -304,7 +310,7 @@ export function Composer({
       >
         {replyMsg && (
           <div className="reply-ctx-wrap" style={{ height: "auto" }}>
-            <div className="reply-ctx">
+            <div className={`reply-ctx ${replyAsk ? "reply-ctx--ask" : ""}`}>
               <span className="grow">
                 回复 <b>{replyMsg.sender}</b>
                 <span className="q">{previewText(replyMsg).slice(0, 60)}</span>

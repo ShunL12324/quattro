@@ -3,7 +3,7 @@
 // picker never waits once the app has seen the engine.
 import { useEffect, useSyncExternalStore } from "react";
 
-import { type Api, type Engine, ENGINES, type ModelInfo } from "../../lib/api";
+import { type Api, type Engine, ENGINES, type EngineStatus, type ModelInfo } from "../../lib/api";
 import { EFFORT_CN } from "../../lib/format";
 import { useStore } from "../../lib/store";
 type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
@@ -56,10 +56,37 @@ function modelList(engine: Engine) {
 const lists = { claude: modelList("claude"), codex: modelList("codex"), agy: modelList("agy") };
 
 /** Fetches every engine's models now and every REFRESH_MS; returns the stop function. */
+// which engines can run here; an engine that is not installed is neither fetched nor offered as if it were
+let status: EngineStatus[] = [];
+const statusListeners = new Set<() => void>();
+async function loadStatus(api: Api) {
+  status = await api.engines().catch(() => status);
+  statusListeners.forEach((l) => l());
+}
+export function useEngineStatus(): EngineStatus[] {
+  return useSyncExternalStore(
+    (l) => {
+      statusListeners.add(l);
+      return () => statusListeners.delete(l);
+    },
+    () => status,
+  );
+}
+
+/** Fetches every installed engine's models now and every REFRESH_MS; returns the stop function. */
 export function prefetchModels(api: Api) {
-  const all = (refresh: boolean) => ENGINES.forEach(([e]) => lists[e].load(() => api.models(e), refresh));
-  all(true);
-  const timer = window.setInterval(() => all(true), REFRESH_MS);
+  const all = async (refresh: boolean) => {
+    await loadStatus(api);
+    for (const [e] of ENGINES) {
+      const s = status.find((x) => x.id === e);
+      // unknown yet (first start): ask once; known broken: skip (the daemon remembers why)
+      if (s?.available) lists[e].load(() => api.models(e), refresh);
+      else if (!s?.error) lists[e].load(() => api.models(e), false);
+    }
+    setTimeout(() => void loadStatus(api), 5000);
+  };
+  void all(true);
+  const timer = window.setInterval(() => void all(true), REFRESH_MS);
   return () => clearInterval(timer);
 }
 

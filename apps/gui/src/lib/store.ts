@@ -21,6 +21,12 @@ export interface State {
   openCard: number | null;
   /** The changes sheet is open (one sheet at a time: it and the task sheet replace each other). */
   openChanges: boolean;
+  /** The group settings section of the side panel is unfolded. */
+  settingsOpen: boolean;
+  /** A run id to change-focus in the changes sheet (from a message's 改动 chip). */
+  changesRun: number | null;
+  /** Open the newest run's log when the member page loads (from a failure notice). */
+  openLatestRun: boolean;
   panelOpen: boolean;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
@@ -59,6 +65,9 @@ let state: State = {
   focusMember: null,
   openCard: null,
   openChanges: false,
+  settingsOpen: false,
+  changesRun: null,
+  openLatestRun: false,
   panelOpen: true,
   creating: false,
   members: {},
@@ -209,7 +218,7 @@ export const actions = {
   },
   /** Group settings live at the bottom of the side panel: open it and scroll there. */
   openSettings() {
-    set({ view: "chat", openCard: null, focusMember: null, panelOpen: true });
+    set({ view: "chat", openCard: null, openChanges: false, focusMember: null, panelOpen: true, settingsOpen: true });
     window.setTimeout(
       () => document.getElementById("group-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }),
       400,
@@ -218,8 +227,18 @@ export const actions = {
   newGroup(open: boolean) {
     set({ creating: open });
   },
-  showChanges(open: boolean) {
-    set((s) => ({ openChanges: open, openCard: open ? null : s.openCard }));
+  showChanges(open: boolean, run: number | null = null) {
+    set((s) => ({ openChanges: open, changesRun: open ? run : null, openCard: open ? null : s.openCard }));
+  },
+  toggleSettings(open?: boolean) {
+    set((s) => ({ settingsOpen: open ?? !s.settingsOpen }));
+  },
+  /** A member's page with its newest run's log open (the failure notice's 看日志). */
+  showMemberLog(name: string) {
+    set({ view: "member", focusMember: name, openCard: null, openChanges: false, openLatestRun: true });
+  },
+  latestRunShown() {
+    set({ openLatestRun: false });
   },
   togglePanel() {
     set((s) => ({ panelOpen: !s.panelOpen }));
@@ -264,6 +283,7 @@ function applyEvent(e: DaemonEvent) {
           groups: s.groups.filter((g) => g.id !== e.group_id),
           active: next,
           openCard: wasActive ? null : s.openCard,
+          openChanges: wasActive ? false : s.openChanges,
           view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
           focusMember: wasActive ? null : s.focusMember,
           messages,

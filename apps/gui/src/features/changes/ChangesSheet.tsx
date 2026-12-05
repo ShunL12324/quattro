@@ -17,7 +17,7 @@ const KIND: Record<ChangeRoot["kind"], string> = {
   submodule: "子模块",
   worktree: "成员分支",
 };
-const STATUS: Record<string, string> = { M: "改", A: "新", D: "删", R: "移", "?": "新", U: "冲突" };
+const STATUS: Record<string, string> = { M: "修改", A: "新增", D: "删除", R: "移动", "?": "新增", U: "冲突" };
 
 function joinPath(dir: string, rel: string) {
   return `${dir.replace(/[\\/]+$/, "")}/${rel}`;
@@ -26,6 +26,7 @@ function joinPath(dir: string, rel: string) {
 export function ChangesSheet({ groupId }: { groupId: number }) {
   const api = useStore((s) => s.api)!;
   const runSeq = useStore((s) => s.runSeq);
+  const focusRun = useStore((s) => s.changesRun);
   const cwd = useStore((s) => s.groups.find((g) => g.id === groupId)?.cwd ?? "");
   const [roots, setRoots] = useState<ChangeRoot[] | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -128,41 +129,54 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
           <>
             {turns.length > 0 && (
               <section className="changes-sec">
-                <h3>最近几轮改了</h3>
-                {turns.slice(0, 8).map((t) => (
-                  <div className="changes-turn" key={t.run}>
-                    <div className="changes-turn-head">
-                      <b>{t.member}</b>
-                      <span className="t3">{hhmm(t.ended_at ?? t.started_at)}</span>
-                      <span className="t4">{t.files.length} 个文件</span>
+                <h3>每一轮改了</h3>
+                {turns
+                  .filter((t, i) => i < 8 || t.run === focusRun)
+                  .map((t) => (
+                    <div
+                      className={`changes-turn ${t.run === focusRun ? "is-focus" : ""}`}
+                      key={t.run}
+                      ref={t.run === focusRun ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+                    >
+                      <div className="changes-turn-head">
+                        <b>{t.member}</b>
+                        <span className="t3">{hhmm(t.ended_at ?? t.started_at)}</span>
+                        <span className="t4">{t.files.length} 个文件</span>
+                      </div>
+                      {t.files.slice(0, t.run === focusRun ? undefined : 30).map((f) => (
+                        <button
+                          key={f.path}
+                          className="changes-file"
+                          onClick={() =>
+                            show({
+                              title: f.path,
+                              sub: `${t.member} · ${hhmm(t.ended_at ?? t.started_at)} 这一轮`,
+                              load: async () => (f.diffable ? (await api.runDiff(t.run, f.path)).text : null),
+                              reveal: f.status !== "D" ? joinPath(cwd, f.path) : undefined,
+                            })
+                          }
+                        >
+                          <span className={`chg chg--${f.status === "?" ? "A" : f.status}`}>
+                            {STATUS[f.status] ?? f.status}
+                          </span>
+                          <span className="changes-path">{f.path}</span>
+                        </button>
+                      ))}
+                      {t.run !== focusRun && t.files.length > 30 && (
+                        <button className="changes-file" onClick={() => actions.showChanges(true, t.run)}>
+                          <span className="changes-path t3">还有 {t.files.length - 30} 个文件…</span>
+                        </button>
+                      )}
                     </div>
-                    {t.files.slice(0, 30).map((f) => (
-                      <button
-                        key={f.path}
-                        className="changes-file"
-                        onClick={() =>
-                          show({
-                            title: f.path,
-                            sub: `${t.member} · ${hhmm(t.ended_at ?? t.started_at)} 这一轮`,
-                            load: async () => (f.diffable ? (await api.runDiff(t.run, f.path)).text : null),
-                            reveal: f.status !== "D" ? joinPath(cwd, f.path) : undefined,
-                          })
-                        }
-                      >
-                        <span className={`chg chg--${f.status === "?" ? "A" : f.status}`}>
-                          {STATUS[f.status] ?? f.status}
-                        </span>
-                        <span className="changes-path">{f.path}</span>
-                      </button>
-                    ))}
-                  </div>
-                ))}
+                  ))}
               </section>
             )}
             {roots.length === 0 && (
               <section className="changes-sec">
                 <div className="panel-quiet">
-                  这个目录不是 git 仓库。每一轮改了哪些文件会记录在上面；还没有哪一轮改过文件。
+                  {turns.length
+                    ? "这个目录不是 git 仓库：上面按轮列出了团队改过的文件。"
+                    : "这个目录不是 git 仓库。从下一轮起，每一轮改了哪些文件会列在这里。"}
                 </div>
               </section>
             )}
@@ -181,6 +195,7 @@ export function ChangesSheet({ groupId }: { groupId: number }) {
                   <span className="changes-kind">{KIND[r.kind]}</span>
                   {r.branch && <span className="t4 mono">{r.branch}</span>}
                 </h3>
+                {r.files.length > 0 && <div className="changes-label">还没提交的</div>}
                 {r.files.map((f) => (
                   <button
                     key={f.path}

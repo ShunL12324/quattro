@@ -96,7 +96,7 @@
 
 .chg {
   flex: none;
-  width: 30px;
+  width: 34px;
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
   text-align: center;
@@ -133,7 +133,8 @@
 .diff-line {
   display: block;
   padding: 0 12px;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff-line--add {
@@ -155,4 +156,17 @@
 .diff-empty {
   padding: 14px;
   color: var(--text-3);
+}
+
+.changes-turn.is-focus {
+  margin: 0 -8px 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.changes-label {
+  padding: 2px 8px;
+  font-size: var(--text-2xs);
+  color: var(--text-4);
 }

@@ -49,12 +49,13 @@ export function GroupHeader() {
           ]}
         />
         <button
-          className={`icon-btn ${openChanges ? "on" : ""}`}
+          className={`btn btn--sm btn--ghost ghead-changes ${openChanges ? "on" : ""}`}
           aria-pressed={openChanges}
-          title="改动：团队改了哪些文件"
+          title="团队改了哪些文件"
           onClick={() => actions.showChanges(!openChanges)}
         >
-          <Icon name="branch" size={16} />
+          <Icon name="branch" size={14} />
+          改动
         </button>
         <button
           className={`icon-btn ghead-panel ${panelOpen && view === "chat" ? "on" : ""}`}

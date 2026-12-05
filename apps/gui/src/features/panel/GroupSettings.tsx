@@ -57,7 +57,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           }}
         />
       </PRow>
-      <PRow k="成员间接力上限" d="你不在时，成员之间最多连续互相叫醒几次；到了就暂停，等你说话再继续">
+      <PRow k="成员自动接力上限" d="你不在时，成员之间最多连续叫醒对方几次；到上限就停下等你">
         <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
       </PRow>
       {lead && (

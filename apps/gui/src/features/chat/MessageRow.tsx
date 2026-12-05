@@ -2,7 +2,7 @@
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 
 import { Avatar, Flag, Icon } from "../../design";
-import { type Card, type Message } from "../../lib/api";
+import { type Card, type Message, type Turn } from "../../lib/api";
 import { dayLabel, fileName, hhmm, previewText } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
@@ -71,6 +71,7 @@ export const MessageRow = memo(function MessageRow({
   cards,
   groupId,
   needs,
+  turn,
   quoted,
 }: {
   m: Message;
@@ -80,6 +81,8 @@ export const MessageRow = memo(function MessageRow({
   cards: Card[];
   groupId: number;
   needs: boolean;
+  /** The turn this message ended, when it changed files (the 改动 chip). */
+  turn?: Turn;
   quoted?: Message;
 }) {
   const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
@@ -101,6 +104,8 @@ export const MessageRow = memo(function MessageRow({
       </span>
     </button>
   );
+  const api = useStore((s) => s.api)!;
+  const failedMember = m.kind === "system" ? (m.text.match(/^(\S+) 这一轮失败了/)?.[1] ?? null) : null;
   return (
     <Fragment>
       {day && <div className="rule">{dayLabel(m.created_at)}</div>}
@@ -122,7 +127,24 @@ export const MessageRow = memo(function MessageRow({
             }
             size={14}
           />
-          <span>{m.text}</span>
+          <span className="grow">{m.text}</span>
+          {failedMember && (
+            <span className="event-acts">
+              <button className="btn btn--sm btn--ghost" onClick={() => actions.showMemberLog(failedMember)}>
+                看日志
+              </button>
+              <button
+                className="btn btn--sm btn--ghost"
+                onClick={() =>
+                  void api
+                    .memberAction(groupId, failedMember, "retry")
+                    .catch((e) => actions.fail(String((e as Error).message)))
+                }
+              >
+                重试
+              </button>
+            </span>
+          )}
         </div>
       ) : m.sender === "boss" ? (
         <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
@@ -155,6 +177,12 @@ export const MessageRow = memo(function MessageRow({
               </div>
             )}
             <Files paths={m.attachments} />
+            {turn && (
+              <button className="turn-chip" onClick={() => actions.showChanges(true, turn.run)}>
+                <Icon name="branch" size={12} />
+                改动 · {turn.files.length} 个文件
+              </button>
+            )}
             <Actions m={m} groupId={groupId} />
           </div>
         </div>
