@@ -270,20 +270,6 @@ code.c {
   pointer-events: auto;
 }
 
-/* under the boss's bubble the tools take no room until shown: they slide in beside 已读, which stays */
-.msg--boss .msg-tools {
-  max-width: 0;
-  overflow: clip;
-  overflow-clip-margin: 4px;
-  transition:
-    opacity var(--dur-fast),
-    max-width var(--dur-base) var(--ease-standard);
-}
-
-.msg--boss:is(:hover, :focus-within) .msg-tools {
-  max-width: 160px;
-}
-
 .msg-actions .icon-btn {
   color: var(--text-4);
   width: 24px;
@@ -622,10 +608,20 @@ code.c {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-/* 已读 under the boss's latest message: always in the lane, the time and buttons join it on hover */
+/* the bubble with 已读 to its left, at its foot */
+.boss-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
 .read-mark {
   display: inline-flex;
-  margin-right: 4px;
+  flex: none;
+  padding-bottom: 2px;
   align-items: center;
   gap: 5px;
   font-size: var(--text-2xs);
