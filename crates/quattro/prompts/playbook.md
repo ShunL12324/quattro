@@ -38,6 +38,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 - everything else the lead decides and moves on
 - `quattro ask` = one question, the options, your recommendation, what is blocked meanwhile. 1 ask = 1 decision
 - the ask IS the message: ✗ a `quattro say` with the same content before or after it · questions that arise together → one ask
+- layout: each option on its own line · code, commands and before/after in code blocks
 
 ## CLI   `quattro` (on PATH · {{bin}} · already knows who/where you are)
 ```

@@ -11,6 +11,7 @@ import { isMac } from "./platform";
 export function Rail() {
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
+  const view = useStore((s) => s.view);
   const seen = useStore((s) => s.seen);
   const [palette, setPalette] = useState(false);
   const hl = useRef<HTMLDivElement>(null);
@@ -108,7 +109,7 @@ export function Rail() {
             >
               <span className="gm">{groupMark(g.name)}</span>
               <span className="nm">{g.name}</span>
-              {waiting > 0 ? (
+              {waiting > 0 && (g.id !== active || view !== "chat") ? (
                 <span className="count count--needs" title={`${waiting} 件待你决定`}>
                   {waiting}
                 </span>

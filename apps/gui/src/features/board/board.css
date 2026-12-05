@@ -298,17 +298,28 @@
   flex-wrap: wrap;
 }
 
-/* an empty board explains itself instead of showing three blank columns */
+/* an empty board explains itself in a card of its own (not across the column seams) */
 .board-hint {
   position: absolute;
-  inset: 0;
+  top: 50%;
+  left: 50%;
   z-index: 1;
-  display: grid;
-  place-content: center;
-  padding: 40px;
-  text-align: center;
+  width: min(440px, calc(100% - 48px));
+  padding: 18px 22px;
+  border-radius: var(--radius-lg);
   font-size: var(--text-sm);
   line-height: 1.8;
-  color: var(--text-3);
+  text-align: center;
+  color: var(--text-2);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  transform: translate(-50%, -50%);
   pointer-events: none;
+}
+
+/* the card's owner has left the group (the record keeps their name) */
+.left-tag {
+  margin-left: 4px;
+  font-size: var(--text-2xs);
+  color: var(--text-4);
 }

@@ -187,11 +187,10 @@
   margin-top: 8px;
 }
 
-/* the whole question: it is what the boss decides on (the list itself scrolls) */
+/* the whole question, as written (options on their lines, code blocks): the list itself scrolls */
 .needs-text {
   font-size: var(--text-md);
   line-height: 1.55;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -293,4 +292,18 @@
   margin-left: 4px;
   border-radius: 50%;
   background: var(--danger);
+}
+
+/* the group settings fold in place (a header that is also the toggle) */
+.panel-fold {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  background: none;
+  cursor: pointer;
+}
+
+.panel-fold:hover h2 {
+  color: var(--text-1);
 }

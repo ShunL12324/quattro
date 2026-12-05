@@ -41,6 +41,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
             { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
             { key: "board", icon: "board", label: "看板", hint: "", run: () => actions.setView("board") },
             { key: "set", icon: "dial", label: "群设置", hint: "", run: () => actions.openSettings() },
+            {
+              key: "changes",
+              icon: "branch",
+              label: "改动",
+              hint: "团队改了哪些文件",
+              run: () => actions.showChanges(true),
+            },
           ]
         : []),
     ];

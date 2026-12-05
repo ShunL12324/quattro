@@ -80,6 +80,29 @@ export function readableRun(log: string): RunStep[] {
       });
       continue;
     }
+    // ---- Antigravity (event stream)
+    if (o.event === "step_update") {
+      const s = (o.step_update ?? {}) as Record<string, unknown>;
+      if (s.state === "ACTIVE" && s.step_type === "tool") {
+        const input = (s.input ?? s.args ?? {}) as Record<string, unknown>;
+        const arg = Object.entries(input).find(
+          ([k, v]) => typeof v === "string" && /command|path|file|pattern|query|url/i.test(k),
+        )?.[1];
+        const name = str(s.tool_name ?? s.name ?? "tool");
+        const label = activityLabel(`${name}: ${str(arg ?? "")}`);
+        steps.push({
+          kind: label.startsWith("改") ? "edit" : label.startsWith("读") ? "read" : "cmd",
+          title: label.startsWith("运行") ? `${name}: ${clip(str(arg ?? ""), 300)}` : label,
+        });
+      }
+      continue;
+    }
+    if (o.event === "result") {
+      const r = (o.result ?? {}) as Record<string, unknown>;
+      const ok = r.status === "SUCCESS";
+      steps.push({ kind: ok ? "done" : "error", title: ok ? "这一轮完成" : `这一轮失败：${str(r.error ?? r.status)}` });
+      continue;
+    }
     // ---- Codex (--json)
     if (type === "item.completed") {
       const item = (o.item ?? {}) as Record<string, unknown>;

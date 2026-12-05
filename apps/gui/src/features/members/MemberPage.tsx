@@ -22,6 +22,12 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   // the open run's log, kept with the run it belongs to
   const [log, setLog] = useState<{ run: number; text: string } | null>(null);
   const logText = log && log.run === openRun ? log.text : null;
+  // from a failure notice: open the newest run as soon as the runs are known
+  const openLatest = useStore((s) => s.openLatestRun);
+  if (openLatest && runs.length && openRun === null) {
+    setOpenRun(runs[0].id);
+    actions.latestRunShown();
+  }
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
   const [resetDone, setResetDone] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);

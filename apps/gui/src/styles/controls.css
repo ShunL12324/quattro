@@ -701,3 +701,14 @@
 .seg:not([data-placed]) button.on {
   background: var(--surface-raised);
 }
+
+/* the segmented control draws one rounded ring for its buttons */
+.seg button:focus {
+  outline: 0;
+}
+
+/* an engine this machine cannot run (not installed / failing): said quietly in the picker */
+.engine-note {
+  font-size: var(--text-2xs);
+  color: var(--text-4);
+}

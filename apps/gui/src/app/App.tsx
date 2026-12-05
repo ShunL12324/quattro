@@ -119,7 +119,7 @@ export default function App() {
           )}
         </section>
         {chat && active !== null && (
-          <div className="panel-col" inert={!panelOpen || openCard !== null}>
+          <div className="panel-col" inert={!panelOpen || openCard !== null || openChanges}>
             <Panel groupId={active} />
           </div>
         )}

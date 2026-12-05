@@ -180,6 +180,10 @@
   min-height: 0;
   overflow-y: auto;
   align-content: start;
+
+  /* room for the focus ring inside the scroll area (it would be clipped at the edges) */
+  padding: 4px;
+  margin: -4px;
 }
 
 .rail-hl {
@@ -494,4 +498,9 @@
 .panel-col > .panel .panel-body {
   max-height: 340px;
   overflow-y: auto;
+}
+
+.ghead-changes.on {
+  color: var(--text-1);
+  background: var(--surface-hover);
 }

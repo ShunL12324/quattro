@@ -5,7 +5,7 @@ import { type Engine, ENGINES } from "../../lib/api";
 import { Label } from "../../ui/Label";
 import { Seg } from "../../ui/Seg";
 import { Select } from "../../ui/Select";
-import { effortLabel, useModels } from "./models";
+import { effortLabel, useEngineStatus, useModels } from "./models";
 export interface Setup {
   engine: Engine;
   /** `null` = the engine's default model. */
@@ -15,6 +15,11 @@ export interface Setup {
 }
 
 export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e: Engine) => void }) {
+  const status = useEngineStatus();
+  const note = (id: Engine) => {
+    const s = status.find((x) => x.id === id);
+    return s && !s.available && s.error ? (s.missing ? "未安装" : "不可用") : null;
+  };
   return (
     <Seg
       fill
@@ -26,6 +31,7 @@ export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e:
           <>
             <EngineMark id={id} color={id === value} />
             {n}
+            {note(id) && <span className="engine-note">{note(id)}</span>}
           </>
         ),
       }))}
@@ -155,6 +161,7 @@ export function SetupFields({ value, onChange }: { value: Setup; onChange: (s: S
           value={value.effort}
           onChange={(effort) => onChange({ ...value, effort })}
         />
+        <span className="help">越高越仔细，也越慢；不确定就用默认</span>
       </div>
     </>
   );

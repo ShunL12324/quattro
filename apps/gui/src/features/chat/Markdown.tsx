@@ -1,6 +1,7 @@
 // Message markdown with @mentions and #card references turned into chips.
 import { useMemo } from "react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
+import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
 import { Icon } from "../../design";
@@ -29,7 +30,7 @@ export function MarkdownBody({ text, names, cards }: { text: string; names: Set<
   const md = useMemo(() => tokenize(text, names, ids), [text, names, ids]);
   return (
     <Markdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={[remarkGfm, remarkBreaks]}
       urlTransform={(url) => (/^(mention:[a-z][\w-]*|card:\d+)$/.test(url) ? url : defaultUrlTransform(url))}
       components={{
         a: ({ href = "", children }) => {
