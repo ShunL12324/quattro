@@ -2,6 +2,7 @@
 // all in parallel. Each report lands in ux/rounds/<round>/<tester>.md.
 //
 //   node ux/run-testers.mjs <round> [note]    (after `node ux/env.mjs up <round>`)
+//   UX_PARALLEL=3 (default) — how many testers run at once; the rest wait their turn
 //
 // `note` is appended to every prompt (e.g. a time limit for a pilot run).
 import { spawn } from "node:child_process";
@@ -86,7 +87,15 @@ function runOne(t, k) {
   });
 }
 
-const codes = await Promise.all(env.testers.map((t, i) => runOne(t, i + 1)));
+// a small pool: every tester drives a browser and real engine turns, so they take turns
+const parallel = Math.max(1, Number(process.env.UX_PARALLEL ?? 3));
+const queue = env.testers.map((t, i) => [t, i + 1]);
+const codes = [];
+await Promise.all(
+  Array.from({ length: parallel }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) codes.push(await runOne(...job));
+  }),
+);
 console.log(
   `round ${round}: ${codes.filter((c) => c === 0).length}/${codes.length} testers finished cleanly`,
 );
