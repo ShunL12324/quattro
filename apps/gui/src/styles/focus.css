@@ -1,0 +1,19 @@
+/* Focus ring for custom controls. Last, so it shows over any state background. */
+
+/* shared interactive focus & disabled states */
+:is(
+  .icon-btn,
+  .rail-item,
+  .rail-search,
+  .select-trigger,
+  .send,
+  .taskref,
+  .bubble-quote,
+  .card,
+  .sheet-msg,
+  .att-x,
+  .mg
+):focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
