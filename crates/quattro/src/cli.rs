@@ -3,8 +3,9 @@
 //! environment the daemon sets for agents; without it you act as the boss.
 
 use std::io::Read;
+use std::path::PathBuf;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -34,10 +35,19 @@ pub enum Cmd {
         #[arg(long, default_value_t = 4)]
         max_running: usize,
     },
-    /// Post a message; `@name` wakes that member. No text or `-` reads stdin.
-    Say { text: Vec<String> },
+    /// Post a message; `@name` wakes that member. The text: `--file PATH` (UTF-8), else the words given,
+    /// else (none or `-`) stdin.
+    Say {
+        #[arg(long)]
+        file: Option<PathBuf>,
+        text: Vec<String>,
+    },
     /// Ask the boss for a decision (lead only). It waits under 待你决定 until the boss answers.
-    Ask { text: Vec<String> },
+    Ask {
+        #[arg(long)]
+        file: Option<PathBuf>,
+        text: Vec<String>,
+    },
     /// Show messages you have not seen yet
     Read {
         /// Show history before this message id instead (does not mark anything read)
@@ -295,16 +305,19 @@ pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::new(cli.group)?;
     let c = &ctx.client;
     match cli.cmd {
-        Cmd::Say { text } => {
-            let m: Message =
-                c.json("POST", &ctx.path("/messages"), Some(json!({ "sender": ctx.me, "text": text_arg(text)? })))?;
-            println!("posted #{}", m.id);
-        }
-        Cmd::Ask { text } => {
+        Cmd::Say { file, text } => {
             let m: Message = c.json(
                 "POST",
                 &ctx.path("/messages"),
-                Some(json!({ "sender": ctx.me, "text": text_arg(text)?, "ask": true })),
+                Some(json!({ "sender": ctx.me, "text": text_arg(file, text)? })),
+            )?;
+            println!("posted #{}", m.id);
+        }
+        Cmd::Ask { file, text } => {
+            let m: Message = c.json(
+                "POST",
+                &ctx.path("/messages"),
+                Some(json!({ "sender": ctx.me, "text": text_arg(file, text)?, "ask": true })),
             )?;
             println!("posted #{}", m.id);
         }
@@ -437,12 +450,46 @@ fn print_messages(msgs: &[Message], me: &str) {
 }
 
 /// Message text from arguments; none or `-` reads stdin.
-fn text_arg(text: Vec<String>) -> Result<String> {
-    if text.is_empty() || text == ["-"] {
+fn text_arg(file: Option<PathBuf>, text: Vec<String>) -> Result<String> {
+    let s = if let Some(f) = file {
+        std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?
+    } else if text.is_empty() || text == ["-"] {
         let mut s = String::new();
         std::io::stdin().read_to_string(&mut s)?;
-        Ok(s)
+        s
     } else {
-        Ok(text.join(" "))
+        text.join(" ")
+    };
+    check_text(&s)?;
+    Ok(s)
+}
+
+/// Control characters in a message mean the shell rewrote it before it got here (PowerShell turns
+/// `` `b `` `` `r `` `` `v `` `` `e `` in double quotes into control codes and drops other backticks;
+/// `echo -e` / `printf` do the same with backslashes). Refuse it, so the text is sent again intact.
+fn check_text(s: &str) -> Result<()> {
+    let bad = s.chars().any(|c| c.is_control() && c != '\n' && c != '\t' && c != '\r')
+        || s.replace("\r\n", "\n").contains('\r');
+    if bad {
+        bail!(
+            "the text contains control characters: your shell rewrote it (backticks or backslashes were taken as escapes). \
+             Send it on stdin instead, unquoted by the shell: bash `quattro say - <<'EOF'` … `EOF`; \
+             PowerShell `@'` … `'@ | quattro say -` (the same for ask)"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_text;
+
+    #[test]
+    fn text_a_shell_rewrote_is_refused() {
+        assert!(check_text("用 `build.py` 和 C:\\Users\\a\\b.log\r\n第二行\t缩进").is_ok());
+        // PowerShell "`build`" and "`resize`" in double quotes
+        assert!(check_text("skill 里的 \u{8}uild.py").is_err());
+        assert!(check_text("跑 \resize_lora.py").is_err());
+        assert!(check_text("\u{b}ideo-edit.json").is_err());
     }
 }
