@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::{Context, Result, bail};
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, mpsc};
 
 use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions, valid_name};
 use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
@@ -21,10 +21,12 @@ pub struct Config {
     pub bin: PathBuf,
 }
 
-/// A running turn the daemon can stop.
+/// A running turn the daemon can stop (and, for engines that take it, write to).
 pub struct RunHandle {
-    pub pid: Option<u32>,
     pub stop: Arc<Notify>,
+    pub run_id: i64,
+    /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
+    pub input: Option<mpsc::UnboundedSender<String>>,
 }
 
 pub struct App {
@@ -35,6 +37,15 @@ pub struct App {
     pub wake: Notify,
     /// member id -> running turn
     pub running: Mutex<HashMap<i64, RunHandle>>,
+}
+
+/// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
+/// background session).
+fn forget_session(m: &Member) {
+    if let Some(session) = m.session_id.clone() {
+        let engine = m.engine.clone();
+        tokio::spawn(async move { crate::engine::forget(&engine, &session).await });
+    }
 }
 
 /// Who wakes for a message. Pure routing policy:
@@ -83,6 +94,11 @@ impl App {
         self.cfg.home.join("runs")
     }
 
+    /// A member's own folder outside the project, for message drafts and other scratch files.
+    pub fn scratch_dir(&self, member_id: i64) -> PathBuf {
+        self.cfg.home.join("members").join(member_id.to_string()).join("scratch")
+    }
+
     // ------------------------------------------------------------ groups
 
     pub fn create_group(&self, name: &str, cwd: &str, lead: MemberConfig) -> Result<Group> {
@@ -127,6 +143,7 @@ impl App {
         let members = self.db().members(id)?;
         for m in &members {
             self.stop(m.id);
+            forget_session(m);
         }
         self.db().delete_group(id)?;
         self.emit(Event::GroupRemoved { group_id: id });
@@ -141,7 +158,7 @@ impl App {
         if text.is_empty() && extra.attachments.is_empty() {
             bail!("empty message");
         }
-        let (msg, woken, group) = {
+        let (msg, woken, group, routed) = {
             let db = self.db();
             let members = db.members(group_id)?;
             if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
@@ -183,16 +200,19 @@ impl App {
                 None
             };
             let mut woken = vec![];
+            let mut routed = vec![];
             for m in route(sender, &mentions, &members) {
                 db.route(m.id, msg.id)?;
+                routed.push(m.id);
                 // A new request revives a member that failed or was stopped.
                 if m.status == "error" || m.status == "stopped" {
                     woken.push(db.set_status(m.id, "idle", "")?);
                 }
             }
-            (msg, woken, group)
+            (msg, woken, group, routed)
         };
         self.emit(Event::Message { group_id, message: msg.clone() });
+        self.deliver_live(group_id, &routed);
         for m in &woken {
             self.emit_member(m);
         }
@@ -201,6 +221,39 @@ impl App {
         }
         self.wake.notify_one();
         Ok(msg)
+    }
+
+    /// Hands routed messages to members whose running turn takes input, so they see them now
+    /// rather than next turn: claimed by that run (settled with it) and marked read. A turn that
+    /// has just ended refuses them, and they stay pending for the next one.
+    fn deliver_live(&self, group_id: i64, member_ids: &[i64]) {
+        for &id in member_ids {
+            let target = {
+                let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+                running.get(&id).and_then(|h| Some((h.run_id, h.input.clone()?)))
+            };
+            let Some((run_id, tx)) = target else { continue };
+            let result = (|| -> Result<Option<Member>> {
+                let db = self.db();
+                let messages = db.pending(id)?;
+                if messages.is_empty() {
+                    return Ok(None);
+                }
+                let ids: Vec<i64> = messages.iter().map(|m| m.id).collect();
+                db.claim_ids(id, run_id, &ids)?;
+                if tx.send(crate::prompts::live(&messages)).is_err() {
+                    db.unclaim_ids(run_id, &ids)?;
+                    return Ok(None);
+                }
+                db.advance_cursor(id, db.max_message_id(group_id)?)?;
+                Ok(Some(db.member(id)?))
+            })();
+            match result {
+                Ok(Some(member)) => self.emit_member(&member),
+                Ok(None) => {}
+                Err(e) => eprintln!("quattro: delivering to a running turn: {e:#}"),
+            }
+        }
     }
 
     pub fn system_message(&self, group_id: i64, text: &str) {
@@ -255,6 +308,7 @@ impl App {
             bail!("the lead cannot be dismissed");
         }
         self.stop(m.id);
+        forget_session(&m);
         self.db().remove_member(m.id)?;
         self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
         self.system_message(group_id, &format!("{by} 让 {} 离开了群", m.name));
@@ -274,6 +328,7 @@ impl App {
     /// Forgets the member's conversation; its next turn starts fresh.
     pub fn reset_session(&self, group_id: i64, name: &str) -> Result<Member> {
         let m = self.member(group_id, name)?;
+        forget_session(&m);
         self.db().set_session(m.id, None)?;
         let m = self.db().member(m.id)?;
         self.emit_member(&m);

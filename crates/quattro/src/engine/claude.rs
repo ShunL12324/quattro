@@ -1,0 +1,623 @@
+//! Claude Code members run as Claude Code background sessions (`claude --bg`): one live
+//! conversation per member, kept while its setup (instructions, model, effort) stays the same.
+//!
+//! A turn is a message into the session — through its inbox while the session is live, else by
+//! waking it with `claude --bg --resume` — followed through the session's status file and its
+//! transcript until the session is idle again. Messages that arrive meanwhile go into the inbox
+//! too, so the session takes them mid-turn.
+//!
+//! What Claude Code keeps on disk (observed with 2.1.332):
+//! - `<config>/sessions/<pid>.json`: a live session: `sessionId`, `status` (busy | idle | waiting
+//!   | shell), `messagingSocketPath` (a Unix socket, a named pipe on Windows);
+//! - `<config>/sessions/<pid>.<sha256 of the socket path>.key`: `{"peerToken"}` for the inbox
+//!   (the path is lowercased first on Windows);
+//! - `<config>/projects/<dir>/<sessionId>.jsonl`: the transcript.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
+
+use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+
+/// How often the session's status and transcript are read while a turn runs.
+const POLL: Duration = Duration::from_millis(600);
+/// Idle this long (after working) ends the turn: a short idle between steps is not the end.
+const SETTLE: Duration = Duration::from_millis(1500);
+/// A session that is gone this long after the message, with no sign of having taken it, is woken.
+const REWAKE: Duration = Duration::from_secs(15);
+/// A session that shows no sign of taking the message within this long has failed the turn.
+const NO_START: Duration = Duration::from_secs(120);
+/// A turn longer than this is stopped.
+const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
+/// Longer prompts go to a file (Windows limits a command line to 32 K characters).
+const MAX_INLINE_PROMPT: usize = 12_000;
+
+// ---------------------------------------------------------------- where Claude Code keeps things
+
+fn config_dir() -> PathBuf {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"))
+}
+
+/// The global config (`~/.claude.json`), where folder trust is recorded.
+fn global_config() -> PathBuf {
+    match std::env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(d) => PathBuf::from(d).join(".claude.json"),
+        None => dirs::home_dir().unwrap_or_default().join(".claude.json"),
+    }
+}
+
+/// A live session, from its file in `sessions/`.
+struct Live {
+    pid: u64,
+    status: String,
+    socket: String,
+}
+
+fn live(session: &str) -> Option<Live> {
+    let dir = config_dir().join("sessions");
+    for entry in std::fs::read_dir(&dir).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".json") || !name.trim_end_matches(".json").chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let Some(v) = std::fs::read_to_string(entry.path()).ok().and_then(|t| parse_json(&t)) else { continue };
+        if str_at(&v, "/sessionId") != Some(session) {
+            continue;
+        }
+        // a spare or parked process is not the session's live owner
+        if v.get("spare").and_then(Value::as_bool) == Some(true)
+            || str_at(&v, "/parkedJobId").is_some_and(|s| !s.is_empty())
+        {
+            continue;
+        }
+        // (a file can outlive a session that crashed: delivery then fails, and the turn checks)
+        let pid = v.get("pid").and_then(Value::as_u64)?;
+        return Some(Live {
+            pid,
+            status: str_at(&v, "/status").unwrap_or("").to_string(),
+            socket: str_at(&v, "/messagingSocketPath").unwrap_or("").to_string(),
+        });
+    }
+    None
+}
+
+fn process_alive(pid: u64) -> bool {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .creation_flags(0x0800_0000)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
+    }
+}
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt as _;
+
+/// The session's transcript (it appears once the session has written something).
+fn transcript(session: &str) -> Option<PathBuf> {
+    let root = config_dir().join("projects");
+    std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|d| d.path().join(format!("{session}.jsonl")))
+        .filter(|p| p.is_file())
+        .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+}
+
+// ---------------------------------------------------------------- setup
+
+/// `claude --bg` refuses a folder whose trust prompt was never accepted: accept it for the
+/// group's folder (what running `claude` there once and answering yes would record).
+fn trust(cwd: &Path) -> Result<()> {
+    let file = global_config();
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|_| "{}".into());
+    let mut cfg: Value = serde_json::from_str(&text).with_context(|| format!("reading {}", file.display()))?;
+    let key = cwd.to_string_lossy().replace('\\', "/");
+    let projects =
+        cfg.as_object_mut().context("~/.claude.json is not an object")?.entry("projects").or_insert(json!({}));
+    let entry = projects.as_object_mut().context("projects is not an object")?.entry(key).or_insert(json!({}));
+    if entry.get("hasTrustDialogAccepted") == Some(&Value::Bool(true)) {
+        return Ok(());
+    }
+    entry
+        .as_object_mut()
+        .context("a project entry is not an object")?
+        .insert("hasTrustDialogAccepted".into(), true.into());
+    let tmp = file.with_extension("json.quattro-tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&cfg)?)?;
+    std::fs::rename(&tmp, &file)?;
+    Ok(())
+}
+
+/// The provider variables of the daemon's environment, unless the user's settings choose a
+/// provider themselves (then forwarding would mix one provider's token with another's URL).
+/// Background sessions do not see the environment of whoever started them.
+fn provider_env() -> Vec<(String, String)> {
+    let chooses = |k: &str| {
+        matches!(k, "ANTHROPIC_BASE_URL" | "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY" | "CLAUDE_CODE_OAUTH_TOKEN")
+            || k.starts_with("CLAUDE_CODE_USE_")
+    };
+    let user = std::fs::read_to_string(config_dir().join("settings.json")).ok().and_then(|t| parse_json(&t));
+    let user_chooses = user.as_ref().is_some_and(|u| {
+        u.get("apiKeyHelper").and_then(Value::as_str).is_some_and(|s| !s.is_empty())
+            || u.get("env").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| chooses(k)))
+    });
+    if user_chooses {
+        return vec![];
+    }
+    std::env::vars()
+        .filter(|(k, v)| {
+            !v.is_empty() && (k.starts_with("ANTHROPIC_") || chooses(k) || k == "CLAUDE_CODE_SUBAGENT_MODEL")
+        })
+        .collect()
+}
+
+/// The member's state kept between turns: its session and the setup it was started with.
+fn state_file(ctx: &TurnCtx) -> PathBuf {
+    ctx.home.join("members").join(ctx.member.id.to_string()).join("claude.json")
+}
+
+/// What a session was started with: a different one needs a new session.
+fn setup_of(ctx: &TurnCtx) -> String {
+    let mut h = Sha256::new();
+    for part in [ctx.system, ctx.member.model.as_deref().unwrap_or(""), ctx.member.effort.as_deref().unwrap_or("")] {
+        h.update(part.as_bytes());
+        h.update([0]);
+    }
+    hex(&h.finalize())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Settings for the member's session: messages from Quattro are accepted without approval, edits
+/// happen in the group's folder (not a worktree), and its tools know who they are.
+fn write_settings(ctx: &TurnCtx) -> Result<PathBuf> {
+    let dir = ctx.home.join("members").join(ctx.member.id.to_string());
+    std::fs::create_dir_all(&dir)?;
+    let mut env = serde_json::Map::new();
+    for (k, v) in provider_env().into_iter().chain(ctx.env.iter().cloned()) {
+        env.insert(k, v.into());
+    }
+    let settings = json!({
+        "crossSessionInbound": "accept",
+        "worktree": { "bgIsolation": "none" },
+        "env": env,
+    });
+    let file = dir.join("claude-settings.json");
+    std::fs::write(&file, serde_json::to_string_pretty(&settings)?)?;
+    Ok(file)
+}
+
+// ---------------------------------------------------------------- the claude command
+
+async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
+    let mut cmd = Command::new("claude");
+    cmd.args(args).current_dir(cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let out = tokio::time::timeout(Duration::from_secs(120), cmd.output())
+        .await
+        .context("claude did not answer within 2 minutes")?
+        .context("starting claude (is Claude Code installed and on PATH?)")?;
+    let text = strip_ansi(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
+    if !out.status.success() {
+        bail!("{}", one_line(&text, 300));
+    }
+    Ok(text)
+}
+
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() || c == '~' {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Text as given on the command line (a long one is read from a file instead).
+fn inline(ctx: &TurnCtx, text: &str) -> Result<String> {
+    if text.len() <= MAX_INLINE_PROMPT {
+        return Ok(text.to_string());
+    }
+    let file = ctx.run_dir.join(format!("message-{}.md", &hex(&Sha256::digest(text.as_bytes()))[..12]));
+    std::fs::write(&file, text)?;
+    Ok(format!(
+        "[quattro] This turn's message is long, so it is in a file. Read all of {} first (in parts if needed), then act on it.",
+        file.display()
+    ))
+}
+
+/// Starts the member's session with the prompt; returns the full session id.
+async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
+    let settings = write_settings(ctx)?;
+    let system = ctx.home.join("members").join(ctx.member.id.to_string()).join("system.md");
+    std::fs::write(&system, ctx.system)?;
+    let mut args: Vec<String> = vec![
+        "--bg".into(),
+        "--name".into(),
+        format!("quattro · {} · {}", ctx.group_name, ctx.member.name),
+        "--permission-mode".into(),
+        "bypassPermissions".into(),
+    ];
+    if let Some(m) = &ctx.member.model {
+        args.extend(["--model".into(), m.clone()]);
+    }
+    if let Some(e) = &ctx.member.effort {
+        args.extend(["--effort".into(), e.clone()]);
+    }
+    args.extend(["--settings".into(), settings.to_string_lossy().into_owned()]);
+    args.extend(["--append-system-prompt-file".into(), system.to_string_lossy().into_owned()]);
+    args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
+    log(ctx.log, "--- claude --bg (a new session) ---");
+    let out = claude(ctx.cwd, &args).await?;
+    // "backgrounded · 2a5a5728 · name": the short id starts the full session id
+    let short = out
+        .split("backgrounded")
+        .nth(1)
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_hexdigit()).find(|w| w.len() >= 6))
+        .with_context(|| format!("claude --bg did not start a session: {}", one_line(&out, 200)))?
+        .to_string();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline {
+        if let Some(id) = full_id(&short) {
+            return Ok(id);
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    bail!("the new Claude Code session {short} did not appear")
+}
+
+/// The full id of a session from the short id `claude --bg` prints.
+fn full_id(short: &str) -> Option<String> {
+    let dir = config_dir().join("sessions");
+    std::fs::read_dir(dir).ok()?.flatten().find_map(|e| {
+        let v = std::fs::read_to_string(e.path()).ok().and_then(|t| parse_json(&t))?;
+        str_at(&v, "/sessionId").filter(|id| id.starts_with(short)).map(String::from)
+    })
+}
+
+// ---------------------------------------------------------------- the inbox
+
+/// Writes a message into a live session's inbox: it takes it now, mid-turn if it is working.
+async fn deliver(live: &Live, session: &str, text: &str) -> Result<()> {
+    let mut frames = String::new();
+    if let Some(token) = peer_token(live) {
+        frames.push_str(&json!({ "type": "auth", "token": token }).to_string());
+        frames.push('\n');
+    }
+    frames.push_str(
+        &json!({
+            "type": "user",
+            "message": { "role": "user", "content": text },
+            "priority": "next",
+            "session_id": session,
+        })
+        .to_string(),
+    );
+    frames.push('\n');
+    write_socket(&live.socket, frames.as_bytes()).await.with_context(|| format!("writing to the inbox of {session}"))
+}
+
+fn peer_token(live: &Live) -> Option<String> {
+    let path = if cfg!(windows) { live.socket.to_lowercase() } else { live.socket.clone() };
+    let hash = hex(&Sha256::digest(path.as_bytes()));
+    let file = config_dir().join("sessions").join(format!("{}.{hash}.key", live.pid));
+    let v = std::fs::read_to_string(file).ok().and_then(|t| parse_json(&t))?;
+    str_at(&v, "/peerToken").map(String::from)
+}
+
+#[cfg(windows)]
+async fn write_socket(path: &str, bytes: &[u8]) -> Result<()> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    const PIPE_BUSY: i32 = 231;
+    let mut tries = 0;
+    let mut pipe = loop {
+        match ClientOptions::new().open(path) {
+            Ok(p) => break p,
+            Err(e) if e.raw_os_error() == Some(PIPE_BUSY) && tries < 20 => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    };
+    pipe.write_all(bytes).await?;
+    pipe.flush().await?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+async fn write_socket(path: &str, bytes: &[u8]) -> Result<()> {
+    let mut s = tokio::net::UnixStream::connect(path).await?;
+    s.write_all(bytes).await?;
+    s.shutdown().await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- a turn
+
+/// Gives the prompt to the member's session (starting or waking it) and follows the turn.
+pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
+    trust(ctx.cwd)?;
+    let setup = setup_of(&ctx);
+    let state = state_file(&ctx);
+    let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
+    // continue the session only if it was started here with the same setup
+    let session = ctx.session.filter(|s| {
+        saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s) && str_at(v, "/setup") == Some(&setup))
+    });
+    if let (Some(old), None) = (ctx.session, session) {
+        log(ctx.log, "--- the member's setup changed (or its session is from before): a new session ---");
+        forget(old).await;
+    }
+
+    let (session, offset) = match session {
+        Some(s) => {
+            // what the transcript held before this message: the turn is what follows
+            let offset = transcript(s).and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
+            write_settings(&ctx)?; // the env may have changed (port, PATH)
+            match live(s) {
+                Some(l) if !l.socket.is_empty() && deliver(&l, s, ctx.prompt).await.is_ok() => {
+                    log(ctx.log, "--- into the session's inbox ---");
+                }
+                _ => wake(&ctx, s, ctx.prompt).await?,
+            }
+            (s.to_string(), offset)
+        }
+        None => (launch(&ctx).await?, 0),
+    };
+    std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
+    std::fs::write(&state, json!({ "session": session, "setup": setup }).to_string())?;
+    std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
+
+    let mut out = follow(&mut ctx, &session, offset).await;
+    out.session = Some(session);
+    Ok(out)
+}
+
+/// Wakes a session that is not live with a message. Right after the session was stopped (the
+/// boss stopped the member, then wrote to it), the new process can go down with the old one:
+/// when the session does not come up, it is woken once more.
+async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
+    let args = ["--bg".into(), "--resume".into(), session.to_string(), "--".into(), inline(ctx, text)?];
+    for attempt in 1..=2 {
+        log(ctx.log, "--- claude --bg --resume ---");
+        claude(ctx.cwd, &args).await?;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            if live(session).is_some() {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        if attempt == 1 {
+            log(ctx.log, "--- the session did not come up; waking it again ---");
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+    }
+    bail!("the Claude Code session {} did not come up", short_id(session))
+}
+
+/// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
+async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcome {
+    let mut out = Outcome::default();
+    let started = Instant::now();
+    let mut working = false; // the session has shown it took the message
+    let mut idle_since: Option<Instant> = None;
+    let mut last_error: Option<String> = None;
+    let mut path = transcript(session);
+    let mut tick = tokio::time::interval(POLL);
+    let mut checked_alive = Instant::now();
+    let mut rewoken = false;
+    loop {
+        let incoming = async {
+            match ctx.live.as_mut() {
+                Some(rx) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = ctx.stop.notified() => {
+                let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+                out.stopped = true;
+                return out;
+            }
+            Some(text) = incoming => {
+                log(ctx.log, &format!("--- live input ---\n{text}"));
+                // the message belongs to this run now: the session gets it, live or woken
+                let delivered = match live(session) {
+                    Some(l) if !l.socket.is_empty() => deliver(&l, session, &text).await.is_ok(),
+                    _ => false,
+                };
+                if !delivered && let Err(e) = wake(ctx, session, &text).await {
+                    log(ctx.log, &format!("--- could not give the session the message: {e:#} ---"));
+                }
+                idle_since = None;
+            }
+            _ = tick.tick() => {
+                // new transcript lines: the run log, and what the agent is doing
+                if path.is_none() {
+                    path = transcript(session);
+                }
+                if let Some(p) = &path {
+                    for line in read_new(p, &mut offset) {
+                        log(ctx.log, &line);
+                        if let Some(v) = parse_json(&line) {
+                            if let Some(a) = activity(&v) {
+                                out.did_work = true;
+                                working = true;
+                                (ctx.activity)(a);
+                            }
+                            if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
+                                last_error = text_of(&v).map(|t| one_line(&t, 300));
+                            }
+                        }
+                    }
+                }
+                let mut status = live(session).map(|l| (l.status, l.pid));
+                // now and then: is the process behind the status file still there?
+                if checked_alive.elapsed() > Duration::from_secs(5) {
+                    checked_alive = Instant::now();
+                    if status.as_ref().is_some_and(|(_, pid)| !process_alive(*pid)) {
+                        status = None;
+                    }
+                }
+                let status = status.map(|(s, _)| s);
+                match status.as_deref() {
+                    Some("busy" | "shell") => {
+                        working = true;
+                        idle_since = None;
+                    }
+                    Some("idle") | None if working => {
+                        let since = *idle_since.get_or_insert_with(Instant::now);
+                        if since.elapsed() >= SETTLE {
+                            // over, unless messages arrived just now: then it goes on with them
+                            if let Some(rx) = ctx.live.as_mut() {
+                                rx.close();
+                                let mut more = false;
+                                while let Ok(text) = rx.try_recv() {
+                                    log(ctx.log, &format!("--- live input ---\n{text}"));
+                                    if let Some(l) = live(session).filter(|l| !l.socket.is_empty()) {
+                                        more |= deliver(&l, session, &text).await.is_ok();
+                                    }
+                                }
+                                if more {
+                                    idle_since = None;
+                                    continue;
+                                }
+                            }
+                            out.ok = last_error.is_none();
+                            out.error = last_error;
+                            return out;
+                        }
+                    }
+                    _ => {}
+                }
+                // handed to a session that was going down (stopped just before): wake it with the message
+                if !working && !rewoken && started.elapsed() > REWAKE && live(session).is_none() {
+                    rewoken = true;
+                    log(ctx.log, "--- the session went away before taking the message; waking it ---");
+                    if let Err(e) = wake(ctx, session, ctx.prompt).await {
+                        out.error = Some(format!("{e:#}"));
+                        return out;
+                    }
+                }
+                if !working && started.elapsed() > NO_START {
+                    out.error = Some("the Claude Code session did not take the message".into());
+                    return out;
+                }
+                if started.elapsed() > MAX_TURN {
+                    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+                    out.error = Some(format!("the turn ran longer than {} minutes", MAX_TURN.as_secs() / 60));
+                    return out;
+                }
+            }
+        }
+    }
+}
+
+/// Complete lines appended to the transcript since `offset` (which moves past them).
+fn read_new(path: &Path, offset: &mut u64) -> Vec<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else { return vec![] };
+    if f.seek(SeekFrom::Start(*offset)).is_err() {
+        return vec![];
+    }
+    let mut buf = String::new();
+    if f.read_to_string(&mut buf).is_err() {
+        return vec![];
+    }
+    let Some(end) = buf.rfind('\n') else { return vec![] };
+    *offset += end as u64 + 1;
+    buf[..end].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()
+}
+
+/// What an assistant transcript entry shows the agent doing.
+fn activity(v: &Value) -> Option<String> {
+    if str_at(v, "/type") != Some("assistant") {
+        return None;
+    }
+    let content = v.pointer("/message/content")?.as_array()?;
+    content.iter().rev().find_map(|b| match str_at(b, "/type") {
+        Some("tool_use") => Some(describe_tool(str_at(b, "/name").unwrap_or("tool"), b.get("input"))),
+        Some("text") => str_at(b, "/text").filter(|t| !t.trim().is_empty()).map(|t| one_line(t, 120)),
+        _ => None,
+    })
+}
+
+fn text_of(v: &Value) -> Option<String> {
+    let content = v.pointer("/message/content")?;
+    match content {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(a) => a.iter().find_map(|b| str_at(b, "/text").map(String::from)),
+        _ => None,
+    }
+}
+
+/// The id `claude stop | rm | attach` take: the short one `claude --bg` prints (they do not
+/// match a full session id).
+fn short_id(session: &str) -> String {
+    session.split('-').next().unwrap_or(session).to_string()
+}
+
+/// Ends a member's session for good (its conversation is dropped from Claude Code's list).
+pub async fn forget(session: &str) {
+    let home = dirs::home_dir().unwrap_or_default();
+    let _ = claude(&home, &["stop".into(), short_id(session)]).await;
+    let _ = claude(&home, &["rm".into(), short_id(session)]).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_transcript_shows() {
+        let tool = json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cargo test\nmore"}}]}});
+        assert_eq!(activity(&tool).as_deref(), Some("Bash: cargo test"));
+        let text = json!({"type":"assistant","message":{"content":[{"type":"text","text":"done.\nmore"}]}});
+        assert_eq!(activity(&text).as_deref(), Some("done."));
+        assert_eq!(activity(&json!({"type":"user","message":{"content":"hi"}})), None);
+        assert_eq!(strip_ansi("\u{1b}[2mbackgrounded\u{1b}[0m · ab12cd34"), "backgrounded · ab12cd34");
+    }
+
+    #[test]
+    fn transcript_lines_are_read_once_and_whole() {
+        let dir = std::env::temp_dir().join(format!("quattro-claude-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("t.jsonl");
+        std::fs::write(&f, "{\"a\":1}\n{\"b\":2}\n{\"c\":").unwrap();
+        let mut off = 0;
+        assert_eq!(read_new(&f, &mut off), ["{\"a\":1}", "{\"b\":2}"]);
+        assert!(read_new(&f, &mut off).is_empty());
+        std::fs::write(&f, "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n").unwrap();
+        assert_eq!(read_new(&f, &mut off), ["{\"c\":3}"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

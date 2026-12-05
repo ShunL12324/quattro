@@ -1,26 +1,26 @@
-//! Engine adapters: how to run one headless turn of each CLI agent and how
-//! to read its JSON event stream. Each adapter only builds a command line and
-//! parses lines; spawning and supervising the process is the scheduler's job.
+//! Engines that run one process per turn (Codex `exec`, Antigravity stream-json): each adapter
+//! builds the command line and parses its JSON event stream; [`run_turn`] spawns and follows it.
 
-use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
-use anyhow::Result;
-use serde_json::Value;
+use anyhow::{Context, Result};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::Command;
 
-/// Everything an adapter needs to start one turn.
+use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+
+/// A turn longer than this is stopped.
+const MAX_TURN: std::time::Duration = std::time::Duration::from_secs(3 * 60 * 60);
+
+/// Everything an adapter needs to build one turn's command.
 pub struct TurnInput<'a> {
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     /// Conversation to resume; `None` starts a new one.
     pub session_id: Option<&'a str>,
-    /// Standing instructions (playbook, role, custom prompt).
     pub system: &'a str,
-    /// This turn's message (what woke the member).
     pub prompt: &'a str,
-    /// A per-run directory the adapter may write files into.
-    pub run_dir: &'a Path,
-    /// Who the turn runs as (QUATTRO_URL / QUATTRO_GROUP / QUATTRO_MEMBER). Set on the
-    /// process; engines that filter their tools' environment must pass these through.
+    /// Set on the process; engines that filter their tools' environment must pass these through.
     pub identity: &'a [(String, String)],
 }
 
@@ -47,139 +47,138 @@ pub trait Engine: Send + Sync {
     fn parse_line(&self, line: &str) -> Vec<EngineEvent>;
 }
 
-pub fn get(name: &str) -> Option<&'static dyn Engine> {
+fn get(name: &str) -> Option<&'static dyn Engine> {
     match name {
-        "claude" => Some(&Claude),
         "codex" => Some(&Codex),
         "agy" => Some(&Agy),
         _ => None,
     }
 }
 
-fn parse_json(line: &str) -> Option<Value> {
-    serde_json::from_str(line.trim()).ok()
-}
-
-fn str_at<'a>(v: &'a Value, pointer: &str) -> Option<&'a str> {
-    v.pointer(pointer).and_then(Value::as_str)
-}
-
-/// First line of `s`, cut to `max` characters.
-pub fn one_line(s: &str, max: usize) -> String {
-    let line = s.trim().lines().next().unwrap_or("").trim();
-    if line.chars().count() > max {
-        let cut: String = line.chars().take(max).collect();
-        format!("{cut}…")
-    } else {
-        line.to_string()
+/// Runs one turn as one process; a resume that fails before doing anything starts a fresh
+/// conversation once.
+pub async fn run_turn(name: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
+    let engine = get(name).with_context(|| format!("unknown engine {name}"))?;
+    let mut out = attempt(engine, &ctx, ctx.session).await?;
+    if !out.ok && !out.stopped && !out.did_work && ctx.session.is_some() {
+        log(ctx.log, "--- resume failed; retrying with a new conversation ---");
+        out = attempt(engine, &ctx, None).await?;
     }
+    Ok(out)
 }
 
-/// Describes a tool call from its name and input, e.g. "Bash: cargo test".
-fn describe_tool(name: &str, input: Option<&Value>) -> String {
-    // engines name the same argument differently (file_path, Path, AbsolutePath, CommandLine, …)
-    const KEYS: [&str; 12] = [
-        "command",
-        "commandline",
-        "cmd",
-        "file_path",
-        "filepath",
-        "absolutepath",
-        "targetfile",
-        "path",
-        "pattern",
-        "url",
-        "query",
-        "description",
-    ];
-    let detail = input.and_then(Value::as_object).and_then(|o| {
-        KEYS.iter().find_map(|k| {
-            o.iter()
-                .find(|(key, _)| key.replace(['_', '-'], "").eq_ignore_ascii_case(&k.replace('_', "")))
-                .and_then(|(_, v)| v.as_str())
-        })
+async fn attempt(engine: &dyn Engine, ctx: &TurnCtx<'_>, session: Option<&str>) -> Result<Outcome> {
+    let identity: Vec<(String, String)> = ctx.env.iter().filter(|(k, _)| k.starts_with("QUATTRO_")).cloned().collect();
+    let inv = engine.invocation(&TurnInput {
+        model: ctx.member.model.as_deref(),
+        effort: ctx.member.effort.as_deref(),
+        session_id: session,
+        system: ctx.system,
+        prompt: ctx.prompt,
+        identity: &identity,
+    })?;
+    std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
+    log(ctx.log, &format!("--- {} {} ---", inv.program, inv.args.join(" ")));
+
+    let mut cmd = Command::new(&inv.program);
+    cmd.args(&inv.args)
+        .current_dir(ctx.cwd)
+        .envs(ctx.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let mut child = cmd.spawn().with_context(|| format!("starting {} (is it installed and on PATH?)", inv.program))?;
+    let pid = child.id();
+
+    let mut stdin = child.stdin.take().context("no stdin")?;
+    stdin.write_all(inv.stdin.as_bytes()).await?;
+    drop(stdin);
+
+    let stderr = child.stderr.take().context("no stderr")?;
+    let err_log = ctx.log.to_path_buf();
+    let stderr_task = tokio::spawn(async move {
+        let mut tail: Vec<String> = vec![];
+        let mut lines = BufReader::new(stderr).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            log(&err_log, &format!("[stderr] {line}"));
+            if !line.trim().is_empty() {
+                tail.push(line);
+                if tail.len() > 8 {
+                    tail.remove(0);
+                }
+            }
+        }
+        tail.join("\n")
     });
-    match detail {
-        Some(d) => format!("{name}: {}", one_line(d, 100)),
-        None => name.to_string(),
+
+    let stdout = child.stdout.take().context("no stdout")?;
+    let mut lines = BufReader::new(stdout).lines();
+    let mut out = Outcome::default();
+    let mut finished: Option<(bool, Option<String>)> = None;
+    let follow = async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            log(ctx.log, &line);
+            for ev in engine.parse_line(&line) {
+                match ev {
+                    EngineEvent::Session(id) => out.session = Some(id),
+                    EngineEvent::Activity(a) => {
+                        out.did_work = true;
+                        (ctx.activity)(a);
+                    }
+                    EngineEvent::Finished { ok, error } => finished = Some((ok, error)),
+                }
+            }
+        }
+    };
+    let stopped = tokio::select! {
+        _ = follow => false,
+        _ = ctx.stop.notified() => true,
+        _ = tokio::time::sleep(MAX_TURN) => {
+            out.error = Some(format!("the turn ran longer than {} minutes", MAX_TURN.as_secs() / 60));
+            true
+        }
+    };
+    if stopped {
+        kill_tree(pid, &mut child).await;
+        out.stopped = out.error.is_none();
     }
+    let status = child.wait().await?;
+    let stderr_tail = stderr_task.await.unwrap_or_default();
+    if !out.stopped && out.error.is_none() {
+        match finished {
+            Some((ok, error)) => {
+                out.ok = ok;
+                out.error = error;
+            }
+            None => {
+                out.ok = false;
+                let tail = if stderr_tail.is_empty() { String::new() } else { format!(": {stderr_tail}") };
+                out.error = Some(format!("{} exited with {status} before finishing the turn{tail}", inv.program));
+            }
+        }
+    }
+    log(ctx.log, &format!("--- exit {status} ---"));
+    Ok(out)
 }
 
-// ---------------------------------------------------------------- Claude Code
-
-pub struct Claude;
-
-impl Engine for Claude {
-    fn invocation(&self, t: &TurnInput) -> Result<Invocation> {
-        let system_file: PathBuf = t.run_dir.join("system.md");
-        std::fs::write(&system_file, t.system)?;
-        let mut args: Vec<String> = [
-            "-p",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--dangerously-skip-permissions",
-            // Render the system prompt fresh each turn so edits to a member's
-            // instructions apply to a resumed conversation.
-            "--system-prompt-snapshot",
-            "off",
-        ]
-        .map(String::from)
-        .to_vec();
-        args.push("--append-system-prompt-file".into());
-        args.push(system_file.to_string_lossy().into_owned());
-        if let Some(id) = t.session_id {
-            args.extend(["--resume".into(), id.into()]);
-        }
-        if let Some(m) = t.model {
-            args.extend(["--model".into(), m.into()]);
-        }
-        if let Some(e) = t.effort {
-            args.extend(["--effort".into(), e.into()]);
-        }
-        Ok(Invocation { program: "claude".into(), args, stdin: t.prompt.to_string() })
+/// Stops the engine and everything it started.
+async fn kill_tree(pid: Option<u32>, child: &mut tokio::process::Child) {
+    #[cfg(windows)]
+    if let Some(pid) = pid {
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000)
+            .status()
+            .await;
     }
-
-    fn parse_line(&self, line: &str) -> Vec<EngineEvent> {
-        let Some(v) = parse_json(line) else { return vec![] };
-        let mut out = vec![];
-        match str_at(&v, "/type") {
-            Some("system") => {
-                if let Some(id) = str_at(&v, "/session_id") {
-                    out.push(EngineEvent::Session(id.into()));
-                }
-            }
-            Some("assistant") => {
-                let blocks = v.pointer("/message/content").and_then(Value::as_array);
-                for b in blocks.into_iter().flatten() {
-                    match str_at(b, "/type") {
-                        Some("tool_use") => out.push(EngineEvent::Activity(describe_tool(
-                            str_at(b, "/name").unwrap_or("tool"),
-                            b.get("input"),
-                        ))),
-                        Some("text") => {
-                            let text = str_at(b, "/text").unwrap_or("");
-                            if !text.trim().is_empty() {
-                                out.push(EngineEvent::Activity(one_line(text, 120)));
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            Some("result") => {
-                if let Some(id) = str_at(&v, "/session_id") {
-                    out.push(EngineEvent::Session(id.into()));
-                }
-                let ok = !v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
-                let error =
-                    (!ok).then(|| str_at(&v, "/result").or(str_at(&v, "/subtype")).unwrap_or("error").to_string());
-                out.push(EngineEvent::Finished { ok, error });
-            }
-            _ => {}
-        }
-        out
-    }
+    #[cfg(not(windows))]
+    let _ = pid;
+    let _ = child.start_kill();
 }
 
 // ---------------------------------------------------------------- Codex
@@ -323,25 +322,6 @@ impl Engine for Agy {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn tool_arguments_whatever_their_name() {
-        let cmd = serde_json::json!({ "CommandLine": "git status", "Cwd": "x" });
-        assert_eq!(describe_tool("run_command", Some(&cmd)), "run_command: git status");
-        let file = serde_json::json!({ "AbsolutePath": "/p/app.js" });
-        assert_eq!(describe_tool("view_file", Some(&file)), "view_file: /p/app.js");
-        let claude = serde_json::json!({ "file_path": "a.rs" });
-        assert_eq!(describe_tool("Read", Some(&claude)), "Read: a.rs");
-        assert_eq!(describe_tool("thing", None), "thing");
-    }
-
-    #[test]
-    fn claude_events() {
-        let e = Claude.parse_line(r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cargo test\nmore"}}]}}"#);
-        assert_eq!(e, vec![EngineEvent::Activity("Bash: cargo test".into())]);
-        let e = Claude.parse_line(r#"{"type":"result","is_error":false,"session_id":"s1"}"#);
-        assert_eq!(e[1], EngineEvent::Finished { ok: true, error: None });
-    }
 
     #[test]
     fn codex_events() {

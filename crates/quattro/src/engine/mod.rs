@@ -1,0 +1,150 @@
+//! Engines: how a member's turn runs on each CLI agent. The scheduler builds a [`TurnCtx`] and
+//! calls [`run_turn`]; the engine drives its agent until the turn ends and reports an [`Outcome`].
+//!
+//! - Claude Code: one background session per member (`claude --bg`), messaged through its inbox,
+//!   which takes messages mid-turn ([`claude`]).
+//! - Codex, Antigravity: one process per turn for now ([`process`]).
+
+use std::io::Write;
+use std::path::Path;
+
+use anyhow::Result;
+use serde_json::Value;
+use tokio::sync::{Notify, mpsc};
+
+use crate::model::Member;
+
+pub mod claude;
+pub mod process;
+
+/// Everything an engine needs to run one turn of a member.
+pub struct TurnCtx<'a> {
+    pub member: &'a Member,
+    pub group_name: &'a str,
+    /// The group's directory: where the agent works.
+    pub cwd: &'a Path,
+    /// Quattro's home, for state an engine keeps per member.
+    pub home: &'a Path,
+    /// Standing instructions (playbook, role, custom prompt).
+    pub system: &'a str,
+    /// This turn's message (what woke the member).
+    pub prompt: &'a str,
+    /// The member's conversation so far; `None` starts a new one.
+    pub session: Option<&'a str>,
+    /// A per-run directory the engine may write files into.
+    pub run_dir: &'a Path,
+    /// The run's log (what the run-log view shows).
+    pub log: &'a Path,
+    /// Environment for the agent's tools: who it is (QUATTRO_*) and PATH with `quattro` first.
+    pub env: &'a [(String, String)],
+    /// Fired to stop the turn.
+    pub stop: &'a Notify,
+    /// Messages for the member that arrive while the turn runs (engines that take input
+    /// mid-turn). The engine closes it when the turn is over: later messages wait for the next.
+    pub live: Option<&'a mut mpsc::UnboundedReceiver<String>>,
+    /// Reports what the agent is doing now (one line).
+    pub activity: &'a (dyn Fn(String) + Send + Sync),
+}
+
+/// How a turn ended.
+#[derive(Default, Debug)]
+pub struct Outcome {
+    pub ok: bool,
+    pub stopped: bool,
+    pub error: Option<String>,
+    /// The member's conversation id, to continue next turn.
+    pub session: Option<String>,
+    /// The agent did something (a tool call or text), so a retry could repeat work.
+    pub did_work: bool,
+}
+
+/// Whether the engine takes messages while a turn runs.
+pub fn live_input(engine: &str) -> bool {
+    engine == "claude"
+}
+
+pub async fn run_turn(engine: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
+    match engine {
+        "claude" => claude::run_turn(ctx).await,
+        other => process::run_turn(other, ctx).await,
+    }
+}
+
+/// A member's conversation is over (session reset, member dismissed): free what the engine keeps.
+pub async fn forget(engine: &str, session: &str) {
+    if engine == "claude" {
+        claude::forget(session).await;
+    }
+}
+
+pub(crate) fn parse_json(line: &str) -> Option<Value> {
+    serde_json::from_str(line.trim()).ok()
+}
+
+pub(crate) fn str_at<'a>(v: &'a Value, pointer: &str) -> Option<&'a str> {
+    v.pointer(pointer).and_then(Value::as_str)
+}
+
+/// First line of `s`, cut to `max` characters.
+pub fn one_line(s: &str, max: usize) -> String {
+    let line = s.trim().lines().next().unwrap_or("").trim();
+    if line.chars().count() > max {
+        let cut: String = line.chars().take(max).collect();
+        format!("{cut}…")
+    } else {
+        line.to_string()
+    }
+}
+
+/// Describes a tool call from its name and input, e.g. "Bash: cargo test".
+pub(crate) fn describe_tool(name: &str, input: Option<&Value>) -> String {
+    // engines name the same argument differently (file_path, Path, AbsolutePath, CommandLine, …)
+    const KEYS: [&str; 12] = [
+        "command",
+        "commandline",
+        "cmd",
+        "file_path",
+        "filepath",
+        "absolutepath",
+        "targetfile",
+        "path",
+        "pattern",
+        "url",
+        "query",
+        "description",
+    ];
+    let detail = input.and_then(Value::as_object).and_then(|o| {
+        KEYS.iter().find_map(|k| {
+            o.iter()
+                .find(|(key, _)| key.replace(['_', '-'], "").eq_ignore_ascii_case(&k.replace('_', "")))
+                .and_then(|(_, v)| v.as_str())
+        })
+    });
+    match detail {
+        Some(d) => format!("{name}: {}", one_line(d, 100)),
+        None => name.to_string(),
+    }
+}
+
+/// Appends a line to a run's log.
+pub(crate) fn log(path: &Path, line: &str) {
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_arguments_whatever_their_name() {
+        let cmd = serde_json::json!({ "CommandLine": "git status", "Cwd": "x" });
+        assert_eq!(describe_tool("run_command", Some(&cmd)), "run_command: git status");
+        let file = serde_json::json!({ "AbsolutePath": "/p/app.js" });
+        assert_eq!(describe_tool("view_file", Some(&file)), "view_file: /p/app.js");
+        let claude = serde_json::json!({ "file_path": "a.rs" });
+        assert_eq!(describe_tool("Read", Some(&claude)), "Read: a.rs");
+        assert_eq!(describe_tool("thing", None), "thing");
+    }
+}

@@ -544,6 +544,28 @@ impl Store {
         Ok(())
     }
 
+    /// Gives these pending routed messages of the member to a running run (delivered mid-turn).
+    pub fn claim_ids(&self, member_id: i64, run_id: i64, message_ids: &[i64]) -> Result<()> {
+        for id in message_ids {
+            self.conn.execute(
+                "UPDATE inbox SET run_id = ? WHERE member_id = ? AND message_id = ? AND acked = 0 AND run_id IS NULL",
+                params![run_id, member_id, id],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Hands claimed messages back (the run could not take them after all).
+    pub fn unclaim_ids(&self, run_id: i64, message_ids: &[i64]) -> Result<()> {
+        for id in message_ids {
+            self.conn.execute(
+                "UPDATE inbox SET run_id = NULL WHERE run_id = ? AND message_id = ? AND acked = 0",
+                params![run_id, id],
+            )?;
+        }
+        Ok(())
+    }
+
     /// The run succeeded: what it claimed is done.
     pub fn ack_run(&self, run_id: i64) -> Result<()> {
         self.conn.execute("UPDATE inbox SET acked = 1 WHERE run_id = ?", [run_id])?;

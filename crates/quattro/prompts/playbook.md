@@ -53,6 +53,6 @@ quattro board              # task board; quattro card … edits it
 quattro ask --file PATH    # lead only: a decision for the boss (→ 待你决定)
 quattro guide board|worktree|collab{{lead_topics}}
 ```
-- message text never goes inside shell quotes (shells eat backticks, `$` and backslashes; PowerShell turns `` `b `` `` `r `` into control codes): write it to a file with your file tool → `quattro say --file PATH` (same for `quattro ask --file PATH`) · bash only: `quattro say - <<'EOF'` … `EOF`
+- message text never goes inside shell quotes (shells eat backticks, `$` and backslashes; PowerShell turns `` `b `` `` `r `` into control codes): write it to a file in {{scratch}} (yours, outside the project) with your file tool → `quattro say --file PATH` (same for `quattro ask --file PATH`) · bash only: `quattro say - <<'EOF'` … `EOF`
 - MUST `quattro guide worktree` before changing code · `quattro guide board` before touching cards
 - long task → `quattro read` now and then
