@@ -657,3 +657,15 @@ code.c {
     transform: translateY(-2px);
   }
 }
+
+/* rows out of view are not laid out or painted (a long conversation opens and scrolls as fast as a
+ * short one); the browser keeps each row's last real height once it has been seen */
+.chat > :is(.msg, .event) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+/* a single line break in a message is a line break (the parser keeps it as a newline in the text) */
+:is(.msg-body, .bubble, .md, .needs-text) :is(p, li, td, th) {
+  white-space: pre-line;
+}

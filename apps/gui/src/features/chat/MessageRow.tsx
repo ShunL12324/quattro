@@ -3,7 +3,7 @@ import { Fragment, memo, useEffect, useRef, useState } from "react";
 
 import { Avatar, Flag, Icon } from "../../design";
 import { type Card, type Message, type Turn } from "../../lib/api";
-import { dayLabel, hhmm, previewText } from "../../lib/format";
+import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
@@ -32,7 +32,7 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
           <Icon name={copied ? "check" : "copy"} size={16} />
         </button>
         {/* when it was said: with the actions, for every message (the boss's too) */}
-        <time className="msg-time" dateTime={m.created_at} title={new Date(m.created_at).toLocaleString()}>
+        <time className="msg-time" dateTime={m.created_at} title={fullTime(m.created_at)}>
           {hhmm(m.created_at)}
         </time>
       </span>

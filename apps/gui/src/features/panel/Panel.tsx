@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 
 import { Avatar, Flag, Icon, WorkDot } from "../../design";
-import { formsFor } from "../../design/helpers";
+import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { activityLabel, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
@@ -24,7 +24,7 @@ function jumpTo(id: number): boolean {
 
 export function Panel({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
-  const forms = useMemo(() => formsFor(members), [members]);
+  const forms = useForms(members);
   const waiting = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const [adding, setAdding] = useState(false);
   // a decision shown in full here (its message is older than the loaded chat)
@@ -34,7 +34,7 @@ export function Panel({ groupId }: { groupId: number }) {
   };
   const settingsOpen = useStore((s) => s.settingsOpen);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
-  const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
+  const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   return (
     <aside className="panel">
       <div className="panel-head">

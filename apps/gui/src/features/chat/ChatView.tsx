@@ -1,7 +1,7 @@
 // The conversation: message list (sticks to the bottom) with the floating composer.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { formsFor } from "../../design/helpers";
+import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message, type Turn } from "../../lib/api";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
@@ -11,8 +11,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
-  const forms = useMemo(() => formsFor(members), [members]);
-  const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
+  const forms = useForms(members);
+  const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
   const working = workingMembers(members);

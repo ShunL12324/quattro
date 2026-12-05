@@ -1,5 +1,7 @@
 // Non-component helpers of the design system: access to the drawing libraries on window,
 // icon motion, avatar forms, stages, group marks.
+import { useMemo } from "react";
+
 import { type Member } from "../lib/api";
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
@@ -15,7 +17,9 @@ export function iconMotion(svg: Element | null | undefined, on: boolean) {
 }
 
 /** Stable, team-unique portraits: assigned in join order, the lead always gets the director. */
-export function formsFor(members: Member[]): Record<string, string> {
+type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead">;
+
+export function formsFor(members: Seat[]): Record<string, string> {
   const out: Record<string, string> = {};
   const taken: string[] = [];
   for (const m of [...members].sort((a, b) => a.id - b.id)) {
@@ -41,3 +45,15 @@ export const groupMark = (name: string) => {
     parts.length > 1 ? ([...parts[0]][0] ?? "") + ([...parts[1]][0] ?? "") : [...name.trim()].slice(0, 2).join("");
   return s.toUpperCase();
 };
+
+/**
+ * Portraits for a team, the same object for as long as the team is the same people: a member's
+ * status or activity changing (every step it takes) must not re-render everything that draws faces.
+ */
+export function useForms(members: Member[]): Record<string, string> {
+  const key = JSON.stringify(members.map((m) => [m.id, m.group_id, m.name, m.is_lead]));
+  return useMemo(() => {
+    const seats = JSON.parse(key) as [number, number, string, boolean][];
+    return formsFor(seats.map(([id, group_id, name, is_lead]) => ({ id, group_id, name, is_lead })));
+  }, [key]);
+}

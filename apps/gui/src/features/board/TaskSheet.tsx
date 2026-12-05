@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Avatar, EngineMark, Flag, Icon, Pips } from "../../design";
-import { formsFor, STATUS_STAGE } from "../../design/helpers";
+import { STATUS_STAGE, useForms } from "../../design/helpers";
 import { type Card, type CardStatus, ENGINES, type Member, type Message } from "../../lib/api";
 import { hhmm, previewText } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
@@ -15,8 +15,8 @@ export function TaskSheet({ groupId, cardId }: { groupId: number; cardId: number
   const card = cardList.find((c) => c.id === cardId);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
-  const forms = useMemo(() => formsFor(members), [members]);
-  const names = useMemo(() => new Set(members.map((m) => m.name)), [members]);
+  const forms = useForms(members);
+  const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const [tab, setTab] = useState<"body" | "msgs">("body");
   const [busy, setBusy] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
