@@ -30,8 +30,14 @@ pub async fn run(app: Arc<App>) {
     }
 }
 
-/// Starts a turn for every member that needs one, within the concurrency cap.
+/// A member whose last turn ended this long ago has its engine process put away (its
+/// conversation is kept; the next message brings it back).
+const PARK_AFTER: Duration = Duration::from_secs(30);
+
+/// Starts a turn for every member that needs one, within the concurrency cap; puts away the
+/// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
+    park_idle(app);
     let candidates = app.db().members_to_wake()?;
     for m in candidates {
         let busy = app.running.lock().unwrap_or_else(|e| e.into_inner()).len();
@@ -44,6 +50,28 @@ fn tick(app: &Arc<App>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn park_idle(app: &Arc<App>) {
+    let due: Vec<i64> = {
+        let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+        let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
+        let due: Vec<i64> = idle
+            .iter()
+            .filter(|(id, at)| at.elapsed() >= PARK_AFTER && !running.contains_key(id))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in &due {
+            idle.remove(id);
+        }
+        due
+    };
+    for id in due {
+        // the member may have left meanwhile
+        if let Ok(m) = app.db().member(id) {
+            tokio::spawn(async move { engine::park(&m).await });
+        }
+    }
 }
 
 /// A claimed turn, ready to run.
@@ -105,6 +133,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         }
     }
 
+    app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&m.id);
     let run = db.create_run(m, "")?;
     db.claim(m.id, run.id)?;
     // everything posted so far is now read by this member (the "working" event carries it: 已读)
@@ -227,6 +256,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
 /// Records the run's end and returns the member to the right state.
 fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
+    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, std::time::Instant::now());
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
         if out.session.is_some() {

@@ -76,6 +76,18 @@ pub async fn run_turn(engine: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
     }
 }
 
+/// The member is idle: put its engine process away to free memory. Its conversation is kept, and
+/// the next turn brings it back (a stopped Claude Code session is resumed, the Codex app-server
+/// restarted and the thread resumed, an Antigravity session loaded in a new process).
+pub async fn park(member: &Member) {
+    match (member.engine.as_str(), member.session_id.as_deref()) {
+        ("claude", Some(s)) => claude::park(s).await,
+        ("codex", _) => codex::park().await,
+        ("agy", _) => agy::park(member.id).await,
+        _ => {}
+    }
+}
+
 /// A member's conversation is over (session reset, member dismissed): free what the engine keeps.
 pub async fn forget(member: &Member) {
     match (member.engine.as_str(), member.session_id.as_deref()) {

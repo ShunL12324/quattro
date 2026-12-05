@@ -37,6 +37,8 @@ pub struct App {
     pub wake: Notify,
     /// member id -> running turn
     pub running: Mutex<HashMap<i64, RunHandle>>,
+    /// member id -> when its last turn ended, while its engine still holds it in memory
+    pub idle: Mutex<HashMap<i64, std::time::Instant>>,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -69,6 +71,7 @@ impl App {
             events,
             wake: Notify::new(),
             running: Mutex::new(HashMap::new()),
+            idle: Mutex::new(HashMap::new()),
         })
     }
 
