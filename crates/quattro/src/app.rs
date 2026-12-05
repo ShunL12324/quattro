@@ -386,6 +386,22 @@ pub fn dunce(p: &std::path::Path) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn project_dirs_keep_the_typed_form() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(project_dir("~").unwrap(), dunce(&home));
+        let tmp = std::env::temp_dir().join(format!("quattro-dir-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        // the path as given (absolute), not a resolved one
+        assert_eq!(project_dir(&format!("  {}  ", tmp.display())).unwrap(), dunce(&tmp));
+        let file = tmp.join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert!(project_dir(&file.to_string_lossy()).unwrap_err().to_string().contains("不是文件夹"));
+        assert!(project_dir(&tmp.join("nope").to_string_lossy()).unwrap_err().to_string().contains("找不到"));
+        assert!(project_dir("  ").is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
     fn member(name: &str, lead: bool) -> Member {
         Member {
             id: 0,
