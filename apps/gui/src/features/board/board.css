@@ -134,16 +134,6 @@
   min-height: 140px;
 }
 
-/* an empty column on a board that has cards: said once, faintly */
-.col-empty {
-  display: grid;
-  place-items: center;
-  height: 120px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-xs);
-  color: var(--text-4);
-}
-
 /* sheet */
 .sheet {
   position: absolute;
@@ -303,28 +293,178 @@
   flex-wrap: wrap;
 }
 
-/* an empty board explains itself in a card of its own (not across the column seams) */
-.board-hint {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 1;
-  width: min(440px, calc(100% - 48px));
-  padding: 18px 22px;
-  border-radius: var(--radius-lg);
-  font-size: var(--text-sm);
-  line-height: 1.8;
-  text-align: center;
-  color: var(--text-2);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-2);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
 /* the card's owner has left the group (the record keeps their name) */
 .left-tag {
   margin-left: 4px;
   font-size: var(--text-2xs);
   color: var(--text-4);
+}
+
+/* with no cards yet, one line below the columns says how cards come to exist */
+.board:has(> .board-hint) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.board-hint {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+/* an empty column: a drawn record for its stage (in its sleeve · turning · filed away) and one line.
+ * The art is cut from the column's own well colour, so it sits behind real content in both themes. */
+.stage-empty {
+  --art-ink: color-mix(in srgb, var(--text-3) 76%, var(--surface-sunken));
+  --art-light: color-mix(in srgb, var(--text-4) 41%, var(--surface-sunken));
+  --art-mid: color-mix(in srgb, var(--text-4) 24%, var(--surface-sunken));
+  --art-dark: color-mix(in srgb, var(--text-4) 9%, var(--surface-sunken));
+
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
+.stage-empty-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 8px;
+}
+
+.stage-empty svg {
+  display: block;
+  width: clamp(130px, 58cqw, 220px);
+  height: auto;
+  max-height: calc(100cqh - 46px);
+  overflow: visible;
+}
+
+.stage-empty p {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--lh-xs);
+  text-align: center;
+  color: var(--text-4);
+}
+
+/* a short column: art beside the line */
+@container (max-height: 155px) {
+  .stage-empty-in {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .stage-empty svg {
+    max-width: 38%;
+    max-height: 84cqh;
+  }
+
+  .stage-empty p {
+    max-width: 55%;
+  }
+}
+
+.stage-empty .art {
+  fill: none;
+  stroke: var(--art-ink);
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage-empty .shade,
+.stage-empty .disc {
+  fill: var(--art-dark);
+}
+
+.stage-empty .mid {
+  fill: var(--art-mid);
+}
+
+.stage-empty .light {
+  fill: var(--art-light);
+}
+
+.stage-empty .texture {
+  fill: none;
+  stroke-width: 1.05;
+}
+
+.stage-empty .soft-line {
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
+.stage-empty .groove {
+  fill: none;
+  stroke-width: 0.67;
+  opacity: 0.55;
+}
+
+.stage-empty .tonearm {
+  stroke-width: 3;
+}
+
+/* the lines deepen when the column is hovered */
+.stage-empty .ink-hover {
+  opacity: 0.68;
+  transition: opacity var(--dur-slow) var(--ease-standard);
+}
+
+.col-body:hover .stage-empty .ink-hover {
+  opacity: 1;
+}
+
+/* arrival: each column a beat after the last */
+.stage-empty .art,
+.stage-empty p {
+  animation: stage-arrive var(--dur-deliberate) var(--ease-enter) backwards;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* idle: waiting peeks out of its sleeve, the active record turns, the filed ones catch the light */
+.stage-empty .peek {
+  animation: stage-peek 8s ease-in-out infinite;
+}
+
+.stage-empty .spin {
+  transform-origin: 0 0;
+  animation: stage-turn 28s linear infinite;
+}
+
+.stage-empty .sheen {
+  animation: stage-sheen 9s ease-in-out infinite;
+}
+
+@keyframes stage-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes stage-peek {
+  50% {
+    transform: translate(1px, -1.5px);
+  }
+}
+
+@keyframes stage-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes stage-sheen {
+  50% {
+    opacity: 0.62;
+    transform: translate(1px, -0.5px);
+  }
 }
