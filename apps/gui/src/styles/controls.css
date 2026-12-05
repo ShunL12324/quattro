@@ -715,10 +715,13 @@
   min-width: 0;
 }
 
-.engine-off {
+.engine-opt {
   display: inline-flex;
   gap: inherit;
   align-items: center;
+}
+
+.engine-off {
   opacity: 0.5;
 }
 
