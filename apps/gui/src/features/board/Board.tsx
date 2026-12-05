@@ -91,7 +91,7 @@ export function Board({ groupId }: { groupId: number }) {
       {!cards.length && (
         <div className="board-hint">
           <Icon name="chat" size={14} />
-          较大的工作 lead 会建成任务卡，小事直接在对话里完成。你也可以在任何一条消息上选「转成任务卡」。
+          较大的工作 lead 会建成任务卡，小事直接在对话里完成。
         </div>
       )}
     </div>
