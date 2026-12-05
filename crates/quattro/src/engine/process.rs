@@ -1,4 +1,4 @@
-//! Engines that run one process per turn (Codex `exec`, Antigravity stream-json): each adapter
+//! Engines that run one process per turn (Antigravity stream-json): each adapter
 //! builds the command line and parses its JSON event stream; [`run_turn`] spawns and follows it.
 
 use std::process::Stdio;
@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
-use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+use super::{Outcome, TurnCtx, describe_tool, log, parse_json, str_at};
 
 /// A turn longer than this is stopped.
 const MAX_TURN: std::time::Duration = std::time::Duration::from_secs(3 * 60 * 60);
@@ -20,8 +20,6 @@ pub struct TurnInput<'a> {
     pub session_id: Option<&'a str>,
     pub system: &'a str,
     pub prompt: &'a str,
-    /// Set on the process; engines that filter their tools' environment must pass these through.
-    pub identity: &'a [(String, String)],
 }
 
 /// A process to start: program, arguments, and what to write to its stdin.
@@ -49,7 +47,6 @@ pub trait Engine: Send + Sync {
 
 fn get(name: &str) -> Option<&'static dyn Engine> {
     match name {
-        "codex" => Some(&Codex),
         "agy" => Some(&Agy),
         _ => None,
     }
@@ -68,14 +65,12 @@ pub async fn run_turn(name: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
 }
 
 async fn attempt(engine: &dyn Engine, ctx: &TurnCtx<'_>, session: Option<&str>) -> Result<Outcome> {
-    let identity: Vec<(String, String)> = ctx.env.iter().filter(|(k, _)| k.starts_with("QUATTRO_")).cloned().collect();
     let inv = engine.invocation(&TurnInput {
         model: ctx.member.model.as_deref(),
         effort: ctx.member.effort.as_deref(),
         session_id: session,
         system: ctx.system,
         prompt: ctx.prompt,
-        identity: &identity,
     })?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     log(ctx.log, &format!("--- {} {} ---", inv.program, inv.args.join(" ")));
@@ -181,75 +176,6 @@ async fn kill_tree(pid: Option<u32>, child: &mut tokio::process::Child) {
     let _ = child.start_kill();
 }
 
-// ---------------------------------------------------------------- Codex
-
-pub struct Codex;
-
-impl Engine for Codex {
-    fn invocation(&self, t: &TurnInput) -> Result<Invocation> {
-        let mut args: Vec<String> = vec!["exec".into()];
-        if let Some(id) = t.session_id {
-            args.extend(["resume".into(), id.into()]);
-        }
-        // A JSON string literal is also a valid TOML basic string.
-        let instructions = serde_json::to_string(t.system)?;
-        args.extend(
-            ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "-c"].map(String::from),
-        );
-        args.push(format!("developer_instructions={instructions}"));
-        if let Some(m) = t.model {
-            args.extend(["-m".into(), m.into()]);
-        }
-        if let Some(e) = t.effort {
-            args.extend(["-c".into(), format!("model_reasoning_effort={e}")]);
-        }
-        // Codex filters the environment its shell commands see; without these, `quattro say`
-        // would not know who is speaking. (JSON strings are valid TOML strings.)
-        for (k, v) in t.identity {
-            args.extend(["-c".into(), format!("shell_environment_policy.set.{k}={}", serde_json::to_string(v)?)]);
-        }
-        // `-` reads the prompt from stdin.
-        args.push("-".into());
-        Ok(Invocation { program: "codex".into(), args, stdin: t.prompt.to_string() })
-    }
-
-    fn parse_line(&self, line: &str) -> Vec<EngineEvent> {
-        let Some(v) = parse_json(line) else { return vec![] };
-        let mut out = vec![];
-        match str_at(&v, "/type") {
-            Some("thread.started") => {
-                if let Some(id) = str_at(&v, "/thread_id") {
-                    out.push(EngineEvent::Session(id.into()));
-                }
-            }
-            Some("item.started") | Some("item.completed") => {
-                let item = &v["item"];
-                let activity = match str_at(item, "/type") {
-                    Some("command_execution") => Some(describe_tool("shell", Some(item))),
-                    Some("agent_message") => str_at(item, "/text").map(|t| one_line(t, 120)),
-                    Some("reasoning") => Some("thinking".into()),
-                    Some("file_change") => Some("editing files".into()),
-                    Some("web_search") => Some(describe_tool("web search", Some(item))),
-                    Some("mcp_tool_call") => Some(format!("mcp: {}", str_at(item, "/tool").unwrap_or("tool"))),
-                    _ => None,
-                };
-                out.extend(activity.filter(|a| !a.is_empty()).map(EngineEvent::Activity));
-            }
-            Some("turn.completed") => out.push(EngineEvent::Finished { ok: true, error: None }),
-            Some("turn.failed") => out.push(EngineEvent::Finished {
-                ok: false,
-                error: Some(str_at(&v, "/error/message").unwrap_or("turn failed").into()),
-            }),
-            Some("error") => out.push(EngineEvent::Finished {
-                ok: false,
-                error: Some(str_at(&v, "/message").unwrap_or("error").into()),
-            }),
-            _ => {}
-        }
-        out
-    }
-}
-
 // ---------------------------------------------------------------- Antigravity
 
 /// Antigravity CLI. Runs the official `agy` binary in headless stream-json
@@ -322,14 +248,6 @@ impl Engine for Agy {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn codex_events() {
-        let e = Codex.parse_line(r#"{"type":"thread.started","thread_id":"t1"}"#);
-        assert_eq!(e, vec![EngineEvent::Session("t1".into())]);
-        let e = Codex.parse_line(r#"{"type":"turn.completed","usage":{}}"#);
-        assert_eq!(e, vec![EngineEvent::Finished { ok: true, error: None }]);
-    }
 
     #[test]
     fn agy_events() {

@@ -3,7 +3,9 @@
 //!
 //! - Claude Code: one background session per member (`claude --bg`), messaged through its inbox,
 //!   which takes messages mid-turn ([`claude`]).
-//! - Codex, Antigravity: one process per turn for now ([`process`]).
+//! - Codex: one thread per member on a Codex app-server the daemon keeps; messages that arrive
+//!   mid-turn are added to the running turn ([`codex`]).
+//! - Antigravity: one process per turn for now ([`process`]).
 
 use std::io::Write;
 use std::path::Path;
@@ -15,6 +17,7 @@ use tokio::sync::{Notify, mpsc};
 use crate::model::Member;
 
 pub mod claude;
+pub mod codex;
 pub mod process;
 
 /// Everything an engine needs to run one turn of a member.
@@ -60,20 +63,23 @@ pub struct Outcome {
 
 /// Whether the engine takes messages while a turn runs.
 pub fn live_input(engine: &str) -> bool {
-    engine == "claude"
+    matches!(engine, "claude" | "codex")
 }
 
 pub async fn run_turn(engine: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
     match engine {
         "claude" => claude::run_turn(ctx).await,
+        "codex" => codex::run_turn(ctx).await,
         other => process::run_turn(other, ctx).await,
     }
 }
 
 /// A member's conversation is over (session reset, member dismissed): free what the engine keeps.
 pub async fn forget(engine: &str, session: &str) {
-    if engine == "claude" {
-        claude::forget(session).await;
+    match engine {
+        "claude" => claude::forget(session).await,
+        "codex" => codex::forget(session).await,
+        _ => {}
     }
 }
 
