@@ -1,10 +1,12 @@
-// Turns an engine's raw run log (Claude stream-json, Codex --json) into readable steps:
-// commands with their output, files read or edited, messages, errors. Lines that are not
+// Turns a member's run log into readable steps: commands with their output, files read or edited,
+// messages, errors. The daemon writes what each engine reports: Claude Code transcript lines,
+// Codex app-server notifications, Antigravity ACP updates, plus its own "--- … ---" markers (a
+// message that arrived mid-turn is "--- live input ---" followed by its text). Lines that are not
 // recognised are kept as plain text, so nothing is hidden.
 import { activityLabel } from "./format";
 
 export interface RunStep {
-  kind: "cmd" | "edit" | "read" | "say" | "text" | "error" | "done" | "raw";
+  kind: "cmd" | "edit" | "read" | "say" | "text" | "error" | "done" | "raw" | "input";
   title: string;
   detail?: string;
   failed?: boolean;
@@ -12,27 +14,59 @@ export interface RunStep {
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "\n…" : s);
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 
 /** Text of a tool result (a string, or a list of {type:"text"} parts). */
 function resultText(content: unknown): string {
   if (typeof content === "string") return content;
-  if (Array.isArray(content))
-    return content.map((p) => (p && typeof p === "object" && "text" in p ? str(p.text) : "")).join("");
+  if (Array.isArray(content)) return content.map((p) => str(obj(p).text)).join("");
   return str(content);
+}
+
+/** A step for a tool call, from its name and arguments (Claude Code and Antigravity name them differently). */
+function toolStep(name: string, input: Obj): RunStep {
+  const arg = str(
+    Object.entries(input).find(
+      ([k, v]) =>
+        typeof v === "string" &&
+        /^(command|commandline|cmd|file_?path|absolutepath|path|pattern|url|query|description)$/i.test(k),
+    )?.[1] ?? "",
+  );
+  const label = activityLabel(`${name}: ${arg}`);
+  const kind: RunStep["kind"] = /quattro(\.exe)?\s+say\b/.test(arg)
+    ? "say"
+    : label.startsWith("改")
+      ? "edit"
+      : label.startsWith("读")
+        ? "read"
+        : "cmd";
+  return { kind, title: kind === "cmd" ? `${name}: ${clip(arg, 300)}` : label };
 }
 
 export function readableRun(log: string): RunStep[] {
   const steps: RunStep[] = [];
-  const pending = new Map<string, RunStep>(); // tool_use id -> its step, to attach the result
+  const pending = new Map<string, RunStep>(); // tool call id -> its step, to attach the result
+  let input: RunStep | null = null; // a message that arrived mid-turn, its lines being collected
+  let said: RunStep | null = null; // Antigravity's message, arriving in chunks
   for (const line of log.split(/\r?\n/)) {
     const t = line.trim();
-    if (!t) continue;
-    if (!t.startsWith("{")) {
-      // the daemon writes the invocation line first; anything else non-JSON is kept as is
-      if (!t.startsWith("---")) steps.push({ kind: "raw", title: clip(t, 400) });
+    if (t === "--- live input ---") {
+      input = { kind: "input", title: "" };
+      steps.push(input);
       continue;
     }
-    let o: Record<string, unknown>;
+    if (!t.startsWith("{")) {
+      if (input) {
+        input.title = input.title ? `${input.title}\n${line}` : line;
+        continue;
+      }
+      // the daemon's own markers stay out of the steps; anything else is kept as is
+      if (t && !t.startsWith("---")) steps.push({ kind: "raw", title: clip(t, 400) });
+      continue;
+    }
+    input = null;
+    let o: Obj;
     try {
       o = JSON.parse(t);
     } catch {
@@ -40,26 +74,18 @@ export function readableRun(log: string): RunStep[] {
       continue;
     }
     const type = str(o.type);
-    // ---- Claude Code (stream-json)
+    const method = str(o.method);
+    const params = obj(o.params);
+
+    // ---- Claude Code (its session transcript)
     if (type === "assistant" || type === "user") {
-      const content = (o.message as { content?: unknown[] } | undefined)?.content ?? [];
-      for (const part of content as Record<string, unknown>[]) {
-        if (part.type === "text" && str(part.text).trim()) steps.push({ kind: "text", title: str(part.text).trim() });
+      const content = obj(o.message).content;
+      if (!Array.isArray(content)) continue; // the prompt itself: shown above the steps
+      for (const part of content.map(obj)) {
+        if (part.type === "text" && type === "assistant" && str(part.text).trim())
+          steps.push({ kind: "text", title: str(part.text).trim() });
         if (part.type === "tool_use") {
-          const input = (part.input ?? {}) as Record<string, unknown>;
-          const name = str(part.name);
-          const arg = str(
-            input.command ?? input.file_path ?? input.path ?? input.pattern ?? input.url ?? input.description ?? "",
-          );
-          const label = activityLabel(`${name}: ${arg}`);
-          const kind: RunStep["kind"] = /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)
-            ? "edit"
-            : name === "Read"
-              ? "read"
-              : /quattro say\b/.test(arg)
-                ? "say"
-                : "cmd";
-          const step: RunStep = { kind, title: kind === "cmd" ? `${name}: ${clip(arg, 300)}` : label };
+          const step = toolStep(str(part.name), obj(part.input));
           steps.push(step);
           pending.set(str(part.id), step);
         }
@@ -72,66 +98,67 @@ export function readableRun(log: string): RunStep[] {
       }
       continue;
     }
-    if (type === "result") {
-      const ok = o.subtype === "success" && !o.is_error;
-      steps.push({
-        kind: ok ? "done" : "error",
-        title: ok ? "这一轮完成" : `这一轮失败：${str(o.result || o.subtype)}`,
-      });
-      continue;
-    }
-    // ---- Antigravity (event stream)
-    if (o.event === "step_update") {
-      const s = (o.step_update ?? {}) as Record<string, unknown>;
-      if (s.state === "ACTIVE" && s.step_type === "tool") {
-        const input = (s.input ?? s.args ?? {}) as Record<string, unknown>;
-        const arg = Object.entries(input).find(
-          ([k, v]) => typeof v === "string" && /command|path|file|pattern|query|url/i.test(k),
-        )?.[1];
-        const name = str(s.tool_name ?? s.name ?? "tool");
-        const label = activityLabel(`${name}: ${str(arg ?? "")}`);
-        steps.push({
-          kind: label.startsWith("改") ? "edit" : label.startsWith("读") ? "read" : "cmd",
-          title: label.startsWith("运行") ? `${name}: ${clip(str(arg ?? ""), 300)}` : label,
-        });
-      }
-      continue;
-    }
-    if (o.event === "result") {
-      const r = (o.result ?? {}) as Record<string, unknown>;
-      const ok = r.status === "SUCCESS";
-      steps.push({ kind: ok ? "done" : "error", title: ok ? "这一轮完成" : `这一轮失败：${str(r.error ?? r.status)}` });
-      continue;
-    }
-    // ---- Codex (--json)
-    if (type === "item.completed") {
-      const item = (o.item ?? {}) as Record<string, unknown>;
+
+    // ---- Codex (app-server notifications)
+    if (method === "item/completed") {
+      const item = obj(params.item);
       const it = str(item.type);
-      if (it === "command_execution") {
-        const code = item.exit_code as number | undefined;
+      if (it === "commandExecution") {
+        const code = item.exitCode;
         steps.push({
-          kind: "cmd",
+          kind: /quattro(\.exe)?\s+say\b/.test(str(item.command)) ? "say" : "cmd",
           title: str(item.command),
-          detail: clip(str(item.aggregated_output).trim(), 2000) || undefined,
+          detail: clip(str(item.aggregatedOutput).trim(), 2000) || undefined,
           failed: typeof code === "number" && code !== 0,
         });
-      } else if (it === "file_change") {
-        for (const c of (item.changes as Record<string, unknown>[] | undefined) ?? [])
+      } else if (it === "fileChange") {
+        for (const c of (item.changes as unknown[] | undefined) ?? []) {
+          const kind = str(obj(obj(c).kind).type);
           steps.push({
             kind: "edit",
-            title: `${str(c.kind) === "add" ? "新建" : str(c.kind) === "delete" ? "删除" : "改"} ${str(c.path)}`,
+            title: `${kind === "add" ? "新建" : kind === "delete" ? "删除" : "改"} ${str(obj(c).path)}`,
           });
-      } else if (it === "agent_message" && str(item.text).trim()) {
+        }
+      } else if (it === "agentMessage" && str(item.text).trim()) {
         steps.push({ kind: "text", title: str(item.text).trim() });
       }
       continue;
     }
-    if (type === "turn.completed") steps.push({ kind: "done", title: "这一轮完成" });
-    if (type === "turn.failed" || type === "error")
-      steps.push({
-        kind: "error",
-        title: `这一轮失败：${str((o.error as { message?: string } | undefined)?.message ?? o.message ?? "")}`,
-      });
+    if (method === "turn/completed") {
+      const turn = obj(params.turn);
+      const status = str(turn.status);
+      if (status === "completed") steps.push({ kind: "done", title: "这一轮完成" });
+      else if (status === "failed") steps.push({ kind: "error", title: `这一轮失败：${str(obj(turn.error).message)}` });
+      continue;
+    }
+    if (method === "error" && params.willRetry !== true) {
+      steps.push({ kind: "error", title: str(obj(params.error).message) });
+      continue;
+    }
+
+    // ---- Antigravity (ACP session updates)
+    if (method === "session/update") {
+      const u = obj(params.update);
+      const kind = str(u.sessionUpdate);
+      if (kind === "tool_call") {
+        const step = toolStep(str(u.name ?? u.title), obj(u.args ?? u.rawInput));
+        steps.push(step);
+        pending.set(str(u.toolCallId), step);
+        said = null;
+      } else if (kind === "tool_call_update" && u.status === "failed") {
+        const step = pending.get(str(u.toolCallId));
+        if (step) step.failed = true;
+      } else if (kind === "agent_message_chunk") {
+        const text = str(obj(u.content).text);
+        if (!said) {
+          said = { kind: "text", title: "" };
+          steps.push(said);
+        }
+        said.title += text;
+      }
+      continue;
+    }
   }
-  return steps;
+  // a reply that came only as whitespace chunks says nothing
+  return steps.filter((s) => s.kind !== "text" || s.title.trim());
 }
