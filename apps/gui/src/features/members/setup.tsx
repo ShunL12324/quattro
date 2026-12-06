@@ -106,7 +106,7 @@ export function ModelPicker({
                 {error}
               </span>
             ) : (
-              <>{t("setup.modelsFrom", { engine: name })}</>
+              <>{t("setup.modelsFrom", { engine: name ?? engine })}</>
             )}
           </span>
           <span className="grow" />

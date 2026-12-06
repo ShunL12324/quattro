@@ -5,18 +5,10 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Flag, Icon } from "../../design";
 import { type Card, type Message, type Turn } from "../../lib/api";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
-import { type Notice, noticeOf, noticeText } from "../../lib/notice";
+import { noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
-
-/** A notice's icon: what happened, at a glance. */
-const NOTICE_ICON: Record<Notice["code"], string> = {
-  member_joined: "recruit",
-  member_left: "person",
-  chain_paused: "lamp",
-  turn_failed: "warning",
-};
 
 /** The lane under a message: its time and buttons, shown on hover / focus. */
 function Actions({ m, groupId }: { m: Message; groupId: number }) {
@@ -157,7 +149,7 @@ export const MessageRow = memo(function MessageRow({
         <div id={`m${m.id}`} tabIndex={-1} className={`event ${failedMember ? "event--danger" : ""}`}>
           {/* a notice from the app, not a voice in the conversation: centred and quiet */}
           <span className="event-pill">
-            <Icon name={notice ? NOTICE_ICON[notice.code] : "lamp"} size={13} />
+            <Icon name={noticeIcon(notice)} size={13} />
             <span className="event-text">{noticeText(m)}</span>
             <span className="event-time">{hhmm(m.created_at)}</span>
           </span>

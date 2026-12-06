@@ -6,40 +6,23 @@ import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { currentLocale } from "../../i18n";
-import { type ChangeRoot, type Commit, inTauri, type Turn, type TurnFile } from "../../lib/api";
-import { hhmm } from "../../lib/format";
+import i18n from "../../i18n";
+import { type ChangeRoot, type Commit, errorText, inTauri, type Turn, type TurnFile } from "../../lib/api";
+import { hhmm, timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
 import { Detail } from "../panel/Detail";
 import { Diff } from "./Diff";
 
-type Open = { title: string; sub: string; load: () => Promise<string | null>; reveal?: string };
+/** An open diff. Its heading is worked out when it renders, so it follows a language switch. */
+type Open = { title: () => string; sub: () => string; load: () => Promise<string | null>; reveal?: string };
 
 /** git's one-letter status → the key of its name (`changes:status.<name>`). */
 const STATUS = { M: "modified", A: "added", "?": "added", D: "deleted", R: "moved", U: "conflict" } as const;
 const statusOf = (s: string) => STATUS[s as keyof typeof STATUS];
 
-/** How long ago, in the app's language ("3 天前" / "3 days ago"). */
-const RELATIVE: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 365 * 24 * 3600],
-  ["month", 30 * 24 * 3600],
-  ["week", 7 * 24 * 3600],
-  ["day", 24 * 3600],
-  ["hour", 3600],
-  ["minute", 60],
-  ["second", 1],
-];
-function ago(c: Commit) {
-  const d = c.committed_at ? new Date(c.committed_at) : null;
-  if (!d || isNaN(+d)) return c.when;
-  const secs = (d.getTime() - Date.now()) / 1000;
-  const [unit, size] = RELATIVE.find(([, n]) => Math.abs(secs) >= n) ?? ["second", 1];
-  return new Intl.RelativeTimeFormat(currentLocale(), { numeric: "auto", style: "short" }).format(
-    Math.round(secs / size),
-    unit,
-  );
-}
+/** When a commit was made, in the app's language (git's English when the daemon predates committed_at). */
+const ago = (c: Commit) => (c.committed_at && timeAgo(c.committed_at)) || c.when;
 
 function joinPath(dir: string, rel: string) {
   return `${dir.replace(/[\\/]+$/, "")}/${rel}`;
@@ -57,7 +40,7 @@ function Badge({ status }: { status: string }) {
 }
 
 export function ChangesTab({ groupId }: { groupId: number }) {
-  const { t } = useTranslation("changes");
+  const { t } = useTranslation(["changes", "common"]);
   const api = useStore((s) => s.api)!;
   const runSeq = useStore((s) => s.runSeq);
   const focusRun = useStore((s) => s.changesRun);
@@ -65,9 +48,10 @@ export function ChangesTab({ groupId }: { groupId: number }) {
   const cwd = useStore((s) => s.groups.find((g) => g.id === groupId)?.cwd ?? "");
   const [roots, setRoots] = useState<ChangeRoot[] | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<unknown>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [diff, setDiff] = useState<string | null | undefined>(undefined);
+  const [diffErr, setDiffErr] = useState<unknown>(null);
   const body = useRef<HTMLDivElement>(null);
 
   // refreshed whenever a turn starts or ends
@@ -78,9 +62,9 @@ export function ChangesTab({ groupId }: { groupId: number }) {
         if (!live) return;
         setRoots(c.roots);
         setTurns(tr);
-        setErr("");
+        setErr(null);
       },
-      (e) => live && setErr(String((e as Error).message)),
+      (e) => live && setErr(e),
     );
     return () => {
       live = false;
@@ -92,12 +76,12 @@ export function ChangesTab({ groupId }: { groupId: number }) {
     let live = true;
     open.load().then(
       (text) => live && setDiff(text),
-      (e) => live && setDiff(t("readFailed", { error: String((e as Error).message) })),
+      (e) => live && setDiffErr(e),
     );
     return () => {
       live = false;
     };
-  }, [open, t]);
+  }, [open]);
 
   // the turn asked for is scrolled into view once its list is there
   const loaded = roots !== null;
@@ -108,12 +92,13 @@ export function ChangesTab({ groupId }: { groupId: number }) {
 
   const show = (o: Open) => {
     setDiff(undefined);
+    setDiffErr(null);
     setOpen(o);
   };
   const showTurnFile = (tr: Turn, f: TurnFile) =>
     show({
-      title: f.path,
-      sub: t("turnSub", { member: tr.member, time: hhmm(tr.ended_at ?? tr.started_at) }),
+      title: () => f.path,
+      sub: () => i18n.t("changes:turnSub", { member: tr.member, time: hhmm(tr.ended_at ?? tr.started_at) }),
       load: async () => (f.diffable ? (await api.runDiff(tr.run, f.path)).text : null),
       reveal: f.status !== "D" ? joinPath(cwd, f.path) : undefined,
     });
@@ -131,19 +116,21 @@ export function ChangesTab({ groupId }: { groupId: number }) {
       <Detail
         back={t("back")}
         onBack={() => setOpen(null)}
-        title={<span className="mono">{open.title}</span>}
-        sub={open.sub}
+        title={<span className="mono">{open.title()}</span>}
+        sub={open.sub()}
         tools={
           open.reveal &&
           inTauri && (
             <button className="btn btn--sm btn--ghost" onClick={() => reveal(open.reveal!)}>
               <Icon name="folder" size={14} />
-              {isMac ? t("revealMac") : t("reveal")}
+              {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
             </button>
           )
         }
       >
-        {diff === undefined ? (
+        {diffErr ? (
+          <div className="err-msg">{t("readFailed", { error: errorText(diffErr) })}</div>
+        ) : diff === undefined ? (
           <div className="panel-quiet">{t("loading")}</div>
         ) : diff === null ? (
           <div className="panel-quiet">{t("notStored")}</div>
@@ -158,7 +145,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
     <div ref={body} className="ptab-body changes-body">
       <p className="ptab-note">{t("note")}</p>
       {err ? (
-        <div className="err-msg">{err}</div>
+        <div className="err-msg">{errorText(err)}</div>
       ) : roots === null ? (
         <div className="panel-quiet">{t("loading")}</div>
       ) : (
@@ -218,8 +205,8 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                   className="changes-file"
                   onClick={() =>
                     show({
-                      title: f.path,
-                      sub: t("uncommittedSub", { repo: r.name }),
+                      title: () => f.path,
+                      sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
                       load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
                       reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
                     })
@@ -235,8 +222,8 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                   className="changes-file changes-ahead"
                   onClick={() =>
                     show({
-                      title: t("aheadTitle", { repo: r.name, base: r.base ?? "" }),
-                      sub: t("commitCount", { count: r.ahead.length }),
+                      title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
+                      sub: () => i18n.t("changes:commitCount", { count: r.ahead.length }),
                       load: async () => (await api.diff(groupId, r.path, "ahead")).text,
                     })
                   }
@@ -255,8 +242,8 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                       className="changes-file"
                       onClick={() =>
                         show({
-                          title: c.subject,
-                          sub: `${r.name} · ${c.sha} · ${ago(c)}`,
+                          title: () => c.subject,
+                          sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
                           load: async () => (await api.diff(groupId, r.path, c.sha)).text,
                         })
                       }

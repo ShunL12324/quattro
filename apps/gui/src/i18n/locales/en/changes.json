@@ -2,8 +2,6 @@
   "note": "Files the team changed in this folder (read-only)",
   "loading": "Loading…",
   "back": "Back to changes",
-  "reveal": "Show in folder",
-  "revealMac": "Reveal in Finder",
   "notStored": "This file is too large or not text: only the change was recorded, not its content.",
   "readFailed": "(Couldn't load: {{error}})",
   "turnSub": "{{member}} · turn at {{time}}",
@@ -32,10 +30,25 @@
     "worktree": "Worktree"
   },
   "status": {
-    "modified": { "short": "Mod", "full": "Modified" },
-    "added": { "short": "Add", "full": "Added" },
-    "deleted": { "short": "Del", "full": "Deleted" },
-    "moved": { "short": "Mov", "full": "Moved" },
-    "conflict": { "short": "Con", "full": "Conflict" }
+    "modified": {
+      "short": "Mod",
+      "full": "Modified"
+    },
+    "added": {
+      "short": "Add",
+      "full": "Added"
+    },
+    "deleted": {
+      "short": "Del",
+      "full": "Deleted"
+    },
+    "moved": {
+      "short": "Mov",
+      "full": "Moved"
+    },
+    "conflict": {
+      "short": "Con",
+      "full": "Conflict"
+    }
   }
 }

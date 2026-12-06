@@ -1,0 +1,92 @@
+// The i18n contracts that are easy to break and hard to see: which locale a tag lands on, the newest
+// language request winning, errors and notices said in the language in use, old notices recognised.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// the OS answers slowly, as tauri-plugin-os can (inTauri is read when the module loads)
+let osLocale = "zh-CN";
+vi.mock("@tauri-apps/plugin-os", () => ({
+  locale: () => new Promise<string>((done) => setTimeout(() => done(osLocale), 40)),
+}));
+(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+
+const { default: i18n, initI18n, matchLocale, setLocalePref } = await import("./index");
+const { ApiError } = await import("../lib/api");
+const { noticeOf, noticeText } = await import("../lib/notice");
+
+beforeAll(() => initI18n("en"));
+afterAll(() => vi.restoreAllMocks());
+
+describe("matchLocale", () => {
+  it.each([
+    ["zh-CN", "zh-CN"],
+    ["zh", "zh-CN"],
+    ["zh-Hans-SG", "zh-CN"],
+    // no Traditional Chinese yet: the other Chinese
+    ["zh-Hant-TW", "zh-CN"],
+    ["zh-HK", "zh-CN"],
+    ["en-GB", "en"],
+    ["ja-JP", "en"],
+    ["", "en"],
+    ["not a tag", "en"],
+  ])("%s → %s", (tag, want) => expect(matchLocale(tag)).toBe(want));
+});
+
+describe("setLocalePref", () => {
+  it("a slow OS lookup does not undo a choice made after it", async () => {
+    osLocale = "zh-CN";
+    const system = setLocalePref("system");
+    await setLocalePref("en");
+    await system;
+    await new Promise((done) => setTimeout(done, 80));
+    expect(i18n.language).toBe("en");
+  });
+
+  it("follows the OS when that is the choice", async () => {
+    osLocale = "zh-Hans-CN";
+    await setLocalePref("system");
+    expect(i18n.language).toBe("zh-CN");
+    await setLocalePref("en");
+  });
+});
+
+describe("ApiError", () => {
+  it("says a known code in the language in use, at the moment it is read", async () => {
+    const e = new ApiError("member_name_taken", { name: "kai" }, "there already is a member named kai");
+    expect(e.message).toBe("There already is a member named kai.");
+    await setLocalePref("zh-CN");
+    expect(e.message).toBe("已经有叫 kai 的成员了。");
+    await setLocalePref("en");
+  });
+
+  it("keeps the daemon's text for a code it does not know", () => {
+    expect(new ApiError("brand_new_code", {}, "raw text").message).toBe("raw text");
+    expect(ApiError.from("plain body").message).toBe("plain body");
+  });
+});
+
+describe("notices", () => {
+  it("reads a coded notice and an old Chinese one the same way", () => {
+    const coded = noticeOf({
+      text: "lead added kai (codex · gpt-6): frontend",
+      meta: {
+        code: "member_joined",
+        params: { by: "lead", member: "kai", engine: "codex", model: "gpt-6", role: "frontend" },
+      },
+    });
+    const old = noticeOf({ text: "lead 把 kai（codex, gpt-6）加入了群：frontend", meta: null });
+    expect(old).toEqual(coded);
+    expect(noticeText({ text: "", meta: coded })).toBe("lead added kai (codex · gpt-6): frontend");
+  });
+
+  it("does not take a failed turn that quotes the pause wording for a pause", () => {
+    const n = noticeOf({
+      text: "ops 这一轮失败了：exit 1: 连续互相叫醒 3 次。发给它的消息还在，给它发消息或在成员页重试即可继续。",
+      meta: null,
+    });
+    expect(n?.code).toBe("turn_failed");
+  });
+
+  it("shows an unknown notice as written", () => {
+    expect(noticeText({ text: "something new", meta: { code: "later_code", params: {} } })).toBe("something new");
+  });
+});

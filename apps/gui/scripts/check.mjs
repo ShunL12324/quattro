@@ -8,6 +8,7 @@ const checks = {
   stylelint: 'stylelint "src/**/*.css"',
   format: "prettier --check .",
   i18n: "node scripts/check-i18n.mjs",
+  test: "vitest run",
 };
 
 const results = await Promise.all(

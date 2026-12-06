@@ -4,12 +4,42 @@
     "beforeBuildCommand": "pnpm build && node scripts/sidecar.mjs"
   },
   "bundle": {
-    "targets": ["nsis", "app", "dmg"],
+    "targets": [
+      "nsis",
+      "app",
+      "dmg"
+    ],
     "createUpdaterArtifacts": true,
-    "externalBin": ["binaries/quattro"],
+    "externalBin": [
+      "binaries/quattro"
+    ],
     "windows": {
       "nsis": {
-        "installerHooks": "./windows/hooks.nsh"
+        "installerHooks": "./windows/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/nsis-header.bmp",
+        "sidebarImage": "installer/nsis-sidebar.bmp",
+        "languages": [
+          "SimpChinese",
+          "English"
+        ]
+      }
+    },
+    "macOS": {
+      "dmg": {
+        "background": "installer/dmg-background.png",
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 205
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 205
+        }
       }
     }
   }

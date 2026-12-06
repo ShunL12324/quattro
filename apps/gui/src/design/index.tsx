@@ -49,12 +49,19 @@ export function Avatar({
 }) {
   const html = useMemo(() => {
     const resolved = form || (seed ? avatars().assign(seed, {}).form : "");
-    return resolved ? avatars().svg(resolved) : "";
+    // the drawing names its animal in one language; the portrait is named here instead
+    return resolved
+      ? avatars()
+          .svg(resolved)
+          .replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"')
+      : "";
   }, [form, seed]);
   return (
     <span
       className={`av ${SIZES[size]} ${typing ? "is-typing" : ""}`}
       title={title}
+      // a portrait with a title stands for that member; one beside the name is decoration
+      {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

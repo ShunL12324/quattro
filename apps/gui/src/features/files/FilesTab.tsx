@@ -5,18 +5,14 @@ import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { currentLocale } from "../../i18n";
-import { type FilePreview, inTauri, type TreeEntry } from "../../lib/api";
+import { errorText, type FilePreview, inTauri, type TreeEntry } from "../../lib/api";
+import { fileSize } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { useStore } from "../../lib/store";
 import { Detail } from "../panel/Detail";
 
 /** A file size with the locale's digits (the units are the same everywhere). */
-const size = (n: number | null) => {
-  if (n === null) return "";
-  const num = (v: number) => new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(v);
-  return n < 1024 ? `${num(n)} B` : n < 1024 * 1024 ? `${num(n / 1024)} KB` : `${num(n / 1048576)} MB`;
-};
+const size = (n: number | null) => (n === null ? "" : fileSize(n));
 
 export function FilesTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation("files");
@@ -26,16 +22,16 @@ export function FilesTab({ groupId }: { groupId: number }) {
   // folder path ("" = the group's folder) -> its entries, for the folders read so far
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
   const [open, setOpen] = useState<Set<string>>(() => new Set([""]));
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<unknown>(null);
   const [file, setFile] = useState<TreeEntry | null>(null);
 
   const read = useCallback(
     (dir: string) =>
       api.tree(groupId, dir).then(
         (list) => setEntries((e) => ({ ...e, [dir]: list })),
-        (e) => setErr(String((e as Error).message) || t("readFailed")),
+        (e) => setErr(e),
       ),
-    [api, groupId, t],
+    [api, groupId],
   );
   // the open folders, read again after every turn (the team may have added or removed files)
   const openKey = [...open].join("\n");
@@ -93,7 +89,7 @@ export function FilesTab({ groupId }: { groupId: number }) {
         {cwd}
       </p>
       {err ? (
-        <div className="err-msg">{err}</div>
+        <div className="err-msg">{errorText(err) || t("readFailed")}</div>
       ) : entries[""] === undefined ? (
         <div className="panel-quiet">{t("loading")}</div>
       ) : entries[""].length ? (
@@ -118,14 +114,14 @@ function Preview({
   cwd: string;
   onBack: () => void;
 }) {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation(["files", "common"]);
   const api = useStore((s) => s.api)!;
-  const [data, setData] = useState<FilePreview | string | null>(null);
+  const [data, setData] = useState<FilePreview | { error: unknown } | null>(null);
   useEffect(() => {
     let live = true;
     api.file(groupId, entry.path).then(
       (p) => live && setData(p),
-      (e) => live && setData(String((e as Error).message)),
+      (e) => live && setData({ error: e }),
     );
     return () => {
       live = false;
@@ -149,15 +145,15 @@ function Preview({
             onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}
           >
             <Icon name="folder" size={14} />
-            {isMac ? t("revealMac") : t("reveal")}
+            {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
           </button>
         )
       }
     >
       {data === null ? (
         <div className="panel-quiet">{t("loading")}</div>
-      ) : typeof data === "string" ? (
-        <div className="err-msg">{data}</div>
+      ) : "error" in data ? (
+        <div className="err-msg">{errorText(data.error)}</div>
       ) : data.text === null ? (
         <div className="panel-quiet">{t("noPreview")}</div>
       ) : (

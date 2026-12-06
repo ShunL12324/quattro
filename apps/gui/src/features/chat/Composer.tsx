@@ -9,7 +9,7 @@ import { STATUS_STAGE } from "../../design/helpers";
 import { SPRING } from "../../design/setup";
 import { type Card, type Member } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
-import { previewText } from "../../lib/format";
+import { fileSize, previewText, roleLabel } from "../../lib/format";
 import { actions, getState, useStore } from "../../lib/store";
 import { Key } from "../../ui/Key";
 interface Upload {
@@ -23,7 +23,6 @@ interface Upload {
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
-const kb = (n: number) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
 
 export function Composer({
   groupId,
@@ -177,7 +176,7 @@ export function Composer({
                 )}
                 <div>
                   <div className="nm">{m.name}</div>
-                  <div className="desc">{m.role}</div>
+                  <div className="desc">{roleLabel(m)}</div>
                 </div>
                 <span className="right">{m.status === "working" ? t("composer.busy") : ""}</span>
               </>
@@ -343,7 +342,7 @@ export function Composer({
                 </span>
                 <span className="att-name">{f.name}</span>
                 <span className="att-size">
-                  {f.error ? t("composer.uploadFailed") : f.path ? kb(f.size) : t("composer.uploading")}
+                  {f.error ? t("composer.uploadFailed") : f.path ? fileSize(f.size) : t("composer.uploading")}
                 </span>
                 <button
                   className="att-x"

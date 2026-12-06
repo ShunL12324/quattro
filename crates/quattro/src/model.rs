@@ -13,6 +13,10 @@ pub const ENGINES: &[&str] = &["claude", "codex", "agy"];
 /// Three stages. Review is not a stage: not every card needs one.
 pub const CARD_STATUSES: &[&str] = &["todo", "doing", "done"];
 /// Flags sit beside the stage and can combine: blocked, waiting on the boss.
+/// A run (and its member's activity) cut short by a daemon restart. A fixed value the app recognises
+/// and says in its own language (apps/gui/src/lib/format.ts, INTERRUPTED); the CLI shows it as is.
+pub const INTERRUPTED: &str = "interrupted: the daemon stopped";
+
 pub const CARD_FLAGS: &[&str] = &["blocked", "needs"];
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

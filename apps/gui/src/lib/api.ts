@@ -113,6 +113,9 @@ export interface MemberConfig {
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
+/** An error's text, in the language in use (keep the error, call this when rendering). */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e ?? ""));
+
 /**
  * An error from the daemon (or the desktop shell). One the app knows by its code is said in the app's
  * language (the errors namespace); others keep the daemon's English text (engine output, internal errors).
@@ -121,9 +124,13 @@ export class ApiError extends Error {
   constructor(
     readonly code: string | null,
     readonly params: Record<string, unknown>,
-    fallback: string,
+    readonly fallback: string,
   ) {
-    super((code && tDynamic(`errors:${code}`, params)) || fallback);
+    super();
+    // said in the language in use whenever it is read: an error kept in state follows a switch
+    Object.defineProperty(this, "message", {
+      get: () => (this.code && tDynamic(`errors:${this.code}`, this.params)) || this.fallback,
+    });
   }
 
   /** From an error body: `{ error, code?, params? }` as JSON, or plain text. */

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
 import { useForms } from "../../design/helpers";
 import { ENGINES, type Member, type Run } from "../../lib/api";
-import { activityLabel, hhmm } from "../../lib/format";
+import { activityLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
@@ -81,8 +81,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
               size={14}
             />
             <span>{hhmm(r.started_at)}</span>
-            <span className="t3 grow run-msg" title={r.error ?? undefined}>
-              {r.error ?? t(`run.status.${r.status}`)}
+            <span className="t3 grow run-msg" title={r.error ? runError(r.error) : undefined}>
+              {r.error ? runError(r.error) : t(`run.status.${r.status}`)}
             </span>
             <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
           </button>
@@ -136,8 +136,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
               {m.name}
               {m.status === "working" && <WorkDot />}
             </h2>
-            <div className="role-line" title={m.role}>
-              {m.role || (m.is_lead ? t("common:role.lead") : "")}
+            <div className="role-line" title={roleLabel(m)}>
+              {roleLabel(m)}
             </div>
           </div>
           <span className="chip" title={m.model ?? undefined}>

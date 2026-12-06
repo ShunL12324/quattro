@@ -10,7 +10,9 @@
     "open": "Open",
     "back": "Back",
     "collapse": "Collapse",
-    "expand": "Expand"
+    "expand": "Expand",
+    "reveal": "Show in folder",
+    "revealMac": "Reveal in Finder"
   },
   "stage": {
     "todo": "To do",
