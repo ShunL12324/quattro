@@ -45,6 +45,54 @@
   height: 100%;
 }
 
+/* a new release (app/Update.tsx): a quiet pill left of the window buttons */
+.tb-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  margin-right: 10px;
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--signal-line);
+  border-radius: var(--radius-pill);
+  background: var(--signal-wash);
+  color: var(--text-1);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.tb-update:hover {
+  background: var(--signal-soft);
+}
+
+.tb-update--busy {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-update-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal);
+  animation: tb-update-pulse 2.4s var(--ease-standard) infinite;
+}
+
+@keyframes tb-update-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-update-dot {
+    animation: none;
+  }
+}
+
 .win-btns {
   display: flex;
   height: 100%;

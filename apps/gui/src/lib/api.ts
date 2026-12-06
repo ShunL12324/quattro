@@ -209,6 +209,8 @@ export class Api {
   }
 
   groups = () => this.call<Group[]>("GET", "/api/groups");
+  /** Ends the daemon (before an update is installed). */
+  shutdown = () => this.call("POST", "/api/shutdown");
   /** Decisions still waiting on the boss, oldest first. */
   /** Which engines this machine can run. */
   engines = () => this.call<EngineStatus[]>("GET", "/api/engines");

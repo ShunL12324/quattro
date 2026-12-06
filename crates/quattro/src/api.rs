@@ -39,6 +39,16 @@ impl IntoResponse for ApiError {
     }
 }
 
+/// Ends the daemon (the desktop app asks before it installs an update, so the new version starts
+/// its own). Turns in progress are marked interrupted when the daemon starts again.
+async fn shutdown() -> ApiResult {
+    tokio::spawn(async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        std::process::exit(0);
+    });
+    ok(json!({ "ok": true }))
+}
+
 fn ok<T: serde::Serialize>(v: T) -> ApiResult {
     Ok(Json(serde_json::to_value(v)?))
 }
@@ -48,6 +58,7 @@ pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/api/health", get(|| async { Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") })) }))
         .route("/api/events", get(events))
+        .route("/api/shutdown", post(shutdown))
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/messages"), get(list_messages).post(post_message))

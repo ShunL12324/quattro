@@ -7,3 +7,9 @@ apps/gui/src-tauri/gen/
 # UX loop: browser workspace output and screenshots
 ux/.browser/
 ux/rounds/*/*.log
+
+# release builds: the daemon binary bundled as a sidecar (scripts/sidecar.mjs)
+apps/gui/src-tauri/binaries/
+
+# group data written by the app into its own folder
+.quattro/

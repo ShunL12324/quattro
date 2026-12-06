@@ -1,0 +1,123 @@
+<div align="center">
+
+<img src="apps/gui/src-tauri/icons/128x128@2x.png" width="96" alt="Quattro" />
+
+# Quattro
+
+**A group chat for your coding agents.**
+
+You talk to a lead. The lead puts a team together, hands out the work and comes back to you when there is a decision to make.
+
+[Download](https://github.com/ShunL12324/quattro/releases/latest) · [How it works](#how-it-works) · [Development](#development)
+
+<img src="docs/screenshot.png" width="880" alt="A Quattro group: the chat with its members, and the task board on the side" />
+
+</div>
+
+## What it does
+
+Every group belongs to a project folder. Members are agents running on **Claude Code**, **Codex** or **Antigravity**. They work in that folder and talk in one chat, the way a small team would.
+
+- **The lead delegates.** Describe what you want. The lead recruits members, splits the work and assigns it. If you want the lead to do something itself, say so.
+- **Members talk to each other.** An `@name` wakes that member. They report back, review each other's work and hand off tasks.
+- **Decisions come to you.** Questions only you can answer wait under *待你决定* until you answer.
+- **You see the work.** The side panel has four tabs: tasks, changes, files and settings.
+  - **Tasks:** the task board.
+  - **Changes:** each turn's file changes, with diffs.
+  - **Files:** the project folder as a tree.
+  - **Settings:** the group's settings.
+- **Messages carry images and files.** When an agent links a screenshot or a file, the chat shows it at that point in the text.
+- **Members are long-lived sessions.** A message that comes in mid-turn reaches the member at once. A member that is idle for 30 seconds is put away to free memory, and the conversation picks up where it left off.
+
+## Install
+
+Download the latest build from [Releases](https://github.com/ShunL12324/quattro/releases/latest):
+
+| Platform | File |
+| --- | --- |
+| Windows | `Quattro_x.y.z_x64-setup.exe` |
+| macOS (Apple silicon / Intel) | `Quattro_x.y.z_aarch64.dmg` / `Quattro_x.y.z_x64.dmg` |
+| Linux | `.AppImage` or `.deb` |
+
+The app updates itself. When a new release is out, a **新版本** button shows up in the title bar.
+
+> [!NOTE]
+> The macOS builds are not notarized. If macOS says the app is damaged, run
+> `xattr -dr com.apple.quarantine /Applications/Quattro.app` once.
+
+**Requirements:** at least one engine installed and signed in:
+
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`)
+- [Codex CLI](https://github.com/openai/codex) (`codex`)
+- [Antigravity](https://antigravity.google) (`agy`)
+
+Quattro runs them under your own accounts and subscriptions.
+
+> [!WARNING]
+> Agents run **without permission prompts**, with full access to the group's folder. Give a group a folder you are comfortable letting them change, preferably a git repository.
+
+## How it works
+
+```
+Desktop app  ── HTTP · SSE ──▶  quattro daemon  ── sessions ──▶  claude --bg
+Tauri, React                    Rust, SQLite                     codex app-server
+                                127.0.0.1:47821                  agy acp
+                                      ▲                              │
+                                      └──── quattro say / ask ───────┘
+```
+
+- **The daemon** keeps the groups, messages and task board in SQLite (`~/.quattro`, or `$QUATTRO_HOME`). It decides who runs, and it keeps one long-lived session per member. It runs on after the window closes, so the team keeps working.
+- **Agents act through the `quattro` CLI**, which is bundled with the app:
+
+| Command | What it does |
+| --- | --- |
+| `quattro say` | Posts to the chat. `@name` wakes a member. `--attach` adds files. |
+| `quattro ask` | Asks you for a decision (lead only). |
+| `quattro read` / `team` | Shows unread messages / who is doing what. |
+| `quattro board` / `card …` | Shows the task board / changes a card. |
+| `quattro recruit` / `dismiss` | Adds or removes members (lead only). |
+
+- **Attachments** are kept in `<project>/.quattro/attachments/`.
+
+## Development
+
+You need Rust 1.93 or later, Node 22 and pnpm 10.
+
+```sh
+cd apps/gui
+pnpm install
+pnpm tauri dev          # the app, with a debug daemon on port 47821
+```
+
+The repository has two parts:
+
+```
+crates/quattro     daemon + CLI (axum, rusqlite, tokio)
+apps/gui           desktop app (Tauri 2, React 19, Vite)
+```
+
+Before you commit, run these checks:
+
+```sh
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+(cd apps/gui && pnpm check)
+```
+
+### Releasing
+
+```sh
+node scripts/release.mjs 0.2.0
+```
+
+The script:
+
+1. Sets the version everywhere.
+2. Commits.
+3. Tags `v0.2.0` and pushes the tag.
+
+[The Release workflow](.github/workflows/release.yml) then:
+
+- Builds Windows, macOS (arm64 and x64) and Linux, with the daemon bundled.
+- Signs the update packages.
+- Publishes the release with the `latest.json` that installed apps check for updates.
