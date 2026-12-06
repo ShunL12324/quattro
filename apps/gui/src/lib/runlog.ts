@@ -3,7 +3,8 @@
 // Codex app-server notifications, Antigravity ACP updates, plus its own "--- … ---" markers (a
 // message that arrived mid-turn is "--- live input ---" followed by its text). Lines that are not
 // recognised are kept as plain text, so nothing is hidden.
-import { activityLabel } from "./format";
+import i18n from "../i18n";
+import { activityLabel, toolKind } from "./format";
 
 export interface RunStep {
   kind: "cmd" | "edit" | "read" | "say" | "text" | "error" | "done" | "raw" | "input";
@@ -33,15 +34,15 @@ function toolStep(name: string, input: Obj): RunStep {
         /^(command|commandline|cmd|file_?path|absolutepath|path|pattern|url|query|description)$/i.test(k),
     )?.[1] ?? "",
   );
-  const label = activityLabel(`${name}: ${arg}`);
+  const tool = toolKind(name);
   const kind: RunStep["kind"] = /quattro(\.exe)?\s+say\b/.test(arg)
     ? "say"
-    : label.startsWith("改")
+    : tool === "edit"
       ? "edit"
-      : label.startsWith("读")
+      : tool === "read"
         ? "read"
         : "cmd";
-  return { kind, title: kind === "cmd" ? `${name}: ${clip(arg, 300)}` : label };
+  return { kind, title: kind === "cmd" ? `${name}: ${clip(arg, 300)}` : activityLabel(`${name}: ${arg}`) };
 }
 
 export function readableRun(log: string): RunStep[] {
@@ -116,7 +117,14 @@ export function readableRun(log: string): RunStep[] {
           const kind = str(obj(obj(c).kind).type);
           steps.push({
             kind: "edit",
-            title: `${kind === "add" ? "新建" : kind === "delete" ? "删除" : "改"} ${str(obj(c).path)}`,
+            title: i18n.t(
+              kind === "add"
+                ? "activity:log.added"
+                : kind === "delete"
+                  ? "activity:log.deleted"
+                  : "activity:log.changed",
+              { path: str(obj(c).path) },
+            ),
           });
         }
       } else if (it === "agentMessage" && str(item.text).trim()) {
@@ -127,8 +135,12 @@ export function readableRun(log: string): RunStep[] {
     if (method === "turn/completed") {
       const turn = obj(params.turn);
       const status = str(turn.status);
-      if (status === "completed") steps.push({ kind: "done", title: "这一轮完成" });
-      else if (status === "failed") steps.push({ kind: "error", title: `这一轮失败：${str(obj(turn.error).message)}` });
+      if (status === "completed") steps.push({ kind: "done", title: i18n.t("activity:log.turnDone") });
+      else if (status === "failed")
+        steps.push({
+          kind: "error",
+          title: i18n.t("activity:log.turnFailed", { error: str(obj(turn.error).message) }),
+        });
       continue;
     }
     if (method === "error" && params.willRetry !== true) {

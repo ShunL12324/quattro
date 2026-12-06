@@ -1,6 +1,7 @@
 // Select: a trigger plus a floating, keyboard-driven list.
 import { animate } from "motion";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 export interface SelectItem {
@@ -14,7 +15,7 @@ export function Select({
   items,
   value,
   onChange,
-  placeholder = "未选择",
+  placeholder,
   foot,
   empty,
 }: {
@@ -25,6 +26,7 @@ export function Select({
   foot?: ReactNode;
   empty?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -180,7 +182,7 @@ export function Select({
               {current.tag && <span className="select-tag">{current.tag}</span>}
             </>
           ) : (
-            <span className="t4">{placeholder}</span>
+            <span className="t4">{placeholder ?? t("select.none")}</span>
           )}
         </span>
         <span

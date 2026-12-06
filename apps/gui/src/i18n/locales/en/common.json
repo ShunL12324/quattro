@@ -1,0 +1,49 @@
+{
+  "action": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "retry": "Retry",
+    "copy": "Copy",
+    "open": "Open",
+    "back": "Back",
+    "collapse": "Collapse",
+    "expand": "Expand"
+  },
+  "stage": {
+    "todo": "To do",
+    "doing": "In progress",
+    "done": "Done"
+  },
+  "flag": {
+    "blocked": "Blocked",
+    "needs": "Needs your decision"
+  },
+  "effort": {
+    "none": "Off",
+    "minimal": "Min",
+    "low": "Low",
+    "medium": "Med",
+    "high": "High",
+    "xhigh": "X-High",
+    "max": "Max",
+    "ultra": "Ultra"
+  },
+  "time": {
+    "today": "Today, {{date}}",
+    "yesterday": "Yesterday, {{date}}"
+  },
+  "role": {
+    "lead": "Lead",
+    "you": "You"
+  },
+  "status": {
+    "working": "Working"
+  },
+  "select": {
+    "none": "Not selected"
+  },
+  "listSeparator": ", "
+}

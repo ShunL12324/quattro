@@ -1,8 +1,9 @@
 // React bindings for the design system: icons, avatars, engine marks, the logo,
 // stage pips and flags. The drawings themselves live in ./lib (shared with design/).
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
-import { avatars, lib, STAGES } from "./helpers";
+import { avatars, lib, STAGES, stageName } from "./helpers";
 /** Raw SVG markup inside a box that does not affect layout. */
 function Svg({ html, className = "" }: { html: string; className?: string }) {
   return <span className={`svgbox ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -75,7 +76,8 @@ export function Pips({
   lg?: boolean;
   labels?: string[];
 }) {
-  const names = labels ?? [...STAGES];
+  useTranslation();
+  const names = labels ?? STAGES.map((_, i) => stageName(i));
   return (
     <span className={`track ${lg ? "track--lg" : ""} ${bare ? "bare" : ""} ${stage >= DONE ? "done" : ""}`}>
       <span className="pips">
@@ -93,28 +95,30 @@ export function Pips({
       {!bare && !lg && (
         <span className="stage-txt">
           {stage >= DONE && <Icon name="check" size={12} />}
-          {STAGES[Math.min(stage, DONE)]}
+          {stageName(stage)}
         </span>
       )}
     </span>
   );
 }
 
-const FLAGS: Record<string, [string, string, string]> = {
-  blocked: ["flag--blocked", "stage-blocked", "受阻"],
-  needs: ["flag--needs", "at", "待你决定"],
-};
+const FLAGS = {
+  blocked: ["flag--blocked", "stage-blocked"],
+  needs: ["flag--needs", "at"],
+} as const;
 export function Flag({ kind }: { kind: string }) {
-  const f = FLAGS[kind];
-  if (!f) return null;
+  const { t } = useTranslation();
+  if (!(kind in FLAGS)) return null;
+  const [cls, icon] = FLAGS[kind as keyof typeof FLAGS];
   return (
-    <span className={`flag ${f[0]}`}>
-      <Icon name={f[1]} size={12} />
-      {f[2]}
+    <span className={`flag ${cls}`}>
+      <Icon name={icon} size={12} />
+      {t(`flag.${kind as keyof typeof FLAGS}`)}
     </span>
   );
 }
 
 export function WorkDot() {
-  return <span className="work-dot" aria-label="工作中" />;
+  const { t } = useTranslation();
+  return <span className="work-dot" aria-label={t("status.working")} />;
 }

@@ -1,0 +1,49 @@
+{
+  "action": {
+    "close": "关闭",
+    "cancel": "取消",
+    "save": "保存",
+    "delete": "删除",
+    "confirm": "确定",
+    "retry": "重试",
+    "copy": "复制",
+    "open": "打开",
+    "back": "返回",
+    "collapse": "收起",
+    "expand": "展开"
+  },
+  "stage": {
+    "todo": "待开始",
+    "doing": "进行中",
+    "done": "已完成"
+  },
+  "flag": {
+    "blocked": "受阻",
+    "needs": "待你决定"
+  },
+  "effort": {
+    "none": "关闭",
+    "minimal": "极低",
+    "low": "低",
+    "medium": "中",
+    "high": "高",
+    "xhigh": "很高",
+    "max": "最高",
+    "ultra": "极限"
+  },
+  "time": {
+    "today": "今天 {{date}}",
+    "yesterday": "昨天 {{date}}"
+  },
+  "role": {
+    "lead": "负责人",
+    "you": "你"
+  },
+  "status": {
+    "working": "工作中"
+  },
+  "select": {
+    "none": "未选择"
+  },
+  "listSeparator": "、"
+}

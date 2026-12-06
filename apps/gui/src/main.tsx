@@ -18,7 +18,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import App from "./app/App";
-import { startPrefs } from "./lib/prefs";
+import { initI18n } from "./i18n";
+import { initialPrefs, startPrefs } from "./lib/prefs";
 import { startUpdater } from "./lib/updater";
 
 // theme and motion from the app settings (motion plays by default, whatever the OS says),
@@ -26,8 +27,11 @@ import { startUpdater } from "./lib/updater";
 startPrefs();
 startUpdater();
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+// the language's text is loaded before anything renders, so nothing shows untranslated
+void initI18n(initialPrefs().locale).then(() =>
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  ),
 );

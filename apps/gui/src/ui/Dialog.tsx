@@ -1,5 +1,6 @@
 // Modal dialogs on the native <dialog> element.
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 export function DialogLayer({
@@ -49,12 +50,13 @@ export function Dialog({
   foot?: ReactNode;
   width?: number;
 }) {
+  const { t } = useTranslation();
   return (
     <DialogLayer title={title} onClose={onClose}>
       <div className="dialog pop-in" style={{ width }}>
         <div className="dialog-head">
           <h4>{title}</h4>
-          <button className="icon-btn" aria-label="关闭" onClick={onClose}>
+          <button className="icon-btn" aria-label={t("action.close")} onClick={onClose}>
             <Icon name="close" size={16} />
           </button>
         </div>

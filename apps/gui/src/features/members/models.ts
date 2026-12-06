@@ -4,7 +4,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { type Api, type Engine, ENGINES, type EngineStatus, type ModelInfo } from "../../lib/api";
-import { EFFORT_CN } from "../../lib/format";
 import { useStore } from "../../lib/store";
 type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
 const REFRESH_MS = 30 * 60 * 1000;
@@ -112,4 +111,4 @@ export function useModels(engine: Engine) {
   return { ...state, refresh: () => list.load(() => api.models(engine, true), true) };
 }
 
-export const effortLabel = (e: string) => EFFORT_CN[e] ?? e;
+export { effortLabel } from "../../lib/format";

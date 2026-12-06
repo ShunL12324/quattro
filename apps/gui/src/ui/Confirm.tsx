@@ -1,5 +1,6 @@
 // In-app confirmation (instead of the browser's native confirm()).
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { type ConfirmRequest, setConfirmHost } from "./confirmAction";
 import { Dialog } from "./Dialog";
@@ -7,6 +8,7 @@ import { Dialog } from "./Dialog";
 // mounted once in App; `confirmAction` resolves true when the action is confirmed.
 
 export function ConfirmHost() {
+  const { t } = useTranslation();
   const [req, setReq] = useState<ConfirmRequest | null>(null);
   useEffect(() => {
     setConfirmHost(setReq);
@@ -27,7 +29,7 @@ export function ConfirmHost() {
       foot={
         <>
           <button className="btn btn--ghost" onClick={() => done(false)}>
-            取消
+            {t("action.cancel")}
           </button>
           <button className={`btn ${req.danger ? "btn--danger" : "btn--primary"}`} autoFocus onClick={() => done(true)}>
             {req.action}
