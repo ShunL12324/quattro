@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 // A card's stage, drawn by hand: a small mark (待开始 an open ring, 进行中 a pen going round,
 // 已完成 a tick) and a track of the three stages, inked up to where the card is. Strokes draw in
 // when they appear; 进行中 keeps moving. The end frames are the plain drawing (reduced motion: no motion).
@@ -71,6 +73,7 @@ const RINGS = { full: W.map((w) => ring(FULL.r, w)), mini: W.map((w) => ring(MIN
  */
 export function StageTrack({ stage, mini = false, labels }: { stage: number; mini?: boolean; labels?: string[] }) {
   const g = mini ? MINI : FULL;
+  const flowId = `sa-flow-${useId().replace(/:/g, "")}`;
   const rings = mini ? RINGS.mini : RINGS.full;
   const done = stage >= 2;
   const tick = mini ? "M-1.9 0.2q.8.6 1.4 1.3q1-1.8 2.7-3.1" : "M-3.4.3q1.5 1 2.6 2.4q1.9-3.4 4.9-5.8";
@@ -82,9 +85,20 @@ export function StageTrack({ stage, mini = false, labels }: { stage: number; min
       height={mini ? g.h : undefined}
       aria-hidden
     >
+      {stage === 1 && (
+        <defs>
+          {/* the stream gathers strength towards 已完成 */}
+          <linearGradient id={flowId} gradientUnits="userSpaceOnUse" x1={g.xs[1]} x2={g.xs[2]} y1="0" y2="0">
+            <stop offset="0" style={{ stopColor: "var(--signal)", stopOpacity: 0.3 }} />
+            <stop offset="1" style={{ stopColor: "var(--signal)", stopOpacity: 1 }} />
+          </linearGradient>
+        </defs>
+      )}
       {[0, 1].map((i) => (
         <g key={i}>
-          <path className="sa-pencil sa-dashed" d={seg(g, g.xs[i], g.xs[i + 1], i ? -1 : 1)} />
+          {!(i === 1 && stage === 1) && (
+            <path className="sa-pencil sa-dashed" d={seg(g, g.xs[i], g.xs[i + 1], i ? -1 : 1)} />
+          )}
           {i < stage && (
             <path
               className="sa-ink sa-draw"
@@ -94,7 +108,11 @@ export function StageTrack({ stage, mini = false, labels }: { stage: number; min
             />
           )}
           {i === 1 && stage === 1 && (
-            <path className="sa-pen sa-flow" d={seg(g, g.xs[1], g.xs[2], -1)} pathLength={1} />
+            <>
+              {/* 进行中: work streams on towards 已完成, a brighter pulse riding it */}
+              <path className="sa-march" stroke={`url(#${flowId})`} d={seg(g, g.xs[1], g.xs[2], -1)} />
+              <path className="sa-comet" d={seg(g, g.xs[1], g.xs[2], -1)} pathLength={1} />
+            </>
           )}
         </g>
       ))}
