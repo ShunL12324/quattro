@@ -83,7 +83,9 @@ function UpdateSection({ version }: { version: string | null }) {
           <Row title="自动检查更新" help="启动时和之后每 6 小时检查一次；有新版本时标题栏会出现提示">
             <Switch on={auto} onChange={setAutoUpdate} label="自动检查更新" />
           </Row>
-          <p className="aset-note">更新会先下载，再停下后台并重启：成员正在进行的回合会被中断，之后从原来的对话继续。</p>
+          <p className="aset-note">
+            更新会先下载，再停下后台并重启：成员正在进行的回合会被中断，之后从原来的对话继续。
+          </p>
         </>
       )}
     </section>
