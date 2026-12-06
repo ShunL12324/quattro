@@ -59,10 +59,6 @@ impl Words {
         self.pick("没有暂存的消息。", "Nothing held back.")
     }
 
-    pub fn receipt(&self, group: &str) -> String {
-        format!("→ {group}")
-    }
-
     pub fn image(&self, alt: &str) -> String {
         if self.zh { format!("[图片: {alt}]") } else { format!("[image: {alt}]") }
     }
