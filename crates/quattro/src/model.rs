@@ -67,6 +67,10 @@ pub struct Message {
     pub reply_to: Option<i64>,
     /// Absolute paths of attached files (copied under `<cwd>/.quattro/attachments/`).
     pub attachments: Vec<String>,
+    /// A system notice's code and values (`{ code, params }`, crate::coded::Notice), for the app to
+    /// say in its own language; `text` holds the English.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<serde_json::Value>,
     pub created_at: String,
 }
 

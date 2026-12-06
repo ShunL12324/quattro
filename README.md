@@ -20,13 +20,14 @@ Every group belongs to a project folder. Members are agents running on **Claude 
 
 - **The lead delegates.** Describe what you want. The lead recruits members, splits the work and assigns it. If you want the lead to do something itself, say so.
 - **Members talk to each other.** An `@name` wakes that member. They report back, review each other's work and hand off tasks.
-- **Decisions come to you.** Questions only you can answer wait under *待你决定* until you answer.
+- **Decisions come to you.** Questions only you can answer wait under *Needs your decision* until you answer.
 - **You see the work.** The side panel has four tabs: tasks, changes, files and settings.
   - **Tasks:** the task board.
   - **Changes:** each turn's file changes, with diffs.
   - **Files:** the project folder as a tree.
   - **Settings:** the group's settings.
 - **Messages carry images and files.** When an agent links a screenshot or a file, the chat shows it at that point in the text.
+- **English and Simplified Chinese.** The app follows your system language; change it in Settings.
 - **Members are long-lived sessions.** A message that comes in mid-turn reaches the member at once. A member that is idle for 30 seconds is put away to free memory, and the conversation picks up where it left off.
 
 ## Install
@@ -38,7 +39,7 @@ Download the latest build from [Releases](https://github.com/ShunL12324/quattro/
 | Windows | `Quattro_x.y.z_x64-setup.exe` |
 | macOS (Apple silicon / Intel) | `Quattro_x.y.z_aarch64.dmg` / `Quattro_x.y.z_x64.dmg` |
 
-The app updates itself. When a new release is out, a **新版本** button shows up in the title bar.
+The app updates itself. When a new release is out, an **Update** button shows up in the title bar. You can also check in Settings.
 
 > [!NOTE]
 > The macOS builds are not notarized. If macOS says the app is damaged, run
@@ -102,6 +103,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 (cd apps/gui && pnpm check)
 ```
+
+### Translations
+
+Text the app shows lives in `apps/gui/src/i18n/locales/<locale>/<area>.json`, one file per area of the app. English is the reference: it types every key, and `pnpm check` holds the other languages to the same keys, plural forms and placeholders. The check also fails on text a user reads that is written in the code.
+
+- **New text:** add the key to every locale, then use it with `useTranslation("<area>")`.
+- **A daemon error or chat notice the app should translate:** give it a code (`crates/quattro/src/coded.rs`) and a key with that name in `errors.json` or `notices.json`.
+- **A new language:** copy `locales/en` to `locales/<locale>`, translate it, and add the locale to `LOCALES` in `src/i18n/index.ts`.
+
+Agents always get English instructions and CLI output, and reply in the language you write in.
 
 ### Releasing
 

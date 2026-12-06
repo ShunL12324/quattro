@@ -1,5 +1,7 @@
 // Attachments under a message (the boss's uploads and what members post with `--attach`): images as
 // previews, other files as chips. Either opens with the system's app (in a browser: a new tab).
+import { useTranslation } from "react-i18next";
+
 import { Icon } from "../../design";
 import { inTauri } from "../../lib/api";
 import { fileName } from "../../lib/format";
@@ -8,6 +10,7 @@ import { actions, useStore } from "../../lib/store";
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
 
 export function Files({ paths, groupId }: { paths: string[]; groupId: number }) {
+  const { t } = useTranslation("chat");
   const api = useStore((s) => s.api);
   if (!paths.length || !api) return null;
   const open = async (p: string) => {
@@ -23,12 +26,18 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
   return (
     <div className="bubble-files">
       {images.map((p) => (
-        <button type="button" className="att-img" key={p} title={`${fileName(p)} · 点击打开`} onClick={() => open(p)}>
+        <button
+          type="button"
+          className="att-img"
+          key={p}
+          title={t("file.open", { name: fileName(p) })}
+          onClick={() => open(p)}
+        >
           <img src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
         </button>
       ))}
       {others.map((p) => (
-        <button type="button" className="att" key={p} title={`${p} · 点击打开`} onClick={() => open(p)}>
+        <button type="button" className="att" key={p} title={t("file.open", { name: p })} onClick={() => open(p)}>
           <span className="att-thumb">
             <Icon name="file" size={14} />
           </span>

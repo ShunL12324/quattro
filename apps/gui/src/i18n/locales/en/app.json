@@ -1,1 +1,77 @@
-{}
+{
+  "shell": {
+    "reconnecting": "Lost the connection to the daemon. Reconnecting…",
+    "bootFailed": "The daemon did not start",
+    "loadingGroups": "Loading groups…",
+    "firstGroup": {
+      "title": "Start with a group",
+      "body": "A group is one project. The lead recruits members as the work needs them."
+    }
+  },
+  "titlebar": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close window"
+  },
+  "header": {
+    "togglePanel": "Show / hide the side panel ({{keys}})"
+  },
+  "rail": {
+    "search": "Search",
+    "groups": "Groups",
+    "newGroup": "New group ({{keys}})",
+    "waiting_one": "{{count}} decision waiting on you",
+    "waiting_other": "{{count}} decisions waiting on you",
+    "mentioned": "Someone @-mentioned you",
+    "settings": "Settings",
+    "settingsKeys": "Settings ({{keys}})",
+    "updateReady": "Update {{version}} is ready"
+  },
+  "palette": {
+    "placeholder": "Search groups, members, tasks, or type a command",
+    "noMatch": "No matches",
+    "currentGroup": "Current group",
+    "switchGroup": "Switch to group",
+    "leadMember": "Lead · member",
+    "openMember": "Open member",
+    "openTask": "Open task",
+    "settings": "Settings",
+    "settingsHint": "Updates · Appearance · Language · Engines",
+    "chat": "Chat",
+    "tasks": "Tasks",
+    "tasksHint": "Side panel · task cards",
+    "changes": "Changes",
+    "changesHint": "Side panel · files the team changed",
+    "files": "Files",
+    "filesHint": "Side panel · project files",
+    "groupSettings": "Group settings",
+    "panel": "Side panel",
+    "keys": {
+      "select": "Select",
+      "open": "Open",
+      "close": "Close"
+    }
+  },
+  "newGroup": {
+    "title": "New group",
+    "create": "Create",
+    "dir": {
+      "label": "Project folder",
+      "pick": "Choose",
+      "help": "The team reads and writes files here. To see a plan before anything changes, say \"plan first, wait for my OK\" in the chat."
+    },
+    "name": {
+      "label": "Group name",
+      "placeholder": "Defaults to the folder name"
+    },
+    "leadHint": "Takes your messages, splits the work, recruits · defaults are fine"
+  },
+  "update": {
+    "pill": "Update {{version}}",
+    "title": "Update to {{version}} and restart Quattro (members' running turns are interrupted)",
+    "downloading": "Downloading",
+    "downloadingPercent": "Downloading {{percent}}%",
+    "restarting": "Restarting"
+  }
+}

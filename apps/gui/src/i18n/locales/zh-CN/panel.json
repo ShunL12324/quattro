@@ -1,1 +1,31 @@
-{}
+{
+  "tabs": {
+    "tasks": "任务",
+    "changes": "改动",
+    "files": "文件",
+    "settings": "群设置"
+  },
+  "members": {
+    "title": "成员",
+    "count_other": "{{count}} 位",
+    "working_other": "{{count}} 位工作中",
+    "errorDot": "上一轮出错，点开查看",
+    "addTitle": "手动添加成员（通常由 lead 按需招募）",
+    "add": "添加"
+  },
+  "needs": {
+    "jump": "跳到对话里的这条",
+    "reply": "回复 {{name}}",
+    "hint": "或直接发消息回答"
+  },
+  "settings": {
+    "name": "群名",
+    "cwd": "主要工作目录",
+    "cwdHint": "成员从这里开始工作；需要时它们也能读写这台电脑上的其他目录",
+    "chain": "成员自动接力上限",
+    "chainHint": "你不在时，成员之间最多连续叫醒对方几次；到上限就停下等你",
+    "deleteTitle": "删除群 {{name}}？",
+    "deleteBody": "成员、消息和看板会一起删除；工作目录里的文件不受影响。",
+    "delete": "删除这个群"
+  }
+}

@@ -100,7 +100,7 @@ function render(md: string, cards: Card[]): ReactNode {
             <button
               type="button"
               className="taskref"
-              title={`查看任务 #${c.id} ${c.title}`}
+              title={i18n.t("chat:markdown.openTask", { id: c.id, title: c.title })}
               onClick={() => actions.openCard(c.id)}
             >
               <Icon

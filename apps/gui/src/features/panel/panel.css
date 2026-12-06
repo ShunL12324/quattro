@@ -308,9 +308,18 @@
   padding: 10px 12px 6px;
 }
 
+/* four tabs in the narrowest panel, in any language: tight, sized by their words, labels clipped last */
 .panel-tabs .seg button {
-  gap: 5px;
-  padding: 0 6px;
+  flex: 1 1 auto;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: var(--text-xs);
+}
+
+.panel-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* the open tab: it scrolls on its own */

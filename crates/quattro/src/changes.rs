@@ -45,7 +45,10 @@ pub struct FileChange {
 pub struct Commit {
     pub sha: String,
     pub subject: String,
+    /// git's relative time in English ("2 hours ago"), for the CLI
     pub when: String,
+    /// The commit time (ISO 8601), which the app says in its own language
+    pub committed_at: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -164,14 +167,16 @@ fn scan(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
 }
 
 fn commits(repo: &Path, range: &[&str]) -> Vec<Commit> {
-    let mut args = vec!["log", "--format=%h%x09%s%x09%cr"];
+    // the subject last: it is the only field that may hold anything
+    let mut args = vec!["log", "--format=%h%x09%cr%x09%cI%x09%s"];
     args.extend_from_slice(range);
     git(repo, &args)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
-            let mut p = l.splitn(3, '\t');
-            Some(Commit { sha: p.next()?.into(), subject: p.next()?.into(), when: p.next().unwrap_or("").into() })
+            let mut p = l.splitn(4, '\t');
+            let (sha, when, committed_at) = (p.next()?.into(), p.next()?.into(), p.next()?.into());
+            Some(Commit { sha, when, committed_at, subject: p.next().unwrap_or("").into() })
         })
         .collect()
 }

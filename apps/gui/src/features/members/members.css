@@ -95,7 +95,9 @@
 
 .set-row {
   display: grid;
-  grid-template-columns: 1fr minmax(260px, 46%);
+
+  /* the value column fits the effort picker in English too (up to 8 short levels) */
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 50%);
   gap: 24px;
   align-items: center;
   padding: 12px 18px;
@@ -311,4 +313,48 @@
 .runlog-body .log {
   margin: 6px 0 0;
   max-height: 240px;
+}
+
+/* the effort picker: with five or more levels the segments tighten, so longer English names fit */
+.effort-pick {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.effort-pick .seg {
+  max-width: 100%;
+}
+
+.effort-pick--dense .seg button {
+  padding: 0 5px;
+  font-size: var(--text-xs);
+}
+
+.effort-opt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* the default level among many: a dot at its corner (its name in the tooltip) instead of a tag
+   that would cover the neighbouring segment */
+.corner-dot {
+  position: absolute;
+  top: -3px;
+  right: -6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+  pointer-events: none;
+}
+
+.seg button.on .corner-dot {
+  background: var(--text-1);
+}
+
+/* the session actions wrap rather than overflow when their names are long (English) */
+.set-row .v .input-row {
+  flex-wrap: wrap;
 }

@@ -1,6 +1,9 @@
 // A unified diff, line by line (additions, removals, hunk headers, file headers).
+import { useTranslation } from "react-i18next";
+
 export function Diff({ text }: { text: string }) {
-  if (!text.trim()) return <div className="diff-empty">没有差异</div>;
+  const { t } = useTranslation("changes");
+  if (!text.trim()) return <div className="diff-empty">{t("noDiff")}</div>;
   return (
     <pre className="diff">
       {text.split("\n").map((line, i) => {

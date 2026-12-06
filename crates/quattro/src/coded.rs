@@ -1,0 +1,114 @@
+//! Errors and notices the desktop app says in its own language. Each carries a stable code and its
+//! values beside the English text: the CLI and the agents read the text, the app translates the code
+//! (apps/gui/src/i18n/locales/*/errors.json and notices.json). A new code needs an entry there in
+//! every locale; until it has one, the app shows the English text.
+
+use std::fmt;
+
+use serde_json::{Value, json};
+
+/// An error with a code the app can translate. Raised through anyhow; the API finds it in the chain.
+#[derive(Debug)]
+pub struct Coded {
+    pub code: &'static str,
+    pub params: Value,
+    message: String,
+}
+
+impl fmt::Display for Coded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Coded {}
+
+/// An error with a code, its values and the English text.
+pub fn coded(code: &'static str, params: Value, message: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Coded { code, params, message: message.into() })
+}
+
+/// What a system notice says happened: the code and values the app shows, the English for the agents.
+pub struct Notice {
+    pub code: &'static str,
+    pub params: Value,
+    pub text: String,
+}
+
+impl Notice {
+    /// `meta` as stored with the message: `{ "code": …, "params": … }`.
+    pub fn meta(&self) -> Value {
+        json!({ "code": self.code, "params": self.params })
+    }
+
+    pub fn member_joined(by: &str, member: &str, engine: &str, model: Option<&str>, role: &str) -> Self {
+        let setup = model.map_or_else(|| engine.to_string(), |m| format!("{engine} · {m}"));
+        let text = if role.is_empty() {
+            format!("{by} added {member} ({setup})")
+        } else {
+            format!("{by} added {member} ({setup}): {role}")
+        };
+        Self {
+            code: "member_joined",
+            params: json!({ "by": by, "member": member, "engine": engine, "model": model, "role": role }),
+            text,
+        }
+    }
+
+    pub fn member_left(by: &str, member: &str) -> Self {
+        Self {
+            code: "member_left",
+            params: json!({ "by": by, "member": member }),
+            text: format!("{by} dismissed {member}"),
+        }
+    }
+
+    pub fn chain_paused(count: i64) -> Self {
+        Self {
+            code: "chain_paused",
+            params: json!({ "count": count }),
+            text: format!(
+                "Since the boss last spoke, members have woken each other {count} times in a row, so the team has \
+                 paused; it carries on when the boss speaks."
+            ),
+        }
+    }
+
+    pub fn turn_failed(member: &str, error: &str) -> Self {
+        Self {
+            code: "turn_failed",
+            params: json!({ "member": member, "error": error }),
+            text: format!(
+                "{member}'s turn failed: {error}. The messages sent to it are kept: message it, or retry on its page, \
+                 to carry on."
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notices_carry_their_code_and_values_beside_the_english() {
+        let n = Notice::member_joined("boss", "kai", "codex", Some("gpt-6"), "");
+        assert_eq!(n.text, "boss added kai (codex · gpt-6)");
+        assert_eq!(
+            n.meta(),
+            json!({ "code": "member_joined", "params": {
+                "by": "boss", "member": "kai", "engine": "codex", "model": "gpt-6", "role": ""
+            }})
+        );
+        assert!(Notice::member_joined("lead", "noor", "agy", None, "tests").text.ends_with("(agy): tests"));
+        assert_eq!(Notice::chain_paused(30).meta()["params"]["count"], 30);
+    }
+
+    #[test]
+    fn a_coded_error_is_found_through_context() {
+        let e = coded("dir_empty", json!({}), "enter the project folder").context("creating the group");
+        let c = e.chain().find_map(|x| x.downcast_ref::<Coded>()).expect("coded in the chain");
+        assert_eq!(c.code, "dir_empty");
+        assert_eq!(format!("{e:#}"), "creating the group: enter the project folder");
+    }
+}

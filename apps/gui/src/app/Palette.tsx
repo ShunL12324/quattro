@@ -1,5 +1,6 @@
 // Command palette (Ctrl/⌘ K): groups, members, tasks and commands.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { actions, EMPTY, useStore } from "../lib/store";
@@ -7,6 +8,7 @@ import { DialogLayer } from "../ui/Dialog";
 import { Key, type KeyName } from "../ui/Key";
 import { isMac } from "./platform";
 export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
+  const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
   const members = useStore((s) => (s.active !== null ? (s.members[s.active] ?? EMPTY) : EMPTY));
@@ -20,27 +22,27 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         key: `g${g.id}`,
         icon: "chat",
         label: g.name,
-        hint: g.id === active ? "当前群" : "切换到群",
+        hint: g.id === active ? t("palette.currentGroup") : t("palette.switchGroup"),
         run: () => actions.open(g.id),
       })),
       ...members.map((m) => ({
         key: `m${m.id}`,
         icon: "person",
         label: `@${m.name}`,
-        hint: m.role || (m.is_lead ? "负责人 · 成员" : "打开成员"),
+        hint: m.role || (m.is_lead ? t("palette.leadMember") : t("palette.openMember")),
         run: () => actions.setView("member", m.name),
       })),
       ...cards.map((c) => ({
         key: `c${c.id}`,
         icon: "tasks",
         label: `#${c.id} ${c.title}`,
-        hint: "打开任务",
+        hint: t("palette.openTask"),
         run: () => actions.openCard(c.id),
       })),
       {
         key: "new",
         icon: "plus",
-        label: "新建群",
+        label: t("newGroup.title"),
         hint: "",
         keys: [isMac ? "⌘" : "Ctrl", "N"] as KeyName[],
         run: onNew,
@@ -48,36 +50,48 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       {
         key: "settings",
         icon: "dial",
-        label: "设置",
-        hint: "更新 · 外观 · 引擎",
+        label: t("palette.settings"),
+        hint: t("palette.settingsHint"),
         keys: [isMac ? "⌘" : "Ctrl", ","] as KeyName[],
         run: () => actions.appSettings(true),
       },
       ...(active !== null
         ? [
-            { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },
-            { key: "tasks", icon: "tasks", label: "任务", hint: "侧栏 · 任务卡", run: () => actions.showTab("tasks") },
+            { key: "chat", icon: "chat", label: t("palette.chat"), hint: "", run: () => actions.setView("chat") },
+            {
+              key: "tasks",
+              icon: "tasks",
+              label: t("palette.tasks"),
+              hint: t("palette.tasksHint"),
+              run: () => actions.showTab("tasks"),
+            },
             {
               key: "changes",
               icon: "branch",
-              label: "改动",
-              hint: "侧栏 · 团队改了哪些文件",
+              label: t("palette.changes"),
+              hint: t("palette.changesHint"),
               run: () => actions.showChanges(),
             },
             {
               key: "files",
               icon: "folder",
-              label: "文件",
-              hint: "侧栏 · 项目文件",
+              label: t("palette.files"),
+              hint: t("palette.filesHint"),
               run: () => actions.showTab("files"),
             },
-            { key: "set", icon: "dial", label: "群设置", hint: "侧栏", run: () => actions.openSettings() },
+            {
+              key: "set",
+              icon: "dial",
+              label: t("palette.groupSettings"),
+              hint: t("palette.panel"),
+              run: () => actions.openSettings(),
+            },
           ]
         : []),
     ];
-    const t = q.trim().toLowerCase();
-    return t ? all.filter((i) => i.label.toLowerCase().includes(t) || i.hint.toLowerCase().includes(t)) : all;
-  }, [q, groups, members, cards, active, onNew]);
+    const term = q.trim().toLowerCase();
+    return term ? all.filter((i) => i.label.toLowerCase().includes(term) || i.hint.toLowerCase().includes(term)) : all;
+  }, [q, groups, members, cards, active, onNew, t]);
   const idx = items.length ? Math.min(sel, items.length - 1) : 0;
   useLayoutEffect(() => {
     const row = list.current?.querySelectorAll<HTMLElement>(".palette-item")[idx];
@@ -95,14 +109,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     }
   };
   return (
-    <DialogLayer title="搜索" palette onClose={onClose}>
+    <DialogLayer title={t("rail.search")} palette onClose={onClose}>
       <div className="palette pop-in">
         <div className="palette-input">
           <Icon name="search" size={16} />
           <input
             autoFocus
             value={q}
-            placeholder="搜索群、成员、任务，或输入命令"
+            placeholder={t("palette.placeholder")}
             onChange={(e) => {
               setQ(e.target.value);
               setSel(0);
@@ -154,13 +168,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               )}
             </div>
           ))}
-          {!items.length && <div className="panel-quiet">没有匹配的结果</div>}
+          {!items.length && <div className="panel-quiet">{t("palette.noMatch")}</div>}
         </div>
         {/* how the list is driven, for the keyboard */}
         <div className="palette-foot t4">
-          <Key k="↑↓" /> 选择
-          <Key k="↵" /> 打开
-          <Key k="Esc" /> 关闭
+          <Key k="↑↓" /> {t("palette.keys.select")}
+          <Key k="↵" /> {t("palette.keys.open")}
+          <Key k="Esc" /> {t("palette.keys.close")}
         </div>
       </div>
     </DialogLayer>

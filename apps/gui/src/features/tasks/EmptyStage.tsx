@@ -1,5 +1,6 @@
 // An empty board column: a drawn record for its stage (in its sleeve · on the turntable · filed away)
 // and one line saying what lands there. Calm idle motion: the record peeks out, turns, catches light.
+import { useTranslation } from "react-i18next";
 
 const GROOVES = [33, 30.3, 27.6, 24.9, 22.2, 19.5];
 
@@ -91,14 +92,17 @@ function Done() {
   );
 }
 
+/** Each stage's art and its line (`tasks:empty.<status>`). */
 const STAGES = [
-  { Art: Queued, text: "准备开始的任务在这里" },
-  { Art: Active, text: "正在推进的任务在这里" },
-  { Art: Done, text: "做完的任务收在这里" },
-];
+  { Art: Queued, status: "todo" },
+  { Art: Active, status: "doing" },
+  { Art: Done, status: "done" },
+] as const;
 
 export function EmptyStage({ stage }: { stage: number }) {
-  const { Art, text } = STAGES[stage];
+  const { t } = useTranslation("tasks");
+  const { Art, status } = STAGES[stage];
+  const text = t(`empty.${status}`);
   return (
     <div className="stage-empty" style={{ "--delay": `${stage * 65}ms` } as React.CSSProperties}>
       <div className="stage-empty-in">

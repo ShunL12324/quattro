@@ -1,23 +1,25 @@
 // The 文件 tab: the group's folder as a tree. A folder's entries are read when it is opened (and read
 // again after each turn, so what the team adds shows up); a file opens as a read-only preview.
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
+import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
+import { currentLocale } from "../../i18n";
 import { type FilePreview, inTauri, type TreeEntry } from "../../lib/api";
 import { reveal } from "../../lib/reveal";
 import { useStore } from "../../lib/store";
 import { Detail } from "../panel/Detail";
 
-const size = (n: number | null) =>
-  n === null
-    ? ""
-    : n < 1024
-      ? `${n} B`
-      : n < 1024 * 1024
-        ? `${(n / 1024).toFixed(1)} KB`
-        : `${(n / 1048576).toFixed(1)} MB`;
+/** A file size with the locale's digits (the units are the same everywhere). */
+const size = (n: number | null) => {
+  if (n === null) return "";
+  const num = (v: number) => new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(v);
+  return n < 1024 ? `${num(n)} B` : n < 1024 * 1024 ? `${num(n / 1024)} KB` : `${num(n / 1048576)} MB`;
+};
 
 export function FilesTab({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("files");
   const api = useStore((s) => s.api)!;
   const runSeq = useStore((s) => s.runSeq);
   const cwd = useStore((s) => s.groups.find((g) => g.id === groupId)?.cwd ?? "");
@@ -31,9 +33,9 @@ export function FilesTab({ groupId }: { groupId: number }) {
     (dir: string) =>
       api.tree(groupId, dir).then(
         (list) => setEntries((e) => ({ ...e, [dir]: list })),
-        (e) => setErr(String((e as Error).message) || "读取文件夹失败"),
+        (e) => setErr(String((e as Error).message) || t("readFailed")),
       ),
-    [api, groupId],
+    [api, groupId, t],
   );
   // the open folders, read again after every turn (the team may have added or removed files)
   const openKey = [...open].join("\n");
@@ -71,13 +73,13 @@ export function FilesTab({ groupId }: { groupId: number }) {
           <ul role="group">
             {entries[e.path] === undefined ? (
               <li className="tree-quiet" style={{ paddingInlineStart: 30 + depth * 14 }}>
-                正在读取…
+                {t("loading")}
               </li>
             ) : entries[e.path].length ? (
               rows(e.path, depth + 1)
             ) : (
               <li className="tree-quiet" style={{ paddingInlineStart: 30 + depth * 14 }}>
-                空文件夹
+                {t("emptyFolder")}
               </li>
             )}
           </ul>
@@ -93,13 +95,13 @@ export function FilesTab({ groupId }: { groupId: number }) {
       {err ? (
         <div className="err-msg">{err}</div>
       ) : entries[""] === undefined ? (
-        <div className="panel-quiet">正在读取…</div>
+        <div className="panel-quiet">{t("loading")}</div>
       ) : entries[""].length ? (
-        <ul className="tree" role="tree" aria-label="项目文件">
+        <ul className="tree" role="tree" aria-label={t("treeLabel")}>
           {rows("", 0)}
         </ul>
       ) : (
-        <div className="panel-quiet">这个文件夹是空的</div>
+        <div className="panel-quiet">{t("emptyRoot")}</div>
       )}
     </div>
   );
@@ -116,6 +118,7 @@ function Preview({
   cwd: string;
   onBack: () => void;
 }) {
+  const { t } = useTranslation("files");
   const api = useStore((s) => s.api)!;
   const [data, setData] = useState<FilePreview | string | null>(null);
   useEffect(() => {
@@ -131,7 +134,7 @@ function Preview({
   const dir = entry.path.includes("/") ? entry.path.slice(0, entry.path.lastIndexOf("/")) : "";
   return (
     <Detail
-      back="返回文件"
+      back={t("back")}
       onBack={onBack}
       title={<span className="mono">{entry.name}</span>}
       sub={
@@ -146,17 +149,17 @@ function Preview({
             onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}
           >
             <Icon name="folder" size={14} />
-            在文件夹中显示
+            {isMac ? t("revealMac") : t("reveal")}
           </button>
         )
       }
     >
       {data === null ? (
-        <div className="panel-quiet">正在读取…</div>
+        <div className="panel-quiet">{t("loading")}</div>
       ) : typeof data === "string" ? (
         <div className="err-msg">{data}</div>
       ) : data.text === null ? (
-        <div className="panel-quiet">这个文件太大或不是文本，不在这里预览。</div>
+        <div className="panel-quiet">{t("noPreview")}</div>
       ) : (
         <pre className="code-view">
           {data.text.split("\n").map((line, i) => (

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon, LogoMark } from "../design";
 import { iconMotion } from "../design/helpers";
@@ -15,6 +16,7 @@ import { Rail } from "./Rail";
 import { Settings } from "./Settings";
 import { TitleBar } from "./TitleBar";
 export default function App() {
+  const { t } = useTranslation(["app", "common"]);
   const [boot, setBoot] = useState<string | null>(null);
   const api = useStore((s) => s.api);
   const active = useStore((s) => s.active);
@@ -79,7 +81,7 @@ export default function App() {
       {connected === false && api && (
         <div ref={bannerRef} className="banner" role="status">
           <Icon name="link" size={16} />
-          <span className="grow">与后台的连接断了，正在重连…</span>
+          <span className="grow">{t("shell.reconnecting")}</span>
         </div>
       )}
       <div
@@ -91,21 +93,21 @@ export default function App() {
           {boot ? (
             <div className="empty">
               <LogoMark size={48} />
-              <h3>没能启动后台</h3>
+              <h3>{t("shell.bootFailed")}</h3>
               <p className="t3">{boot}</p>
             </div>
           ) : !groupsLoaded ? (
             <div className="empty" role="status">
-              正在读取群列表…
+              {t("shell.loadingGroups")}
             </div>
           ) : !hasGroups ? (
             <div className="empty">
               <LogoMark size={56} />
-              <h3>先建一个群</h3>
-              <p className="t3">一个群对应一个项目。负责人会按需要自己招人。</p>
+              <h3>{t("shell.firstGroup.title")}</h3>
+              <p className="t3">{t("shell.firstGroup.body")}</p>
               <button className="btn btn--primary" onClick={() => actions.newGroup(true)}>
                 <Icon name="plus" size={16} />
-                新建群
+                {t("newGroup.title")}
               </button>
             </div>
           ) : active === null ? null : view === "member" && focusMember ? (
@@ -124,7 +126,11 @@ export default function App() {
         <div ref={toastRef} className="toast toast--float" role="alert">
           <Icon name="warning" size={16} />
           <span className="grow">{error}</span>
-          <button className="icon-btn icon-btn--sm" aria-label="关闭" onClick={() => actions.fail(null)}>
+          <button
+            className="icon-btn icon-btn--sm"
+            aria-label={t("common:action.close")}
+            onClick={() => actions.fail(null)}
+          >
             <Icon name="close" size={12} />
           </button>
         </div>

@@ -1,5 +1,6 @@
 // The conversation: message list (sticks to the bottom) with the floating composer.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message, type Turn } from "../../lib/api";
@@ -7,6 +8,7 @@ import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
 export function ChatView({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("chat");
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
@@ -125,7 +127,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         }}
       >
         <div className="chat" ref={content}>
-          {loaded && !messages.length && <div className="chat-empty">说一句你要什么，lead 会接手。</div>}
+          {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
           {messages.map((m, i) => (
             <MessageRow
               key={m.id}
@@ -148,13 +150,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         members={members}
         cards={cards}
         forms={forms}
-        typing={
-          paused && !working.length ? (
-            <div className="typing typing--paused">
-              成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。
-            </div>
-          ) : null
-        }
+        typing={paused && !working.length ? <div className="typing typing--paused">{t("paused")}</div> : null}
       />
     </div>
   );

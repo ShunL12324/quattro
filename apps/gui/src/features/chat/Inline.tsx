@@ -1,6 +1,7 @@
 // Files a message shows where they stand in its text: `![…](attachment:name)` as an image,
 // `[…](attachment:name)` as a file chip. Both open with the system's app (in a browser: a new tab).
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { inTauri } from "../../lib/api";
@@ -24,9 +25,15 @@ function useAttachment(name: string) {
 }
 
 export function InlineImage({ name, alt }: { name: string; alt: string }) {
+  const { t } = useTranslation("chat");
   const { url, open } = useAttachment(name);
   return (
-    <button type="button" className="att-img att-img--inline" title={`${alt || name} · 点击打开`} onClick={open}>
+    <button
+      type="button"
+      className="att-img att-img--inline"
+      title={t("file.open", { name: alt || name })}
+      onClick={open}
+    >
       <img src={url} alt={alt} loading="lazy" />
       {alt && <span className="att-caption">{alt}</span>}
     </button>
@@ -34,13 +41,14 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
 }
 
 export function InlineFile({ name, children }: { name: string; children: ReactNode }) {
+  const { t } = useTranslation("chat");
   const { open } = useAttachment(name);
   // the stored name starts with a time stamp; the label is what the message called it
   return (
     <button
       type="button"
       className="att-inline"
-      title={`${name.replace(/^\d{8}-\d{9}-/, "")} · 点击打开`}
+      title={t("file.open", { name: name.replace(/^\d{8}-\d{9}-/, "") })}
       onClick={open}
     >
       <Icon name="file" size={13} />

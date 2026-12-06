@@ -3,6 +3,7 @@ mod app;
 mod attachments;
 mod changes;
 mod cli;
+mod coded;
 mod engine;
 mod files;
 mod model;

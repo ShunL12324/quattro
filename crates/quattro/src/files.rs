@@ -3,8 +3,11 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde::Serialize;
+use serde_json::json;
+
+use crate::coded::coded;
 
 /// A file's text is shown up to this size (larger ones are only named).
 const MAX_PREVIEW: u64 = 512 * 1024;
@@ -27,16 +30,24 @@ pub struct Preview {
     pub text: Option<String>,
 }
 
+fn outside() -> anyhow::Error {
+    coded("path_outside", json!({}), "not a path inside the group's folder")
+}
+
 /// `rel` inside `root`: refuses absolute paths, `..`, and links that lead out of the folder.
 fn inside(root: &Path, rel: &str) -> Result<PathBuf> {
     let rel = Path::new(rel.trim_start_matches(['/', '\\']));
     if rel.components().any(|c| !matches!(c, Component::Normal(_) | Component::CurDir)) {
-        bail!("not a path inside the group's folder");
+        return Err(outside());
     }
-    let root = root.canonicalize().with_context(|| format!("the group's folder {} is missing", root.display()))?;
-    let path = root.join(rel).canonicalize().context("no such file or folder")?;
+    let root = root.canonicalize().map_err(|_| {
+        let shown = root.display().to_string();
+        coded("folder_missing", json!({ "path": shown }), format!("the group's folder {shown} is missing"))
+    })?;
+    let path =
+        root.join(rel).canonicalize().map_err(|_| coded("file_not_found", json!({}), "no such file or folder"))?;
     if !path.starts_with(&root) {
-        bail!("not a path inside the group's folder");
+        return Err(outside());
     }
     Ok(path)
 }
@@ -74,7 +85,7 @@ pub fn read(root: &Path, rel: &str) -> Result<Preview> {
     let path = inside(root, rel)?;
     let meta = std::fs::metadata(&path)?;
     if meta.is_dir() {
-        bail!("that is a folder");
+        return Err(coded("is_folder", json!({}), "that is a folder"));
     }
     let text = if meta.len() <= MAX_PREVIEW {
         std::fs::read(&path).ok().and_then(|b| String::from_utf8(b).ok()).filter(|t| !t.contains('\0'))

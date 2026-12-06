@@ -1,6 +1,7 @@
 // Add-member dialog (name validated like the daemon's valid_name).
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { useStore } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
@@ -8,6 +9,7 @@ import { Label } from "../../ui/Label";
 import { useDefaultEngine } from "./models";
 import { type Setup, SetupFields } from "./setup";
 export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
+  const { t } = useTranslation(["members", "common"]);
   const api = useStore((s) => s.api)!;
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
@@ -44,26 +46,26 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   };
   return (
     <Dialog
-      title="添加成员"
+      title={t("recruit.title")}
       onClose={onClose}
       foot={
         <>
           <button className="btn btn--ghost" onClick={onClose}>
-            取消
+            {t("common:action.cancel")}
           </button>
           <button className="btn btn--primary" disabled={!nameOk || busy} aria-busy={busy} onClick={add}>
-            添加
+            {t("recruit.add")}
           </button>
         </>
       }
     >
       <label className="field">
-        <Label icon="person">名字</Label>
+        <Label icon="person">{t("recruit.name")}</Label>
         <input
           className="input"
           maxLength={24}
           value={name}
-          placeholder="fe · be2 · writer（小写字母、数字、- _）"
+          placeholder={t("recruit.namePlaceholder")}
           onChange={(e) => {
             setName(e.target.value.toLowerCase());
             setErr("");
@@ -72,18 +74,18 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
         />
         {name && !nameOk ? (
           <span className="help help--err">
-            {/^[a-z][a-z0-9_-]*$/.test(name) ? "这个名字已保留" : "以小写字母开头，只用小写字母、数字、- _"}
+            {/^[a-z][a-z0-9_-]*$/.test(name) ? t("recruit.nameReserved") : t("recruit.nameRule")}
           </span>
         ) : (
-          <span className="help">大家用 @名字 叫醒它</span>
+          <span className="help">{t("recruit.nameHelp")}</span>
         )}
       </label>
       <label className="field">
-        <Label icon="edit">角色</Label>
+        <Label icon="edit">{t("recruit.role")}</Label>
         <input
           className="input"
           value={role}
-          placeholder="一句话：它负责什么"
+          placeholder={t("recruit.rolePlaceholder")}
           onChange={(e) => {
             setRole(e.target.value);
             setErr("");

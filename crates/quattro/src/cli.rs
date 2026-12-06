@@ -45,7 +45,7 @@ pub enum Cmd {
         attach: Vec<PathBuf>,
         text: Vec<String>,
     },
-    /// Ask the boss for a decision (lead only). It waits under 待你决定 until the boss answers.
+    /// Ask the boss for a decision (lead only). It waits in the boss's open decisions until the boss answers.
     Ask {
         #[arg(long)]
         file: Option<PathBuf>,

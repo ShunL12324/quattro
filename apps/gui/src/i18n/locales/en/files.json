@@ -1,1 +1,11 @@
-{}
+{
+  "loading": "Loading…",
+  "readFailed": "Couldn't read the folder",
+  "emptyFolder": "Empty folder",
+  "emptyRoot": "This folder is empty",
+  "treeLabel": "Project files",
+  "back": "Back to files",
+  "reveal": "Show in folder",
+  "revealMac": "Reveal in Finder",
+  "noPreview": "This file is too large or not text, so it isn't previewed here."
+}

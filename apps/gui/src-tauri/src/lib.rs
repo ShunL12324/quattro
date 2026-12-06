@@ -7,7 +7,15 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use serde_json::json;
+
 const DEFAULT_PORT: u16 = 47821;
+
+/// An error the app shows in its own language: its code and values beside the English text (read
+/// by ApiError in apps/gui/src/lib/api.ts, translated from the errors namespace).
+fn coded(code: &str, params: serde_json::Value, message: &str) -> String {
+    json!({ "error": message, "code": code, "params": params }).to_string()
+}
 
 fn port() -> u16 {
     std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
@@ -29,7 +37,9 @@ fn find_quattro() -> Option<PathBuf> {
 }
 
 fn spawn_daemon(port: u16) -> Result<(), String> {
-    let bin = find_quattro().ok_or("the quattro binary was not found next to the app or on PATH")?;
+    let bin = find_quattro().ok_or_else(|| {
+        coded("daemon_bin_missing", json!({}), "the quattro binary was not found next to the app or on PATH")
+    })?;
     let home = std::env::var_os("QUATTRO_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::home_dir().map(|h| h.join(".quattro")))
@@ -47,7 +57,9 @@ fn spawn_daemon(port: u16) -> Result<(), String> {
         // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: no console, independent of the app.
         cmd.creation_flags(0x0800_0000 | 0x0000_0200);
     }
-    cmd.spawn().map_err(|e| format!("starting the daemon: {e}"))?;
+    cmd.spawn().map_err(|e| {
+        coded("daemon_start_failed", json!({ "detail": e.to_string() }), &format!("starting the daemon: {e}"))
+    })?;
     Ok(())
 }
 
@@ -67,7 +79,11 @@ async fn ensure_daemon() -> Result<String, String> {
         }
         std::thread::sleep(Duration::from_millis(150));
     }
-    Err(format!("the daemon did not come up on port {port}; see ~/.quattro/daemon.log"))
+    Err(coded(
+        "daemon_timeout",
+        json!({ "port": port }),
+        &format!("the daemon did not come up on port {port}; see ~/.quattro/daemon.log"),
+    ))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
