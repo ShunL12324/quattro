@@ -1,5 +1,5 @@
 {
-  "note": "较大的工作 lead 会建成任务卡，小事直接在对话里完成。",
+  "note": "较大的工作负责人会建成任务卡，小事直接在对话里完成。",
   "more": "加载更多",
   "moreLeft_other": "还有 {{count}} 个",
   "empty": {
@@ -23,7 +23,7 @@
   "relatedRecent": "只看最近的",
   "relatedAll_other": "全部 {{count}} 条",
   "noRelated": "群里还没有提到这张卡",
-  "actionsHint": "通常由 lead 推进。你也可以：",
+  "actionsHint": "通常由负责人推进。你也可以：",
   "complete": "完成",
   "reopen": "重新打开"
 }

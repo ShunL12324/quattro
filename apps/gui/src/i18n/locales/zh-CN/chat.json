@@ -1,5 +1,5 @@
 {
-  "empty": "说一句你要什么，lead 会接手。",
+  "empty": "说一句你要什么，负责人会接手。",
   "paused": "成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。",
   "message": {
     "actions": "消息操作",
@@ -25,7 +25,7 @@
     "files": "看这一轮改了哪些文件"
   },
   "composer": {
-    "placeholder": "说你要什么。不 @ 人就交给 lead。",
+    "placeholder": "说你要什么。不 @ 人就交给负责人。",
     "everyone": "全体成员（很少需要）",
     "busy": "忙",
     "pastedImage": "粘贴的图片.png",

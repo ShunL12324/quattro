@@ -10,7 +10,7 @@
     "count_other": "{{count}} 位",
     "working_other": "{{count}} 位工作中",
     "errorDot": "上一轮出错，点开查看",
-    "addTitle": "手动添加成员（通常由 lead 按需招募）",
+    "addTitle": "手动添加成员（通常由负责人按需招募）",
     "add": "添加"
   },
   "needs": {
