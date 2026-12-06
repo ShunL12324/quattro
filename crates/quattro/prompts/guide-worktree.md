@@ -14,9 +14,9 @@ $ git -C "{{cwd}}" worktree add "{{worktrees}}/<id>-<slug>" -b q/<id>-<slug>
 - ✗ merge into main yourself (unless the lead asks)
 - ✗ merge someone's unmerged branch into yours → ask the lead
 - ✓ commit with clear messages in your worktree
-- finished → everything committed · branch in card body · `flag review` per board policy · `@lead`
+- finished → everything committed · branch in card body · `@lead`
 
 ## LEAD
-- review: diff + tests → merge in the main checkout
+- check: diff + tests → merge in the main checkout
 - after merge: `git worktree remove <path>` · `git branch -d <branch>`
 - never discard unmerged work without asking its owner | the boss (lead: `quattro ask`)

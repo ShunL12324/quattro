@@ -38,8 +38,6 @@ export function TaskDetail({ groupId, cardId }: { groupId: number; cardId: numbe
     }
   };
   const move = (status: CardStatus) => void patch({ status });
-  const toggle = (f: "review" | "blocked" | "needs") =>
-    void patch({ flags: card.flags.includes(f) ? card.flags.filter((x) => x !== f) : [...card.flags, f] });
   return (
     <Detail
       back="返回任务"
@@ -143,12 +141,6 @@ export function TaskDetail({ groupId, cardId }: { groupId: number; cardId: numbe
         <div className="sheet-actions">
           <span className="t3">通常由 lead 推进。你也可以：</span>
           <span className="grow" />
-          {card.status !== "done" && (
-            <button className="btn btn--sm" disabled={busy} onClick={() => toggle("review")}>
-              <Icon name="stage-review" size={14} />
-              {card.flags.includes("review") ? "取消待评审" : "标记待评审"}
-            </button>
-          )}
           {card.status !== "done" ? (
             <button className="btn btn--sm" disabled={busy} onClick={() => move("done")}>
               <Icon name="check" size={14} />

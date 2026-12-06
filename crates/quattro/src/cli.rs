@@ -123,7 +123,7 @@ pub enum CardCmd {
     Show { id: i64 },
     /// Move a card: todo, doing, done
     Move { id: i64, status: String },
-    /// Set or clear a flag: review, blocked, needs
+    /// Set or clear a flag: blocked, needs
     Flag {
         id: i64,
         flag: String,

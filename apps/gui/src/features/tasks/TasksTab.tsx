@@ -83,7 +83,12 @@ export function TasksTab({ groupId }: { groupId: number }) {
             {list.length ? (
               <div className="task-stage-list">
                 {list.map((c) => (
-                  <CardTile key={c.id} c={c} forms={forms} activity={c.assignee ? busy.get(c.assignee) : undefined} />
+                  <CardTile
+                    key={c.id}
+                    c={c}
+                    forms={forms}
+                    activity={c.assignee && c.status === "doing" ? busy.get(c.assignee) : undefined}
+                  />
                 ))}
               </div>
             ) : (

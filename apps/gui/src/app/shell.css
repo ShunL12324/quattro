@@ -236,8 +236,10 @@
 
 .rail-hl {
   position: absolute;
-  left: 0;
-  right: 0;
+
+  /* inset like the items (the list pads 4px for the focus ring) */
+  left: 4px;
+  right: 4px;
   top: 0;
   height: 34px;
   border-radius: 8px;

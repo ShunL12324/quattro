@@ -183,9 +183,15 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_flags {
         conn.execute_batch(
             "ALTER TABLE cards ADD COLUMN flags TEXT NOT NULL DEFAULT '';
-             UPDATE cards SET status = 'doing', flags = 'review' WHERE status = 'review';",
+             UPDATE cards SET status = 'doing' WHERE status = 'review';",
         )?;
     }
+    // the review flag is gone: a card waiting for the lead is simply `doing`
+    conn.execute(
+        "UPDATE cards SET flags = trim(replace(',' || flags || ',', ',review,', ','), ',')
+         WHERE ',' || flags || ',' LIKE '%,review,%'",
+        [],
+    )?;
     Ok(())
 }
 
@@ -767,10 +773,10 @@ mod tests {
             .update_card(
                 g.id,
                 c.id,
-                &CardPatch { flags: Some(vec!["review".into(), "blocked".into()]), ..Default::default() },
+                &CardPatch { flags: Some(vec!["needs".into(), "blocked".into()]), ..Default::default() },
             )
             .unwrap();
-        assert_eq!(c.flags, ["review", "blocked"]);
+        assert_eq!(c.flags, ["needs", "blocked"]);
         assert!(
             s.update_card(g.id, c.id, &CardPatch { flags: Some(vec!["late".into()]), ..Default::default() }).is_err()
         );
