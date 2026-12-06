@@ -187,6 +187,12 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_meta {
         conn.execute_batch("ALTER TABLE messages ADD COLUMN meta TEXT;")?;
     }
+    // leads once got a default role written in (the app's "负责人", or the daemon's English
+    // description); a lead's role is now empty unless someone gave it one, and the app names it
+    conn.execute(
+        "UPDATE members SET role = '' WHERE is_lead = 1 AND role IN (?, ?)",
+        ["负责人", "Team lead: triages the boss's requests, plans, assigns and integrates work"],
+    )?;
     if !has_flags {
         conn.execute_batch(
             "ALTER TABLE cards ADD COLUMN flags TEXT NOT NULL DEFAULT '';
@@ -432,11 +438,14 @@ impl Store {
     /// After a daemon restart nothing is running: interrupted members wait
     /// for an explicit retry, since their turn may have changed files.
     pub fn recover_interrupted(&self) -> Result<()> {
-        self.conn.execute_batch(
-            "UPDATE inbox SET run_id = NULL WHERE acked = 0;
-             UPDATE runs SET status = 'failed', error = 'interrupted: the daemon stopped', ended_at = started_at WHERE status = 'running';
-             UPDATE members SET status = 'error', activity = 'interrupted: the daemon stopped' WHERE status = 'working';",
+        use crate::model::INTERRUPTED;
+        self.conn.execute("UPDATE inbox SET run_id = NULL WHERE acked = 0", [])?;
+        self.conn.execute(
+            "UPDATE runs SET status = 'failed', error = ?, ended_at = started_at WHERE status = 'running'",
+            [INTERRUPTED],
         )?;
+        self.conn
+            .execute("UPDATE members SET status = 'error', activity = ? WHERE status = 'working'", [INTERRUPTED])?;
         Ok(())
     }
 
@@ -712,6 +721,17 @@ mod tests {
         let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
         let lead = s.create_member(g.id, "lead", true, &cfg).unwrap();
         (s, g, lead)
+    }
+
+    #[test]
+    fn legacy_lead_roles_are_cleared_and_custom_ones_kept() {
+        let (s, g, lead) = setup();
+        let cfg = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+        let dev = s.create_member(g.id, "dev", false, &cfg).unwrap();
+        s.conn.execute("UPDATE members SET role = '负责人' WHERE id IN (?, ?)", [lead.id, dev.id]).unwrap();
+        migrate(&s.conn).unwrap();
+        assert_eq!(s.member_by_name(g.id, "lead").unwrap().role, "");
+        assert_eq!(s.member_by_name(g.id, "dev").unwrap().role, "负责人", "only a lead's default is cleared");
     }
 
     #[test]

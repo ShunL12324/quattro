@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Flag, Icon, WorkDot } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message } from "../../lib/api";
-import { activityLabel, hhmm } from "../../lib/format";
+import { activityLabel, hhmm, roleLabel } from "../../lib/format";
 import { actions, EMPTY, type PanelTab, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { ChangesTab } from "../changes/ChangesTab";
@@ -69,7 +69,7 @@ export function Panel({ groupId }: { groupId: number }) {
             <button
               className="mg"
               key={m.id}
-              title={`${m.name} · ${m.role || (m.is_lead ? t("common:role.lead") : "")}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
+              title={`${m.name} · ${roleLabel(m)}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
               onClick={() => actions.setView("member", m.name)}
             >
               <Avatar form={forms[m.name]} size="lg" typing={m.status === "working"} />

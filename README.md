@@ -108,7 +108,7 @@ cargo test --workspace
 
 Text the app shows lives in `apps/gui/src/i18n/locales/<locale>/<area>.json`, one file per area of the app. English is the reference: it types every key, and `pnpm check` holds the other languages to the same keys, plural forms and placeholders. The check also fails on text a user reads that is written in the code.
 
-- **New text:** add the key to every locale, then use it with `useTranslation("<area>")`.
+- **New text:** add the key to every locale, run `pnpm i18n:types` (it regenerates the key types), then use it with `useTranslation("<area>")`. A missing `{{placeholder}}` argument is a type error.
 - **A daemon error or chat notice the app should translate:** give it a code (`crates/quattro/src/coded.rs`) and a key with that name in `errors.json` or `notices.json`.
 - **A new language:** copy `locales/en` to `locales/<locale>`, translate it, and add the locale to `LOCALES` in `src/i18n/index.ts`.
 

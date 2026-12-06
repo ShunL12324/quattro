@@ -129,9 +129,16 @@ export function toolKind(tool: string): ToolKind {
 /** The team's own commands (`quattro say`, …) that have a label. */
 const TEAM = ["say", "ask", "read", "team", "card", "board", "guide", "recruit", "dismiss"] as const;
 
+/** What the daemon writes on a run (and its member) a restart cut short: crate::model::INTERRUPTED. */
+export const INTERRUPTED = "interrupted: the daemon stopped";
+
+/** A run's error as shown: a restart in the app's language, an engine's own words as they are. */
+export const runError = (error: string) => (error === INTERRUPTED ? i18n.t("activity:interrupted") : error);
+
 /** What a member is doing, from the engine's last step ("Bash: cargo test" → "运行 cargo test"). */
 export function activityLabel(a: string): string {
   const text = a.trim();
+  if (text === INTERRUPTED) return i18n.t("activity:interrupted");
   if (!text || text === "starting") return i18n.t("activity:preparing");
   if (text === "thinking") return i18n.t("activity:thinking");
   if (text === "editing files") return i18n.t("activity:editingFiles");
@@ -168,3 +175,46 @@ export function activityLabel(a: string): string {
       return `${tool} ${clip(arg, 24)}`.trim();
   }
 }
+
+// ---------------------------------------------------------------- numbers and relative times
+
+const numbers = new Map<string, Intl.NumberFormat>();
+const relatives = new Map<string, Intl.RelativeTimeFormat>();
+const cached = <T>(map: Map<string, T>, make: (locale: string) => T): T => {
+  const locale = currentLocale();
+  let f = map.get(locale);
+  if (!f) map.set(locale, (f = make(locale)));
+  return f;
+};
+
+/** A file size, one convention everywhere: binary units (1 KB = 1024 B), the locale's digits. */
+export function fileSize(bytes: number): string {
+  const num = cached(numbers, (l) => new Intl.NumberFormat(l, { maximumFractionDigits: 1 }));
+  if (bytes < 1024) return `${num.format(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${num.format(bytes / 1024)} KB`;
+  return `${num.format(bytes / (1024 * 1024))} MB`;
+}
+
+const SPANS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 24 * 3600],
+  ["month", 30 * 24 * 3600],
+  ["week", 7 * 24 * 3600],
+  ["day", 24 * 3600],
+  ["hour", 3600],
+  ["minute", 60],
+  ["second", 1],
+];
+
+/** How long ago (or until) a time is, in the app's language ("3 天前" / "3 days ago"); null when it is not a time. */
+export function timeAgo(iso: string): string | null {
+  const d = valid(iso);
+  if (!d) return null;
+  const secs = (d.getTime() - Date.now()) / 1000;
+  const [unit, span] = SPANS.find(([, n]) => Math.abs(secs) >= n) ?? ["second", 1];
+  const rtf = cached(relatives, (l) => new Intl.RelativeTimeFormat(l, { numeric: "auto", style: "short" }));
+  return rtf.format(Math.round(secs / span), unit);
+}
+
+/** A member's role as shown: its own words, or for a lead without any, "the lead" in the app's language. */
+export const roleLabel = (m: { role: string; is_lead: boolean }) =>
+  m.role || (m.is_lead ? i18n.t("common:role.lead") : "");

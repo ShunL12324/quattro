@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- Installer artwork (NSIS sidebar 164×314, header 150×57, DMG background 660×400), drawn with the
+     app's logo and wordmark. To change it: open this page over HTTP from the repository root, screenshot
+     each board at its exact size, save the NSIS ones as 24-bit BMP (nsis-*.bmp) and the DMG one as PNG. -->
+<html><head><meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 20px; background: #888; display: grid; gap: 20px; justify-items: start; font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; }
+  .board { position: relative; overflow: hidden; }
+  .dark { background: radial-gradient(120% 90% at 78% 82%, rgba(244,183,64,.20), rgba(244,183,64,0) 55%), linear-gradient(#252420, #0d0d0b); color: #f2f0e9; }
+  #sidebar { width: 164px; height: 314px; }
+  #header { width: 150px; height: 57px; background: #fff; }
+  #dmg { width: 660px; height: 400px; }
+  .mark { position: absolute; }
+  .mark svg { display: block; }
+  .mark .q-arc { stroke: #f2f0e9; }
+  .mark .q-tail { stroke: #f4b740; }
+  .light .q-arc { stroke: #202020; }
+  .word { position: absolute; color: #f2f0e9; --signal: #f4b740; }
+  .light .word { color: #202020; --signal: #c98a1c; }
+  .grain { position: absolute; inset: 0; opacity: .05; background-image: radial-gradient(#fff 0.6px, transparent 0.6px); background-size: 3px 3px; }
+  .arrow { position: absolute; left: 0; top: 0; }
+  .arrow path { fill: none; stroke: #f2f0e9; stroke-opacity: .55; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .cap { position: absolute; left: 0; right: 0; top: 292px; text-align: center; font-size: 13px; letter-spacing: .02em; color: rgba(242,240,233,.55); }
+</style></head>
+<body>
+<div id="sidebar" class="board dark">
+  <div class="grain"></div>
+  <div class="mark" id="sm" style="left:46px; top:92px"></div>
+  <div class="word" id="sw" style="left:0; right:0; top:182px; display:flex; justify-content:center"></div>
+</div>
+<div id="header" class="board light">
+  <div class="mark" id="hm" style="right:12px; top:11px"></div>
+</div>
+<div id="dmg" class="board dark">
+  <div class="grain"></div>
+  <div class="word" id="dw" style="left:0; right:0; top:44px; display:flex; justify-content:center"></div>
+  <svg class="arrow" width="660" height="400" viewBox="0 0 660 400">
+    <path d="M262 206 C 300 196, 348 214, 392 203" />
+    <path d="M380 192 Q 389 199 396 203 Q 386 208 379 215" />
+  </svg>
+  <div class="cap">拖到 Applications 即可安装 · Drag Quattro to Applications</div>
+</div>
+<script src="../../src/design/lib/logo.js"></script>
+<script src="../../src/design/lib/wordmark.js"></script>
+<script>
+  const mark = (size, stroke) => QLogo.mark({ size, variant: "signal", stroke });
+  document.getElementById("sm").innerHTML = mark(72, 5.5);
+  document.getElementById("hm").innerHTML = mark(34, 6.2);
+  document.getElementById("sw").innerHTML = QWordmark.wordmark({ height: 13, accent: "#f4b740" });
+  document.getElementById("dw").innerHTML = QWordmark.wordmark({ height: 16, accent: "#f4b740" });
+</script>
+</body></html>

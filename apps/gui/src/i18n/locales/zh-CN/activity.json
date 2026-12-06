@@ -3,6 +3,7 @@
   "thinking": "在思考",
   "editingFiles": "在改文件",
   "musing": "在整理思路",
+  "interrupted": "被中断：后台停止了",
   "read": "读 {{file}}",
   "edit": "改 {{file}}",
   "search": "搜索 {{query}}",

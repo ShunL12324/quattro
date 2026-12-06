@@ -45,11 +45,35 @@ export type Namespace = (typeof NAMESPACES)[number];
 /** Used for anything a locale lacks (the check keeps that from happening in a release). */
 const FALLBACK: Locale = "en";
 
-/** Any BCP-47 tag onto a supported locale: Chinese (any script or region) → zh-CN, else English. */
+const codes: readonly string[] = LOCALES.map((l) => l.code);
+const has = (code: string): code is Locale => codes.includes(code);
+
+/**
+ * Any BCP-47 tag (from the OS, the browser or a setting) onto a supported locale:
+ * 1. the tag itself when it is one (zh-CN, en, a future zh-TW or ja);
+ * 2. Chinese by script — Traditional (Hant, TW, HK, MO) → zh-TW, Simplified → zh-CN — when that
+ *    locale exists, else the other Chinese one;
+ * 3. the language alone (ja-JP → ja, en-GB → en);
+ * 4. English.
+ */
 export function matchLocale(tag: string | null | undefined): Locale {
-  const t = (tag ?? "").toLowerCase();
-  if (t.startsWith("zh")) return "zh-CN";
-  return LOCALES.find((l) => l.code.toLowerCase() === t || t.startsWith(`${l.code.toLowerCase()}-`))?.code ?? FALLBACK;
+  let canonical = "";
+  try {
+    canonical = tag ? Intl.getCanonicalLocales(tag)[0] : "";
+  } catch {
+    // not a valid tag: the fallback below
+  }
+  if (has(canonical)) return canonical;
+  const loc = canonical ? new Intl.Locale(canonical).maximize() : null;
+  if (loc?.language === "zh") {
+    const traditional = loc.script === "Hant";
+    const preferred = traditional ? "zh-TW" : "zh-CN";
+    const other = traditional ? "zh-CN" : "zh-TW";
+    if (has(preferred)) return preferred;
+    if (has(other)) return other;
+  }
+  if (loc && has(loc.language)) return loc.language;
+  return FALLBACK;
 }
 
 /**
@@ -70,6 +94,9 @@ async function systemLocale(): Promise<Locale> {
 }
 
 let pref: LocalePref = "system";
+// each request to change the language gets a number; only the newest one is applied (a slow OS
+// lookup started before a manual choice must not undo it)
+let request = 0;
 
 const resolve = async (p: LocalePref): Promise<Locale> => (p === "system" ? systemLocale() : p);
 
@@ -102,8 +129,11 @@ export async function initI18n(initial: LocalePref) {
 /** Applies a new setting; the whole app switches in place (drafts, scroll and open views stay). */
 export async function setLocalePref(next: LocalePref) {
   pref = next;
+  const mine = ++request;
   const lng = await resolve(next);
-  if (lng !== i18n.language) await i18n.changeLanguage(lng);
+  if (mine !== request) return;
+  // always asked, even when it is the language shown: it supersedes a switch still loading
+  await i18n.changeLanguage(lng);
 }
 
 /**
@@ -111,11 +141,12 @@ export async function setLocalePref(next: LocalePref) {
  * null when the locale has no such key, so the caller keeps its own text. Static keys use the typed t().
  */
 export function tDynamic(key: string, params?: Record<string, unknown>): string | null {
-  if (!i18n.exists(key)) return null;
+  // the same options for both: a plural (count) or context key exists only in its forms
+  if (!i18n.exists(key, params)) return null;
   return (i18n.t as unknown as (k: string, o?: object) => string)(key, params);
 }
 
-/** The language in use now (for Intl formatters). */
-export const currentLocale = (): Locale => matchLocale(i18n.language);
+/** The language in use now (for Intl formatters): the locale the app shows, as registered. */
+export const currentLocale = (): Locale => (has(i18n.language) ? i18n.language : matchLocale(i18n.language));
 
 export default i18n;

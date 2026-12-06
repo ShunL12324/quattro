@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
+import { roleLabel } from "../lib/format";
 import { actions, EMPTY, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
 import { Key, type KeyName } from "../ui/Key";
@@ -29,7 +30,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         key: `m${m.id}`,
         icon: "person",
         label: `@${m.name}`,
-        hint: m.role || (m.is_lead ? t("palette.leadMember") : t("palette.openMember")),
+        hint: roleLabel(m) || t("palette.openMember"),
         run: () => actions.setView("member", m.name),
       })),
       ...cards.map((c) => ({
