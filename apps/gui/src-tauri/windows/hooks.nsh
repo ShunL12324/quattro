@@ -5,8 +5,12 @@
 ; its own daemon once the running turns finish. What has to go are processes started from the
 ; install folder itself: the app window, and daemons of versions up to 0.1.2, which ran from there.
 ; The window goes first, so it cannot start a daemon again in between.
+;
+; The installer is a 32-bit process, so this PowerShell is 32-bit too: Get-Process can't read a
+; 64-bit process's path (it comes back empty), so processes are matched by their CIM
+; ExecutablePath, which can.
 !macro QUATTRO_STOP_FROM_INSTDIR
-  nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = '$INSTDIR\'; $$mine = { param($$names) Get-Process $$names -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and $$_.Path.StartsWith($$dir, 'OrdinalIgnoreCase') } }; foreach ($$names in @('quattro-app'), @('quattro')) { & $$mine $$names | Stop-Process -Force -ErrorAction SilentlyContinue }; for ($$i = 0; $$i -lt 50 -and (& $$mine @('quattro-app', 'quattro')); $$i++) { Start-Sleep -Milliseconds 100 }"`
+  nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = '$INSTDIR\'; $$mine = { param($$names) Get-CimInstance Win32_Process | Where-Object { $$names -contains $$_.Name -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$dir, 'OrdinalIgnoreCase') } }; foreach ($$names in @('quattro-app.exe'), @('quattro.exe')) { & $$mine $$names | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue } }; for ($$i = 0; $$i -lt 50 -and (& $$mine @('quattro-app.exe', 'quattro.exe')); $$i++) { Start-Sleep -Milliseconds 100 }"`
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
