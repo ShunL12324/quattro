@@ -85,6 +85,12 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/events", get(events))
         .route("/api/handover", post(handover))
         .route("/api/hooks/claude", post(claude_hook))
+        .route("/api/im", get(im_status))
+        .route("/api/im/{id}", axum::routing::patch(im_patch))
+        .route("/api/im/{id}/login", post(im_login))
+        .route("/api/im/{id}/code", post(im_code))
+        .route("/api/im/{id}/cancel", post(im_cancel))
+        .route("/api/im/{id}/logout", post(im_logout))
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/messages"), get(list_messages).post(post_message))
@@ -163,11 +169,23 @@ struct GroupPatch {
     name: Option<String>,
     cwd: Option<String>,
     chain_budget: Option<i64>,
+    /// The IM channel to put the group on (`null`: none); absent: unchanged.
+    #[serde(default, deserialize_with = "present")]
+    im_channel: Option<Option<String>>,
+}
+
+/// A field that is there, even as `null` (`Some(None)`), apart from one that is absent (`None`).
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
 }
 
 async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Json<GroupPatch>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?)
+    let mut g = app.update_group(g.id, b.name.as_deref(), b.cwd.as_deref(), b.chain_budget)?;
+    if let Some(channel) = b.im_channel {
+        g = crate::im::bind(&app, g.id, channel.as_deref().filter(|c| !c.is_empty()))?;
+    }
+    ok(g)
 }
 
 async fn delete_group(State(app): AppState, Path(key): Path<String>) -> ApiResult {
@@ -300,7 +318,58 @@ struct NewMessage {
 
 async fn post_message(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewMessage>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?)
+    let m = app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?;
+    let mut out = serde_json::to_value(&m)?;
+    // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
+    if b.extra.im {
+        out["pushed"] = serde_json::to_value(crate::im::push(&app, g.id, &m).await?)?;
+    }
+    Ok(Json(out))
+}
+
+// ---------------------------------------------------------------- IM channels
+
+async fn im_status(State(app): AppState) -> ApiResult {
+    ok(crate::im::status(&app)?)
+}
+
+/// Begins logging in to a channel: the QR code and the steps arrive as `Event::Im`.
+async fn im_login(State(app): AppState, Path(id): Path<String>) -> ApiResult {
+    crate::im::begin_login(&app, &id)?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct ImCode {
+    code: String,
+}
+
+async fn im_code(State(app): AppState, Path(id): Path<String>, Json(b): Json<ImCode>) -> ApiResult {
+    crate::im::submit_code(&app, &id, &b.code)?;
+    ok(json!({ "ok": true }))
+}
+
+async fn im_cancel(State(app): AppState, Path(id): Path<String>) -> ApiResult {
+    crate::im::cancel_login(&app, &id);
+    ok(json!({ "ok": true }))
+}
+
+async fn im_logout(State(app): AppState, Path(id): Path<String>) -> ApiResult {
+    crate::im::logout(&app, &id)?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct ImPatch {
+    /// The language the channel speaks in (the app's).
+    lang: Option<String>,
+}
+
+async fn im_patch(State(app): AppState, Path(id): Path<String>, Json(b): Json<ImPatch>) -> ApiResult {
+    if let Some(l) = b.lang {
+        crate::im::set_lang(&app, &id, &l)?;
+    }
+    ok(json!({ "ok": true }))
 }
 
 #[derive(Deserialize)]

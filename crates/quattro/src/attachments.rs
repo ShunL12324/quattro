@@ -33,6 +33,19 @@ pub fn named(cwd: &Path, name: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// A stored file's name as people gave it (the time stamp of `stored_name` left out).
+pub fn display_name(path: &Path) -> String {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    static STAMP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{8}-\d{9}-").expect("stamp pattern"));
+    STAMP.replace(&name, "").into_owned()
+}
+
+/// The stored names a message's text links to (`attachment:<name>`).
+pub fn linked_names(text: &str) -> Vec<String> {
+    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"attachment:([^)\s]+)").expect("name pattern"));
+    NAME.captures_iter(text).map(|c| c[1].to_string()).collect()
+}
+
 /// `[label](target)` and `![label](target)`; a target may be wrapped in `<…>` (paths with spaces).
 static LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(!?)\[([^\]\n]*)\]\((?:<([^>\n]+)>|([^)\s]+))\)").expect("link pattern"));

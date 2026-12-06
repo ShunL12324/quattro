@@ -209,6 +209,8 @@ fn write_settings(ctx: &TurnCtx) -> Result<PathBuf> {
         "worktree": { "bgIsolation": "none" },
         "env": env,
         "hooks": hooks,
+        // the boss reaches members through Quattro's IM channels, not a WeChat plugin of their own
+        "enabledPlugins": { "cc-wechat@cc-wechat": false },
     });
     let file = dir.join("claude-settings.json");
     std::fs::write(&file, serde_json::to_string_pretty(&settings)?)?;

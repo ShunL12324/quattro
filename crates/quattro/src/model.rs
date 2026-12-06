@@ -30,6 +30,9 @@ pub struct Group {
     pub chain_used: i64,
     /// Agents stop waking each other until the boss speaks again.
     pub paused: bool,
+    /// The IM channel the group is on ("wechat"): its lead can reach the boss there, and the boss
+    /// can write to it from there. At most one per group.
+    pub im_channel: Option<String>,
     pub created_at: String,
 }
 
@@ -139,6 +142,10 @@ pub enum Event {
     },
     /// The daemon is handing over to a newer version: the turns running finish, nothing new starts.
     Draining,
+    /// The IM channels changed (login, window, pushes, groups on them): crate::im::Status, each.
+    Im {
+        channels: serde_json::Value,
+    },
 }
 
 /// A valid member name: lowercase ASCII letters, digits, `-`, `_`; starts with a letter.

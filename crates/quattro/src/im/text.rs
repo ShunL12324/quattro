@@ -1,0 +1,252 @@
+//! What the hub writes on an IM channel: markdown made plain (for channels that show text as is),
+//! and the channel's own words — labels, command replies — in the boss's language (zh-CN or en,
+//! set from the app). Agents' words are passed on as they wrote them.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+/// Longest text the hub puts in one push (below every channel's limit, so it is one push).
+pub const MAX_PUSH: usize = 3500;
+
+/// The channel's own words in the boss's language.
+#[derive(Clone, Copy)]
+pub struct Words {
+    zh: bool,
+}
+
+impl Words {
+    pub fn new(lang: &str) -> Self {
+        Self { zh: !lang.starts_with("en") }
+    }
+
+    fn pick(&self, zh: &str, en: &str) -> String {
+        if self.zh { zh.into() } else { en.into() }
+    }
+
+    pub fn channel(&self, id: &str, name: &str) -> String {
+        match id {
+            "wechat" => self.pick("微信", "WeChat"),
+            _ => name.to_string(),
+        }
+    }
+
+    pub fn decision(&self) -> String {
+        self.pick("待决定", "decision")
+    }
+
+    pub fn reply_here(&self) -> String {
+        self.pick("—— 直接回复即可", "— reply to answer")
+    }
+
+    pub fn elsewhere(&self, here: &str, id: i64) -> String {
+        if self.zh {
+            format!("—— 当前在 {here}；回 /{id} 内容 即可回复这个群")
+        } else {
+            format!("— you're in {here}; reply with /{id} text to answer here")
+        }
+    }
+
+    pub fn quota_low(&self) -> String {
+        self.pick("—— 推送额度快用完了，回「.」可续上", "— pushes almost used up; send \".\" to continue")
+    }
+
+    pub fn held(&self, n: usize) -> String {
+        if self.zh { format!("📬 暂存的 {n} 条消息") } else { format!("📬 {n} held message(s)") }
+    }
+
+    pub fn nothing_held(&self) -> String {
+        self.pick("没有暂存的消息。", "Nothing held back.")
+    }
+
+    pub fn receipt(&self, group: &str) -> String {
+        format!("→ {group}")
+    }
+
+    pub fn image(&self, alt: &str) -> String {
+        if self.zh { format!("[图片: {alt}]") } else { format!("[image: {alt}]") }
+    }
+
+    pub fn file(&self, name: &str) -> String {
+        if self.zh { format!("[附件: {name}]") } else { format!("[file: {name}]") }
+    }
+
+    pub fn code_lines(&self, n: usize) -> String {
+        if self.zh {
+            format!("…（共 {n} 行代码，电脑上看完整内容）")
+        } else {
+            format!("… ({n} lines; see the full text on the computer)")
+        }
+    }
+
+    pub fn cut(&self) -> String {
+        self.pick("…（内容较长，电脑上看全文）", "… (long; see the full text on the computer)")
+    }
+
+    pub fn help(&self, channel: &str) -> String {
+        if self.zh {
+            format!(
+                "/list 列出群\n/编号 切到这个群（顺带接入{channel}），/编号 内容 直接发过去\n/unbind 让当前群离开{channel}\n/status 当前群在做什么\n. 补发暂存的消息\n不带 / 的话发给当前群的负责人。"
+            )
+        } else {
+            format!(
+                "/list groups\n/N switch to group N (and put it on {channel}); /N text sends there\n/unbind take the current group off {channel}\n/status what the current group is doing\n. send what was held back\nAnything else goes to the current group's lead."
+            )
+        }
+    }
+
+    pub fn list_head(&self) -> String {
+        self.pick("群（/编号 切换）：", "Groups (/N to switch):")
+    }
+
+    pub fn working(&self, n: usize) -> String {
+        if self.zh { format!("{n} 人工作中") } else { format!("{n} working") }
+    }
+
+    pub fn idle(&self) -> String {
+        self.pick("空闲", "idle")
+    }
+
+    pub fn waiting(&self, n: usize) -> String {
+        if self.zh { format!("{n} 待决定") } else { format!("{n} to decide") }
+    }
+
+    pub fn on_this(&self, channel: &str) -> String {
+        if self.zh { format!("[已接入{channel}]") } else { format!("[on {channel}]") }
+    }
+
+    pub fn on_other(&self, channel: &str) -> String {
+        if self.zh { format!("[在{channel}]") } else { format!("[on {channel}]") }
+    }
+
+    pub fn current(&self) -> String {
+        self.pick("← 当前", "← current")
+    }
+
+    pub fn no_groups(&self) -> String {
+        self.pick("还没有群，先在电脑上的 Quattro 里建一个。", "No groups yet: create one in Quattro on the computer.")
+    }
+
+    pub fn switched(&self, group: &str) -> String {
+        if self.zh { format!("已切到 {group}") } else { format!("Now in {group}") }
+    }
+
+    pub fn unbound(&self, group: &str, channel: &str) -> String {
+        if self.zh { format!("{group} 已离开{channel}") } else { format!("{group} is off {channel}") }
+    }
+
+    pub fn no_such_group(&self, key: &str) -> String {
+        if self.zh { format!("没有「{key}」这个群。") } else { format!("No group \"{key}\".") }
+    }
+
+    pub fn no_current(&self) -> String {
+        self.pick(
+            "还没选群：发 /list 看看有哪些，/编号 选一个，刚才的消息会补发过去。",
+            "No group chosen: /list shows them, /N picks one, and your message goes there.",
+        )
+    }
+
+    pub fn voice_without_text(&self) -> String {
+        self.pick(
+            "这条语音没有转出文字，打字发给我吧。",
+            "That voice message came without a transcript; please type it.",
+        )
+    }
+
+    pub fn attach_failed(&self, err: &str) -> String {
+        if self.zh { format!("附件没能保存：{err}") } else { format!("Couldn't keep the attachment: {err}") }
+    }
+
+    pub fn status_working(&self) -> String {
+        self.pick("工作中：", "Working: ")
+    }
+
+    pub fn status_quiet(&self) -> String {
+        self.pick("大家都空闲。", "Everyone is idle.")
+    }
+
+    pub fn status_waiting(&self) -> String {
+        self.pick("待你决定：", "Waiting on you: ")
+    }
+
+    pub fn pushes(&self, used: i64, budget: i64, hours: i64) -> String {
+        if self.zh {
+            format!("推送：已用 {used}/{budget}，窗口还剩约 {hours} 小时")
+        } else {
+            format!("Pushes: {used}/{budget} used, window open ~{hours} h more")
+        }
+    }
+}
+
+static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)```[^\n]*\n(.*?)```").expect("fence"));
+static IMAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!\[([^\]]*)\]\(([^)]*)\)").expect("image"));
+static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]+)\]\(([^)]*)\)").expect("link"));
+static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s{0,3}#{1,6}\s+").expect("heading"));
+static EMPHASIS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\*\*|__|`").expect("emphasis"));
+static RULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\|?\s*:?-{3,}").expect("rule"));
+static CARD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"#card-(\d+)").expect("card"));
+
+/// Markdown as plain text for a channel that shows text as is: short code kept indented, long
+/// code cut, tables as lines, links with their address, files and images by name; capped.
+pub fn plain(md: &str, w: Words) -> String {
+    let text = FENCE.replace_all(md, |c: &regex::Captures| {
+        let lines: Vec<&str> = c[1].lines().collect();
+        let shown = if lines.len() > 8 { &lines[..4] } else { &lines[..] };
+        let mut out: Vec<String> = shown.iter().map(|l| format!("│ {l}")).collect();
+        if lines.len() > 8 {
+            out.push(w.code_lines(lines.len()));
+        }
+        out.join("\n")
+    });
+    let text = IMAGE.replace_all(&text, |c: &regex::Captures| w.image(if c[1].is_empty() { &c[2] } else { &c[1] }));
+    let text = LINK.replace_all(&text, |c: &regex::Captures| {
+        let (label, target) = (&c[1], &c[2]);
+        if target.starts_with("attachment:") {
+            w.file(label)
+        } else if target.starts_with("http") && target != label {
+            format!("{label} ({target})")
+        } else {
+            label.to_string()
+        }
+    });
+    let text = HEADING.replace_all(&text, "▍");
+    let text = CARD.replace_all(&text, "#$1");
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('|') {
+            // a table: its separator row goes, cells become "a · b · c"
+            if RULE.is_match(t) {
+                continue;
+            }
+            let cells: Vec<&str> = t.trim_matches('|').split('|').map(str::trim).filter(|c| !c.is_empty()).collect();
+            out.push(format!("• {}", cells.join(" · ")));
+        } else if line.starts_with("│ ") {
+            out.push(line.to_string());
+        } else {
+            out.push(EMPHASIS.replace_all(line, "").into_owned());
+        }
+    }
+    let mut text = out.join("\n").trim().to_string();
+    if text.chars().count() > MAX_PUSH {
+        text = text.chars().take(MAX_PUSH - 40).collect::<String>() + "\n" + &w.cut();
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_reads_as_plain_text() {
+        let md = "## 结果\n**登录** 修好了，见 [截图](attachment:2026-shot.png) 和 [文档](https://x.dev/a)。\n\n| 项 | 值 |\n|---|---|\n| 测试 | 18 |\n\n```rs\nfn a() {}\n```\n#card-12";
+        let out = plain(md, Words::new("zh-CN"));
+        assert_eq!(
+            out,
+            "▍结果\n登录 修好了，见 [附件: 截图] 和 文档 (https://x.dev/a)。\n\n• 项 · 值\n• 测试 · 18\n\n│ fn a() {}\n#12"
+        );
+        let long = format!("```\n{}```", "x\n".repeat(20));
+        assert!(plain(&long, Words::new("en")).ends_with("… (20 lines; see the full text on the computer)"));
+    }
+}

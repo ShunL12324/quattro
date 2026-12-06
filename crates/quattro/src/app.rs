@@ -49,6 +49,8 @@ pub struct App {
     pub idle: Mutex<HashMap<i64, std::time::Instant>>,
     /// Handing over to a newer daemon: no new turns; exits once none is running (scheduler).
     draining: std::sync::atomic::AtomicBool,
+    /// IM channels (WeChat …) the boss chats from.
+    pub im: crate::im::Hub,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -83,6 +85,7 @@ impl App {
             running: Mutex::new(HashMap::new()),
             idle: Mutex::new(HashMap::new()),
             draining: std::sync::atomic::AtomicBool::new(false),
+            im: crate::im::Hub::default(),
         })
     }
 
@@ -211,6 +214,17 @@ impl App {
                     mentions.insert(0, BOSS.to_string());
                 }
             }
+            // only the lead reaches the boss on the group's IM channel; the push is marked on the message
+            let mut extra = extra.clone();
+            if extra.im {
+                if !members.iter().any(|m| m.name == sender && m.is_lead) {
+                    bail!("only the lead messages the boss on IM; report to @lead");
+                }
+                if let Some(c) = db.group(group_id)?.im_channel {
+                    extra.meta = Some(json!({ "im": c }));
+                }
+            }
+            let extra = &extra;
             let kind = if sender == SYSTEM {
                 "system"
             } else if extra.ask {
@@ -228,7 +242,16 @@ impl App {
             };
             let mut woken = vec![];
             let mut routed = vec![];
-            for m in route(sender, &mentions, &members) {
+            let mut targets = route(sender, &mentions, &members);
+            // from an IM the boss talks to the lead: a member it names gets it too, the lead always
+            if sender == BOSS
+                && extra.meta.as_ref().is_some_and(|m| m.get("via").is_some())
+                && let Some(lead) = members.iter().find(|m| m.is_lead)
+                && !targets.iter().any(|t| t.id == lead.id)
+            {
+                targets.push(lead);
+            }
+            for m in targets {
                 db.route(m.id, msg.id)?;
                 routed.push(m.id);
                 // A new request revives a member that failed or was stopped.
