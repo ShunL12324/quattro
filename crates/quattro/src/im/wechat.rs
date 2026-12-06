@@ -527,10 +527,10 @@ fn aes_encrypt(plain: &[u8], key: &[u8; 16]) -> Vec<u8> {
     let pad = 16 - plain.len() % 16;
     let mut data = plain.to_vec();
     data.extend(std::iter::repeat_n(pad as u8, pad));
-    for block in data.chunks_exact_mut(16) {
-        let mut b = Array::try_from(&*block).expect("16-byte block");
+    for block in data.as_chunks_mut::<16>().0 {
+        let mut b = Array::from(*block);
         cipher.encrypt_block(&mut b);
-        block.copy_from_slice(&b);
+        *block = b.into();
     }
     data
 }
@@ -541,10 +541,10 @@ fn aes_decrypt(data: &[u8], key: &[u8; 16]) -> Result<Vec<u8>> {
     }
     let cipher = Aes128::new(&Array::from(*key));
     let mut out = data.to_vec();
-    for block in out.chunks_exact_mut(16) {
-        let mut b = Array::try_from(&*block).expect("16-byte block");
+    for block in out.as_chunks_mut::<16>().0 {
+        let mut b = Array::from(*block);
         cipher.decrypt_block(&mut b);
-        block.copy_from_slice(&b);
+        *block = b.into();
     }
     let pad = *out.last().unwrap_or(&0) as usize;
     if pad == 0 || pad > 16 || out.len() < pad {
