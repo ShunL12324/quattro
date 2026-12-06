@@ -4,9 +4,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
+import { channelName } from "../../lib/im";
 import { actions, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
+import { Select } from "../../ui/Select";
 /** One stacked field for the side panel: label, control, hint. */
 function PRow({ k, d, children }: { k: string; d?: string; children: ReactNode }) {
   return (
@@ -23,6 +25,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["panel", "common"]);
   const api = useStore((s) => s.api)!;
   const group = useStore((s) => s.groups.find((g) => g.id === groupId));
+  const channels = useStore((s) => s.im);
   if (!group) return null;
   const save = (p: Parameters<typeof api.updateGroup>[1]) =>
     api.updateGroup(groupId, p).then(
@@ -58,6 +61,20 @@ export function GroupSettings({ groupId }: { groupId: number }) {
       </PRow>
       <PRow k={t("settings.chain")} d={t("settings.chainHint")}>
         <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
+      </PRow>
+      <PRow k={t("settings.im")} d={t("settings.imHint")}>
+        <Select
+          value={group.im_channel ?? ""}
+          onChange={(v) => void save({ im_channel: v || null })}
+          items={[
+            { id: "", label: t("settings.imNone") },
+            ...channels.map((c) => ({
+              id: c.id,
+              label: channelName(c.id),
+              tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
+            })),
+          ]}
+        />
       </PRow>
       <button
         className="btn btn--ghost pset-delete"

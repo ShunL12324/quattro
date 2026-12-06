@@ -47,5 +47,8 @@
   "select": {
     "none": "Not selected"
   },
-  "listSeparator": ", "
+  "listSeparator": ", ",
+  "channel": {
+    "wechat": "WeChat"
+  }
 }

@@ -46,5 +46,26 @@
     "daemon": "后台",
     "notConnected": "没有连上",
     "source": "源码"
+  },
+  "im": {
+    "title": "消息通道",
+    "help": "在手机上和群对话：负责人把需要你的事推给你，你发的消息会进群里。",
+    "login": "扫码登录",
+    "loggedOut": "未登录",
+    "stale": "登录已过期，请重新扫码",
+    "loginFailed": "登录失败：{{error}}",
+    "preparing": "正在获取二维码…",
+    "scan": "用手机{{channel}}扫码",
+    "scanned": "已扫码，请在手机上确认",
+    "codePrompt": "输入手机上显示的验证码",
+    "submitCode": "提交",
+    "logout": "退出登录",
+    "windowOpen": "推送窗口剩约 {{hours}} 小时 · 已用 {{sent}}/{{budget}}",
+    "windowOpenFree": "推送窗口剩约 {{hours}} 小时",
+    "windowClosed": "推送窗口未开启：在{{channel}}给机器人发一条消息即可",
+    "held_other": "{{count}} 条推送暂存，等你在那边发消息后补发",
+    "groups": "接入的群",
+    "noGroups": "还没有群接入：在群设置里选，或在{{channel}}发 /list",
+    "focused": "当前"
   }
 }

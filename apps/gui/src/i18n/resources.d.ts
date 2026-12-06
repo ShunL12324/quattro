@@ -175,6 +175,9 @@ export interface Resources {
       "copied": "Copied";
       "copyFailed": "Couldn't copy";
       "decided": "Decided";
+      "via": "via {{channel}}";
+      "viaVoice": "{{channel}} voice";
+      "pushedTo": "Sent to {{channel}}";
     };
     "readMark": {
       "read": "Read";
@@ -271,6 +274,9 @@ export interface Resources {
       "none": "Not selected";
     };
     "listSeparator": ", ";
+    "channel": {
+      "wechat": "WeChat";
+    };
   };
   "errors": {
     "group_name_empty": "The group needs a name.";
@@ -414,6 +420,10 @@ export interface Resources {
       "deleteTitle": "Delete the group {{name}}?";
       "deleteBody": "Its members, messages and board are deleted with it; the files in its folder are not touched.";
       "delete": "Delete this group";
+      "im": "IM channel";
+      "imHint": "The lead can push messages to your phone through it; what you send there goes into this group";
+      "imNone": "None";
+      "imLoggedOut": "logged out";
     };
   };
   "settings": {
@@ -464,6 +474,28 @@ export interface Resources {
       "daemon": "Daemon";
       "notConnected": "Not connected";
       "source": "Source";
+    };
+    "im": {
+      "title": "IM channels";
+      "help": "Chat with your groups from your phone: the lead pushes what needs you; what you send goes into the group.";
+      "login": "Log in with a QR code";
+      "loggedOut": "Not logged in";
+      "stale": "The login expired: scan again";
+      "loginFailed": "Login failed: {{error}}";
+      "preparing": "Getting the QR code…";
+      "scan": "Scan it with {{channel}} on your phone";
+      "scanned": "Scanned: confirm on your phone";
+      "codePrompt": "Enter the code shown on your phone";
+      "submitCode": "Submit";
+      "logout": "Log out";
+      "windowOpen": "Pushes open for about {{hours}} h · {{sent}}/{{budget}} used";
+      "windowOpenFree": "Pushes open for about {{hours}} h";
+      "windowClosed": "Pushes not open: send the bot any message in {{channel}}";
+      "held_one": "{{count}} push held until you write there";
+      "held_other": "{{count}} pushes held until you write there";
+      "groups": "Groups on it";
+      "noGroups": "No group yet: pick one in a group's settings, or send /list in {{channel}}";
+      "focused": "current";
     };
   };
   "tasks": {

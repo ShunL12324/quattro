@@ -28,6 +28,10 @@
     "chainHint": "While you're away, how many times in a row members may wake each other; at the limit they stop and wait for you",
     "deleteTitle": "Delete the group {{name}}?",
     "deleteBody": "Its members, messages and board are deleted with it; the files in its folder are not touched.",
-    "delete": "Delete this group"
+    "delete": "Delete this group",
+    "im": "IM channel",
+    "imHint": "The lead can push messages to your phone through it; what you send there goes into this group",
+    "imNone": "None",
+    "imLoggedOut": "logged out"
   }
 }
