@@ -87,10 +87,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tb-update-dot {
-    animation: none;
-  }
+:root[data-motion="reduce"] .tb-update-dot {
+  animation: none;
 }
 
 .win-btns {
@@ -544,4 +542,38 @@
 /* side panel: members · 待你决定 (scrolls) · 群设置 pinned at the bottom */
 .rail-search .kbd + .kbd {
   margin-left: 2px;
+}
+
+/* the rail's foot: app settings (a dot while an update waits) */
+.rail-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  margin-top: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.rail-foot:hover {
+  background: var(--line-faint);
+  color: var(--text-1);
+}
+
+.rail-foot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal);
 }

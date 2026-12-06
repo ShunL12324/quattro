@@ -42,6 +42,8 @@ export interface State {
   panelOpen: boolean;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
+  /** The app settings dialog is open. */
+  appSettings: boolean;
   members: Record<number, Member[]>;
   messages: Record<number, Message[]>;
   /** Open decisions per group, as the daemon counts them (the panel list and the highlights). */
@@ -106,6 +108,7 @@ let state: State = {
   openLatestRun: false,
   panelOpen: true,
   creating: false,
+  appSettings: false,
   members: {},
   messages: {},
   asks: {},
@@ -292,6 +295,9 @@ export const actions = {
   /** A detail (task, diff, file) widens the panel while it is open. */
   setPanelWide(wide: boolean) {
     if (state.panelWide !== wide) set({ panelWide: wide });
+  },
+  appSettings(open: boolean) {
+    set({ appSettings: open });
   },
   newGroup(open: boolean) {
     set({ creating: open });
