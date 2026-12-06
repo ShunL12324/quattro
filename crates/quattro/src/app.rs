@@ -161,6 +161,8 @@ impl App {
         }
         let (msg, woken, group, routed) = {
             let db = self.db();
+            // local files the text links to are kept with the group, the links pointed at the copies
+            let text = &crate::attachments::embed(text, std::path::Path::new(&db.group(group_id)?.cwd))?;
             let members = db.members(group_id)?;
             if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
                 bail!("{sender:?} is not in this group");

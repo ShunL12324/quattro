@@ -3182,6 +3182,7 @@ dependencies = [
  "clap",
  "dirs",
  "futures-util",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
