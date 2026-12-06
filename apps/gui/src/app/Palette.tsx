@@ -45,6 +45,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         keys: [isMac ? "⌘" : "Ctrl", "N"] as KeyName[],
         run: onNew,
       },
+      {
+        key: "settings",
+        icon: "dial",
+        label: "设置",
+        hint: "更新 · 外观 · 引擎",
+        keys: [isMac ? "⌘" : "Ctrl", ","] as KeyName[],
+        run: () => actions.appSettings(true),
+      },
       ...(active !== null
         ? [
             { key: "chat", icon: "chat", label: "对话", hint: "", run: () => actions.setView("chat") },

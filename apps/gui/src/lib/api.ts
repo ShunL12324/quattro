@@ -209,6 +209,7 @@ export class Api {
   }
 
   groups = () => this.call<Group[]>("GET", "/api/groups");
+  health = () => this.call<{ ok: boolean; version: string }>("GET", "/api/health");
   /** Ends the daemon (before an update is installed). */
   shutdown = () => this.call("POST", "/api/shutdown");
   /** Decisions still waiting on the boss, oldest first. */

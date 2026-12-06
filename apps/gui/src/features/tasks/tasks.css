@@ -735,21 +735,14 @@
   font-weight: var(--weight-medium);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sa-draw,
-  .sa-orbit,
-  .sa-march,
-  .sa-comet,
-  .sa-beat,
-  .tcard-body,
-  .task-stage-list,
-  .tcard.is-marked {
-    animation: none;
-  }
+/* 动效 减少 (app settings): no motion, the drawings as they end */
+:root[data-motion="reduce"]
+  :is(.sa-draw, .sa-orbit, .sa-march, .sa-comet, .sa-beat, .tcard-body, .task-stage-list, .tcard.is-marked) {
+  animation: none;
+}
 
-  .sa-comet {
-    display: none;
-  }
+:root[data-motion="reduce"] .sa-comet {
+  display: none;
 }
 
 /* an empty stage: a short well with its record beside one line */

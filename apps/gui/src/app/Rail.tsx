@@ -5,6 +5,7 @@ import { Icon } from "../design";
 import { groupMark } from "../design/helpers";
 import { focusComposer } from "../lib/focus";
 import { actions, getState, useStore } from "../lib/store";
+import { useUpdate } from "../lib/updater";
 import { Key } from "../ui/Key";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
@@ -13,6 +14,7 @@ export function Rail() {
   const active = useStore((s) => s.active);
   const view = useStore((s) => s.view);
   const seen = useStore((s) => s.seen);
+  const update = useUpdate();
   const [palette, setPalette] = useState(false);
   const hl = useRef<HTMLDivElement>(null);
   const shown = useRef(false);
@@ -44,6 +46,10 @@ export function Rail() {
       ) {
         e.preventDefault();
         focusComposer();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+        e.preventDefault();
+        actions.appSettings(true);
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -124,6 +130,15 @@ export function Rail() {
           );
         })}
       </div>
+      <button
+        className="rail-foot"
+        onClick={() => actions.appSettings(true)}
+        title={`设置（${isMac ? "⌘" : "Ctrl"} ,）`}
+      >
+        <Icon name="dial" size={16} />
+        <span className="grow">设置</span>
+        {update.kind === "ready" && <span className="rail-foot-dot" title={`有新版本 ${update.update.version}`} />}
+      </button>
       {palette && (
         <Palette
           onClose={() => setPalette(false)}

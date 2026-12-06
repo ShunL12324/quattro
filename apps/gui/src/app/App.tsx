@@ -12,6 +12,7 @@ import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader } from "./GroupHeader";
 import { NewGroup } from "./NewGroup";
 import { Rail } from "./Rail";
+import { Settings } from "./Settings";
 import { TitleBar } from "./TitleBar";
 export default function App() {
   const [boot, setBoot] = useState<string | null>(null);
@@ -26,6 +27,7 @@ export default function App() {
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
   const creating = useStore((s) => s.creating);
+  const appSettings = useStore((s) => s.appSettings);
   const bannerRef = useRef<HTMLDivElement>(null);
   const toastRef = useRef<HTMLDivElement>(null);
 
@@ -128,6 +130,7 @@ export default function App() {
         </div>
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
+      {appSettings && <Settings />}
       <ConfirmHost />
     </div>
   );
