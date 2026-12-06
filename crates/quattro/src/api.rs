@@ -54,6 +54,21 @@ async fn handover(State(app): AppState) -> ApiResult {
     ok(json!({ "ok": true, "running": running }))
 }
 
+#[derive(Deserialize)]
+struct HookQuery {
+    member: i64,
+}
+
+/// A member's Claude Code session reporting its turn (the hooks in its settings): the JSON the hook
+/// posts, passed to the member's running turn.
+async fn claude_hook(State(app): AppState, Query(q): Query<HookQuery>, body: axum::body::Bytes) -> Json<Value> {
+    if let Ok(event) = serde_json::from_slice::<Value>(&body) {
+        app.claude_hook(q.member, event);
+    }
+    // an empty answer: the session goes on as it would without the hook
+    Json(json!({}))
+}
+
 /// The daemon's version, and whether it is handing over to a newer one.
 async fn health(State(app): AppState) -> Json<Value> {
     Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "draining": app.draining() }))
@@ -69,6 +84,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/health", get(health))
         .route("/api/events", get(events))
         .route("/api/handover", post(handover))
+        .route("/api/hooks/claude", post(claude_hook))
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/messages"), get(list_messages).post(post_message))
