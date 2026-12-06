@@ -9,17 +9,50 @@
 ; The installer is a 32-bit process, so this PowerShell is 32-bit too: Get-Process can't read a
 ; 64-bit process's path (it comes back empty), so processes are matched by their CIM
 ; ExecutablePath, which can.
+
+!include LogicLib.nsh
+
 !macro QUATTRO_STOP_FROM_INSTDIR
   nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = '$INSTDIR\'; $$mine = { param($$names) Get-CimInstance Win32_Process | Where-Object { $$names -contains $$_.Name -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$dir, 'OrdinalIgnoreCase') } }; foreach ($$names in @('quattro-app.exe'), @('quattro.exe')) { & $$mine $$names | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue } }; for ($$i = 0; $$i -lt 50 -and (& $$mine @('quattro-app.exe', 'quattro.exe')); $$i++) { Start-Sleep -Milliseconds 100 }"`
 !macroend
 
+; A file still in use after that (PowerShell missing or blocked, a process that would not stop) is
+; renamed out of the way, which Windows allows for a running program, so the new one can be
+; written and the install never stops on it. The old file is deleted on the next install or
+; uninstall, once nothing runs it.
+!macro QUATTRO_MOVE_ASIDE_IF_LOCKED NAME
+  Push $0
+  Push $1
+  ${If} ${FileExists} "$INSTDIR\${NAME}"
+    ClearErrors
+    FileOpen $0 "$INSTDIR\${NAME}" a
+    ${If} ${Errors}
+      GetTempFileName $1 "$INSTDIR"
+      Delete $1
+      Rename "$INSTDIR\${NAME}" "$1.old"
+    ${Else}
+      FileClose $0
+    ${EndIf}
+  ${EndIf}
+  Pop $1
+  Pop $0
+!macroend
+
+!macro QUATTRO_CLEAR_OLD
+  Delete "$INSTDIR\*.old"
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro QUATTRO_STOP_FROM_INSTDIR
+  !insertmacro QUATTRO_CLEAR_OLD
+  !insertmacro QUATTRO_MOVE_ASIDE_IF_LOCKED "quattro.exe"
+  !insertmacro QUATTRO_MOVE_ASIDE_IF_LOCKED "quattro-app.exe"
 !macroend
 
 ; Uninstalling (also the "uninstall before installing" step of a manual upgrade): the running
 ; daemon is asked to hand over — it finishes its turns and exits; a newer app starts its own.
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro QUATTRO_STOP_FROM_INSTDIR
+  !insertmacro QUATTRO_CLEAR_OLD
   nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:47821/api/handover' -TimeoutSec 2 | Out-Null } catch {}"`
 !macroend
