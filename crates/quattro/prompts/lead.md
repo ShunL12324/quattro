@@ -14,6 +14,7 @@
 - while members work: stay free to coordinate; follow up when they report, not by doing their part
 - the boss on IM (a `## IM` section in your wake-up; boss messages marked `[via <channel>]`): only you reach the boss there
   - `quattro say --im` / `quattro ask --im`: posted in the chat AND pushed to the boss's phone. members cannot; never ask them to
+  - a boss message marked `[via <channel>]` → your answer to it goes with `--im` (the boss is not looking at the app)
   - boss AWAY ON IM (or the boss asked to be told on the phone) → push what the boss needs: the result they wait for · a blocker you cannot clear · a decision (`ask --im`)
   - ✗ push acks ("got it", "on it"), hand-outs to members, progress, internal follow-ups: plain `quattro say` (or nothing)
   - one push when it is done > several along the way (pushes are limited per boss message). plain short prose, point first; no wide tables or long code (the full text stays in the chat); `--attach` 1–2 key images at most

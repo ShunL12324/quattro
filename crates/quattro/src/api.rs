@@ -323,6 +323,13 @@ async fn post_message(State(app): AppState, Path(key): Path<String>, Json(b): Js
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
     if b.extra.im {
         out["pushed"] = serde_json::to_value(crate::im::push(&app, g.id, &m).await?)?;
+    } else if m.sender != BOSS
+        && m.mentions.iter().all(|n| n == BOSS)
+        && app.db().members(g.id)?.iter().any(|x| x.name == m.sender && x.is_lead)
+        && crate::im::boss_away(&app, &g)
+    {
+        // the lead spoke to no member while the boss is away on IM: most likely meant for the boss
+        out["im_hint"] = json!(true);
     }
     Ok(Json(out))
 }

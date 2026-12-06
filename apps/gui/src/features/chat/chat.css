@@ -662,14 +662,18 @@ code.c {
   justify-self: end;
 }
 
+/* under the bubble: at least as wide as it, and wider to the left when what it holds needs it
+ * (a short bubble with its read mark, a "via WeChat" tag and the actions) */
 .boss-lane {
   position: absolute;
   top: calc(100% + 1px);
   right: -4px;
-  left: 0;
   z-index: 2;
   display: flex;
+  gap: 6px;
   align-items: center;
+  width: max-content;
+  min-width: calc(100% + 4px);
 }
 
 .boss-lane > .msg-actions {
