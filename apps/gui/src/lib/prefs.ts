@@ -1,17 +1,21 @@
-// App-level preferences (the settings dialog): theme and motion. Kept in localStorage and applied
-// to <html> as data-theme / data-motion, which the stylesheets read.
+// App-level preferences (the settings dialog): language, theme and motion. Kept in localStorage;
+// theme and motion are applied to <html> as data-theme / data-motion (the stylesheets read them),
+// the language through i18n.
 import { useSyncExternalStore } from "react";
+
+import { type LocalePref, setLocalePref } from "../i18n";
 
 export type ThemePref = "dark" | "paper" | "system";
 export type MotionPref = "full" | "reduce";
 export interface Prefs {
+  locale: LocalePref;
   theme: ThemePref;
   motion: MotionPref;
 }
 
 const KEY = "quattro.prefs";
 // motion plays by default whatever the OS "reduce animations" setting says (product decision)
-const DEFAULTS: Prefs = { theme: "dark", motion: "full" };
+const DEFAULTS: Prefs = { locale: "system", theme: "dark", motion: "full" };
 
 function load(): Prefs {
   try {
@@ -33,6 +37,9 @@ function apply() {
   root.dataset.motion = prefs.motion;
 }
 
+/** The saved preferences, as read at startup (the language is loaded from them before the first render). */
+export const initialPrefs = (): Prefs => prefs;
+
 /** Applies the saved preferences (at startup) and follows the OS theme while "system" is chosen. */
 export function startPrefs() {
   apply();
@@ -43,6 +50,7 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   prefs = { ...prefs, [key]: value };
   localStorage.setItem(KEY, JSON.stringify(prefs));
   apply();
+  if (key === "locale") void setLocalePref(value as LocalePref);
   listeners.forEach((l) => l());
 }
 

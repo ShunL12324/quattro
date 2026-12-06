@@ -4,6 +4,7 @@ import { renderMarkdownReact } from "@tanstack/markdown/react";
 import { type ReactNode, useMemo } from "react";
 
 import { Icon } from "../../design";
+import i18n from "../../i18n";
 import { type Card, inTauri } from "../../lib/api";
 import { actions } from "../../lib/store";
 import { InlineFile, InlineImage } from "./Inline";
@@ -57,7 +58,8 @@ export function MarkdownBody({ text, names, cards }: { text: string; names: Set<
     .filter((c) => md.includes(`(card:${c.id})`))
     .map((c) => `${c.id}:${c.status}:${c.title}`)
     .join("|");
-  const key = `${shown}\n---\n${md}`;
+  // the language is part of the key: a rendered message carries translated titles (the task chips)
+  const key = `${i18n.language}\n${shown}\n---\n${md}`;
   let out = rendered.get(key);
   if (out === undefined) {
     out = render(md, cards);

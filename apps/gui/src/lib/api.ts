@@ -1,4 +1,5 @@
 // Types mirror crates/quattro/src/model.rs; the client wraps the daemon's HTTP API.
+import { tDynamic } from "../i18n";
 
 export type Engine = "claude" | "codex" | "agy";
 export const ENGINES: [Engine, string][] = [
@@ -52,6 +53,8 @@ export interface Message {
   kind: "chat" | "system" | "ask";
   reply_to: number | null;
   attachments: string[];
+  /** A system notice's code and values (lib/notice.ts); absent on other messages and older notices. */
+  meta?: { code: string; params: Record<string, unknown> } | null;
   created_at: string;
 }
 
@@ -110,11 +113,40 @@ export interface MemberConfig {
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
+/**
+ * An error from the daemon (or the desktop shell). One the app knows by its code is said in the app's
+ * language (the errors namespace); others keep the daemon's English text (engine output, internal errors).
+ */
+export class ApiError extends Error {
+  constructor(
+    readonly code: string | null,
+    readonly params: Record<string, unknown>,
+    fallback: string,
+  ) {
+    super((code && tDynamic(`errors:${code}`, params)) || fallback);
+  }
+
+  /** From an error body: `{ error, code?, params? }` as JSON, or plain text. */
+  static from(body: string): ApiError {
+    try {
+      const v = JSON.parse(body);
+      if (v && typeof v === "object") return new ApiError(v.code ?? null, v.params ?? {}, v.error ?? body);
+    } catch {
+      // plain text
+    }
+    return new ApiError(null, {}, body);
+  }
+}
+
 /** Resolves the daemon URL, starting the daemon through the desktop shell when needed. */
 export async function connect(): Promise<string> {
   if (inTauri) {
     const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<string>("ensure_daemon");
+    try {
+      return await invoke<string>("ensure_daemon");
+    } catch (e) {
+      throw ApiError.from(String(e));
+    }
   }
   // in a plain browser, ?daemon=PORT picks the daemon (used by the UX test environments)
   const port = new URLSearchParams(location.search).get("daemon");
@@ -188,15 +220,7 @@ export class Api {
       body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
     const text = await res.text();
-    if (!res.ok) {
-      let msg = text;
-      try {
-        msg = JSON.parse(text).error ?? text;
-      } catch {
-        /* plain text error */
-      }
-      throw new Error(msg);
-    }
+    if (!res.ok) throw ApiError.from(text);
     try {
       return JSON.parse(text) as T;
     } catch {

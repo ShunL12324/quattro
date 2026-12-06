@@ -1,0 +1,22 @@
+{
+  "group_name_empty": "群需要一个名字。",
+  "message_empty": "消息是空的。",
+  "member_name_invalid": "“{{name}}”不能当成员名：只能用小写字母、数字、- 或 _，并以字母开头。",
+  "member_name_taken": "已经有叫 {{name}} 的成员了。",
+  "lead_not_dismissable": "负责人不能请离。",
+  "engine_unknown": "不认识的引擎“{{engine}}”。",
+  "engine_required": "请选一个引擎。",
+  "dir_empty": "请填写工作目录。",
+  "home_missing": "找不到用户主目录。",
+  "dir_invalid": "无法识别的路径：{{path}}",
+  "dir_not_folder": "这不是文件夹：{{path}}",
+  "dir_not_found": "找不到这个文件夹：{{path}}",
+  "path_outside": "这个路径不在群的文件夹里。",
+  "folder_missing": "群的文件夹不见了：{{path}}",
+  "file_not_found": "没有这个文件或文件夹。",
+  "is_folder": "这是一个文件夹。",
+  "attachment_not_found": "附件已经不在了。",
+  "daemon_bin_missing": "没在应用旁边找到 Quattro 后台程序。",
+  "daemon_start_failed": "后台没能启动：{{detail}}",
+  "daemon_timeout": "后台没在端口 {{port}} 上启动，详情见 ~/.quattro/daemon.log。"
+}

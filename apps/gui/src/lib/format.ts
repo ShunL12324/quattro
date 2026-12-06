@@ -1,47 +1,73 @@
-// Text helpers: times, file names, plain-text previews of chat messages, effort labels.
+// Text helpers: times, file names, plain-text previews of chat messages, what a member is doing.
+// Everything that reads as language goes through i18n at the moment it is built, so it follows a
+// language switch (the components that show it re-render through useTranslation).
+import i18n, { currentLocale, tDynamic } from "../i18n";
 
-export const EFFORT_CN: Record<string, string> = {
-  none: "关闭",
-  minimal: "极低",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "很高",
-  max: "最高",
-  ultra: "极限",
+// Intl formatters are costly to build (one per message made long chats slow to open): one set per
+// locale, built on first use.
+type Formatters = {
+  hhmm: Intl.DateTimeFormat;
+  full: Intl.DateTimeFormat;
+  md: Intl.DateTimeFormat;
+  ymd: Intl.DateTimeFormat;
+  short: Intl.DateTimeFormat;
+};
+const formatters = new Map<string, Formatters>();
+function fmt(): Formatters {
+  const locale = currentLocale();
+  let f = formatters.get(locale);
+  if (!f) {
+    f = {
+      hhmm: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false }),
+      full: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
+      md: new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }),
+      ymd: new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }),
+      short: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }),
+    };
+    formatters.set(locale, f);
+  }
+  return f;
+}
+
+const valid = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(+d) ? null : d;
 };
 
-// formatters are built once (building one per message is what made long chats slow to open)
-const HHMM = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hour12: false });
-const FULL = new Intl.DateTimeFormat([], { dateStyle: "medium", timeStyle: "short" });
-
 export const hhmm = (iso: string) => {
-  const d = new Date(iso);
-  return isNaN(+d) ? iso.slice(11, 16) : HHMM.format(d);
+  const d = valid(iso);
+  return d ? fmt().hhmm.format(d) : iso.slice(11, 16);
 };
 
 /** Date and time in full (a timestamp's tooltip). */
 export const fullTime = (iso: string) => {
-  const d = new Date(iso);
-  return isNaN(+d) ? iso : FULL.format(d);
+  const d = valid(iso);
+  return d ? fmt().full.format(d) : iso;
 };
 
-export const dayLabel = (iso: string) => {
-  const d = new Date(iso);
-  if (isNaN(+d)) return iso.slice(0, 10);
-  const today = new Date();
-  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  const y = new Date(today);
-  y.setDate(today.getDate() - 1);
-  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-  return same(d, today)
-    ? `今天 ${md}`
-    : same(d, y)
-      ? `昨天 ${md}`
-      : d.getFullYear() === today.getFullYear()
-        ? md
-        : `${d.getFullYear()}年${md}`;
+/** The time today, the short date (12/5) before. */
+export const shortWhen = (iso: string) => {
+  const d = valid(iso);
+  if (!d) return iso.slice(0, 10);
+  return d.toDateString() === new Date().toDateString() ? fmt().hhmm.format(d) : fmt().short.format(d);
 };
+
+/** A day divider: "今天 12月5日" / "Today, December 5", the year only when it is not this one. */
+export const dayLabel = (iso: string) => {
+  const d = valid(iso);
+  if (!d) return iso.slice(0, 10);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const date = d.getFullYear() === today.getFullYear() ? fmt().md.format(d) : fmt().ymd.format(d);
+  if (same(d, today)) return i18n.t("common:time.today", { date });
+  if (same(d, yesterday)) return i18n.t("common:time.yesterday", { date });
+  return date;
+};
+
+/** A reasoning effort as the engines name it ("high"), said in the app's language. */
+export const effortLabel = (effort: string) => tDynamic(`common:effort.${effort}`) ?? effort;
 
 export const fileName = (p: string) =>
   p
@@ -66,71 +92,79 @@ export const plain = (t: string, keepBoss = false) =>
     .trim();
 
 export const previewText = (m: { text: string; attachments?: string[] }, keepBoss = false) =>
-  plain(m.text, keepBoss) || (m.attachments?.length ? m.attachments.map(fileName).join("、") : "");
+  plain(m.text, keepBoss) ||
+  (m.attachments?.length ? m.attachments.map(fileName).join(i18n.t("common:listSeparator")) : "");
 
 const base = (p: string) => p.trim().split(/[\\/]/).filter(Boolean).pop() ?? p;
 const clip = (s: string, n = 40) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
-/** The team's own commands, said as what they do. */
-const QUATTRO: Record<string, string> = {
-  say: "在发消息",
-  ask: "在向你提问",
-  read: "在看群消息",
-  team: "在看团队",
-  card: "在更新看板",
-  board: "在看看板",
-  guide: "在查用法",
-  recruit: "在招人",
-  dismiss: "在让成员离开",
+/** What kind of step a tool call is, whatever the engine calls the tool. */
+export type ToolKind = "read" | "edit" | "search" | "run" | "web" | "subtask" | "other";
+
+// tool names differ by engine (Claude: Read/Edit/Bash; Codex: shell; Antigravity: view_file/run_command/…)
+const TOOLS: Record<Exclude<ToolKind, "other">, string[]> = {
+  read: ["read", "read_file", "view_file", "view_code_item", "view_file_outline"],
+  edit: [
+    "edit",
+    "write",
+    "multiedit",
+    "notebookedit",
+    "edit_file",
+    "write_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+  ],
+  search: ["grep", "glob", "search", "grep_search", "find_by_name", "codebase_search", "list_dir"],
+  run: ["bash", "shell", "powershell", "run_command"],
+  web: ["webfetch", "websearch", "web search"],
+  subtask: ["task", "agent"],
 };
+
+export function toolKind(tool: string): ToolKind {
+  const t = tool.toLowerCase();
+  return (Object.keys(TOOLS) as (keyof typeof TOOLS)[]).find((k) => TOOLS[k].includes(t)) ?? "other";
+}
+
+/** The team's own commands (`quattro say`, …) that have a label. */
+const TEAM = ["say", "ask", "read", "team", "card", "board", "guide", "recruit", "dismiss"] as const;
 
 /** What a member is doing, from the engine's last step ("Bash: cargo test" → "运行 cargo test"). */
 export function activityLabel(a: string): string {
   const text = a.trim();
-  if (!text || text === "starting") return "准备中";
-  if (text === "thinking") return "在思考";
-  if (text === "editing files") return "在改文件";
+  if (!text || text === "starting") return i18n.t("activity:preparing");
+  if (text === "thinking") return i18n.t("activity:thinking");
+  if (text === "editing files") return i18n.t("activity:editingFiles");
   const m = text.match(/^([\w .-]+?):\s*(.*)$/);
-  if (!m) return "在整理思路";
+  if (!m) return i18n.t("activity:musing");
   const [, tool, arg] = m;
-  const t = tool.toLowerCase();
-  // tool names differ by engine (Claude: Read/Edit/Bash; Codex: shell; Antigravity: view_file/run_command/…)
-  if (["read", "read_file", "view_file", "view_code_item", "view_file_outline"].includes(t)) return `读 ${base(arg)}`;
-  if (
-    [
-      "edit",
-      "write",
-      "multiedit",
-      "notebookedit",
-      "edit_file",
-      "write_file",
-      "write_to_file",
-      "replace_file_content",
-      "multi_replace_file_content",
-    ].includes(t)
-  )
-    return `改 ${base(arg)}`;
-  if (["grep", "glob", "search", "grep_search", "find_by_name", "codebase_search", "list_dir"].includes(t))
-    return `搜索 ${clip(arg, 24)}`;
-  if (["bash", "shell", "powershell", "run_command"].includes(t)) {
-    // the first command of the pipeline, without cd and env assignments (the full one is in the tooltip)
-    const cmd = (arg.replace(/^(\s*cd\s+("[^"]*"|\S+)\s*(&&|;)\s*)+/, "").split(/\s*(?:&&|\|\||[|;])\s*/)[0] ?? "")
-      .replace(/^(\w+=\S*\s+)+/, "")
-      .trim();
-    const q = cmd.match(/^(?:\S*[\\/])?quattro(?:\.exe)?\s+(\w+)/);
-    if (q) return QUATTRO[q[1]] ?? "在协调团队";
-    if (!cmd) return "运行命令";
-    // the program by its name, its arguments as written
-    const [prog, ...rest] = cmd.split(/\s+/);
-    return `运行 ${clip([base(prog), ...rest].join(" "), 32)}`;
+  switch (toolKind(tool)) {
+    case "read":
+      return i18n.t("activity:read", { file: base(arg) });
+    case "edit":
+      return i18n.t("activity:edit", { file: base(arg) });
+    case "search":
+      return i18n.t("activity:search", { query: clip(arg, 24) });
+    case "web":
+      return i18n.t("activity:web");
+    case "subtask":
+      return i18n.t("activity:subtask");
+    case "run": {
+      // the first command of the pipeline, without cd and env assignments (the full one is in the tooltip)
+      const cmd = (arg.replace(/^(\s*cd\s+("[^"]*"|\S+)\s*(&&|;)\s*)+/, "").split(/\s*(?:&&|\|\||[|;])\s*/)[0] ?? "")
+        .replace(/^(\w+=\S*\s+)+/, "")
+        .trim();
+      const q = cmd.match(/^(?:\S*[\\/])?quattro(?:\.exe)?\s+(\w+)/);
+      if (q) {
+        const sub = TEAM.find((c) => c === q[1]);
+        return i18n.t(sub ? `activity:team.${sub}` : "activity:team.other");
+      }
+      if (!cmd) return i18n.t("activity:runCommand");
+      // the program by its name, its arguments as written
+      const [prog, ...rest] = cmd.split(/\s+/);
+      return i18n.t("activity:run", { command: clip([base(prog), ...rest].join(" "), 32) });
+    }
+    default:
+      return `${tool} ${clip(arg, 24)}`.trim();
   }
-  if (t === "webfetch" || t === "websearch" || t === "web search") return "查资料";
-  if (t === "task" || t === "agent") return "派出子任务";
-  return `${tool} ${clip(arg, 24)}`.trim();
-}
-
-/** "1 分 20 秒" / "45 秒" */
-export function elapsedLabel(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
 }

@@ -1,0 +1,22 @@
+{
+  "group_name_empty": "The group needs a name.",
+  "message_empty": "The message is empty.",
+  "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.",
+  "member_name_taken": "There already is a member named {{name}}.",
+  "lead_not_dismissable": "The lead can't be dismissed.",
+  "engine_unknown": "Unknown engine “{{engine}}”.",
+  "engine_required": "Pick an engine.",
+  "dir_empty": "Enter the project folder.",
+  "home_missing": "The home folder could not be found.",
+  "dir_invalid": "This path is not valid: {{path}}",
+  "dir_not_folder": "This is not a folder: {{path}}",
+  "dir_not_found": "This folder does not exist: {{path}}",
+  "path_outside": "That path is outside the group's folder.",
+  "folder_missing": "The group's folder is missing: {{path}}",
+  "file_not_found": "No such file or folder.",
+  "is_folder": "That is a folder.",
+  "attachment_not_found": "The attachment is gone.",
+  "daemon_bin_missing": "The Quattro background service was not found next to the app.",
+  "daemon_start_failed": "The background service did not start: {{detail}}",
+  "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log."
+}

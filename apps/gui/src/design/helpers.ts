@@ -2,6 +2,7 @@
 // icon motion, avatar forms, stages, group marks.
 import { useMemo } from "react";
 
+import i18n from "../i18n";
 import { type Member } from "../lib/api";
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
@@ -31,7 +32,10 @@ export function formsFor(members: Seat[]): Record<string, string> {
 }
 
 // ------------------------------------------------------------------ stages & flags
-export const STAGES = ["待开始", "进行中", "已完成"] as const;
+/** The stages in order, by the card status each one is (named through i18n: `common:stage.<status>`). */
+export const STAGES = ["todo", "doing", "done"] as const;
+/** A stage's name in the app's language. */
+export const stageName = (stage: number) => i18n.t(`common:stage.${STAGES[Math.min(stage, STAGES.length - 1)]}`);
 
 export const STATUS_STAGE: Record<string, number> = { todo: 0, doing: 1, done: 2 };
 
