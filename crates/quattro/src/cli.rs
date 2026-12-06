@@ -40,12 +40,18 @@ pub enum Cmd {
     Say {
         #[arg(long)]
         file: Option<PathBuf>,
+        /// A file to post with the message (an image is shown in the chat); repeatable
+        #[arg(long = "attach")]
+        attach: Vec<PathBuf>,
         text: Vec<String>,
     },
     /// Ask the boss for a decision (lead only). It waits under 待你决定 until the boss answers.
     Ask {
         #[arg(long)]
         file: Option<PathBuf>,
+        /// A file to show with the question (e.g. the options as images); repeatable
+        #[arg(long = "attach")]
+        attach: Vec<PathBuf>,
         text: Vec<String>,
     },
     /// Show messages you have not seen yet
@@ -218,6 +224,45 @@ impl Client {
     fn json<T: DeserializeOwned>(&self, method: &str, path: &str, body: Option<Value>) -> Result<T> {
         Ok(serde_json::from_str(&self.send(method, path, body)?)?)
     }
+
+    /// Posts raw bytes (an attachment).
+    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
+        let url = format!("{}{path}", self.base);
+        let mut res = self
+            .agent
+            .post(&url)
+            .header("content-type", "application/octet-stream")
+            .send(bytes)
+            .map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
+        let status = res.status();
+        let text = res.body_mut().read_to_string()?;
+        if !status.is_success() {
+            bail!("{text}");
+        }
+        Ok(serde_json::from_str(&text)?)
+    }
+}
+
+/// Copies files into the group's attachments (as the boss's uploads are) and returns their paths.
+fn upload(ctx: &Ctx, files: &[PathBuf]) -> Result<Vec<String>> {
+    files
+        .iter()
+        .map(|f| {
+            let bytes = std::fs::read(f).with_context(|| format!("reading {}", f.display()))?;
+            let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+            let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), &bytes)?;
+            v["path"].as_str().map(String::from).context("the daemon kept no path for the attachment")
+        })
+        .collect()
+}
+
+/// The message's text: from --file, the words given, or stdin. With attachments and nothing else,
+/// the message is just the files (stdin is not waited on).
+fn message_text(file: Option<PathBuf>, text: Vec<String>, has_files: bool) -> Result<String> {
+    if has_files && file.is_none() && text.is_empty() {
+        return Ok(String::new());
+    }
+    text_arg(file, text)
 }
 
 /// Who the caller is and which group it acts in.
@@ -305,19 +350,23 @@ pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::new(cli.group)?;
     let c = &ctx.client;
     match cli.cmd {
-        Cmd::Say { file, text } => {
+        Cmd::Say { file, attach, text } => {
+            let attachments = upload(&ctx, &attach)?;
+            let text = message_text(file, text, !attachments.is_empty())?;
             let m: Message = c.json(
                 "POST",
                 &ctx.path("/messages"),
-                Some(json!({ "sender": ctx.me, "text": text_arg(file, text)? })),
+                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments })),
             )?;
             println!("posted #{}", m.id);
         }
-        Cmd::Ask { file, text } => {
+        Cmd::Ask { file, attach, text } => {
+            let attachments = upload(&ctx, &attach)?;
+            let text = message_text(file, text, !attachments.is_empty())?;
             let m: Message = c.json(
                 "POST",
                 &ctx.path("/messages"),
-                Some(json!({ "sender": ctx.me, "text": text_arg(file, text)?, "ask": true })),
+                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "ask": true })),
             )?;
             println!("posted #{}", m.id);
         }

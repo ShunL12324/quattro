@@ -220,6 +220,9 @@ export class Api {
       "GET",
       `/api/groups/${id}/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`,
     );
+  /** Where an attachment's bytes are served (image previews, opening it in a browser). */
+  attachmentUrl = (id: number, path: string) =>
+    `${this.base}/api/groups/${id}/attachments?${new URLSearchParams({ path })}`;
   tree = (id: number, path = "") =>
     this.call<TreeEntry[]>("GET", `/api/groups/${id}/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) =>

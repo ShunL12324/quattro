@@ -1,20 +1,39 @@
-// Attachments under a message: image previews and file chips.
-
+// Attachments under a message (the boss's uploads and what members post with `--attach`): images as
+// previews, other files as chips. Either opens with the system's app (in a browser: a new tab).
 import { Icon } from "../../design";
+import { inTauri } from "../../lib/api";
 import { fileName } from "../../lib/format";
+import { actions, useStore } from "../../lib/store";
+
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
 
-export function Files({ paths }: { paths: string[] }) {
-  if (!paths.length) return null;
+export function Files({ paths, groupId }: { paths: string[]; groupId: number }) {
+  const api = useStore((s) => s.api);
+  if (!paths.length || !api) return null;
+  const open = async (p: string) => {
+    if (!inTauri) {
+      window.open(api.attachmentUrl(groupId, p), "_blank", "noreferrer");
+      return;
+    }
+    const { openPath } = await import("@tauri-apps/plugin-opener");
+    await openPath(p).catch((e) => actions.fail(String((e as Error).message ?? e)));
+  };
+  const images = paths.filter(isImage);
+  const others = paths.filter((p) => !isImage(p));
   return (
     <div className="bubble-files">
-      {paths.map((p) => (
-        <span className="att" key={p} title={p}>
+      {images.map((p) => (
+        <button type="button" className="att-img" key={p} title={`${fileName(p)} · 点击打开`} onClick={() => open(p)}>
+          <img src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
+        </button>
+      ))}
+      {others.map((p) => (
+        <button type="button" className="att" key={p} title={`${p} · 点击打开`} onClick={() => open(p)}>
           <span className="att-thumb">
-            <Icon name={isImage(p) ? "image" : "file"} size={14} />
+            <Icon name="file" size={14} />
           </span>
           <span className="att-name">{fileName(p)}</span>
-        </span>
+        </button>
       ))}
     </div>
   );

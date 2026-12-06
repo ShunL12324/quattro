@@ -174,7 +174,7 @@ export const MessageRow = memo(function MessageRow({
             <div className="bubble">
               {quote}
               {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
-              <Files paths={m.attachments} />
+              <Files paths={m.attachments} groupId={groupId} />
             </div>
             <div className="boss-lane">
               {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
@@ -202,7 +202,7 @@ export const MessageRow = memo(function MessageRow({
                 <MarkdownBody text={m.text} names={names} cards={cards} />
               </div>
             )}
-            <Files paths={m.attachments} />
+            <Files paths={m.attachments} groupId={groupId} />
             {turn && (
               <button
                 className="turn-chip"
