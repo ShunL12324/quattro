@@ -513,7 +513,7 @@ fn focus(app: &App, id: &str, group_id: i64) -> Result<()> {
 }
 
 /// The boss's message into a group: as the boss, marked as from the channel (it reaches the lead,
-/// and a member it names), files kept with the group; a short receipt names the group.
+/// and a member it names), files kept with the group.
 async fn deliver(app: &Arc<App>, ch: &dyn Channel, g: &Group, text: &str, m: &Inbound, w: Words) -> Result<()> {
     let mut files = vec![];
     if !m.media.is_empty() {
@@ -547,8 +547,9 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, g: &Group, text: &str, m: &In
         meta["voice"] = json!(true);
     }
     let extra = MessageExtra { attachments: files, meta: Some(meta), ..MessageExtra::default() };
+    // no receipt: the boss knows where it went, and a push is worth more for the lead's answer
     app.post(g.id, BOSS, text, &extra)?;
-    say(app, ch, &w.receipt(&label(g))).await
+    Ok(())
 }
 
 fn label(g: &Group) -> String {
