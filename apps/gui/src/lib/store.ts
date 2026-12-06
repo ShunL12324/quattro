@@ -1,7 +1,7 @@
 // App state: a small external store fed by the daemon's event stream.
 import { useSyncExternalStore } from "react";
 
-import { type Api, type Card, type DaemonEvent, type Group, type Member, type Message } from "./api";
+import { type Api, type Card, type CardStatus, type DaemonEvent, type Group, type Member, type Message } from "./api";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 
@@ -23,8 +23,14 @@ export interface State {
   panelTab: PanelTab;
   /** The panel shows a detail (a task, a diff, a file) and is wider for it. */
   panelWide: boolean;
-  /** Card open in the 任务 tab. */
+  /** The card just pointed at (from a chat chip or the palette): scrolled to and briefly marked. */
   openCard: number | null;
+  /** Cards unfolded in the 任务 tab. */
+  cardsOpen: number[];
+  /** Which stages of the 任务 tab are unfolded (persisted). */
+  stagesOpen: Record<CardStatus, boolean>;
+  /** How many finished cards the 已完成 stage shows (more on request). */
+  doneShown: number;
   /** A run to show in the 改动 tab (from a message's 本轮改动 chip). */
   changesRun: number | null;
   /** A file of that run to open straight away (a turn that changed one file). */
@@ -52,6 +58,25 @@ export interface State {
 }
 
 const SEEN_KEY = "quattro.seen";
+const STAGES_KEY = "quattro.stagesOpen";
+/** 已完成 shows this many finished cards at a time. */
+export const DONE_PAGE = 10;
+const loadStages = (): Record<CardStatus, boolean> => {
+  const fallback = { todo: true, doing: true, done: false };
+  try {
+    return { ...fallback, ...JSON.parse(localStorage.getItem(STAGES_KEY) ?? "{}") };
+  } catch {
+    return fallback;
+  }
+};
+
+/** A stage's cards in the order the 任务 tab shows them: flagged first, then newest; finished ones by when they finished. */
+export function stageCards(cards: Card[], status: CardStatus): Card[] {
+  const list = cards.filter((c) => c.status === status);
+  return status === "done"
+    ? list.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
+    : list.sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
+}
 const loadSeen = (): Record<number, number> => {
   try {
     return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}");
@@ -72,6 +97,9 @@ let state: State = {
   panelTab: "tasks",
   panelWide: false,
   openCard: null,
+  cardsOpen: [],
+  stagesOpen: loadStages(),
+  doneShown: DONE_PAGE,
   changesRun: null,
   changesFile: null,
   changesSeq: 0,
@@ -199,7 +227,15 @@ export const actions = {
   },
 
   async select(id: number) {
-    set({ active: id, openCard: null, panelWide: false, changesRun: null, changesFile: null });
+    set({
+      active: id,
+      openCard: null,
+      cardsOpen: [],
+      doneShown: DONE_PAGE,
+      panelWide: false,
+      changesRun: null,
+      changesFile: null,
+    });
     try {
       await loadGroup(id);
     } catch (e) {
@@ -220,10 +256,35 @@ export const actions = {
   showTab(tab: PanelTab) {
     set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
   },
-  /** A task card in the 任务 tab (`null` back to the list). */
-  openCard(id: number | null) {
-    if (id !== null) actions.showTab("tasks");
-    set({ openCard: id });
+  /** Shows a card in the 任务 tab: its stage and the card unfolded, scrolled to and briefly marked. */
+  openCard(id: number) {
+    const cards = state.active === null ? [] : (state.cards[state.active] ?? []);
+    const card = cards.find((c) => c.id === id);
+    if (!card) return;
+    actions.showTab("tasks");
+    const index = stageCards(cards, card.status).findIndex((c) => c.id === id);
+    actions.setStageOpen(card.status, true);
+    set((s) => ({
+      openCard: id,
+      cardsOpen: s.cardsOpen.includes(id) ? s.cardsOpen : [...s.cardsOpen, id],
+      doneShown:
+        card.status === "done" ? Math.max(s.doneShown, Math.ceil((index + 1) / DONE_PAGE) * DONE_PAGE) : s.doneShown,
+    }));
+    setTimeout(() => {
+      if (state.openCard === id) set({ openCard: null });
+    }, 1800);
+  },
+  toggleCard(id: number) {
+    set((s) => ({ cardsOpen: s.cardsOpen.includes(id) ? s.cardsOpen.filter((x) => x !== id) : [...s.cardsOpen, id] }));
+  },
+  setStageOpen(status: CardStatus, open: boolean) {
+    if (state.stagesOpen[status] === open) return;
+    const stagesOpen = { ...state.stagesOpen, [status]: open };
+    localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
+    set({ stagesOpen });
+  },
+  showMoreDone() {
+    set((s) => ({ doneShown: s.doneShown + DONE_PAGE }));
   },
   openSettings() {
     actions.showTab("settings");
