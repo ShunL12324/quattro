@@ -1,0 +1,916 @@
+//! IM channels: the boss chats with groups from an IM app (WeChat first).
+//!
+//! - A group is on at most one channel (`groups.im_channel`); a channel serves any number of
+//!   groups. What the boss types on a channel goes to the channel's focused group (the last one
+//!   picked with `/N`); `/N text` sends to group N.
+//! - From the IM the boss talks to the lead: a message goes to the lead (and to a member it
+//!   names). Groups are not mirrored: the lead pushes what the boss needs (`quattro say --im`,
+//!   `quattro ask --im`), every push labelled with its group.
+//! - A channel may limit pushes (WeChat: about 10 per message from the boss, within 24 h). A push
+//!   it does not take is held (`im_outbox`) and sent when the boss writes again ("." sends only
+//!   that).
+//! - The daemon polls each logged-in channel; the cursor, reply token and budget live in
+//!   `im_channels`, so a restart or a handover to a newer daemon continues where it was.
+//!
+//! The protocol of each IM lives in its driver (`Channel`); this hub is the same for all.
+
+pub mod channel;
+mod text;
+pub mod wechat;
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use self::channel::{Auth, Channel, Inbound, LoginStep, MediaKind, Outbound, PollError, SendError};
+use self::text::Words;
+use crate::app::App;
+use crate::model::{BOSS, Event, Group, Message};
+use crate::store::{ChannelState, MessageExtra};
+
+/// A message the boss wrote while no group was chosen is kept this long for the next `/N`.
+const STASH_FOR: Duration = Duration::from_secs(10 * 60);
+/// The ids of the boss's latest messages kept to skip a repeated delivery.
+const RECENT: usize = 64;
+/// Images (and files) sent with one push at most.
+const MAX_MEDIA: usize = 2;
+
+/// The channels Quattro knows and what is going on with them.
+pub struct Hub {
+    channels: Vec<Arc<dyn Channel>>,
+    logins: Mutex<HashMap<&'static str, Login>>,
+    stash: Mutex<HashMap<&'static str, (Instant, Inbound)>>,
+    pollers: Mutex<HashMap<&'static str, CancellationToken>>,
+    /// One push at a time per daemon (the budget is counted in order).
+    send_lock: tokio::sync::Mutex<()>,
+    /// Pushes going out now (a handover lets them finish).
+    pub sending: AtomicUsize,
+}
+
+/// A login in progress (shown in the app's settings).
+#[derive(Default)]
+struct Login {
+    step: Option<LoginStep>,
+    error: Option<String>,
+    code: Option<mpsc::UnboundedSender<String>>,
+    cancel: Option<CancellationToken>,
+}
+
+impl Default for Hub {
+    fn default() -> Self {
+        Self {
+            channels: vec![Arc::new(wechat::WeChat::new())],
+            logins: Mutex::default(),
+            stash: Mutex::default(),
+            pollers: Mutex::default(),
+            send_lock: tokio::sync::Mutex::new(()),
+            sending: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Hub {
+    fn channel(&self, id: &str) -> Result<Arc<dyn Channel>> {
+        self.channels.iter().find(|c| c.id() == id).cloned().with_context(|| format!("no IM channel {id:?}"))
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+// ---------------------------------------------------------------- status
+
+/// A channel as the app shows it.
+#[derive(Serialize)]
+pub struct Status {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub logged_in: bool,
+    /// The login expired: scan again.
+    pub stale: bool,
+    /// The boss has written within the window, so pushes go out.
+    pub window_open: bool,
+    /// When the window closes (epoch ms).
+    pub window_ends_at: Option<i64>,
+    pub sent: i64,
+    pub budget: Option<i64>,
+    /// Pushes held until the boss writes again.
+    pub held: i64,
+    pub focus: Option<i64>,
+    pub groups: Vec<i64>,
+    pub lang: String,
+    pub login: Option<Value>,
+}
+
+pub fn status(app: &App) -> Result<Vec<Status>> {
+    let hub = &app.im;
+    let mut out = vec![];
+    for ch in &hub.channels {
+        let id = ch.id();
+        let (st, groups, held) = {
+            let db = app.db();
+            (db.channel_state(id)?, db.channel_groups(id)?, db.outbox_count(id)?)
+        };
+        let caps = ch.caps();
+        let ends = match (st.last_inbound_at, caps.reply_window) {
+            (Some(at), Some(w)) => Some(at + w.as_millis() as i64),
+            _ => None,
+        };
+        let login = lock(&hub.logins)
+            .get(id)
+            .map(|l| json!({ "step": l.step, "error": l.error, "active": l.cancel.is_some() }));
+        out.push(Status {
+            id,
+            name: ch.name(),
+            logged_in: st.auth.is_some(),
+            stale: st.stale,
+            window_open: can_push(&st, ch.as_ref()),
+            window_ends_at: ends,
+            sent: st.sent,
+            budget: caps.pushes_per_inbound.map(i64::from),
+            held,
+            focus: st.focus,
+            groups: groups.iter().map(|g| g.id).collect(),
+            lang: st.lang.clone(),
+            login,
+        });
+    }
+    Ok(out)
+}
+
+fn emit_status(app: &App) {
+    if let Ok(s) = status(app) {
+        app.emit(Event::Im { channels: serde_json::to_value(s).unwrap_or_default() });
+    }
+}
+
+/// The channel takes a push now: logged in, the boss has written within the window, and the
+/// pushes for that message are not used up.
+fn can_push(st: &ChannelState, ch: &dyn Channel) -> bool {
+    let caps = ch.caps();
+    let in_window = match (st.last_inbound_at, caps.reply_window) {
+        (Some(at), Some(w)) => now_ms() - at < w.as_millis() as i64,
+        (None, Some(_)) => false,
+        (_, None) => true,
+    };
+    st.auth.is_some()
+        && !st.stale
+        && !st.window_closed
+        && st.reply_token.is_some()
+        && in_window
+        && caps.pushes_per_inbound.is_none_or(|b| st.sent < i64::from(b))
+}
+
+fn auth_of(st: &ChannelState) -> Option<Auth> {
+    Some(Auth { data: st.auth.clone()?, owner: st.owner.clone()? })
+}
+
+// ---------------------------------------------------------------- settings from the app
+
+/// Starts polling every logged-in channel (daemon start).
+pub fn start(app: &Arc<App>) {
+    for ch in &app.im.channels {
+        let logged_in = app.db().channel_state(ch.id()).is_ok_and(|s| s.auth.is_some() && !s.stale);
+        if logged_in {
+            spawn_poller(app, ch.clone());
+        }
+    }
+}
+
+/// Begins a login: the app shows the QR code and the steps (`Event::Im`).
+pub fn begin_login(app: &Arc<App>, id: &str) -> Result<()> {
+    let ch = app.im.channel(id)?;
+    let cid = ch.id();
+    let (steps_tx, mut steps_rx) = mpsc::unbounded_channel();
+    let (code_tx, code_rx) = mpsc::unbounded_channel();
+    let cancel = CancellationToken::new();
+    if let Some(old) = lock(&app.im.logins)
+        .insert(cid, Login { step: None, error: None, code: Some(code_tx), cancel: Some(cancel.clone()) })
+        && let Some(c) = old.cancel
+    {
+        c.cancel();
+    }
+    // the steps, as they come, to the app
+    let a = app.clone();
+    tokio::spawn(async move {
+        while let Some(step) = steps_rx.recv().await {
+            if let Some(l) = lock(&a.im.logins).get_mut(cid) {
+                l.step = Some(step);
+            }
+            emit_status(&a);
+        }
+    });
+    let a = app.clone();
+    tokio::spawn(async move {
+        let result = tokio::select! {
+            r = ch.login(steps_tx, code_rx) => Some(r),
+            _ = cancel.cancelled() => None,
+        };
+        let Some(result) = result else { return };
+        let error = match result {
+            Ok(auth) => match logged_in(&a, cid, auth) {
+                Ok(()) => {
+                    spawn_poller(&a, ch.clone());
+                    None
+                }
+                Err(e) => Some(format!("{e:#}")),
+            },
+            Err(e) => Some(format!("{e:#}")),
+        };
+        {
+            let mut logins = lock(&a.im.logins);
+            match &error {
+                None => {
+                    logins.remove(cid);
+                }
+                Some(e) => {
+                    let l = logins.entry(cid).or_default();
+                    l.error = Some(e.clone());
+                    l.cancel = None;
+                    l.code = None;
+                }
+            }
+        }
+        emit_status(&a);
+    });
+    emit_status(app);
+    Ok(())
+}
+
+fn logged_in(app: &App, id: &str, auth: Auth) -> Result<()> {
+    let db = app.db();
+    let mut st = db.channel_state(id)?;
+    // another account starts its own stream
+    if st.owner.as_deref() != Some(auth.owner.as_str()) {
+        st.cursor.clear();
+        st.reply_token = None;
+        st.last_inbound_at = None;
+        st.recent.clear();
+    }
+    st.auth = Some(auth.data);
+    st.owner = Some(auth.owner);
+    st.stale = false;
+    st.window_closed = false;
+    st.sent = 0;
+    db.save_channel_state(&st)
+}
+
+/// A code the channel asked for while logging in.
+pub fn submit_code(app: &App, id: &str, code: &str) -> Result<()> {
+    let tx = lock(&app.im.logins).get(id).and_then(|l| l.code.clone()).context("no login waits for a code")?;
+    tx.send(code.to_string()).ok().context("the login has ended")
+}
+
+pub fn cancel_login(app: &App, id: &str) {
+    if let Some(l) = lock(&app.im.logins).remove(id)
+        && let Some(c) = l.cancel
+    {
+        c.cancel();
+    }
+    emit_status(app);
+}
+
+/// Logs out: the channel stops listening; its groups stay on it for the next login.
+pub fn logout(app: &App, id: &str) -> Result<()> {
+    if let Some(t) = lock(&app.im.pollers).remove(id) {
+        t.cancel();
+    }
+    let db = app.db();
+    let mut st = db.channel_state(id)?;
+    st.auth = None;
+    st.reply_token = None;
+    st.stale = false;
+    db.save_channel_state(&st)?;
+    drop(db);
+    emit_status(app);
+    Ok(())
+}
+
+/// The language the channel speaks in (the app's).
+pub fn set_lang(app: &App, id: &str, lang: &str) -> Result<()> {
+    let db = app.db();
+    let mut st = db.channel_state(id)?;
+    if st.lang != lang {
+        st.lang = lang.to_string();
+        db.save_channel_state(&st)?;
+    }
+    Ok(())
+}
+
+/// Puts a group on a channel (or none). It leaves any other channel; a channel without a focused
+/// group gets this one; a focused group that leaves hands the focus to another group still on it.
+pub fn bind(app: &App, group_id: i64, channel: Option<&str>) -> Result<Group> {
+    if let Some(c) = channel {
+        app.im.channel(c)?;
+    }
+    let db = app.db();
+    let before = db.group(group_id)?.im_channel;
+    let g = db.set_group_channel(group_id, channel)?;
+    if let Some(old) = before.as_deref().filter(|o| Some(*o) != channel) {
+        let mut st = db.channel_state(old)?;
+        if st.focus == Some(group_id) {
+            st.focus = db.channel_groups(old)?.first().map(|g| g.id);
+            db.save_channel_state(&st)?;
+        }
+    }
+    if let Some(c) = channel {
+        let mut st = db.channel_state(c)?;
+        if st.focus.is_none() {
+            st.focus = Some(group_id);
+            db.save_channel_state(&st)?;
+        }
+    }
+    drop(db);
+    app.emit(Event::Group { group: g.clone() });
+    emit_status(app);
+    Ok(g)
+}
+
+// ---------------------------------------------------------------- receiving
+
+/// One channel's message stream, while it is logged in and this daemon is not handing over.
+/// One poller per channel and home: a second daemon sharing the home waits for the lock.
+fn spawn_poller(app: &Arc<App>, ch: Arc<dyn Channel>) {
+    let id = ch.id();
+    let token = CancellationToken::new();
+    if let Some(old) = lock(&app.im.pollers).insert(id, token.clone()) {
+        old.cancel();
+    }
+    let app = app.clone();
+    tokio::spawn(async move {
+        let lock_path = app.cfg.home.join(format!("im-{id}.lock"));
+        let file = loop {
+            if token.is_cancelled() {
+                return;
+            }
+            if let Ok(f) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)
+                && f.try_lock().is_ok()
+            {
+                break f;
+            }
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        };
+        let mut failures = 0u32;
+        while !token.is_cancelled() && !app.draining() {
+            let Ok(st) = app.db().channel_state(id) else { break };
+            let Some(auth) = auth_of(&st).filter(|_| !st.stale) else { break };
+            let polled = tokio::select! {
+                r = ch.poll(&auth, &st.cursor) => r,
+                _ = token.cancelled() => break,
+            };
+            match polled {
+                Ok(batch) => {
+                    failures = 0;
+                    for m in batch.messages {
+                        if let Err(e) = receive(&app, ch.as_ref(), m).await {
+                            eprintln!("quattro: {id}: a message from the boss: {e:#}");
+                        }
+                    }
+                    // the cursor moves once the batch is handled (a crash replays it; repeats are skipped)
+                    if let Ok(mut st) = app.db().channel_state(id) {
+                        st.cursor = batch.cursor;
+                        let _ = app.db().save_channel_state(&st);
+                    }
+                }
+                Err(PollError::AuthStale) => {
+                    if let Ok(mut st) = app.db().channel_state(id) {
+                        st.stale = true;
+                        let _ = app.db().save_channel_state(&st);
+                    }
+                    eprintln!("quattro: {id}: the login expired; log in again");
+                    emit_status(&app);
+                    break;
+                }
+                Err(PollError::Other(e)) => {
+                    failures += 1;
+                    eprintln!("quattro: {id}: polling ({failures}): {e:#}");
+                    let wait = if failures >= 5 { 30 } else { 2 };
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                }
+            }
+        }
+        drop(file);
+    });
+}
+
+/// A message from the boss on a channel.
+async fn receive(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
+    let id = ch.id();
+    let (words, owner_ok) = {
+        let db = app.db();
+        let mut st = db.channel_state(id)?;
+        if m.echo || st.owner.as_deref() != Some(m.from.as_str()) || st.recent.contains(&m.id) {
+            return Ok(());
+        }
+        st.recent.push(m.id.clone());
+        if st.recent.len() > RECENT {
+            st.recent.remove(0);
+        }
+        // the boss wrote: the window opens again, with a fresh budget
+        if let Some(t) = &m.reply_token {
+            st.reply_token = Some(t.clone());
+        }
+        st.last_inbound_at = Some(now_ms());
+        st.sent = 0;
+        st.window_closed = false;
+        db.save_channel_state(&st)?;
+        (Words::new(&st.lang), true)
+    };
+    if !owner_ok {
+        return Ok(());
+    }
+    emit_status(app);
+
+    let text = m.text.trim().to_string();
+    if m.voice_without_text && text.is_empty() && m.media.is_empty() {
+        return say(app, ch, &words.voice_without_text()).await;
+    }
+    if text == "." && m.media.is_empty() {
+        let held = flush(app, ch).await?;
+        if held == 0 {
+            say(app, ch, &words.nothing_held()).await?;
+        }
+        return Ok(());
+    }
+    if m.media.is_empty()
+        && let Some(cmd) = text.strip_prefix('/').or_else(|| text.strip_prefix('／'))
+    {
+        command(app, ch, cmd.trim(), &m, words).await?;
+        flush(app, ch).await?;
+        return Ok(());
+    }
+    let Some(group) = focused(app, id)? else {
+        lock(&app.im.stash).insert(ch_id_static(ch), (Instant::now(), m));
+        return say(app, ch, &format!("{}\n\n{}", words.no_current(), list_text(app, id, words)?)).await;
+    };
+    deliver(app, ch, &group, &text, &m, words).await?;
+    flush(app, ch).await?;
+    Ok(())
+}
+
+fn ch_id_static(ch: &dyn Channel) -> &'static str {
+    ch.id()
+}
+
+/// The group the boss writes to on a channel: the focused one, or the only one on it, or — with
+/// one group in all and none on the channel — that one, put on it.
+fn focused(app: &App, id: &str) -> Result<Option<Group>> {
+    let db = app.db();
+    let st = db.channel_state(id)?;
+    if let Some(f) = st.focus
+        && let Ok(g) = db.group(f)
+        && g.im_channel.as_deref() == Some(id)
+    {
+        return Ok(Some(g));
+    }
+    let on = db.channel_groups(id)?;
+    let pick = match on.len() {
+        1 => Some(on[0].clone()),
+        0 => {
+            let all = db.groups()?;
+            (all.len() == 1 && all[0].im_channel.is_none()).then(|| all[0].clone())
+        }
+        _ => None,
+    };
+    drop(db);
+    match pick {
+        Some(g) => {
+            focus(app, id, g.id)?;
+            Ok(Some(app.db().group(g.id)?))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Puts a group on the channel and makes it the one the boss writes to.
+fn focus(app: &App, id: &str, group_id: i64) -> Result<()> {
+    bind(app, group_id, Some(id))?;
+    let db = app.db();
+    let mut st = db.channel_state(id)?;
+    st.focus = Some(group_id);
+    db.save_channel_state(&st)?;
+    drop(db);
+    emit_status(app);
+    Ok(())
+}
+
+/// The boss's message into a group: as the boss, marked as from the channel (it reaches the lead,
+/// and a member it names), files kept with the group; a short receipt names the group.
+async fn deliver(app: &Arc<App>, ch: &dyn Channel, g: &Group, text: &str, m: &Inbound, w: Words) -> Result<()> {
+    let mut files = vec![];
+    if !m.media.is_empty() {
+        let auth = auth_of(&app.db().channel_state(ch.id())?).context("logged out")?;
+        let dir = crate::attachments::dir(Path::new(&g.cwd));
+        std::fs::create_dir_all(&dir)?;
+        for (i, media) in m.media.iter().enumerate() {
+            match ch.fetch(&auth, media).await {
+                Ok(bytes) => {
+                    let name = media.name.clone().unwrap_or_else(|| {
+                        let ext = match media.kind {
+                            MediaKind::Image => "jpg",
+                            MediaKind::Video => "mp4",
+                            MediaKind::File => "bin",
+                        };
+                        format!("{}-{}.{ext}", ch.id(), i + 1)
+                    });
+                    let path = dir.join(crate::attachments::stored_name(&name));
+                    std::fs::write(&path, bytes)?;
+                    files.push(path.to_string_lossy().into_owned());
+                }
+                Err(e) => say(app, ch, &w.attach_failed(&format!("{e:#}"))).await?,
+            }
+        }
+    }
+    if text.is_empty() && files.is_empty() {
+        return Ok(());
+    }
+    let mut meta = json!({ "via": ch.id() });
+    if m.voice {
+        meta["voice"] = json!(true);
+    }
+    let extra = MessageExtra { attachments: files, meta: Some(meta), ..MessageExtra::default() };
+    app.post(g.id, BOSS, text, &extra)?;
+    say(app, ch, &w.receipt(&label(g))).await
+}
+
+fn label(g: &Group) -> String {
+    format!("#{} {}", g.id, g.name)
+}
+
+/// A group by `#id`, id or exact name.
+fn find_group(app: &App, key: &str) -> Result<Option<Group>> {
+    let key = key.trim().trim_start_matches('#');
+    let db = app.db();
+    if let Ok(id) = key.parse::<i64>() {
+        return Ok(db.group(id).ok());
+    }
+    Ok(db.groups()?.into_iter().find(|g| g.name == key))
+}
+
+/// A command (the text after `/`).
+async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Words) -> Result<()> {
+    let id = ch.id();
+    let channel = w.channel(id, ch.name());
+    let (verb, rest) = cmd.split_once(char::is_whitespace).map_or((cmd, ""), |(v, r)| (v, r.trim()));
+    let verb = verb.to_lowercase();
+    // `/N` and `/N text`: switch to group N (sending the text there)
+    if verb.parse::<i64>().is_ok() || ["bind", "b", "g", "群"].contains(&verb.as_str()) && !rest.is_empty() {
+        let (key, text) = if verb.parse::<i64>().is_ok() {
+            (verb.as_str(), rest)
+        } else {
+            rest.split_once(char::is_whitespace).map_or((rest, ""), |(k, t)| (k, t.trim()))
+        };
+        let Some(g) = find_group(app, key)? else { return say(app, ch, &w.no_such_group(key)).await };
+        focus(app, id, g.id)?;
+        let stashed = lock(&app.im.stash).remove(id).filter(|(at, _)| at.elapsed() < STASH_FOR);
+        if !text.is_empty() {
+            return deliver(app, ch, &g, text, m, w).await;
+        }
+        if let Some((_, held)) = stashed {
+            let text = held.text.trim().to_string();
+            return deliver(app, ch, &g, &text, &held, w).await;
+        }
+        return say(app, ch, &format!("{}\n{}", w.switched(&label(&g)), group_status(app, &g, ch, w)?)).await;
+    }
+    match verb.as_str() {
+        "list" | "ls" | "l" | "g" | "群" => say(app, ch, &list_text(app, id, w)?).await,
+        "unbind" | "u" | "解绑" => {
+            let target = if rest.is_empty() { focused(app, id)? } else { find_group(app, rest)? };
+            let Some(g) = target else { return say(app, ch, &w.no_such_group(rest)).await };
+            bind(app, g.id, None)?;
+            say(app, ch, &w.unbound(&label(&g), &channel)).await
+        }
+        "status" | "s" | "now" | "状态" => match focused(app, id)? {
+            Some(g) => say(app, ch, &format!("{}\n{}", label(&g), group_status(app, &g, ch, w)?)).await,
+            None => say(app, ch, &w.no_current()).await,
+        },
+        _ => say(app, ch, &w.help(&channel)).await,
+    }
+}
+
+/// The groups, numbered by id, with what is going on in each.
+fn list_text(app: &App, id: &str, w: Words) -> Result<String> {
+    let db = app.db();
+    let groups = db.groups()?;
+    if groups.is_empty() {
+        return Ok(w.no_groups());
+    }
+    let focus = db.channel_state(id)?.focus;
+    let mut lines = vec![w.list_head()];
+    for g in &groups {
+        let members = db.members(g.id)?;
+        let working = members.iter().filter(|m| m.status == "working").count();
+        let waiting = db.boss_waiting(g.id)? as usize;
+        let mut line = format!("/{} {} · {}", g.id, g.name, if working > 0 { w.working(working) } else { w.idle() });
+        if waiting > 0 {
+            line.push_str(&format!(" · {}", w.waiting(waiting)));
+        }
+        match g.im_channel.as_deref() {
+            Some(c) if c == id => line.push_str(&format!(" {}", w.on_this(&w.channel(c, c)))),
+            Some(c) => line.push_str(&format!(" {}", w.on_other(&w.channel(c, c)))),
+            None => {}
+        }
+        if focus == Some(g.id) {
+            line.push_str(&format!(" {}", w.current()));
+        }
+        lines.push(line);
+    }
+    Ok(lines.join("\n"))
+}
+
+/// Who is working on what, the decisions waiting, and the channel's pushes.
+fn group_status(app: &App, g: &Group, ch: &dyn Channel, w: Words) -> Result<String> {
+    let db = app.db();
+    let members = db.members(g.id)?;
+    let working: Vec<String> = members
+        .iter()
+        .filter(|m| m.status == "working")
+        .map(|m| format!("{}（{}）", m.name, crate::engine::one_line(&m.activity, 40)))
+        .collect();
+    let mut lines = vec![];
+    lines.push(if working.is_empty() {
+        w.status_quiet()
+    } else {
+        format!("{}{}", w.status_working(), working.join("、"))
+    });
+    for a in db.open_asks(g.id)? {
+        lines.push(format!("{}#{} {}", w.status_waiting(), a.id, crate::engine::one_line(&a.text, 80)));
+    }
+    let st = db.channel_state(ch.id())?;
+    if let (Some(b), Some(win), Some(at)) = (ch.caps().pushes_per_inbound, ch.caps().reply_window, st.last_inbound_at) {
+        let hours = ((at + win.as_millis() as i64 - now_ms()) / 3_600_000).max(0);
+        lines.push(w.pushes(st.sent, i64::from(b), hours));
+    }
+    Ok(lines.join("\n"))
+}
+
+// ---------------------------------------------------------------- sending
+
+/// What became of a push.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pushed {
+    /// It reached the boss.
+    Sent,
+    /// The channel takes no pushes until the boss writes: held until then.
+    Held,
+    /// The group is on no channel.
+    NoChannel,
+    /// The channel is logged out (or its login expired).
+    LoggedOut,
+}
+
+/// The channel's own words to the boss (command replies, receipts). Not counted against what an
+/// agent can push: they follow the boss's own message.
+async fn say(app: &App, ch: &dyn Channel, text: &str) -> Result<()> {
+    let st = app.db().channel_state(ch.id())?;
+    let (Some(auth), Some(token)) = (auth_of(&st), st.reply_token.clone()) else { return Ok(()) };
+    let _guard = app.im.send_lock.lock().await;
+    app.im.sending.fetch_add(1, Ordering::SeqCst);
+    let r = ch.send(&auth, &token, Outbound::Text(text.to_string())).await;
+    app.im.sending.fetch_sub(1, Ordering::SeqCst);
+    let db = app.db();
+    let mut st = db.channel_state(ch.id())?;
+    match r {
+        Ok(()) => st.sent += 1,
+        Err(SendError::WindowClosed) => st.window_closed = true,
+        Err(SendError::AuthStale) => st.stale = true,
+        Err(SendError::Other(e)) => eprintln!("quattro: {}: replying: {e:#}", ch.id()),
+    }
+    db.save_channel_state(&st)
+}
+
+/// Pushes a group's message to the boss on the group's channel (the lead's `--im`).
+pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pushed> {
+    let g = app.db().group(group_id)?;
+    let Some(cid) = g.im_channel.clone() else { return Ok(Pushed::NoChannel) };
+    let ch = app.im.channel(&cid)?;
+    let st = app.db().channel_state(&cid)?;
+    if st.auth.is_none() || st.stale {
+        return Ok(Pushed::LoggedOut);
+    }
+    if !can_push(&st, ch.as_ref()) {
+        app.db().outbox_add(&cid, group_id, message.id)?;
+        emit_status(app);
+        return Ok(Pushed::Held);
+    }
+    let w = Words::new(&st.lang);
+    let text = compose(app, &g, message, ch.as_ref(), &st, w)?;
+    let sent = send_with_media(app, ch.as_ref(), &g, message, text).await?;
+    if !sent {
+        app.db().outbox_add(&cid, group_id, message.id)?;
+    }
+    emit_status(app);
+    Ok(if sent { Pushed::Sent } else { Pushed::Held })
+}
+
+/// The push's text: who and where it comes from, the message as plain text when the channel needs
+/// it, how to answer when it is not the focused group, and a note when pushes run low.
+fn compose(app: &App, g: &Group, m: &Message, ch: &dyn Channel, st: &ChannelState, w: Words) -> Result<String> {
+    let body = if ch.caps().plain_text { text::plain(&m.text, w) } else { m.text.clone() };
+    let head = if m.kind == "ask" {
+        format!("❓ [{} · {} · {} #{}]", label(g), m.sender, w.decision(), m.id)
+    } else {
+        format!("[{} · {}]", label(g), m.sender)
+    };
+    let mut out = format!("{head}\n{body}");
+    let focus = st.focus.filter(|f| *f != g.id).and_then(|f| app.db().group(f).ok());
+    match focus {
+        Some(f) => out.push_str(&format!("\n{}", w.elsewhere(&label(&f), g.id))),
+        None if m.kind == "ask" => out.push_str(&format!("\n{}", w.reply_here())),
+        None => {}
+    }
+    if let Some(b) = ch.caps().pushes_per_inbound
+        && st.sent + 2 >= i64::from(b)
+    {
+        out.push_str(&format!("\n{}", w.quota_low()));
+    }
+    Ok(out)
+}
+
+/// Sends the text, then up to two of the message's images or files while the budget allows.
+/// False when the channel refused the text (the push is held).
+async fn send_with_media(app: &App, ch: &dyn Channel, g: &Group, m: &Message, text: String) -> Result<bool> {
+    let cid = ch.id();
+    let _guard = app.im.send_lock.lock().await;
+    app.im.sending.fetch_add(1, Ordering::SeqCst);
+    let result = async {
+        let st = app.db().channel_state(cid)?;
+        let (Some(auth), Some(token)) = (auth_of(&st), st.reply_token.clone()) else { return Ok(false) };
+        let mut sent = 0;
+        let mut refused = false;
+        let outcome = ch.send(&auth, &token, Outbound::Text(text)).await;
+        match outcome {
+            Ok(()) => sent += 1,
+            Err(e) => {
+                note_refusal(app, cid, e)?;
+                refused = true;
+            }
+        }
+        if !refused {
+            let budget = ch.caps().pushes_per_inbound.map(i64::from);
+            for path in media_of(g, m).into_iter().take(MAX_MEDIA) {
+                if budget.is_some_and(|b| st.sent + sent + 1 >= b) {
+                    break;
+                }
+                let Ok(bytes) = std::fs::read(&path) else { continue };
+                if bytes.len() as u64 > ch.caps().max_file_bytes {
+                    continue;
+                }
+                let name = crate::attachments::display_name(&path);
+                let item = if is_image(&name) { Outbound::Image { bytes } } else { Outbound::File { name, bytes } };
+                match ch.send(&auth, &token, item).await {
+                    Ok(()) => sent += 1,
+                    Err(e) => {
+                        note_refusal(app, cid, e)?;
+                        break;
+                    }
+                }
+            }
+        }
+        let db = app.db();
+        let mut st = db.channel_state(cid)?;
+        st.sent += sent;
+        db.save_channel_state(&st)?;
+        anyhow::Ok(!refused)
+    }
+    .await;
+    app.im.sending.fetch_sub(1, Ordering::SeqCst);
+    result
+}
+
+fn note_refusal(app: &App, cid: &str, e: SendError) -> Result<()> {
+    let db = app.db();
+    let mut st = db.channel_state(cid)?;
+    match e {
+        SendError::WindowClosed => st.window_closed = true,
+        SendError::AuthStale => st.stale = true,
+        SendError::Other(e) => {
+            db.save_channel_state(&st)?;
+            bail!(e)
+        }
+    }
+    db.save_channel_state(&st)
+}
+
+fn is_image(name: &str) -> bool {
+    let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
+    matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp")
+}
+
+/// The files a message carries: its attachments, and the attachments its text links to.
+fn media_of(g: &Group, m: &Message) -> Vec<std::path::PathBuf> {
+    let cwd = Path::new(&g.cwd);
+    let mut out: Vec<std::path::PathBuf> = m.attachments.iter().map(std::path::PathBuf::from).collect();
+    for name in crate::attachments::linked_names(&m.text) {
+        if let Ok(p) = crate::attachments::named(cwd, &name)
+            && !out.contains(&p)
+        {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Sends what was held back for the channel (decisions already answered are left out), as one
+/// push per group. Returns how many messages were held.
+async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
+    let cid = ch.id();
+    let held = app.db().outbox_take(cid)?;
+    if held.is_empty() {
+        return Ok(0);
+    }
+    let n = held.len();
+    let w = Words::new(&app.db().channel_state(cid)?.lang);
+    let mut by_group: Vec<(i64, Vec<Message>)> = vec![];
+    for (gid, mid) in held {
+        let Ok(m) = app.db().message(gid, mid) else { continue };
+        if m.kind == "ask" && !app.db().open_asks(gid)?.iter().any(|a| a.id == m.id) {
+            continue;
+        }
+        match by_group.iter_mut().find(|(g, _)| *g == gid) {
+            Some((_, list)) => list.push(m),
+            None => by_group.push((gid, vec![m])),
+        }
+    }
+    for (i, (gid, list)) in by_group.into_iter().enumerate() {
+        let g = app.db().group(gid)?;
+        let st = app.db().channel_state(cid)?;
+        let mut parts = vec![];
+        if i == 0 {
+            parts.push(w.held(n));
+        }
+        for m in &list {
+            parts.push(compose(app, &g, m, ch, &st, w)?);
+        }
+        let last = list.last().cloned().expect("a group with messages");
+        if !send_with_media(app, ch, &g, &last, parts.join("\n\n")).await? {
+            // refused again: back in the outbox
+            for m in &list {
+                app.db().outbox_add(cid, gid, m.id)?;
+            }
+            break;
+        }
+    }
+    emit_status(app);
+    Ok(n)
+}
+
+// ---------------------------------------------------------------- for the lead's prompt
+
+/// The channel block of the lead's wake prompt: where the boss is reachable, and whether the
+/// boss is away on it (the boss's latest message in the group came from it).
+pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
+    let cid = g.im_channel.as_deref()?;
+    let ch = app.im.channel(cid).ok()?;
+    let db = app.db();
+    let st = db.channel_state(cid).ok()?;
+    let away = db
+        .last_boss_message(g.id)
+        .ok()
+        .flatten()
+        .is_some_and(|m| m.meta.as_ref().and_then(|v| v["via"].as_str()) == Some(cid));
+    let reachable = if st.auth.is_none() || st.stale {
+        "logged out: pushes are not delivered"
+    } else if can_push(&st, ch.as_ref()) {
+        "pushes go out"
+    } else {
+        "pushes are held until the boss writes on it again"
+    };
+    let budget = ch
+        .caps()
+        .pushes_per_inbound
+        .map(|b| format!(", {} of {b} pushes left for the boss's last message", (i64::from(b) - st.sent).max(0)))
+        .unwrap_or_default();
+    let boss = if away {
+        format!("AWAY ON {} (the boss's latest message here came from it)", ch.name().to_uppercase())
+    } else {
+        "at the desktop app (the boss's latest message here came from the app)".to_string()
+    };
+    Some(format!(
+        "## IM\n- this group is on {} ({reachable}{budget}; plain text{})\n- boss: {boss}\n",
+        ch.name(),
+        if ch.caps().plain_text { "" } else { " or markdown" }
+    ))
+}
+
+/// The handover waits for pushes going out (up to `wait`).
+pub async fn settle(app: &App, wait: Duration) {
+    let until = Instant::now() + wait;
+    while app.im.sending.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}

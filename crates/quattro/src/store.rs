@@ -20,7 +20,31 @@ CREATE TABLE IF NOT EXISTS groups (
     chain_budget INTEGER NOT NULL DEFAULT 30,
     chain_used INTEGER NOT NULL DEFAULT 0,
     paused INTEGER NOT NULL DEFAULT 0,
+    im_channel TEXT,
     created_at TEXT NOT NULL
+);
+-- An IM channel's state (crate::im): its login, where its message stream continues, the boss's
+-- latest reply token and push budget, and the group the boss writes to from it.
+CREATE TABLE IF NOT EXISTS im_channels (
+    id TEXT PRIMARY KEY,
+    auth TEXT,
+    owner TEXT,
+    cursor TEXT NOT NULL DEFAULT '',
+    reply_token TEXT,
+    last_inbound_at INTEGER,
+    sent INTEGER NOT NULL DEFAULT 0,
+    window_closed INTEGER NOT NULL DEFAULT 0,
+    stale INTEGER NOT NULL DEFAULT 0,
+    focus INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    recent TEXT NOT NULL DEFAULT '[]',
+    lang TEXT NOT NULL DEFAULT 'zh-CN'
+);
+-- Pushes the channel did not take (its window closed): sent when the boss writes again.
+CREATE TABLE IF NOT EXISTS im_outbox (
+    id INTEGER PRIMARY KEY,
+    channel TEXT NOT NULL,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS members (
     id INTEGER PRIMARY KEY,
@@ -99,6 +123,7 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
         chain_budget: r.get("chain_budget")?,
         chain_used: r.get("chain_used")?,
         paused: r.get("paused")?,
+        im_channel: r.get("im_channel")?,
         created_at: r.get("created_at")?,
     })
 }
@@ -183,6 +208,10 @@ fn migrate(conn: &Connection) -> Result<()> {
              ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';",
         )?;
     }
+    let has_im = conn.prepare("SELECT 1 FROM pragma_table_info('groups') WHERE name = 'im_channel'")?.exists([])?;
+    if !has_im {
+        conn.execute_batch("ALTER TABLE groups ADD COLUMN im_channel TEXT;")?;
+    }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
         conn.execute_batch("ALTER TABLE messages ADD COLUMN meta TEXT;")?;
@@ -208,6 +237,34 @@ fn migrate(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// An IM channel's state (`im_channels`).
+#[derive(Clone, Debug)]
+pub struct ChannelState {
+    pub channel: String,
+    /// The login (driver-specific); `None` when logged out.
+    pub auth: Option<serde_json::Value>,
+    /// The boss's id on the channel.
+    pub owner: Option<String>,
+    /// Where the message stream continues.
+    pub cursor: String,
+    /// What a push needs from the boss's latest message.
+    pub reply_token: Option<String>,
+    /// When the boss last wrote (epoch ms).
+    pub last_inbound_at: Option<i64>,
+    /// Pushes since then.
+    pub sent: i64,
+    /// The channel refused a push: none until the boss writes again.
+    pub window_closed: bool,
+    /// The login expired.
+    pub stale: bool,
+    /// The group the boss writes to from the channel.
+    pub focus: Option<i64>,
+    /// Ids of the boss's latest messages (a repeated delivery is skipped).
+    pub recent: Vec<String>,
+    /// The language of what the channel says itself (command replies, labels).
+    pub lang: String,
+}
+
 /// Optional parts of a message beyond its text.
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct MessageExtra {
@@ -220,6 +277,9 @@ pub struct MessageExtra {
     /// A system notice's code and values (set by the daemon only, never read from a request).
     #[serde(skip)]
     pub meta: Option<serde_json::Value>,
+    /// The lead pushes it to the boss on the group's IM channel (`quattro say|ask --im`).
+    #[serde(default)]
+    pub im: bool,
 }
 
 /// Fields of a member that can be set on creation or edited later.
@@ -310,6 +370,96 @@ impl Store {
             self.conn.execute("UPDATE groups SET chain_budget = ? WHERE id = ?", params![v, id])?;
         }
         self.group(id)
+    }
+
+    /// Puts the group on an IM channel (or none): it leaves any other channel it was on.
+    pub fn set_group_channel(&self, id: i64, channel: Option<&str>) -> Result<Group> {
+        self.conn.execute("UPDATE groups SET im_channel = ? WHERE id = ?", params![channel, id])?;
+        self.group(id)
+    }
+
+    /// The groups on an IM channel, by id.
+    pub fn channel_groups(&self, channel: &str) -> Result<Vec<Group>> {
+        let mut stmt = self.conn.prepare("SELECT * FROM groups WHERE im_channel = ? ORDER BY id")?;
+        let rows = stmt.query_map([channel], group_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A channel's state (a fresh one the first time).
+    pub fn channel_state(&self, channel: &str) -> Result<ChannelState> {
+        self.conn.execute("INSERT OR IGNORE INTO im_channels (id) VALUES (?)", [channel])?;
+        Ok(self.conn.query_row("SELECT * FROM im_channels WHERE id = ?", [channel], |r| {
+            Ok(ChannelState {
+                channel: r.get("id")?,
+                auth: r.get::<_, Option<String>>("auth")?.and_then(|a| serde_json::from_str(&a).ok()),
+                owner: r.get("owner")?,
+                cursor: r.get("cursor")?,
+                reply_token: r.get("reply_token")?,
+                last_inbound_at: r.get("last_inbound_at")?,
+                sent: r.get("sent")?,
+                window_closed: r.get("window_closed")?,
+                stale: r.get("stale")?,
+                focus: r.get("focus")?,
+                recent: serde_json::from_str(&r.get::<_, String>("recent")?).unwrap_or_default(),
+                lang: r.get("lang")?,
+            })
+        })?)
+    }
+
+    pub fn save_channel_state(&self, s: &ChannelState) -> Result<()> {
+        self.conn.execute(
+            "UPDATE im_channels SET auth = ?, owner = ?, cursor = ?, reply_token = ?, last_inbound_at = ?, sent = ?,
+             window_closed = ?, stale = ?, focus = ?, recent = ?, lang = ? WHERE id = ?",
+            params![
+                s.auth.as_ref().map(serde_json::Value::to_string),
+                s.owner,
+                s.cursor,
+                s.reply_token,
+                s.last_inbound_at,
+                s.sent,
+                s.window_closed,
+                s.stale,
+                s.focus,
+                serde_json::to_string(&s.recent)?,
+                s.lang,
+                s.channel
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Holds a push back until the boss writes on the channel again.
+    pub fn outbox_add(&self, channel: &str, group_id: i64, message_id: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO im_outbox (channel, group_id, message_id) VALUES (?, ?, ?)",
+            params![channel, group_id, message_id],
+        )?;
+        Ok(())
+    }
+
+    /// The pushes held back for a channel, oldest first; they leave the outbox.
+    pub fn outbox_take(&self, channel: &str) -> Result<Vec<(i64, i64)>> {
+        let mut stmt = self.conn.prepare("SELECT group_id, message_id FROM im_outbox WHERE channel = ? ORDER BY id")?;
+        let rows: Vec<(i64, i64)> =
+            stmt.query_map([channel], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        self.conn.execute("DELETE FROM im_outbox WHERE channel = ?", [channel])?;
+        Ok(rows)
+    }
+
+    pub fn outbox_count(&self, channel: &str) -> Result<i64> {
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM im_outbox WHERE channel = ?", [channel], |r| r.get(0))?)
+    }
+
+    /// The boss's latest message in a group.
+    pub fn last_boss_message(&self, group_id: i64) -> Result<Option<Message>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT * FROM messages WHERE group_id = ? AND sender = 'boss' ORDER BY id DESC LIMIT 1",
+                [group_id],
+                message_row,
+            )
+            .optional()?)
     }
 
     pub fn delete_group(&self, id: i64) -> Result<()> {

@@ -43,6 +43,9 @@ pub enum Cmd {
         /// A file to post with the message (an image is shown in the chat); repeatable
         #[arg(long = "attach")]
         attach: Vec<PathBuf>,
+        /// Lead only: also push it to the boss on the group's IM channel (WeChat …)
+        #[arg(long)]
+        im: bool,
         text: Vec<String>,
     },
     /// Ask the boss for a decision (lead only). It waits in the boss's open decisions until the boss answers.
@@ -52,6 +55,9 @@ pub enum Cmd {
         /// A file to show with the question (e.g. the options as images); repeatable
         #[arg(long = "attach")]
         attach: Vec<PathBuf>,
+        /// Also push it to the boss on the group's IM channel (WeChat …)
+        #[arg(long)]
+        im: bool,
         text: Vec<String>,
     },
     /// Show messages you have not seen yet
@@ -350,25 +356,25 @@ pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::new(cli.group)?;
     let c = &ctx.client;
     match cli.cmd {
-        Cmd::Say { file, attach, text } => {
+        Cmd::Say { file, attach, im, text } => {
             let attachments = upload(&ctx, &attach)?;
             let text = message_text(file, text, !attachments.is_empty())?;
-            let m: Message = c.json(
+            let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
-                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments })),
+                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "im": im })),
             )?;
-            println!("posted #{}", m.id);
+            println!("posted #{}{}", v["id"], pushed_note(&v));
         }
-        Cmd::Ask { file, attach, text } => {
+        Cmd::Ask { file, attach, im, text } => {
             let attachments = upload(&ctx, &attach)?;
             let text = message_text(file, text, !attachments.is_empty())?;
-            let m: Message = c.json(
+            let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
-                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "ask": true })),
+                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "ask": true, "im": im })),
             )?;
-            println!("posted #{}", m.id);
+            println!("posted #{}{}", v["id"], pushed_note(&v));
         }
         Cmd::Read { before: Some(before), limit } => {
             let msgs: Vec<Message> =
@@ -527,6 +533,17 @@ fn check_text(s: &str) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// What became of an `--im` push, for the agent.
+fn pushed_note(v: &Value) -> &'static str {
+    match v["pushed"].as_str() {
+        Some("sent") => " (pushed to the boss on IM)",
+        Some("held") => " (held: the boss's IM takes pushes again once the boss writes there; it goes out then)",
+        Some("no_channel") => " (this group is on no IM channel: shown in the app only)",
+        Some("logged_out") => " (the IM channel is logged out: shown in the app only)",
+        _ => "",
+    }
 }
 
 #[cfg(test)]

@@ -20,6 +20,13 @@ const AMBIENT_LIMIT: i64 = 30;
 
 pub async fn run(app: Arc<App>) {
     loop {
+        // handing over to a newer daemon: leave once the last running turn has ended (and pushes
+        // to the boss going out now have gone)
+        if app.draining() && app.running.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            crate::im::settle(&app, Duration::from_secs(2)).await;
+            eprintln!("quattro: handed over; exiting");
+            std::process::exit(0);
+        }
         if let Err(e) = tick(&app) {
             eprintln!("quattro: scheduler: {e:#}");
         }
@@ -37,12 +44,8 @@ const PARK_AFTER: Duration = Duration::from_secs(30);
 /// Starts a turn for every member that needs one, within the concurrency cap; puts away the
 /// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
-    // handing over to a newer daemon: start nothing; leave once the last running turn has ended
+    // handing over to a newer daemon: start nothing (run() leaves once nothing runs)
     if app.draining() {
-        if app.running.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
-            eprintln!("quattro: handed over; exiting");
-            std::process::exit(0);
-        }
         return Ok(());
     }
     park_idle(app);
@@ -171,7 +174,10 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let scratch = scratch_dir.to_string_lossy().replace('\\', "/");
     let vars = Vars { member: &member, group: &group, bin: &bin, scratch: &scratch };
     let system = prompts::system(&vars);
-    let prompt = prompts::wake(&Wake { group: &group, team: &team, messages: &messages, omitted, my_cards: &my_cards });
+    // the lead of a group on an IM channel is told where the boss is
+    let im = if member.is_lead { crate::im::prompt_block(app, &group) } else { None };
+    let prompt =
+        prompts::wake(&Wake { group: &group, team: &team, messages: &messages, omitted, my_cards: &my_cards, im });
     // engines that take messages mid-turn get them through this channel (see App::post)
     let (input, live) = if engine::live_input(&member.engine) {
         let (tx, rx) = mpsc::unbounded_channel();

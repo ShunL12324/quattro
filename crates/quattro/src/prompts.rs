@@ -72,6 +72,8 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     let marker = if for_me { "►" } else { " " };
     let sender = if m.kind == "system" { "(system)" } else { &m.sender };
     let ask = if m.kind == "ask" { "[decision request] " } else { "" };
+    // the boss wrote it on an IM channel (WeChat …): answer there with `--im`
+    let via = m.meta.as_ref().and_then(|v| v["via"].as_str()).map(|c| format!("[via {c}] ")).unwrap_or_default();
     let text = m.text.trim().replace('\n', "\n      ");
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
     let files = if m.attachments.is_empty() {
@@ -79,7 +81,7 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     } else {
         format!("\n      attachments: {}", m.attachments.join(", "))
     };
-    format!("{marker} #{} [{time}] {sender}: {ask}{reply}{text}{files}", m.id)
+    format!("{marker} #{} [{time}] {sender}: {via}{ask}{reply}{text}{files}", m.id)
 }
 
 pub fn format_team(team: &[Member]) -> String {
@@ -121,6 +123,8 @@ pub struct Wake<'a> {
     /// Unseen messages left out of `messages`.
     pub omitted: i64,
     pub my_cards: &'a [Card],
+    /// For the lead of a group on an IM channel: the channel and where the boss is (crate::im).
+    pub im: Option<String>,
 }
 
 pub fn wake(w: &Wake) -> String {
@@ -136,6 +140,10 @@ pub fn wake(w: &Wake) -> String {
             "({} older unseen messages are not shown; `quattro read --before {first}` shows them.)\n",
             w.omitted
         ));
+    }
+    if let Some(im) = &w.im {
+        s.push('\n');
+        s.push_str(im);
     }
     if !w.my_cards.is_empty() {
         s.push_str("\n## Your open cards\n");
