@@ -641,19 +641,63 @@
   }
 }
 
-.sa-flow {
-  stroke-width: 1.7;
-  stroke-dasharray: 0.16 0.84;
-  animation: sa-flow 2.2s var(--ease-standard) infinite;
+/* the stream: dashes marching on, one pattern length per beat (user units, so it keeps its pace) */
+.sa-march {
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  animation: sa-march 0.9s linear infinite;
 }
 
-@keyframes sa-flow {
-  from {
-    stroke-dashoffset: 0.16;
+.stage-track--mini .sa-march {
+  stroke-width: 1.4;
+  stroke-dasharray: 2.4 2.2;
+  animation-name: sa-march-mini;
+  animation-duration: 0.7s;
+}
+
+@keyframes sa-march {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+
+@keyframes sa-march-mini {
+  to {
+    stroke-dashoffset: -4.6;
+  }
+}
+
+/* a brighter pulse rides the stream and fades out at 已完成 */
+.sa-comet {
+  stroke: var(--signal);
+  stroke-width: 3.2;
+  stroke-dasharray: 0.12 0.88;
+  filter: drop-shadow(0 0 2px var(--signal));
+  animation: sa-comet 1.8s var(--ease-standard) infinite;
+}
+
+.stage-track--mini .sa-comet {
+  stroke-width: 2.2;
+  stroke-dasharray: 0.22 0.78;
+}
+
+@keyframes sa-comet {
+  0% {
+    stroke-dashoffset: 0.12;
+    opacity: 0;
   }
 
-  to {
-    stroke-dashoffset: -0.84;
+  15% {
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    stroke-dashoffset: -0.88;
+    opacity: 0;
   }
 }
 
@@ -694,7 +738,8 @@
 @media (prefers-reduced-motion: reduce) {
   .sa-draw,
   .sa-orbit,
-  .sa-flow,
+  .sa-march,
+  .sa-comet,
   .sa-beat,
   .tcard-body,
   .task-stage-list,
@@ -702,8 +747,8 @@
     animation: none;
   }
 
-  .sa-flow {
-    stroke-dasharray: none;
+  .sa-comet {
+    display: none;
   }
 }
 
