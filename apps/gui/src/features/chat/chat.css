@@ -743,3 +743,42 @@ code.c {
 .att-img:hover img {
   opacity: 0.92;
 }
+
+/* an image a message shows where it stands in its text, with its caption */
+.att-img--inline {
+  display: grid;
+  margin: 6px 0;
+  justify-items: start;
+}
+
+.att-caption {
+  padding: 6px 10px 8px;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  text-align: start;
+}
+
+/* a file a message links to: a small chip inside the text */
+.att-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  font: inherit;
+  font-size: 0.92em;
+  vertical-align: baseline;
+  color: var(--text-1);
+  background: var(--surface-hover);
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+
+.att-inline:hover {
+  background: var(--line);
+}
+
+.att-inline > svg {
+  color: var(--text-3);
+}

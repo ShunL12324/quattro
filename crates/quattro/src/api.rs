@@ -280,18 +280,19 @@ async fn upload_attachment(
     body: axum::body::Bytes,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    let dir = std::path::Path::new(&g.cwd).join(".quattro").join("attachments");
+    let dir = crate::attachments::dir(std::path::Path::new(&g.cwd));
     std::fs::create_dir_all(&dir)?;
-    let safe: String = q.name.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
-    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S%3f");
-    let path = dir.join(format!("{stamp}-{safe}"));
+    let path = dir.join(crate::attachments::stored_name(&q.name));
     std::fs::write(&path, &body)?;
     ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": body.len() }))
 }
 
 #[derive(Deserialize)]
 struct AttachmentQuery {
-    path: String,
+    /// A stored name (`attachment:<name>` in a message) …
+    name: Option<String>,
+    /// … or the absolute path of an uploaded file (a message's attachment list).
+    path: Option<String>,
 }
 
 /// An attachment's bytes, for previews and for opening it (only files in the group's attachments
@@ -303,11 +304,19 @@ async fn attachment(
 ) -> Result<Response, ApiError> {
     use axum::response::IntoResponse;
     let g = group(&app, &key)?;
-    let dir = std::path::Path::new(&g.cwd).join(".quattro").join("attachments").canonicalize()?;
-    let path = std::path::Path::new(&q.path).canonicalize().context("no such attachment")?;
-    if !path.starts_with(&dir) {
-        return Err(anyhow::anyhow!("not an attachment of this group").into());
-    }
+    let cwd = std::path::Path::new(&g.cwd);
+    let path = match (q.name, q.path) {
+        (Some(name), _) => crate::attachments::named(cwd, &name)?,
+        (None, Some(path)) => {
+            let dir = crate::attachments::dir(cwd).canonicalize()?;
+            let path = std::path::Path::new(&path).canonicalize().context("no such attachment")?;
+            if !path.starts_with(&dir) {
+                return Err(anyhow::anyhow!("not an attachment of this group").into());
+            }
+            path
+        }
+        (None, None) => return Err(anyhow::anyhow!("name or path").into()),
+    };
     let bytes = tokio::fs::read(&path).await?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let mime = match ext.as_str() {

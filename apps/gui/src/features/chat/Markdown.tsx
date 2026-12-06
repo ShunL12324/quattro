@@ -6,6 +6,7 @@ import { type ReactNode, useMemo } from "react";
 import { Icon } from "../../design";
 import { type Card, inTauri } from "../../lib/api";
 import { actions } from "../../lib/store";
+import { InlineFile, InlineImage } from "./Inline";
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 /**
@@ -66,9 +67,10 @@ export function MarkdownBody({ text, names, cards }: { text: string; names: Set<
   return out;
 }
 
-// the app's own link kinds pass the URL policy; everything else keeps the library's (unsafe protocols removed)
+// the app's own link kinds pass the URL policy (attachment:<name> = a file the daemon kept for the
+// message); everything else keeps the library's (unsafe protocols removed)
 const urlTransform = (url: string, _kind: "link" | "image", defaultUrl: string) =>
-  /^(mention:[a-z][\w-]*|card:\d+)$/.test(url) ? url : defaultUrl;
+  /^(mention:[a-z][\w-]*|card:\d+|attachment:[^/\\]+)$/.test(url) ? url : defaultUrl;
 const extensions = [autolinksExtension()];
 
 function render(md: string, cards: Card[]): ReactNode {
@@ -78,7 +80,14 @@ function render(md: string, cards: Card[]): ReactNode {
     urlTransform,
     extensions,
     components: {
+      img: ({ src = "", alt = "" }: { src?: string; alt?: string }) =>
+        src.startsWith("attachment:") ? (
+          <InlineImage name={src.slice(11)} alt={alt} />
+        ) : (
+          <img src={src} alt={alt} loading="lazy" />
+        ),
       a: ({ href = "", children }: { href?: string; children?: ReactNode }) => {
+        if (href.startsWith("attachment:")) return <InlineFile name={href.slice(11)}>{children}</InlineFile>;
         if (href.startsWith("mention:")) {
           const n = href.slice(8);
           return <span className={`mention ${n === "boss" ? "mention--boss" : ""}`}>{children}</span>;

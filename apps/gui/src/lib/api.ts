@@ -223,6 +223,9 @@ export class Api {
   /** Where an attachment's bytes are served (image previews, opening it in a browser). */
   attachmentUrl = (id: number, path: string) =>
     `${this.base}/api/groups/${id}/attachments?${new URLSearchParams({ path })}`;
+  /** An attachment by its stored name (`attachment:<name>` in a message). */
+  attachmentNamed = (id: number, name: string) =>
+    `${this.base}/api/groups/${id}/attachments?${new URLSearchParams({ name })}`;
   tree = (id: number, path = "") =>
     this.call<TreeEntry[]>("GET", `/api/groups/${id}/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) =>

@@ -1,5 +1,6 @@
 mod api;
 mod app;
+mod attachments;
 mod changes;
 mod cli;
 mod engine;

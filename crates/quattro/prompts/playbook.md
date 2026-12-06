@@ -47,7 +47,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 ## CLI   `quattro` (on PATH · {{bin}} · already knows who/where you are)
 ```
 quattro say --file PATH    # post (the text in a file; see below)
-quattro say --file PATH --attach IMG  # post with a file shown in the chat (repeatable)
+quattro say --file PATH --attach F    # post with files under it (repeatable); inline: see below
 quattro read [--before ID] # new messages; older history
 quattro team               # members, roles, current activity
 quattro board              # task board; quattro card … edits it
@@ -55,6 +55,6 @@ quattro ask --file PATH    # lead only: a decision for the boss (→ 待你决�
 quattro guide board|worktree|collab{{lead_topics}}
 ```
 - message text never goes inside shell quotes (shells eat backticks, `$` and backslashes; PowerShell turns `` `b `` `` `r `` into control codes): write it to a file in {{scratch}} (yours, outside the project) with your file tool → `quattro say --file PATH` (same for `quattro ask --file PATH`) · bash only: `quattro say - <<'EOF'` … `EOF`
-- something to see (a screenshot, render, chart, report, build output) → attach it with `--attach PATH` (images show in the chat; works for `ask` too); ✗ only a path in the text
+- something to see (a screenshot, render, chart, report, log) → put it in the text where it belongs: an image `![what it shows](PATH)`, a file `[its name](PATH)` (absolute or relative to {{cwd}}; `<PATH>` when it has spaces). The chat shows it right there and keeps a copy. Files only at the end: `--attach PATH`. ✗ a bare path
 - MUST `quattro guide worktree` before changing code · `quattro guide board` before touching cards
 - long task → `quattro read` now and then
