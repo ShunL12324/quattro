@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { avatars, lib, STAGES, stageName } from "./helpers";
+import { avatars, lib, stageName,STAGES } from "./helpers";
 /** Raw SVG markup inside a box that does not affect layout. */
 function Svg({ html, className = "" }: { html: string; className?: string }) {
   return <span className={`svgbox ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
