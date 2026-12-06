@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Flag, Icon } from "../../design";
 import { type Card, type Message, type Turn } from "../../lib/api";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
+import { channelName } from "../../lib/im";
 import { noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
@@ -184,6 +185,13 @@ export const MessageRow = memo(function MessageRow({
             </div>
             <div className="boss-lane">
               {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
+              {m.meta?.via && (
+                <span className="im-tag">
+                  {m.meta.voice
+                    ? t("message.viaVoice", { channel: channelName(m.meta.via) })
+                    : t("message.via", { channel: channelName(m.meta.via) })}
+                </span>
+              )}
               <Actions m={m} groupId={groupId} />
             </div>
           </div>
@@ -195,6 +203,9 @@ export const MessageRow = memo(function MessageRow({
             <div className="msg-head">
               <span className="msg-name">{m.sender}</span>
               {needs && <Flag kind="needs" />}
+              {m.meta?.im && (
+                <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>
+              )}
               {m.kind === "ask" && !needs && (
                 <span className="decided">
                   <Icon name="check" size={12} />

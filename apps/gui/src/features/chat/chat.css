@@ -795,3 +795,17 @@ code.c {
 .att-inline > svg {
   color: var(--text-3);
 }
+
+/* an IM channel's quiet mark: a boss message written there, or a message the lead pushed there */
+.im-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+  background: var(--line-faint);
+  white-space: nowrap;
+}

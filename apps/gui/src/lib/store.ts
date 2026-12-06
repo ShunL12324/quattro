@@ -1,7 +1,17 @@
 // App state: a small external store fed by the daemon's event stream.
 import { useSyncExternalStore } from "react";
 
-import { type Api, type Card, type CardStatus, type DaemonEvent, type Group, type Member, type Message } from "./api";
+import {
+  type Api,
+  type Card,
+  type CardStatus,
+  type DaemonEvent,
+  type Group,
+  type ImStatus,
+  type Member,
+  type Message,
+} from "./api";
+import { followAppLanguage, syncImLang } from "./im";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 
@@ -59,6 +69,8 @@ export interface State {
   runSeq: number;
   /** The daemon is handing over to a newer one (after an update). */
   draining: boolean;
+  /** IM channels (WeChat …): login, push window, groups on them. */
+  im: ImStatus[];
 }
 
 const SEEN_KEY = "quattro.seen";
@@ -120,6 +132,7 @@ let state: State = {
   seen: loadSeen(),
   runSeq: 0,
   draining: false,
+  im: [],
 };
 const listeners = new Set<() => void>();
 
@@ -207,11 +220,21 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
 export const actions = {
   start(api: Api) {
     set({ api, connected: null, error: null });
+    followAppLanguage();
     const refresh = () => {
       void actions.reload().catch((e) => actions.fail(String(e.message)));
       // a daemon that started handing over before this connection (the app asked it at launch)
       void api.health().then(
         (h) => api === state.api && set({ draining: !!h.draining }),
+        () => undefined,
+      );
+      // the IM channels, and the app's language for what they say
+      void api.im().then(
+        (im) => {
+          if (api !== state.api) return;
+          set({ im });
+          syncImLang(api);
+        },
         () => undefined,
       );
     };
@@ -425,6 +448,9 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "draining":
       set({ draining: true });
+      break;
+    case "im":
+      set({ im: e.channels });
       break;
   }
 }

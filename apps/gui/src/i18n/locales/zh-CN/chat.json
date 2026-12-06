@@ -7,7 +7,10 @@
     "copy": "复制",
     "copied": "已复制",
     "copyFailed": "复制失败",
-    "decided": "已决定"
+    "decided": "已决定",
+    "via": "来自{{channel}}",
+    "viaVoice": "{{channel}}语音",
+    "pushedTo": "已推{{channel}}"
   },
   "readMark": {
     "read": "已读",

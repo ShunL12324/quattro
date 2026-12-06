@@ -18,6 +18,8 @@ export interface Group {
   chain_budget: number;
   chain_used: number;
   paused: boolean;
+  /** The IM channel the group is on ("wechat"); at most one per group. */
+  im_channel?: string | null;
   created_at: string;
   /** Only in the list response: newest message id, and how many messages wait on the boss. */
   last_message_id?: number;
@@ -53,8 +55,17 @@ export interface Message {
   kind: "chat" | "system" | "ask";
   reply_to: number | null;
   attachments: string[];
-  /** A system notice's code and values (lib/notice.ts); absent on other messages and older notices. */
-  meta?: { code: string; params: Record<string, unknown> } | null;
+  /**
+   * A system notice's code and values (lib/notice.ts); on a boss message written on an IM channel,
+   * `via` (and `voice` for a transcript); on a message the lead pushed to the boss's IM, `im`.
+   */
+  meta?: {
+    code?: string;
+    params?: Record<string, unknown>;
+    via?: string;
+    voice?: boolean;
+    im?: string;
+  } | null;
   created_at: string;
 }
 
@@ -103,7 +114,35 @@ export type DaemonEvent =
   | { kind: "card"; group_id: number; card: Card }
   | { kind: "run"; group_id: number; run: Run }
   /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
-  | { kind: "draining" };
+  | { kind: "draining" }
+  /** An IM channel changed (login, push window, groups on it). */
+  | { kind: "im"; channels: ImStatus[] };
+
+/** A step of logging in to an IM channel. */
+export type ImLoginStep = { state: "qr"; svg: string } | { state: "scanned" } | { state: "need_code" };
+
+/** An IM channel as the daemon reports it (crates/quattro/src/im/mod.rs, Status). */
+export interface ImStatus {
+  id: string;
+  name: string;
+  logged_in: boolean;
+  /** The login expired: scan again. */
+  stale: boolean;
+  /** The boss has written within the window, so pushes go out. */
+  window_open: boolean;
+  /** When the window closes (epoch ms). */
+  window_ends_at: number | null;
+  sent: number;
+  budget: number | null;
+  /** Pushes held until the boss writes again. */
+  held: number;
+  /** The group the boss writes to from the channel. */
+  focus: number | null;
+  groups: number[];
+  lang: string;
+  /** A login in progress, or the last one's error. */
+  login: { step: ImLoginStep | null; error: string | null; active: boolean } | null;
+}
 
 export interface MemberConfig {
   role?: string;
@@ -272,8 +311,16 @@ export class Api {
   group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });
-  updateGroup = (id: number, patch: Partial<Pick<Group, "name" | "cwd" | "chain_budget">>) =>
+  updateGroup = (id: number, patch: Partial<Pick<Group, "name" | "cwd" | "chain_budget" | "im_channel">>) =>
     this.call<Group>("PATCH", this.g(id), patch);
+
+  /** IM channels: their state, logging in and out, the language they speak in. */
+  im = () => this.call<ImStatus[]>("GET", "/api/im");
+  imLogin = (id: string) => this.call("POST", `/api/im/${id}/login`);
+  imCode = (id: string, code: string) => this.call("POST", `/api/im/${id}/code`, { code });
+  imCancel = (id: string) => this.call("POST", `/api/im/${id}/cancel`);
+  imLogout = (id: string) => this.call("POST", `/api/im/${id}/logout`);
+  imLang = (id: string, lang: string) => this.call("PATCH", `/api/im/${id}`, { lang });
   deleteGroup = (id: number) => this.call("DELETE", this.g(id));
 
   messages = (id: number, opts: { before?: number; limit?: number } = {}) => {

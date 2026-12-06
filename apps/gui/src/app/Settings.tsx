@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../design";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
-import { ENGINES, type EngineStatus, inTauri } from "../lib/api";
+import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
 import { fullTime } from "../lib/format";
+import { channelName, hoursUntil } from "../lib/im";
 import { type MotionPref, setPref, type ThemePref, usePrefs } from "../lib/prefs";
 import { actions, useStore } from "../lib/store";
 import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate, useUpdate } from "../lib/updater";
@@ -96,6 +97,158 @@ function UpdateSection({ version }: { version: string | null }) {
   );
 }
 
+/** One IM channel: log in with a QR code, or what it is doing once logged in. */
+function ImChannel({ ch }: { ch: ImStatus }) {
+  const { t } = useTranslation(["settings", "common"]);
+  const api = useStore((s) => s.api);
+  const groups = useStore((s) => s.groups);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const name = channelName(ch.id);
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      actions.fail(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const login = ch.login?.active ? ch.login : null;
+  const step = login?.step;
+  const on = groups.filter((g) => ch.groups.includes(g.id));
+
+  if (login) {
+    return (
+      <div className="aset-im">
+        <div className="aset-im-head">
+          <span className="aset-row-title">{name}</span>
+          <span className="grow" />
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => void run(() => api!.imCancel(ch.id))}>
+            {t("common:action.cancel")}
+          </button>
+        </div>
+        <div className="aset-im-login">
+          {step?.state === "qr" ? (
+            // drawn by the daemon from the channel's login code (not from a page)
+            <div className="aset-qr" dangerouslySetInnerHTML={{ __html: step.svg }} />
+          ) : (
+            <div className="aset-qr aset-qr--wait" />
+          )}
+          <div className="aset-im-steps">
+            <span className="aset-row-title">
+              {step?.state === "scanned"
+                ? t("im.scanned")
+                : step?.state === "need_code"
+                  ? t("im.codePrompt")
+                  : step?.state === "qr"
+                    ? t("im.scan", { channel: name })
+                    : t("im.preparing")}
+            </span>
+            {step?.state === "need_code" && (
+              <form
+                className="aset-im-code"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (code.trim()) void run(() => api!.imCode(ch.id, code.trim()));
+                }}
+              >
+                <input
+                  className="input"
+                  value={code}
+                  inputMode="numeric"
+                  aria-label={t("im.codePrompt")}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+                <button type="submit" className="btn btn--sm" disabled={busy || !code.trim()}>
+                  {t("im.submitCode")}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ch.logged_in || ch.stale) {
+    return (
+      <div className="aset-im">
+        <Row
+          title={name}
+          help={
+            ch.login?.error
+              ? t("im.loginFailed", { error: ch.login.error })
+              : ch.stale
+                ? t("im.stale")
+                : t("im.loggedOut")
+          }
+        >
+          <button
+            type="button"
+            className="btn btn--sm btn--primary"
+            disabled={busy}
+            onClick={() => void run(() => api!.imLogin(ch.id))}
+          >
+            {t("im.login")}
+          </button>
+        </Row>
+      </div>
+    );
+  }
+
+  const hours = hoursUntil(ch.window_ends_at);
+  const status = !ch.window_open
+    ? t("im.windowClosed", { channel: name })
+    : ch.budget === null
+      ? t("im.windowOpenFree", { hours })
+      : t("im.windowOpen", { hours, sent: ch.sent, budget: ch.budget });
+  return (
+    <div className="aset-im">
+      <Row title={name} help={status}>
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={busy}
+          onClick={() => void run(() => api!.imLogout(ch.id))}
+        >
+          {t("im.logout")}
+        </button>
+      </Row>
+      {ch.held > 0 && <p className="aset-note">{t("im.held", { count: ch.held })}</p>}
+      <div className="aset-im-groups">
+        <span className="aset-row-help">{t("im.groups")}</span>
+        {on.length ? (
+          on.map((g) => (
+            <span key={g.id} className={`aset-im-group ${ch.focus === g.id ? "is-focus" : ""}`}>
+              #{g.id} {g.name}
+              {ch.focus === g.id && <span className="aset-im-focus">{t("im.focused")}</span>}
+            </span>
+          ))
+        ) : (
+          <span className="aset-row-help">{t("im.noGroups", { channel: name })}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ImSection() {
+  const { t } = useTranslation("settings");
+  const channels = useStore((s) => s.im);
+  if (!channels.length) return null;
+  return (
+    <section className="aset-sec">
+      <h5>{t("im.title")}</h5>
+      <p className="aset-note">{t("im.help")}</p>
+      {channels.map((c) => (
+        <ImChannel key={c.id} ch={c} />
+      ))}
+    </section>
+  );
+}
+
 export function Settings() {
   const { t } = useTranslation("settings");
   const api = useStore((s) => s.api);
@@ -165,6 +318,7 @@ export function Settings() {
           />
         </Row>
       </section>
+      <ImSection />
       <section className="aset-sec">
         <h5>{t("engines.title")}</h5>
         <div className="aset-engines">
