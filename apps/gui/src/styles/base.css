@@ -212,7 +212,6 @@ button.rail-item.on {
   background-color: var(--surface-raised);
 }
 
-button.card,
 button.taskref {
   border: 0;
   text-align: start;
