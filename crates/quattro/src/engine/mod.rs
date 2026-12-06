@@ -46,6 +46,9 @@ pub struct TurnCtx<'a> {
     /// Messages for the member that arrive while the turn runs (engines that take input
     /// mid-turn). The engine closes it when the turn is over: later messages wait for the next.
     pub live: Option<&'a mut mpsc::UnboundedReceiver<String>>,
+    /// Events the engine reports about this turn as they happen (Claude Code hooks: the JSON each
+    /// hook posts to the daemon), for engines that report them (`reports_turns`).
+    pub hooks: Option<&'a mut mpsc::UnboundedReceiver<Value>>,
     /// Reports what the agent is doing now (one line).
     pub activity: &'a (dyn Fn(String) + Send + Sync),
 }
@@ -65,6 +68,12 @@ pub struct Outcome {
 /// Whether the engine takes messages while a turn runs.
 pub fn live_input(engine: &str) -> bool {
     matches!(engine, "claude" | "codex" | "agy")
+}
+
+/// Engines whose sessions report their turns to the daemon (`POST /api/hooks/claude`): when the
+/// member takes a message, when its turn ends or fails. Others report through their own protocol.
+pub fn reports_turns(engine: &str) -> bool {
+    engine == "claude"
 }
 
 pub async fn run_turn(engine: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {

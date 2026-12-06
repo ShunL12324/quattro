@@ -194,10 +194,21 @@ fn write_settings(ctx: &TurnCtx) -> Result<PathBuf> {
     for (k, v) in provider_env().into_iter().chain(ctx.env.iter().cloned()) {
         env.insert(k, v.into());
     }
+    // the session reports its turns to the daemon as they happen (Claude Code http hooks)
+    let base = ctx.env.iter().find(|(k, _)| k == "QUATTRO_URL").map_or("", |(_, v)| v.as_str());
+    let url = format!("{base}/api/hooks/claude?member={}", ctx.member.id);
+    let hook = json!([{ "hooks": [{ "type": "http", "url": url, "timeout": 5 }] }]);
+    let hooks: serde_json::Map<String, Value> =
+        // (SessionStart is not sent to http hooks; UserPromptSubmit tells when a message is taken)
+        ["UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"]
+            .iter()
+            .map(|e| (e.to_string(), hook.clone()))
+            .collect();
     let settings = json!({
         "crossSessionInbound": "accept",
         "worktree": { "bgIsolation": "none" },
         "env": env,
+        "hooks": hooks,
     });
     let file = dir.join("claude-settings.json");
     std::fs::write(&file, serde_json::to_string_pretty(&settings)?)?;
@@ -425,19 +436,32 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
 }
 
 /// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
+///
+/// The session tells when the turn is over through its hooks (`Stop`, `StopFailure`; a
+/// `SessionEnd` mid-turn means it went away), the moment it happens. The status file is the
+/// fallback — hooks turned off by a policy, a process that died: idle for a moment, the turn is
+/// over. It also covers a turn that leaves background tasks running, which the session goes on
+/// with after its `Stop`.
 async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcome {
     let mut out = Outcome::default();
     let started = Instant::now();
-    let mut working = false; // the session has shown it took the message
+    let mut seen = Seen::default();
     let mut idle_since: Option<Instant> = None;
-    let mut last_error: Option<String> = None;
     let mut path = transcript(session);
     let mut tick = tokio::time::interval(POLL);
     let mut checked_alive = Instant::now();
     let mut rewoken = false;
+    let mut live_rx = ctx.live.take();
+    let mut hooks_rx = ctx.hooks.take();
     loop {
         let incoming = async {
-            match ctx.live.as_mut() {
+            match live_rx.as_mut() {
+                Some(rx) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        let reported = async {
+            match hooks_rx.as_mut() {
                 Some(rx) => rx.recv().await,
                 None => std::future::pending().await,
             }
@@ -460,26 +484,43 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcom
                 }
                 idle_since = None;
             }
+            Some(event) = reported => {
+                if str_at(&event, "/session_id") != Some(session) {
+                    continue;
+                }
+                let name = str_at(&event, "/hook_event_name").unwrap_or_default();
+                log(ctx.log, &format!("--- {name} ---"));
+                let failure = match name {
+                    "UserPromptSubmit" => {
+                        seen.working = true;
+                        idle_since = None;
+                        continue;
+                    }
+                    // background tasks still running: the session goes on; the status file tells
+                    "Stop" if nothing_running(event.get("background_tasks")) => None,
+                    "StopFailure" => Some(
+                        str_at(&event, "/last_assistant_message")
+                            .or_else(|| str_at(&event, "/error"))
+                            .map_or_else(|| "the turn failed".to_string(), |e| one_line(e, 300)),
+                    ),
+                    "SessionEnd" if seen.working => Some("the Claude Code session ended during the turn".into()),
+                    _ => continue,
+                };
+                catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
+                if failure.is_none() && take_late(ctx, session, &mut live_rx).await {
+                    idle_since = None;
+                    continue;
+                }
+                out.error = failure.or(seen.error.take());
+                out.ok = out.error.is_none();
+                return out;
+            }
             _ = tick.tick() => {
                 // new transcript lines: the run log, and what the agent is doing
                 if path.is_none() {
                     path = transcript(session);
                 }
-                if let Some(p) = &path {
-                    for line in read_new(p, &mut offset) {
-                        log(ctx.log, &line);
-                        if let Some(v) = parse_json(&line) {
-                            if let Some(a) = activity(&v) {
-                                out.did_work = true;
-                                working = true;
-                                (ctx.activity)(a);
-                            }
-                            if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
-                                last_error = text_of(&v).map(|t| one_line(&t, 300));
-                            }
-                        }
-                    }
-                }
+                catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
                 let mut status = live(session).map(|l| (l.status, l.pid));
                 // now and then: is the process behind the status file still there?
                 if checked_alive.elapsed() > Duration::from_secs(5) {
@@ -491,36 +532,26 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcom
                 let status = status.map(|(s, _)| s);
                 match status.as_deref() {
                     Some("busy" | "shell") => {
-                        working = true;
+                        seen.working = true;
                         idle_since = None;
                     }
-                    Some("idle") | None if working => {
+                    Some("idle") | None if seen.working => {
                         let since = *idle_since.get_or_insert_with(Instant::now);
                         if since.elapsed() >= SETTLE {
                             // over, unless messages arrived just now: then it goes on with them
-                            if let Some(rx) = ctx.live.as_mut() {
-                                rx.close();
-                                let mut more = false;
-                                while let Ok(text) = rx.try_recv() {
-                                    log(ctx.log, &format!("--- live input ---\n{text}"));
-                                    if let Some(l) = live(session).filter(|l| !l.socket.is_empty()) {
-                                        more |= deliver(&l, session, &text).await.is_ok();
-                                    }
-                                }
-                                if more {
-                                    idle_since = None;
-                                    continue;
-                                }
+                            if take_late(ctx, session, &mut live_rx).await {
+                                idle_since = None;
+                                continue;
                             }
-                            out.ok = last_error.is_none();
-                            out.error = last_error;
+                            out.error = seen.error.take();
+                            out.ok = out.error.is_none();
                             return out;
                         }
                     }
                     _ => {}
                 }
                 // handed to a session that was going down (stopped just before): wake it with the message
-                if !working && !rewoken && started.elapsed() > REWAKE && live(session).is_none() {
+                if !seen.working && !rewoken && started.elapsed() > REWAKE && live(session).is_none() {
                     rewoken = true;
                     log(ctx.log, "--- the session went away before taking the message; waking it ---");
                     if let Err(e) = wake(ctx, session, ctx.prompt).await {
@@ -528,7 +559,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcom
                         return out;
                     }
                 }
-                if !working && started.elapsed() > NO_START {
+                if !seen.working && started.elapsed() > NO_START {
                     out.error = Some("the Claude Code session did not take the message".into());
                     return out;
                 }
@@ -540,6 +571,62 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcom
             }
         }
     }
+}
+
+/// What following a turn has seen in the session.
+#[derive(Default)]
+struct Seen {
+    /// The session took the message (it worked, or said it took a prompt).
+    working: bool,
+    /// The last API error the transcript showed.
+    error: Option<String>,
+}
+
+/// No background task left running (the `background_tasks` a `Stop` hook reports).
+fn nothing_running(tasks: Option<&Value>) -> bool {
+    match tasks {
+        None | Some(Value::Null) => true,
+        Some(Value::Array(a)) => a.is_empty(),
+        Some(Value::Object(o)) => o.is_empty(),
+        Some(_) => false,
+    }
+}
+
+/// Reads what the transcript gained: into the run log, and what the agent is doing.
+fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &mut Outcome, seen: &mut Seen) {
+    let Some(p) = path else { return };
+    for line in read_new(p, offset) {
+        log(ctx.log, &line);
+        if let Some(v) = parse_json(&line) {
+            if let Some(a) = activity(&v) {
+                out.did_work = true;
+                seen.working = true;
+                (ctx.activity)(a);
+            }
+            if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
+                seen.error = text_of(&v).map(|t| one_line(&t, 300));
+            }
+        }
+    }
+}
+
+/// The turn is ending: from now on messages wait for the next one. Any that arrived just before
+/// go to the session, which then goes on with them (true).
+async fn take_late(
+    ctx: &TurnCtx<'_>,
+    session: &str,
+    live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<String>>,
+) -> bool {
+    let Some(rx) = live_rx.as_mut() else { return false };
+    rx.close();
+    let mut more = false;
+    while let Ok(text) = rx.try_recv() {
+        log(ctx.log, &format!("--- live input ---\n{text}"));
+        if let Some(l) = live(session).filter(|l| !l.socket.is_empty()) {
+            more |= deliver(&l, session, &text).await.is_ok();
+        }
+    }
+    more
 }
 
 /// Complete lines appended to the transcript since `offset` (which moves past them).

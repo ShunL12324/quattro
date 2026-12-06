@@ -92,6 +92,8 @@ struct Turn {
     stop: Arc<Notify>,
     /// Messages that arrive while the turn runs, for engines that take them mid-turn.
     live: Option<mpsc::UnboundedReceiver<String>>,
+    /// The engine's reports about the turn, for engines that send them (engine::reports_turns).
+    hooks: Option<mpsc::UnboundedReceiver<serde_json::Value>>,
 }
 
 /// Whether agents may start another agent-triggered run in a group.
@@ -177,12 +179,18 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     } else {
         (None, None)
     };
-    let turn = Turn { member, group, run, system, prompt, stop: Arc::new(Notify::new()), live };
+    let (hooks_tx, hooks) = if engine::reports_turns(&member.engine) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        (Some(tx), Some(rx))
+    } else {
+        (None, None)
+    };
+    let turn = Turn { member, group, run, system, prompt, stop: Arc::new(Notify::new()), live, hooks };
 
-    app.running
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(turn.member.id, RunHandle { stop: turn.stop.clone(), run_id: turn.run.id, input });
+    app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
+        turn.member.id,
+        RunHandle { stop: turn.stop.clone(), run_id: turn.run.id, input, hooks: hooks_tx, read_upto: Arc::default() },
+    );
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
     Ok(Some(turn))
@@ -229,6 +237,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             env: &env,
             stop: &t.stop,
             live: t.live.as_mut(),
+            hooks: t.hooks.as_mut(),
             activity: &report,
         };
         engine::run_turn(&t.member.engine, ctx).await

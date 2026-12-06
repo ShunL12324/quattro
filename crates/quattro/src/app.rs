@@ -30,6 +30,11 @@ pub struct RunHandle {
     pub run_id: i64,
     /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
     pub input: Option<mpsc::UnboundedSender<String>>,
+    /// The engine's reports about the turn (engine::reports_turns), passed on to it.
+    pub hooks: Option<mpsc::UnboundedSender<serde_json::Value>>,
+    /// For an engine that reports when it takes a message: the read cursor to set then (the newest
+    /// message handed to the turn; 0 when none waits). Others are read when handed over.
+    pub read_upto: Arc<std::sync::atomic::AtomicI64>,
 }
 
 pub struct App {
@@ -252,9 +257,11 @@ impl App {
         for &id in member_ids {
             let target = {
                 let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-                running.get(&id).and_then(|h| Some((h.run_id, h.input.clone()?)))
+                running
+                    .get(&id)
+                    .and_then(|h| Some((h.run_id, h.input.clone()?, h.hooks.is_some(), h.read_upto.clone())))
             };
-            let Some((run_id, tx)) = target else { continue };
+            let Some((run_id, tx, reports, read_upto)) = target else { continue };
             let result = (|| -> Result<Option<Member>> {
                 let db = self.db();
                 let messages = db.pending(id)?;
@@ -267,7 +274,13 @@ impl App {
                     db.unclaim_ids(run_id, &ids)?;
                     return Ok(None);
                 }
-                db.advance_cursor(id, db.max_message_id(group_id)?)?;
+                let upto = db.max_message_id(group_id)?;
+                if reports {
+                    // read once the member takes it in (its next prompt), not when it reaches the inbox
+                    read_upto.fetch_max(upto, std::sync::atomic::Ordering::SeqCst);
+                    return Ok(None);
+                }
+                db.advance_cursor(id, upto)?;
                 Ok(Some(db.member(id)?))
             })();
             match result {
@@ -276,6 +289,35 @@ impl App {
                 Err(e) => eprintln!("quattro: delivering to a running turn: {e:#}"),
             }
         }
+    }
+
+    /// A report from a member's Claude Code session (its hooks): passed on to the member's running
+    /// turn; a prompt the session takes marks what was handed to it as read.
+    pub fn claude_hook(&self, member_id: i64, event: serde_json::Value) {
+        let Some((tx, read_upto)) = self
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&member_id)
+            .and_then(|h| Some((h.hooks.clone()?, h.read_upto.clone())))
+        else {
+            return; // no turn running: nothing waits on it (a session finishing after a stop)
+        };
+        if event["hook_event_name"] == "UserPromptSubmit" {
+            let upto = read_upto.swap(0, std::sync::atomic::Ordering::SeqCst);
+            if upto > 0 {
+                let member = (|| -> Result<Member> {
+                    let db = self.db();
+                    db.advance_cursor(member_id, upto)?;
+                    db.member(member_id)
+                })();
+                match member {
+                    Ok(m) => self.emit_member(&m),
+                    Err(e) => eprintln!("quattro: marking a message read: {e:#}"),
+                }
+            }
+        }
+        let _ = tx.send(event);
     }
 
     /// A notice in the chat: English text for the agents, its code and values for the app.
