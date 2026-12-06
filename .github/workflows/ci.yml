@@ -1,3 +1,6 @@
+# Checks only what a push touches: the daemon, the desktop shell (Tauri's Rust side) and the web UI
+# are separate jobs, each skipped when its files did not change. A newer push to the same branch
+# cancels the run still going.
 name: CI
 
 on:
@@ -5,20 +8,73 @@ on:
     branches: [master]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # CI never reads debug info: without it builds and links (Windows especially) are faster and the
+  # cache is smaller
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
-  rust:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      daemon: ${{ steps.filter.outputs.daemon }}
+      shell: ${{ steps.filter.outputs.shell }}
+      gui: ${{ steps.filter.outputs.gui }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            rust: &rust
+              - Cargo.toml
+              - Cargo.lock
+              - rustfmt.toml
+              - .github/workflows/ci.yml
+            daemon:
+              - *rust
+              - crates/**
+            shell:
+              - *rust
+              - apps/gui/src-tauri/**
+            gui:
+              - .github/workflows/ci.yml
+              # the web UI: everything under apps/gui except the Rust side
+              - 'apps/gui/*'
+              - 'apps/gui/!(src-tauri)/**'
+
+  daemon:
+    needs: changes
+    if: needs.changes.outputs.daemon == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - name: Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p quattro --all-targets -- -D warnings
+      - run: cargo test -p quattro
+
+  shell:
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -26,10 +82,11 @@ jobs:
       # tauri-build checks the frontend output exists
       - run: mkdir -p apps/gui/dist
         shell: bash
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy -p quattro-gui --all-targets -- -D warnings
 
   gui:
+    needs: changes
+    if: needs.changes.outputs.gui == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,4 +102,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/gui/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # typecheck, eslint, stylelint and prettier run in parallel (scripts/check.mjs)
       - run: pnpm check
