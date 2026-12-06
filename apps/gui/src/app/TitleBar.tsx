@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Icon, LogoMark, Wordmark } from "../design";
 import { inTauri } from "../lib/api";
 import { isMac, win } from "./platform";
+import { UpdateButton } from "./Update";
+
 export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
@@ -29,6 +31,7 @@ export function TitleBar() {
         </div>
       )}
       <div className="tb-right" data-tauri-drag-region>
+        <UpdateButton />
         {inTauri && !isMac && (
           <div className="win-btns">
             <button title="最小化" onClick={async () => (await win()).minimize()}>
