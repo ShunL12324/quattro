@@ -43,6 +43,7 @@ export interface Resources {
         "title": "Start with a group";
         "body": "A group is one project. The lead recruits members as the work needs them.";
       };
+      "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
     };
     "titlebar": {
       "minimize": "Minimize";
@@ -104,7 +105,7 @@ export interface Resources {
     };
     "update": {
       "pill": "Update {{version}}";
-      "title": "Update to {{version}} and restart Quattro (members' running turns are interrupted)";
+      "title": "Update to {{version}} and restart Quattro (members' work carries on)";
       "downloading": "Downloading";
       "downloadingPercent": "Downloading {{percent}}%";
       "restarting": "Restarting";
@@ -425,7 +426,7 @@ export interface Resources {
       "install": "Update and restart";
       "auto": "Check for updates automatically";
       "autoHelp": "At launch and every 6 hours; the title bar shows when an update is ready";
-      "note": "The update downloads first, then the daemon stops and the app restarts: members' running turns are interrupted and pick up their conversations afterwards.";
+      "note": "The update downloads first, then the app restarts. Members' running turns are not interrupted: they finish, then the new version's daemon carries on.";
       "status": {
         "checking": "Checking…";
         "latest": "Up to date · checked {{time}}";

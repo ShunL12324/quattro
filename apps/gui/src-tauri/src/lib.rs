@@ -1,19 +1,28 @@
-//! Desktop shell: hosts the web UI and makes sure a quattro daemon is
-//! running. The daemon outlives the window, so agents keep working when
-//! the app is closed.
+//! Desktop shell: hosts the web UI and makes sure a quattro daemon of this app's version is
+//! running. The daemon outlives the window, so agents keep working when the app is closed.
+//!
+//! Updates never stop the members' work:
+//! - a release build runs the daemon from its own copy under `~/.quattro/bin/<version>/`, never
+//!   from the app's folder, so an installer can replace the app's files while it runs;
+//! - an app that finds an older daemon running asks it to hand over (`POST /api/handover`): it
+//!   starts no new turns, lets the running ones finish and exits; the app then starts its own
+//!   daemon, which picks the members' sessions up by id. The UI reconnects by itself.
 
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 const DEFAULT_PORT: u16 = 47821;
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// An error the app shows in its own language: its code and values beside the English text (read
 /// by ApiError in apps/gui/src/lib/api.ts, translated from the errors namespace).
-fn coded(code: &str, params: serde_json::Value, message: &str) -> String {
+fn coded(code: &str, params: Value, message: &str) -> String {
     json!({ "error": message, "code": code, "params": params }).to_string()
 }
 
@@ -21,12 +30,37 @@ fn port() -> u16 {
     std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
 }
 
-fn alive(port: u16) -> bool {
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+fn addr(port: u16) -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], port))
 }
 
-/// The `quattro` binary: next to this app first, then on PATH.
+fn alive(port: u16) -> bool {
+    TcpStream::connect_timeout(&addr(port), Duration::from_millis(300)).is_ok()
+}
+
+/// A bodiless request to the local daemon; its JSON answer (None when it does not answer, or with
+/// something that is not JSON, such as an older daemon's 404).
+fn request(port: u16, method: &str, path: &str) -> Option<Value> {
+    let mut s = TcpStream::connect_timeout(&addr(port), Duration::from_millis(500)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").ok()?;
+    let mut raw = String::new();
+    s.read_to_string(&mut raw).ok()?;
+    let (head, body) = raw.split_once("\r\n\r\n")?;
+    if !head.starts_with("HTTP/1.1 200") {
+        return None;
+    }
+    serde_json::from_str(body).ok()
+}
+
+fn home() -> Result<PathBuf, String> {
+    std::env::var_os("QUATTRO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|h| h.join(".quattro")))
+        .ok_or_else(|| "no home directory".to_string())
+}
+
+/// The `quattro` binary that ships with the app: next to it first, then on PATH.
 fn find_quattro() -> Option<PathBuf> {
     let exe = if cfg!(windows) { "quattro.exe" } else { "quattro" };
     let beside = std::env::current_exe().ok()?.parent()?.join(exe);
@@ -36,15 +70,40 @@ fn find_quattro() -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(exe)).find(|p| p.is_file())
 }
 
-fn spawn_daemon(port: u16) -> Result<(), String> {
-    let bin = find_quattro().ok_or_else(|| {
+/// What the daemon runs from. A release build: this version's copy under `<home>/bin/<version>/`
+/// (made when missing or different), so the app's own files are never in use by it; copies of
+/// other versions are removed once nothing runs them. A debug build: the binary just built.
+fn daemon_binary(home: &Path) -> Result<PathBuf, String> {
+    let shipped = find_quattro().ok_or_else(|| {
         coded("daemon_bin_missing", json!({}), "the quattro binary was not found next to the app or on PATH")
     })?;
-    let home = std::env::var_os("QUATTRO_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|h| h.join(".quattro")))
-        .ok_or("no home directory")?;
+    if cfg!(debug_assertions) {
+        return Ok(shipped);
+    }
+    let bin = home.join("bin");
+    let dir = bin.join(APP_VERSION);
+    let name = shipped.file_name().ok_or("no file name")?;
+    let copy = dir.join(name);
+    let size = |p: &Path| p.metadata().map(|m| m.len()).ok();
+    if size(&copy) != size(&shipped) {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let partial = dir.join("quattro.partial");
+        std::fs::copy(&shipped, &partial).map_err(|e| e.to_string())?;
+        std::fs::rename(&partial, &copy).map_err(|e| e.to_string())?;
+    }
+    // older versions: a copy still running (an old daemon finishing its turns) stays until next time
+    for entry in std::fs::read_dir(&bin).into_iter().flatten().flatten() {
+        if entry.file_name() != APP_VERSION {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+    Ok(copy)
+}
+
+fn spawn_daemon(port: u16) -> Result<(), String> {
+    let home = home()?;
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    let bin = daemon_binary(&home)?;
     let log = std::fs::File::create(home.join("daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(bin);
     cmd.args(["daemon", "--port", &port.to_string()])
@@ -63,12 +122,34 @@ fn spawn_daemon(port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Returns the daemon's URL, starting the daemon if it is not running.
+/// Asks an older daemon to hand over, then starts this version's once it has gone (after its
+/// running turns finish, however long that takes). Once per app run.
+fn hand_over(port: u16) {
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    if ASKED.swap(true, Ordering::SeqCst) || request(port, "POST", "/api/handover").is_none() {
+        return;
+    }
+    std::thread::spawn(move || {
+        while alive(port) {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        if let Err(e) = spawn_daemon(port) {
+            eprintln!("quattro: starting the new daemon: {e}");
+        }
+    });
+}
+
+/// Returns the daemon's URL, starting the daemon if it is not running. An older daemon keeps
+/// serving until it has handed over (see the module docs).
 #[tauri::command]
 async fn ensure_daemon() -> Result<String, String> {
     let port = port();
     let url = format!("http://127.0.0.1:{port}");
     if alive(port) {
+        let running = request(port, "GET", "/api/health");
+        if running.as_ref().and_then(|h| h["version"].as_str()).is_some_and(|v| v != APP_VERSION) {
+            hand_over(port);
+        }
         return Ok(url);
     }
     spawn_daemon(port)?;

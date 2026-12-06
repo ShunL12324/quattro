@@ -37,6 +37,14 @@ const PARK_AFTER: Duration = Duration::from_secs(30);
 /// Starts a turn for every member that needs one, within the concurrency cap; puts away the
 /// engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
+    // handing over to a newer daemon: start nothing; leave once the last running turn has ended
+    if app.draining() {
+        if app.running.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            eprintln!("quattro: handed over; exiting");
+            std::process::exit(0);
+        }
+        return Ok(());
+    }
     park_idle(app);
     let candidates = app.db().members_to_wake()?;
     for m in candidates {

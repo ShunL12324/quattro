@@ -45,14 +45,18 @@ impl IntoResponse for ApiError {
     }
 }
 
-/// Ends the daemon (the desktop app asks before it installs an update, so the new version starts
-/// its own). Turns in progress are marked interrupted when the daemon starts again.
-async fn shutdown() -> ApiResult {
-    tokio::spawn(async {
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        std::process::exit(0);
-    });
-    ok(json!({ "ok": true }))
+/// Hands this daemon over to a newer version (the desktop app asks when it finds an older daemon
+/// running after an update): no new turn starts, the turns running finish, then this daemon exits
+/// and the app starts the new one. Sessions are kept by id, so conversations carry on there; what
+/// arrives meanwhile waits in the database for the new daemon.
+async fn handover(State(app): AppState) -> ApiResult {
+    let running = app.hand_over();
+    ok(json!({ "ok": true, "running": running }))
+}
+
+/// The daemon's version, and whether it is handing over to a newer one.
+async fn health(State(app): AppState) -> Json<Value> {
+    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "draining": app.draining() }))
 }
 
 fn ok<T: serde::Serialize>(v: T) -> ApiResult {
@@ -62,9 +66,9 @@ fn ok<T: serde::Serialize>(v: T) -> ApiResult {
 pub fn router(app: Arc<App>) -> Router {
     let g = "/api/groups/{g}";
     Router::new()
-        .route("/api/health", get(|| async { Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") })) }))
+        .route("/api/health", get(health))
         .route("/api/events", get(events))
-        .route("/api/shutdown", post(shutdown))
+        .route("/api/handover", post(handover))
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/messages"), get(list_messages).post(post_message))

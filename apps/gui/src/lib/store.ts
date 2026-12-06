@@ -57,6 +57,8 @@ export interface State {
   seen: Record<number, number>;
   /** Increments on daemon run events so open member pages refresh live. */
   runSeq: number;
+  /** The daemon is handing over to a newer one (after an update). */
+  draining: boolean;
 }
 
 const SEEN_KEY = "quattro.seen";
@@ -117,6 +119,7 @@ let state: State = {
   replyTo: {},
   seen: loadSeen(),
   runSeq: 0,
+  draining: false,
 };
 const listeners = new Set<() => void>();
 
@@ -206,6 +209,11 @@ export const actions = {
     set({ api, connected: null, error: null });
     const refresh = () => {
       void actions.reload().catch((e) => actions.fail(String(e.message)));
+      // a daemon that started handing over before this connection (the app asked it at launch)
+      void api.health().then(
+        (h) => api === state.api && set({ draining: !!h.draining }),
+        () => undefined,
+      );
     };
     const close = api.events(applyEvent, (connected) => {
       const reconnect = connected && state.connected === false;
@@ -414,6 +422,9 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "run":
       set((s) => ({ runSeq: s.runSeq + 1 }));
+      break;
+    case "draining":
+      set({ draining: true });
       break;
   }
 }

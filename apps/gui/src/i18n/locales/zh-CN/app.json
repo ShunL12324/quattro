@@ -6,7 +6,8 @@
     "firstGroup": {
       "title": "先建一个群",
       "body": "一个群对应一个项目。负责人会按需要自己招人。"
-    }
+    },
+    "draining": "正在切换到新版本的后台：成员做完手上这一轮后，由新后台接着处理。"
   },
   "titlebar": {
     "minimize": "最小化",
@@ -67,7 +68,7 @@
   },
   "update": {
     "pill": "新版本 {{version}}",
-    "title": "更新到 {{version}} 并重启 Quattro（成员正在进行的回合会被中断）",
+    "title": "更新到 {{version}} 并重启 Quattro（成员手上的工作不会中断）",
     "downloading": "下载中",
     "downloadingPercent": "下载中 {{percent}}%",
     "restarting": "正在重启"

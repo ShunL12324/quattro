@@ -5,7 +5,6 @@ import type { Update } from "@tauri-apps/plugin-updater";
 import { useSyncExternalStore } from "react";
 
 import { inTauri } from "./api";
-import { getState } from "./store";
 
 export type UpdateState =
   | { kind: "idle" }
@@ -67,10 +66,9 @@ export async function installUpdate(update: Update) {
         set({ kind: "downloading", percent: Math.min(99, Math.round((got / total) * 100)) });
       }
     });
+    // the daemon keeps running (it runs from its own copy): after the restart the new app has it
+    // hand over once the members' running turns are done
     set({ kind: "restarting" });
-    await getState()
-      .api?.shutdown()
-      .catch(() => undefined);
     await update.install();
     const { relaunch } = await import("@tauri-apps/plugin-process");
     await relaunch();

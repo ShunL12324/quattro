@@ -8,7 +8,7 @@
     "install": "Update and restart",
     "auto": "Check for updates automatically",
     "autoHelp": "At launch and every 6 hours; the title bar shows when an update is ready",
-    "note": "The update downloads first, then the daemon stops and the app restarts: members' running turns are interrupted and pick up their conversations afterwards.",
+    "note": "The update downloads first, then the app restarts. Members' running turns are not interrupted: they finish, then the new version's daemon carries on.",
     "status": {
       "checking": "Checking…",
       "latest": "Up to date · checked {{time}}",
