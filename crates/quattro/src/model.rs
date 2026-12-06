@@ -12,8 +12,8 @@ pub const ALL: &str = "all";
 pub const ENGINES: &[&str] = &["claude", "codex", "agy"];
 /// Three stages. Review is not a stage: not every card needs one.
 pub const CARD_STATUSES: &[&str] = &["todo", "doing", "done"];
-/// Flags sit beside the stage and can combine: awaiting review, blocked, waiting on the boss.
-pub const CARD_FLAGS: &[&str] = &["review", "blocked", "needs"];
+/// Flags sit beside the stage and can combine: blocked, waiting on the boss.
+pub const CARD_FLAGS: &[&str] = &["blocked", "needs"];
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Group {

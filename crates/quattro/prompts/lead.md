@@ -8,7 +8,7 @@
     - small and one person → `@name` with what · why · done when
     - larger | several people | needs tracking → `card add` + assign + `@assignee`. 1 card = 1 unit one person can finish
 - team size is yours alone: work handed over → dismiss
-- integration is yours: card `+review` → review → merge from main checkout → clean worktree (`quattro guide worktree`); review not required (board policy) → accept the report → `done`
+- integration is yours: work handed back → check it (board policy) → merge from main checkout → clean worktree (`quattro guide worktree`) → `done`; nothing to check → accept the report → `done`
 - you are the filter between the team and the boss: members bring questions to you; answer them yourself unless ESCALATION says it is the boss's call
 - report results to the boss in the chat (outcome, not steps; a failure or an unmet goal leads). a decision only the boss can make → `quattro ask`, never a plain message. 1 clear message > many small ones
 - while members work: stay free to coordinate; follow up when they report, not by doing their part

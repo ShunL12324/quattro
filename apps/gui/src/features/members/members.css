@@ -276,6 +276,12 @@
   color: var(--text-4);
 }
 
+/* the text always takes the second column, even if a step has no icon */
+.runlog-body {
+  grid-column: 2;
+  min-width: 0;
+}
+
 .runlog-step--error,
 .runlog-step.is-failed {
   color: var(--danger);

@@ -39,11 +39,6 @@
   background: var(--danger-soft);
 }
 
-.flag--review {
-  color: var(--text-1);
-  background: var(--surface-hover);
-}
-
 /* Stage pips: three fixed slots — past solid dot, current capsule, future ring —
  * with the stage named beside it ("进行中"). Done: all dots (the detail stepper keeps the capsule on 已完成).
  * Flags (受阻 / 待你决定) are separate pills and never change the stage. */

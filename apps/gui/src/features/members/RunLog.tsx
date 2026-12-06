@@ -8,11 +8,11 @@ const ICON: Record<RunStep["kind"], string> = {
   cmd: "terminal",
   edit: "edit",
   read: "file",
-  say: "chat",
-  text: "messaging",
+  say: "send",
+  text: "chat",
   error: "warning",
   done: "check",
-  raw: "system",
+  raw: "more",
   input: "reply",
 };
 

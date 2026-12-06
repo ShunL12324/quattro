@@ -101,7 +101,6 @@ export function Pips({
 }
 
 const FLAGS: Record<string, [string, string, string]> = {
-  review: ["flag--review", "stage-review", "待评审"],
   blocked: ["flag--blocked", "stage-blocked", "受阻"],
   needs: ["flag--needs", "at", "待你决定"],
 };

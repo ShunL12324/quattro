@@ -8,7 +8,7 @@ export const ENGINES: [Engine, string][] = [
 ];
 export const STATUSES = ["todo", "doing", "done"] as const;
 export type CardStatus = (typeof STATUSES)[number];
-export type CardFlag = "review" | "blocked" | "needs";
+export type CardFlag = "blocked" | "needs";
 
 export interface Group {
   id: number;
