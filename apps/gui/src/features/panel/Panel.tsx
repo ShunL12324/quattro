@@ -1,6 +1,7 @@
 // Side panel: the members and the decisions waiting on the boss (always in view), then four tabs —
 // 任务, 改动, 文件, 群设置 — which hold what used to be the board, the changes sheet and the settings.
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Avatar, Flag, Icon, WorkDot } from "../../design";
 import { useForms } from "../../design/helpers";
@@ -27,14 +28,16 @@ function jumpTo(id: number): boolean {
   return true;
 }
 
-const TABS: { value: PanelTab; icon: string; label: string }[] = [
-  { value: "tasks", icon: "tasks", label: "任务" },
-  { value: "changes", icon: "branch", label: "改动" },
-  { value: "files", icon: "folder", label: "文件" },
-  { value: "settings", icon: "dial", label: "群设置" },
+/** The tabs; each is named by `panel:tabs.<value>`. */
+const TABS: { value: PanelTab; icon: string }[] = [
+  { value: "tasks", icon: "tasks" },
+  { value: "changes", icon: "branch" },
+  { value: "files", icon: "folder" },
+  { value: "settings", icon: "dial" },
 ];
 
 export function Panel({ groupId }: { groupId: number }) {
+  const { t } = useTranslation(["panel", "common"]);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const forms = useForms(members);
   const waiting = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
@@ -54,10 +57,11 @@ export function Panel({ groupId }: { groupId: number }) {
       <div className="panel-top">
         <div className="panel-head">
           <Icon name="team" size={16} />
-          <h2>成员</h2>
+          <h2>{t("members.title")}</h2>
           <span className="grow" />
           <span className="panel-count">
-            {members.length} 位{working > 0 ? ` · ${working} 位工作中` : ""}
+            {t("members.count", { count: members.length })}
+            {working > 0 && ` · ${t("members.working", { count: working })}`}
           </span>
         </div>
         <div className="member-grid">
@@ -65,26 +69,26 @@ export function Panel({ groupId }: { groupId: number }) {
             <button
               className="mg"
               key={m.id}
-              title={`${m.name} · ${m.role || (m.is_lead ? "负责人" : "")}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
+              title={`${m.name} · ${m.role || (m.is_lead ? t("common:role.lead") : "")}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
               onClick={() => actions.setView("member", m.name)}
             >
               <Avatar form={forms[m.name]} size="lg" typing={m.status === "working"} />
               <span className="mg-name">
                 <span className="mg-txt">{m.name}</span>
                 {m.status === "working" && <WorkDot />}
-                {m.status === "error" && <span className="err-dot" title="上一轮出错，点开查看" />}
+                {m.status === "error" && <span className="err-dot" title={t("members.errorDot")} />}
               </span>
             </button>
           ))}
-          <button className="mg mg--add" title="手动添加成员（通常由 lead 按需招募）" onClick={() => setAdding(true)}>
+          <button className="mg mg--add" title={t("members.addTitle")} onClick={() => setAdding(true)}>
             <span className="mg-plus">
               <Icon name="plus" size={16} />
             </span>
-            <span className="mg-name">添加</span>
+            <span className="mg-name">{t("members.add")}</span>
           </button>
         </div>
         {waiting.length > 0 && (
-          <div className="needs-list" aria-label="待你决定">
+          <div className="needs-list" aria-label={t("common:flag.needs")}>
             {waiting.map((m) => (
               // the card jumps to the question in the conversation; the button answers it
               <div
@@ -92,7 +96,7 @@ export function Panel({ groupId }: { groupId: number }) {
                 key={m.id}
                 role="button"
                 tabIndex={0}
-                title="跳到对话里的这条"
+                title={t("needs.jump")}
                 onClick={(e) => {
                   if (!(e.target as HTMLElement).closest("button, a")) open(m.id);
                 }}
@@ -117,9 +121,9 @@ export function Panel({ groupId }: { groupId: number }) {
                 <div className="needs-actions">
                   <button className="btn btn--sm btn--primary" onClick={() => actions.reply(groupId, m.id)}>
                     <Icon name="reply" size={14} />
-                    回复 {m.sender}
+                    {t("needs.reply", { name: m.sender })}
                   </button>
-                  <span className="needs-hint">或直接发消息回答</span>
+                  <span className="needs-hint">{t("needs.hint")}</span>
                 </div>
               </div>
             ))}
@@ -131,19 +135,19 @@ export function Panel({ groupId }: { groupId: number }) {
           fill
           small
           value={tab}
-          onChange={(t) => actions.showTab(t)}
-          options={TABS.map((t) => ({
-            value: t.value,
+          onChange={(v) => actions.showTab(v)}
+          options={TABS.map((tab) => ({
+            value: tab.value,
             label: (
               <>
-                <Icon name={t.icon} size={14} />
-                {t.label}
+                <Icon name={tab.icon} size={14} />
+                <span className="panel-tab-label">{t(`tabs.${tab.value}`)}</span>
               </>
             ),
           }))}
         />
       </div>
-      <div className="panel-tab" role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label}>
+      <div className="panel-tab" role="tabpanel" aria-label={t(`tabs.${tab}`)}>
         {tab === "tasks" && <TasksTab groupId={groupId} />}
         {tab === "changes" && <ChangesTab key={changesSeq} groupId={groupId} />}
         {tab === "files" && <FilesTab groupId={groupId} />}

@@ -35,7 +35,13 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("{:#}", self.0) }))).into_response()
+        // a coded error carries what the app needs to say it in its own language
+        let coded = self.0.chain().find_map(|e| e.downcast_ref::<crate::coded::Coded>());
+        let body = match coded {
+            Some(c) => json!({ "error": format!("{:#}", self.0), "code": c.code, "params": c.params }),
+            None => json!({ "error": format!("{:#}", self.0) }),
+        };
+        (StatusCode::BAD_REQUEST, Json(body)).into_response()
     }
 }
 

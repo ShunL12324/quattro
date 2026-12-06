@@ -2,6 +2,7 @@
 // # references a task, attachments sit on top, a reply bar says who this answers.
 import { animate } from "motion";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
@@ -37,6 +38,7 @@ export function Composer({
   forms: Record<string, string>;
   typing: ReactNode;
 }) {
+  const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api)!;
   const replyId = useStore((s) => s.replyTo[groupId] ?? null);
   // the replied message may be older than the loaded chat (an old decision from the panel)
@@ -158,7 +160,7 @@ export function Composer({
   const items: MenuItem[] = !menu
     ? []
     : menu.kind === "@"
-      ? [...members, { name: "all", role: "全体成员（很少需要）", id: -1 } as unknown as Member]
+      ? [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Member]
           .filter((m) => m.name.includes(menu.q))
           .sort((a, b) => Number(b.name.startsWith(menu.q)) - Number(a.name.startsWith(menu.q)))
           .map((m) => ({
@@ -177,7 +179,7 @@ export function Composer({
                   <div className="nm">{m.name}</div>
                   <div className="desc">{m.role}</div>
                 </div>
-                <span className="right">{m.status === "working" ? "忙" : ""}</span>
+                <span className="right">{m.status === "working" ? t("composer.busy") : ""}</span>
               </>
             ),
           }))
@@ -254,7 +256,12 @@ export function Composer({
   const addFiles = (list: FileList | File[]) => {
     for (const f of Array.from(list)) {
       const id = ++nextUpload.current;
-      const u: Upload = { id, name: f.name || "粘贴的图片.png", size: f.size, image: f.type.startsWith("image/") };
+      const u: Upload = {
+        id,
+        name: f.name || t("composer.pastedImage"),
+        size: f.size,
+        image: f.type.startsWith("image/"),
+      };
       setFiles((fs) => [...fs, u]);
       api.upload(groupId, f).then(
         (r) => setFiles((fs) => fs.map((x) => (x.id === id ? { ...x, path: r.path } : x))),
@@ -282,7 +289,7 @@ export function Composer({
       setFailed("");
       if (getState().replyTo[groupId] === replyId) actions.reply(groupId, null);
     } catch (e) {
-      setFailed(String((e as Error).message) || "没有送达");
+      setFailed(String((e as Error).message) || t("composer.notDelivered"));
     } finally {
       setSending(false);
     }
@@ -312,14 +319,14 @@ export function Composer({
           <div className="reply-ctx-wrap" style={{ height: "auto" }}>
             <div className={`reply-ctx ${replyAsk ? "reply-ctx--ask" : ""}`}>
               <span className="grow">
-                回复 <b>{replyMsg.sender}</b>
+                {t("composer.replyingTo")} <b>{replyMsg.sender}</b>
                 <span className="q">{previewText(replyMsg).slice(0, 60)}</span>
               </span>
               <button
                 type="button"
                 className="icon-btn icon-btn--sm"
-                aria-label="取消回复"
-                title="取消回复"
+                aria-label={t("composer.cancelReply")}
+                title={t("composer.cancelReply")}
                 onClick={() => actions.reply(groupId, null)}
               >
                 <Icon name="close" size={12} />
@@ -335,10 +342,12 @@ export function Composer({
                   <Icon name={f.image ? "image" : "file"} size={14} />
                 </span>
                 <span className="att-name">{f.name}</span>
-                <span className="att-size">{f.error ? "上传失败" : f.path ? kb(f.size) : "上传中…"}</span>
+                <span className="att-size">
+                  {f.error ? t("composer.uploadFailed") : f.path ? kb(f.size) : t("composer.uploading")}
+                </span>
                 <button
                   className="att-x"
-                  title="移除"
+                  title={t("composer.remove")}
                   onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
                 >
                   <Icon name="close" size={10} />
@@ -354,7 +363,7 @@ export function Composer({
             className="composer-textarea"
             rows={2}
             value={text}
-            placeholder="说你要什么。不 @ 人就交给 lead。"
+            placeholder={t("composer.placeholder")}
             onChange={(e) => {
               setText(e.target.value);
               setFailed("");
@@ -426,7 +435,7 @@ export function Composer({
           <button
             type="button"
             className="icon-btn"
-            title="附件（也可以拖入或粘贴）"
+            title={t("composer.attach")}
             onClick={() => fileInput.current?.click()}
           >
             <Icon name="attach" size={18} />
@@ -434,7 +443,7 @@ export function Composer({
           <button
             type="button"
             className="icon-btn"
-            title="提到成员 (@)"
+            title={t("composer.mention")}
             onClick={() => {
               const el = input.current!;
               el.focus();
@@ -466,7 +475,7 @@ export function Composer({
           <span className="grow" />
           {failed && (
             <span className="err-msg" role="alert" title={failed}>
-              没有送达：{failed}
+              {t("composer.notDeliveredWith", { error: failed })}
             </span>
           )}
           <button
@@ -474,7 +483,7 @@ export function Composer({
             aria-busy={sending}
             ref={sendBtn}
             className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`}
-            title="发送 · Enter（Shift+Enter 换行）"
+            title={t("composer.send")}
             onClick={send}
           >
             <Icon name={failed ? "retry" : "send"} size={failed ? 16 : 18} />
@@ -482,12 +491,14 @@ export function Composer({
         </div>
         <div className="drop-hint">
           <Icon name="attach" size={18} />
-          松开即可附加
+          {t("composer.dropHint")}
         </div>
         {menu && items.length > 0 && (
           <div className="composer-menu">
             <div className="menu pop-in">
-              <div className="menu-label label">{menu.kind === "@" ? "提到成员 · 会叫醒对方" : "引用任务"}</div>
+              <div className="menu-label label">
+                {menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
+              </div>
               <div className="menu-list" role="listbox" ref={list}>
                 <div className="menu-hl" ref={hl} />
                 {items.map((it, i) => (
@@ -510,15 +521,15 @@ export function Composer({
               <div className="menu-foot">
                 <span>
                   <Key k="↑↓" />
-                  选择
+                  {t("composer.keySelect")}
                 </span>
                 <span>
                   <Key k="↵" />
-                  确认
+                  {t("composer.keyConfirm")}
                 </span>
                 <span>
                   <Key k="Esc" />
-                  关闭
+                  {t("common:action.close")}
                 </span>
               </div>
             </div>

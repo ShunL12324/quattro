@@ -3,21 +3,15 @@
 // A click unfolds it in place: the drawn stage track, who and when, the description, the messages
 // that mention it and what the boss can do with it.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Flag, Icon, WorkDot } from "../../design";
-import { STAGES, STATUS_STAGE } from "../../design/helpers";
+import { stageName, STAGES, STATUS_STAGE } from "../../design/helpers";
 import { type Card, type CardStatus, ENGINES, type Member, type Message } from "../../lib/api";
-import { activityLabel, fullTime, hhmm, previewText } from "../../lib/format";
+import { activityLabel, fullTime, hhmm, previewText, shortWhen } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { MarkdownBody } from "../chat/Markdown";
 import { StageMark, StageTrack } from "./StageArt";
-
-/** When a finished card finished: the time today, the date before. */
-function when(iso: string) {
-  const d = new Date(iso);
-  if (isNaN(+d)) return iso.slice(0, 10);
-  return d.toDateString() === new Date().toDateString() ? hhmm(iso) : `${d.getMonth() + 1}/${d.getDate()}`;
-}
 
 const RELATED_SHOWN = 3;
 
@@ -33,6 +27,7 @@ export function TaskCard({
   /** The owner is running now: its current step (only for cards in progress). */
   activity?: string;
 }) {
+  const { t } = useTranslation(["tasks", "common"]);
   const open = useStore((s) => s.cardsOpen.includes(card.id));
   const marked = useStore((s) => s.openCard === card.id);
   const ref = useRef<HTMLElement>(null);
@@ -52,17 +47,17 @@ export function TaskCard({
       {running && (
         <span className="owner-act" title={activity || undefined}>
           <WorkDot />
-          {activityLabel(activity)}
+          <span className="owner-act-txt">{activityLabel(activity)}</span>
         </span>
       )}
       {!(card.assignee in forms) && (
-        <span className="left-tag" title={`${card.assignee} 已离开群`}>
-          （已离群）
+        <span className="left-tag" title={t("leftTitle", { name: card.assignee })}>
+          {t("left")}
         </span>
       )}
     </span>
   ) : (
-    <span className="t4">未分派</span>
+    <span className="t4">{t("unassigned")}</span>
   );
 
   return (
@@ -75,7 +70,7 @@ export function TaskCard({
         type="button"
         className="tcard-head"
         aria-expanded={open}
-        title={open ? "收起" : "展开"}
+        title={open ? t("common:action.collapse") : t("common:action.expand")}
         onClick={() => actions.toggleCard(card.id)}
       >
         {done && !open ? (
@@ -85,8 +80,8 @@ export function TaskCard({
             {card.assignee && (
               <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} size="sm" />
             )}
-            <span className="tcard-when" title={`完成于 ${fullTime(card.updated_at)}`}>
-              {when(card.updated_at)}
+            <span className="tcard-when" title={t("doneAt", { time: fullTime(card.updated_at) })}>
+              {shortWhen(card.updated_at)}
             </span>
           </>
         ) : (
@@ -105,7 +100,7 @@ export function TaskCard({
             <span className="task-meta">
               {owner}
               {!open && (
-                <span className="tcard-mini" title={STAGES[stage]}>
+                <span className="tcard-mini" title={stageName(stage)}>
                   <StageTrack stage={stage} mini />
                 </span>
               )}
@@ -120,6 +115,7 @@ export function TaskCard({
 
 /** The unfolded part: stage track, facts, description, related messages, actions. */
 function TaskBody({ card, members, forms }: { card: Card; members: Member[]; forms: Record<string, string> }) {
+  const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY) as Card[];
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY) as Message[];
@@ -148,9 +144,9 @@ function TaskBody({ card, members, forms }: { card: Card; members: Member[]; for
 
   return (
     <div className="tcard-body">
-      <StageTrack stage={STATUS_STAGE[card.status]} labels={[...STAGES]} />
+      <StageTrack stage={STATUS_STAGE[card.status]} labels={STAGES.map((_, i) => stageName(i))} />
       <div className="facts">
-        <span className="k">负责人</span>
+        <span className="k">{t("facts.owner")}</span>
         <span className="v">
           {card.assignee ? (
             <>
@@ -164,31 +160,31 @@ function TaskBody({ card, members, forms }: { card: Card; members: Member[]; for
               )}
             </>
           ) : (
-            <span className="t4">未分派</span>
+            <span className="t4">{t("unassigned")}</span>
           )}
         </span>
-        <span className="k">建卡</span>
+        <span className="k">{t("facts.created")}</span>
         <span className="v" title={fullTime(card.created_at)}>
           {card.created_by} · {hhmm(card.created_at)}
         </span>
-        <span className="k">{card.status === "done" ? "完成" : "更新"}</span>
+        <span className="k">{card.status === "done" ? t("facts.finished") : t("facts.updated")}</span>
         <span className="v" title={fullTime(card.updated_at)}>
           {hhmm(card.updated_at)}
         </span>
       </div>
       <div className="tcard-sec">
-        <span className="tcard-sec-h">说明</span>
+        <span className="tcard-sec-h">{t("body")}</span>
         <div className="md">
           {card.body.trim() ? (
             <MarkdownBody text={card.body} names={names} cards={cards} />
           ) : (
-            <span className="t4">还没有说明</span>
+            <span className="t4">{t("noBody")}</span>
           )}
         </div>
       </div>
       <div className="tcard-sec">
         <span className="tcard-sec-h">
-          相关消息 <span className="t4">{related.length}</span>
+          {t("related")} <span className="t4">{related.length}</span>
         </span>
         {related.length ? (
           <div className="sheet-msgs">
@@ -210,30 +206,29 @@ function TaskBody({ card, members, forms }: { card: Card; members: Member[]; for
             ))}
             {related.length > RELATED_SHOWN && (
               <button type="button" className="tcard-more" onClick={() => setAllRelated((v) => !v)}>
-                {allRelated ? "只看最近的" : `全部 ${related.length} 条`}
+                {allRelated ? t("relatedRecent") : t("relatedAll", { count: related.length })}
               </button>
             )}
           </div>
         ) : (
-          <span className="t4">群里还没有提到这张卡</span>
+          <span className="t4">{t("noRelated")}</span>
         )}
       </div>
       <div className="sheet-actions">
-        <span className="t3">通常由 lead 推进。你也可以：</span>
-        <span className="grow" />
+        <span className="t3 sheet-hint">{t("actionsHint")}</span>
         {card.status !== "done" ? (
           <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void move("done")}>
             <Icon name="check" size={14} />
-            完成
+            {t("complete")}
           </button>
         ) : (
           <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void move("doing")}>
             <Icon name="retry" size={14} />
-            重新打开
+            {t("reopen")}
           </button>
         )}
         <button type="button" className="btn btn--sm btn--ghost" onClick={() => actions.toggleCard(card.id)}>
-          收起
+          {t("common:action.collapse")}
         </button>
       </div>
     </div>

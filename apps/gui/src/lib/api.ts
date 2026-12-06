@@ -176,6 +176,8 @@ export interface Commit {
   sha: string;
   subject: string;
   when: string;
+  /** ISO 8601 commit time (shown relative, in the app's language); older daemons send only `when`. */
+  committed_at?: string;
 }
 /** A turn that changed files in the group's directory. */
 export interface Turn {

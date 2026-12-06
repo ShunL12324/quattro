@@ -6,8 +6,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
+use serde_json::json;
 use tokio::sync::{Notify, broadcast, mpsc};
+
+use crate::coded::coded;
 
 use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions, valid_name};
 use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
@@ -105,14 +108,13 @@ impl App {
     pub fn create_group(&self, name: &str, cwd: &str, lead: MemberConfig) -> Result<Group> {
         let name = name.trim();
         if name.is_empty() {
-            bail!("the group needs a name");
+            return Err(coded("group_name_empty", json!({}), "the group needs a name"));
         }
         let cwd = project_dir(cwd)?;
         let lead = MemberConfig {
             engine: Some(lead.engine.unwrap_or_else(|| "claude".into())),
-            role: Some(lead.role.unwrap_or_else(|| {
-                "Team lead: triages the boss's requests, plans, assigns and integrates work".into()
-            })),
+            // no role of its own: the lead is the lead (the app names it in its language)
+            role: Some(lead.role.unwrap_or_default()),
             ..lead
         };
         check_engine(lead.engine.as_deref())?;
@@ -157,7 +159,7 @@ impl App {
     pub fn post(&self, group_id: i64, sender: &str, text: &str, extra: &MessageExtra) -> Result<Message> {
         let text = text.trim();
         if text.is_empty() && extra.attachments.is_empty() {
-            bail!("empty message");
+            return Err(coded("message_empty", json!({}), "empty message"));
         }
         let (msg, woken, group, routed) = {
             let db = self.db();
@@ -259,8 +261,10 @@ impl App {
         }
     }
 
-    pub fn system_message(&self, group_id: i64, text: &str) {
-        if let Err(e) = self.post(group_id, SYSTEM, text, &MessageExtra::default()) {
+    /// A notice in the chat: English text for the agents, its code and values for the app.
+    pub fn system_message(&self, group_id: i64, notice: crate::coded::Notice) {
+        let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
+        if let Err(e) = self.post(group_id, SYSTEM, &notice.text, &extra) {
             eprintln!("quattro: posting a system message failed: {e:#}");
         }
     }
@@ -288,19 +292,29 @@ impl App {
     pub fn recruit(&self, group_id: i64, by: &str, name: &str, cfg: MemberConfig) -> Result<Member> {
         self.require_lead_or_boss(group_id, by)?;
         if !valid_name(name) {
-            bail!("invalid name {name:?}: lowercase letters, digits, '-' or '_', starting with a letter");
+            return Err(coded(
+                "member_name_invalid",
+                json!({ "name": name }),
+                format!("invalid name {name:?}: lowercase letters, digits, '-' or '_', starting with a letter"),
+            ));
         }
         check_engine(cfg.engine.as_deref())?;
         let m = {
             let db = self.db();
             if db.member_by_name(group_id, name).is_ok() {
-                bail!("there already is a member named {name}");
+                return Err(coded(
+                    "member_name_taken",
+                    json!({ "name": name }),
+                    format!("there already is a member named {name}"),
+                ));
             }
             db.create_member(group_id, name, false, &cfg)?
         };
         self.emit_member(&m);
-        let model = m.model.as_deref().map(|x| format!(", {x}")).unwrap_or_default();
-        self.system_message(group_id, &format!("{by} 把 {}（{}{model}）加入了群：{}", m.name, m.engine, m.role));
+        self.system_message(
+            group_id,
+            crate::coded::Notice::member_joined(by, &m.name, &m.engine, m.model.as_deref(), &m.role),
+        );
         Ok(m)
     }
 
@@ -308,13 +322,13 @@ impl App {
         self.require_lead_or_boss(group_id, by)?;
         let m = self.member(group_id, name)?;
         if m.is_lead {
-            bail!("the lead cannot be dismissed");
+            return Err(coded("lead_not_dismissable", json!({}), "the lead cannot be dismissed"));
         }
         self.stop(m.id);
         forget_session(&m);
         self.db().remove_member(m.id)?;
         self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
-        self.system_message(group_id, &format!("{by} 让 {} 离开了群", m.name));
+        self.system_message(group_id, crate::coded::Notice::member_left(by, &m.name));
         Ok(())
     }
 
@@ -408,8 +422,16 @@ impl App {
 fn check_engine(engine: Option<&str>) -> Result<()> {
     match engine {
         Some(e) if crate::model::ENGINES.contains(&e) => Ok(()),
-        Some(e) => bail!("unknown engine {e:?} (use {})", crate::model::ENGINES.join(", ")),
-        None => bail!("an engine is required ({})", crate::model::ENGINES.join(", ")),
+        Some(e) => Err(coded(
+            "engine_unknown",
+            json!({ "engine": e }),
+            format!("unknown engine {e:?} (use {})", crate::model::ENGINES.join(", ")),
+        )),
+        None => Err(coded(
+            "engine_required",
+            json!({}),
+            format!("an engine is required ({})", crate::model::ENGINES.join(", ")),
+        )),
     }
 }
 
@@ -418,11 +440,12 @@ fn check_engine(engine: Option<&str>) -> Result<()> {
 pub fn project_dir(input: &str) -> Result<String> {
     let input = input.trim();
     if input.is_empty() {
-        bail!("请填写工作目录");
+        return Err(coded("dir_empty", json!({}), "enter the project folder"));
     }
     let expanded = match input.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
-            let home = dirs::home_dir().context("找不到用户主目录")?;
+            let home = dirs::home_dir()
+                .ok_or_else(|| coded("home_missing", json!({}), "the home folder could not be found"))?;
             // `home.join("")` would add a trailing separator
             match rest.trim_start_matches(['/', '\\']) {
                 "" => home,
@@ -431,11 +454,13 @@ pub fn project_dir(input: &str) -> Result<String> {
         }
         _ => PathBuf::from(input),
     };
-    let path = std::path::absolute(&expanded).with_context(|| format!("无法识别的路径：{input}"))?;
+    let path = std::path::absolute(&expanded)
+        .map_err(|_| coded("dir_invalid", json!({ "path": input }), format!("this path is not valid: {input}")))?;
+    let shown = dunce(&path);
     match std::fs::metadata(&path) {
-        Ok(m) if m.is_dir() => Ok(dunce(&path)),
-        Ok(_) => bail!("这不是文件夹：{}", dunce(&path)),
-        Err(_) => bail!("找不到这个文件夹：{}", dunce(&path)),
+        Ok(m) if m.is_dir() => Ok(shown),
+        Ok(_) => Err(coded("dir_not_folder", json!({ "path": shown }), format!("this is not a folder: {shown}"))),
+        Err(_) => Err(coded("dir_not_found", json!({ "path": shown }), format!("this folder does not exist: {shown}"))),
     }
 }
 
@@ -459,8 +484,9 @@ mod tests {
         assert_eq!(project_dir(&format!("  {}  ", tmp.display())).unwrap(), dunce(&tmp));
         let file = tmp.join("f.txt");
         std::fs::write(&file, "x").unwrap();
-        assert!(project_dir(&file.to_string_lossy()).unwrap_err().to_string().contains("不是文件夹"));
-        assert!(project_dir(&tmp.join("nope").to_string_lossy()).unwrap_err().to_string().contains("找不到"));
+        let code = |e: anyhow::Error| e.downcast_ref::<crate::coded::Coded>().map(|c| c.code);
+        assert_eq!(code(project_dir(&file.to_string_lossy()).unwrap_err()), Some("dir_not_folder"));
+        assert_eq!(code(project_dir(&tmp.join("nope").to_string_lossy()).unwrap_err()), Some("dir_not_found"));
         assert!(project_dir("  ").is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }

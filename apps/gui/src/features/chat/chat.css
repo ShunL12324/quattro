@@ -612,6 +612,7 @@ code.c {
 /* under a member's last message of a turn that changed files: opens that turn's changes */
 .turn-chip {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 5px;
   height: 22px;
@@ -628,6 +629,18 @@ code.c {
   transition:
     color var(--dur-fast),
     box-shadow var(--dur-fast);
+}
+
+/* the chip keeps to the message width; a long label (other languages) ends in … */
+.turn-chip > svg {
+  flex: none;
+}
+
+.turn-chip-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .turn-chip:hover {

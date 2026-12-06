@@ -28,7 +28,7 @@ pub fn named(cwd: &Path, name: &str) -> Result<PathBuf> {
     }
     let path = dir(cwd).join(name);
     if !path.is_file() {
-        bail!("no such attachment");
+        return Err(crate::coded::coded("attachment_not_found", serde_json::json!({}), "no such attachment"));
     }
     Ok(path)
 }

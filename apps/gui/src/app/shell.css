@@ -50,6 +50,9 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   height: 24px;
   margin-right: 10px;
   padding: 0 11px 0 9px;
@@ -432,6 +435,15 @@
 .rail-head,
 .rail-foot {
   flex: none;
+}
+
+/* labels give way (with …) before the key caps and dots beside them, in any language */
+.rail-search .grow,
+.rail-foot .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* pages (the spec page grid had a sub-nav column the app does not use) */

@@ -1,1 +1,54 @@
-{}
+{
+  "empty": "说一句你要什么，lead 会接手。",
+  "paused": "成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。",
+  "message": {
+    "actions": "消息操作",
+    "reply": "回复这条",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "decided": "已决定"
+  },
+  "readMark": {
+    "read": "已读",
+    "unread": "未读",
+    "unreadCount_other": "{{count}} 人未读",
+    "readBy": "{{names}} 已读",
+    "unreadBy": "{{names}} 未读"
+  },
+  "notice": {
+    "log": "看日志"
+  },
+  "turn": {
+    "chip_other": "本轮改动 · {{count}} 个文件",
+    "oneFile": "看这个文件改了什么",
+    "files": "看这一轮改了哪些文件"
+  },
+  "composer": {
+    "placeholder": "说你要什么。不 @ 人就交给 lead。",
+    "everyone": "全体成员（很少需要）",
+    "busy": "忙",
+    "pastedImage": "粘贴的图片.png",
+    "notDelivered": "没有送达",
+    "notDeliveredWith": "没有送达：{{error}}",
+    "replyingTo": "回复",
+    "cancelReply": "取消回复",
+    "uploadFailed": "上传失败",
+    "uploading": "上传中…",
+    "remove": "移除",
+    "attach": "附件（也可以拖入或粘贴）",
+    "mention": "提到成员 (@)",
+    "send": "发送 · Enter（Shift+Enter 换行）",
+    "dropHint": "松开即可附加",
+    "menuMention": "提到成员 · 会叫醒对方",
+    "menuCard": "引用任务",
+    "keySelect": "选择",
+    "keyConfirm": "确认"
+  },
+  "file": {
+    "open": "{{name}} · 点击打开"
+  },
+  "markdown": {
+    "openTask": "查看任务 #{{id}} {{title}}"
+  }
+}

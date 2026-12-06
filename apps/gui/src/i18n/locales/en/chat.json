@@ -1,1 +1,56 @@
-{}
+{
+  "empty": "Say what you need — the lead takes it from there.",
+  "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.",
+  "message": {
+    "actions": "Message actions",
+    "reply": "Reply",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy",
+    "decided": "Decided"
+  },
+  "readMark": {
+    "read": "Read",
+    "unread": "Unread",
+    "unreadCount_one": "{{count}} unread",
+    "unreadCount_other": "{{count}} unread",
+    "readBy": "{{names}} read it",
+    "unreadBy": "{{names}} haven't read it"
+  },
+  "notice": {
+    "log": "View log"
+  },
+  "turn": {
+    "chip_one": "Turn changes · {{count}} file",
+    "chip_other": "Turn changes · {{count}} files",
+    "oneFile": "See what changed in this file",
+    "files": "See which files this turn changed"
+  },
+  "composer": {
+    "placeholder": "Say what you need — without @, it goes to the lead.",
+    "everyone": "Everyone (rarely needed)",
+    "busy": "busy",
+    "pastedImage": "pasted-image.png",
+    "notDelivered": "Not delivered",
+    "notDeliveredWith": "Not delivered: {{error}}",
+    "replyingTo": "Replying to",
+    "cancelReply": "Cancel reply",
+    "uploadFailed": "Upload failed",
+    "uploading": "Uploading…",
+    "remove": "Remove",
+    "attach": "Attach files (or drop / paste them)",
+    "mention": "Mention a member (@)",
+    "send": "Send · Enter (Shift+Enter for a new line)",
+    "dropHint": "Drop to attach",
+    "menuMention": "Mention a member · wakes them up",
+    "menuCard": "Reference a task",
+    "keySelect": "Select",
+    "keyConfirm": "Confirm"
+  },
+  "file": {
+    "open": "{{name}} · click to open"
+  },
+  "markdown": {
+    "openTask": "Open task #{{id}} {{title}}"
+  }
+}

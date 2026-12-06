@@ -1,14 +1,26 @@
 // One message in the conversation, with its ghost quick actions.
 import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Avatar, Flag, Icon } from "../../design";
 import { type Card, type Message, type Turn } from "../../lib/api";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
+import { type Notice, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
+
+/** A notice's icon: what happened, at a glance. */
+const NOTICE_ICON: Record<Notice["code"], string> = {
+  member_joined: "recruit",
+  member_left: "person",
+  chain_paused: "lamp",
+  turn_failed: "warning",
+};
+
 /** The lane under a message: its time and buttons, shown on hover / focus. */
 function Actions({ m, groupId }: { m: Message; groupId: number }) {
+  const { t } = useTranslation(["chat", "common"]);
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -19,16 +31,20 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 1200);
     } catch (e) {
-      actions.fail(String((e as Error).message || "复制失败"));
+      actions.fail(String((e as Error).message || t("message.copyFailed")));
     }
   };
   return (
     <div className="msg-actions">
-      <span className="msg-tools" role="toolbar" aria-label="消息操作">
-        <button className="icon-btn" title="回复这条" onClick={() => actions.reply(groupId, m.id)}>
+      <span className="msg-tools" role="toolbar" aria-label={t("message.actions")}>
+        <button className="icon-btn" title={t("message.reply")} onClick={() => actions.reply(groupId, m.id)}>
           <Icon name="reply" size={16} />
         </button>
-        <button className={`icon-btn ${copied ? "done" : ""}`} title={copied ? "已复制" : "复制"} onClick={copy}>
+        <button
+          className={`icon-btn ${copied ? "done" : ""}`}
+          title={copied ? t("message.copied") : t("message.copy")}
+          onClick={copy}
+        >
           <Icon name={copied ? "check" : "copy"} size={16} />
         </button>
         {/* when it was said: with the actions, for every message (the boss's too) */}
@@ -48,13 +64,18 @@ export interface Receipt {
 
 /** 已读 under the boss's latest message: read = the member has taken it into a turn (it is responding). */
 function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
+  const { t } = useTranslation(["chat", "common"]);
   const read = r.read ? r.read.split(",") : [];
   const unread = r.unread ? r.unread.split(",") : [];
   if (!read.length && !unread.length) return null;
+  const sep = t("common:listSeparator");
   return (
     <div
       className="read-mark"
-      title={[read.length ? `${read.join("、")} 已读` : "", unread.length ? `${unread.join("、")} 未读` : ""]
+      title={[
+        read.length ? t("readMark.readBy", { names: read.join(sep) }) : "",
+        unread.length ? t("readMark.unreadBy", { names: unread.join(sep) }) : "",
+      ]
         .filter(Boolean)
         .join(" · ")}
     >
@@ -65,8 +86,12 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
           ))}
         </span>
       )}
-      {read.length > 0 && <span>已读</span>}
-      {unread.length > 0 && <span className="t4">{read.length ? `${unread.length} 人未读` : "未读"}</span>}
+      {read.length > 0 && <span>{t("readMark.read")}</span>}
+      {unread.length > 0 && (
+        <span className="t4">
+          {read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread")}
+        </span>
+      )}
     </div>
   );
 }
@@ -96,6 +121,8 @@ export const MessageRow = memo(function MessageRow({
   /** Set on the boss's latest message: who has read it. */
   receipt?: Receipt;
 }) {
+  // memo'd: the hook re-renders it when the language changes
+  const { t } = useTranslation(["chat", "common"]);
   const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
   const quoteTxt = quoted ? previewText(quoted).slice(0, 48) : "";
   const quote = quoted && (
@@ -116,7 +143,9 @@ export const MessageRow = memo(function MessageRow({
     </button>
   );
   const api = useStore((s) => s.api)!;
-  const failedMember = m.kind === "system" ? (m.text.match(/^(\S+) 这一轮失败了/)?.[1] ?? null) : null;
+  // what a system notice says happened (its code, or an old notice recognised by its text)
+  const notice = m.kind === "system" ? noticeOf(m) : null;
+  const failedMember = notice?.code === "turn_failed" ? notice.params.member : null;
   // retry only while that member is still here and still failed (an old notice keeps just the log)
   const canRetry = useStore(
     (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
@@ -125,32 +154,17 @@ export const MessageRow = memo(function MessageRow({
     <Fragment>
       {day && <div className="rule">{dayLabel(m.created_at)}</div>}
       {m.kind === "system" ? (
-        <div
-          id={`m${m.id}`}
-          tabIndex={-1}
-          className={`event ${/fail|error|失败|退出码/i.test(m.text) ? "event--danger" : ""}`}
-        >
+        <div id={`m${m.id}`} tabIndex={-1} className={`event ${failedMember ? "event--danger" : ""}`}>
           {/* a notice from the app, not a voice in the conversation: centred and quiet */}
           <span className="event-pill">
-            <Icon
-              name={
-                /fail|error|失败|退出码/i.test(m.text)
-                  ? "warning"
-                  : /added|recruit|加入|招募/i.test(m.text)
-                    ? "recruit"
-                    : /removed|dismiss|离开|移出/i.test(m.text)
-                      ? "person"
-                      : "lamp"
-              }
-              size={13}
-            />
-            <span className="event-text">{m.text}</span>
+            <Icon name={notice ? NOTICE_ICON[notice.code] : "lamp"} size={13} />
+            <span className="event-text">{noticeText(m)}</span>
             <span className="event-time">{hhmm(m.created_at)}</span>
           </span>
           {failedMember && (
             <span className="event-acts">
               <button className="btn btn--sm btn--ghost" onClick={() => actions.showMemberLog(failedMember)}>
-                看日志
+                {t("notice.log")}
               </button>
               {canRetry && (
                 <button
@@ -161,7 +175,7 @@ export const MessageRow = memo(function MessageRow({
                       .catch((e) => actions.fail(String((e as Error).message)))
                   }
                 >
-                  重试
+                  {t("common:action.retry")}
                 </button>
               )}
             </span>
@@ -192,7 +206,7 @@ export const MessageRow = memo(function MessageRow({
               {m.kind === "ask" && !needs && (
                 <span className="decided">
                   <Icon name="check" size={12} />
-                  已决定
+                  {t("message.decided")}
                 </span>
               )}
             </div>
@@ -206,11 +220,11 @@ export const MessageRow = memo(function MessageRow({
             {turn && (
               <button
                 className="turn-chip"
-                title={turn.files.length === 1 ? "看这个文件改了什么" : "看这一轮改了哪些文件"}
+                title={turn.files.length === 1 ? t("turn.oneFile") : t("turn.files")}
                 onClick={() => actions.showChanges(turn.run, turn.files.length === 1 ? turn.files[0].path : null)}
               >
                 <Icon name="branch" size={12} />
-                本轮改动 · {turn.files.length} 个文件
+                <span className="turn-chip-txt">{t("turn.chip", { count: turn.files.length })}</span>
               </button>
             )}
             <Actions m={m} groupId={groupId} />

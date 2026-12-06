@@ -1,5 +1,6 @@
 // A member's page: configuration, session controls and recent runs.
 import { Fragment, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
 import { useForms } from "../../design/helpers";
@@ -9,9 +10,9 @@ import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { RunLog } from "./RunLog";
-const RUN_STATUS: Record<Run["status"], string> = { ok: "完成", running: "进行中", stopped: "已停止", failed: "失败" };
 
 export function MemberPage({ groupId, name }: { groupId: number; name: string }) {
+  const { t } = useTranslation(["members", "common"]);
   const api = useStore((s) => s.api)!;
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const runSeq = useStore((s) => s.runSeq);
@@ -70,7 +71,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const runList = (
     <div className="set-group">
       <div className="set-group-title">
-        <span className="label">最近运行</span>
+        <span className="label">{t("page.recentRuns")}</span>
       </div>
       {runs.map((r) => (
         <Fragment key={r.id}>
@@ -81,14 +82,14 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             />
             <span>{hhmm(r.started_at)}</span>
             <span className="t3 grow run-msg" title={r.error ?? undefined}>
-              {r.error ?? RUN_STATUS[r.status]}
+              {r.error ?? t(`run.status.${r.status}`)}
             </span>
             <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
           </button>
           {openRun === r.id && logText !== null && <RunLog text={logText} />}
         </Fragment>
       ))}
-      {!runs.length && <div className="panel-quiet">还没有运行记录</div>}
+      {!runs.length && <div className="panel-quiet">{t("page.noRuns")}</div>}
     </div>
   );
   if (!m)
@@ -96,12 +97,12 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       <div className="page">
         <div className="page-body">
           <div className="page-title">
-            <button className="icon-btn" title="返回对话" onClick={() => actions.setView("chat")}>
+            <button className="icon-btn" title={t("page.back")} onClick={() => actions.setView("chat")}>
               <Icon name="reply" size={16} />
             </button>
             <h2>{name}</h2>
           </div>
-          <div className="panel-quiet">这个成员已经不在群里了；下面是它的运行记录</div>
+          <div className="panel-quiet">{t("page.gone")}</div>
           {runList}
         </div>
       </div>
@@ -126,7 +127,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     <div className="page">
       <div className="page-body">
         <div className="page-title">
-          <button className="icon-btn" title="返回对话" onClick={() => actions.setView("chat")}>
+          <button className="icon-btn" title={t("page.back")} onClick={() => actions.setView("chat")}>
             <Icon name="reply" size={16} />
           </button>
           <Avatar form={forms[m.name]} size="xl" />
@@ -136,7 +137,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
               {m.status === "working" && <WorkDot />}
             </h2>
             <div className="role-line" title={m.role}>
-              {m.role || (m.is_lead ? "负责人" : "")}
+              {m.role || (m.is_lead ? t("common:role.lead") : "")}
             </div>
           </div>
           <span className="chip" title={m.model ?? undefined}>
@@ -156,28 +157,28 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         {(m.status === "error" || m.status === "stopped") && (
           <div className={`member-activity ${m.status === "error" ? "t-danger" : ""}`}>
             <Icon name="stage-blocked" size={14} />
-            {m.status === "error" ? "上一轮出错，可重试" : "已停止"}
+            {m.status === "error" ? t("page.errored") : t("page.stopped")}
           </div>
         )}
         <div className="set-group">
           <MemberConfigRows groupId={groupId} m={m} />
-          <SettingRow k="会话" d="停止这一轮、重试失败的一轮，或清空上下文重新开始">
+          <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
             <div className="input-row" style={{ justifyContent: "flex-end" }}>
               {m.status === "working" && (
                 <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("stop")}>
                   <Icon name="stop" size={14} />
-                  停止
+                  {t("page.stop")}
                 </button>
               )}
               {(m.status === "error" || m.status === "stopped") && (
                 <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("retry")}>
                   <Icon name="retry" size={14} />
-                  重试
+                  {t("common:action.retry")}
                 </button>
               )}
               <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("reset")}>
                 <Icon name={resetDone ? "check" : "retry"} size={14} />
-                {resetDone ? "已开启新会话" : "新会话"}
+                {resetDone ? t("page.newSessionDone") : t("page.newSession")}
               </button>
               {!m.is_lead && (
                 <button
@@ -185,9 +186,9 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                   onClick={async () => {
                     if (
                       !(await confirmAction({
-                        title: `让 ${m.name} 离开？`,
-                        body: "它正在跑的一轮会停止；它负责的卡片保留原负责人，需要 lead 改派；聊天记录保留。",
-                        action: "移出",
+                        title: t("page.dismissTitle", { name: m.name }),
+                        body: t("page.dismissBody"),
+                        action: t("page.dismiss"),
                         danger: true,
                       }))
                     )
@@ -200,7 +201,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                     }
                   }}
                 >
-                  移出
+                  {t("page.dismiss")}
                 </button>
               )}
             </div>

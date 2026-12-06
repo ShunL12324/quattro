@@ -122,13 +122,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         Budget::JustPaused(g) => {
             drop(db);
             app.emit(Event::Group { group: g.clone() });
-            app.system_message(
-                g.id,
-                &format!(
-                    "老板上次发言后，成员之间已经连续互相叫醒 {} 次，团队先停下了；老板发言后会继续。",
-                    g.chain_budget
-                ),
-            );
+            app.system_message(g.id, crate::coded::Notice::chain_paused(g.chain_budget));
             return Ok(None);
         }
     }
@@ -292,13 +286,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
             }
             if !out.ok && !out.stopped {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
-                app.system_message(
-                    t.group.id,
-                    &format!(
-                        "{} 这一轮失败了：{why}。发给它的消息还在，给它发消息或在成员页重试即可继续。",
-                        t.member.name
-                    ),
-                );
+                app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why));
             }
         }
         Err(e) => eprintln!("quattro: settling run {}: {e:#}", t.run.id),

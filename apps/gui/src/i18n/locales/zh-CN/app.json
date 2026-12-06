@@ -1,1 +1,76 @@
-{}
+{
+  "shell": {
+    "reconnecting": "与后台的连接断了，正在重连…",
+    "bootFailed": "没能启动后台",
+    "loadingGroups": "正在读取群列表…",
+    "firstGroup": {
+      "title": "先建一个群",
+      "body": "一个群对应一个项目。负责人会按需要自己招人。"
+    }
+  },
+  "titlebar": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "close": "关闭窗口"
+  },
+  "header": {
+    "togglePanel": "收起 / 展开侧栏（{{keys}}）"
+  },
+  "rail": {
+    "search": "搜索",
+    "groups": "群",
+    "newGroup": "新建群（{{keys}}）",
+    "waiting_other": "{{count}} 件待你决定",
+    "mentioned": "有人 @ 你",
+    "settings": "设置",
+    "settingsKeys": "设置（{{keys}}）",
+    "updateReady": "有新版本 {{version}}"
+  },
+  "palette": {
+    "placeholder": "搜索群、成员、任务，或输入命令",
+    "noMatch": "没有匹配的结果",
+    "currentGroup": "当前群",
+    "switchGroup": "切换到群",
+    "leadMember": "负责人 · 成员",
+    "openMember": "打开成员",
+    "openTask": "打开任务",
+    "settings": "设置",
+    "settingsHint": "更新 · 外观 · 语言 · 引擎",
+    "chat": "对话",
+    "tasks": "任务",
+    "tasksHint": "侧栏 · 任务卡",
+    "changes": "改动",
+    "changesHint": "侧栏 · 团队改了哪些文件",
+    "files": "文件",
+    "filesHint": "侧栏 · 项目文件",
+    "groupSettings": "群设置",
+    "panel": "侧栏",
+    "keys": {
+      "select": "选择",
+      "open": "打开",
+      "close": "关闭"
+    }
+  },
+  "newGroup": {
+    "title": "新建群",
+    "create": "建群",
+    "dir": {
+      "label": "主要工作目录",
+      "pick": "选择",
+      "help": "团队会在这里读写文件。想先看方案再动手，就在对话里说\"先给方案，等我同意再改\"。"
+    },
+    "name": {
+      "label": "群名",
+      "placeholder": "默认取目录名"
+    },
+    "leadHint": "接收你的消息、拆任务、找人 · 保持默认即可开始"
+  },
+  "update": {
+    "pill": "新版本 {{version}}",
+    "title": "更新到 {{version}} 并重启 Quattro（成员正在进行的回合会被中断）",
+    "downloading": "下载中",
+    "downloadingPercent": "下载中 {{percent}}%",
+    "restarting": "正在重启"
+  }
+}

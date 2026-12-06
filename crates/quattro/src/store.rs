@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS messages (
     kind TEXT NOT NULL DEFAULT 'chat',
     reply_to INTEGER,
     attachments TEXT NOT NULL DEFAULT '[]',
+    -- a system notice's code and values (JSON), see crate::coded::Notice
+    meta TEXT,
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_group ON messages(group_id, id);
@@ -131,6 +133,7 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         kind: r.get("kind")?,
         reply_to: r.get("reply_to")?,
         attachments: serde_json::from_str(&r.get::<_, String>("attachments")?).unwrap_or_default(),
+        meta: r.get::<_, Option<String>>("meta")?.and_then(|m| serde_json::from_str(&m).ok()),
         created_at: r.get("created_at")?,
     })
 }
@@ -180,6 +183,10 @@ fn migrate(conn: &Connection) -> Result<()> {
              ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';",
         )?;
     }
+    let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
+    if !has_meta {
+        conn.execute_batch("ALTER TABLE messages ADD COLUMN meta TEXT;")?;
+    }
     if !has_flags {
         conn.execute_batch(
             "ALTER TABLE cards ADD COLUMN flags TEXT NOT NULL DEFAULT '';
@@ -204,6 +211,9 @@ pub struct MessageExtra {
     /// A decision request to the boss (`quattro ask`, lead only): kind `ask`.
     #[serde(default)]
     pub ask: bool,
+    /// A system notice's code and values (set by the daemon only, never read from a request).
+    #[serde(skip)]
+    pub meta: Option<serde_json::Value>,
 }
 
 /// Fields of a member that can be set on creation or edited later.
@@ -442,8 +452,8 @@ impl Store {
         extra: &MessageExtra,
     ) -> Result<Message> {
         self.conn.execute(
-            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, sender, text, serde_json::to_string(mentions)?, kind, extra.reply_to, serde_json::to_string(&extra.attachments)?, now()],
+            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![group_id, sender, text, serde_json::to_string(mentions)?, kind, extra.reply_to, serde_json::to_string(&extra.attachments)?, extra.meta.as_ref().map(|m| m.to_string()), now()],
         )?;
         let id = self.conn.last_insert_rowid();
         Ok(self.conn.query_row("SELECT * FROM messages WHERE id = ?", [id], message_row)?)

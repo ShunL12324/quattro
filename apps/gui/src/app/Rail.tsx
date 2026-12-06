@@ -1,5 +1,6 @@
 // Left rail: search, the group list with unread / @ / decision counts, new group.
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { groupMark } from "../design/helpers";
@@ -10,6 +11,7 @@ import { Key } from "../ui/Key";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
 export function Rail() {
+  const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
   const view = useStore((s) => s.view);
@@ -77,17 +79,18 @@ export function Rail() {
     <aside className="rail">
       <button className="rail-search" onClick={() => setPalette(true)}>
         <Icon name="search" size={16} />
-        <span className="grow">搜索</span>
+        <span className="grow">{t("rail.search")}</span>
         <Key k={isMac ? "⌘" : "Ctrl"} />
         <Key k="K" />
       </button>
       <div className="rail-head">
         <span className="label">
-          <i>01</i>群
+          <i>01</i>
+          {t("rail.groups")}
         </span>
         <button
           className="icon-btn icon-btn--sm"
-          title={`新建群（${isMac ? "⌘" : "Ctrl"} N）`}
+          title={t("rail.newGroup", { keys: `${isMac ? "⌘" : "Ctrl"} N` })}
           onClick={() => actions.newGroup(true)}
         >
           <Icon name="plus" size={14} />
@@ -116,11 +119,11 @@ export function Rail() {
               <span className="gm">{groupMark(g.name)}</span>
               <span className="nm">{g.name}</span>
               {waiting > 0 && (g.id !== active || view !== "chat") ? (
-                <span className="count count--needs" title={`${waiting} 件待你决定`}>
+                <span className="count count--needs" title={t("rail.waiting", { count: waiting })}>
                   {waiting}
                 </span>
               ) : mentioned ? (
-                <span className="count count--at" title="有人 @ 你">
+                <span className="count count--at" title={t("rail.mentioned")}>
                   @
                 </span>
               ) : unread ? (
@@ -133,11 +136,13 @@ export function Rail() {
       <button
         className="rail-foot"
         onClick={() => actions.appSettings(true)}
-        title={`设置（${isMac ? "⌘" : "Ctrl"} ,）`}
+        title={t("rail.settingsKeys", { keys: `${isMac ? "⌘" : "Ctrl"} ,` })}
       >
         <Icon name="dial" size={16} />
-        <span className="grow">设置</span>
-        {update.kind === "ready" && <span className="rail-foot-dot" title={`有新版本 ${update.update.version}`} />}
+        <span className="grow">{t("rail.settings")}</span>
+        {update.kind === "ready" && (
+          <span className="rail-foot-dot" title={t("rail.updateReady", { version: update.update.version })} />
+        )}
       </button>
       {palette && (
         <Palette

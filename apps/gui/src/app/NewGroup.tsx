@@ -1,6 +1,7 @@
 // New-group dialog: working directory plus the lead's engine, model and effort.
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { useDefaultEngine } from "../features/members/models";
@@ -14,6 +15,7 @@ import { Label } from "../ui/Label";
 const dirName = (dir: string) => dir.trim().split(/[\\/]/).filter(Boolean).pop() ?? "";
 
 export function NewGroup({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation(["app", "common"]);
   const api = useStore((s) => s.api)!;
   const [cwd, setCwd] = useState("");
   const [name, setName] = useState("");
@@ -41,7 +43,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
         engine: lead.engine,
         model: lead.model ?? undefined,
         effort: lead.effort ?? undefined,
-        role: "负责人",
+        // no role: the lead is named by the app, in its language
       });
       await actions.reload();
       actions.setView("chat");
@@ -63,26 +65,27 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog
-      title="新建群"
+      title={t("newGroup.title")}
       onClose={onClose}
       foot={
         <>
           <button className="btn btn--ghost" onClick={onClose}>
-            取消
+            {t("common:action.cancel")}
           </button>
           <button className="btn btn--primary" disabled={!cwd.trim() || busy} aria-busy={busy} onClick={create}>
-            建群
+            {t("newGroup.create")}
           </button>
         </>
       }
     >
       <label className="field">
-        <Label icon="folder">主要工作目录</Label>
+        <Label icon="folder">{t("newGroup.dir.label")}</Label>
         <div className="input-row">
           <input
             className="input input--mono"
             autoFocus
             value={cwd}
+            // i18n-ignore: an example path, the same in every language
             placeholder="~/projects/…"
             title={cwd || undefined}
             onChange={(e) => {
@@ -94,18 +97,18 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
           {inTauri && (
             <button type="button" className="btn" onClick={pick}>
               <Icon name="folder" size={16} />
-              选择
+              {t("newGroup.dir.pick")}
             </button>
           )}
         </div>
-        <span className="help">团队会在这里读写文件。想先看方案再动手，就在对话里说"先给方案，等我同意再改"。</span>
+        <span className="help">{t("newGroup.dir.help")}</span>
       </label>
       <label className="field">
-        <Label icon="chat">群名</Label>
+        <Label icon="chat">{t("newGroup.name.label")}</Label>
         <input
           className="input"
           value={name}
-          placeholder={dirName(cwd) || "默认取目录名"}
+          placeholder={dirName(cwd) || t("newGroup.name.placeholder")}
           onChange={(e) => {
             setName(e.target.value);
             setErr("");
@@ -113,11 +116,11 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
           onKeyDown={onEnter}
         />
       </label>
-      <section className="dialog-group" aria-label="负责人">
+      <section className="dialog-group" aria-label={t("common:role.lead")}>
         <div className="dialog-group-head">
           <Icon name="person" size={14} />
-          <span>负责人</span>
-          <span className="dialog-group-hint">接收你的消息、拆任务、找人 · 保持默认即可开始</span>
+          <span>{t("common:role.lead")}</span>
+          <span className="dialog-group-hint">{t("newGroup.leadHint")}</span>
         </div>
         <div className="dialog-group-body">
           <SetupFields value={lead} onChange={setLead} />

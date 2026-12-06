@@ -1,6 +1,7 @@
 // Group settings, inline at the bottom of the side panel.
 
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { actions, useStore } from "../../lib/store";
@@ -19,6 +20,7 @@ function PRow({ k, d, children }: { k: string; d?: string; children: ReactNode }
 
 /** The group's settings, inline at the bottom of the side panel (saved as you change them). */
 export function GroupSettings({ groupId }: { groupId: number }) {
+  const { t } = useTranslation(["panel", "common"]);
   const api = useStore((s) => s.api)!;
   const group = useStore((s) => s.groups.find((g) => g.id === groupId));
   if (!group) return null;
@@ -35,7 +37,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
     );
   return (
     <div className="pset">
-      <PRow k="群名">
+      <PRow k={t("settings.name")}>
         <Field
           value={group.name}
           onSave={(v) => {
@@ -44,7 +46,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           }}
         />
       </PRow>
-      <PRow k="主要工作目录" d="成员从这里开始工作；需要时它们也能读写这台电脑上的其他目录">
+      <PRow k={t("settings.cwd")} d={t("settings.cwdHint")}>
         <Field
           mono
           value={group.cwd}
@@ -54,7 +56,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           }}
         />
       </PRow>
-      <PRow k="成员自动接力上限" d="你不在时，成员之间最多连续叫醒对方几次；到上限就停下等你">
+      <PRow k={t("settings.chain")} d={t("settings.chainHint")}>
         <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
       </PRow>
       <button
@@ -62,9 +64,9 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         onClick={async () => {
           if (
             !(await confirmAction({
-              title: `删除群 ${group.name}？`,
-              body: "成员、消息和看板会一起删除；工作目录里的文件不受影响。",
-              action: "删除",
+              title: t("settings.deleteTitle", { name: group.name }),
+              body: t("settings.deleteBody"),
+              action: t("common:action.delete"),
               danger: true,
             }))
           )
@@ -78,7 +80,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         }}
       >
         <Icon name="trash" size={14} />
-        删除这个群
+        {t("settings.delete")}
       </button>
     </div>
   );

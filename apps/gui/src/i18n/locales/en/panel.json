@@ -1,1 +1,33 @@
-{}
+{
+  "tabs": {
+    "tasks": "Tasks",
+    "changes": "Changes",
+    "files": "Files",
+    "settings": "Settings"
+  },
+  "members": {
+    "title": "Members",
+    "count_one": "{{count}} member",
+    "count_other": "{{count}} members",
+    "working_one": "{{count}} working",
+    "working_other": "{{count}} working",
+    "errorDot": "The last turn failed; open to see why",
+    "addTitle": "Add a member yourself (the lead usually recruits as needed)",
+    "add": "Add"
+  },
+  "needs": {
+    "jump": "Jump to it in the chat",
+    "reply": "Reply to {{name}}",
+    "hint": "or just answer in a message"
+  },
+  "settings": {
+    "name": "Group name",
+    "cwd": "Project folder",
+    "cwdHint": "Members start working here; they can also read and write other folders on this computer when needed",
+    "chain": "Auto-handoff limit",
+    "chainHint": "While you're away, how many times in a row members may wake each other; at the limit they stop and wait for you",
+    "deleteTitle": "Delete the group {{name}}?",
+    "deleteBody": "Its members, messages and board are deleted with it; the files in its folder are not touched.",
+    "delete": "Delete this group"
+  }
+}

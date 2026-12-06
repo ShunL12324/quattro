@@ -1,5 +1,6 @@
 // One run's log as readable steps (commands + output, files, messages, errors), with the raw log a click away.
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { readableRun, type RunStep } from "../../lib/runlog";
@@ -17,15 +18,17 @@ const ICON: Record<RunStep["kind"], string> = {
 };
 
 export function RunLog({ text }: { text: string }) {
-  const steps = useMemo(() => readableRun(text), [text]);
+  const { t, i18n } = useTranslation("members");
+  // step titles are built in the app's language: parsed again when it changes
+  const steps = useMemo(() => readableRun(text), [text, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps
   const [raw, setRaw] = useState(false);
-  if (!text) return <div className="runlog runlog--empty">暂无日志</div>;
+  if (!text) return <div className="runlog runlog--empty">{t("runLog.empty")}</div>;
   return (
     <div className="runlog">
       <div className="runlog-bar">
-        <span className="grow t3">{steps.length} 步</span>
+        <span className="grow t3">{t("runLog.steps", { count: steps.length })}</span>
         <button type="button" className="btn btn--sm btn--ghost" onClick={() => setRaw((v) => !v)}>
-          {raw ? "看步骤" : "原始日志"}
+          {raw ? t("runLog.showSteps") : t("runLog.showRaw")}
         </button>
       </div>
       {raw || !steps.length ? (
@@ -39,7 +42,7 @@ export function RunLog({ text }: { text: string }) {
                 <div className={`runlog-title ${s.kind === "cmd" ? "mono" : ""}`}>{s.title}</div>
                 {s.detail && (
                   <details>
-                    <summary>{s.failed ? "输出（失败）" : "输出"}</summary>
+                    <summary>{s.failed ? t("runLog.outputFailed") : t("runLog.output")}</summary>
                     <pre className="log">{s.detail}</pre>
                   </details>
                 )}

@@ -1,1 +1,50 @@
-{}
+{
+  "title": "Settings",
+  "update": {
+    "title": "Updates",
+    "devBuild": "Development builds don't check for updates. In an installed release, you can check for and install new versions here.",
+    "current": "Current version {{version}}",
+    "check": "Check for updates",
+    "install": "Update and restart",
+    "auto": "Check for updates automatically",
+    "autoHelp": "At launch and every 6 hours; the title bar shows when an update is ready",
+    "note": "The update downloads first, then the daemon stops and the app restarts: members' running turns are interrupted and pick up their conversations afterwards.",
+    "status": {
+      "checking": "Checking…",
+      "latest": "Up to date · checked {{time}}",
+      "ready": "Update {{version}} is available",
+      "downloading": "Downloading",
+      "downloadingPercent": "Downloading {{percent}}%",
+      "restarting": "Installing and restarting…",
+      "failed": "Couldn't finish: {{error}}",
+      "never": "Not checked yet"
+    }
+  },
+  "appearance": {
+    "title": "Appearance",
+    "language": "Language",
+    "followSystem": "System",
+    "theme": "Theme",
+    "dark": "Dark",
+    "light": "Light",
+    "motion": "Motion",
+    "motionHelp": "Reduced: no looping animations and fewer transitions",
+    "full": "Full",
+    "reduced": "Reduced"
+  },
+  "engines": {
+    "title": "Engines",
+    "checking": "Checking…",
+    "available": "Available",
+    "missing": "Not installed",
+    "unavailable": "Unavailable"
+  },
+  "about": {
+    "title": "About",
+    "app": "App",
+    "browser": "(browser)",
+    "daemon": "Daemon",
+    "notConnected": "Not connected",
+    "source": "Source"
+  }
+}

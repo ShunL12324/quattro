@@ -89,7 +89,7 @@
   --av-ink: #1a1f26;
   --av-white: #f3f5f8;
   --rail-w: clamp(200px, 17vw, 232px);
-  --panel-w: clamp(272px, 24vw, 336px);
+  --panel-w: clamp(300px, 24vw, 344px);
 }
 
 /* ------------------------------------------------------------------ graphite (dark, default) */

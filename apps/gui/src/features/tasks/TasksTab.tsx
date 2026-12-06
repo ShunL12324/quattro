@@ -2,8 +2,9 @@
 // folded) and so does each card (folded by default; a finished card folds to one line). 已完成 lists
 // its newest cards a page at a time.
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
-import { STAGES, useForms } from "../../design/helpers";
+import { stageName, useForms } from "../../design/helpers";
 import { type Card, type Member, STATUSES } from "../../lib/api";
 import { actions, EMPTY, stageCards, useStore } from "../../lib/store";
 import { EmptyStage } from "./EmptyStage";
@@ -11,6 +12,7 @@ import { StageMark } from "./StageArt";
 import { TaskCard } from "./TaskCard";
 
 export function TasksTab({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("tasks");
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const stagesOpen = useStore((s) => s.stagesOpen);
@@ -22,7 +24,7 @@ export function TasksTab({ groupId }: { groupId: number }) {
   );
   return (
     <div className="ptab-body task-tab">
-      {!cards.length && <p className="ptab-note">较大的工作 lead 会建成任务卡，小事直接在对话里完成。</p>}
+      {!cards.length && <p className="ptab-note">{t("note")}</p>}
       {STATUSES.map((st, i) => {
         const all = stageCards(cards, st);
         const list = st === "done" ? all.slice(0, doneShown) : all;
@@ -36,7 +38,7 @@ export function TasksTab({ groupId }: { groupId: number }) {
               onClick={() => actions.setStageOpen(st, !open)}
             >
               <StageMark stage={i} size={15} />
-              <span className="grow">{STAGES[i]}</span>
+              <span className="grow">{stageName(i)}</span>
               <span className="t4">{all.length}</span>
               <svg className="task-stage-chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden>
                 <path d="M4.2 2.6q2.3 1.6 3.6 3.4q-1.4 1.9-3.6 3.4" />
@@ -56,7 +58,7 @@ export function TasksTab({ groupId }: { groupId: number }) {
                   ))}
                   {all.length > list.length && (
                     <button type="button" className="task-more" onClick={() => actions.showMoreDone()}>
-                      加载更多 <span className="t4">还有 {all.length - list.length} 个</span>
+                      {t("more")} <span className="t4">{t("moreLeft", { count: all.length - list.length })}</span>
                     </button>
                   )}
                 </div>
