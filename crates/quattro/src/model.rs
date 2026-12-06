@@ -111,13 +111,34 @@ pub struct Run {
 #[derive(Serialize, Clone, Debug)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Event {
-    Group { group: Group },
-    GroupRemoved { group_id: i64 },
-    Message { group_id: i64, message: Message },
-    Member { group_id: i64, member: Member },
-    MemberRemoved { group_id: i64, name: String },
-    Card { group_id: i64, card: Card },
-    Run { group_id: i64, run: Run },
+    Group {
+        group: Group,
+    },
+    GroupRemoved {
+        group_id: i64,
+    },
+    Message {
+        group_id: i64,
+        message: Message,
+    },
+    Member {
+        group_id: i64,
+        member: Member,
+    },
+    MemberRemoved {
+        group_id: i64,
+        name: String,
+    },
+    Card {
+        group_id: i64,
+        card: Card,
+    },
+    Run {
+        group_id: i64,
+        run: Run,
+    },
+    /// The daemon is handing over to a newer version: the turns running finish, nothing new starts.
+    Draining,
 }
 
 /// A valid member name: lowercase ASCII letters, digits, `-`, `_`; starts with a letter.

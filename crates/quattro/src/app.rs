@@ -42,6 +42,8 @@ pub struct App {
     pub running: Mutex<HashMap<i64, RunHandle>>,
     /// member id -> when its last turn ended, while its engine still holds it in memory
     pub idle: Mutex<HashMap<i64, std::time::Instant>>,
+    /// Handing over to a newer daemon: no new turns; exits once none is running (scheduler).
+    draining: std::sync::atomic::AtomicBool,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -75,7 +77,22 @@ impl App {
             wake: Notify::new(),
             running: Mutex::new(HashMap::new()),
             idle: Mutex::new(HashMap::new()),
+            draining: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+
+    /// Starts handing over to a newer daemon; returns how many turns are still running.
+    pub fn hand_over(&self) -> usize {
+        if !self.draining.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            eprintln!("quattro: handing over to a newer daemon once the running turns finish");
+            self.emit(Event::Draining);
+        }
+        self.wake.notify_one();
+        self.running.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    pub fn draining(&self) -> bool {
+        self.draining.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     pub fn db(&self) -> MutexGuard<'_, Store> {

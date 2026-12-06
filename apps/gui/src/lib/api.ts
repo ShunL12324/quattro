@@ -101,7 +101,9 @@ export type DaemonEvent =
   | { kind: "member"; group_id: number; member: Member }
   | { kind: "member_removed"; group_id: number; name: string }
   | { kind: "card"; group_id: number; card: Card }
-  | { kind: "run"; group_id: number; run: Run };
+  | { kind: "run"; group_id: number; run: Run }
+  /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
+  | { kind: "draining" };
 
 export interface MemberConfig {
   role?: string;
@@ -242,9 +244,8 @@ export class Api {
   }
 
   groups = () => this.call<Group[]>("GET", "/api/groups");
-  health = () => this.call<{ ok: boolean; version: string }>("GET", "/api/health");
-  /** Ends the daemon (before an update is installed). */
-  shutdown = () => this.call("POST", "/api/shutdown");
+  /** Its version, and whether it is handing over to a newer daemon (after an update). */
+  health = () => this.call<{ ok: boolean; version: string; draining?: boolean }>("GET", "/api/health");
   /** Decisions still waiting on the boss, oldest first. */
   /** Which engines this machine can run. */
   engines = () => this.call<EngineStatus[]>("GET", "/api/engines");
