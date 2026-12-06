@@ -537,6 +537,10 @@ fn check_text(s: &str) -> Result<()> {
 
 /// What became of an `--im` push, for the agent.
 fn pushed_note(v: &Value) -> &'static str {
+    if v["im_hint"] == true {
+        return "
+note: the boss is away on IM and sees only pushes; this was not pushed. if it is for the boss,                 post it again with --im";
+    }
     match v["pushed"].as_str() {
         Some("sent") => " (pushed to the boss on IM)",
         Some("held") => " (held: the boss's IM takes pushes again once the boss writes there; it goes out then)",

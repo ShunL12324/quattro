@@ -104,7 +104,12 @@ fn spawn_daemon(port: u16) -> Result<(), String> {
     let home = home()?;
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     let bin = daemon_binary(&home)?;
-    let log = std::fs::File::create(home.join("daemon.log")).map_err(|e| e.to_string())?;
+    // appended to, so a start that finds the port taken does not wipe the running daemon's log
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(home.join("daemon.log"))
+        .map_err(|e| e.to_string())?;
     let mut cmd = Command::new(bin);
     cmd.args(["daemon", "--port", &port.to_string()])
         .stdin(Stdio::null())

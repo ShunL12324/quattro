@@ -380,15 +380,20 @@ fn spawn_poller(app: &Arc<App>, ch: Arc<dyn Channel>) {
                         }
                     }
                     // the cursor moves once the batch is handled (a crash replays it; repeats are skipped)
-                    if let Ok(mut st) = app.db().channel_state(id) {
+                    // (one guard: a second app.db() inside an `if let` on the first would wait on itself)
+                    let db = app.db();
+                    if let Ok(mut st) = db.channel_state(id) {
                         st.cursor = batch.cursor;
-                        let _ = app.db().save_channel_state(&st);
+                        let _ = db.save_channel_state(&st);
                     }
                 }
                 Err(PollError::AuthStale) => {
-                    if let Ok(mut st) = app.db().channel_state(id) {
-                        st.stale = true;
-                        let _ = app.db().save_channel_state(&st);
+                    {
+                        let db = app.db();
+                        if let Ok(mut st) = db.channel_state(id) {
+                            st.stale = true;
+                            let _ = db.save_channel_state(&st);
+                        }
                     }
                     eprintln!("quattro: {id}: the login expired; log in again");
                     emit_status(&app);
@@ -871,18 +876,24 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
 
 // ---------------------------------------------------------------- for the lead's prompt
 
-/// The channel block of the lead's wake prompt: where the boss is reachable, and whether the
-/// boss is away on it (the boss's latest message in the group came from it).
-pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
-    let cid = g.im_channel.as_deref()?;
-    let ch = app.im.channel(cid).ok()?;
-    let db = app.db();
-    let st = db.channel_state(cid).ok()?;
-    let away = db
+/// The boss is away on the group's channel: the boss's latest message in the group came from it.
+pub fn boss_away(app: &App, g: &Group) -> bool {
+    let Some(cid) = g.im_channel.as_deref() else { return false };
+    app.db()
         .last_boss_message(g.id)
         .ok()
         .flatten()
-        .is_some_and(|m| m.meta.as_ref().and_then(|v| v["via"].as_str()) == Some(cid));
+        .is_some_and(|m| m.meta.as_ref().and_then(|v| v["via"].as_str()) == Some(cid))
+}
+
+/// The channel block of the lead's wake prompt: where the boss is reachable, and whether the
+/// boss is away on it (then the boss sees only what is pushed).
+pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
+    let cid = g.im_channel.as_deref()?;
+    let ch = app.im.channel(cid).ok()?;
+    let away = boss_away(app, g);
+    let db = app.db();
+    let st = db.channel_state(cid).ok()?;
     let reachable = if st.auth.is_none() || st.stale {
         "logged out: pushes are not delivered"
     } else if can_push(&st, ch.as_ref()) {
@@ -896,7 +907,10 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
         .map(|b| format!(", {} of {b} pushes left for the boss's last message", (i64::from(b) - st.sent).max(0)))
         .unwrap_or_default();
     let boss = if away {
-        format!("AWAY ON {} (the boss's latest message here came from it)", ch.name().to_uppercase())
+        format!(
+            "AWAY ON {} (the boss's latest message here came from it). The boss reads only what you push:              every answer or report to the boss goes with `--im` (a plain `quattro say` is not seen)",
+            ch.name().to_uppercase()
+        )
     } else {
         "at the desktop app (the boss's latest message here came from the app)".to_string()
     };
