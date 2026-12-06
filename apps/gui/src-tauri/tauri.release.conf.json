@@ -4,7 +4,7 @@
     "beforeBuildCommand": "pnpm build && node scripts/sidecar.mjs"
   },
   "bundle": {
-    "targets": ["nsis", "app", "dmg", "appimage", "deb"],
+    "targets": ["nsis", "app", "dmg"],
     "createUpdaterArtifacts": true,
     "externalBin": ["binaries/quattro"],
     "windows": {
