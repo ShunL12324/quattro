@@ -24,8 +24,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Quattro $GITHUB_REF_NAME" --generate-notes
-          echo "id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n1)" >> "$GITHUB_OUTPUT"
+          # the id comes from the create call itself (a draft is not found by its tag right away)
+          id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" --jq .id \
+            -f tag_name="$GITHUB_REF_NAME" -f name="Quattro $GITHUB_REF_NAME" \
+            -F draft=true -F generate_release_notes=true)
+          test -n "$id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: draft
