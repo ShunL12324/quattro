@@ -8,6 +8,14 @@
   "permissions": [
     "core:default",
     "opener:default",
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [
+        {
+          "path": "**/.quattro/attachments/**"
+        }
+      ]
+    },
     "dialog:default",
     "notification:default",
     "core:window:allow-start-dragging",

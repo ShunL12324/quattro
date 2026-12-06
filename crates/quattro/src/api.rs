@@ -51,7 +51,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
         .route(&format!("{g}/messages"), get(list_messages).post(post_message))
-        .route(&format!("{g}/attachments"), post(upload_attachment))
+        .route(&format!("{g}/attachments"), post(upload_attachment).get(attachment))
         .route("/api/engines", get(engines))
         .route("/api/engines/{engine}/models", get(engine_models))
         .route(&format!("{g}/read"), post(read_unseen))
@@ -287,6 +287,41 @@ async fn upload_attachment(
     let path = dir.join(format!("{stamp}-{safe}"));
     std::fs::write(&path, &body)?;
     ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": body.len() }))
+}
+
+#[derive(Deserialize)]
+struct AttachmentQuery {
+    path: String,
+}
+
+/// An attachment's bytes, for previews and for opening it (only files in the group's attachments
+/// folder, where uploads from the boss and the members are kept).
+async fn attachment(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<AttachmentQuery>,
+) -> Result<Response, ApiError> {
+    use axum::response::IntoResponse;
+    let g = group(&app, &key)?;
+    let dir = std::path::Path::new(&g.cwd).join(".quattro").join("attachments").canonicalize()?;
+    let path = std::path::Path::new(&q.path).canonicalize().context("no such attachment")?;
+    if !path.starts_with(&dir) {
+        return Err(anyhow::anyhow!("not an attachment of this group").into());
+    }
+    let bytes = tokio::fs::read(&path).await?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "txt" | "md" | "log" | "json" | "csv" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    };
+    Ok(([(axum::http::header::CONTENT_TYPE, mime)], bytes).into_response())
 }
 
 #[derive(Deserialize)]
