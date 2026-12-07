@@ -384,7 +384,7 @@
   background: var(--surface-frame);
 }
 
-/* room for the traffic lights (trafficLightPosition x 16 + three 12px buttons 8px apart) */
+/* room for the traffic lights until the shell reports where they end (TitleBar.tsx) */
 .titlebar--mac {
   --tb-pad: 84px;
 }
