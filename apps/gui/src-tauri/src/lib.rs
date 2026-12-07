@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+#[cfg(target_os = "macos")]
+mod mac_titlebar;
+
 const DEFAULT_PORT: u16 = 47821;
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -183,9 +186,23 @@ pub fn run() {
         .setup(|app| {
             #[cfg(desktop)]
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            #[cfg(target_os = "macos")]
+            if let Some(window) = tauri::Manager::get_window(app, "main") {
+                mac_titlebar::install(&window);
+            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![ensure_daemon])
+        .on_window_event(|_window, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::WindowEvent::Resized(_) = _event {
+                mac_titlebar::refresh(_window);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            ensure_daemon,
+            #[cfg(target_os = "macos")]
+            mac_titlebar::titlebar_inset
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
