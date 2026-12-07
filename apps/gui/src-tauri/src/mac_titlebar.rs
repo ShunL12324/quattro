@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton, NSWindowStyleMask};
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSRect};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Window};
 
 /// Height of the web UI's title bar (`--titlebar-h` in apps/gui/src/styles/tokens.css).
@@ -51,22 +51,32 @@ fn place(window: &NSWindow) -> f64 {
         return 0.0;
     }
     // SAFETY: the buttons live in the title bar view, inside the title bar container.
-    let Some(container) = (unsafe { close.superview().and_then(|v| v.superview()) }) else { return 0.0 };
+    let Some(bar) = (unsafe { close.superview() }) else { return 0.0 };
+    let Some(container) = (unsafe { bar.superview() }) else { return 0.0 };
+    let height = window.frame().size.height; // window coordinates: origin bottom left
+    let size = close.frame().size;
 
-    // the title bar strip spans the header's height, so the buttons can be centred on it
+    // the title bar strip, pinned to the top, reaches down past the centred buttons (AppKit clips
+    // the buttons to it); it is only ever made taller, so it covers no more of the page than needed
+    let reach = (BAR_HEIGHT / 2.0 + size.height / 2.0).ceil() + 1.0;
     let mut strip = container.frame();
-    let top = window.frame().size.height - BAR_HEIGHT;
-    if (strip.size.height - BAR_HEIGHT).abs() > 0.5 || (strip.origin.y - top).abs() > 0.5 {
-        strip.size.height = BAR_HEIGHT;
-        strip.origin.y = top;
+    if strip.size.height < reach || (strip.origin.y + strip.size.height - height).abs() > 0.5 {
+        strip.size.height = strip.size.height.max(reach);
+        strip.origin.y = height - strip.size.height;
         container.setFrame(strip);
     }
     let pitch = mini.frame().origin.x - close.frame().origin.x;
     for (i, button) in [close, mini, zoom].into_iter().enumerate() {
+        // the button's place in window coordinates, converted to its superview's (which may be
+        // flipped or offset)
+        let at = NSRect::new(
+            NSPoint::new(LEFT + i as f64 * pitch, (height - BAR_HEIGHT / 2.0 - size.height / 2.0).round()),
+            size,
+        );
+        let origin = bar.convertRect_fromView(at, None).origin;
         let frame = button.frame();
-        let at = NSPoint::new(LEFT + i as f64 * pitch, ((BAR_HEIGHT - frame.size.height) / 2.0).round());
-        if (frame.origin.x - at.x).abs() > 0.5 || (frame.origin.y - at.y).abs() > 0.5 {
-            button.setFrameOrigin(at);
+        if (frame.origin.x - origin.x).abs() > 0.5 || (frame.origin.y - origin.y).abs() > 0.5 {
+            button.setFrameOrigin(origin);
         }
     }
     // where the zoom button really ends, in window coordinates
