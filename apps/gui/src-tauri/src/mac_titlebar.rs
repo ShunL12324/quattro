@@ -11,7 +11,7 @@
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -29,6 +29,16 @@ const EVENT: &str = "titlebar-inset";
 /// Where the traffic lights end, from the window's left edge (logical px; 0 while they are hidden,
 /// as in full screen). f64 bits.
 static INSET: AtomicU64 = AtomicU64::new(0);
+
+/// Set while the buttons are being placed. Moving a button posts its frame-change notification
+/// right away, which would place them again from inside the move; while AppKit lays the title bar
+/// out (leaving full screen) a move does not stick, and that nesting never ended (stack overflow).
+static PLACING: AtomicBool = AtomicBool::new(false);
+
+/// Distance between two buttons' left edges, as AppKit first lays them out (f64 bits; 0 until
+/// read). Read once: in the middle of AppKit's own layout (leaving full screen) the buttons can be
+/// part moved, and a distance read then left them overlapping.
+static PITCH: AtomicU64 = AtomicU64::new(0);
 
 /// The current header inset, for the web UI when it starts.
 #[tauri::command]
@@ -67,7 +77,14 @@ fn place(window: &NSWindow) -> f64 {
         strip.origin.y = height - strip.size.height;
         container.setFrame(strip);
     }
-    let pitch = mini.frame().origin.x - close.frame().origin.x;
+    let pitch = match PITCH.load(Ordering::Relaxed) {
+        0 => {
+            let pitch = mini.frame().origin.x - close.frame().origin.x;
+            PITCH.store(pitch.to_bits(), Ordering::Relaxed);
+            pitch
+        }
+        bits => f64::from_bits(bits),
+    };
     for (i, button) in [close, mini, zoom].into_iter().enumerate() {
         // the button's place in window coordinates, converted to its superview's (which may be
         // flipped or offset)
@@ -88,7 +105,11 @@ fn place(window: &NSWindow) -> f64 {
 
 /// Places the buttons and tells the web UI when their extent changed.
 fn apply<R: Runtime>(app: &AppHandle<R>, window: &NSWindow) {
+    if PLACING.swap(true, Ordering::Relaxed) {
+        return;
+    }
     let inset = place(window);
+    PLACING.store(false, Ordering::Relaxed);
     if INSET.swap(inset.to_bits(), Ordering::Relaxed) != inset.to_bits() {
         let _ = app.emit(EVENT, inset);
     }
