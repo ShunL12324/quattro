@@ -192,9 +192,10 @@ struct Session {
 }
 
 impl Session {
-    fn start(program: &str, args: &[&str]) -> Result<Self> {
+    async fn start(program: &str, args: &[&str]) -> Result<Self> {
         let mut cmd = Command::new(program);
         cmd.args(args)
+            .env("PATH", crate::user_path::get().await)
             .current_dir(std::env::temp_dir())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -240,7 +241,8 @@ async fn claude() -> Result<Vec<ModelInfo>> {
     let mut s = Session::start(
         "claude",
         &["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
-    )?;
+    )
+    .await?;
     s.send(
         &json!({ "type": "control_request", "request_id": "quattro-models", "request": { "subtype": "list_models" } }),
     )
@@ -279,7 +281,7 @@ async fn claude() -> Result<Vec<ModelInfo>> {
 // ---------------------------------------------------------------- codex
 
 async fn codex() -> Result<Vec<ModelInfo>> {
-    let mut s = Session::start("codex", &["app-server"])?;
+    let mut s = Session::start("codex", &["app-server"]).await?;
     s.send(&json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "quattro", "version": env!("CARGO_PKG_VERSION") } } })).await?;
     s.until(|v| (v["id"] == 1).then_some(())).await?;
     s.send(&json!({ "method": "initialized" })).await?;
@@ -325,7 +327,7 @@ fn split_level(id: &str) -> (&str, Option<&str>) {
 }
 
 async fn agy() -> Result<Vec<ModelInfo>> {
-    let mut s = Session::start("agy", &["acp"])?;
+    let mut s = Session::start("agy", &["acp"]).await?;
     s.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": 1, "clientCapabilities": {} } })).await?;
     s.until(|v| (v["id"] == 1).then_some(())).await?;
     let cwd = std::env::temp_dir().to_string_lossy().replace('\\', "/");
