@@ -9,6 +9,7 @@
 
 #![allow(unsafe_code)]
 
+use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -16,7 +17,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton, NSWindowStyleMask};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSRect};
-use tauri::{AppHandle, Emitter, Manager, Runtime, Window};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow, Window};
 
 /// Height of the web UI's title bar (`--titlebar-h` in apps/gui/src/styles/tokens.css).
 const BAR_HEIGHT: f64 = 44.0;
@@ -35,8 +36,9 @@ pub fn titlebar_inset() -> f64 {
     f64::from_bits(INSET.load(Ordering::Relaxed))
 }
 
-fn ns_window<R: Runtime>(window: &Window<R>) -> Option<Retained<NSWindow>> {
-    let ptr = window.ns_window().ok()?.cast::<NSWindow>();
+/// The NSWindow behind Tauri's raw handle.
+fn ns_window(handle: tauri::Result<*mut c_void>) -> Option<Retained<NSWindow>> {
+    let ptr = handle.ok()?.cast::<NSWindow>();
     // SAFETY: Tauri hands out the window's live NSWindow; retaining it keeps it valid here.
     unsafe { Retained::retain(ptr) }
 }
@@ -93,8 +95,8 @@ fn apply<R: Runtime>(app: &AppHandle<R>, window: &NSWindow) {
 }
 
 /// Puts the traffic lights in the header and keeps them there. Call once, on the main thread.
-pub fn install<R: Runtime>(window: &Window<R>) {
-    let Some(ns) = ns_window(window) else { return };
+pub fn install<R: Runtime>(window: &WebviewWindow<R>) {
+    let Some(ns) = ns_window(window.ns_window()) else { return };
     apply(window.app_handle(), &ns);
     let Some(close) = ns.standardWindowButton(NSWindowButton::CloseButton) else { return };
     // SAFETY: as in `place`.
@@ -132,7 +134,7 @@ pub fn install<R: Runtime>(window: &Window<R>) {
 
 /// Re-places the buttons after the window changed (resize, full screen on and off).
 pub fn refresh<R: Runtime>(window: &Window<R>) {
-    if let Some(ns) = ns_window(window) {
+    if let Some(ns) = ns_window(window.ns_window()) {
         apply(window.app_handle(), &ns);
     }
 }

@@ -187,7 +187,7 @@ pub fn run() {
             #[cfg(desktop)]
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             #[cfg(target_os = "macos")]
-            if let Some(window) = tauri::Manager::get_window(app, "main") {
+            if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
                 mac_titlebar::install(&window);
             }
             Ok(())
