@@ -1,6 +1,7 @@
 // Window chrome: brand and window controls (the whole bar drags the window). On macOS the window
-// keeps its native traffic lights over the bar (tauri.macos.conf.json); the brand sits after them.
-import { useEffect, useState } from "react";
+// keeps its native traffic lights, placed in the bar by the shell (src-tauri/src/mac_titlebar.rs);
+// the brand starts where they really end.
+import { type CSSProperties, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, LogoMark, Wordmark } from "../design";
@@ -8,9 +9,39 @@ import { inTauri } from "../lib/api";
 import { isMac, win } from "./platform";
 import { UpdateButton } from "./Update";
 
+const macLights = inTauri && isMac;
+/** Space between the last traffic light and the brand. */
+const LIGHTS_GAP = 14;
+
+/** Where the traffic lights end (px from the window's left edge; 0 when hidden, as in full
+ *  screen), as the shell reports it; null until known. */
+function useTrafficLightInset() {
+  const [inset, setInset] = useState<number | null>(null);
+  useEffect(() => {
+    if (!macLights) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void (async () => {
+      const { listen } = await import("@tauri-apps/api/event");
+      const { invoke } = await import("@tauri-apps/api/core");
+      const stop = await listen<number>("titlebar-inset", (e) => setInset(e.payload));
+      if (!active) return stop();
+      unlisten = stop;
+      const value = await invoke<number>("titlebar_inset");
+      if (active) setInset(value);
+    })();
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
+  return inset;
+}
+
 export function TitleBar() {
   const { t } = useTranslation("app");
   const [maximized, setMaximized] = useState(false);
+  const lights = useTrafficLightInset();
   useEffect(() => {
     if (!inTauri || isMac) return;
     let active = true;
@@ -26,7 +57,13 @@ export function TitleBar() {
     };
   }, []);
   return (
-    <div className={`titlebar ${inTauri && isMac ? "titlebar--mac" : ""}`} data-tauri-drag-region>
+    <div
+      className={`titlebar ${macLights ? "titlebar--mac" : ""}`}
+      style={
+        lights === null ? undefined : ({ "--tb-pad": `${lights > 0 ? lights + LIGHTS_GAP : 16}px` } as CSSProperties)
+      }
+      data-tauri-drag-region
+    >
       <div className="brand" data-tauri-drag-region>
         <LogoMark size={18} />
         <Wordmark height={9} />
