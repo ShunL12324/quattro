@@ -32,8 +32,24 @@ tauri-plugin-os = "2"
 # macOS title bar (src/mac_titlebar.rs): the native window buttons placed in the app's header
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = "0.3"
-objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "NSResponder",
+    "NSView",
+    "NSWindow",
+    "NSControl",
+    "NSButton",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "block2",
+    "NSGeometry",
+    "NSNotification",
+    "NSOperation",
+    "NSString",
+] }
 block2 = "0.6"
 
 
