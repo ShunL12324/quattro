@@ -14,15 +14,17 @@
   transform-origin: top left;
 }
 
-/* title bar: draggable everywhere except controls; native caption area on macOS */
+/* title bar: draggable everywhere except controls; native traffic lights on macOS */
 .titlebar {
+  --tb-pad: 16px;
+
   position: relative;
   z-index: 5;
   display: flex;
   align-items: center;
   gap: 10px;
   height: var(--titlebar-h);
-  padding-left: 16px;
+  padding-left: var(--tb-pad);
   user-select: none;
 }
 
@@ -31,7 +33,7 @@
   align-items: center;
   gap: 11px;
   color: var(--text-1);
-  width: calc(var(--rail-w) - 16px - 10px);
+  width: calc(var(--rail-w) - var(--tb-pad) - 10px);
 }
 
 .titlebar .brand .q-wordmark-svg {
@@ -382,8 +384,9 @@
   background: var(--surface-frame);
 }
 
+/* room for the traffic lights (trafficLightPosition x 16 + three 12px buttons 8px apart) */
 .titlebar--mac {
-  padding-left: var(--rail-w);
+  --tb-pad: 84px;
 }
 
 .titlebar .seg,
