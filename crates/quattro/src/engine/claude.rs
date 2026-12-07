@@ -221,7 +221,11 @@ fn write_settings(ctx: &TurnCtx) -> Result<PathBuf> {
 
 async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
     let mut cmd = Command::new("claude");
-    cmd.args(args).current_dir(cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    cmd.args(args)
+        .current_dir(cwd)
+        .env("PATH", crate::user_path::get().await)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let out = tokio::time::timeout(Duration::from_secs(120), cmd.output())

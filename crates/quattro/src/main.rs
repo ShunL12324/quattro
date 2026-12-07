@@ -13,6 +13,7 @@ mod prompts;
 mod scheduler;
 mod snapshots;
 mod store;
+mod user_path;
 
 use std::path::PathBuf;
 

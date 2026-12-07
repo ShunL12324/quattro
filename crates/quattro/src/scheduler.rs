@@ -222,7 +222,10 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
             ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
             ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
-            ("PATH".to_string(), path_with_bin(&app.cfg.bin).to_string_lossy().into_owned()),
+            (
+                "PATH".to_string(),
+                path_with_bin(&app.cfg.bin, crate::user_path::get().await).to_string_lossy().into_owned(),
+            ),
         ];
         let member_id = t.member.id;
         let report = |a: String| {
@@ -317,11 +320,9 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
     app.wake.notify_one();
 }
 
-/// PATH with the directory of this executable first, so agents find `quattro`.
-fn path_with_bin(bin: &Path) -> std::ffi::OsString {
+/// `path` with the directory of this executable first, so agents find `quattro`.
+fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
     let mut dirs: Vec<PathBuf> = bin.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default();
-    if let Some(path) = std::env::var_os("PATH") {
-        dirs.extend(std::env::split_paths(&path));
-    }
+    dirs.extend(std::env::split_paths(path));
     std::env::join_paths(dirs).unwrap_or_default()
 }
