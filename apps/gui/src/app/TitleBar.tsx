@@ -1,4 +1,5 @@
-// Window chrome: brand and window controls (the whole bar drags the window).
+// Window chrome: brand and window controls (the whole bar drags the window). On macOS the window
+// keeps its native traffic lights over the bar (tauri.macos.conf.json); the brand sits after them.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -25,13 +26,11 @@ export function TitleBar() {
     };
   }, []);
   return (
-    <div className={`titlebar ${isMac ? "titlebar--mac" : ""}`} data-tauri-drag-region>
-      {!isMac && (
-        <div className="brand" data-tauri-drag-region>
-          <LogoMark size={18} />
-          <Wordmark height={9} />
-        </div>
-      )}
+    <div className={`titlebar ${inTauri && isMac ? "titlebar--mac" : ""}`} data-tauri-drag-region>
+      <div className="brand" data-tauri-drag-region>
+        <LogoMark size={18} />
+        <Wordmark height={9} />
+      </div>
       <div className="tb-right" data-tauri-drag-region>
         <UpdateButton />
         {inTauri && !isMac && (
