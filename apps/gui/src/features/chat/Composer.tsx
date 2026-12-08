@@ -349,9 +349,20 @@ export function Composer({
           <div className="attachments">
             {files.map((f) => (
               <span className={`att ${f.error ? "att--error" : ""}`} key={f.id} title={f.error || f.path}>
-                <span className="att-thumb">
-                  {f.preview ? <img src={f.preview} alt="" /> : <Icon name={f.image ? "image" : "file"} size={14} />}
-                </span>
+                {f.preview ? (
+                  <button
+                    type="button"
+                    className="att-thumb"
+                    aria-label={t("composer.viewImage", { name: f.name })}
+                    onClick={() => actions.viewImages([{ src: f.preview!, name: f.name }])}
+                  >
+                    <img src={f.preview} alt="" />
+                  </button>
+                ) : (
+                  <span className="att-thumb">
+                    <Icon name={f.image ? "image" : "file"} size={14} />
+                  </span>
+                )}
                 <span className="att-name">{f.name}</span>
                 <span className="att-size">
                   {f.error ? t("composer.uploadFailed") : f.path ? fileSize(f.size) : t("composer.uploading")}

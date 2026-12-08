@@ -86,7 +86,14 @@ function render(md: string, cards: Card[]): ReactNode {
         src.startsWith("attachment:") ? (
           <InlineImage name={src.slice(11)} alt={alt} />
         ) : (
-          <img src={src} alt={alt} loading="lazy" />
+          <button
+            type="button"
+            className="att-img att-img--inline"
+            title={i18n.t("chat:file.open", { name: alt || src })}
+            onClick={() => actions.viewImages([{ src, name: alt || src }])}
+          >
+            <img src={src} alt={alt} loading="lazy" />
+          </button>
         ),
       a: ({ href = "", children }: { href?: string; children?: ReactNode }) => {
         if (href.startsWith("attachment:")) return <InlineFile name={href.slice(11)}>{children}</InlineFile>;

@@ -111,6 +111,14 @@ export interface Resources {
       "downloadingPercent": "Downloading {{percent}}%";
       "restarting": "Restarting";
     };
+    "viewer": {
+      "previous": "Previous image";
+      "next": "Next image";
+      "fit": "Fit to window (0)";
+      "actual": "Actual size";
+      "openExternal": "Open with the system's app";
+      "failed": "This image could not be loaded";
+    };
   };
   "changes": {
     "note": "Files the team changed in this folder (read-only)";
@@ -217,6 +225,7 @@ export interface Resources {
       "menuCard": "Reference a task";
       "keySelect": "Select";
       "keyConfirm": "Confirm";
+      "viewImage": "View {{name}}";
     };
     "file": {
       "open": "{{name}} · click to open";

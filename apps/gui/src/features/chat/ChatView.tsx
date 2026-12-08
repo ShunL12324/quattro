@@ -46,19 +46,25 @@ export function ChatView({ groupId }: { groupId: number }) {
   }, [turns, messages]);
   const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
-  // 已读 under the boss's latest message: who it reached (as the daemon routes it) and who has picked it up
-  const receipt = useMemo((): { id: number; r: Receipt } | null => {
-    let last: Message | undefined;
-    for (let i = messages.length - 1; i >= 0 && !last; i--) if (messages[i].sender === "boss") last = messages[i];
-    if (!last) return null;
-    const ment = last.mentions;
-    const to = ment.includes("all")
-      ? members
-      : members.filter((x) => ment.includes(x.name) || x.name === (last.reply_to && byId.get(last.reply_to)?.sender));
-    const reached = to.length ? to : members.filter((x) => x.is_lead);
-    const read = reached.filter((x) => x.cursor >= last.id).map((x) => x.name);
-    const unread = reached.filter((x) => x.cursor < last.id).map((x) => x.name);
-    return { id: last.id, r: { read: read.join(","), unread: unread.join(",") } };
+  // 已读 under every boss message: who it reached (as the daemon routes it, among the members there when it
+  // was sent) and who has picked it up
+  const receipts = useMemo(() => {
+    const out = new Map<number, Receipt>();
+    for (const m of messages) {
+      if (m.sender !== "boss" || m.kind !== "chat") continue;
+      const present = members.filter((x) => Date.parse(x.created_at) <= Date.parse(m.created_at));
+      const ment = m.mentions;
+      const replied = m.reply_to ? byId.get(m.reply_to)?.sender : undefined;
+      const to = ment.includes("all") ? present : present.filter((x) => ment.includes(x.name) || x.name === replied);
+      const reached = to.length ? to : present.filter((x) => x.is_lead);
+      const names = (read: boolean) =>
+        reached
+          .filter((x) => x.cursor >= m.id === read)
+          .map((x) => x.name)
+          .join(",");
+      out.set(m.id, { read: names(true), unread: names(false) });
+    }
+    return out;
   }, [messages, members, byId]);
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -140,7 +146,8 @@ export function ChatView({ groupId }: { groupId: number }) {
               needs={waiting.has(m.id)}
               turn={turnOf.get(m.id)}
               quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
-              receipt={receipt?.id === m.id ? receipt.r : undefined}
+              readBy={receipts.get(m.id)?.read}
+              unreadBy={receipts.get(m.id)?.unread}
             />
           ))}
         </div>

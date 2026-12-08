@@ -46,7 +46,8 @@
     "menuMention": "提到成员 · 会叫醒对方",
     "menuCard": "引用任务",
     "keySelect": "选择",
-    "keyConfirm": "确认"
+    "keyConfirm": "确认",
+    "viewImage": "查看 {{name}}"
   },
   "file": {
     "open": "{{name}} · 点击打开"

@@ -55,7 +55,7 @@ export interface Receipt {
   unread: string;
 }
 
-/** 已读 under the boss's latest message: read = the member has taken it into a turn (it is responding). */
+/** 已读 under each boss message: read = the member has taken it into a turn. */
 function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
   const read = r.read ? r.read.split(",") : [];
@@ -99,7 +99,8 @@ export const MessageRow = memo(function MessageRow({
   needs,
   turn,
   quoted,
-  receipt,
+  readBy,
+  unreadBy,
 }: {
   m: Message;
   prev?: Message;
@@ -111,8 +112,9 @@ export const MessageRow = memo(function MessageRow({
   /** The turn this message ended, when it changed files (the 改动 chip). */
   turn?: Turn;
   quoted?: Message;
-  /** Set on the boss's latest message: who has read it. */
-  receipt?: Receipt;
+  /** On the boss's messages: who has read it and who has not yet (strings, so the row stays memo'd). */
+  readBy?: string;
+  unreadBy?: string;
 }) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
@@ -192,7 +194,9 @@ export const MessageRow = memo(function MessageRow({
                 </span>
               )}
               <Actions m={m} groupId={groupId} />
-              {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
+              {readBy !== undefined && (
+                <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />
+              )}
             </div>
           </div>
         </div>
