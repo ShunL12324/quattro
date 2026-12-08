@@ -88,8 +88,8 @@ fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
 /// conversation is kept; the next message brings it back).
 const PARK_AFTER: Duration = Duration::from_secs(30);
 
-/// Starts a turn for every member that needs one, within the concurrency cap; puts away the
-/// engine processes of members idle for a while.
+/// Starts a turn for every member that needs one, within the concurrency cap (leads are exempt);
+/// puts away the engine processes of members idle for a while.
 fn tick(app: &Arc<App>) -> Result<()> {
     // handing over to a newer daemon: start nothing (run() leaves once nothing runs)
     if app.draining() {
@@ -98,9 +98,9 @@ fn tick(app: &Arc<App>) -> Result<()> {
     park_idle(app);
     let candidates = app.db().members_to_wake()?;
     for m in candidates {
-        let busy = app.running.lock().unwrap_or_else(|e| e.into_inner()).len();
-        if busy >= app.cfg.max_running {
-            break;
+        // (a member over the cap waits; a lead later in the list still starts)
+        if !m.is_lead && member_turns(app) >= app.cfg.max_running {
+            continue;
         }
         if let Some(turn) = prepare(app, &m)? {
             let app = app.clone();
@@ -108,6 +108,11 @@ fn tick(app: &Arc<App>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Running turns that count toward the cap: every turn but a lead's.
+fn member_turns(app: &App) -> usize {
+    app.running.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|h| !h.lead).count()
 }
 
 fn park_idle(app: &Arc<App>) {
@@ -283,6 +288,7 @@ fn begin(
         RunHandle {
             stop: turn.stop.clone(),
             run_id: turn.run.id,
+            lead: turn.member.is_lead,
             input,
             hooks: hooks_tx,
             read_upto: Arc::new(read_upto.into()),
@@ -431,4 +437,52 @@ fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
     let mut dirs: Vec<PathBuf> = bin.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default();
     dirs.extend(std::env::split_paths(path));
     std::env::join_paths(dirs).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Config;
+    use crate::store::{MemberConfig, MessageExtra, Store};
+
+    #[tokio::test]
+    async fn a_lead_starts_while_member_turns_fill_the_cap() {
+        let home = std::env::temp_dir().join(format!("quattro-lead-cap-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai, lead) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            // kai comes first in the wake order: a capped member must not hold the lead back
+            let kai = db.create_member(g.id, "kai", false, &claude).unwrap();
+            let lead = db.create_member(g.id, "lead", true, &claude).unwrap();
+            (g, kai, lead)
+        };
+        // 32 member turns running elsewhere
+        for id in 0..app.cfg.max_running as i64 {
+            let h = RunHandle {
+                stop: Arc::default(),
+                run_id: -1,
+                lead: false,
+                input: None,
+                hooks: None,
+                read_upto: Arc::default(),
+                handoff: Arc::default(),
+                before: Arc::default(),
+            };
+            app.running.lock().unwrap().insert(10_000 + id, h);
+        }
+        app.post(g.id, BOSS, "@kai @lead both of you", &MessageExtra::default()).unwrap();
+
+        tick(&app).unwrap();
+
+        assert_eq!(app.db().member(lead.id).unwrap().status, "working", "the lead starts over the cap");
+        assert!(app.running.lock().unwrap()[&lead.id].lead);
+        assert_eq!(app.db().member(kai.id).unwrap().status, "idle", "a member waits for room");
+        assert_eq!(app.db().pending(kai.id).unwrap().len(), 1);
+        assert_eq!(member_turns(&app), app.cfg.max_running, "the lead's turn does not count");
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }

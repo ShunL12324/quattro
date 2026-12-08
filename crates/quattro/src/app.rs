@@ -18,7 +18,8 @@ use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 pub struct Config {
     pub home: PathBuf,
     pub port: u16,
-    /// Turns that may run at the same time, across all groups.
+    /// Member turns that may run at the same time, across all groups. Leads are not counted: a
+    /// lead can always wake and coordinate.
     pub max_running: usize,
     /// Absolute path of this executable, given to agents.
     pub bin: PathBuf,
@@ -28,6 +29,8 @@ pub struct Config {
 pub struct RunHandle {
     pub stop: Arc<Notify>,
     pub run_id: i64,
+    /// A lead's turn: outside the cap on running turns (Config::max_running).
+    pub lead: bool,
     /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
     pub input: Option<mpsc::UnboundedSender<String>>,
     /// The engine's reports about the turn (engine::reports_turns), passed on to it.
@@ -737,6 +740,7 @@ mod tests {
         RunHandle {
             stop: Arc::default(),
             run_id,
+            lead: false,
             input,
             hooks: None,
             read_upto: Arc::default(),
