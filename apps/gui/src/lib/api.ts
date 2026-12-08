@@ -356,7 +356,8 @@ export class Api {
 
   runs = (id: number, member?: string) =>
     this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`));
-  runLog = (runId: number) => this.call<string>("GET", `/api/runs/${runId}/log?lines=400`);
+  /** The last `lines` lines of a run's log. */
+  runLog = (runId: number, lines = 400) => this.call<string>("GET", `/api/runs/${runId}/log?lines=${lines}`);
   models = (engine: Engine, refresh = false) =>
     this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 

@@ -346,14 +346,8 @@
 }
 
 /* the step's words (inline-flex itself can't end in an ellipsis) */
-.owner-act-txt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-/* the card's owner is running: its current step beside its name */
+/* the card's owner is running: a dot beside its name (its steps show under the line, LivePeek.tsx) */
 .owner-act {
   display: inline-flex;
   align-items: center;
@@ -776,4 +770,45 @@
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
   box-shadow: var(--well-shadow);
+}
+
+/* a working owner's last lines (LivePeek.tsx): tool calls, their output, its text; each one line */
+.live-peek {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+}
+
+.live-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  animation: live-line-in var(--dur-base) var(--ease-enter);
+}
+
+.live-line--tool,
+.live-line--out {
+  font-family: var(--font-mono);
+}
+
+.live-line--tool {
+  color: var(--text-2);
+}
+
+.live-line--out {
+  color: var(--text-4);
+}
+
+@keyframes live-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
 }
