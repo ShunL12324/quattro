@@ -9,6 +9,8 @@ import { actions, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
+import { useFormer } from "../members/former";
+import { FormerMembers } from "./FormerMembers";
 /** One stacked field for the side panel: label, control, hint. */
 function PRow({ k, d, children }: { k: string; d?: string; children: ReactNode }) {
   return (
@@ -26,6 +28,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const api = useStore((s) => s.api)!;
   const group = useStore((s) => s.groups.find((g) => g.id === groupId));
   const channels = useStore((s) => s.im);
+  const former = useFormer(groupId);
   if (!group) return null;
   const save = (p: Parameters<typeof api.updateGroup>[1]) =>
     api.updateGroup(groupId, p).then(
@@ -76,6 +79,11 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           ]}
         />
       </PRow>
+      {former.length > 0 && (
+        <PRow k={t("former.title", { count: former.length })} d={t("former.hint")}>
+          <FormerMembers groupId={groupId} former={former} />
+        </PRow>
+      )}
       <button
         className="btn btn--ghost pset-delete"
         onClick={async () => {
