@@ -1,5 +1,6 @@
 // Files a message shows where they stand in its text: `![…](attachment:name)` as an image,
-// `[…](attachment:name)` as a file chip. Both open with the system's app (in a browser: a new tab).
+// `[…](attachment:name)` as a file chip. The image opens in the built-in viewer, the file with the
+// system's app (in a browser: a new tab).
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -32,7 +33,7 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
       type="button"
       className="att-img att-img--inline"
       title={t("file.open", { name: alt || name })}
-      onClick={open}
+      onClick={() => actions.viewImages([{ src: url, name: alt || name.replace(/^\d{8}-\d{9}-/, ""), open }])}
     >
       <img src={url} alt={alt} loading="lazy" />
       {alt && <span className="att-caption">{alt}</span>}

@@ -11,6 +11,7 @@ import { Api, connect } from "../lib/api";
 import { actions, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader } from "./GroupHeader";
+import { ImageViewer } from "./ImageViewer";
 import { NewGroup } from "./NewGroup";
 import { Rail } from "./Rail";
 import { Settings } from "./Settings";
@@ -137,6 +138,7 @@ export default function App() {
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}
+      <ImageViewer />
       <ConfirmHost />
     </div>
   );
