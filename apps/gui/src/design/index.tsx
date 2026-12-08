@@ -129,3 +129,16 @@ export function WorkDot() {
   const { t } = useTranslation();
   return <span className="work-dot" aria-label={t("status.working")} />;
 }
+
+/** Working, on an avatar's top-right corner: a small disc with an arc going round. */
+export function BusyBadge() {
+  const { t } = useTranslation();
+  return (
+    <span className="busy-badge" role="img" aria-label={t("status.working")}>
+      <svg viewBox="0 0 12 12" aria-hidden>
+        <circle className="busy-track" cx="6" cy="6" r="3.5" />
+        <path className="busy-arc" d="M6 2.5a3.5 3.5 0 0 1 3.5 3.5" />
+      </svg>
+    </span>
+  );
+}

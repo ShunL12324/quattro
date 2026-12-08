@@ -65,6 +65,8 @@ export interface State {
   replyTo: Record<number, number | null>;
   /** Last message id the boss has seen, per group (persisted). */
   seen: Record<number, number>;
+  /** Messages from others since `seen`, per group (the rail's count; 100 means 99+). */
+  unread: Record<number, number>;
   /** Increments on daemon run events so open member pages refresh live. */
   runSeq: number;
   /** The daemon is handing over to a newer one (after an update). */
@@ -130,6 +132,7 @@ let state: State = {
   loaded: {},
   replyTo: {},
   seen: loadSeen(),
+  unread: {},
   runSeq: 0,
   draining: false,
   im: [],
@@ -162,7 +165,29 @@ function upsert<T extends { id: number }>(list: T[] = [], item: T): T[] {
 
 const sortMembers = (list: Member[]) => [...list].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.id - b.id);
 
+/** Unread counts at most this far back (the rail shows 99+ beyond it). */
+const UNREAD_CAP = 100;
+
+/** Counts each group's unread messages from others since the boss last saw it. */
+async function countUnread(api: Api, groups: Group[]) {
+  const from = state.seen;
+  const counts = await Promise.all(
+    groups.map(async (g) => {
+      const seen = from[g.id] ?? 0;
+      if ((g.last_message_id ?? 0) <= seen) return [g.id, 0] as const;
+      const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => []);
+      return [g.id, list.filter((m) => m.sender !== "boss").length] as const;
+    }),
+  );
+  if (api !== state.api) return;
+  // a group read meanwhile stays read
+  set((s) => ({
+    unread: Object.fromEntries(counts.map(([id, n]) => [id, s.seen[id] !== from[id] ? 0 : n])),
+  }));
+}
+
 function markSeen(groupId: number) {
+  if (state.unread[groupId]) set((s) => ({ unread: { ...s.unread, [groupId]: 0 } }));
   const g = state.groups.find((x) => x.id === groupId);
   const last = Math.max(g?.last_message_id ?? 0, ...(state.messages[groupId] ?? []).map((m) => m.id));
   if (!last || state.seen[groupId] === last) return;
@@ -255,6 +280,7 @@ export const actions = {
     const current = state.active;
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
     set({ groups, groupsLoaded: true });
+    void countUnread(api, groups);
     if (active === null) set({ active: null, openCard: null, view: "chat" });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
@@ -412,8 +438,13 @@ function applyEvent(e: DaemonEvent) {
       set((s) => {
         const loaded = s.messages[e.group_id];
         const list = upsert(loaded, m);
+        const fresh = m.id > (s.groups.find((g) => g.id === e.group_id)?.last_message_id ?? 0);
         return {
           messages: { ...s.messages, [e.group_id]: list },
+          unread:
+            fresh && m.sender !== "boss"
+              ? { ...s.unread, [e.group_id]: Math.min((s.unread[e.group_id] ?? 0) + 1, UNREAD_CAP) }
+              : s.unread,
           // Rail: newest id for unread, newest @boss for the "@" badge, open asks for the count.
           groups: s.groups.map((g) =>
             g.id !== e.group_id || m.id <= (g.last_message_id ?? 0)
