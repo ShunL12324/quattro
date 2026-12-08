@@ -80,6 +80,16 @@ export interface Card {
   created_by: string;
   created_at: string;
   updated_at: string;
+  /** The card this one is a subtask of (one level only). A parent's status is derived from its subtasks. */
+  parent?: number | null;
+  /** Its subtasks, ascending. */
+  children?: number[];
+  /** Cards it waits on (all of them). */
+  after?: number[];
+  /** Of those, the ones not done yet: it can start when this is empty. */
+  waiting_on?: number[];
+  /** Cards that wait on this one. */
+  unblocks?: number[];
 }
 
 export interface Run {

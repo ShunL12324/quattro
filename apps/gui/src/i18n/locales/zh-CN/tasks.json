@@ -25,5 +25,17 @@
   "noRelated": "群里还没有提到这张卡",
   "actionsHint": "通常由负责人推进。你也可以：",
   "complete": "完成",
-  "reopen": "重新打开"
+  "reopen": "重新打开",
+  "waitsOn": "等 {{ids}}",
+  "waitsOnTitle": "{{ids}} 做完后才能开始",
+  "progress": "{{total}} 个子任务完成了 {{done}} 个",
+  "parentHint": "父任务跟着子任务走：有子任务在做就是进行中，全部做完就完成。",
+  "links": {
+    "children": "子任务",
+    "parent": "所属父任务",
+    "after": "前置",
+    "unblocks": "后续",
+    "open": "查看这张卡",
+    "gone": "（卡已删除）"
+  }
 }
