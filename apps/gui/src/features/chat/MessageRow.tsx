@@ -176,7 +176,7 @@ export const MessageRow = memo(function MessageRow({
         </div>
       ) : m.sender === "boss" ? (
         <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
-          {/* the lane under the bubble spans it: 已读 at its left edge, the time and buttons at its right */}
+          {/* the lane under the bubble spans it: a "via" tag at its left edge; the time and buttons, then 已读, at its right */}
           <div className="boss-col">
             <div className="bubble">
               {quote}
@@ -184,7 +184,6 @@ export const MessageRow = memo(function MessageRow({
               <Files paths={m.attachments} groupId={groupId} />
             </div>
             <div className="boss-lane">
-              {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
               {m.meta?.via && (
                 <span className="im-tag">
                   {m.meta.voice
@@ -193,6 +192,7 @@ export const MessageRow = memo(function MessageRow({
                 </span>
               )}
               <Actions m={m} groupId={groupId} />
+              {receipt && <ReadMark r={receipt} forms={forms} groupId={groupId} />}
             </div>
           </div>
         </div>

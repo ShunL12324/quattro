@@ -6,12 +6,39 @@ import { useTranslation } from "react-i18next";
 
 import { Icon, LogoMark, Wordmark } from "../design";
 import { inTauri } from "../lib/api";
+import { useStore } from "../lib/store";
 import { isMac, win } from "./platform";
 import { UpdateButton } from "./Update";
 
 const macLights = inTauri && isMac;
 /** Space between the last traffic light and the brand. */
 const LIGHTS_GAP = 14;
+
+/** How long a version switch may take before the title bar mentions it. */
+const SWITCH_QUIET_MS = 10_000;
+
+/** A version switch that takes a while (members finishing their turn): a quiet pill, the details on hover.
+ *  A quick switch says nothing. */
+function SwitchHint() {
+  const { t } = useTranslation("app");
+  const draining = useStore((s) => s.draining && s.connected !== false);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!draining) return;
+    const timer = setTimeout(() => setShown(true), SWITCH_QUIET_MS);
+    return () => {
+      clearTimeout(timer);
+      setShown(false);
+    };
+  }, [draining]);
+  if (!shown) return null;
+  return (
+    <span className="tb-update tb-update--busy tb-switch" role="status" title={t("shell.draining")}>
+      <span className="tb-update-dot" />
+      {t("shell.drainingShort")}
+    </span>
+  );
+}
 
 /** Where the traffic lights end (px from the window's left edge; 0 when hidden, as in full
  *  screen), as the shell reports it; null until known. */
@@ -69,6 +96,7 @@ export function TitleBar() {
         <Wordmark height={9} />
       </div>
       <div className="tb-right" data-tauri-drag-region>
+        <SwitchHint />
         <UpdateButton />
         {inTauri && !isMac && (
           <div className="win-btns">

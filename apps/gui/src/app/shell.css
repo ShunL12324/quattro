@@ -92,6 +92,11 @@
   }
 }
 
+/* a slow version switch (TitleBar.tsx): the busy pill with a neutral dot */
+.tb-switch .tb-update-dot {
+  background: var(--text-3);
+}
+
 :root[data-motion="reduce"] .tb-update-dot {
   animation: none;
 }
