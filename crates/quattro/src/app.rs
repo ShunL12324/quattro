@@ -41,8 +41,6 @@ pub struct RunHandle {
     /// What another daemon needs to follow the turn on, as its engine last reported it (adoptable
     /// engines; `None` until the turn runs outside the daemon).
     pub handoff: Arc<Mutex<Option<serde_json::Value>>>,
-    /// The group's directory before the turn (its record of changed files), left with the turn.
-    pub before: Arc<Mutex<Option<Arc<crate::snapshots::Manifest>>>>,
 }
 
 pub struct App {
@@ -62,10 +60,6 @@ pub struct App {
     /// IM channels (WeChat …) the boss chats from.
     pub im: crate::im::Hub,
 }
-
-/// The group's directory before a turn, kept in the run's directory when the turn is left to the
-/// next daemon.
-pub const BEFORE: &str = "before.json";
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
 /// background session).
@@ -133,18 +127,11 @@ impl App {
                 let Some(h) = running.get(&run.member_id).filter(|h| h.run_id == run.id) else { return Ok(false) };
                 let state = h.handoff.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let Some(state) = state.filter(|_| crate::engine::adoptable(&run.engine)) else { return Ok(false) };
-                let before = h.before.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                left.push((run.id, state, h.read_upto.load(Ordering::SeqCst), before));
+                left.push((run.id, state, h.read_upto.load(Ordering::SeqCst)));
             }
             left
         };
-        for (run_id, state, read_upto, before) in left {
-            // best effort: without it the turn's record of changed files is lost, not the turn
-            if let Some(b) = before
-                && let Ok(json) = serde_json::to_vec(&*b)
-            {
-                let _ = std::fs::write(self.runs_dir().join(run_id.to_string()).join(BEFORE), json);
-            }
+        for (run_id, state, read_upto) in left {
             db.set_handoff(run_id, &json!({ "engine": state, "read_upto": read_upto }))?;
         }
         Ok(true)
@@ -745,7 +732,6 @@ mod tests {
             hooks: None,
             read_upto: Arc::default(),
             handoff: Arc::default(),
-            before: Arc::default(),
         }
     }
 
@@ -765,18 +751,14 @@ mod tests {
             (g, lead, kai)
         };
         let lead_run = app.db().create_run(&lead, "").unwrap();
-        let run_dir = home.join("runs").join(lead_run.id.to_string());
-        std::fs::create_dir_all(&run_dir).unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();
         app.running.lock().unwrap().insert(lead.id, handle(lead_run.id, Some(tx)));
         app.hand_over();
 
         // the engine has not reported how to follow the turn on yet
         assert!(!app.leave_for_successor().unwrap());
-        let h = app.running.lock().unwrap().get(&lead.id).map(|h| (h.handoff.clone(), h.before.clone())).unwrap();
-        *h.0.lock().unwrap() = Some(json!({ "session": "s1", "offset": 42, "working": true }));
-        let before: crate::snapshots::Manifest = Default::default();
-        *h.1.lock().unwrap() = Some(Arc::new(before));
+        let h = app.running.lock().unwrap().get(&lead.id).map(|h| h.handoff.clone()).unwrap();
+        *h.lock().unwrap() = Some(json!({ "session": "s1", "offset": 42, "working": true }));
 
         // a message for the lead now waits for the next daemon instead of going to this turn
         app.post(g.id, BOSS, "@lead one more thing", &MessageExtra::default()).unwrap();
@@ -795,7 +777,6 @@ mod tests {
         let left = app.db().take_handoffs().unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].1["engine"]["offset"], 42);
-        assert!(run_dir.join(BEFORE).is_file(), "the directory before the turn goes with it");
         let _ = std::fs::remove_dir_all(&home);
     }
 

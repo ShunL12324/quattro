@@ -21,7 +21,6 @@
   .att-inline,
   .mg,
   .changes-file,
-  .turn-chip,
   summary
 ):focus-visible {
   outline: 0;

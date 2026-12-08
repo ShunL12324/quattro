@@ -11,7 +11,6 @@ mod model;
 mod models;
 mod prompts;
 mod scheduler;
-mod snapshots;
 mod store;
 mod user_path;
 
@@ -49,6 +48,9 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     let store = store::Store::open(&home.join("quattro.db"))?;
     store.recover_interrupted()?;
     let bin = std::env::current_exe()?;
+    // per-turn file records left by earlier versions (changes now come from git only)
+    let old = home.join("snapshots");
+    tokio::task::spawn_blocking(move || std::fs::remove_dir_all(old));
     let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin }, store);
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))

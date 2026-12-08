@@ -17,7 +17,6 @@ use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
 use crate::model::{BOSS, Event, Group, Member, Message, Run};
 use crate::prompts::{self, Vars, Wake};
-use crate::snapshots;
 
 /// Unrouted chat shown as context in a wake prompt.
 const AMBIENT_LIMIT: i64 = 30;
@@ -153,8 +152,6 @@ struct Turn {
     adopt: Option<serde_json::Value>,
     /// Where the engine's handoff reports go (RunHandle::handoff).
     handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
-    /// Where the directory's state before the turn is kept (RunHandle::before).
-    before: Arc<std::sync::Mutex<Option<Arc<snapshots::Manifest>>>>,
 }
 
 /// Whether agents may start another agent-triggered run in a group.
@@ -281,7 +278,6 @@ fn begin(
         hooks,
         adopt,
         handoff: Arc::default(),
-        before: Arc::default(),
     };
     app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
         turn.member.id,
@@ -293,7 +289,6 @@ fn begin(
             hooks: hooks_tx,
             read_upto: Arc::new(read_upto.into()),
             handoff: turn.handoff.clone(),
-            before: turn.before.clone(),
         },
     );
     app.emit_member(&turn.member);
@@ -304,24 +299,7 @@ fn begin(
 async fn execute(app: Arc<App>, mut t: Turn) {
     let run_dir = app.runs_dir().join(t.run.id.to_string());
     let log_path = run_dir.join("output.log");
-    // what the directory looked like before the turn (best effort: a failure only loses the record)
-    let (home, group_id, cwd) = (app.cfg.home.clone(), t.group.id, PathBuf::from(&t.group.cwd));
-    let before = if t.adopt.is_some() {
-        // taken by the daemon that started the turn, and left with it
-        let file = run_dir.join(crate::app::BEFORE);
-        let b = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<snapshots::Manifest>(&b).ok());
-        let _ = std::fs::remove_file(file);
-        b
-    } else {
-        let (home, cwd) = (home.clone(), cwd.clone());
-        tokio::task::spawn_blocking(move || snapshots::Store::new(&home, group_id).snapshot(&cwd))
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .flatten()
-    }
-    .map(Arc::new);
-    *t.before.lock().unwrap_or_else(|e| e.into_inner()) = before.clone();
+    let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&t.group.cwd));
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
@@ -367,19 +345,6 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     // the turn is over: messages from now on wait for the next one
     if let Some(rx) = t.live.as_mut() {
         rx.close();
-    }
-    if let Some(before) = before {
-        let dir = run_dir.clone();
-        let _ = tokio::task::spawn_blocking(move || -> Result<()> {
-            if let Some(after) = snapshots::Store::new(&home, group_id).snapshot(&cwd)? {
-                let changes = snapshots::compare(&before, &after);
-                if !changes.is_empty() {
-                    snapshots::save(&dir, &changes)?;
-                }
-            }
-            Ok(())
-        })
-        .await;
     }
     settle(&app, &t, out);
 }
@@ -470,7 +435,6 @@ mod tests {
                 hooks: None,
                 read_upto: Arc::default(),
                 handoff: Arc::default(),
-                before: Arc::default(),
             };
             app.running.lock().unwrap().insert(10_000 + id, h);
         }

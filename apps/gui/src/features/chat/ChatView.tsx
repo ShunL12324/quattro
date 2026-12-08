@@ -3,8 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
-import { type Card, type Member, type Message, type Turn } from "../../lib/api";
-import { actions, EMPTY, groupChanges, useStore, workingMembers } from "../../lib/store";
+import { type Card, type Member, type Message } from "../../lib/api";
+import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
 export function ChatView({ groupId }: { groupId: number }) {
@@ -18,20 +18,6 @@ export function ChatView({ groupId }: { groupId: number }) {
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
   const working = workingMembers(members);
-  // turns that changed files: the chip goes under the member's last message of that turn
-  const turns = useStore((s) => groupChanges(s, groupId)?.turns ?? EMPTY);
-  const turnOf = useMemo(() => {
-    const out = new Map<number, Turn>();
-    for (const t of turns) {
-      const from = Date.parse(t.started_at);
-      const to = t.ended_at ? Date.parse(t.ended_at) + 2000 : Infinity;
-      const last = [...messages]
-        .reverse()
-        .find((m) => m.sender === t.member && Date.parse(m.created_at) >= from && Date.parse(m.created_at) <= to);
-      if (last && !out.has(last.id)) out.set(last.id, t);
-    }
-    return out;
-  }, [turns, messages]);
   const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   // 已读 under every boss message: who it reached (as the daemon routes it, among the members there when it
@@ -132,7 +118,6 @@ export function ChatView({ groupId }: { groupId: number }) {
               cards={cards}
               groupId={groupId}
               needs={waiting.has(m.id)}
-              turn={turnOf.get(m.id)}
               quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
               readBy={receipts.get(m.id)?.read}
               unreadBy={receipts.get(m.id)?.unread}
