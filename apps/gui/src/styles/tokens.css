@@ -17,7 +17,8 @@
   --text-ctl: 13px;
   --lh-ctl: 20px; /* controls, inputs */
   --text-md: 14px;
-  --lh-md: 22px; /* body, messages, task titles */
+  --lh-md: 22px; /* body, task titles */
+  --text-body-size: 15px; /* message text (long reading) */
   --text-lg: 16px;
   --lh-lg: 22px; /* section headings */
   --text-xl: 18px;
@@ -63,6 +64,7 @@
   /* ---------------------------------------------------------------- layout */
   --titlebar-h: 44px;
   --content-max: 1240px;
+  --measure: 42em; /* prose line length in messages (~42 CJK characters); code, tables, images go wider */
 
   /* ---------------------------------------------------------------- motion
    * Springs (Motion, motion.dev) are the default; CSS curves only for color and opacity.
@@ -112,6 +114,7 @@
   --text-2: #cacaca;
   --text-3: #adadad;
   --text-4: #979797; /* placeholders and inert marks only */
+  --text-body: #dddddd; /* long reading (message text): a step below --text-1, less glare on dark */
   --text-inverse: #1c1c1c;
 
   /* The one color that asks for the boss. */
@@ -160,6 +163,7 @@
   --text-2: #414141;
   --text-3: #595959;
   --text-4: #656565;
+  --text-body: #2b2b2b;
   --text-inverse: #ffffff;
   --signal: #78500d;
   --signal-fill: #ebb24f;
