@@ -61,6 +61,21 @@ pub struct Member {
     pub created_at: String,
 }
 
+/// A member who was dismissed, and can be brought back as it was (`App::rejoin`).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct FormerMember {
+    #[serde(flatten)]
+    pub member: Member,
+    /// When and by whom it was dismissed (unknown for members dismissed before this was kept).
+    pub removed_at: Option<String>,
+    pub removed_by: Option<String>,
+    /// When its last turn started.
+    pub last_run_at: Option<String>,
+    /// Its conversation is still there: it comes back remembering its earlier work.
+    #[serde(default)]
+    pub memory: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Message {
     pub id: i64,

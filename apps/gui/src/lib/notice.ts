@@ -13,6 +13,7 @@ import type { Message } from "./api";
 interface NoticeParams {
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
   member_left: { by: string; member: string };
+  member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
   turn_failed: { member: string; error: string };
   card_ready: { done: number; card: number; title: string; member: string | null };
@@ -37,6 +38,11 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
   member_left: {
     icon: "person",
     text: ({ by, member }) => i18n.t("notices:member_left", { by: who(by), member }),
+  },
+  member_rejoined: {
+    icon: "recruit",
+    text: ({ by, member, memory }) =>
+      i18n.t("notices:member_rejoined", { by: who(by), member, context: memory ? undefined : "fresh" }),
   },
   chain_paused: {
     icon: "lamp",
