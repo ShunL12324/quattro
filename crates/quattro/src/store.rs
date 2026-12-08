@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::coded::coded;
 
-use crate::model::{Card, Group, Member, Message, Run, now};
+use crate::model::{Card, FormerMember, Group, Member, Message, Run, now};
 
 pub struct Store {
     conn: Connection,
@@ -65,7 +65,9 @@ CREATE TABLE IF NOT EXISTS members (
     activity TEXT NOT NULL DEFAULT '',
     cursor INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    removed INTEGER NOT NULL DEFAULT 0
+    removed INTEGER NOT NULL DEFAULT 0,
+    removed_at TEXT,
+    removed_by TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS members_name ON members(group_id, name) WHERE removed = 0;
 CREATE TABLE IF NOT EXISTS messages (
@@ -239,6 +241,14 @@ fn migrate(conn: &Connection) -> Result<()> {
     let has_parent = conn.prepare("SELECT 1 FROM pragma_table_info('cards') WHERE name = 'parent'")?.exists([])?;
     if !has_parent {
         conn.execute_batch("ALTER TABLE cards ADD COLUMN parent INTEGER REFERENCES cards(id) ON DELETE SET NULL;")?;
+    }
+    let has_removed_at =
+        conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'removed_at'")?.exists([])?;
+    if !has_removed_at {
+        conn.execute_batch(
+            "ALTER TABLE members ADD COLUMN removed_at TEXT;
+             ALTER TABLE members ADD COLUMN removed_by TEXT;",
+        )?;
     }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
@@ -625,10 +635,63 @@ impl Store {
         self.member(id)
     }
 
-    pub fn remove_member(&self, id: i64) -> Result<()> {
-        self.conn.execute("UPDATE members SET removed = 1 WHERE id = ?", [id])?;
+    /// Dismisses a member: it leaves the team but its record (setup, conversation) is kept, so it
+    /// can be brought back (`restore_member`).
+    pub fn remove_member(&self, id: i64, by: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE members SET removed = 1, removed_at = ?, removed_by = ? WHERE id = ?",
+            params![now(), by, id],
+        )?;
         self.conn.execute("DELETE FROM inbox WHERE member_id = ?", [id])?;
         Ok(())
+    }
+
+    /// A group's dismissed members, the most recently dismissed first (`memory` is left false:
+    /// whether a conversation is still there is the engine's to say).
+    pub fn former_members(&self, group_id: i64) -> Result<Vec<FormerMember>> {
+        let cols: String = MEMBER_COLS.split(", ").map(|c| format!("m.{c}")).collect::<Vec<_>>().join(", ");
+        let sql = format!(
+            "SELECT {cols}, m.removed_at, m.removed_by,
+                    (SELECT MAX(r.started_at) FROM runs r WHERE r.member_id = m.id) AS last_run_at
+             FROM members m WHERE m.group_id = ? AND m.removed = 1
+             ORDER BY m.removed_at IS NULL, m.removed_at DESC, m.id DESC"
+        );
+        let mut st = self.conn.prepare(&sql)?;
+        let rows = st.query_map([group_id], |r| {
+            Ok(FormerMember {
+                member: member_row(r)?,
+                removed_at: r.get("removed_at")?,
+                removed_by: r.get("removed_by")?,
+                last_run_at: r.get("last_run_at")?,
+                memory: false,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Brings a dismissed member back as it was (same id, setup and conversation), idle, having
+    /// seen the chat so far. Refused while an active member has its name.
+    pub fn restore_member(&self, group_id: i64, id: i64) -> Result<Member> {
+        let m = self
+            .former_members(group_id)?
+            .into_iter()
+            .find(|f| f.member.id == id)
+            .with_context(|| format!("no former member {id} in this group"))?
+            .member;
+        if self.member_by_name(group_id, &m.name).is_ok() {
+            return Err(coded(
+                "member_name_taken",
+                json!({ "name": m.name }),
+                format!("there already is a member named {}: dismiss or rename it first", m.name),
+            ));
+        }
+        let seen = self.max_message_id(group_id)?;
+        self.conn.execute(
+            "UPDATE members SET removed = 0, removed_at = NULL, removed_by = NULL, status = 'idle', activity = '',
+             cursor = ? WHERE id = ?",
+            params![seen, id],
+        )?;
+        self.member(id)
     }
 
     pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
@@ -1306,5 +1369,59 @@ mod tests {
         mv(&s, &g, a.id, "done").unwrap();
         assert!(s.card(g.id, b.id).unwrap().waiting_on.is_empty());
         assert_eq!(mv(&s, &g, b.id, "doing").unwrap().status, "doing");
+    }
+
+    #[test]
+    fn a_dismissed_member_comes_back_as_it_was() {
+        let (s, g, lead) = setup();
+        let cfg = MemberConfig {
+            engine: Some("codex".into()),
+            model: Some("gpt-x".into()),
+            effort: Some("high".into()),
+            role: Some("daemon".into()),
+            instructions: Some("be brief".into()),
+        };
+        let kai = s.create_member(g.id, "kai", false, &cfg).unwrap();
+        s.set_session(kai.id, Some("thread-1")).unwrap();
+        let run = s.create_run(&kai, "").unwrap();
+        s.remove_member(kai.id, "lead").unwrap();
+        assert!(s.member_by_name(g.id, "kai").is_err());
+
+        let former = s.former_members(g.id).unwrap();
+        assert_eq!(former.len(), 1);
+        assert_eq!(former[0].member.id, kai.id);
+        assert_eq!(former[0].removed_by.as_deref(), Some("lead"));
+        assert!(former[0].removed_at.is_some());
+        assert_eq!(former[0].last_run_at.as_deref(), Some(run.started_at.as_str()));
+
+        let msg = s.insert_message(g.id, "boss", "meanwhile", &[], "chat", &MessageExtra::default()).unwrap();
+        let back = s.restore_member(g.id, kai.id).unwrap();
+        assert_eq!(back.id, kai.id);
+        assert_eq!(back.session_id.as_deref(), Some("thread-1"), "same conversation");
+        assert_eq!(
+            (back.engine.as_str(), back.model.as_deref(), back.effort.as_deref()),
+            ("codex", Some("gpt-x"), Some("high"))
+        );
+        assert_eq!((back.role.as_str(), back.instructions.as_str()), ("daemon", "be brief"));
+        assert_eq!(back.status, "idle");
+        assert_eq!(back.cursor, msg.id, "it starts from now, not with a backlog");
+        assert!(s.former_members(g.id).unwrap().is_empty());
+        assert!(s.restore_member(g.id, lead.id).is_err(), "only former members");
+    }
+
+    #[test]
+    fn a_name_in_use_cannot_come_back() {
+        let (s, g, _) = setup();
+        let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let old = s.create_member(g.id, "kai", false, &cfg).unwrap();
+        s.remove_member(old.id, "boss").unwrap();
+        let new = s.create_member(g.id, "kai", false, &cfg).unwrap();
+        let e = s.restore_member(g.id, old.id).unwrap_err();
+        assert_eq!(e.downcast_ref::<crate::coded::Coded>().map(|c| c.code), Some("member_name_taken"));
+        // once the name is free again, the older kai can come back; both are listed meanwhile
+        s.remove_member(new.id, "boss").unwrap();
+        let former = s.former_members(g.id).unwrap();
+        assert_eq!(former.iter().map(|f| f.member.id).collect::<Vec<_>>(), [new.id, old.id], "latest first");
+        assert_eq!(s.restore_member(g.id, old.id).unwrap().id, old.id);
     }
 }

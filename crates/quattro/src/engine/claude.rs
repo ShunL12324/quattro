@@ -111,6 +111,11 @@ fn process_alive(pid: u64) -> bool {
 #[cfg(windows)]
 use std::os::windows::process::CommandExt as _;
 
+/// The session's conversation is still on disk (it can be resumed).
+pub fn has_transcript(session: &str) -> bool {
+    transcript(session).is_some()
+}
+
 /// The session's transcript (it appears once the session has written something).
 fn transcript(session: &str) -> Option<PathBuf> {
     let root = config_dir().join("projects");
