@@ -44,6 +44,7 @@ export interface Resources {
         "body": "A group is one project. The lead recruits members as the work needs them.";
       };
       "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
+      "drainingShort": "Switching to the new daemon…";
     };
     "titlebar": {
       "minimize": "Minimize";
@@ -109,6 +110,14 @@ export interface Resources {
       "downloading": "Downloading";
       "downloadingPercent": "Downloading {{percent}}%";
       "restarting": "Restarting";
+    };
+    "viewer": {
+      "previous": "Previous image";
+      "next": "Next image";
+      "fit": "Fit to window (0)";
+      "actual": "Actual size";
+      "openExternal": "Open with the system's app";
+      "failed": "This image could not be loaded";
     };
   };
   "changes": {
@@ -216,6 +225,7 @@ export interface Resources {
       "menuCard": "Reference a task";
       "keySelect": "Select";
       "keyConfirm": "Confirm";
+      "viewImage": "View {{name}}";
     };
     "file": {
       "open": "{{name}} · click to open";

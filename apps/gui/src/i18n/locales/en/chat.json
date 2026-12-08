@@ -48,7 +48,8 @@
     "menuMention": "Mention a member · wakes them up",
     "menuCard": "Reference a task",
     "keySelect": "Select",
-    "keyConfirm": "Confirm"
+    "keyConfirm": "Confirm",
+    "viewImage": "View {{name}}"
   },
   "file": {
     "open": "{{name}} · click to open"

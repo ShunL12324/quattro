@@ -71,6 +71,15 @@ export interface State {
   draining: boolean;
   /** IM channels (WeChat …): login, push window, groups on them. */
   im: ImStatus[];
+  /** The images open in the built-in viewer, and which one shows first (seq: a fresh viewer each time). */
+  viewer: { images: ViewerImage[]; index: number; seq: number } | null;
+}
+
+/** An image the viewer can show; `open` hands it to the system's app (offered as a button). */
+export interface ViewerImage {
+  src: string;
+  name: string;
+  open?: () => void;
 }
 
 const SEEN_KEY = "quattro.seen";
@@ -133,6 +142,7 @@ let state: State = {
   runSeq: 0,
   draining: false,
   im: [],
+  viewer: null,
 };
 const listeners = new Set<() => void>();
 
@@ -362,6 +372,10 @@ export const actions = {
 
   fail(error: string | null) {
     set({ error });
+  },
+  /** Opens the built-in viewer on `images[index]` (null closes it). */
+  viewImages(images: ViewerImage[] | null, index = 0) {
+    set((s) => ({ viewer: images?.length ? { images, index, seq: (s.viewer?.seq ?? 0) + 1 } : null }));
   },
 };
 
