@@ -909,7 +909,7 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
         .unwrap_or_default();
     let boss = if away {
         format!(
-            "AWAY ON {} (the boss's latest message here came from it). The boss reads only what you push:              every answer or report to the boss goes with `--im` (a plain `quattro say` is not seen)",
+            "AWAY ON {} (the boss's latest message here came from it). The boss reads only what you push: every answer or report to the boss goes with `--im` (a plain `quattro say` is not seen)",
             ch.name().to_uppercase()
         )
     } else {
