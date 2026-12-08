@@ -8,9 +8,10 @@ import { useTranslation } from "react-i18next";
 import { Avatar, EngineMark, Flag, Icon, WorkDot } from "../../design";
 import { stageName, STAGES, STATUS_STAGE } from "../../design/helpers";
 import { type Card, type CardStatus, ENGINES, type Member, type Message } from "../../lib/api";
-import { activityLabel, fullTime, hhmm, previewText, shortWhen } from "../../lib/format";
+import { fullTime, hhmm, previewText, shortWhen } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { MarkdownBody } from "../chat/Markdown";
+import { LivePeek } from "./LivePeek";
 import { StageMark, StageTrack } from "./StageArt";
 
 const RELATED_SHOWN = 3;
@@ -48,9 +49,8 @@ export function TaskCard({
       <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} size="sm" typing={running} />
       <span className="owner-txt">{card.assignee}</span>
       {running && (
-        <span className="owner-act" title={activity || undefined}>
+        <span className="owner-act">
           <WorkDot />
-          <span className="owner-act-txt">{activityLabel(activity)}</span>
         </span>
       )}
       {!(card.assignee in forms) && (
@@ -108,6 +108,9 @@ export function TaskCard({
                 </span>
               )}
             </span>
+            {running && card.assignee && (
+              <LivePeek groupId={card.group_id} member={card.assignee} activity={activity} />
+            )}
           </>
         )}
       </button>
