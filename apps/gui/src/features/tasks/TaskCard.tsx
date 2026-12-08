@@ -95,7 +95,7 @@ export function TaskCard({
             <StageMark stage={stage} size={14} live={running} />
             {nested && <span className="task-id">#{card.id}</span>}
             <span className="tcard-line-title">{card.title}</span>
-            <WaitChip ids={waiting} />
+            <WaitChip ids={waiting} short />
             {card.assignee && (
               <Avatar
                 form={forms[card.assignee]}
@@ -104,6 +104,11 @@ export function TaskCard({
                 typing={running}
                 title={card.assignee}
               />
+            )}
+            {kids.length > 0 && (
+              <span className="kid-count">
+                {kids.length}/{kids.length}
+              </span>
             )}
             {done && !nested && (
               <span className="tcard-when" title={t("doneAt", { time: fullTime(card.updated_at) })}>
@@ -124,7 +129,15 @@ export function TaskCard({
               <WaitChip ids={waiting} />
             </span>
             <span className="task-meta">
-              {kids.length && !card.assignee ? <span className="grow" /> : owner}
+              {kids.length ? (
+                <span className="kid-owners">
+                  {[...new Set(kids.map((k) => k.assignee).filter((n): n is string => !!n))].map((n) => (
+                    <Avatar key={n} form={forms[n]} seed={`${card.group_id}:${n}`} size="sm" title={n} />
+                  ))}
+                </span>
+              ) : (
+                owner
+              )}
               {kids.length ? (
                 <SubtaskProgress kids={kids} />
               ) : (
@@ -142,7 +155,7 @@ export function TaskCard({
         )}
       </button>
       {open && <TaskBody card={card} members={members} forms={forms} live={running} parent={kids.length > 0} />}
-      {kids.length > 0 && (
+      {kids.length > 0 && !line && (
         <Subtasks open={open}>
           {kids.map((k) => (
             <TaskCard key={k.id} card={k} members={members} forms={forms} busy={busy} nested />

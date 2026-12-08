@@ -1174,3 +1174,18 @@
 :root[data-motion="reduce"] .wait-chip.is-leaving .wait-tick {
   animation-duration: 1ms;
 }
+
+/* a parent's people: whoever owns its subtasks, overlapping */
+.kid-owners {
+  display: inline-flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.kid-owners .av {
+  box-shadow: 0 0 0 2px var(--surface-raised);
+}
+
+.kid-owners .av + .av {
+  margin-left: -4px;
+}
