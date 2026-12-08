@@ -454,29 +454,27 @@
   font-weight: var(--weight-medium);
 }
 
-.former-role,
-.former-meta {
+.former-role {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.former-role {
   color: var(--text-3);
 }
 
+/* when, by whom, memory: wraps in the narrow panel rather than being cut */
 .former-meta {
   display: flex;
   gap: 5px;
-  align-items: center;
+  align-items: baseline;
+  line-height: 1.5;
   font-size: var(--text-2xs);
   color: var(--text-4);
 }
 
-.former-meta .ic,
 .former-meta svg {
   flex: none;
+  align-self: center;
 }
 
 .former-back {
