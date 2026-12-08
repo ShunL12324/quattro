@@ -13,9 +13,10 @@ const ids = (list: number[]) => list.map((id) => `#${id}`).join(", ");
 
 /**
  * "waits on #A": a clock face. When the last dependency is done the hands give way to a tick and the
- * chip leaves; it is kept on screen (with what it waited on) until that has played.
+ * chip leaves; it is kept on screen (with what it waited on) until that has played. `short` (a
+ * one-line row): the clock and the ids only.
  */
-export function WaitChip({ ids: waiting }: { ids: number[] }) {
+export function WaitChip({ ids: waiting, short = false }: { ids: number[]; short?: boolean }) {
   const { t } = useTranslation("tasks");
   const key = waiting.join(",");
   const [kept, setKept] = useState(key);
@@ -27,7 +28,7 @@ export function WaitChip({ ids: waiting }: { ids: number[] }) {
   return (
     <span
       className={`wait-chip ${leaving ? "is-leaving" : ""}`}
-      title={leaving ? undefined : t("waitsOnTitle", { ids: ids(list) })}
+      title={t("waitsOnTitle", { ids: ids(list) })}
       onAnimationEnd={(e) => leaving && e.animationName === "wait-out" && setKept("")}
     >
       <svg viewBox="0 0 12 12" aria-hidden>
@@ -38,7 +39,7 @@ export function WaitChip({ ids: waiting }: { ids: number[] }) {
         </g>
         <path className="wait-tick" d="M3.9 6.2l1.4 1.4 2.8-3" pathLength={1} />
       </svg>
-      {t("waitsOn", { ids: ids(list) })}
+      {short ? ids(list) : t("waitsOn", { ids: ids(list) })}
     </span>
   );
 }
