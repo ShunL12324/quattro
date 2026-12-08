@@ -1,6 +1,10 @@
 //! Wakes members: picks idle members with pending routed messages, claims
 //! those messages for a run, runs one headless turn of the member's engine
 //! and settles the run (ack on success, release on failure or stop).
+//!
+//! Handing over to a newer daemon: no new turn starts; once every running turn can be followed on
+//! by the next daemon (engine::adoptable), they are left to it and this daemon exits. The next
+//! daemon takes them first thing ([`adopt`]) and settles them as if it had started them.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,22 +23,65 @@ use crate::snapshots;
 const AMBIENT_LIMIT: i64 = 30;
 
 pub async fn run(app: Arc<App>) {
+    match adopt(&app) {
+        // no Codex turn to follow on: a Codex server left running has nothing to do
+        Ok(engines) if !engines.iter().any(|e| e == "codex") => engine::codex::end_left(&app.cfg.home).await,
+        Ok(_) => {}
+        Err(e) => eprintln!("quattro: taking over the turns the previous daemon left: {e:#}"),
+    }
     loop {
-        // handing over to a newer daemon: leave once the last running turn has ended (and pushes
-        // to the boss going out now have gone)
-        if app.draining() && app.running.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        // handing over to a newer daemon: leave once every running turn can go on there (and
+        // pushes to the boss going out now have gone)
+        if app.draining() {
             crate::im::settle(&app, Duration::from_secs(2)).await;
-            eprintln!("quattro: handed over; exiting");
-            std::process::exit(0);
+            match app.leave_for_successor() {
+                Ok(true) => {
+                    eprintln!("quattro: handed over; exiting");
+                    std::process::exit(0);
+                }
+                Ok(false) => {}
+                Err(e) => eprintln!("quattro: handing over: {e:#}"),
+            }
         }
         if let Err(e) = tick(&app) {
             eprintln!("quattro: scheduler: {e:#}");
         }
+        // handing over: look again soon (an engine reports its handoff moments after it starts)
+        let pause = if app.draining() { Duration::from_millis(300) } else { Duration::from_secs(5) };
         tokio::select! {
             _ = app.wake.notified() => {}
-            _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+            _ = tokio::time::sleep(pause) => {}
         }
     }
+}
+
+/// Takes over the turns a daemon handing over left to this one: each is followed on to its end and
+/// settled here, with the messages it claimed (nobody is woken twice). Messages that arrived in
+/// between go to the turn now, as they would have. Returns the engines of the turns taken.
+fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
+    let left = app.db().take_handoffs()?;
+    let engines = left.iter().map(|(run, _)| run.engine.clone()).collect();
+    for (run, handoff) in left {
+        let found = {
+            let db = app.db();
+            db.member(run.member_id).and_then(|m| Ok((m, db.group(run.group_id)?)))
+        };
+        let Ok((member, group)) = found else {
+            // (its member or group is gone: nothing to follow it for)
+            let db = app.db();
+            db.release_run(run.id)?;
+            db.finish_run(run.id, "failed", Some(crate::model::INTERRUPTED))?;
+            continue;
+        };
+        let read_upto = handoff.get("read_upto").and_then(serde_json::Value::as_i64).unwrap_or(0);
+        let state = handoff.get("engine").cloned().unwrap_or_default();
+        eprintln!("quattro: following on the turn of {} (run {})", member.name, run.id);
+        let turn = begin(app, member, group, run, String::new(), String::new(), Some(state), read_upto);
+        let (group_id, member_id) = (turn.group.id, turn.member.id);
+        tokio::spawn(execute(app.clone(), turn));
+        app.deliver_live(group_id, &[member_id]);
+    }
+    Ok(engines)
 }
 
 /// A member whose last turn ended this long ago has its engine process put away (its
@@ -97,6 +144,12 @@ struct Turn {
     live: Option<mpsc::UnboundedReceiver<String>>,
     /// The engine's reports about the turn, for engines that send them (engine::reports_turns).
     hooks: Option<mpsc::UnboundedReceiver<serde_json::Value>>,
+    /// A turn a previous daemon left: what its engine needs to follow it on.
+    adopt: Option<serde_json::Value>,
+    /// Where the engine's handoff reports go (RunHandle::handoff).
+    handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+    /// Where the directory's state before the turn is kept (RunHandle::before).
+    before: Arc<std::sync::Mutex<Option<Arc<snapshots::Manifest>>>>,
 }
 
 /// Whether agents may start another agent-triggered run in a group.
@@ -178,6 +231,22 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let im = if member.is_lead { crate::im::prompt_block(app, &group) } else { None };
     let prompt =
         prompts::wake(&Wake { group: &group, team: &team, messages: &messages, omitted, my_cards: &my_cards, im });
+    Ok(Some(begin(app, member, group, run, system, prompt, None, 0)))
+}
+
+/// Registers a turn as running (its handle: stop, live input, hook reports, handoff) and tells
+/// the app.
+#[allow(clippy::too_many_arguments)]
+fn begin(
+    app: &Arc<App>,
+    member: Member,
+    group: Group,
+    run: Run,
+    system: String,
+    prompt: String,
+    adopt: Option<serde_json::Value>,
+    read_upto: i64,
+) -> Turn {
     // engines that take messages mid-turn get them through this channel (see App::post)
     let (input, live) = if engine::live_input(&member.engine) {
         let (tx, rx) = mpsc::unbounded_channel();
@@ -191,15 +260,34 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     } else {
         (None, None)
     };
-    let turn = Turn { member, group, run, system, prompt, stop: Arc::new(Notify::new()), live, hooks };
-
+    let turn = Turn {
+        member,
+        group,
+        run,
+        system,
+        prompt,
+        stop: Arc::new(Notify::new()),
+        live,
+        hooks,
+        adopt,
+        handoff: Arc::default(),
+        before: Arc::default(),
+    };
     app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
         turn.member.id,
-        RunHandle { stop: turn.stop.clone(), run_id: turn.run.id, input, hooks: hooks_tx, read_upto: Arc::default() },
+        RunHandle {
+            stop: turn.stop.clone(),
+            run_id: turn.run.id,
+            input,
+            hooks: hooks_tx,
+            read_upto: Arc::new(read_upto.into()),
+            handoff: turn.handoff.clone(),
+            before: turn.before.clone(),
+        },
     );
     app.emit_member(&turn.member);
     app.emit(Event::Run { group_id: turn.group.id, run: turn.run.clone() });
-    Ok(Some(turn))
+    turn
 }
 
 async fn execute(app: Arc<App>, mut t: Turn) {
@@ -207,14 +295,22 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let log_path = run_dir.join("output.log");
     // what the directory looked like before the turn (best effort: a failure only loses the record)
     let (home, group_id, cwd) = (app.cfg.home.clone(), t.group.id, PathBuf::from(&t.group.cwd));
-    let before = {
+    let before = if t.adopt.is_some() {
+        // taken by the daemon that started the turn, and left with it
+        let file = run_dir.join(crate::app::BEFORE);
+        let b = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<snapshots::Manifest>(&b).ok());
+        let _ = std::fs::remove_file(file);
+        b
+    } else {
         let (home, cwd) = (home.clone(), cwd.clone());
         tokio::task::spawn_blocking(move || snapshots::Store::new(&home, group_id).snapshot(&cwd))
             .await
             .ok()
             .and_then(Result::ok)
             .flatten()
-    };
+    }
+    .map(Arc::new);
+    *t.before.lock().unwrap_or_else(|e| e.into_inner()) = before.clone();
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
@@ -233,6 +329,8 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 app.emit_member(&m);
             }
         };
+        let slot = t.handoff.clone();
+        let handoff = move |state: serde_json::Value| *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
         let ctx = engine::TurnCtx {
             member: &t.member,
             group_name: &t.group.name,
@@ -248,6 +346,8 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             live: t.live.as_mut(),
             hooks: t.hooks.as_mut(),
             activity: &report,
+            handoff: &handoff,
+            adopt: t.adopt.as_ref(),
         };
         engine::run_turn(&t.member.engine, ctx).await
     }
