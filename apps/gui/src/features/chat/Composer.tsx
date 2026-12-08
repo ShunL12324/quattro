@@ -10,19 +10,13 @@ import { SPRING } from "../../design/setup";
 import { type Card, type Member } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
-import { actions, getState, useStore } from "../../lib/store";
+import { actions, getState, type Upload, useStore } from "../../lib/store";
 import { Key } from "../../ui/Key";
-interface Upload {
-  id: number;
-  name: string;
-  size: number;
-  image: boolean;
-  /** Local object URL of an image, for its thumbnail (revoked when the chip goes away). */
-  preview?: string;
-  path?: string;
-  error?: string;
-}
 type MenuItem = { key: string; word: string; node: ReactNode };
+
+const NO_FILES: Upload[] = [];
+/** Upload ids, unique across groups and remounts (a draft outlives its composer). */
+let nextUpload = 0;
 
 const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
@@ -49,8 +43,11 @@ export function Composer({
       : undefined,
   );
   const replyAsk = useStore((s) => !!replyId && !!s.asks[groupId]?.some((m) => m.id === replyId));
-  const [text, setText] = useState("");
-  const [files, setFiles] = useState<Upload[]>([]);
+  // the draft lives in the store, so it outlasts this view (a member's page, another group)
+  const text = useStore((s) => s.drafts[groupId]?.text ?? "");
+  const files = useStore((s) => s.drafts[groupId]?.files ?? NO_FILES);
+  const setText = (value: string) => actions.draft(groupId, { text: value });
+  const setFiles = (change: (fs: Upload[]) => Upload[]) => actions.draft(groupId, (d) => ({ files: change(d.files) }));
   const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
@@ -64,8 +61,6 @@ export function Composer({
   const sendBtn = useRef<HTMLButtonElement>(null);
   const hlAnim = useRef<{ stop: () => void } | null>(null);
   const wasMenuOpen = useRef(false);
-  const nextUpload = useRef(0);
-  const previews = useRef(new Set<string>());
 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
@@ -87,14 +82,6 @@ export function Composer({
       window.removeEventListener("dragend", clear);
     };
   }, [drop]);
-
-  // a thumbnail's object URL is released once its chip is gone (removed, sent, or the composer closed)
-  useEffect(() => {
-    const live = new Set(files.flatMap((f) => (f.preview ? [f.preview] : [])));
-    for (const url of previews.current) if (!live.has(url)) URL.revokeObjectURL(url);
-    previews.current = live;
-  }, [files]);
-  useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
   // auto-grow up to 40% of the window
   useLayoutEffect(() => {
@@ -265,7 +252,7 @@ export function Composer({
   // ------------------------------------------------------------ attachments
   const addFiles = (list: FileList | File[]) => {
     for (const f of Array.from(list)) {
-      const id = ++nextUpload.current;
+      const id = ++nextUpload;
       const u: Upload = {
         id,
         name: f.name || t("composer.pastedImage"),
@@ -295,8 +282,12 @@ export function Composer({
       attachments = files.filter((f) => f.path).map((f) => f.path!);
     try {
       await api.post(groupId, body, { reply_to: replyId, attachments });
-      setText((draft) => (draft === text ? "" : draft));
-      setFiles((current) => current.filter((file) => !files.includes(file)));
+      // what was typed or attached while it was sending stays
+      const sent = new Set(files.map((f) => f.id));
+      actions.draft(groupId, (d) => ({
+        text: d.text === text ? "" : d.text,
+        files: d.files.filter((f) => !sent.has(f.id)),
+      }));
       setFailed("");
       if (getState().replyTo[groupId] === replyId) actions.reply(groupId, null);
     } catch (e) {

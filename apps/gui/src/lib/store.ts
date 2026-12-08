@@ -66,6 +66,9 @@ export interface State {
   loaded: Record<number, boolean>;
   /** The message the composer is replying to, per group. */
   replyTo: Record<number, number | null>;
+  /** What the composer holds but has not sent, per group: kept while the boss looks elsewhere
+   *  (another group, a member's page) and while the chat view is not shown. */
+  drafts: Record<number, Draft>;
   /** Last message id the boss has seen, per group (persisted). */
   seen: Record<number, number>;
   /** Messages from others since `seen`, per group (the rail's count; 100 means 99+). */
@@ -79,6 +82,25 @@ export interface State {
   /** The images open in the built-in viewer, and which one shows first (seq: a fresh viewer each time). */
   viewer: { images: ViewerImage[]; index: number; seq: number } | null;
 }
+
+/** A file attached in the composer: uploading, uploaded (path) or failed (error). */
+export interface Upload {
+  id: number;
+  name: string;
+  size: number;
+  image: boolean;
+  /** Local object URL of an image, for its thumbnail (revoked when the file leaves the draft). */
+  preview?: string;
+  path?: string;
+  error?: string;
+}
+
+export interface Draft {
+  text: string;
+  files: Upload[];
+}
+
+const NO_DRAFT: Draft = { text: "", files: [] };
 
 /** An image the viewer can show; `open` hands it to the system's app (offered as a button). */
 export interface ViewerImage {
@@ -146,6 +168,7 @@ let state: State = {
   cards: {},
   loaded: {},
   replyTo: {},
+  drafts: {},
   seen: loadSeen(),
   unread: {},
   runSeq: 0,
@@ -434,6 +457,15 @@ export const actions = {
   reply(groupId: number, messageId: number | null) {
     set((s) => ({ replyTo: { ...s.replyTo, [groupId]: messageId } }));
   },
+  /** Changes a group's composer draft; thumbnails of files that leave it are released. */
+  draft(groupId: number, patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) {
+    const before = draftOf(groupId);
+    const next = { ...before, ...(typeof patch === "function" ? patch(before) : patch) };
+    // a file still there as an updated copy (uploaded, failed) keeps its thumbnail
+    for (const f of before.files)
+      if (f.preview && !next.files.some((k) => k.preview === f.preview)) URL.revokeObjectURL(f.preview);
+    set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
+  },
 
   async loadOlder(id: number) {
     const list = state.messages[id] ?? [];
@@ -451,6 +483,8 @@ export const actions = {
     set((s) => ({ viewer: images?.length ? { images, index, seq: (s.viewer?.seq ?? 0) + 1 } : null }));
   },
 };
+
+const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 
 function applyEvent(e: DaemonEvent) {
   switch (e.kind) {
@@ -470,6 +504,8 @@ function applyEvent(e: DaemonEvent) {
         const { [e.group_id]: _mem, ...members } = s.members;
         const { [e.group_id]: _c, ...cards } = s.cards;
         const { [e.group_id]: _r, ...replyTo } = s.replyTo;
+        const { [e.group_id]: gone, ...drafts } = s.drafts;
+        for (const f of gone?.files ?? []) if (f.preview) URL.revokeObjectURL(f.preview);
         const { [e.group_id]: _chg, ...changes } = s.changes;
         const { [e.group_id]: _l, ...loaded } = s.loaded;
         const { [e.group_id]: _s, ...seen } = s.seen;
@@ -486,6 +522,7 @@ function applyEvent(e: DaemonEvent) {
           members,
           cards,
           replyTo,
+          drafts,
           loaded,
           seen,
         };
