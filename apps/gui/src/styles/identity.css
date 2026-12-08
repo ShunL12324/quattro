@@ -80,8 +80,9 @@
   flex: none;
 }
 
-/* working: a small light disc on the avatar's top-right corner, an arc going round in it.
- * The cutout ring is the panel colour, so it reads as sitting on the corner. */
+/* working: a small yellow disc on the avatar's top-right corner with an alarm clock in it.
+ * The cutout ring is the panel colour, so it reads as sitting on the corner.
+ * Motion: the minute hand sweeps round; every few seconds the clock gives a short ring-shake. */
 .mg-av {
   position: relative;
   display: block;
@@ -89,31 +90,48 @@
 
 .busy-badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: -6px;
+  right: -6px;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: var(--text-1);
+  background: var(--signal-fill);
   box-shadow: 0 0 0 2px var(--surface-panel);
   animation: busy-in var(--dur-base) var(--ease-enter);
 }
 
 .busy-badge svg {
   display: block;
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: var(--surface-panel);
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  animation: busy-turn 0.9s linear infinite;
+  width: 18px;
+  height: 18px;
+  overflow: visible;
 }
 
-.busy-track {
-  opacity: 0.28;
+.busy-clock {
+  transform-box: view-box;
+  transform-origin: 9px 10px;
+  animation: busy-ring 3.2s var(--ease-standard) infinite;
+}
+
+.busy-bell {
+  fill: var(--on-signal);
+}
+
+.busy-face,
+.busy-hour,
+.busy-min {
+  fill: none;
+  stroke: var(--on-signal);
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.busy-min {
+  transform-box: view-box;
+  transform-origin: 9px 9.9px;
+  animation: busy-sweep 3.2s linear infinite;
 }
 
 @keyframes busy-in {
@@ -123,19 +141,52 @@
   }
 }
 
-@keyframes busy-turn {
+@keyframes busy-sweep {
   to {
     transform: rotate(360deg);
   }
 }
 
-/* still motion: the arc stays where it is (a quarter of the ring still reads as busy) */
-:root[data-motion="reduce"] :is(.busy-badge, .busy-badge svg) {
+/* a short ring: a few quick shakes that settle, then a rest */
+@keyframes busy-ring {
+  0%,
+  28%,
+  100% {
+    transform: rotate(0);
+  }
+
+  4% {
+    transform: rotate(-11deg);
+  }
+
+  8% {
+    transform: rotate(10deg);
+  }
+
+  12% {
+    transform: rotate(-9deg);
+  }
+
+  16% {
+    transform: rotate(7deg);
+  }
+
+  20% {
+    transform: rotate(-4deg);
+  }
+
+  24% {
+    transform: rotate(2deg);
+  }
+}
+
+/* still motion: the clock at rest, hands at 12 and 3 */
+:root[data-motion="reduce"] :is(.busy-badge, .busy-clock, .busy-min) {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) :is(.busy-badge, .busy-badge svg) {
+  :root:not([data-motion="full"]) :is(.busy-badge, .busy-clock, .busy-min) {
     animation: none;
   }
 }
