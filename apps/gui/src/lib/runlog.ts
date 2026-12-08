@@ -45,6 +45,14 @@ function toolStep(name: string, input: Obj): RunStep {
   return { kind, title: kind === "cmd" ? `${name}: ${clip(arg, 300)}` : activityLabel(`${name}: ${arg}`) };
 }
 
+/** A Codex command as written, without the shell it runs in (`"…pwsh.exe" -Command '…'`): its
+ *  parsed actions leave that out. */
+function codexCommand(item: Obj): RunStep {
+  const actions = Array.isArray(item.commandActions) ? item.commandActions.map((a) => str(obj(a).command)) : [];
+  const command = actions.filter(Boolean).join(" && ") || str(item.command);
+  return { kind: /quattro(\.exe)?\s+say\b/.test(command) ? "say" : "cmd", title: command };
+}
+
 export function readableRun(log: string): RunStep[] {
   const steps: RunStep[] = [];
   const pending = new Map<string, RunStep>(); // tool call id -> its step, to attach the result
@@ -101,17 +109,22 @@ export function readableRun(log: string): RunStep[] {
     }
 
     // ---- Codex (app-server notifications)
+    // a command shows from when it starts; its output joins it when it completes
+    if (method === "item/started" && str(obj(params.item).type) === "commandExecution") {
+      const step = codexCommand(obj(params.item));
+      steps.push(step);
+      pending.set(str(obj(params.item).id), step);
+      continue;
+    }
     if (method === "item/completed") {
       const item = obj(params.item);
       const it = str(item.type);
       if (it === "commandExecution") {
         const code = item.exitCode;
-        steps.push({
-          kind: /quattro(\.exe)?\s+say\b/.test(str(item.command)) ? "say" : "cmd",
-          title: str(item.command),
-          detail: clip(str(item.aggregatedOutput).trim(), 2000) || undefined,
-          failed: typeof code === "number" && code !== 0,
-        });
+        let step = pending.get(str(item.id));
+        if (!step) steps.push((step = codexCommand(item)));
+        step.detail = clip(str(item.aggregatedOutput).trim(), 2000) || undefined;
+        step.failed = typeof code === "number" && code !== 0;
       } else if (it === "fileChange") {
         for (const c of (item.changes as unknown[] | undefined) ?? []) {
           const kind = str(obj(obj(c).kind).type);
