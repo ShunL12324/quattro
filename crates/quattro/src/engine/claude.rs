@@ -6,6 +6,10 @@
 //! transcript until the session is idle again. Messages that arrive meanwhile go into the inbox
 //! too, so the session takes them mid-turn.
 //!
+//! The session runs outside the daemon, so a daemon handing over leaves the turn to the next one:
+//! what following it needs is the session id, how far the transcript was read, and whether the
+//! session took the message yet (`TurnCtx::handoff`).
+//!
 //! What Claude Code keeps on disk (observed with 2.1.332):
 //! - `<config>/sessions/<pid>.json`: a live session: `sessionId`, `status` (busy | idle | waiting
 //!   | shell), `messagingSocketPath` (a Unix socket, a named pipe on Windows);
@@ -381,6 +385,16 @@ async fn write_socket(path: &str, bytes: &[u8]) -> Result<()> {
 
 /// Gives the prompt to the member's session (starting or waking it) and follows the turn.
 pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
+    if let Some(a) = ctx.adopt {
+        let session = str_at(a, "/session").context("the turn left by the previous daemon names no session")?;
+        let session = session.to_string();
+        let offset = a.get("offset").and_then(Value::as_u64).unwrap_or(0);
+        let working = a.get("working").and_then(Value::as_bool).unwrap_or(false);
+        log(ctx.log, "--- followed on by a new daemon ---");
+        let mut out = follow(&mut ctx, &session, offset, working).await;
+        out.session = Some(session);
+        return Ok(out);
+    }
     trust(ctx.cwd)?;
     let setup = setup_of(&ctx);
     let state = state_file(&ctx);
@@ -413,7 +427,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     std::fs::write(&state, json!({ "session": session, "setup": setup }).to_string())?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
 
-    let mut out = follow(&mut ctx, &session, offset).await;
+    let mut out = follow(&mut ctx, &session, offset, false).await;
     out.session = Some(session);
     Ok(out)
 }
@@ -448,10 +462,20 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
 /// fallback — hooks turned off by a policy, a process that died: idle for a moment, the turn is
 /// over. It also covers a turn that leaves background tasks running, which the session goes on
 /// with after its `Stop`.
-async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcome {
+async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: bool) -> Outcome {
     let mut out = Outcome::default();
     let started = Instant::now();
-    let mut seen = Seen::default();
+    let mut seen = Seen { working, ..Seen::default() };
+    // what the next daemon needs to follow on, reported whenever it changes
+    let handoff = ctx.handoff;
+    let mut last_handoff = None;
+    let mut report = |offset: u64, working: bool| {
+        if last_handoff != Some((offset, working)) {
+            last_handoff = Some((offset, working));
+            handoff(json!({ "session": session, "offset": offset, "working": working }));
+        }
+    };
+    report(offset, seen.working);
     let mut idle_since: Option<Instant> = None;
     let mut path = transcript(session);
     let mut tick = tokio::time::interval(POLL);
@@ -556,6 +580,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64) -> Outcom
                     }
                     _ => {}
                 }
+                report(offset, seen.working);
                 // handed to a session that was going down (stopped just before): wake it with the message
                 if !seen.working && !rewoken && started.elapsed() > REWAKE && live(session).is_none() {
                     rewoken = true;

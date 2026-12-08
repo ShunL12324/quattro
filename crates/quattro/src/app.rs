@@ -35,6 +35,11 @@ pub struct RunHandle {
     /// For an engine that reports when it takes a message: the read cursor to set then (the newest
     /// message handed to the turn; 0 when none waits). Others are read when handed over.
     pub read_upto: Arc<std::sync::atomic::AtomicI64>,
+    /// What another daemon needs to follow the turn on, as its engine last reported it (adoptable
+    /// engines; `None` until the turn runs outside the daemon).
+    pub handoff: Arc<Mutex<Option<serde_json::Value>>>,
+    /// The group's directory before the turn (its record of changed files), left with the turn.
+    pub before: Arc<Mutex<Option<Arc<crate::snapshots::Manifest>>>>,
 }
 
 pub struct App {
@@ -47,11 +52,16 @@ pub struct App {
     pub running: Mutex<HashMap<i64, RunHandle>>,
     /// member id -> when its last turn ended, while its engine still holds it in memory
     pub idle: Mutex<HashMap<i64, std::time::Instant>>,
-    /// Handing over to a newer daemon: no new turns; exits once none is running (scheduler).
+    /// Handing over to a newer daemon: no new turns; exits once every running turn can be left to
+    /// the next daemon (scheduler, [`App::leave_for_successor`]).
     draining: std::sync::atomic::AtomicBool,
     /// IM channels (WeChat …) the boss chats from.
     pub im: crate::im::Hub,
 }
+
+/// The group's directory before a turn, kept in the run's directory when the turn is left to the
+/// next daemon.
+pub const BEFORE: &str = "before.json";
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
 /// background session).
@@ -92,7 +102,7 @@ impl App {
     /// Starts handing over to a newer daemon; returns how many turns are still running.
     pub fn hand_over(&self) -> usize {
         if !self.draining.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            eprintln!("quattro: handing over to a newer daemon once the running turns finish");
+            eprintln!("quattro: handing over to a newer daemon (running turns go on there, or finish here first)");
             self.emit(Event::Draining);
         }
         self.wake.notify_one();
@@ -101,6 +111,38 @@ impl App {
 
     pub fn draining(&self) -> bool {
         self.draining.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Leaves the running turns to the next daemon when each can be followed on there (an
+    /// adoptable engine that has reported its handoff); false while some turn has to end here
+    /// first. The runs stay running with their claimed messages, so nobody is woken twice.
+    pub fn leave_for_successor(&self) -> Result<bool> {
+        use std::sync::atomic::Ordering;
+        let db = self.db();
+        let runs = db.running_runs()?;
+        let left = {
+            let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            let mut left = vec![];
+            for run in &runs {
+                // (a turn without a handle is being set up or settled right now: wait for it)
+                let Some(h) = running.get(&run.member_id).filter(|h| h.run_id == run.id) else { return Ok(false) };
+                let state = h.handoff.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let Some(state) = state.filter(|_| crate::engine::adoptable(&run.engine)) else { return Ok(false) };
+                let before = h.before.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                left.push((run.id, state, h.read_upto.load(Ordering::SeqCst), before));
+            }
+            left
+        };
+        for (run_id, state, read_upto, before) in left {
+            // best effort: without it the turn's record of changed files is lost, not the turn
+            if let Some(b) = before
+                && let Ok(json) = serde_json::to_vec(&*b)
+            {
+                let _ = std::fs::write(self.runs_dir().join(run_id.to_string()).join(BEFORE), json);
+            }
+            db.set_handoff(run_id, &json!({ "engine": state, "read_upto": read_upto }))?;
+        }
+        Ok(true)
     }
 
     pub fn db(&self) -> MutexGuard<'_, Store> {
@@ -276,7 +318,12 @@ impl App {
     /// Hands routed messages to members whose running turn takes input, so they see them now
     /// rather than next turn: claimed by that run (settled with it) and marked read. A turn that
     /// has just ended refuses them, and they stay pending for the next one.
-    fn deliver_live(&self, group_id: i64, member_ids: &[i64]) {
+    pub fn deliver_live(&self, group_id: i64, member_ids: &[i64]) {
+        // handing over: what arrives now waits for the next daemon, which hands it to the turns it
+        // follows on (a message in flight to a turn left behind would be lost)
+        if self.draining() {
+            return;
+        }
         for &id in member_ids {
             let target = {
                 let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
@@ -594,6 +641,68 @@ mod tests {
 
     fn names(v: Vec<&Member>) -> Vec<&str> {
         v.into_iter().map(|m| m.name.as_str()).collect()
+    }
+
+    fn handle(run_id: i64, input: Option<mpsc::UnboundedSender<String>>) -> RunHandle {
+        RunHandle {
+            stop: Arc::default(),
+            run_id,
+            input,
+            hooks: None,
+            read_upto: Arc::default(),
+            handoff: Arc::default(),
+            before: Arc::default(),
+        }
+    }
+
+    #[test]
+    fn handing_over_leaves_turns_that_can_go_on_and_waits_for_the_rest() {
+        let home = std::env::temp_dir().join(format!("quattro-handover-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, lead, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            let lead = db.create_member(g.id, "lead", true, &claude).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &agy).unwrap();
+            (g, lead, kai)
+        };
+        let lead_run = app.db().create_run(&lead, "").unwrap();
+        let run_dir = home.join("runs").join(lead_run.id.to_string());
+        std::fs::create_dir_all(&run_dir).unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        app.running.lock().unwrap().insert(lead.id, handle(lead_run.id, Some(tx)));
+        app.hand_over();
+
+        // the engine has not reported how to follow the turn on yet
+        assert!(!app.leave_for_successor().unwrap());
+        let h = app.running.lock().unwrap().get(&lead.id).map(|h| (h.handoff.clone(), h.before.clone())).unwrap();
+        *h.0.lock().unwrap() = Some(json!({ "session": "s1", "offset": 42, "working": true }));
+        let before: crate::snapshots::Manifest = Default::default();
+        *h.1.lock().unwrap() = Some(Arc::new(before));
+
+        // a message for the lead now waits for the next daemon instead of going to this turn
+        app.post(g.id, BOSS, "@lead one more thing", &MessageExtra::default()).unwrap();
+        assert!(rx.try_recv().is_err());
+        assert_eq!(app.db().pending(lead.id).unwrap().len(), 1);
+
+        // an Antigravity turn cannot go on elsewhere: the handover waits for it
+        let kai_run = app.db().create_run(&kai, "").unwrap();
+        app.running.lock().unwrap().insert(kai.id, handle(kai_run.id, None));
+        *app.running.lock().unwrap()[&kai.id].handoff.lock().unwrap() = Some(json!({}));
+        assert!(!app.leave_for_successor().unwrap());
+        app.running.lock().unwrap().remove(&kai.id);
+        app.db().finish_run(kai_run.id, "ok", None).unwrap();
+
+        assert!(app.leave_for_successor().unwrap());
+        let left = app.db().take_handoffs().unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].1["engine"]["offset"], 42);
+        assert!(run_dir.join(BEFORE).is_file(), "the directory before the turn goes with it");
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

@@ -109,7 +109,10 @@ CREATE TABLE IF NOT EXISTS runs (
     ended_at TEXT,
     status TEXT NOT NULL DEFAULT 'running',
     error TEXT,
-    log_path TEXT NOT NULL DEFAULT ''
+    log_path TEXT NOT NULL DEFAULT '',
+    -- set when a daemon handing over leaves the run to its successor (what the engine needs to
+    -- follow the turn on); cleared when the successor takes it
+    handoff TEXT
 );
 "#;
 
@@ -211,6 +214,10 @@ fn migrate(conn: &Connection) -> Result<()> {
     let has_im = conn.prepare("SELECT 1 FROM pragma_table_info('groups') WHERE name = 'im_channel'")?.exists([])?;
     if !has_im {
         conn.execute_batch("ALTER TABLE groups ADD COLUMN im_channel TEXT;")?;
+    }
+    let has_handoff = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'handoff'")?.exists([])?;
+    if !has_handoff {
+        conn.execute_batch("ALTER TABLE runs ADD COLUMN handoff TEXT;")?;
     }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
@@ -585,18 +592,55 @@ impl Store {
         Ok(())
     }
 
-    /// After a daemon restart nothing is running: interrupted members wait
-    /// for an explicit retry, since their turn may have changed files.
+    /// After a daemon restart nothing is running but the turns a daemon handing over left to this
+    /// one (`handoff`): interrupted members wait for an explicit retry, since their turn may have
+    /// changed files.
     pub fn recover_interrupted(&self) -> Result<()> {
         use crate::model::INTERRUPTED;
-        self.conn.execute("UPDATE inbox SET run_id = NULL WHERE acked = 0", [])?;
+        const LEFT: &str = "SELECT id FROM runs WHERE status = 'running' AND handoff IS NOT NULL";
         self.conn.execute(
-            "UPDATE runs SET status = 'failed', error = ?, ended_at = started_at WHERE status = 'running'",
+            &format!("UPDATE inbox SET run_id = NULL WHERE acked = 0 AND (run_id IS NULL OR run_id NOT IN ({LEFT}))"),
+            [],
+        )?;
+        self.conn.execute(
+            "UPDATE runs SET status = 'failed', error = ?, ended_at = started_at WHERE status = 'running' AND handoff IS NULL",
             [INTERRUPTED],
         )?;
-        self.conn
-            .execute("UPDATE members SET status = 'error', activity = ? WHERE status = 'working'", [INTERRUPTED])?;
+        self.conn.execute(
+            &format!(
+                "UPDATE members SET status = 'error', activity = ? WHERE status = 'working'
+                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
+            ),
+            [INTERRUPTED],
+        )?;
         Ok(())
+    }
+
+    /// Runs still running (a daemon handing over leaves only when each can be followed on).
+    pub fn running_runs(&self) -> Result<Vec<Run>> {
+        let mut st = self.conn.prepare("SELECT * FROM runs WHERE status = 'running' ORDER BY id")?;
+        Ok(st.query_map([], run_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Leaves a running run to the next daemon, with what it needs to follow the turn on.
+    pub fn set_handoff(&self, run_id: i64, handoff: &serde_json::Value) -> Result<()> {
+        self.conn.execute(
+            "UPDATE runs SET handoff = ? WHERE id = ? AND status = 'running'",
+            params![handoff.to_string(), run_id],
+        )?;
+        Ok(())
+    }
+
+    /// The runs a daemon handing over left to this one; they are taken (cleared) as they are read,
+    /// so a daemon that crashes later does not take them twice.
+    pub fn take_handoffs(&self) -> Result<Vec<(Run, serde_json::Value)>> {
+        let mut st =
+            self.conn.prepare("SELECT * FROM runs WHERE status = 'running' AND handoff IS NOT NULL ORDER BY id")?;
+        let rows: Vec<(Run, String)> = st
+            .query_map([], |r| Ok((run_row(r)?, r.get::<_, String>("handoff")?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        self.conn.execute("UPDATE runs SET handoff = NULL WHERE handoff IS NOT NULL", [])?;
+        Ok(rows.into_iter().map(|(run, h)| (run, serde_json::from_str(&h).unwrap_or_default())).collect())
     }
 
     // ------------------------------------------------------------ messages
@@ -902,6 +946,53 @@ mod tests {
         s.claim(lead.id, run.id).unwrap();
         s.ack_run(run.id).unwrap();
         assert!(s.pending(lead.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn handed_over_runs_survive_the_restart_and_are_taken_once() {
+        let (s, g, lead) = setup();
+        let cfg = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+        let kai = s.create_member(g.id, "kai", false, &cfg).unwrap();
+        let mut runs = vec![];
+        for m in [&lead, &kai] {
+            let msg = s.insert_message(g.id, "boss", "go", &[], "chat", &MessageExtra::default()).unwrap();
+            s.route(m.id, msg.id).unwrap();
+            let run = s.create_run(m, "").unwrap();
+            s.claim(m.id, run.id).unwrap();
+            s.set_status(m.id, "working", "").unwrap();
+            runs.push(run);
+        }
+        // the old daemon left the lead's turn to its successor; kai's was cut off
+        s.set_handoff(runs[0].id, &serde_json::json!({ "engine": { "session": "abc" }, "read_upto": 0 })).unwrap();
+
+        s.recover_interrupted().unwrap();
+        assert_eq!(s.run(runs[0].id).unwrap().status, "running");
+        assert_eq!(s.member(lead.id).unwrap().status, "working");
+        assert!(s.pending(lead.id).unwrap().is_empty(), "the lead's message stays with its run: no second wake");
+        assert_eq!(s.run(runs[1].id).unwrap().status, "failed");
+        assert_eq!(s.member(kai.id).unwrap().status, "error");
+        assert_eq!(s.pending(kai.id).unwrap().len(), 1);
+        assert!(s.members_to_wake().unwrap().is_empty());
+
+        let taken = s.take_handoffs().unwrap();
+        assert_eq!(taken.len(), 1);
+        assert_eq!(taken[0].0.id, runs[0].id);
+        assert_eq!(taken[0].1["engine"]["session"], "abc");
+        assert!(s.take_handoffs().unwrap().is_empty(), "taken once");
+
+        // a later crash: the run (no longer handed over) is interrupted like any other
+        s.recover_interrupted().unwrap();
+        assert_eq!(s.run(runs[0].id).unwrap().status, "failed");
+        assert_eq!(s.pending(lead.id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_finished_run_is_not_handed_over() {
+        let (s, _, lead) = setup();
+        let run = s.create_run(&lead, "").unwrap();
+        s.finish_run(run.id, "ok", None).unwrap();
+        s.set_handoff(run.id, &serde_json::json!({})).unwrap();
+        assert!(s.take_handoffs().unwrap().is_empty());
     }
 
     #[test]
