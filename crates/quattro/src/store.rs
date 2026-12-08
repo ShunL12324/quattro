@@ -1193,7 +1193,7 @@ mod tests {
     #[test]
     fn card_patch() {
         let (s, g, _) = setup();
-        let c = s.create_card(g.id, "t", "", Some("fe"), "lead").unwrap();
+        let c = s.create_card(g.id, "t", "", Some("fe"), "lead", None, &[]).unwrap();
         let c = s
             .update_card(
                 g.id,
@@ -1218,5 +1218,86 @@ mod tests {
         );
         let c = s.update_card(g.id, c.id, &CardPatch { status: Some("done".into()), ..Default::default() }).unwrap();
         assert!(c.flags.is_empty());
+    }
+
+    fn code(e: anyhow::Error) -> Option<&'static str> {
+        e.downcast_ref::<crate::coded::Coded>().map(|c| c.code)
+    }
+
+    fn mv(s: &Store, g: &Group, id: i64, status: &str) -> Result<Card> {
+        s.update_card(g.id, id, &CardPatch { status: Some(status.into()), ..Default::default() })
+    }
+
+    #[test]
+    fn a_parent_follows_its_subtasks() {
+        let (s, g, _) = setup();
+        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        let b = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[]).unwrap();
+        let card = |id| s.card(g.id, id).unwrap();
+        assert_eq!(card(p.id).children, [a.id, b.id]);
+        assert_eq!(card(a.id).parent, Some(p.id));
+        assert_eq!(card(p.id).status, "todo");
+        mv(&s, &g, a.id, "doing").unwrap();
+        assert_eq!(card(p.id).status, "doing");
+        mv(&s, &g, a.id, "done").unwrap();
+        assert_eq!(card(p.id).status, "doing", "one of two done: started");
+        mv(&s, &g, b.id, "done").unwrap();
+        assert_eq!(card(p.id).status, "done");
+        mv(&s, &g, b.id, "doing").unwrap();
+        assert_eq!(card(p.id).status, "doing", "a subtask reopened reopens its parent");
+        // never by hand
+        assert_eq!(code(mv(&s, &g, p.id, "done").unwrap_err()), Some("card_parent_derived"));
+        // a subtask taken out: the parent follows the ones left
+        let none = CardPatch { parent: Some(0), ..Default::default() };
+        assert_eq!(s.update_card(g.id, b.id, &none).unwrap().parent, None);
+        assert_eq!(card(p.id).status, "done");
+        assert_eq!(derived_status(["todo", "todo"]), "todo");
+    }
+
+    #[test]
+    fn subtasks_go_one_level_deep() {
+        let (s, g, _) = setup();
+        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        assert!(s.create_card(g.id, "a1", "", None, "lead", Some(a.id), &[]).is_err());
+        let other = s.create_card(g.id, "other", "", None, "lead", None, &[]).unwrap();
+        let under = CardPatch { parent: Some(other.id), ..Default::default() };
+        assert!(s.update_card(g.id, p.id, &under).is_err(), "a parent cannot become a subtask");
+        assert!(s.create_card(g.id, "x", "", None, "lead", Some(999), &[]).is_err());
+        assert_eq!(s.cards(g.id).unwrap().len(), 3, "a refused card is not half made");
+    }
+
+    #[test]
+    fn dependencies_cannot_loop() {
+        let (s, g, _) = setup();
+        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        let c = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
+        let link = |id: i64, to: i64| s.update_card(g.id, id, &CardPatch { link: Some(vec![to]), ..Default::default() });
+        assert!(link(a.id, c.id).is_err(), "a → c → b → a");
+        assert!(link(a.id, a.id).is_err());
+        assert!(link(c.id, a.id).is_ok(), "no loop: c waits on a twice over");
+        assert_eq!(s.card(g.id, c.id).unwrap().after, [a.id, b.id]);
+        assert_eq!(s.card(g.id, a.id).unwrap().unblocks, [b.id, c.id]);
+        // a subtask waiting on its own parent would wait forever
+        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let k = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[]).unwrap();
+        assert!(link(k.id, p.id).is_err());
+        let unlink = CardPatch { unlink: Some(vec![a.id]), ..Default::default() };
+        assert_eq!(s.update_card(g.id, c.id, &unlink).unwrap().after, [b.id]);
+    }
+
+    #[test]
+    fn a_waiting_card_cannot_start() {
+        let (s, g, _) = setup();
+        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
+        let e = mv(&s, &g, b.id, "doing").unwrap_err();
+        assert_eq!(code(e), Some("card_waiting"));
+        mv(&s, &g, a.id, "done").unwrap();
+        assert!(s.card(g.id, b.id).unwrap().waiting_on.is_empty());
+        assert_eq!(mv(&s, &g, b.id, "doing").unwrap().status, "doing");
     }
 }
