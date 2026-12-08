@@ -2,7 +2,7 @@
 // the owner is doing, the stage as a small drawn track); a finished card folds further, to one line.
 // A click unfolds it in place: the drawn stage track, who and when, the description, the messages
 // that mention it and what the boss can do with it.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Flag, Icon, WorkDot } from "../../design";
@@ -14,6 +14,9 @@ import { MarkdownBody } from "../chat/Markdown";
 import { StageMark, StageTrack } from "./StageArt";
 
 const RELATED_SHOWN = 3;
+/** A description taller than this folds, its last lines fading out (unless only a little is hidden). */
+const FOLD_H = 180;
+const FOLD_SLACK = 48;
 
 export function TaskCard({
   card,
@@ -101,20 +104,30 @@ export function TaskCard({
               {owner}
               {!open && (
                 <span className="tcard-mini" title={stageName(stage)}>
-                  <StageTrack stage={stage} mini />
+                  <StageTrack stage={stage} mini live={running} />
                 </span>
               )}
             </span>
           </>
         )}
       </button>
-      {open && <TaskBody card={card} members={members} forms={forms} />}
+      {open && <TaskBody card={card} members={members} forms={forms} live={running} />}
     </article>
   );
 }
 
 /** The unfolded part: stage track, facts, description, related messages, actions. */
-function TaskBody({ card, members, forms }: { card: Card; members: Member[]; forms: Record<string, string> }) {
+function TaskBody({
+  card,
+  members,
+  forms,
+  live,
+}: {
+  card: Card;
+  members: Member[];
+  forms: Record<string, string>;
+  live: boolean;
+}) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY) as Card[];
@@ -144,7 +157,7 @@ function TaskBody({ card, members, forms }: { card: Card; members: Member[]; for
 
   return (
     <div className="tcard-body">
-      <StageTrack stage={STATUS_STAGE[card.status]} labels={STAGES.map((_, i) => stageName(i))} />
+      <StageTrack stage={STATUS_STAGE[card.status]} labels={STAGES.map((_, i) => stageName(i))} live={live} />
       <div className="facts">
         <span className="k">{t("facts.owner")}</span>
         <span className="v">
@@ -174,13 +187,15 @@ function TaskBody({ card, members, forms }: { card: Card; members: Member[]; for
       </div>
       <div className="tcard-sec">
         <span className="tcard-sec-h">{t("body")}</span>
-        <div className="md">
-          {card.body.trim() ? (
-            <MarkdownBody text={card.body} names={names} cards={cards} />
-          ) : (
-            <span className="t4">{t("noBody")}</span>
-          )}
-        </div>
+        {card.body.trim() ? (
+          <Fold>
+            <div className="md">
+              <MarkdownBody text={card.body} names={names} cards={cards} />
+            </div>
+          </Fold>
+        ) : (
+          <span className="t4">{t("noBody")}</span>
+        )}
       </div>
       <div className="tcard-sec">
         <span className="tcard-sec-h">
@@ -231,6 +246,49 @@ function TaskBody({ card, members, forms }: { card: Card; members: Member[]; for
           {t("common:action.collapse")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Long text folded to its first lines, fading out at the bottom; a click unfolds it, and it folds again. */
+function Fold({ children }: { children: ReactNode }) {
+  const { t } = useTranslation("common");
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(0);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = inner.current!;
+    const measure = () => setFull(el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const tall = full > FOLD_H + FOLD_SLACK;
+  const toggle = () => {
+    // folding again: keep the description's top in view
+    if (open) box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    setOpen(!open);
+  };
+  return (
+    <div ref={box} className={`fold ${tall ? "is-tall" : ""} ${open ? "is-open" : ""}`}>
+      <div
+        className="fold-clip"
+        style={tall ? { maxHeight: open ? full : FOLD_H } : undefined}
+        // the faded text unfolds on a click too (links inside keep working)
+        onClick={(e) => tall && !open && !(e.target as HTMLElement).closest("a, button") && setOpen(true)}
+      >
+        <div ref={inner}>{children}</div>
+      </div>
+      {tall && (
+        <button type="button" className="fold-toggle" aria-expanded={open} onClick={toggle}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden>
+            <path d="M3 4.6l3 3 3-3" />
+          </svg>
+          {open ? t("action.collapse") : t("action.expand")}
+        </button>
+      )}
     </div>
   );
 }

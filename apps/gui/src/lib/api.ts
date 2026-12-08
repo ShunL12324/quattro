@@ -323,8 +323,9 @@ export class Api {
   imLang = (id: string, lang: string) => this.call("PATCH", `/api/im/${id}`, { lang });
   deleteGroup = (id: number) => this.call("DELETE", this.g(id));
 
-  messages = (id: number, opts: { before?: number; limit?: number } = {}) => {
+  messages = (id: number, opts: { after?: number; before?: number; limit?: number } = {}) => {
     const q = new URLSearchParams();
+    if (opts.after) q.set("after", String(opts.after));
     if (opts.before) q.set("before", String(opts.before));
     q.set("limit", String(opts.limit ?? 200));
     return this.call<Message[]>("GET", this.g(id, `/messages?${q}`));

@@ -24,6 +24,7 @@
     "groups": "群",
     "newGroup": "新建群（{{keys}}）",
     "waiting_other": "{{count}} 件待你决定",
+    "unread_other": "{{count}} 条未读",
     "mentioned": "有人 @ 你",
     "settings": "设置",
     "settingsKeys": "设置（{{keys}}）",

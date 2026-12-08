@@ -1,4 +1,4 @@
-// Left rail: search, the group list with unread / @ / decision counts, new group.
+// Left rail: search, the group list with unread counts (amber when they need the boss), new group.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -16,6 +16,7 @@ export function Rail() {
   const active = useStore((s) => s.active);
   const view = useStore((s) => s.view);
   const seen = useStore((s) => s.seen);
+  const unreadCounts = useStore((s) => s.unread);
   const update = useUpdate();
   const [palette, setPalette] = useState(false);
   const hl = useRef<HTMLDivElement>(null);
@@ -105,30 +106,32 @@ export function Rail() {
       >
         <div className="rail-hl" ref={hl} />
         {groups.map((g) => {
-          const unread = g.id !== active && (g.last_message_id ?? 0) > (seen[g.id] ?? 0);
-          const waiting = g.waiting ?? 0;
-          const mentioned = g.id !== active && (g.last_mention_id ?? 0) > (seen[g.id] ?? 0);
+          const here = g.id === active;
+          const unread = here ? 0 : (unreadCounts[g.id] ?? 0);
+          const waiting = here && view === "chat" ? 0 : (g.waiting ?? 0);
+          const mentioned = !here && (g.last_mention_id ?? 0) > (seen[g.id] ?? 0);
+          // the count is unread messages; amber when something in it (or a decision) needs the boss
+          const needs = waiting > 0 || mentioned;
+          const why = [
+            unread > 0 && t("rail.unread", { count: unread }),
+            mentioned && t("rail.mentioned"),
+            waiting > 0 && t("rail.waiting", { count: waiting }),
+          ].filter(Boolean);
           return (
             <button
               key={g.id}
-              aria-current={g.id === active ? "true" : undefined}
-              className={`rail-item ${g.id === active ? "on" : ""} ${unread ? "unread" : ""}`}
+              aria-current={here ? "true" : undefined}
+              className={`rail-item ${here ? "on" : ""} ${unread ? "unread" : ""}`}
               onPointerEnter={(e) => enter(e.currentTarget)}
               onClick={() => void actions.open(g.id)}
             >
               <span className="gm">{groupMark(g.name)}</span>
               <span className="nm">{g.name}</span>
-              {waiting > 0 && (g.id !== active || view !== "chat") ? (
-                <span className="count count--needs" title={t("rail.waiting", { count: waiting })}>
-                  {waiting}
+              {(unread > 0 || needs) && (
+                <span className={`count ${needs ? "count--needs" : ""} ${unread ? "" : "dot"}`} title={why.join(" · ")}>
+                  {unread > 0 && (unread > 99 ? "99+" : unread)}
                 </span>
-              ) : mentioned ? (
-                <span className="count count--at" title={t("rail.mentioned")}>
-                  @
-                </span>
-              ) : unread ? (
-                <span className="count dot" />
-              ) : null}
+              )}
             </button>
           );
         })}
