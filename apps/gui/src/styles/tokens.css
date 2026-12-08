@@ -64,7 +64,6 @@
   /* ---------------------------------------------------------------- layout */
   --titlebar-h: 44px;
   --content-max: 1240px;
-  --measure: 42em; /* prose line length in messages (~42 CJK characters); code, tables, images go wider */
 
   /* ---------------------------------------------------------------- motion
    * Springs (Motion, motion.dev) are the default; CSS curves only for color and opacity.

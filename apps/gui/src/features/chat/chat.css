@@ -472,11 +472,6 @@ code.c {
   margin-top: 6px;
 }
 
-/* prose keeps a readable line length; code, tables and images use the whole width */
-:is(.msg-body, .bubble, .md) > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
-  max-width: var(--measure);
-}
-
 :is(.msg-body, .bubble, .md) :is(ul, ol) {
   padding-left: 1.4em;
 }
