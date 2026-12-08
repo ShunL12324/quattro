@@ -22,11 +22,6 @@
   "notice": {
     "log": "看日志"
   },
-  "turn": {
-    "chip_other": "本轮改动 · {{count}} 个文件",
-    "oneFile": "看这个文件改了什么",
-    "files": "看这一轮改了哪些文件"
-  },
   "composer": {
     "placeholder": "说你要什么。不 @ 人就交给负责人。",
     "everyone": "全体成员（很少需要）",

@@ -11,7 +11,6 @@ import {
   type ImStatus,
   type Member,
   type Message,
-  type Turn,
 } from "./api";
 import { followAppLanguage, syncImLang } from "./im";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
@@ -43,11 +42,7 @@ export interface State {
   stagesOpen: Record<CardStatus, boolean>;
   /** How many finished cards the 已完成 stage shows (more on request). */
   doneShown: number;
-  /** A run to show in the 改动 tab (from a message's 本轮改动 chip). */
-  changesRun: number | null;
-  changes: Record<number, { cwd: string; roots: ChangeRoot[]; turns: Turn[] }>;
-  /** A file of that run to open straight away (a turn that changed one file). */
-  changesFile: string | null;
+  changes: Record<number, { cwd: string; roots: ChangeRoot[] }>;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
@@ -155,8 +150,6 @@ let state: State = {
   stagesOpen: loadStages(),
   doneShown: DONE_PAGE,
   changes: {},
-  changesRun: null,
-  changesFile: null,
   changesSeq: 0,
   openLatestRun: false,
   panelOpen: true,
@@ -263,20 +256,18 @@ async function refreshChanges(id: number) {
   changesRequests.set(id, token);
   const current = () =>
     changesRequests.get(id) === token && state.api === api && state.groups.find((g) => g.id === id)?.cwd === cwd;
-  const save = (roots: ChangeRoot[], turns: Turn[]) => {
-    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, turns: roots.length ? turns : [] } } }));
+  const save = (roots: ChangeRoot[]) => {
+    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots } } }));
   };
   try {
     let result = await api.changes(id, !!groupChanges(state, id));
     if (!current()) return;
-    const previous = groupChanges(state, id)?.turns ?? [];
-    save(result.roots, previous);
+    save(result.roots);
     if (result.stale) {
       result = await api.changes(id, true);
       if (!current()) return;
-      save(result.roots, previous);
+      save(result.roots);
     }
-    if (result.roots.length) save(result.roots, await api.turns(id));
   } catch (e) {
     if (current() && state.active === id) actions.fail(String((e as Error).message));
   } finally {
@@ -370,8 +361,6 @@ export const actions = {
       cardsOpen: [],
       doneShown: DONE_PAGE,
       panelWide: false,
-      changesRun: null,
-      changesFile: null,
     });
     try {
       await loadGroup(id);
@@ -439,10 +428,10 @@ export const actions = {
   newGroup(open: boolean) {
     set({ creating: open });
   },
-  /** The 改动 tab, at a turn (and one of its files) when given. */
-  showChanges(run: number | null = null, file: string | null = null) {
+  /** The 改动 tab, from its list. */
+  showChanges() {
     actions.showTab("changes");
-    set((s) => ({ changesRun: run, changesFile: file, changesSeq: s.changesSeq + 1 }));
+    set((s) => ({ changesSeq: s.changesSeq + 1 }));
   },
   /** A member's page with its newest run's log open (the failure notice's 看日志). */
   showMemberLog(name: string) {

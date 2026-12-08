@@ -663,45 +663,6 @@ code.c {
   gap: 2px;
 }
 
-/* under a member's last message of a turn that changed files: opens that turn's changes */
-.turn-chip {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 5px;
-  height: 22px;
-  margin-top: 6px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  font: inherit;
-  font-size: var(--text-xs);
-  color: var(--text-2);
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line-faint);
-  cursor: pointer;
-  transition:
-    color var(--dur-fast),
-    box-shadow var(--dur-fast);
-}
-
-/* the chip keeps to the message width; a long label (other languages) ends in … */
-.turn-chip > svg {
-  flex: none;
-}
-
-.turn-chip-txt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.turn-chip:hover {
-  color: var(--text-1);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
 /* the boss's bubble and the lane under it, as wide as the bubble (the lane sits in the gap below,
  * so nothing shifts): a "via" tag at the bubble's left edge; the time and buttons, then 已读 flush
  * with its right edge */
