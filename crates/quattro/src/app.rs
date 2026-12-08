@@ -227,6 +227,18 @@ impl App {
 
     /// Posts a message and routes it to whoever it wakes.
     pub fn post(&self, group_id: i64, sender: &str, text: &str, extra: &MessageExtra) -> Result<Message> {
+        self.post_waking(group_id, sender, text, extra, &[])
+    }
+
+    /// Posts a message; a system notice wakes the members in `notify` (others wake no one).
+    fn post_waking(
+        &self,
+        group_id: i64,
+        sender: &str,
+        text: &str,
+        extra: &MessageExtra,
+        notify: &[&str],
+    ) -> Result<Message> {
         let text = text.trim();
         if text.is_empty() && extra.attachments.is_empty() {
             return Err(coded("message_empty", json!({}), "empty message"));
@@ -240,9 +252,12 @@ impl App {
                 bail!("{sender:?} is not in this group");
             }
             let known = |n: &String| n == BOSS || n == ALL || members.iter().any(|m| &m.name == n);
-            // System notices inform; they never wake anyone or wait on the boss.
-            let mut mentions: Vec<String> =
-                if sender == SYSTEM { vec![] } else { parse_mentions(text).into_iter().filter(known).collect() };
+            // System notices inform; they wake only whom they are for, and never wait on the boss.
+            let mut mentions: Vec<String> = if sender == SYSTEM {
+                notify.iter().map(|n| n.to_string()).filter(|n| n != BOSS && known(n)).collect()
+            } else {
+                parse_mentions(text).into_iter().filter(known).collect()
+            };
             // Replying to a message wakes its author, as if they had been mentioned.
             if let Some(id) = extra.reply_to {
                 let author = db.message(group_id, id)?.sender;
@@ -395,8 +410,13 @@ impl App {
 
     /// A notice in the chat: English text for the agents, its code and values for the app.
     pub fn system_message(&self, group_id: i64, notice: crate::coded::Notice) {
+        self.notify(group_id, notice, &[]);
+    }
+
+    /// A notice that wakes the members it is for.
+    pub fn notify(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) {
         let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
-        if let Err(e) = self.post(group_id, SYSTEM, &notice.text, &extra) {
+        if let Err(e) = self.post_waking(group_id, SYSTEM, &notice.text, &extra, to) {
             eprintln!("quattro: posting a system message failed: {e:#}");
         }
     }
@@ -521,6 +541,7 @@ impl App {
 
     // ------------------------------------------------------------ cards
 
+    #[allow(clippy::too_many_arguments)]
     pub fn create_card(
         &self,
         group_id: i64,
@@ -528,6 +549,8 @@ impl App {
         title: &str,
         body: &str,
         assignee: Option<&str>,
+        parent: Option<i64>,
+        after: &[i64],
     ) -> Result<Card> {
         if title.trim().is_empty() {
             bail!("the card needs a title");
@@ -536,18 +559,55 @@ impl App {
         if let Some(a) = assignee {
             self.member(group_id, a)?;
         }
-        let c = self.db().create_card(group_id, title.trim(), body, assignee, by)?;
-        self.emit(Event::Card { group_id, card: c.clone() });
-        Ok(c)
+        self.change_cards(group_id, |db| db.create_card(group_id, title.trim(), body, assignee, by, parent, after))
     }
 
     pub fn update_card(&self, group_id: i64, id: i64, patch: CardPatch) -> Result<Card> {
         if let Some(a) = patch.assignee.as_deref().filter(|a| !a.is_empty()) {
             self.member(group_id, a)?;
         }
-        let c = self.db().update_card(group_id, id, &patch)?;
-        self.emit(Event::Card { group_id, card: c.clone() });
-        Ok(c)
+        self.change_cards(group_id, |db| db.update_card(group_id, id, &patch))
+    }
+
+    /// Changes cards, then tells the app about every card that changed with it (a parent follows
+    /// its subtasks; cards waiting on one that is done are free), and wakes whom it concerns:
+    /// - a card done that was the last one another waited on: that card's assignee may start (no
+    ///   assignee: the lead is told);
+    /// - a parent done because its last subtask is: the lead checks the result.
+    fn change_cards(&self, group_id: i64, change: impl FnOnce(&Store) -> Result<Card>) -> Result<Card> {
+        let (before, card, after, lead) = {
+            let db = self.db();
+            let before = db.cards(group_id)?;
+            let card = change(&db)?;
+            (before, card, db.cards(group_id)?, db.lead(group_id)?.name)
+        };
+        let old = |id: i64| before.iter().find(|c| c.id == id);
+        for c in &after {
+            if old(c.id).is_none_or(|o| serde_json::to_value(o).ok() != serde_json::to_value(c).ok()) {
+                self.emit(Event::Card { group_id, card: c.clone() });
+            }
+        }
+        let finished: Vec<&Card> =
+            after.iter().filter(|c| c.status == "done" && old(c.id).is_some_and(|o| o.status != "done")).collect();
+        for done in &finished {
+            if !done.children.is_empty() {
+                self.notify(group_id, crate::coded::Notice::card_children_done(done.id, &done.title, &lead), &[&lead]);
+            }
+        }
+        // a card freed by several finishing at once is announced once, naming the first of them
+        let mut freed = std::collections::HashSet::new();
+        for done in &finished {
+            for c in after.iter().filter(|c| done.unblocks.contains(&c.id)) {
+                let was_waiting = old(c.id).is_some_and(|o| !o.waiting_on.is_empty());
+                if c.status == "done" || !c.waiting_on.is_empty() || !was_waiting || !freed.insert(c.id) {
+                    continue;
+                }
+                let who = c.assignee.as_deref();
+                let notice = crate::coded::Notice::card_ready(done.id, c.id, &c.title, who);
+                self.notify(group_id, notice, &[who.unwrap_or(&lead)]);
+            }
+        }
+        Ok(card)
     }
 }
 

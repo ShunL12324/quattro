@@ -93,6 +93,22 @@ pub struct Card {
     pub created_by: String,
     pub created_at: String,
     pub updated_at: String,
+    /// The card this one is a subtask of (one level: a parent has no parent). A parent's status
+    /// follows its children's (store::derived_status).
+    #[serde(default)]
+    pub parent: Option<i64>,
+    /// Its subtasks, by id.
+    #[serde(default)]
+    pub children: Vec<i64>,
+    /// The cards it waits on (all of them, done or not).
+    #[serde(default)]
+    pub after: Vec<i64>,
+    /// The cards it still waits on (not done yet): empty means it is free to start.
+    #[serde(default)]
+    pub waiting_on: Vec<i64>,
+    /// The cards that wait on this one.
+    #[serde(default)]
+    pub unblocks: Vec<i64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
