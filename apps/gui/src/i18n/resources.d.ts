@@ -320,6 +320,7 @@ export interface Resources {
       "dismiss": "Dismiss";
       "dismissTitle": "Dismiss {{name}}?";
       "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
+      "goneRejoin": "This member has left the group. You can bring it back; its runs are below";
     };
     "run": {
       "status": {
@@ -422,6 +423,18 @@ export interface Resources {
       "imHint": "The lead can push messages to your phone through it; what you send there goes into this group";
       "imNone": "None";
       "imLoggedOut": "logged out";
+    };
+    "former": {
+      "title_one": "Former member ({{count}})";
+      "title_other": "Former members ({{count}})";
+      "hint": "A member brought back returns with its role, model settings and the memory of its conversation";
+      "left": "Left";
+      "leftAt": "Left {{when}}";
+      "by": "by {{name}}";
+      "noMemory": "its conversation is gone; it starts fresh";
+      "rejoin": "Bring back";
+      "rejoinTitle": "Bring {{name}} back into the group";
+      "taken": "A member called {{name}} is in the group: dismiss it first to bring this one back";
     };
   };
   "settings": {
