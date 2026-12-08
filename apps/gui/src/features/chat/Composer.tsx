@@ -17,6 +17,8 @@ interface Upload {
   name: string;
   size: number;
   image: boolean;
+  /** Local object URL of an image, for its thumbnail (revoked when the chip goes away). */
+  preview?: string;
   path?: string;
   error?: string;
 }
@@ -63,6 +65,7 @@ export function Composer({
   const hlAnim = useRef<{ stop: () => void } | null>(null);
   const wasMenuOpen = useRef(false);
   const nextUpload = useRef(0);
+  const previews = useRef(new Set<string>());
 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
@@ -84,6 +87,14 @@ export function Composer({
       window.removeEventListener("dragend", clear);
     };
   }, [drop]);
+
+  // a thumbnail's object URL is released once its chip is gone (removed, sent, or the composer closed)
+  useEffect(() => {
+    const live = new Set(files.flatMap((f) => (f.preview ? [f.preview] : [])));
+    for (const url of previews.current) if (!live.has(url)) URL.revokeObjectURL(url);
+    previews.current = live;
+  }, [files]);
+  useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
   // auto-grow up to 40% of the window
   useLayoutEffect(() => {
@@ -260,6 +271,7 @@ export function Composer({
         name: f.name || t("composer.pastedImage"),
         size: f.size,
         image: f.type.startsWith("image/"),
+        preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined,
       };
       setFiles((fs) => [...fs, u]);
       api.upload(groupId, f).then(
@@ -338,7 +350,7 @@ export function Composer({
             {files.map((f) => (
               <span className={`att ${f.error ? "att--error" : ""}`} key={f.id} title={f.error || f.path}>
                 <span className="att-thumb">
-                  <Icon name={f.image ? "image" : "file"} size={14} />
+                  {f.preview ? <img src={f.preview} alt="" /> : <Icon name={f.image ? "image" : "file"} size={14} />}
                 </span>
                 <span className="att-name">{f.name}</span>
                 <span className="att-size">

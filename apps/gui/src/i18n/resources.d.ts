@@ -44,6 +44,7 @@ export interface Resources {
         "body": "A group is one project. The lead recruits members as the work needs them.";
       };
       "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
+      "drainingShort": "Switching to the new daemon…";
     };
     "titlebar": {
       "minimize": "Minimize";

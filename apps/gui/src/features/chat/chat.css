@@ -703,7 +703,8 @@ code.c {
 }
 
 /* the boss's bubble and the lane under it, as wide as the bubble (the lane sits in the gap below,
- * so nothing shifts): 已读 at the bubble's left edge, the time and buttons at its right */
+ * so nothing shifts): a "via" tag at the bubble's left edge; the time and buttons, then 已读 flush
+ * with its right edge */
 .boss-col {
   position: relative;
   display: grid;
@@ -732,6 +733,11 @@ code.c {
 
 .boss-lane > .msg-actions {
   margin-left: auto;
+}
+
+/* the lane reaches 4px past the bubble for the buttons' hit area; the mark itself lines up with the bubble */
+.boss-lane > .read-mark {
+  margin-right: 4px;
 }
 
 .read-mark {
