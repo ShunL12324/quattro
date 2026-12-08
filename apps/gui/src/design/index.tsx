@@ -130,14 +130,21 @@ export function WorkDot() {
   return <span className="work-dot" aria-label={t("status.working")} />;
 }
 
-/** Working, on an avatar's top-right corner: a small disc with an arc going round. */
+/** Working, on an avatar's top-right corner: a yellow disc with an alarm clock in it,
+ * its hand sweeping round and the clock giving a little ring-shake now and then.
+ * Still frame (reduced motion): the clock at rest, hands at 12 and 3. */
 export function BusyBadge() {
   const { t } = useTranslation();
   return (
     <span className="busy-badge" role="img" aria-label={t("status.working")}>
-      <svg viewBox="0 0 12 12" aria-hidden>
-        <circle className="busy-track" cx="6" cy="6" r="3.5" />
-        <path className="busy-arc" d="M6 2.5a3.5 3.5 0 0 1 3.5 3.5" />
+      <svg viewBox="0 0 18 18" aria-hidden>
+        <g className="busy-clock">
+          <path className="busy-bell" d="M2.9 6.3a2.5 2.5 0 0 1 3.4-3.4Z" />
+          <path className="busy-bell" d="M15.1 6.3a2.5 2.5 0 0 0-3.4-3.4Z" />
+          <circle className="busy-face" cx="9" cy="9.9" r="4.7" />
+          <path className="busy-hour" d="M9 9.9h2" />
+          <path className="busy-min" d="M9 9.9V7.1" />
+        </g>
       </svg>
     </span>
   );
