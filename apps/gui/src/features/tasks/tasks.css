@@ -806,6 +806,15 @@
   color: var(--text-4);
 }
 
+/* what the member writes reads as prose: up to two lines */
+.live-line--text {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 @keyframes live-line-in {
   from {
     opacity: 0;
