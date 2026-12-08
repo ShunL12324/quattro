@@ -45,7 +45,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         icon: "plus",
         label: t("newGroup.title"),
         hint: "",
-        keys: [isMac ? "⌘" : "Ctrl", "N"] as KeyName[],
+        keys: [isMac ? "⌘" : "Ctrl", "N"] satisfies KeyName[],
         run: onNew,
       },
       {
@@ -53,7 +53,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         icon: "dial",
         label: t("palette.settings"),
         hint: t("palette.settingsHint"),
-        keys: [isMac ? "⌘" : "Ctrl", ","] as KeyName[],
+        keys: [isMac ? "⌘" : "Ctrl", ","] satisfies KeyName[],
         run: () => actions.appSettings(true),
       },
       ...(active !== null
