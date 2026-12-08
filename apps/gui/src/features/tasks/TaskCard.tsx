@@ -1,7 +1,8 @@
-// A task card in the 任务 tab. Folded it shows what matters at a glance (title, flags, owner and what
-// the owner is doing, the stage as a small drawn track); a finished card folds further, to one line.
-// A click unfolds it in place: the drawn stage track, who and when, the description, the messages
-// that mention it and what the boss can do with it.
+// A task card in the 任务 tab. Folded it shows what matters at a glance (title, flags, what it waits
+// on, owner and what the owner is doing, the stage as a small drawn track); a finished card, and a
+// subtask inside its parent, fold further, to one line. A parent shows its subtasks inside it with a
+// progress bar. A click unfolds a card in place: the drawn stage track, who and when, the cards it
+// is linked to, the description, the messages that mention it and what the boss can do with it.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,6 +14,7 @@ import { actions, EMPTY, useStore } from "../../lib/store";
 import { MarkdownBody } from "../chat/Markdown";
 import { LivePeek } from "./LivePeek";
 import { StageMark, StageTrack } from "./StageArt";
+import { CardLinks, SubtaskProgress, Subtasks, WaitChip } from "./TaskLinks";
 
 const RELATED_SHOWN = 3;
 /** A description taller than this folds, its last lines fading out (unless only a little is hidden). */
@@ -23,20 +25,32 @@ export function TaskCard({
   card,
   members,
   forms,
-  activity,
+  busy,
+  nested = false,
 }: {
   card: Card;
   members: Member[];
   forms: Record<string, string>;
-  /** The owner is running now: its current step (only for cards in progress). */
-  activity?: string;
+  /** Members running now, with their current step. */
+  busy: Map<string, string>;
+  /** A subtask inside its parent. */
+  nested?: boolean;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const open = useStore((s) => s.cardsOpen.includes(card.id));
   const marked = useStore((s) => s.openCard === card.id);
+  const all = useStore((s) => s.cards[card.group_id] ?? EMPTY) as Card[];
   const ref = useRef<HTMLElement>(null);
   const stage = STATUS_STAGE[card.status];
   const done = card.status === "done";
+  const line = !open && (done || nested);
+  const kids = useMemo(() => {
+    const ids = card.children ?? [];
+    return ids.length ? all.filter((c) => ids.includes(c.id)) : (EMPTY as Card[]);
+  }, [all, card.children]);
+  const waiting = done ? (EMPTY as number[]) : (card.waiting_on ?? (EMPTY as number[]));
+  // the owner is running now: its current step (only for cards in progress)
+  const activity = card.assignee && card.status === "doing" ? busy.get(card.assignee) : undefined;
 
   // a card pointed at from elsewhere comes into view
   useEffect(() => {
@@ -67,7 +81,7 @@ export function TaskCard({
     <article
       ref={ref}
       id={`task-${card.id}`}
-      className={`tcard ${done && !open ? "tcard--line" : ""} ${open ? "is-open" : ""} ${marked ? "is-marked" : ""}`}
+      className={`tcard ${line ? "tcard--line" : ""} ${nested ? "tcard--sub" : ""} ${kids.length ? "tcard--parent" : ""} ${open ? "is-open" : ""} ${marked ? "is-marked" : ""}`}
     >
       <button
         type="button"
@@ -76,16 +90,31 @@ export function TaskCard({
         title={open ? t("common:action.collapse") : t("common:action.expand")}
         onClick={() => actions.toggleCard(card.id)}
       >
-        {done && !open ? (
+        {line ? (
           <>
-            <StageMark stage={2} size={14} />
+            <StageMark stage={stage} size={14} live={running} />
+            {nested && <span className="task-id">#{card.id}</span>}
             <span className="tcard-line-title">{card.title}</span>
+            <WaitChip ids={waiting} short />
             {card.assignee && (
-              <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} size="sm" />
+              <Avatar
+                form={forms[card.assignee]}
+                seed={`${card.group_id}:${card.assignee}`}
+                size="sm"
+                typing={running}
+                title={card.assignee}
+              />
             )}
-            <span className="tcard-when" title={t("doneAt", { time: fullTime(card.updated_at) })}>
-              {shortWhen(card.updated_at)}
-            </span>
+            {kids.length > 0 && (
+              <span className="kid-count">
+                {kids.length}/{kids.length}
+              </span>
+            )}
+            {done && !nested && (
+              <span className="tcard-when" title={t("doneAt", { time: fullTime(card.updated_at) })}>
+                {shortWhen(card.updated_at)}
+              </span>
+            )}
           </>
         ) : (
           <>
@@ -93,19 +122,30 @@ export function TaskCard({
               <span className="task-title">{card.title}</span>
               <span className="task-id">#{card.id}</span>
             </span>
-            {card.flags.length > 0 && (
-              <span className="task-flags">
-                {card.flags.map((f) => (
-                  <Flag key={f} kind={f} />
-                ))}
-              </span>
-            )}
+            <span className="task-flags">
+              {card.flags.map((f) => (
+                <Flag key={f} kind={f} />
+              ))}
+              <WaitChip ids={waiting} />
+            </span>
             <span className="task-meta">
-              {owner}
-              {!open && (
-                <span className="tcard-mini" title={stageName(stage)}>
-                  <StageTrack stage={stage} mini live={running} />
+              {kids.length ? (
+                <span className="kid-owners">
+                  {[...new Set(kids.map((k) => k.assignee).filter((n): n is string => !!n))].map((n) => (
+                    <Avatar key={n} form={forms[n]} seed={`${card.group_id}:${n}`} size="sm" title={n} />
+                  ))}
                 </span>
+              ) : (
+                owner
+              )}
+              {kids.length ? (
+                <SubtaskProgress kids={kids} />
+              ) : (
+                !open && (
+                  <span className="tcard-mini" title={stageName(stage)}>
+                    <StageTrack stage={stage} mini live={running} />
+                  </span>
+                )
               )}
             </span>
             {running && card.assignee && (
@@ -114,7 +154,14 @@ export function TaskCard({
           </>
         )}
       </button>
-      {open && <TaskBody card={card} members={members} forms={forms} live={running} />}
+      {open && <TaskBody card={card} members={members} forms={forms} live={running} parent={kids.length > 0} />}
+      {kids.length > 0 && !line && (
+        <Subtasks open={open}>
+          {kids.map((k) => (
+            <TaskCard key={k.id} card={k} members={members} forms={forms} busy={busy} nested />
+          ))}
+        </Subtasks>
+      )}
     </article>
   );
 }
@@ -125,11 +172,14 @@ function TaskBody({
   members,
   forms,
   live,
+  parent,
 }: {
   card: Card;
   members: Member[];
   forms: Record<string, string>;
   live: boolean;
+  /** It has subtasks: its stage follows theirs, nobody moves it by hand. */
+  parent: boolean;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
@@ -188,6 +238,7 @@ function TaskBody({
           {hhmm(card.updated_at)}
         </span>
       </div>
+      <CardLinks card={card} cards={cards} />
       <div className="tcard-sec">
         <span className="tcard-sec-h">{t("body")}</span>
         {card.body.trim() ? (
@@ -233,8 +284,8 @@ function TaskBody({
         )}
       </div>
       <div className="sheet-actions">
-        <span className="t3 sheet-hint">{t("actionsHint")}</span>
-        {card.status !== "done" ? (
+        <span className="t3 sheet-hint">{parent ? t("parentHint") : t("actionsHint")}</span>
+        {parent ? null : card.status !== "done" ? (
           <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void move("done")}>
             <Icon name="check" size={14} />
             {t("complete")}
