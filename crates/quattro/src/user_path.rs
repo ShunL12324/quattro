@@ -2,33 +2,69 @@
 //! (or from a desktop launcher on Linux) inherits a minimal PATH (`/usr/bin:/bin:/usr/sbin:/sbin`),
 //! not the one the user's terminal has, so the folders the codex, agy and claude installers use
 //! (Homebrew, npm globals, `~/.local/bin`) are missing and the engines look "not installed".
-//! On Unix the daemon asks the user's login shell for its PATH once, keeps its own entries after
-//! it, and adds the usual install folders that exist. Windows apps get the user's full PATH from
-//! the system, so it is used as is.
+//! On Unix the daemon asks the user's login shell for its PATH, keeps its own entries after it,
+//! and adds the usual install folders. It is worked out on first use and again when an engine
+//! is not found (it may have been installed since: the daemon outlives the app). Windows apps get
+//! the user's full PATH from the system, so it is used as is.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use tokio::sync::Mutex;
 
 /// How long the login shell may take to start (rc files loading nvm, oh-my-zsh, ...).
 const SHELL_TIMEOUT: Duration = Duration::from_secs(8);
 /// Brackets the shell's output we read, so whatever its rc files print is skipped.
 const MARK: &str = "__QUATTRO_ENV__";
 
-static PATH: OnceLock<OsString> = OnceLock::new();
+static PATH: Slot = Slot::new();
 
-/// The PATH for engine processes, worked out on first use (off the async runtime: asking the
-/// login shell can take seconds).
-pub async fn get() -> &'static OsStr {
-    if let Some(p) = PATH.get() {
-        return p;
+/// The PATH for engine processes, worked out on first use.
+pub async fn get() -> Arc<OsString> {
+    PATH.get(compute_off_runtime).await
+}
+
+/// Works the PATH out again (an engine was not found: it may have been installed since the
+/// daemon started); whether it changed.
+pub async fn renew() -> bool {
+    PATH.renew(compute_off_runtime).await
+}
+
+/// Asking the login shell can take seconds: not on the async runtime.
+async fn compute_off_runtime() -> OsString {
+    tokio::task::spawn_blocking(compute).await.expect("working out PATH")
+}
+
+/// The current PATH; callers wait while it is being worked out, so the shell runs once at a time.
+struct Slot(Mutex<Option<Arc<OsString>>>);
+
+impl Slot {
+    const fn new() -> Self {
+        Self(Mutex::const_new(None))
     }
-    tokio::task::spawn_blocking(|| PATH.get_or_init(compute).as_os_str()).await.expect("working out PATH")
+
+    async fn get<F: Future<Output = OsString>>(&self, compute: impl FnOnce() -> F) -> Arc<OsString> {
+        let mut slot = self.0.lock().await;
+        if let Some(p) = slot.as_ref() {
+            return p.clone();
+        }
+        let p = Arc::new(compute().await);
+        *slot = Some(p.clone());
+        p
+    }
+
+    async fn renew<F: Future<Output = OsString>>(&self, compute: impl FnOnce() -> F) -> bool {
+        let mut slot = self.0.lock().await;
+        let p = Arc::new(compute().await);
+        let changed = slot.as_ref() != Some(&p);
+        *slot = Some(p);
+        changed
+    }
 }
 
 fn compute() -> OsString {
@@ -37,10 +73,15 @@ fn compute() -> OsString {
         return current.unwrap_or_default();
     }
     let shell = login_shell_path().inspect_err(|e| eprintln!("quattro: reading PATH from the login shell: {e:#}")).ok();
-    let extra: Vec<PathBuf> = install_dirs(dirs::home_dir().as_deref()).into_iter().filter(|d| d.is_dir()).collect();
-    let path = merge(shell.as_deref().map(OsStr::new), current.as_deref(), &extra);
+    let path = unix_path(shell.as_deref().map(OsStr::new), current.as_deref(), dirs::home_dir().as_deref());
     eprintln!("quattro: engines run with PATH={}", path.to_string_lossy());
     path
+}
+
+/// The shell's PATH, the daemon's own, then the install folders: also those that do not exist
+/// yet, as an installer may create them later.
+fn unix_path(shell: Option<&OsStr>, current: Option<&OsStr>, home: Option<&Path>) -> OsString {
+    merge(shell, current, &install_dirs(home))
 }
 
 /// Entries of `shell`, then of `current`, then `extra`, each once and in that order.
@@ -78,8 +119,8 @@ fn login_shell_path() -> Result<String> {
 }
 
 fn ask_shell(shell: &OsStr) -> Result<String> {
-    let mut child = Command::new(shell)
-        .arg("-ilc")
+    let mut cmd = Command::new(shell);
+    cmd.arg("-ilc")
         // the leading newline puts the mark on a line of its own even after rc output without one
         .arg(format!("echo; echo {MARK}; /usr/bin/env; echo {MARK}"))
         // oh-my-zsh: no update prompt, no tmux taking over the shell
@@ -87,9 +128,10 @@ fn ask_shell(shell: &OsStr) -> Result<String> {
         .env("ZSH_TMUX_AUTOSTART", "false")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .with_context(|| format!("starting {}", shell.to_string_lossy()))?;
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    own_session(&mut cmd);
+    let mut child = cmd.spawn().with_context(|| format!("starting {}", shell.to_string_lossy()))?;
     let stdout = child.stdout.take().context("no stdout")?;
     let (tx, rx) = std::sync::mpsc::channel();
     // answers at the closing mark: a process the rc files started may keep stdout open
@@ -103,6 +145,22 @@ fn ask_shell(shell: &OsStr) -> Result<String> {
         Ok(Some(p)) => Ok(p),
         Ok(None) => bail!("{} printed no PATH", shell.to_string_lossy()),
         Err(_) => bail!("{} did not answer within {}s", shell.to_string_lossy(), SHELL_TIMEOUT.as_secs()),
+    }
+}
+
+/// Starts the command in its own session, without a terminal: an interactive shell takes over the
+/// terminal the daemon was started from (`pnpm tauri dev`, `quattro daemon`) and, killed, leaves
+/// it to a process that is gone.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn own_session(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: only setsid runs between fork and exec, and it is async-signal-safe.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
     }
 }
 
@@ -164,6 +222,30 @@ mod tests {
         }
         let local = Path::new("/Users/b").join(".local/bin").to_string_lossy().into_owned();
         assert!(dirs.contains(&local), "{local} missing from {dirs:?}");
+    }
+
+    #[test]
+    fn install_dirs_that_do_not_exist_yet_are_kept() {
+        let home = Path::new("/no/such/home");
+        let path = unix_path(None, Some(&joined(&["/usr/bin"])), Some(home));
+        let local = home.join(".local/bin").to_string_lossy().into_owned();
+        assert!(split(&path).contains(&local), "{local} missing from {path:?}");
+    }
+
+    #[tokio::test]
+    async fn worked_out_once_then_again_on_renew() {
+        let slot = Slot::new();
+        let runs = std::sync::atomic::AtomicUsize::new(0);
+        let answer = |p: &'static str| {
+            runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move { OsString::from(p) }
+        };
+        assert_eq!(*slot.get(|| answer("/a")).await, "/a");
+        assert_eq!(*slot.get(|| answer("/b")).await, "/a", "kept, not worked out again");
+        assert!(!slot.renew(|| answer("/a")).await, "same PATH: unchanged");
+        assert!(slot.renew(|| answer("/a:/new")).await, "new PATH: changed");
+        assert_eq!(*slot.get(|| answer("/c")).await, "/a:/new");
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 3);
     }
 
     #[test]

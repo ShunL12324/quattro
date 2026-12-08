@@ -3478,6 +3478,7 @@ dependencies = [
  "dirs",
  "futures-util",
  "getrandom 0.4.3",
+ "libc",
  "md-5",
  "qrcode",
  "regex",
