@@ -456,13 +456,13 @@ code.c {
   margin: 0;
 }
 
-/* blocks: paragraphs and blocks 10px apart, list items 3px, so a report's structure shows */
 /* lists, code, quotes: none of the browser's own margins (a quote's 40px sides, a list's 1em);
  * the gaps between blocks are set just below */
 :is(.msg-body, .bubble, .md) :is(ul, ol, pre, blockquote) {
   margin: 0;
 }
 
+/* blocks: paragraphs and blocks 10px apart, list items 3px, so a report's structure shows */
 :is(.msg-body, .bubble, .md) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
   margin-top: 10px;
 }
