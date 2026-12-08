@@ -54,7 +54,6 @@ export function Panel({ groupId }: { groupId: number }) {
   };
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const working = members.filter((m) => m.status === "working").length;
-  const arrived = useStore((s) => s.arrived);
   return (
     <aside className="panel">
       <div className="panel-top">
@@ -70,7 +69,7 @@ export function Panel({ groupId }: { groupId: number }) {
         <div className="member-grid">
           {members.map((m) => (
             <button
-              className={`mg ${arrived === m.id ? "mg--arrived" : ""}`}
+              className="mg"
               key={m.id}
               title={`${m.name} · ${roleLabel(m)}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
               onClick={() => actions.setView("member", m.name)}
