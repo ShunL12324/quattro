@@ -74,7 +74,7 @@ export function TaskCard({
       )}
     </span>
   ) : (
-    <span className="t4">{t("unassigned")}</span>
+    <span className="owner t4">{t("unassigned")}</span>
   );
 
   return (
@@ -118,16 +118,8 @@ export function TaskCard({
           </>
         ) : (
           <>
-            <span className="task-head">
-              <span className="task-title">{card.title}</span>
-              <span className="task-id">#{card.id}</span>
-            </span>
-            <span className="task-flags">
-              {card.flags.map((f) => (
-                <Flag key={f} kind={f} />
-              ))}
-              <WaitChip ids={waiting} />
-            </span>
+            <span className="task-title">{card.title}</span>
+            {/* one row: who · flags and what it waits on · the stage (or a parent's progress) · #id */}
             <span className="task-meta">
               {kids.length ? (
                 <span className="kid-owners">
@@ -138,6 +130,12 @@ export function TaskCard({
               ) : (
                 owner
               )}
+              <span className="task-flags">
+                {card.flags.map((f) => (
+                  <Flag key={f} kind={f} />
+                ))}
+                <WaitChip ids={waiting} />
+              </span>
               {kids.length ? (
                 <SubtaskProgress kids={kids} />
               ) : (
@@ -147,6 +145,7 @@ export function TaskCard({
                   </span>
                 )
               )}
+              <span className="task-id">#{card.id}</span>
             </span>
             {running && card.assignee && (
               <LivePeek groupId={card.group_id} member={card.assignee} activity={activity} />

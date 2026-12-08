@@ -8,7 +8,7 @@ import { readableRun } from "../../lib/runlog";
 import { useStore } from "../../lib/store";
 
 /** How many lines the card shows. */
-const SHOWN = 3;
+const SHOWN = 2;
 /** Log lines read from the end of the turn's log (each is one engine event). */
 const TAIL = 60;
 /** At most one read per this many ms while the activity changes. */
@@ -37,7 +37,16 @@ function linesOf(log: string): Line[] {
     out.push({ kind: "tool", text: split(step.title)[0] ?? "" });
     for (const l of split(step.detail ?? "").slice(-2)) out.push({ kind: "out", text: l });
   }
-  return out.slice(-SHOWN);
+  const tail = out.slice(-SHOWN);
+  // the tool call is the line that says most: when its output pushed it out, it stays on top
+  if (tail[0]?.kind === "out") {
+    const tool = out
+      .slice(0, out.length - SHOWN)
+      .reverse()
+      .find((l) => l.kind === "tool");
+    if (tool) return [tool, ...tail.slice(-(SHOWN - 1))];
+  }
+  return tail;
 }
 
 export function LivePeek({ groupId, member, activity }: { groupId: number; member: string; activity: string }) {
