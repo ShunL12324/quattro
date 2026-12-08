@@ -95,7 +95,6 @@ export const previewText = (m: { text: string; attachments?: string[] }, keepBos
   plain(m.text, keepBoss) ||
   (m.attachments?.length ? m.attachments.map(fileName).join(i18n.t("common:listSeparator")) : "");
 
-const base = (p: string) => p.trim().split(/[\\/]/).filter(Boolean).pop() ?? p;
 const clip = (s: string, n = 40) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 /** What kind of step a tool call is, whatever the engine calls the tool. */
@@ -126,16 +125,14 @@ export function toolKind(tool: string): ToolKind {
   return (Object.keys(TOOLS) as (keyof typeof TOOLS)[]).find((k) => TOOLS[k].includes(t)) ?? "other";
 }
 
-/** The team's own commands (`quattro say`, …) that have a label. */
-const TEAM = ["say", "ask", "read", "team", "card", "board", "guide", "recruit", "dismiss"] as const;
-
 /** What the daemon writes on a run (and its member) a restart cut short: crate::model::INTERRUPTED. */
 export const INTERRUPTED = "interrupted: the daemon stopped";
 
 /** A run's error as shown: a restart in the app's language, an engine's own words as they are. */
 export const runError = (error: string) => (error === INTERRUPTED ? i18n.t("activity:interrupted") : error);
 
-/** What a member is doing, from the engine's last step ("Bash: cargo test" → "运行 cargo test"). */
+/** What a member is doing, from the engine's last step. A tool call shows as the engine names it
+ *  ("Bash: cargo test", "mcp__playwright__browser_click"); the states around it in the app's language. */
 export function activityLabel(a: string): string {
   const text = a.trim();
   if (text === INTERRUPTED) return i18n.t("activity:interrupted");
@@ -145,35 +142,7 @@ export function activityLabel(a: string): string {
   const m = text.match(/^([\w .-]+?):\s*(.*)$/);
   if (!m) return i18n.t("activity:musing");
   const [, tool, arg] = m;
-  switch (toolKind(tool)) {
-    case "read":
-      return i18n.t("activity:read", { file: base(arg) });
-    case "edit":
-      return i18n.t("activity:edit", { file: base(arg) });
-    case "search":
-      return i18n.t("activity:search", { query: clip(arg, 24) });
-    case "web":
-      return i18n.t("activity:web");
-    case "subtask":
-      return i18n.t("activity:subtask");
-    case "run": {
-      // the first command of the pipeline, without cd and env assignments (the full one is in the tooltip)
-      const cmd = (arg.replace(/^(\s*cd\s+("[^"]*"|\S+)\s*(&&|;)\s*)+/, "").split(/\s*(?:&&|\|\||[|;])\s*/)[0] ?? "")
-        .replace(/^(\w+=\S*\s+)+/, "")
-        .trim();
-      const q = cmd.match(/^(?:\S*[\\/])?quattro(?:\.exe)?\s+(\w+)/);
-      if (q) {
-        const sub = TEAM.find((c) => c === q[1]);
-        return i18n.t(sub ? `activity:team.${sub}` : "activity:team.other");
-      }
-      if (!cmd) return i18n.t("activity:runCommand");
-      // the program by its name, its arguments as written
-      const [prog, ...rest] = cmd.split(/\s+/);
-      return i18n.t("activity:run", { command: clip([base(prog), ...rest].join(" "), 32) });
-    }
-    default:
-      return `${tool} ${clip(arg, 24)}`.trim();
-  }
+  return arg ? `${tool}: ${clip(arg.replace(/\s+/g, " "), 80)}` : tool;
 }
 
 // ---------------------------------------------------------------- numbers and relative times
