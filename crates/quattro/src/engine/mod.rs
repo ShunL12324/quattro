@@ -113,7 +113,19 @@ pub async fn park(member: &Member) {
     }
 }
 
+/// Whether the member's conversation can still be resumed (a member brought back after a while):
+/// Claude Code keeps transcripts for a limited time; Codex threads and Antigravity sessions stay.
+pub fn has_conversation(member: &Member) -> bool {
+    match (member.engine.as_str(), member.session_id.as_deref()) {
+        (_, None) => false,
+        ("claude", Some(s)) => claude::has_transcript(s),
+        _ => true,
+    }
+}
+
 /// A member's conversation is over (session reset, member dismissed): free what the engine keeps.
+/// (A dismissed member's conversation stays resumable: Claude Code keeps the transcript, a Codex
+/// thread is only archived.)
 pub async fn forget(member: &Member) {
     match (member.engine.as_str(), member.session_id.as_deref()) {
         ("claude", Some(s)) => claude::forget(s).await,

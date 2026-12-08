@@ -317,7 +317,12 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
             let mut p = thread_params(ctx);
             p["threadId"] = id.into();
             p["excludeTurns"] = true.into();
-            match srv.call("thread/resume", p).await {
+            // a member brought back after being dismissed: its thread was archived
+            let mut resumed = srv.call("thread/resume", p.clone()).await;
+            if resumed.is_err() && srv.call("thread/unarchive", json!({ "threadId": id })).await.is_ok() {
+                resumed = srv.call("thread/resume", p).await;
+            }
+            match resumed {
                 Ok(_) => {
                     log(ctx.log, "--- codex: resumed the member's thread ---");
                     id.to_string()

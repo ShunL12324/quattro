@@ -1,6 +1,13 @@
 # RECRUIT / DISMISS   (lead only)
 idle members cost nothing (they run only when `@`'d) but every member adds coordination ⇒ keep the team as small as the work allows
 
+## BRING BACK FIRST
+a former member with the right role > a new one: it comes back with its role, setup and memory of the project
+```
+$ quattro team --former     # dismissed members: role · when · last turn · memory kept?
+$ quattro rejoin NAME       # back as it was (refused while an active member has that name)
+```
+
 ## RECRUIT
 ```
 $ quattro recruit NAME --engine claude|codex|agy --role "one line" [--model ID] [--effort LEVEL] [--instructions "standing rules"]
@@ -20,4 +27,4 @@ then → introduce them + give the first assignment with `@NAME`
 ```
 $ quattro dismiss NAME
 ```
-only when their work is merged | handed over · reassign their open cards first
+only when their work is merged | handed over · reassign their open cards first · they can be brought back later (`quattro rejoin`)

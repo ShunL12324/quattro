@@ -380,6 +380,8 @@ export interface Resources {
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
+    "member_rejoined": "{{by}} brought {{member}} back; it remembers its earlier work";
+    "member_rejoined_fresh": "{{by}} brought {{member}} back; its earlier conversation is gone, so it starts fresh";
     "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team has paused. It carries on when you speak.";
     "chain_paused_other": "Since you last spoke, members have woken each other {{count}} times in a row, so the team has paused. It carries on when you speak.";
     "turn_failed": "{{member}}'s turn failed: {{error}}. The messages sent to it are kept: message it, or retry on its page, to carry on.";

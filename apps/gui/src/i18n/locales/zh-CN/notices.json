@@ -2,6 +2,8 @@
   "member_joined": "{{by}} 把 {{member}}（{{setup}}）加入了群：{{role}}",
   "member_joined_plain": "{{by}} 把 {{member}}（{{setup}}）加入了群",
   "member_left": "{{by}} 让 {{member}} 离开了群",
+  "member_rejoined": "{{by}} 把 {{member}} 找回了群，它记得之前做过的事",
+  "member_rejoined_fresh": "{{by}} 把 {{member}} 找回了群；之前的对话已经不在了，它从头开始",
   "chain_paused_other": "你上次发言后，成员之间已经连续互相叫醒 {{count}} 次，团队先停下了；你发言后会继续。",
   "turn_failed": "{{member}} 这一轮失败了：{{error}}。发给它的消息还在，给它发消息或在成员页重试即可继续。",
   "card_ready": "#card-{{done}} 已完成：{{member}} 可以开始 #card-{{card}}（{{title}}）了。",
