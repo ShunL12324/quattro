@@ -60,6 +60,8 @@ export interface Resources {
       "newGroup": "New group ({{keys}})";
       "waiting_one": "{{count}} decision waiting on you";
       "waiting_other": "{{count}} decisions waiting on you";
+      "unread_one": "{{count}} unread";
+      "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
       "settings": "Settings";
       "settingsKeys": "Settings ({{keys}})";
