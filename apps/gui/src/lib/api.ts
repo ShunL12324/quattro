@@ -289,7 +289,11 @@ export class Api {
   /** Which engines this machine can run. */
   engines = () => this.call<EngineStatus[]>("GET", "/api/engines");
   asks = (id: number) => this.call<Message[]>("GET", `/api/groups/${id}/asks`);
-  changes = (id: number) => this.call<{ roots: ChangeRoot[] }>("GET", `/api/groups/${id}/changes`);
+  changes = (id: number, fresh = false) =>
+    this.call<{ roots: ChangeRoot[]; stale?: boolean }>(
+      "GET",
+      `/api/groups/${id}/changes${fresh ? "?fresh=true" : ""}`,
+    );
   turns = (id: number) => this.call<Turn[]>("GET", `/api/groups/${id}/turns`);
   diff = (id: number, root: string, what: string, file?: string) =>
     this.call<{ text: string }>(

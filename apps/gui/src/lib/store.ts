@@ -5,11 +5,13 @@ import {
   type Api,
   type Card,
   type CardStatus,
+  type ChangeRoot,
   type DaemonEvent,
   type Group,
   type ImStatus,
   type Member,
   type Message,
+  type Turn,
 } from "./api";
 import { followAppLanguage, syncImLang } from "./im";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
@@ -43,6 +45,7 @@ export interface State {
   doneShown: number;
   /** A run to show in the 改动 tab (from a message's 本轮改动 chip). */
   changesRun: number | null;
+  changes: Record<number, { cwd: string; roots: ChangeRoot[]; turns: Turn[] }>;
   /** A file of that run to open straight away (a turn that changed one file). */
   changesFile: string | null;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
@@ -127,6 +130,7 @@ let state: State = {
   cardsOpen: [],
   stagesOpen: loadStages(),
   doneShown: DONE_PAGE,
+  changes: {},
   changesRun: null,
   changesFile: null,
   changesSeq: 0,
@@ -218,8 +222,46 @@ async function refreshAsks(id: number) {
   }));
 }
 
+export function groupChanges(s: State, id: number | null) {
+  if (id === null) return undefined;
+  const cached = s.changes[id];
+  return cached && s.groups.find((g) => g.id === id)?.cwd === cached.cwd ? cached : undefined;
+}
+
+// Ignore out-of-order responses when a later open, turn completion or folder change starts a refresh.
+const changesRequests = new Map<number, symbol>();
+async function refreshChanges(id: number) {
+  const api = state.api;
+  const cwd = state.groups.find((g) => g.id === id)?.cwd;
+  if (!api || !cwd) return;
+  const token = Symbol();
+  changesRequests.set(id, token);
+  const current = () =>
+    changesRequests.get(id) === token && state.api === api && state.groups.find((g) => g.id === id)?.cwd === cwd;
+  const save = (roots: ChangeRoot[], turns: Turn[]) => {
+    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, turns: roots.length ? turns : [] } } }));
+  };
+  try {
+    let result = await api.changes(id, !!groupChanges(state, id));
+    if (!current()) return;
+    const previous = groupChanges(state, id)?.turns ?? [];
+    save(result.roots, previous);
+    if (result.stale) {
+      result = await api.changes(id, true);
+      if (!current()) return;
+      save(result.roots, previous);
+    }
+    if (result.roots.length) save(result.roots, await api.turns(id));
+  } catch (e) {
+    if (current() && state.active === id) actions.fail(String((e as Error).message));
+  } finally {
+    if (changesRequests.get(id) === token) changesRequests.delete(id);
+  }
+}
+
 async function loadGroup(id: number) {
   const api = state.api!;
+  void refreshChanges(id);
   const [detail, messages, asks] = await Promise.all([api.group(id), api.messages(id), api.asks(id)]);
   if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
@@ -254,7 +296,7 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
 
 export const actions = {
   start(api: Api) {
-    set({ api, connected: null, error: null });
+    set({ api, changes: {}, connected: null, error: null });
     followAppLanguage();
     const refresh = () => {
       void actions.reload().catch((e) => actions.fail(String(e.message)));
@@ -324,6 +366,7 @@ export const actions = {
   },
   /** A tab of the side panel, shown (the conversation is where the panel lives). */
   showTab(tab: PanelTab) {
+    if (tab === "changes" && state.active !== null) void refreshChanges(state.active);
     set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
   },
   /** Shows a card in the 任务 tab: its stage and the card unfolded, scrolled to and briefly marked. */
@@ -409,8 +452,10 @@ function applyEvent(e: DaemonEvent) {
   switch (e.kind) {
     case "group": {
       const hadNone = state.active === null;
+      const cwd = state.groups.find((g) => g.id === e.group.id)?.cwd;
       set((s) => ({ groups: upsert(s.groups, e.group) }));
       if (hadNone) void actions.select(e.group.id);
+      else if (state.active === e.group.id && cwd !== e.group.cwd) void refreshChanges(e.group.id);
       break;
     }
     case "group_removed": {
@@ -421,6 +466,7 @@ function applyEvent(e: DaemonEvent) {
         const { [e.group_id]: _mem, ...members } = s.members;
         const { [e.group_id]: _c, ...cards } = s.cards;
         const { [e.group_id]: _r, ...replyTo } = s.replyTo;
+        const { [e.group_id]: _chg, ...changes } = s.changes;
         const { [e.group_id]: _l, ...loaded } = s.loaded;
         const { [e.group_id]: _s, ...seen } = s.seen;
         localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
@@ -431,6 +477,7 @@ function applyEvent(e: DaemonEvent) {
           panelWide: wasActive ? false : s.panelWide,
           view: wasActive && (s.view === "member" || next === null) ? "chat" : s.view,
           focusMember: wasActive ? null : s.focusMember,
+          changes,
           messages,
           members,
           cards,
@@ -489,6 +536,7 @@ function applyEvent(e: DaemonEvent) {
       set((s) => ({ cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], e.card) } }));
       break;
     case "run":
+      if (state.active === e.group_id && e.run.ended_at) void refreshChanges(e.group_id);
       set((s) => ({ runSeq: s.runSeq + 1 }));
       break;
     case "draining":
@@ -501,7 +549,10 @@ function applyEvent(e: DaemonEvent) {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state.active !== null) markSeen(state.active);
+  if (!document.hidden && state.active !== null) {
+    markSeen(state.active);
+    void refreshChanges(state.active);
+  }
 });
 
 async function notify(groupId: number, m: Message) {
