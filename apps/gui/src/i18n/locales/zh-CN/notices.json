@@ -3,5 +3,8 @@
   "member_joined_plain": "{{by}} 把 {{member}}（{{setup}}）加入了群",
   "member_left": "{{by}} 让 {{member}} 离开了群",
   "chain_paused_other": "你上次发言后，成员之间已经连续互相叫醒 {{count}} 次，团队先停下了；你发言后会继续。",
-  "turn_failed": "{{member}} 这一轮失败了：{{error}}。发给它的消息还在，给它发消息或在成员页重试即可继续。"
+  "turn_failed": "{{member}} 这一轮失败了：{{error}}。发给它的消息还在，给它发消息或在成员页重试即可继续。",
+  "card_ready": "#card-{{done}} 已完成：{{member}} 可以开始 #card-{{card}}（{{title}}）了。",
+  "card_ready_nobody": "#card-{{done}} 已完成：#card-{{card}}（{{title}}）可以开始了，但还没有人负责。",
+  "card_children_done": "#card-{{card}}（{{title}}）的子任务全部完成，它也随之完成；负责人会检查结果。"
 }

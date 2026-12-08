@@ -1,10 +1,14 @@
 //! SQLite repository. Methods are small and synchronous; callers hold the
 //! store behind a mutex for the duration of one logical operation.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde_json::json;
+
+use crate::coded::coded;
 
 use crate::model::{Card, Group, Member, Message, Run, now};
 
@@ -97,7 +101,14 @@ CREATE TABLE IF NOT EXISTS cards (
     assignee TEXT,
     created_by TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    parent INTEGER REFERENCES cards(id) ON DELETE SET NULL
+);
+-- card_id waits on after_id
+CREATE TABLE IF NOT EXISTS card_deps (
+    card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    after_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    PRIMARY KEY (card_id, after_id)
 );
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY,
@@ -178,6 +189,12 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         created_by: r.get("created_by")?,
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
+        parent: r.get("parent")?,
+        // the rest is filled from the other cards (Store::cards)
+        children: vec![],
+        after: vec![],
+        waiting_on: vec![],
+        unblocks: vec![],
     })
 }
 
@@ -218,6 +235,10 @@ fn migrate(conn: &Connection) -> Result<()> {
     let has_handoff = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'handoff'")?.exists([])?;
     if !has_handoff {
         conn.execute_batch("ALTER TABLE runs ADD COLUMN handoff TEXT;")?;
+    }
+    let has_parent = conn.prepare("SELECT 1 FROM pragma_table_info('cards') WHERE name = 'parent'")?.exists([])?;
+    if !has_parent {
+        conn.execute_batch("ALTER TABLE cards ADD COLUMN parent INTEGER REFERENCES cards(id) ON DELETE SET NULL;")?;
     }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
@@ -311,6 +332,44 @@ pub struct CardPatch {
     pub flags: Option<Vec<String>>,
     /// `Some("")` unassigns.
     pub assignee: Option<String>,
+    /// Makes the card a subtask of this one; `Some(0)` makes it a card of its own again.
+    pub parent: Option<i64>,
+    /// Cards it waits on from now on.
+    pub link: Option<Vec<i64>>,
+    /// Cards it no longer waits on.
+    pub unlink: Option<Vec<i64>>,
+}
+
+/// A parent's status, from its children's: all done → done; any started (doing or done) → doing;
+/// otherwise todo.
+pub fn derived_status<'a>(children: impl IntoIterator<Item = &'a str>) -> &'static str {
+    let (mut n, mut done, mut started) = (0, 0, false);
+    for s in children {
+        n += 1;
+        done += usize::from(s == "done");
+        started |= s != "todo";
+    }
+    match () {
+        _ if n > 0 && done == n => "done",
+        _ if started => "doing",
+        _ => "todo",
+    }
+}
+
+/// Whether `to` can be reached from `from` along `edges` (a → b: a waits on b, or a is the
+/// parent of b, whose status waits on its children's).
+fn reaches(edges: &[(i64, i64)], from: i64, to: i64) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    let mut todo = vec![from];
+    while let Some(x) = todo.pop() {
+        if x == to {
+            return true;
+        }
+        if seen.insert(x) {
+            todo.extend(edges.iter().filter(|(a, _)| *a == x).map(|(_, b)| *b));
+        }
+    }
+    false
 }
 
 impl Store {
@@ -806,18 +865,37 @@ impl Store {
 
     // ------------------------------------------------------------ cards
 
+    /// A group's cards, with their subtasks and dependencies filled in.
     pub fn cards(&self, group_id: i64) -> Result<Vec<Card>> {
         let mut st = self.conn.prepare("SELECT * FROM cards WHERE group_id = ? ORDER BY id")?;
-        Ok(st.query_map([group_id], card_row)?.collect::<rusqlite::Result<_>>()?)
+        let mut cards: Vec<Card> = st.query_map([group_id], card_row)?.collect::<rusqlite::Result<_>>()?;
+        let deps = self.deps(group_id)?;
+        let status: HashMap<i64, String> = cards.iter().map(|c| (c.id, c.status.clone())).collect();
+        let parents: Vec<(i64, i64)> = cards.iter().filter_map(|c| Some((c.parent?, c.id))).collect();
+        for c in &mut cards {
+            c.children = parents.iter().filter(|(p, _)| *p == c.id).map(|(_, k)| *k).collect();
+            c.after = deps.iter().filter(|(x, _)| *x == c.id).map(|(_, a)| *a).collect();
+            c.waiting_on = c.after.iter().copied().filter(|a| status.get(a).is_some_and(|s| s != "done")).collect();
+            c.unblocks = deps.iter().filter(|(_, a)| *a == c.id).map(|(x, _)| *x).collect();
+        }
+        Ok(cards)
+    }
+
+    /// The group's dependencies: (card, the card it waits on).
+    fn deps(&self, group_id: i64) -> Result<Vec<(i64, i64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT d.card_id, d.after_id FROM card_deps d JOIN cards c ON c.id = d.card_id
+             WHERE c.group_id = ? ORDER BY d.card_id, d.after_id",
+        )?;
+        Ok(st.query_map([group_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn card(&self, group_id: i64, id: i64) -> Result<Card> {
-        self.conn
-            .query_row("SELECT * FROM cards WHERE group_id = ? AND id = ?", params![group_id, id], card_row)
-            .optional()?
-            .with_context(|| format!("no card #{id}"))
+        self.cards(group_id)?.into_iter().find(|c| c.id == id).with_context(|| format!("no card #{id}"))
     }
 
+    /// Adds a card, as a subtask of `parent` and waiting on `after` when given.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_card(
         &self,
         group_id: i64,
@@ -825,17 +903,35 @@ impl Store {
         body: &str,
         assignee: Option<&str>,
         by: &str,
+        parent: Option<i64>,
+        after: &[i64],
     ) -> Result<Card> {
+        let tx = self.conn.unchecked_transaction()?;
         let t = now();
         self.conn.execute(
             "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             params![group_id, title, body, assignee, by, t, t],
         )?;
-        self.card(group_id, self.conn.last_insert_rowid())
+        let id = self.conn.last_insert_rowid();
+        let link = Some(after.to_vec()).filter(|a| !a.is_empty());
+        self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
+        tx.commit()?;
+        self.card(group_id, id)
     }
 
     pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
-        self.card(group_id, id)?;
+        let tx = self.conn.unchecked_transaction()?;
+        self.apply(group_id, id, p)?;
+        tx.commit()?;
+        self.card(group_id, id)
+    }
+
+    /// Checks and applies a change to a card (in the caller's transaction), then brings the
+    /// parents' statuses in line.
+    fn apply(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<()> {
+        let cards = self.cards(group_id)?;
+        let card = cards.iter().find(|c| c.id == id).with_context(|| format!("no card #{id}"))?;
+        let find = |x: i64| cards.iter().find(|c| c.id == x).with_context(|| format!("no card #{x}"));
         if let Some(s) = &p.status
             && !crate::model::CARD_STATUSES.contains(&s.as_str())
         {
@@ -846,6 +942,53 @@ impl Store {
         {
             bail!("unknown flag {bad:?} (use {})", crate::model::CARD_FLAGS.join(", "));
         }
+        if p.status.as_ref().is_some_and(|s| *s != card.status) && !card.children.is_empty() {
+            return Err(coded(
+                "card_parent_derived",
+                json!({ "id": id, "children": card.children }),
+                format!("#card-{id} has subtasks: it moves by itself as they move (move them instead)"),
+            ));
+        }
+        if p.status.as_deref() == Some("doing") && card.status != "doing" && !card.waiting_on.is_empty() {
+            let list = card.waiting_on.iter().map(|w| format!("#card-{w}")).collect::<Vec<_>>().join(", ");
+            return Err(coded(
+                "card_waiting",
+                json!({ "id": id, "waiting_on": card.waiting_on }),
+                format!("#card-{id} waits on {list}: it can start once that is done"),
+            ));
+        }
+
+        // what waits on what: a → b (a waits on b, or a is b's parent); a new link must not close a loop
+        let mut edges = self.deps(group_id)?;
+        edges.extend(cards.iter().filter_map(|c| Some((c.parent?, c.id))));
+        if let Some(parent) = p.parent.filter(|x| *x != 0 && Some(*x) != card.parent) {
+            let pc = find(parent)?;
+            if parent == id || pc.parent.is_some() {
+                bail!("#card-{parent} is a subtask itself: subtasks go one level deep");
+            }
+            if !card.children.is_empty() {
+                bail!("#card-{id} has subtasks of its own: it cannot become a subtask (one level deep)");
+            }
+            if reaches(&edges, id, parent) {
+                bail!(
+                    "#card-{id} cannot be a subtask of #card-{parent}: #card-{parent} would end up waiting on itself"
+                );
+            }
+            edges.push((parent, id));
+        }
+        for &a in p.link.iter().flatten() {
+            find(a)?;
+            if a == id {
+                bail!("#card-{id} cannot wait on itself");
+            }
+            if reaches(&edges, a, id) {
+                bail!(
+                    "#card-{id} cannot wait on #card-{a}: #card-{a} already waits on #card-{id} (directly or through others)"
+                );
+            }
+            edges.push((id, a));
+        }
+
         // Finishing a card settles everything that was pending on it.
         let flags = if p.status.as_deref() == Some("done") {
             Some(String::new())
@@ -866,8 +1009,36 @@ impl Store {
                 self.conn.execute(&format!("UPDATE cards SET {col} = ? WHERE id = ?"), params![v, id])?;
             }
         }
+        if let Some(parent) = p.parent {
+            self.conn
+                .execute("UPDATE cards SET parent = ? WHERE id = ?", params![Some(parent).filter(|x| *x != 0), id])?;
+        }
+        for a in p.link.iter().flatten() {
+            self.conn.execute("INSERT OR IGNORE INTO card_deps (card_id, after_id) VALUES (?, ?)", params![id, a])?;
+        }
+        for a in p.unlink.iter().flatten() {
+            self.conn.execute("DELETE FROM card_deps WHERE card_id = ? AND after_id = ?", params![id, a])?;
+        }
         self.conn.execute("UPDATE cards SET updated_at = ? WHERE id = ?", params![now(), id])?;
-        self.card(group_id, id)
+        self.derive_parents(group_id)
+    }
+
+    /// Brings every parent's status in line with its children's.
+    fn derive_parents(&self, group_id: i64) -> Result<()> {
+        let cards = self.cards(group_id)?;
+        for c in cards.iter().filter(|c| !c.children.is_empty()) {
+            let children = cards.iter().filter(|k| k.parent == Some(c.id)).map(|k| k.status.as_str());
+            let status = derived_status(children);
+            if status != c.status {
+                // a finished parent settles its flags too, as any finished card
+                let flags = if status == "done" { String::new() } else { c.flags.join(",") };
+                self.conn.execute(
+                    "UPDATE cards SET status = ?, flags = ?, updated_at = ? WHERE id = ?",
+                    params![status, flags, now(), c.id],
+                )?;
+            }
+        }
+        Ok(())
     }
 
     // ------------------------------------------------------------ runs
@@ -1028,7 +1199,7 @@ mod tests {
     #[test]
     fn card_patch() {
         let (s, g, _) = setup();
-        let c = s.create_card(g.id, "t", "", Some("fe"), "lead").unwrap();
+        let c = s.create_card(g.id, "t", "", Some("fe"), "lead", None, &[]).unwrap();
         let c = s
             .update_card(
                 g.id,
@@ -1053,5 +1224,87 @@ mod tests {
         );
         let c = s.update_card(g.id, c.id, &CardPatch { status: Some("done".into()), ..Default::default() }).unwrap();
         assert!(c.flags.is_empty());
+    }
+
+    fn code(e: anyhow::Error) -> Option<&'static str> {
+        e.downcast_ref::<crate::coded::Coded>().map(|c| c.code)
+    }
+
+    fn mv(s: &Store, g: &Group, id: i64, status: &str) -> Result<Card> {
+        s.update_card(g.id, id, &CardPatch { status: Some(status.into()), ..Default::default() })
+    }
+
+    #[test]
+    fn a_parent_follows_its_subtasks() {
+        let (s, g, _) = setup();
+        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        let b = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[]).unwrap();
+        let card = |id| s.card(g.id, id).unwrap();
+        assert_eq!(card(p.id).children, [a.id, b.id]);
+        assert_eq!(card(a.id).parent, Some(p.id));
+        assert_eq!(card(p.id).status, "todo");
+        mv(&s, &g, a.id, "doing").unwrap();
+        assert_eq!(card(p.id).status, "doing");
+        mv(&s, &g, a.id, "done").unwrap();
+        assert_eq!(card(p.id).status, "doing", "one of two done: started");
+        mv(&s, &g, b.id, "done").unwrap();
+        assert_eq!(card(p.id).status, "done");
+        mv(&s, &g, b.id, "doing").unwrap();
+        assert_eq!(card(p.id).status, "doing", "a subtask reopened reopens its parent");
+        // never by hand
+        assert_eq!(code(mv(&s, &g, p.id, "done").unwrap_err()), Some("card_parent_derived"));
+        // a subtask taken out: the parent follows the ones left
+        let none = CardPatch { parent: Some(0), ..Default::default() };
+        assert_eq!(s.update_card(g.id, b.id, &none).unwrap().parent, None);
+        assert_eq!(card(p.id).status, "done");
+        assert_eq!(derived_status(["todo", "todo"]), "todo");
+    }
+
+    #[test]
+    fn subtasks_go_one_level_deep() {
+        let (s, g, _) = setup();
+        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        assert!(s.create_card(g.id, "a1", "", None, "lead", Some(a.id), &[]).is_err());
+        let other = s.create_card(g.id, "other", "", None, "lead", None, &[]).unwrap();
+        let under = CardPatch { parent: Some(other.id), ..Default::default() };
+        assert!(s.update_card(g.id, p.id, &under).is_err(), "a parent cannot become a subtask");
+        assert!(s.create_card(g.id, "x", "", None, "lead", Some(999), &[]).is_err());
+        assert_eq!(s.cards(g.id).unwrap().len(), 3, "a refused card is not half made");
+    }
+
+    #[test]
+    fn dependencies_cannot_loop() {
+        let (s, g, _) = setup();
+        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        let c = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
+        let link =
+            |id: i64, to: i64| s.update_card(g.id, id, &CardPatch { link: Some(vec![to]), ..Default::default() });
+        assert!(link(a.id, c.id).is_err(), "a → c → b → a");
+        assert!(link(a.id, a.id).is_err());
+        assert!(link(c.id, a.id).is_ok(), "no loop: c waits on a twice over");
+        assert_eq!(s.card(g.id, c.id).unwrap().after, [a.id, b.id]);
+        assert_eq!(s.card(g.id, a.id).unwrap().unblocks, [b.id, c.id]);
+        // a subtask waiting on its own parent would wait forever
+        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let k = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[]).unwrap();
+        assert!(link(k.id, p.id).is_err());
+        let unlink = CardPatch { unlink: Some(vec![a.id]), ..Default::default() };
+        assert_eq!(s.update_card(g.id, c.id, &unlink).unwrap().after, [b.id]);
+    }
+
+    #[test]
+    fn a_waiting_card_cannot_start() {
+        let (s, g, _) = setup();
+        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
+        let e = mv(&s, &g, b.id, "doing").unwrap_err();
+        assert_eq!(code(e), Some("card_waiting"));
+        mv(&s, &g, a.id, "done").unwrap();
+        assert!(s.card(g.id, b.id).unwrap().waiting_on.is_empty());
+        assert_eq!(mv(&s, &g, b.id, "doing").unwrap().status, "doing");
     }
 }

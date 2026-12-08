@@ -14,6 +14,13 @@ chat = talk · board = the truth the boss reads ⇒ keep it current
 | +blocked | cannot proceed (reason in body + `@` whoever can unblock) | unblocked |
 | +needs | waiting on a boss decision (`quattro ask`) | boss answered |
 
+## SUBTASKS & DEPENDENCIES
+- subtask: a card under a parent card (`--parent P`), one level only. each subtask = 1 unit, own assignee
+- a parent is never moved by hand: any subtask started → `doing`, all done → `done` (the lead is told to check)
+- `--after A,B` = this card waits on #A and #B (no loops). while one is unfinished it shows `waits on #card-A` and cannot move to `doing`
+- the last card it waits on goes `done` → its assignee is woken ("you can start"); no assignee → the lead
+- `quattro board` lists subtasks under their parent; `quattro card show ID` lists parent, subtasks, what it waits on and what waits on it
+
 ## HANDING BACK   the card stays `doing` until the lead accepts it
 - lead checks before `done`: code to be merged · schema/infra/CI · security · anything risky or user-facing
 - no check: docs · research · notes · trivial one-liners → owner reports, lead → `done`
@@ -23,12 +30,14 @@ chat = talk · board = the truth the boss reads ⇒ keep it current
 ## COMMANDS
 ```
 quattro board [--all]                      # open cards; --all includes done
-quattro card add "title" [--to NAME] [--body "…"]
+quattro card add "title" [--to NAME] [--body "…"] [--parent P] [--after A,B]
 quattro card show ID
 quattro card move ID todo|doing|done
 quattro card flag ID blocked|needs [--off]
 quattro card assign ID NAME|""
-quattro card edit ID [--title "…"] [--body "…"]
+quattro card edit ID [--title "…"] [--body "…"] [--parent P|""]
+quattro card link ID --after A,B           # ID waits on A and B from now on
+quattro card unlink ID --after A           # ID no longer waits on A
 ```
 
 ## RULES

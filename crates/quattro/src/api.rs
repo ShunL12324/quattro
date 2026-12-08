@@ -556,11 +556,17 @@ struct NewCard {
     #[serde(default)]
     body: String,
     assignee: Option<String>,
+    /// A subtask of this card.
+    parent: Option<i64>,
+    /// Cards it waits on.
+    #[serde(default)]
+    after: Vec<i64>,
 }
 
 async fn create_card(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewCard>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.create_card(g.id, b.by.as_deref().unwrap_or(BOSS), &b.title, &b.body, b.assignee.as_deref())?)
+    let by = b.by.as_deref().unwrap_or(BOSS);
+    ok(app.create_card(g.id, by, &b.title, &b.body, b.assignee.as_deref(), b.parent, &b.after)?)
 }
 
 async fn update_card(

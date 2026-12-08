@@ -84,6 +84,33 @@ impl Notice {
             ),
         }
     }
+
+    /// A card is done, and `card` waited only on it: its assignee (`member`) can start; without
+    /// one, the lead is told.
+    pub fn card_ready(done: i64, card: i64, title: &str, member: Option<&str>) -> Self {
+        let text = match member {
+            Some(m) => format!("#card-{done} is done: @{m}, you can start #card-{card} ({title}) now."),
+            None => {
+                format!("#card-{done} is done: #card-{card} ({title}) can start now, but nobody is assigned to it.")
+            }
+        };
+        Self {
+            code: "card_ready",
+            params: json!({ "done": done, "card": card, "title": title, "member": member }),
+            text,
+        }
+    }
+
+    /// Every subtask of a card is done, so the card is too: the lead checks the result.
+    pub fn card_children_done(card: i64, title: &str, lead: &str) -> Self {
+        Self {
+            code: "card_children_done",
+            params: json!({ "card": card, "title": title }),
+            text: format!(
+                "All subtasks of #card-{card} ({title}) are done, so it is done too: @{lead}, check the result."
+            ),
+        }
+    }
 }
 
 #[cfg(test)]

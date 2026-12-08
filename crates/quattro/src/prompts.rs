@@ -97,10 +97,35 @@ pub fn format_team(team: &[Member]) -> String {
     s
 }
 
-pub fn format_card(c: &Card) -> String {
+/// A card in one line, with how far its subtasks are, whose subtask it is and what it still
+/// waits on (`all`: the group's cards).
+pub fn format_card(c: &Card, all: &[Card]) -> String {
+    let mut s = card_head(c);
+    if !c.children.is_empty() {
+        let done = all.iter().filter(|k| c.children.contains(&k.id) && k.status == "done").count();
+        s.push_str(&format!(" · subtasks {done}/{} done", c.children.len()));
+    }
+    if let Some(p) = c.parent {
+        s.push_str(&format!(" · subtask of #card-{p}"));
+    }
+    s.push_str(&waits(c));
+    s
+}
+
+/// `#card-N [status +flags] title (assignee)`.
+pub fn card_head(c: &Card) -> String {
     let who = c.assignee.as_deref().unwrap_or("unassigned");
     let flags: String = c.flags.iter().map(|f| format!(" +{f}")).collect();
     format!("#card-{} [{}{flags}] {} ({who})", c.id, c.status, c.title)
+}
+
+/// ` · waits on #card-A, #card-B` while the card waits on unfinished cards.
+pub fn waits(c: &Card) -> String {
+    if c.waiting_on.is_empty() {
+        return String::new();
+    }
+    let list: Vec<String> = c.waiting_on.iter().map(|w| format!("#card-{w}")).collect();
+    format!(" · waits on {}", list.join(", "))
 }
 
 /// Messages for a member that arrive while its turn is running (engines that take input mid-turn).
@@ -123,6 +148,8 @@ pub struct Wake<'a> {
     /// Unseen messages left out of `messages`.
     pub omitted: i64,
     pub my_cards: &'a [Card],
+    /// The group's cards (what `my_cards` wait on, their parents).
+    pub cards: &'a [Card],
     /// For the lead of a group on an IM channel: the channel and where the boss is (crate::im).
     pub im: Option<String>,
 }
@@ -148,7 +175,7 @@ pub fn wake(w: &Wake) -> String {
     if !w.my_cards.is_empty() {
         s.push_str("\n## Your open cards\n");
         for c in w.my_cards {
-            s.push_str(&format!("- {}\n", format_card(c)));
+            s.push_str(&format!("- {}\n", format_card(c, w.cards)));
         }
     }
     s.push_str(

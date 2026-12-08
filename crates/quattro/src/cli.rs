@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::model::{BOSS, CARD_STATUSES, Card, Group, Member, Message};
-use crate::prompts::{format_card, format_message, format_team};
+use crate::prompts::{card_head, format_card, format_message, format_team, waits};
 
 pub const DEFAULT_PORT: u16 = 47821;
 
@@ -124,13 +124,27 @@ pub enum CardCmd {
         to: Option<String>,
         #[arg(long, default_value = "")]
         body: String,
+        /// Make it a subtask of this card
+        #[arg(long, value_parser = card_id)]
+        parent: Option<i64>,
+        /// Cards it waits on (comma-separated)
+        #[arg(long, value_delimiter = ',', value_parser = card_id)]
+        after: Vec<i64>,
     },
-    /// Show one card
-    Show { id: i64 },
+    /// Show one card: its parent, subtasks, what it waits on and what waits on it
+    Show {
+        #[arg(value_parser = card_id)]
+        id: i64,
+    },
     /// Move a card: todo, doing, done
-    Move { id: i64, status: String },
+    Move {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        status: String,
+    },
     /// Set or clear a flag: blocked, needs
     Flag {
+        #[arg(value_parser = card_id)]
         id: i64,
         flag: String,
         /// Clear the flag instead of setting it
@@ -138,15 +152,47 @@ pub enum CardCmd {
         off: bool,
     },
     /// Assign a card ("" unassigns)
-    Assign { id: i64, name: String },
-    /// Edit a card's title or body
+    Assign {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        name: String,
+    },
+    /// Edit a card's title, body or parent
     Edit {
+        #[arg(value_parser = card_id)]
         id: i64,
         #[arg(long)]
         title: Option<String>,
         #[arg(long)]
         body: Option<String>,
+        /// Make it a subtask of this card ("" makes it a card of its own again)
+        #[arg(long)]
+        parent: Option<String>,
     },
+    /// Make a card wait on others: it cannot start before they are done
+    Link {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        /// Cards it waits on (comma-separated)
+        #[arg(long, required = true, value_delimiter = ',', value_parser = card_id)]
+        after: Vec<i64>,
+    },
+    /// A card no longer waits on these
+    Unlink {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        /// Cards it no longer waits on (comma-separated)
+        #[arg(long, required = true, value_delimiter = ',', value_parser = card_id)]
+        after: Vec<i64>,
+    },
+}
+
+/// A card id as written anywhere: `12`, `#12`, `card-12`, `#card-12`.
+fn card_id(s: &str) -> Result<i64, String> {
+    let t = s.trim();
+    let t = t.strip_prefix('#').unwrap_or(t);
+    let t = t.strip_prefix("card-").unwrap_or(t);
+    t.parse().map_err(|_| format!("{s:?} is not a card id (e.g. 12 or #card-12)"))
 }
 
 #[derive(Subcommand)]
@@ -413,8 +459,12 @@ pub fn run(cli: Cli) -> Result<()> {
                     continue;
                 }
                 println!("\n## {status}");
-                for card in cards.iter().filter(|c| c.status == *status) {
-                    println!("- {}", format_card(card));
+                // subtasks are listed under their parent, whatever their own stage
+                for card in cards.iter().filter(|c| c.status == *status && c.parent.is_none()) {
+                    println!("- {}", format_card(card, &cards));
+                    for child in cards.iter().filter(|k| k.parent == Some(card.id)) {
+                        println!("  - {}{}", card_head(child), waits(child));
+                    }
                 }
             }
         }
@@ -460,21 +510,33 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
     let c = &ctx.client;
     let patch =
         |id: i64, body: Value| -> Result<Card> { c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body)) };
+    let all = || -> Result<Vec<Card>> { c.json("GET", &ctx.path("/cards"), None) };
     let card: Card = match cmd {
-        CardCmd::Add { title, to, body } => c.json(
+        CardCmd::Add { title, to, body, parent, after } => c.json(
             "POST",
             &ctx.path("/cards"),
-            Some(json!({ "by": ctx.me, "title": title, "body": body, "assignee": to })),
+            Some(
+                json!({ "by": ctx.me, "title": title, "body": body, "assignee": to, "parent": parent, "after": after }),
+            ),
         )?,
         CardCmd::Show { id } => {
-            let card: Card = c.json("GET", &ctx.path(&format!("/cards/{id}")), None)?;
-            println!(
-                "{}\ncreated by {} · updated {}\n\n{}",
-                format_card(&card),
-                card.created_by,
-                card.updated_at,
-                card.body
-            );
+            let cards = all()?;
+            let card = cards.iter().find(|x| x.id == id).with_context(|| format!("no card #{id}"))?;
+            println!("{}\ncreated by {} · updated {}", format_card(card, &cards), card.created_by, card.updated_at);
+            // the cards around it, each in one line
+            let list = |label: &str, ids: &[i64]| {
+                if !ids.is_empty() {
+                    println!("{label}:");
+                    for x in cards.iter().filter(|x| ids.contains(&x.id)) {
+                        println!("  - {}{}", card_head(x), waits(x));
+                    }
+                }
+            };
+            list("subtask of", &card.parent.into_iter().collect::<Vec<_>>());
+            list("subtasks", &card.children);
+            list("waits on", &card.after);
+            list("waited on by", &card.unblocks);
+            println!("\n{}", card.body);
             return Ok(());
         }
         CardCmd::Move { id, status } => patch(id, json!({ "status": status }))?,
@@ -487,14 +549,19 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             patch(id, json!({ "flags": flags }))?
         }
         CardCmd::Assign { id, name } => patch(id, json!({ "assignee": name }))?,
-        CardCmd::Edit { id, title, body } => {
-            if title.is_none() && body.is_none() {
-                bail!("nothing to change: pass --title and/or --body");
+        CardCmd::Edit { id, title, body, parent } => {
+            if title.is_none() && body.is_none() && parent.is_none() {
+                bail!("nothing to change: pass --title, --body and/or --parent");
             }
-            patch(id, json!({ "title": title, "body": body }))?
+            // "" (no parent) is 0 to the daemon
+            let parent = parent.map(|p| if p.trim().is_empty() { Ok(0) } else { card_id(&p) }).transpose();
+            let parent = parent.map_err(|e| anyhow::anyhow!(e))?;
+            patch(id, json!({ "title": title, "body": body, "parent": parent }))?
         }
+        CardCmd::Link { id, after } => patch(id, json!({ "link": after }))?,
+        CardCmd::Unlink { id, after } => patch(id, json!({ "unlink": after }))?,
     };
-    println!("{}", format_card(&card));
+    println!("{}", format_card(&card, &all()?));
     Ok(())
 }
 
