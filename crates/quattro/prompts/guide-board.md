@@ -42,5 +42,6 @@ quattro card unlink ID --after A           # ID no longer waits on A
 
 ## RULES
 - start → `move doing`. hand back → commit · branch in body · `@lead`
+- woken by "#card-A is done … you can start #card-B" = the go for #B: start it, or tell the lead why not
 - body = what someone picking it up needs: goal · constraints · branch · open questions
 - cite cards as `#card-ID`
