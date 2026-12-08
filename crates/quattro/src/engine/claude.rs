@@ -223,7 +223,7 @@ async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
     let mut cmd = Command::new("claude");
     cmd.args(args)
         .current_dir(cwd)
-        .env("PATH", crate::user_path::get().await)
+        .env("PATH", &*crate::user_path::get().await)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     #[cfg(windows)]

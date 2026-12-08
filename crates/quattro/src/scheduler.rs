@@ -224,7 +224,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
             (
                 "PATH".to_string(),
-                path_with_bin(&app.cfg.bin, crate::user_path::get().await).to_string_lossy().into_owned(),
+                path_with_bin(&app.cfg.bin, &crate::user_path::get().await).to_string_lossy().into_owned(),
             ),
         ];
         let member_id = t.member.id;
