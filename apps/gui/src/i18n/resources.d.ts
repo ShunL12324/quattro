@@ -292,6 +292,8 @@ export interface Resources {
     "daemon_bin_missing": "The Quattro background service was not found next to the app.";
     "daemon_start_failed": "The background service did not start: {{detail}}";
     "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log.";
+    "card_parent_derived": "A parent card moves with its subtasks; it can't be moved by hand.";
+    "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
   };
   "files": {
     "loading": "Loading…";
@@ -521,5 +523,17 @@ export interface Resources {
     "actionsHint": "Usually moved along by the lead. You can also:";
     "complete": "Done";
     "reopen": "Reopen";
+    "waitsOn": "waits on {{ids}}";
+    "waitsOnTitle": "Can start once {{ids}} is done";
+    "progress": "{{done}} of {{total}} subtasks done";
+    "parentHint": "A parent moves with its subtasks: in progress while any is, done when all are.";
+    "links": {
+      "children": "Subtasks";
+      "parent": "Part of";
+      "after": "Waits on";
+      "unblocks": "Unblocks";
+      "open": "Show this card";
+      "gone": "(card removed)";
+    };
   };
 }

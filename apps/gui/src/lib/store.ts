@@ -102,7 +102,9 @@ const loadStages = (): Record<CardStatus, boolean> => {
 
 /** A stage's cards in the order the 任务 tab shows them: flagged first, then newest; finished ones by when they finished. */
 export function stageCards(cards: Card[], status: CardStatus): Card[] {
-  const list = cards.filter((c) => c.status === status);
+  // subtasks sit inside their parent, not in a stage of their own
+  const ids = new Set(cards.map((c) => c.id));
+  const list = cards.filter((c) => c.status === status && !(c.parent && ids.has(c.parent)));
   return status === "done"
     ? list.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
     : list.sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
@@ -375,13 +377,15 @@ export const actions = {
     const card = cards.find((c) => c.id === id);
     if (!card) return;
     actions.showTab("tasks");
-    const index = stageCards(cards, card.status).findIndex((c) => c.id === id);
-    actions.setStageOpen(card.status, true);
+    // a subtask is shown inside its parent, in the parent's stage
+    const top = cards.find((c) => c.id === card.parent) ?? card;
+    const index = stageCards(cards, top.status).findIndex((c) => c.id === top.id);
+    actions.setStageOpen(top.status, true);
     set((s) => ({
       openCard: id,
       cardsOpen: s.cardsOpen.includes(id) ? s.cardsOpen : [...s.cardsOpen, id],
       doneShown:
-        card.status === "done" ? Math.max(s.doneShown, Math.ceil((index + 1) / DONE_PAGE) * DONE_PAGE) : s.doneShown,
+        top.status === "done" ? Math.max(s.doneShown, Math.ceil((index + 1) / DONE_PAGE) * DONE_PAGE) : s.doneShown,
     }));
     setTimeout(() => {
       if (state.openCard === id) set({ openCard: null });
