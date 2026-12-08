@@ -395,3 +395,106 @@
   gap: 12px;
   min-width: 0;
 }
+
+/* former members (FormerMembers.tsx): quiet rows, the portrait faded, "bring back" on the right */
+.former {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.former-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 4px 6px 6px;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-fast);
+}
+
+.former-item:hover {
+  background: var(--line-faint);
+}
+
+.former-av {
+  flex: none;
+  opacity: 0.55;
+  filter: grayscale(0.6);
+  transition:
+    opacity var(--dur-base),
+    filter var(--dur-base);
+}
+
+.former-item:hover .former-av {
+  opacity: 0.85;
+  filter: none;
+}
+
+.former-txt {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.former-name {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.former-name b {
+  flex: none;
+  font-weight: var(--weight-medium);
+}
+
+.former-role {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+/* when, by whom, memory: wraps in the narrow panel rather than being cut */
+.former-meta {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  line-height: 1.5;
+  font-size: var(--text-2xs);
+  color: var(--text-4);
+}
+
+.former-meta svg {
+  flex: none;
+  align-self: center;
+}
+
+.former-back {
+  flex: none;
+  gap: 5px;
+}
+
+/* the member page of someone who left: the row sits under the note */
+.page-body > .former {
+  margin: 4px 0 16px;
+}
+
+/* a member just brought back eases into its seat */
+.mg--arrived {
+  animation: mg-arrive var(--dur-slow) var(--ease-enter);
+}
+
+@keyframes mg-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+}
