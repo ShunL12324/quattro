@@ -79,8 +79,6 @@ export interface State {
   draining: boolean;
   /** IM channels (WeChat …): login, push window, groups on them. */
   im: ImStatus[];
-  /** A member just brought back: its seat in the member grid eases in. */
-  arrived: number | null;
   /** The images open in the built-in viewer, and which one shows first (seq: a fresh viewer each time). */
   viewer: { images: ViewerImage[]; index: number; seq: number } | null;
 }
@@ -177,7 +175,6 @@ let state: State = {
   draining: false,
   im: [],
   viewer: null,
-  arrived: null,
 };
 const listeners = new Set<() => void>();
 
@@ -480,18 +477,6 @@ export const actions = {
 
   fail(error: string | null) {
     set({ error });
-  },
-  /** Brings a former member back (same seat, settings and memory); errors are shown. */
-  async rejoin(groupId: number, memberId: number) {
-    try {
-      await state.api!.rejoin(groupId, memberId);
-      set({ arrived: memberId });
-      setTimeout(() => state.arrived === memberId && set({ arrived: null }), 1200);
-      return true;
-    } catch (e) {
-      actions.fail(String((e as Error).message));
-      return false;
-    }
   },
   /** Opens the built-in viewer on `images[index]` (null closes it). */
   viewImages(images: ViewerImage[] | null, index = 0) {

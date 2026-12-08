@@ -45,15 +45,6 @@ export interface Member {
   created_at: string;
 }
 
-/** A member who was dismissed: still on record, and can be brought back (`rejoin`). */
-export interface FormerMember extends Member {
-  removed_at: string | null;
-  removed_by: string | null;
-  last_run_at: string | null;
-  /** Its conversation is still there, so it comes back with its memory. */
-  memory: boolean;
-}
-
 export interface Message {
   id: number;
   group_id: number;
@@ -371,10 +362,6 @@ export class Api {
     this.call<Member>("POST", this.g(id, `/members/${encodeURIComponent(name)}/${action}`));
   dismiss = (id: number, name: string) =>
     this.call("DELETE", this.g(id, `/members/${encodeURIComponent(name)}?by=boss`));
-  /** Former members, the most recently dismissed first (one name can appear more than once). */
-  former = (id: number) => this.call<FormerMember[]>("GET", this.g(id, "/former"));
-  rejoin = (id: number, memberId: number) =>
-    this.call<Member>("POST", this.g(id, `/former/${memberId}/rejoin`), { by: "boss" });
 
   updateCard = (
     id: number,
