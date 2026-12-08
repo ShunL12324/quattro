@@ -46,9 +46,10 @@ impl IntoResponse for ApiError {
 }
 
 /// Hands this daemon over to a newer version (the desktop app asks when it finds an older daemon
-/// running after an update): no new turn starts, the turns running finish, then this daemon exits
-/// and the app starts the new one. Sessions are kept by id, so conversations carry on there; what
-/// arrives meanwhile waits in the database for the new daemon.
+/// running after an update): no new turn starts; the running turns are left to the new daemon,
+/// which follows them on (Claude Code and Codex run outside the daemon; an Antigravity turn has to
+/// finish here first), then this daemon exits and the app starts the new one. Sessions are kept by
+/// id, so conversations carry on there; what arrives meanwhile waits in the database for it.
 async fn handover(State(app): AppState) -> ApiResult {
     let running = app.hand_over();
     ok(json!({ "ok": true, "running": running }))
