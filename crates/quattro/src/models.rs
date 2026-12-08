@@ -66,11 +66,16 @@ pub fn status() -> Vec<EngineStatus> {
             .map(|&id| {
                 let ok = c.entries.get(id).is_some_and(|e| !e.models.is_empty());
                 let error = if ok { None } else { c.failures.get(id).map(|(_, why)| why.clone()) };
-                let missing = error.as_deref().is_some_and(|e| e.contains("is it installed"));
+                let missing = error.as_deref().is_some_and(missing);
                 EngineStatus { id, available: ok, missing, error }
             })
             .collect()
     })
+}
+
+/// Whether a probe failed because the engine's CLI was not found.
+fn missing(why: &str) -> bool {
+    why.contains("is it installed")
 }
 
 fn failed_recently(c: &Cache, engine: &str) -> Option<String> {
@@ -150,10 +155,11 @@ async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
         }
         return with(|c| c.entries.get(engine).map(|e| e.models.clone())).context("model probe failed");
     }
-    let result = tokio::time::timeout(PROBE_TIMEOUT, probe(engine))
-        .await
-        .with_context(|| format!("{engine} did not list its models within {}s", PROBE_TIMEOUT.as_secs()))
-        .and_then(|r| r);
+    let result = match timed_probe(engine).await {
+        // not found: it may have been installed since the PATH was worked out
+        Err(e) if missing(&format!("{e:#}")) && crate::user_path::renew().await => timed_probe(engine).await,
+        r => r,
+    };
     with(|c| {
         c.probing.retain(|e| e != engine);
         match &result {
@@ -172,6 +178,13 @@ async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
         }
     });
     result
+}
+
+async fn timed_probe(engine: &str) -> Result<Vec<ModelInfo>> {
+    tokio::time::timeout(PROBE_TIMEOUT, probe(engine))
+        .await
+        .with_context(|| format!("{engine} did not list its models within {}s", PROBE_TIMEOUT.as_secs()))
+        .and_then(|r| r)
 }
 
 async fn probe(engine: &str) -> Result<Vec<ModelInfo>> {
@@ -195,7 +208,7 @@ impl Session {
     async fn start(program: &str, args: &[&str]) -> Result<Self> {
         let mut cmd = Command::new(program);
         cmd.args(args)
-            .env("PATH", crate::user_path::get().await)
+            .env("PATH", &*crate::user_path::get().await)
             .current_dir(std::env::temp_dir())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

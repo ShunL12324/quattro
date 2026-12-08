@@ -9,8 +9,10 @@ strip = true
 
 # Shared lints: every crate opts in with `[lints] workspace = true`.
 # The check that gates commits is `cargo clippy --workspace --all-targets -- -D warnings`.
+# Unsafe code is denied, not forbidden, so the few functions that call the OS (setsid, AppKit)
+# can allow it, each with a SAFETY note.
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 unused_qualifications = "warn"
 
 [workspace.lints.clippy]
