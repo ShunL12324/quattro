@@ -32,7 +32,7 @@ pub enum Cmd {
         #[arg(long, env = "QUATTRO_PORT", default_value_t = DEFAULT_PORT)]
         port: u16,
         /// Turns that may run at once (a safety net: members work in parallel)
-        #[arg(long, default_value_t = 16)]
+        #[arg(long, default_value_t = 32)]
         max_running: usize,
     },
     /// Post a message; `@name` wakes that member. The text: `--file PATH` (UTF-8), else the words given,
