@@ -515,7 +515,9 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         CardCmd::Add { title, to, body, parent, after } => c.json(
             "POST",
             &ctx.path("/cards"),
-            Some(json!({ "by": ctx.me, "title": title, "body": body, "assignee": to, "parent": parent, "after": after })),
+            Some(
+                json!({ "by": ctx.me, "title": title, "body": body, "assignee": to, "parent": parent, "after": after }),
+            ),
         )?,
         CardCmd::Show { id } => {
             let cards = all()?;

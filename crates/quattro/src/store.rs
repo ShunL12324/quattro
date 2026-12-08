@@ -895,6 +895,7 @@ impl Store {
     }
 
     /// Adds a card, as a subtask of `parent` and waiting on `after` when given.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_card(
         &self,
         group_id: i64,
@@ -969,7 +970,9 @@ impl Store {
                 bail!("#card-{id} has subtasks of its own: it cannot become a subtask (one level deep)");
             }
             if reaches(&edges, id, parent) {
-                bail!("#card-{id} cannot be a subtask of #card-{parent}: #card-{parent} would end up waiting on itself");
+                bail!(
+                    "#card-{id} cannot be a subtask of #card-{parent}: #card-{parent} would end up waiting on itself"
+                );
             }
             edges.push((parent, id));
         }
@@ -979,7 +982,9 @@ impl Store {
                 bail!("#card-{id} cannot wait on itself");
             }
             if reaches(&edges, a, id) {
-                bail!("#card-{id} cannot wait on #card-{a}: #card-{a} already waits on #card-{id} (directly or through others)");
+                bail!(
+                    "#card-{id} cannot wait on #card-{a}: #card-{a} already waits on #card-{id} (directly or through others)"
+                );
             }
             edges.push((id, a));
         }
@@ -1005,7 +1010,8 @@ impl Store {
             }
         }
         if let Some(parent) = p.parent {
-            self.conn.execute("UPDATE cards SET parent = ? WHERE id = ?", params![Some(parent).filter(|x| *x != 0), id])?;
+            self.conn
+                .execute("UPDATE cards SET parent = ? WHERE id = ?", params![Some(parent).filter(|x| *x != 0), id])?;
         }
         for a in p.link.iter().flatten() {
             self.conn.execute("INSERT OR IGNORE INTO card_deps (card_id, after_id) VALUES (?, ?)", params![id, a])?;
@@ -1274,7 +1280,8 @@ mod tests {
         let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
         let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
         let c = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
-        let link = |id: i64, to: i64| s.update_card(g.id, id, &CardPatch { link: Some(vec![to]), ..Default::default() });
+        let link =
+            |id: i64, to: i64| s.update_card(g.id, id, &CardPatch { link: Some(vec![to]), ..Default::default() });
         assert!(link(a.id, c.id).is_err(), "a → c → b → a");
         assert!(link(a.id, a.id).is_err());
         assert!(link(c.id, a.id).is_ok(), "no loop: c waits on a twice over");
