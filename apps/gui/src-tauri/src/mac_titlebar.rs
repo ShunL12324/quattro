@@ -123,13 +123,11 @@ pub fn install<R: Runtime>(window: &WebviewWindow<R>) {
     // SAFETY: as in `place`.
     let container = unsafe { close.superview().and_then(|v| v.superview()) };
     let app = window.app_handle().clone();
-    let block = RcBlock::new(move |note: NonNull<NSNotification>| {
-        // SAFETY: AppKit passes a valid notification; its object is one of the views observed below.
-        let view = unsafe { note.as_ref() }.object();
-        if let Some(window) = view.as_deref().and_then(|v| v.downcast_ref::<NSView>()).and_then(|v| v.window()) {
-            apply(&app, &window);
-        }
-    });
+    // Always the app's window, not the window the moved button is in: in full screen AppKit shows
+    // the buttons in its own title bar window, which is not in full screen itself, so placing them
+    // there moved two of them out of line (they are AppKit's to place in full screen).
+    let main = ns.clone();
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| apply(&app, &main));
     let center = NSNotificationCenter::defaultCenter();
     let views: Vec<Retained<NSView>> =
         [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton]
