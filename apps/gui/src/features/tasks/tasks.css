@@ -565,166 +565,208 @@
   }
 }
 
-/* ---- the drawn stage art (StageArt.tsx): pencil for what is ahead, ink for what is behind */
-.stage-mark,
-.stage-track {
+/* ---- the stage art (StageArt.tsx): the mark fills as the work goes; the track inks up to the card */
+.stage-mark {
   display: block;
   flex: none;
   overflow: visible;
-  fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.stage-track {
-  width: 100%;
-  height: auto;
+.sm-ring {
+  fill: none;
+  stroke-width: 1.5;
+  transform-origin: 8px 8px;
+  transform: rotate(-90deg);
 }
 
-.sa-pencil {
-  stroke: var(--line-strong);
-  stroke-width: 1.4;
-}
-
-.sa-dashed {
-  stroke-dasharray: 2.5 4.5;
-}
-
-.sa-ink {
-  stroke: var(--text-3);
-  stroke-width: 1.6;
-}
-
-.stage-track.is-done .sa-ink {
-  stroke: var(--text-3);
-}
-
-.sa-pen {
-  stroke: var(--signal);
-  stroke-width: 1.9;
-  stroke-dasharray: 0.26 0.74;
-}
-
-.sa-dot {
-  fill: var(--text-3);
-  stroke: none;
-}
-
-.stage-track.is-doing .sa-beat,
-.stage-mark--1 .sa-beat {
-  fill: var(--signal);
-}
-
-.stage-track.is-todo .sa-beat {
-  fill: var(--text-2);
-}
-
-.sa-tick {
-  stroke: var(--ok);
-  stroke-width: 1.9;
-}
-
-.stage-mark--0 .sa-pencil {
+.stage-mark--0 .sm-ring {
   stroke: var(--text-4);
 }
 
-/* strokes draw in when they appear (the end frame is the whole stroke) */
-.sa-draw {
+.stage-mark--1 .sm-ring {
+  stroke: var(--text-2);
+}
+
+.sm-fill {
+  fill: var(--text-2);
+  transform-origin: 8px 8px;
+}
+
+.sm-disc {
+  fill: var(--ok-soft);
+}
+
+.sm-check {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 1.6;
   stroke-dasharray: 1;
-  animation: sa-draw 620ms var(--ease-standard) backwards;
 }
 
-.sa-late {
-  animation-delay: 260ms;
+/* 进行中 with someone working: the half fill goes round, like a clock hand sweeping */
+.stage-mark.is-live .sm-fill {
+  animation: sm-turn 2.4s linear infinite;
 }
 
-@keyframes sa-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
+/* hover (the stage head, a finished card's row): 待开始 draws its ring, 进行中 turns once,
+ * 已完成 writes its tick again */
+:is(button:hover, button:focus-visible) > .stage-mark--0 .sm-ring {
+  stroke-dasharray: 1;
+  animation: sm-draw 520ms var(--ease-standard);
 }
 
-/* 进行中: the pen goes round, ink runs on towards 已完成, the centre beats */
-.sa-orbit {
-  animation: sa-orbit 2.6s linear infinite;
+:is(button:hover, button:focus-visible) > .stage-mark--1:not(.is-live) .sm-fill {
+  animation: sm-turn 700ms var(--ease-standard);
 }
 
-@keyframes sa-orbit {
+:is(button:hover, button:focus-visible) > .stage-mark--2 .sm-check {
+  animation: sm-draw 420ms var(--ease-standard);
+}
+
+@keyframes sm-turn {
   to {
     transform: rotate(360deg);
   }
 }
 
-/* the stream: dashes marching on, one pattern length per beat (user units, so it keeps its pace) */
-.sa-march {
-  stroke-width: 2;
-  stroke-dasharray: 6 5;
-  animation: sa-march 0.9s linear infinite;
+@keyframes sm-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 
-.stage-track--mini .sa-march {
-  stroke-width: 1.4;
-  stroke-dasharray: 2.4 2.2;
-  animation-name: sa-march-mini;
-  animation-duration: 0.7s;
+/* the track: stations and lines as boxes (borders and radii stay crisp at any zoom) */
+.strack {
+  --node: 12px;
+  --link: 2px;
+  --ring: 1.5px;
+
+  display: flex;
+  align-items: center;
+  flex: none;
 }
 
-@keyframes sa-march {
+.strack--mini {
+  --node: 8px;
+  --ring: 1.5px;
+
+  width: 52px;
+}
+
+.st-node {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--node);
+  height: var(--node);
+  border: var(--ring) solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.st-node.past {
+  border-color: var(--text-3);
+  background: var(--text-3);
+}
+
+/* where the card is: a ring with a dot */
+.st-node.now {
+  border-color: var(--text-2);
+}
+
+.st-node.now::after {
+  content: "";
+  width: calc(var(--node) / 3);
+  height: calc(var(--node) / 3);
+  border-radius: 50%;
+  background: var(--text-1);
+}
+
+.strack--mini .st-node.now::after {
+  width: 2px;
+  height: 2px;
+}
+
+.st-node.end {
+  border: 0;
+  background: var(--ok-soft);
+}
+
+.st-node svg {
+  width: 75%;
+  height: 75%;
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+
+.st-link {
+  position: relative;
+  flex: 1;
+  height: var(--link);
+  margin: 0 4px;
+  border-radius: 1px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+
+.strack--mini .st-link {
+  margin: 0 2px;
+}
+
+.st-link.past {
+  background: var(--text-3);
+  transform-origin: left center;
+}
+
+/* live: a pulse runs on from 进行中 towards 已完成, and the current dot breathes */
+.strack.is-live .st-link.next::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  border-radius: inherit;
+  background: var(--text-2);
+  animation: st-run 1.5s var(--ease-standard) infinite;
+}
+
+.strack.is-live .st-node.now::after {
+  animation: st-beat 1.5s ease-in-out infinite;
+}
+
+@keyframes st-run {
+  from {
+    transform: translateX(-100%);
+  }
+
   to {
-    stroke-dashoffset: -11;
+    transform: translateX(225%);
   }
 }
 
-@keyframes sa-march-mini {
-  to {
-    stroke-dashoffset: -4.6;
-  }
-}
-
-/* a brighter pulse rides the stream and fades out at 已完成 */
-.sa-comet {
-  stroke: var(--signal);
-  stroke-width: 3.2;
-  stroke-dasharray: 0.12 0.88;
-  filter: drop-shadow(0 0 2px var(--signal));
-  animation: sa-comet 1.8s var(--ease-standard) infinite;
-}
-
-.stage-track--mini .sa-comet {
-  stroke-width: 2.2;
-  stroke-dasharray: 0.22 0.78;
-}
-
-@keyframes sa-comet {
-  0% {
-    stroke-dashoffset: 0.12;
-    opacity: 0;
-  }
-
-  15% {
-    opacity: 1;
-  }
-
-  85% {
-    opacity: 1;
-  }
-
-  100% {
-    stroke-dashoffset: -0.88;
-    opacity: 0;
-  }
-}
-
-.sa-beat {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: sa-beat 2.6s ease-in-out infinite;
-}
-
-@keyframes sa-beat {
+@keyframes st-beat {
   50% {
-    transform: scale(0.72);
-    opacity: 0.7;
+    transform: scale(0.6);
+  }
+}
+
+/* hover on a card: the inked lines fill in again from the left, the tick writes itself */
+.tcard-head:hover .st-link.past {
+  animation: st-fill 480ms var(--ease-standard);
+}
+
+.tcard-head:hover .st-node.end path {
+  animation: sm-draw 420ms var(--ease-standard) 200ms backwards;
+}
+
+@keyframes st-fill {
+  from {
+    transform: scaleX(0);
   }
 }
 
@@ -761,12 +803,13 @@
 
 /* 动效 减少 (app settings): no motion, the drawings as they end */
 :root[data-motion="reduce"]
-  :is(.sa-draw, .sa-orbit, .sa-march, .sa-comet, .sa-beat, .tcard-body, .task-stage-list, .tcard.is-marked) {
-  animation: none;
+  :is(.sm-ring, .sm-fill, .sm-check, .st-link, .st-node path, .tcard-body, .task-stage-list, .tcard.is-marked) {
+  animation: none !important;
 }
 
-:root[data-motion="reduce"] .sa-comet {
-  display: none;
+:root[data-motion="reduce"] .st-link::after,
+:root[data-motion="reduce"] .st-node::after {
+  animation: none !important;
 }
 
 /* an empty stage: a short well with its record beside one line */
@@ -776,4 +819,76 @@
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
   box-shadow: var(--well-shadow);
+}
+
+/* a long description in an opened card: folded to its first lines, fading out; unfolds and folds back */
+.fold {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fold-clip {
+  min-width: 0;
+  overflow: hidden;
+  transition: max-height var(--dur-slow) var(--ease-standard);
+}
+
+.fold.is-tall:not(.is-open) .fold-clip {
+  cursor: pointer;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 72px), transparent);
+}
+
+.fold-toggle {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+  padding: 4px 8px 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.fold-toggle:hover {
+  background: var(--line-faint);
+  color: var(--text-1);
+}
+
+.fold-toggle svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.fold.is-open .fold-toggle svg {
+  transform: rotate(180deg);
+}
+
+/* hover: the chevron nods the way the text will go */
+.fold-toggle:is(:hover, :focus-visible) path {
+  animation: fold-nod 460ms var(--ease-standard);
+}
+
+@keyframes fold-nod {
+  45% {
+    transform: translateY(1.5px);
+  }
+}
+
+:root[data-motion="reduce"] :is(.fold-clip, .fold-toggle svg) {
+  transition: none;
+}
+
+:root[data-motion="reduce"] .fold-toggle path {
+  animation: none;
 }

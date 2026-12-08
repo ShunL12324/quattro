@@ -593,6 +593,11 @@
   background: var(--text-3);
 }
 
+/* nothing unread, but a decision still waits on the boss */
+.count.dot.count--needs {
+  background: var(--signal-fill);
+}
+
 .chip-txt {
   min-width: 0;
   overflow: hidden;
@@ -654,11 +659,6 @@
 
 .field > .help.help--err {
   color: var(--danger);
-}
-
-.count.count--at {
-  color: var(--surface-frame);
-  background: var(--text-1);
 }
 
 /* drawn keycaps (Key): glyphs are strokes, sized by the 12px grid */

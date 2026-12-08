@@ -37,7 +37,11 @@ export function TasksTab({ groupId }: { groupId: number }) {
               aria-expanded={open}
               onClick={() => actions.setStageOpen(st, !open)}
             >
-              <StageMark stage={i} size={15} />
+              <StageMark
+                stage={i}
+                size={15}
+                live={st === "doing" && all.some((c) => !!c.assignee && busy.has(c.assignee))}
+              />
               <span className="grow">{stageName(i)}</span>
               <span className="t4">{all.length}</span>
               <svg className="task-stage-chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden>

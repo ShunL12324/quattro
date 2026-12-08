@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Flag, Icon, WorkDot } from "../../design";
+import { Avatar, BusyBadge, Flag, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { activityLabel, hhmm, roleLabel } from "../../lib/format";
@@ -72,10 +72,12 @@ export function Panel({ groupId }: { groupId: number }) {
               title={`${m.name} · ${roleLabel(m)}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
               onClick={() => actions.setView("member", m.name)}
             >
-              <Avatar form={forms[m.name]} size="lg" typing={m.status === "working"} />
+              <span className="mg-av">
+                <Avatar form={forms[m.name]} size="lg" typing={m.status === "working"} />
+                {m.status === "working" && <BusyBadge />}
+              </span>
               <span className="mg-name">
                 <span className="mg-txt">{m.name}</span>
-                {m.status === "working" && <WorkDot />}
                 {m.status === "error" && <span className="err-dot" title={t("members.errorDot")} />}
               </span>
             </button>
