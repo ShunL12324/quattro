@@ -478,10 +478,37 @@ impl App {
         }
         self.stop(m.id);
         forget_session(&m);
-        self.db().remove_member(m.id)?;
+        self.db().remove_member(m.id, by)?;
         self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
         self.system_message(group_id, crate::coded::Notice::member_left(by, &m.name));
         Ok(())
+    }
+
+    /// The group's dismissed members, with whether each would come back remembering its work.
+    pub fn former(&self, group_id: i64) -> Result<Vec<crate::model::FormerMember>> {
+        let mut former = self.db().former_members(group_id)?;
+        for f in &mut former {
+            f.memory = crate::engine::has_conversation(&f.member);
+        }
+        Ok(former)
+    }
+
+    /// Brings a dismissed member back as it was: same id, role, setup and conversation (when its
+    /// engine still has it; else it starts a fresh one, and the notice says so). Lead or boss.
+    pub fn rejoin(&self, group_id: i64, by: &str, id: i64) -> Result<Member> {
+        self.require_lead_or_boss(group_id, by)?;
+        let m = {
+            let db = self.db();
+            let m = db.restore_member(group_id, id)?;
+            if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
+                db.set_session(m.id, None)?;
+            }
+            db.member(m.id)?
+        };
+        self.emit_member(&m);
+        let memory = m.session_id.is_some();
+        self.system_message(group_id, crate::coded::Notice::member_rejoined(by, &m.name, memory));
+        Ok(m)
     }
 
     pub fn configure(&self, group_id: i64, name: &str, cfg: MemberConfig) -> Result<Member> {
@@ -855,6 +882,47 @@ mod tests {
         assert_eq!(woken_by(&app, &g, "lead"), ["card_children_done"]);
         assert_eq!(woken_by(&app, &g, "kai"), ["card_ready", "card_ready"], "then `next`");
         assert!(app.db().card(g.id, next.id).unwrap().waiting_on.is_empty());
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn bringing_back_says_whether_the_member_remembers() {
+        let home = std::env::temp_dir().join(format!("quattro-rejoin-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = app.create_group("demo", &home.to_string_lossy(), MemberConfig::default()).unwrap();
+        let codex = MemberConfig { engine: Some("codex".into()), role: Some("x".into()), ..Default::default() };
+        let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let cx = app.recruit(g.id, BOSS, "cx", codex).unwrap();
+        let cl = app.recruit(g.id, BOSS, "cl", claude).unwrap();
+        app.db().set_session(cx.id, Some("thread-1")).unwrap();
+        // a Claude session whose transcript is gone (none exists for this id)
+        app.db().set_session(cl.id, Some("00000000-gone")).unwrap();
+        app.db().remove_member(cx.id, "lead").unwrap();
+        app.db().remove_member(cl.id, "lead").unwrap();
+
+        let former = app.former(g.id).unwrap();
+        let memory = |n: &str| former.iter().find(|f| f.member.name == n).unwrap().memory;
+        assert!(memory("cx") && !memory("cl"));
+
+        assert!(app.rejoin(g.id, "cx", cl.id).is_err(), "only the lead or the boss");
+        let back = app.rejoin(g.id, "lead", cx.id).unwrap();
+        assert_eq!(back.session_id.as_deref(), Some("thread-1"));
+        let back = app.rejoin(g.id, BOSS, cl.id).unwrap();
+        assert_eq!(back.session_id, None, "a conversation that is gone: a fresh one");
+        let notices: Vec<serde_json::Value> = app
+            .db()
+            .messages(g.id, 0, None, 50)
+            .unwrap()
+            .into_iter()
+            .filter_map(|m| m.meta)
+            .filter(|m| m["code"] == "member_rejoined")
+            .collect();
+        assert_eq!(notices.len(), 2);
+        assert_eq!(notices[0]["params"]["memory"], true);
+        assert_eq!(notices[1]["params"]["memory"], false);
+        assert!(app.member(g.id, "cl").is_ok());
         let _ = std::fs::remove_dir_all(home);
     }
 }

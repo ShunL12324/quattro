@@ -63,6 +63,16 @@ impl Notice {
         }
     }
 
+    /// A dismissed member is back; `memory`: it resumes its earlier conversation.
+    pub fn member_rejoined(by: &str, member: &str, memory: bool) -> Self {
+        let text = if memory {
+            format!("{by} brought {member} back; it remembers its earlier work.")
+        } else {
+            format!("{by} brought {member} back; its earlier conversation is gone, so it starts fresh.")
+        };
+        Self { code: "member_rejoined", params: json!({ "by": by, "member": member, "memory": memory }), text }
+    }
+
     pub fn chain_paused(count: i64) -> Self {
         Self {
             code: "chain_paused",

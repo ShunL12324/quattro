@@ -107,6 +107,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route(&format!("{g}/file"), get(group_file))
         .route("/api/runs/{id}/diff", get(run_diff))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
+        .route(&format!("{g}/former"), get(list_former))
+        .route(&format!("{g}/former/{{id}}/rejoin"), post(rejoin))
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
@@ -514,6 +516,18 @@ async fn configure(
 #[derive(Deserialize)]
 struct By {
     by: Option<String>,
+}
+
+/// Dismissed members, the most recently dismissed first.
+async fn list_former(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.former(g.id)?)
+}
+
+/// Brings a dismissed member back (lead or boss).
+async fn rejoin(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<By>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.rejoin(g.id, b.by.as_deref().unwrap_or(BOSS), id)?)
 }
 
 async fn dismiss(State(app): AppState, Path((key, name)): Path<(String, String)>, Query(q): Query<By>) -> ApiResult {

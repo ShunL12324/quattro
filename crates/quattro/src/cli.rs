@@ -10,7 +10,7 @@ use clap::{Args, Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::model::{BOSS, CARD_STATUSES, Card, Group, Member, Message};
+use crate::model::{BOSS, CARD_STATUSES, Card, FormerMember, Group, Member, Message};
 use crate::prompts::{card_head, format_card, format_message, format_team, waits};
 
 pub const DEFAULT_PORT: u16 = 47821;
@@ -32,7 +32,7 @@ pub enum Cmd {
         #[arg(long, env = "QUATTRO_PORT", default_value_t = DEFAULT_PORT)]
         port: u16,
         /// Turns that may run at once (a safety net: members work in parallel)
-        #[arg(long, default_value_t = 16)]
+        #[arg(long, default_value_t = 32)]
         max_running: usize,
     },
     /// Post a message; `@name` wakes that member. The text: `--file PATH` (UTF-8), else the words given,
@@ -69,7 +69,11 @@ pub enum Cmd {
         limit: i64,
     },
     /// List team members and what they are doing
-    Team,
+    Team {
+        /// Dismissed members instead, who can be brought back (`quattro rejoin`)
+        #[arg(long)]
+        former: bool,
+    },
     /// Show the task board
     Board {
         /// Include done cards
@@ -87,6 +91,8 @@ pub enum Cmd {
     },
     /// Remove a member from the team (lead only)
     Dismiss { name: String },
+    /// Bring a dismissed member back, with its role, setup and memory (lead only)
+    Rejoin { name: String },
     /// Print detailed rules: board, worktree, collab, recruit
     Guide { topic: Option<String> },
     /// Show who you are acting as
@@ -444,9 +450,32 @@ pub fn run(cli: Cli) -> Result<()> {
                 println!("({omitted} older unseen messages; `quattro read --before {}` shows them)", first.id);
             }
         }
-        Cmd::Team => {
+        Cmd::Team { former: false } => {
             let team: Vec<Member> = c.json("GET", &ctx.path("/members"), None)?;
             print!("{}", format_team(&team));
+        }
+        Cmd::Team { former: true } => {
+            let former: Vec<FormerMember> = c.json("GET", &ctx.path("/former"), None)?;
+            if former.is_empty() {
+                println!("no former members");
+            }
+            for f in &former {
+                let m = &f.member;
+                let model = m.model.as_deref().map(|x| format!(" · {x}")).unwrap_or_default();
+                let when =
+                    f.removed_at.as_deref().map(|t| format!(" · dismissed {}", short_time(t))).unwrap_or_default();
+                let by = f.removed_by.as_deref().map(|b| format!(" by {b}")).unwrap_or_default();
+                let last =
+                    f.last_run_at.as_deref().map(|t| format!(" · last turn {}", short_time(t))).unwrap_or_default();
+                let memory = if f.memory { "comes back with its memory" } else { "would start fresh" };
+                println!("- {} ({}{model}): {}{when}{by}{last} · {memory}", m.name, m.engine, m.role);
+            }
+            if !former.is_empty() {
+                println!(
+                    "
+`quattro rejoin NAME` brings one back."
+                );
+            }
         }
         Cmd::Board { all } => {
             let cards: Vec<Card> = c.json("GET", &ctx.path("/cards"), None)?;
@@ -475,6 +504,18 @@ pub fn run(cli: Cli) -> Result<()> {
             body["by"] = json!(ctx.me);
             let m: Member = c.json("POST", &ctx.path("/members"), Some(body))?;
             println!("{} joined ({}): {}", m.name, m.engine, m.role);
+        }
+        Cmd::Rejoin { name } => {
+            // the most recently dismissed one of that name
+            let former: Vec<FormerMember> = c.json("GET", &ctx.path("/former"), None)?;
+            let f = former
+                .iter()
+                .find(|f| f.member.name == name)
+                .with_context(|| format!("no former member named {name} (`quattro team --former` lists them)"))?;
+            let body = json!({ "by": ctx.me });
+            let m: Member = c.json("POST", &ctx.path(&format!("/former/{}/rejoin", f.member.id)), Some(body))?;
+            let memory = if m.session_id.is_some() { "with its memory" } else { "starting fresh" };
+            println!("{} is back ({}): {} · {memory}", m.name, m.engine, m.role);
         }
         Cmd::Dismiss { name } => {
             c.send("DELETE", &ctx.path(&format!("/members/{name}?by={}", urlencode(&ctx.me))), None)?;
@@ -563,6 +604,11 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
     };
     println!("{}", format_card(&card, &all()?));
     Ok(())
+}
+
+/// `2026-12-08 21:05` from a stored timestamp.
+fn short_time(t: &str) -> String {
+    t.get(..16).unwrap_or(t).replace('T', " ")
 }
 
 fn print_messages(msgs: &[Message], me: &str) {
