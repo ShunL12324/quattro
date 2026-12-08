@@ -45,6 +45,7 @@ pub struct RunHandle {
 pub struct App {
     pub cfg: Config,
     store: Mutex<Store>,
+    pub changes: crate::changes::Cache,
     events: broadcast::Sender<Event>,
     /// Pinged whenever someone may need waking.
     pub wake: Notify,
@@ -91,6 +92,7 @@ impl App {
             cfg,
             store: Mutex::new(store),
             events,
+            changes: Default::default(),
             wake: Notify::new(),
             running: Mutex::new(HashMap::new()),
             idle: Mutex::new(HashMap::new()),
@@ -216,6 +218,7 @@ impl App {
             forget_session(m);
         }
         self.db().delete_group(id)?;
+        self.changes.remove(id);
         self.emit(Event::GroupRemoved { group_id: id });
         Ok(())
     }

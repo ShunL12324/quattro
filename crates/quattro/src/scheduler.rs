@@ -406,6 +406,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
     })();
     match settled {
         Ok((run, member)) => {
+            app.changes.turn_ended(t.group.id);
             app.emit(Event::Run { group_id: t.group.id, run });
             if let Some(m) = member {
                 app.emit_member(&m);
