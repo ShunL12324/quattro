@@ -31,7 +31,8 @@ pub enum Cmd {
     Daemon {
         #[arg(long, env = "QUATTRO_PORT", default_value_t = DEFAULT_PORT)]
         port: u16,
-        /// Turns that may run at once (a safety net: members work in parallel)
+        /// Member turns that may run at once (a safety net: members work in parallel); a lead's
+        /// turns never count and never wait
         #[arg(long, default_value_t = 32)]
         max_running: usize,
     },
