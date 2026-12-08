@@ -62,7 +62,7 @@
 
   /* ---------------------------------------------------------------- layout */
   --titlebar-h: 44px;
-  --content-max: 860px;
+  --content-max: 1240px;
 
   /* ---------------------------------------------------------------- motion
    * Springs (Motion, motion.dev) are the default; CSS curves only for color and opacity.
