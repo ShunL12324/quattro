@@ -13,7 +13,8 @@
     "newSessionDone": "New session started",
     "dismiss": "Dismiss",
     "dismissTitle": "Dismiss {{name}}?",
-    "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays."
+    "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.",
+    "goneRejoin": "This member has left the group. You can bring it back; its runs are below"
   },
   "run": {
     "status": {
