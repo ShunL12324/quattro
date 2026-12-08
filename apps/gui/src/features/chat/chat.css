@@ -8,14 +8,16 @@
   min-height: 100%;
 }
 
-/* final: actions sit under the text in a lane each message reserves below itself, so they never
- * touch the next message (20px below the text + the next message's 6px above) */
+/* final: actions sit under the text in a lane each message reserves inside itself (26px: the 24px
+ * buttons 1px below the text, and 1px to spare). It has to be inside: a row out of view is not
+ * painted (content-visibility below), and what sticks out of it is clipped, so the buttons'
+ * bottom could not be clicked. */
 .msg {
   position: relative;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 12px;
-  padding: 6px 28px 20px;
+  padding: 2px 28px 26px;
 }
 
 .msg-head {
@@ -451,6 +453,12 @@ code.c {
 }
 
 :is(.msg-body, .bubble, .md) p {
+  margin: 0;
+}
+
+/* lists, code, quotes: none of the browser's own margins (a quote's 40px sides, a list's 1em);
+ * the gaps between blocks are set just below */
+:is(.msg-body, .bubble, .md) :is(ul, ol, pre, blockquote) {
   margin: 0;
 }
 
