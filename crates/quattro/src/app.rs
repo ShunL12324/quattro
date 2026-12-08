@@ -779,4 +779,82 @@ mod tests {
         assert_eq!(names(route("fe", &s(&["all"]), &team)), ["lead", "be"]);
         assert_eq!(names(route("fe", &s(&["fe", "be"]), &team)), ["be"]);
     }
+
+    /// A group with a lead (claude) and kai, on a fresh app.
+    fn team_app(tag: &str) -> (Arc<App>, Group, PathBuf) {
+        let home = std::env::temp_dir().join(format!("quattro-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            db.create_member(g.id, "kai", false, &claude).unwrap();
+            g
+        };
+        (app, g, home)
+    }
+
+    /// The system notices routed to a member (what wakes it), by code.
+    fn woken_by(app: &App, g: &Group, name: &str) -> Vec<String> {
+        let m = app.member(g.id, name).unwrap();
+        let pending = app.db().pending(m.id).unwrap();
+        pending.iter().filter_map(|x| x.meta.as_ref()?.get("code")?.as_str().map(String::from)).collect()
+    }
+
+    fn set_status(app: &App, g: &Group, id: i64, status: &str) {
+        app.update_card(g.id, id, CardPatch { status: Some(status.into()), ..Default::default() }).unwrap();
+    }
+
+    #[test]
+    fn the_last_dependency_done_wakes_the_next_owner_once() {
+        let (app, g, home) = team_app("deps");
+        let a1 = app.create_card(g.id, "lead", "a1", "", None, None, &[]).unwrap();
+        let a2 = app.create_card(g.id, "lead", "a2", "", None, None, &[]).unwrap();
+        let b = app.create_card(g.id, "lead", "b", "", Some("kai"), None, &[a1.id, a2.id]).unwrap();
+        let c = app.create_card(g.id, "lead", "c", "", None, None, &[a2.id]).unwrap();
+        let mut events = app.subscribe();
+
+        set_status(&app, &g, a1.id, "done");
+        assert!(woken_by(&app, &g, "kai").is_empty(), "b still waits on a2");
+        set_status(&app, &g, a2.id, "done");
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_ready"]);
+        // c has no assignee: the lead is told
+        assert_eq!(woken_by(&app, &g, "lead"), ["card_ready"]);
+        // the waiting cards were sent to the app as they changed
+        let mut sent = vec![];
+        while let Ok(e) = events.try_recv() {
+            if let Event::Card { card, .. } = e {
+                sent.push(card.id);
+            }
+        }
+        assert!(sent.contains(&b.id) && sent.contains(&c.id));
+        // nothing more for later changes that free nothing
+        set_status(&app, &g, a2.id, "done");
+        app.update_card(g.id, b.id, CardPatch { title: Some("b2".into()), ..Default::default() }).unwrap();
+        set_status(&app, &g, b.id, "doing");
+        set_status(&app, &g, b.id, "done");
+        assert_eq!(woken_by(&app, &g, "kai").len(), 1);
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn a_parent_done_tells_the_lead_and_frees_what_waits_on_it() {
+        let (app, g, home) = team_app("parent");
+        let p = app.create_card(g.id, "lead", "goal", "", None, None, &[]).unwrap();
+        let k1 = app.create_card(g.id, "lead", "k1", "", Some("kai"), Some(p.id), &[]).unwrap();
+        let k2 = app.create_card(g.id, "lead", "k2", "", Some("kai"), Some(p.id), &[k1.id]).unwrap();
+        let next = app.create_card(g.id, "lead", "next", "", Some("kai"), None, &[p.id]).unwrap();
+        set_status(&app, &g, k1.id, "done");
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_ready"], "k2 can start");
+        assert!(woken_by(&app, &g, "lead").is_empty());
+        set_status(&app, &g, k2.id, "done");
+        assert_eq!(app.db().card(g.id, p.id).unwrap().status, "done");
+        assert_eq!(woken_by(&app, &g, "lead"), ["card_children_done"]);
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_ready", "card_ready"], "then `next`");
+        assert!(app.db().card(g.id, next.id).unwrap().waiting_on.is_empty());
+        let _ = std::fs::remove_dir_all(home);
+    }
 }

@@ -381,6 +381,9 @@ export interface Resources {
     "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team has paused. It carries on when you speak.";
     "chain_paused_other": "Since you last spoke, members have woken each other {{count}} times in a row, so the team has paused. It carries on when you speak.";
     "turn_failed": "{{member}}'s turn failed: {{error}}. The messages sent to it are kept: message it, or retry on its page, to carry on.";
+    "card_ready": "#card-{{done}} is done: {{member}} can start #card-{{card}} ({{title}}) now.";
+    "card_ready_nobody": "#card-{{done}} is done: #card-{{card}} ({{title}}) can start now, but nobody is assigned to it.";
+    "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done, so it is done too; the lead checks the result.";
   };
   "panel": {
     "tabs": {
