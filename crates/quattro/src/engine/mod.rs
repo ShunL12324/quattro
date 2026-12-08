@@ -7,6 +7,10 @@
 //!   mid-turn are added to the running turn ([`codex`]).
 //! - Antigravity: one `agy acp` process and session per member; a message that arrives mid-turn
 //!   is another prompt, which the running turn takes over ([`agy`]).
+//!
+//! A daemon handing over to a newer one leaves the turns of engines that run outside it
+//! ([`adoptable`]) to its successor: each engine reports what following its turn needs
+//! (`TurnCtx::handoff`), and the successor follows the turn on from there (`TurnCtx::adopt`).
 
 use std::io::Write;
 use std::path::Path;
@@ -51,6 +55,12 @@ pub struct TurnCtx<'a> {
     pub hooks: Option<&'a mut mpsc::UnboundedReceiver<Value>>,
     /// Reports what the agent is doing now (one line).
     pub activity: &'a (dyn Fn(String) + Send + Sync),
+    /// The engine reports what another daemon would need to follow this turn on (adoptable
+    /// engines, once the turn runs outside the daemon; again when it changes).
+    pub handoff: &'a (dyn Fn(Value) + Send + Sync),
+    /// Set when this daemon takes over a turn a previous one left (what that one reported through
+    /// `handoff`): the engine follows the running turn instead of starting one.
+    pub adopt: Option<&'a Value>,
 }
 
 /// How a turn ended.
@@ -68,6 +78,12 @@ pub struct Outcome {
 /// Whether the engine takes messages while a turn runs.
 pub fn live_input(engine: &str) -> bool {
     matches!(engine, "claude" | "codex" | "agy")
+}
+
+/// Engines whose turns run outside the daemon and can be followed on by the next one (a daemon
+/// handing over waits only for the others).
+pub fn adoptable(engine: &str) -> bool {
+    matches!(engine, "claude" | "codex")
 }
 
 /// Engines whose sessions report their turns to the daemon (`POST /api/hooks/claude`): when the

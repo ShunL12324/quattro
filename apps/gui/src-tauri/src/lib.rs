@@ -5,8 +5,9 @@
 //! - a release build runs the daemon from its own copy under `~/.quattro/bin/<version>/`, never
 //!   from the app's folder, so an installer can replace the app's files while it runs;
 //! - an app that finds an older daemon running asks it to hand over (`POST /api/handover`): it
-//!   starts no new turns, lets the running ones finish and exits; the app then starts its own
-//!   daemon, which picks the members' sessions up by id. The UI reconnects by itself.
+//!   starts no new turns, leaves the running ones to the new daemon (one that cannot go on there
+//!   finishes first) and exits; the app then starts its own daemon, which follows those turns on
+//!   and picks the members' sessions up by id. The UI reconnects by itself.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -130,8 +131,8 @@ fn spawn_daemon(port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Asks an older daemon to hand over, then starts this version's once it has gone (after its
-/// running turns finish, however long that takes). Once per app run.
+/// Asks an older daemon to hand over, then starts this version's once it has gone (at once, or
+/// once a turn that cannot be followed on elsewhere has finished). Once per app run.
 fn hand_over(port: u16) {
     static ASKED: AtomicBool = AtomicBool::new(false);
     if ASKED.swap(true, Ordering::SeqCst) || request(port, "POST", "/api/handover").is_none() {
