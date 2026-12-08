@@ -27,5 +27,17 @@
   "noRelated": "Nobody has mentioned this card in the chat yet",
   "actionsHint": "Usually moved along by the lead. You can also:",
   "complete": "Done",
-  "reopen": "Reopen"
+  "reopen": "Reopen",
+  "waitsOn": "waits on {{ids}}",
+  "waitsOnTitle": "Can start once {{ids}} is done",
+  "progress": "{{done}} of {{total}} subtasks done",
+  "parentHint": "A parent moves with its subtasks: in progress while any is, done when all are.",
+  "links": {
+    "children": "Subtasks",
+    "parent": "Part of",
+    "after": "Waits on",
+    "unblocks": "Unblocks",
+    "open": "Show this card",
+    "gone": "(card removed)"
+  }
 }

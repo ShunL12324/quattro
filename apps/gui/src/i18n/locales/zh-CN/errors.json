@@ -18,5 +18,7 @@
   "attachment_not_found": "附件已经不在了。",
   "daemon_bin_missing": "没在应用旁边找到 Quattro 后台程序。",
   "daemon_start_failed": "后台没能启动：{{detail}}",
-  "daemon_timeout": "后台没在端口 {{port}} 上启动，详情见 ~/.quattro/daemon.log。"
+  "daemon_timeout": "后台没在端口 {{port}} 上启动，详情见 ~/.quattro/daemon.log。",
+  "card_parent_derived": "父任务跟着子任务走，不能手动移动。",
+  "card_waiting": "#{{id}} 还不能开始：要等 {{waiting_on}} 做完。"
 }

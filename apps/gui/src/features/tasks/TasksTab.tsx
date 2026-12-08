@@ -40,7 +40,7 @@ export function TasksTab({ groupId }: { groupId: number }) {
               <StageMark
                 stage={i}
                 size={15}
-                live={st === "doing" && all.some((c) => !!c.assignee && busy.has(c.assignee))}
+                live={st === "doing" && cards.some((c) => c.status === "doing" && !!c.assignee && busy.has(c.assignee))}
               />
               <span className="grow">{stageName(i)}</span>
               <span className="t4">{all.length}</span>
@@ -52,13 +52,7 @@ export function TasksTab({ groupId }: { groupId: number }) {
               (all.length ? (
                 <div className={`task-stage-list ${st === "done" ? "task-stage-list--done" : ""}`}>
                   {list.map((c) => (
-                    <TaskCard
-                      key={c.id}
-                      card={c}
-                      members={members}
-                      forms={forms}
-                      activity={c.assignee && st === "doing" ? busy.get(c.assignee) : undefined}
-                    />
+                    <TaskCard key={c.id} card={c} members={members} forms={forms} busy={busy} />
                   ))}
                   {all.length > list.length && (
                     <button type="button" className="task-more" onClick={() => actions.showMoreDone()}>

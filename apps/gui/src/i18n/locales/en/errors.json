@@ -18,5 +18,7 @@
   "attachment_not_found": "The attachment is gone.",
   "daemon_bin_missing": "The Quattro background service was not found next to the app.",
   "daemon_start_failed": "The background service did not start: {{detail}}",
-  "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log."
+  "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log.",
+  "card_parent_derived": "A parent card moves with its subtasks; it can't be moved by hand.",
+  "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}."
 }
