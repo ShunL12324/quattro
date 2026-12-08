@@ -221,13 +221,19 @@ async fn list_asks(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     ok(app.db().open_asks(g.id)?)
 }
 
+#[derive(Deserialize)]
+struct ChangesQuery {
+    #[serde(default)]
+    fresh: bool,
+}
+
 /// Every repository under the group's directory with its uncommitted files, unmerged worktree
 /// commits and recent commits (read-only; git runs off the async runtime).
-async fn group_changes(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let roots = tokio::task::spawn_blocking(move || crate::changes::collect(&dir)).await?;
-    ok(json!({ "roots": roots }))
+    let (roots, stale) = app.changes.get(g.id, dir, q.fresh).await?;
+    Ok(Json(json!({ "roots": roots.as_ref(), "stale": stale })))
 }
 
 /// The group's recent turns that changed files in its directory (newest first).

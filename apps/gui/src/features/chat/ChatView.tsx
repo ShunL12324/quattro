@@ -1,10 +1,10 @@
 // The conversation: message list (sticks to the bottom) with the floating composer.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message, type Turn } from "../../lib/api";
-import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
+import { actions, EMPTY, groupChanges, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
 export function ChatView({ groupId }: { groupId: number }) {
@@ -19,19 +19,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
   const working = workingMembers(members);
   // turns that changed files: the chip goes under the member's last message of that turn
-  const api = useStore((s) => s.api)!;
-  const runSeq = useStore((s) => s.runSeq);
-  const [turns, setTurns] = useState<Turn[]>([]);
-  useEffect(() => {
-    let live = true;
-    api.turns(groupId).then(
-      (t) => live && setTurns(t),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, groupId, runSeq]);
+  const turns = useStore((s) => groupChanges(s, groupId)?.turns ?? EMPTY);
   const turnOf = useMemo(() => {
     const out = new Map<number, Turn>();
     for (const t of turns) {
