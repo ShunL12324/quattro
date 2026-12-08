@@ -8,14 +8,14 @@
   min-height: 100%;
 }
 
-/* final: actions sit under the text in a lane each message reserves below itself,
- * so they never touch the next message (8px above + 26px below the text) */
+/* final: actions sit under the text in a lane each message reserves below itself, so they never
+ * touch the next message (20px below the text + the next message's 6px above) */
 .msg {
   position: relative;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
-  gap: 14px;
-  padding: 8px 28px 26px;
+  gap: 12px;
+  padding: 6px 28px 20px;
 }
 
 .msg-head {
@@ -111,7 +111,7 @@ code.c {
 }
 
 .bubble {
-  max-width: min(560px, 78%);
+  max-width: min(880px, 86%);
   padding: 10px 14px;
   border-radius: 14px 14px 4px;
   background: var(--surface-raised);
@@ -321,7 +321,8 @@ code.c {
   text-decoration-thickness: 1px;
 }
 
-/* the conversation and its composer keep a readable measure on wide windows */
+/* the conversation and its composer: wide enough for dev reports (code, tables, logs), capped so
+ * prose lines stay readable on very wide windows */
 .chat,
 .composer-wrap {
   width: 100%;
@@ -653,7 +654,7 @@ code.c {
 .boss-col {
   position: relative;
   display: grid;
-  max-width: min(560px, 78%);
+  max-width: min(880px, 86%);
   min-width: 0;
 }
 
@@ -740,7 +741,7 @@ code.c {
 /* an image is shown, not named; it opens full size */
 .att-img {
   display: block;
-  max-width: min(320px, 100%);
+  max-width: min(560px, 100%);
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);
@@ -752,7 +753,7 @@ code.c {
 .att-img img {
   display: block;
   max-width: 100%;
-  max-height: 240px;
+  max-height: 380px;
   object-fit: contain;
   transition: opacity var(--dur-fast);
 }
