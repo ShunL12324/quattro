@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { roleLabel } from "../lib/format";
-import { actions, EMPTY, useStore } from "../lib/store";
+import { actions, EMPTY, groupChanges, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
 import { Key, type KeyName } from "../ui/Key";
 import { isMac } from "./platform";
@@ -12,6 +12,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
+  const hasChanges = useStore((s) => !!groupChanges(s, s.active)?.roots.length);
   const members = useStore((s) => (s.active !== null ? (s.members[s.active] ?? EMPTY) : EMPTY));
   const cards = useStore((s) => (s.active !== null ? (s.cards[s.active] ?? EMPTY) : EMPTY));
   const [q, setQ] = useState("");
@@ -90,9 +91,12 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           ]
         : []),
     ];
+    const available = all.filter((item) => item.key !== "changes" || hasChanges);
     const term = q.trim().toLowerCase();
-    return term ? all.filter((i) => i.label.toLowerCase().includes(term) || i.hint.toLowerCase().includes(term)) : all;
-  }, [q, groups, members, cards, active, onNew, t]);
+    return term
+      ? available.filter((i) => i.label.toLowerCase().includes(term) || i.hint.toLowerCase().includes(term))
+      : available;
+  }, [q, groups, members, cards, active, hasChanges, onNew, t]);
   const idx = items.length ? Math.min(sel, items.length - 1) : 0;
   useLayoutEffect(() => {
     const row = list.current?.querySelectorAll<HTMLElement>(".palette-item")[idx];

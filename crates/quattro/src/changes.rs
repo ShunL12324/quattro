@@ -1,11 +1,14 @@
 //! What the team changed, read-only. Every git repository under a group's directory is a
-//! "root": the repo containing the directory, nested independent repos, submodules, and the
+//! "root": the repo rooted at the directory, nested independent repos, submodules, and the
 //! linked worktrees members work in. Each root reports its uncommitted files, the commits a
 //! worktree has that its base branch does not, and its recent commits; any of them can be
 //! opened as a diff. Directories without git are covered by per-turn snapshots (snapshots.rs).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -67,6 +70,92 @@ pub struct Root {
     pub recent: Vec<Commit>,
 }
 
+#[derive(Default)]
+pub struct Cache {
+    groups: Mutex<HashMap<i64, Arc<GroupChanges>>>,
+}
+
+struct GroupChanges {
+    dir: PathBuf,
+    latest: Mutex<Option<(Instant, Arc<Vec<Root>>)>>,
+    scan: tokio::sync::Mutex<()>,
+    invalidated: Mutex<Instant>,
+}
+
+impl GroupChanges {
+    async fn refresh(&self, since: Instant, previous: Option<Instant>) -> Result<Arc<Vec<Root>>> {
+        // Concurrent opens share one scan. A turn ending mid-scan queues a newer one.
+        let _scan = self.scan.lock().await;
+        let since = since.max(*self.invalidated.lock().unwrap());
+        if let Some((started, roots)) = &*self.latest.lock().unwrap()
+            && *started >= since
+            && Some(*started) != previous
+        {
+            return Ok(roots.clone());
+        }
+        let started = Instant::now();
+        let dir = self.dir.clone();
+        let roots = Arc::new(tokio::task::spawn_blocking(move || collect(&dir)).await?);
+        *self.latest.lock().unwrap() = Some((started, roots.clone()));
+        Ok(roots)
+    }
+
+    fn background(self: Arc<Self>, since: Instant) {
+        tokio::spawn(async move {
+            if let Err(err) = self.refresh(since, None).await {
+                eprintln!("quattro: refreshing changes: {err}");
+            }
+        });
+    }
+}
+
+impl Cache {
+    pub async fn get(&self, id: i64, dir: PathBuf, fresh: bool) -> Result<(Arc<Vec<Root>>, bool)> {
+        let group = {
+            let mut groups = self.groups.lock().unwrap();
+            if groups.get(&id).is_none_or(|g| g.dir != dir) {
+                groups.insert(
+                    id,
+                    Arc::new(GroupChanges {
+                        dir,
+                        latest: Mutex::default(),
+                        scan: Default::default(),
+                        invalidated: Mutex::new(Instant::now()),
+                    }),
+                );
+            }
+            groups[&id].clone()
+        };
+        let since = Instant::now() - Duration::from_secs(2);
+        let cached = group.latest.lock().unwrap().clone();
+        if let Some((started, roots)) = cached {
+            if fresh {
+                // Refresh even when a file changed just after the last snapshot. If another
+                // reader already refreshed that snapshot, share its result.
+                return Ok((group.refresh(since, Some(started)).await?, false));
+            }
+            let stale = started < since || started < *group.invalidated.lock().unwrap();
+            if stale {
+                group.background(since);
+            }
+            return Ok((roots, stale));
+        }
+        Ok((group.refresh(since, None).await?, false))
+    }
+
+    pub fn turn_ended(&self, id: i64) {
+        if let Some(group) = self.groups.lock().unwrap().get(&id).cloned() {
+            let since = Instant::now();
+            *group.invalidated.lock().unwrap() = since;
+            group.background(since);
+        }
+    }
+
+    pub fn remove(&self, id: i64) {
+        self.groups.lock().unwrap().remove(&id);
+    }
+}
+
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let mut cmd = Command::new("git");
     cmd.arg("-C").arg(dir).args(args);
@@ -91,51 +180,134 @@ fn same(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn inside(path: &Path, dir: &Path) -> bool {
-    match (std::fs::canonicalize(path), std::fs::canonicalize(dir)) {
-        (Ok(p), Ok(d)) => p.starts_with(d),
-        _ => path.starts_with(dir),
-    }
-}
-
 /// One spelling per directory (canonical, without Windows' `\\?\` prefix), so paths compare reliably.
 fn canon(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).map(|c| PathBuf::from(crate::app::dunce(&c))).unwrap_or_else(|_| p.to_path_buf())
 }
 
-/// Repositories at or under `dir`: (path, kind). The repo containing `dir` comes first.
-pub fn discover(dir: &Path) -> Vec<(PathBuf, &'static str)> {
-    let mut roots: Vec<(PathBuf, &'static str)> = vec![];
-    if let Ok(top) = git(dir, &["rev-parse", "--show-toplevel"]) {
-        roots.push((canon(Path::new(top.trim())), "repo"));
-    }
-    let mut found = vec![];
-    scan(dir, 0, &mut found);
-    for repo in found {
-        let repo = canon(&repo);
-        if roots.iter().any(|(r, _)| same(r, &repo)) {
-            continue;
+struct Checkout {
+    path: PathBuf,
+    kind: &'static str,
+    base: Option<String>,
+}
+
+fn branch(repo: &git2::Repository) -> Result<String> {
+    let head = repo.find_reference("HEAD")?;
+    Ok(head.symbolic_target()?.and_then(|r| r.strip_prefix("refs/heads/")).unwrap_or("HEAD").to_string())
+}
+
+fn worktrees(path: &Path) -> Result<(Vec<PathBuf>, Option<String>)> {
+    let repo = git2::Repository::open(path)?;
+    let mut paths = vec![];
+    let main = if repo.is_worktree() {
+        let main = git2::Repository::open(repo.commondir())?;
+        if let Some(p) = main.workdir() {
+            paths.push(canon(p));
         }
-        let sub = git(&repo, &["rev-parse", "--show-superproject-working-tree"]).unwrap_or_default();
-        roots.push((repo, if sub.trim().is_empty() { "nested" } else { "submodule" }));
+        main
+    } else {
+        repo
+    };
+    let base = if main.is_bare() {
+        None
+    } else {
+        let name = branch(&main)?;
+        Some(if name == "HEAD" { main.head()?.peel_to_commit()?.id().to_string() } else { name })
+    };
+    for name in main.worktrees()?.iter_bytes() {
+        if let Ok(tree) = main.find_worktree(std::str::from_utf8(name)?)
+            && tree.path().is_dir()
+        {
+            paths.push(canon(tree.path()));
+        }
+    }
+    Ok((paths, base))
+}
+
+// Keep Git as a fallback for repository extensions that libgit2 cannot read.
+fn git_worktrees(path: &Path) -> Result<(Vec<PathBuf>, Option<String>)> {
+    let top = git(path, &["rev-parse", "--show-toplevel"])?;
+    if !same(path, Path::new(top.trim())) {
+        bail!("not a repository root");
+    }
+    let list = git(path, &["worktree", "list", "--porcelain", "-z"])?;
+    let mut records = list.split("\0\0");
+    let mut main = records.next().unwrap_or_default().split('\0');
+    let main_path = main.next().and_then(|s| s.strip_prefix("worktree "));
+    let fields: Vec<_> = main.collect();
+    let base = fields
+        .iter()
+        .find_map(|s| s.strip_prefix("branch refs/heads/"))
+        .or_else(|| fields.iter().find_map(|s| s.strip_prefix("HEAD ")))
+        .map(str::to_owned);
+    let mut paths = vec![];
+    if !fields.contains(&"bare")
+        && let Some(main) = main_path
+        && git(path, &["rev-parse", "--absolute-git-dir"])
+            .is_ok_and(|dir| Path::new(dir.trim()).join("commondir").exists())
+    {
+        paths.push(canon(Path::new(main)));
+    }
+    paths.extend(
+        records
+            .filter_map(|r| r.split('\0').next()?.strip_prefix("worktree "))
+            .map(Path::new)
+            .filter(|p| p.is_dir())
+            .map(canon),
+    );
+    Ok((paths, base))
+}
+
+fn submodule(path: &Path) -> bool {
+    let Some(parent) = path.parent() else { return false };
+    let parent_repo = git2::Repository::discover(parent);
+    if parent_repo.as_ref().is_err_and(|e| e.code() == git2::ErrorCode::NotFound) {
+        return false;
+    }
+    if let Ok(repo) = parent_repo
+        && let Some(workdir) = repo.workdir()
+        && let Ok(rel) = path.strip_prefix(canon(workdir))
+        && let Ok(index) = repo.index()
+    {
+        return index.get_path(rel, 0).is_some_and(|entry| entry.mode == 0o160000);
+    }
+    git(path, &["rev-parse", "--show-superproject-working-tree"]).is_ok_and(|s| !s.trim().is_empty())
+}
+
+/// Rooted at the group or nested under it, plus linked worktrees for those repositories.
+fn discover(dir: &Path) -> Vec<Checkout> {
+    let mut found = vec![];
+    if dir.join(".git").exists() {
+        found.push(dir.to_path_buf());
+    }
+    scan(dir, 0, &mut found);
+    let mut roots = vec![];
+    let mut linked = vec![];
+    for path in found {
         if roots.len() >= MAX_ROOTS {
             break;
         }
+        let local = path == dir;
+        let path = canon(&path);
+        let Ok((others, base)) = worktrees(&path).or_else(|_| git_worktrees(&path)) else { continue };
+        let kind = if local {
+            "repo"
+        } else if submodule(&path) {
+            "submodule"
+        } else {
+            "nested"
+        };
+        roots.push(Checkout { path, kind, base: None });
+        linked.extend(others.into_iter().map(|path| Checkout { path, kind: "worktree", base: base.clone() }));
     }
-    // members' worktrees of any of these repos, wherever they live
-    let mut worktrees = vec![];
-    for (repo, _) in &roots {
-        let list = git(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default();
-        for line in list.lines() {
-            if let Some(p) = line.strip_prefix("worktree ") {
-                let p = canon(Path::new(p.trim()));
-                if !roots.iter().chain(worktrees.iter()).any(|(r, _)| same(r, &p)) && p.is_dir() {
-                    worktrees.push((p, "worktree"));
-                }
-            }
+    for r in linked {
+        if roots.len() >= MAX_ROOTS {
+            break;
+        }
+        if !roots.iter().any(|local| local.path == r.path) {
+            roots.push(r);
         }
     }
-    roots.extend(worktrees.into_iter().take(MAX_ROOTS.saturating_sub(roots.len())));
     roots
 }
 
@@ -166,11 +338,57 @@ fn scan(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     }
 }
 
-fn commits(repo: &Path, range: &[&str]) -> Vec<Commit> {
+/// Walk the same HEAD or base..HEAD range as git log without launching a process.
+fn history(repo: &git2::Repository, base: Option<&str>, limit: usize) -> Result<Vec<Commit>> {
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TIME)?;
+    if let Err(err) = walk.push_head() {
+        if matches!(err.code(), git2::ErrorCode::UnbornBranch | git2::ErrorCode::NotFound) {
+            return Ok(vec![]);
+        }
+        return Err(err.into());
+    }
+    if let Some(base) = base {
+        walk.hide(repo.revparse_single(base)?.id())?;
+    }
+    walk.take(limit)
+        .map(|oid| {
+            let commit = repo.find_commit(oid?)?;
+            let time = commit.time();
+            let utc = chrono::DateTime::from_timestamp(time.seconds(), 0).context("invalid commit time")?;
+            let zone = chrono::FixedOffset::east_opt(time.offset_minutes() * 60).context("invalid git timezone")?;
+            let committed_at = utc.with_timezone(&zone).to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let age = (chrono::Utc::now() - utc).num_seconds().max(0);
+            let (count, unit) =
+                [(31536000, "year"), (2592000, "month"), (86400, "day"), (3600, "hour"), (60, "minute"), (1, "second")]
+                    .into_iter()
+                    .find(|(span, _)| age >= *span)
+                    .map(|(span, unit)| (age / span, unit))
+                    .unwrap_or((0, "second"));
+            Ok(Commit {
+                sha: commit.as_object().short_id()?.as_str().context("invalid commit id")?.into(),
+                subject: String::from_utf8_lossy(commit.summary_bytes().unwrap_or_default()).into_owned(),
+                when: format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" }),
+                committed_at,
+            })
+        })
+        .collect()
+}
+
+fn commits(path: &Path, repo: Option<&git2::Repository>, base: Option<&str>, limit: usize) -> Vec<Commit> {
+    if let Some(repo) = repo
+        && let Ok(commits) = history(repo, base, limit)
+    {
+        return commits;
+    }
+    // Git can read repository formats and extensions unsupported by libgit2.
+    let limit = limit.to_string();
+    let range = base.map(|b| format!("{b}..HEAD"));
     // the subject last: it is the only field that may hold anything
     let mut args = vec!["log", "--format=%h%x09%cr%x09%cI%x09%s"];
-    args.extend_from_slice(range);
-    git(repo, &args)
+    args.extend(["-n", &limit]);
+    args.extend(range.as_deref());
+    git(path, &args)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -181,8 +399,40 @@ fn commits(repo: &Path, range: &[&str]) -> Vec<Commit> {
         .collect()
 }
 
-/// `git status --porcelain -z`, without paths that belong to another root.
-fn status(repo: &Path, others: &[PathBuf]) -> Vec<FileChange> {
+fn native_status(repo: &git2::Repository) -> Result<Vec<FileChange>> {
+    let mut options = git2::StatusOptions::new();
+    options.include_untracked(true).recurse_untracked_dirs(true).exclude_submodules(true).renames_head_to_index(true);
+    let entries = repo.statuses(Some(&mut options))?;
+    let mut files = Vec::with_capacity(entries.len());
+    for entry in entries.iter() {
+        let flags = entry.status();
+        let status = if flags.is_conflicted() {
+            "U"
+        } else if flags.is_index_renamed() {
+            "R"
+        } else if flags.is_index_new() {
+            "A"
+        } else if flags.is_index_deleted() || flags.is_wt_deleted() {
+            "D"
+        } else if flags.is_wt_new() {
+            "?"
+        } else {
+            "M"
+        };
+        let delta = entry.index_to_workdir().or_else(|| entry.head_to_index()).context("missing file delta")?;
+        let path = delta.new_file().path_bytes().context("missing file path")?;
+        let path = String::from_utf8_lossy(path).trim_end_matches('/').to_string();
+        // git rm --cached leaves a staged deletion and a separate untracked working file.
+        if flags.is_index_deleted() && flags.is_wt_new() {
+            files.push(FileChange { path: path.clone(), status: "?".into() });
+        }
+        files.push(FileChange { path, status: status.into() });
+    }
+    Ok(files)
+}
+
+/// Fallback for repositories that libgit2 cannot read.
+fn git_status(repo: &Path) -> Vec<FileChange> {
     let raw = git(repo, &["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all"])
         .unwrap_or_default();
     let mut out = vec![];
@@ -195,11 +445,6 @@ fn status(repo: &Path, others: &[PathBuf]) -> Vec<FileChange> {
         let (x, y) = (xy.as_bytes()[0] as char, xy.as_bytes()[1] as char);
         if x == 'R' || x == 'C' {
             parts.next(); // the original name follows a rename
-        }
-        let full = repo.join(path);
-        // a path inside a deeper root (submodule, nested repo) is reported by that root
-        if others.iter().any(|o| o != repo && o.starts_with(repo) && full.starts_with(o)) {
-            continue;
         }
         let status = match (x, y) {
             ('?', _) => "?",
@@ -214,56 +459,73 @@ fn status(repo: &Path, others: &[PathBuf]) -> Vec<FileChange> {
     out
 }
 
+fn status(path: &Path, repo: Option<&git2::Repository>, others: &[PathBuf]) -> Vec<FileChange> {
+    let mut files = repo.and_then(|r| native_status(r).ok()).unwrap_or_else(|| git_status(path));
+    files.retain(|f| {
+        let full = path.join(&f.path);
+        !others.iter().any(|o| o != path && o.starts_with(path) && full.starts_with(o))
+    });
+    files
+}
+
+fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf]) -> Root {
+    let repo = git2::Repository::open(&r.path).ok();
+    let branch = repo
+        .as_ref()
+        .and_then(|r| branch(r).ok())
+        .or_else(|| git(&r.path, &["rev-parse", "--abbrev-ref", "HEAD"]).ok().map(|b| b.trim().to_owned()))
+        .unwrap_or_default();
+    let name = if r.kind == "worktree" {
+        branch.clone()
+    } else {
+        match r.path.strip_prefix(dir) {
+            Ok(rel) if !rel.as_os_str().is_empty() => rel.to_string_lossy().replace('\\', "/"),
+            Ok(_) => dir.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            Err(_) => crate::app::dunce(&r.path),
+        }
+    };
+    let ahead = match &r.base {
+        Some(base) if base != &branch => commits(&r.path, repo.as_ref(), Some(base), 30),
+        _ => vec![],
+    };
+    let recent = if r.kind == "worktree" { vec![] } else { commits(&r.path, repo.as_ref(), None, 5) };
+    Root {
+        path: crate::app::dunce(&r.path),
+        name,
+        kind: r.kind,
+        branch,
+        base: r.base.clone(),
+        files: status(&r.path, repo.as_ref(), paths),
+        ahead,
+        recent,
+    }
+}
+
 /// Every root under the group directory with its changes.
 pub fn collect(dir: &Path) -> Vec<Root> {
     let found = discover(dir);
-    let paths: Vec<PathBuf> = found.iter().map(|(p, _)| p.clone()).collect();
-    let main_branch = |p: &Path| git(p, &["rev-parse", "--abbrev-ref", "HEAD"]).map(|b| b.trim().to_string());
-    found
-        .iter()
-        .map(|(path, kind)| {
-            let branch = main_branch(path).unwrap_or_default();
-            // a worktree is compared with the branch checked out in the main repository
-            let base = (*kind == "worktree")
-                .then(|| {
-                    let common = git(path, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).ok()?;
-                    let main = PathBuf::from(common.trim()).parent()?.to_path_buf();
-                    main_branch(&main).ok()
-                })
-                .flatten();
-            let ahead = match &base {
-                Some(b) if b != &branch => commits(path, &["-n", "30", &format!("{b}..HEAD")]),
-                _ => vec![],
-            };
-            let recent = if *kind == "worktree" { vec![] } else { commits(path, &["-n", "5"]) };
-            let name = if *kind == "worktree" {
-                branch.clone()
-            } else if inside(path, dir) {
-                let rel = path
-                    .canonicalize()
-                    .ok()
-                    .and_then(|p| dir.canonicalize().ok().and_then(|d| p.strip_prefix(d).ok().map(Path::to_path_buf)));
-                match rel {
-                    Some(r) if !r.as_os_str().is_empty() => r.to_string_lossy().replace('\\', "/"),
-                    // the group's own directory goes by its folder name
-                    _ => dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into()),
-                }
-            } else {
-                crate::app::dunce(path)
-            };
-            Root { path: crate::app::dunce(path), name, kind, files: status(path, &paths), branch, base, ahead, recent }
-        })
-        .collect()
+    let dir = canon(dir);
+    let paths: Vec<_> = found.iter().map(|r| r.path.clone()).collect();
+    // Keep display order stable and bound concurrent git processes in large groups.
+    let mut roots = Vec::with_capacity(found.len());
+    for batch in found.chunks(8) {
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = batch.iter().map(|r| scope.spawn(|| inspect(r, &dir, &paths))).collect();
+            roots.extend(workers.into_iter().map(|w| w.join().expect("git status worker panicked")));
+        });
+    }
+    roots
 }
 
 /// A diff from one root: uncommitted (`working`, optionally one file), a worktree's unmerged work
 /// (`ahead`), or one commit (its sha). The root must be one of the group's roots.
 pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<String> {
     let roots = discover(dir);
-    let (repo, kind) = roots
+    let checkout = roots
         .into_iter()
-        .find(|(p, _)| crate::app::dunce(p) == root || same(p, Path::new(root)))
+        .find(|r| crate::app::dunce(&r.path) == root || same(&r.path, Path::new(root)))
         .context("not one of this group's repositories")?;
+    let repo = checkout.path;
     let file = file.filter(|f| !f.is_empty());
     let text = match what {
         "working" => {
@@ -282,13 +544,8 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<St
             }
         }
         "ahead" => {
-            if kind != "worktree" {
-                bail!("only a worktree has unmerged work");
-            }
-            let common = git(&repo, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
-            let main = PathBuf::from(common.trim()).parent().context("main repository")?.to_path_buf();
-            let base = git(&main, &["rev-parse", "--abbrev-ref", "HEAD"])?;
-            let range = format!("{}...HEAD", base.trim());
+            let base = checkout.base.context("only a worktree with a base has unmerged work")?;
+            let range = format!("{base}...HEAD");
             let mut args = vec!["diff", "--no-color", range.as_str()];
             if let Some(f) = file {
                 args.extend(["--", f]);
@@ -334,6 +591,62 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "one\n").unwrap();
         run(dir, &["add", "."]);
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
+    }
+
+    #[test]
+    fn native_status_matches_git_for_staged_and_unstaged_files() {
+        let path = std::env::temp_dir().join(format!("quattro-status-{}", std::process::id()));
+        repo(&path);
+        for f in ["deleted", "untracked again"] {
+            std::fs::write(path.join(f), "content").unwrap();
+        }
+        run(&path, &["add", "."]);
+        run(&path, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "files"]);
+        run(&path, &["mv", "a.txt", "new name.txt"]);
+        run(&path, &["rm", "--cached", "untracked again"]);
+        std::fs::remove_file(path.join("deleted")).unwrap();
+        std::fs::write(path.join("new name.txt"), "edited after rename").unwrap();
+        std::fs::write(path.join("new untracked"), "content").unwrap();
+        let entries = |files: Vec<FileChange>| {
+            let mut list: Vec<_> = files.into_iter().map(|f| (f.path, f.status)).collect();
+            list.sort();
+            list
+        };
+        assert_eq!(
+            entries(native_status(&git2::Repository::open(&path).unwrap()).unwrap()),
+            entries(git_status(&path))
+        );
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn changes_cache_shares_scans_and_serves_the_last_result_during_refresh() {
+        let base = std::env::temp_dir().join(format!("quattro-cache-{}", std::process::id()));
+        let repo_dir = base.join("project");
+        let plain_dir = base.join("empty");
+        std::fs::create_dir_all(&plain_dir).unwrap();
+        repo(&repo_dir);
+        let cache = Cache::default();
+        let (a, b) = tokio::join!(cache.get(1, repo_dir.clone(), false), cache.get(1, repo_dir.clone(), true));
+        let old = a.unwrap().0;
+        assert!(Arc::ptr_eq(&old, &b.unwrap().0));
+        assert!(old[0].files.is_empty());
+        let entry = cache.groups.lock().unwrap()[&1].clone();
+        let scanning = entry.scan.lock().await;
+        std::fs::write(repo_dir.join("added.txt"), "new").unwrap();
+        cache.turn_ended(1);
+        let (cached, stale) = cache.get(1, repo_dir.clone(), false).await.unwrap();
+        assert!(stale && Arc::ptr_eq(&old, &cached));
+        drop(scanning);
+        let refreshed = cache.get(1, repo_dir, true).await.unwrap().0;
+        assert_eq!(refreshed[0].files[0].path, "added.txt");
+        assert!(cache.get(1, plain_dir, false).await.unwrap().0.is_empty());
+        let subfolder = base.join("project/only-files");
+        std::fs::create_dir(&subfolder).unwrap();
+        assert!(collect(&subfolder).is_empty());
+        std::fs::create_dir(subfolder.join(".git")).unwrap();
+        assert!(collect(&subfolder).is_empty());
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

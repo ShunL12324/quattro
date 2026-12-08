@@ -7,7 +7,7 @@ import { Avatar, Flag, Icon, WorkDot } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { activityLabel, hhmm, roleLabel } from "../../lib/format";
-import { actions, EMPTY, type PanelTab, useStore } from "../../lib/store";
+import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { ChangesTab } from "../changes/ChangesTab";
 import { MarkdownBody } from "../chat/Markdown";
@@ -42,7 +42,9 @@ export function Panel({ groupId }: { groupId: number }) {
   const forms = useForms(members);
   const waiting = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
-  const tab = useStore((s) => s.panelTab);
+  const hasChanges = useStore((s) => !!groupChanges(s, groupId)?.roots.length);
+  const selected = useStore((s) => s.panelTab);
+  const tab = selected === "changes" && !hasChanges ? "tasks" : selected;
   const changesSeq = useStore((s) => s.changesSeq);
   const [adding, setAdding] = useState(false);
   // a decision shown in full here (its message is older than the loaded chat)
@@ -136,7 +138,7 @@ export function Panel({ groupId }: { groupId: number }) {
           small
           value={tab}
           onChange={(v) => actions.showTab(v)}
-          options={TABS.map((tab) => ({
+          options={TABS.filter((tab) => tab.value !== "changes" || hasChanges).map((tab) => ({
             value: tab.value,
             label: (
               <>
@@ -149,7 +151,7 @@ export function Panel({ groupId }: { groupId: number }) {
       </div>
       <div className="panel-tab" role="tabpanel" aria-label={t(`tabs.${tab}`)}>
         {tab === "tasks" && <TasksTab groupId={groupId} />}
-        {tab === "changes" && <ChangesTab key={changesSeq} groupId={groupId} />}
+        {tab === "changes" && <ChangesTab key={`${groupId}:${changesSeq}`} groupId={groupId} />}
         {tab === "files" && <FilesTab groupId={groupId} />}
         {tab === "settings" && (
           <div className="ptab-body">
