@@ -102,10 +102,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route(&format!("{g}/asks"), get(list_asks))
         .route(&format!("{g}/changes"), get(group_changes))
         .route(&format!("{g}/diff"), get(group_diff))
-        .route(&format!("{g}/turns"), get(group_turns))
         .route(&format!("{g}/tree"), get(group_tree))
         .route(&format!("{g}/file"), get(group_file))
-        .route("/api/runs/{id}/diff", get(run_diff))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
         .route(&format!("{g}/former"), get(list_former))
         .route(&format!("{g}/former/{{id}}/rejoin"), post(rejoin))
@@ -236,48 +234,6 @@ async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): 
     let dir = std::path::PathBuf::from(&g.cwd);
     let (roots, stale) = app.changes.get(g.id, dir, q.fresh).await?;
     Ok(Json(json!({ "roots": roots.as_ref(), "stale": stale })))
-}
-
-/// The group's recent turns that changed files in its directory (newest first).
-async fn group_turns(State(app): AppState, Path(key): Path<String>) -> ApiResult {
-    let g = group(&app, &key)?;
-    let runs = app.db().runs(g.id, None, 60)?;
-    let turns: Vec<Value> = runs
-        .into_iter()
-        .filter_map(|r| {
-            let dir = std::path::Path::new(&r.log_path).parent()?.to_path_buf();
-            let files = crate::snapshots::load(&dir);
-            (!files.is_empty()).then(|| {
-                let files: Vec<Value> = files
-                    .iter()
-                    .map(|f| {
-                        let diffable = (f.status == "A" || f.before.is_some()) && (f.status == "D" || f.after.is_some());
-                        json!({ "path": f.path, "status": f.status, "diffable": diffable })
-                    })
-                    .collect();
-                json!({ "run": r.id, "member": r.member, "status": r.status, "ended_at": r.ended_at, "started_at": r.started_at, "files": files })
-            })
-        })
-        .take(20)
-        .collect();
-    ok(turns)
-}
-
-#[derive(Deserialize)]
-struct FileQuery {
-    file: String,
-}
-
-/// One file a turn changed, as a unified diff (`text: null` when its content was not kept).
-async fn run_diff(State(app): AppState, Path(id): Path<i64>, Query(q): Query<FileQuery>) -> ApiResult {
-    let run = app.db().run(id)?;
-    let dir = std::path::Path::new(&run.log_path).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-    let change = crate::snapshots::load(&dir)
-        .into_iter()
-        .find(|c| c.path == q.file)
-        .context("this turn did not change that file")?;
-    let store = crate::snapshots::Store::new(&app.cfg.home, run.group_id);
-    ok(json!({ "text": crate::snapshots::diff(&store, &change)? }))
 }
 
 #[derive(Deserialize)]

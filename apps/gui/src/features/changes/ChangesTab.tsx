@@ -1,21 +1,20 @@
-// The 改动 tab: what the team changed, read-only. Recent turns with the files they touched, and every
-// repository under the group's directory (submodules, nested repos, members' worktrees) with
+// The 改动 tab: what the team changed, read-only, from git. Every repository under the group's directory (submodules, nested repos, members' worktrees) with
 // uncommitted files, unmerged commits and recent commits. Any item opens as a diff (the panel widens).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type Commit, errorText, inTauri, type Turn, type TurnFile } from "../../lib/api";
-import { hhmm, timeAgo } from "../../lib/format";
+import { type Commit, errorText, inTauri } from "../../lib/api";
+import { timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
-import { actions, EMPTY, groupChanges, useStore } from "../../lib/store";
+import { EMPTY, groupChanges, useStore } from "../../lib/store";
 import { Detail } from "../panel/Detail";
 import { Diff } from "./Diff";
 
 /** An open diff. Its heading is worked out when it renders, so it follows a language switch. */
-type Open = { title: () => string; sub: () => string; load: () => Promise<string | null>; reveal?: string };
+type Open = { title: () => string; sub: () => string; load: () => Promise<string>; reveal?: string };
 
 /** git's one-letter status → the key of its name (`changes:status.<name>`). */
 const STATUS = { M: "modified", A: "added", "?": "added", D: "deleted", R: "moved", U: "conflict" } as const;
@@ -43,16 +42,11 @@ export function ChangesTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["changes", "common"]);
   const api = useStore((s) => s.api)!;
 
-  const focusRun = useStore((s) => s.changesRun);
-  const focusFile = useStore((s) => s.changesFile);
-  const cwd = useStore((s) => s.groups.find((g) => g.id === groupId)?.cwd ?? "");
   const changes = useStore((s) => groupChanges(s, groupId));
   const roots = changes?.roots ?? EMPTY;
-  const turns = changes?.turns ?? EMPTY;
   const [open, setOpen] = useState<Open | null>(null);
-  const [diff, setDiff] = useState<string | null | undefined>(undefined);
+  const [diff, setDiff] = useState<string | undefined>(undefined);
   const [diffErr, setDiffErr] = useState<unknown>(null);
-  const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -66,35 +60,11 @@ export function ChangesTab({ groupId }: { groupId: number }) {
     };
   }, [open]);
 
-  // the turn asked for is scrolled into view once its list is there
-  const focusedTurn = turns.find((turn) => turn.run === focusRun);
-  const focusedRun = focusedTurn?.run;
-  useEffect(() => {
-    if (focusedRun !== undefined && !open)
-      body.current?.querySelector(".changes-turn.is-focus")?.scrollIntoView({ block: "nearest" });
-  }, [focusedRun, open]);
-
   const show = (o: Open) => {
     setDiff(undefined);
     setDiffErr(null);
     setOpen(o);
   };
-  const showTurnFile = (tr: Turn, f: TurnFile) =>
-    show({
-      title: () => f.path,
-      sub: () => i18n.t("changes:turnSub", { member: tr.member, time: hhmm(tr.ended_at ?? tr.started_at) }),
-      load: async () => (f.diffable ? (await api.runDiff(tr.run, f.path)).text : null),
-      reveal: f.status !== "D" ? joinPath(cwd, f.path) : undefined,
-    });
-  // a turn that changed one file opens on that file (once, when the turns arrive)
-  const [autoOpened, setAutoOpened] = useState(false);
-  if (!autoOpened && focusedTurn && focusFile) {
-    const file = focusedTurn.files.find((f) => f.path === focusFile);
-    if (file) {
-      setAutoOpened(true);
-      showTurnFile(focusedTurn, file);
-    }
-  }
 
   if (open)
     return (
@@ -117,8 +87,6 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           <div className="err-msg">{t("readFailed", { error: errorText(diffErr) })}</div>
         ) : diff === undefined ? (
           <div className="panel-quiet">{t("loading")}</div>
-        ) : diff === null ? (
-          <div className="panel-quiet">{t("notStored")}</div>
         ) : (
           <Diff text={diff} />
         )}
@@ -127,36 +95,8 @@ export function ChangesTab({ groupId }: { groupId: number }) {
 
   const dirty = roots.filter((r) => r.files.length || r.ahead.length);
   return (
-    <div ref={body} className="ptab-body changes-body">
+    <div className="ptab-body changes-body">
       <p className="ptab-note">{t("note")}</p>
-      {turns.length > 0 && (
-        <section className="changes-sec">
-          <h3>{t("byTurn")}</h3>
-          {turns
-            .filter((tr, i) => i < 8 || tr.run === focusRun)
-            .map((tr) => (
-              <div className={`changes-turn ${tr.run === focusRun ? "is-focus" : ""}`} key={tr.run}>
-                <div className="changes-turn-head">
-                  <b>{tr.member}</b>
-                  <span className="t3">{hhmm(tr.ended_at ?? tr.started_at)}</span>
-                  <span className="t4">{t("fileCount", { count: tr.files.length })}</span>
-                </div>
-                {tr.files.slice(0, tr.run === focusRun ? undefined : 30).map((f) => (
-                  <button key={f.path} className="changes-file" onClick={() => showTurnFile(tr, f)}>
-                    <Badge status={f.status} />
-                    <span className="changes-path">{f.path}</span>
-                    <Go />
-                  </button>
-                ))}
-                {tr.run !== focusRun && tr.files.length > 30 && (
-                  <button className="changes-file" onClick={() => actions.showChanges(tr.run)}>
-                    <span className="changes-path t3">{t("moreFiles", { count: tr.files.length - 30 })}</span>
-                  </button>
-                )}
-              </div>
-            ))}
-        </section>
-      )}
       {!dirty.length && (
         <section className="changes-sec">
           <div className="panel-quiet">

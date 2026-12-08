@@ -23,12 +23,6 @@
   "notice": {
     "log": "View log"
   },
-  "turn": {
-    "chip_one": "Turn changes · {{count}} file",
-    "chip_other": "Turn changes · {{count}} files",
-    "oneFile": "See what changed in this file",
-    "files": "See which files this turn changed"
-  },
   "composer": {
     "placeholder": "Say what you need — without @, it goes to the lead.",
     "everyone": "Everyone (rarely needed)",

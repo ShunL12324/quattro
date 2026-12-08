@@ -42,19 +42,6 @@
   background: var(--surface-hover);
 }
 
-.changes-turn {
-  display: grid;
-  gap: 2px;
-  margin-bottom: 8px;
-}
-
-.changes-turn-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--text-sm);
-}
-
 .changes-file {
   display: flex;
   align-items: center;
@@ -153,13 +140,6 @@
 .diff-empty {
   padding: 14px;
   color: var(--text-3);
-}
-
-.changes-turn.is-focus {
-  margin: 0 -8px 8px;
-  padding: 6px 8px;
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
 }
 
 .changes-label {
