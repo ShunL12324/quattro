@@ -2,7 +2,7 @@
 //! "root": the repo rooted at the directory, nested independent repos, submodules, and the
 //! linked worktrees members work in. Each root reports its uncommitted files, the commits a
 //! worktree has that its base branch does not, and its recent commits; any of them can be
-//! opened as a diff. Directories without git are covered by per-turn snapshots (snapshots.rs).
+//! opened as a diff.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

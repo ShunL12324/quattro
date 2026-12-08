@@ -237,20 +237,6 @@ export interface Commit {
   /** ISO 8601 commit time (shown relative, in the app's language); older daemons send only `when`. */
   committed_at?: string;
 }
-/** A turn that changed files in the group's directory. */
-export interface Turn {
-  run: number;
-  member: string;
-  status: string;
-  started_at: string;
-  ended_at: string | null;
-  files: TurnFile[];
-}
-export interface TurnFile {
-  path: string;
-  status: string;
-  diffable: boolean;
-}
 /** One entry of a folder in the group's directory (the 文件 tab's tree). */
 export interface TreeEntry {
   name: string;
@@ -304,7 +290,6 @@ export class Api {
       "GET",
       `/api/groups/${id}/changes${fresh ? "?fresh=true" : ""}`,
     );
-  turns = (id: number) => this.call<Turn[]>("GET", `/api/groups/${id}/turns`);
   diff = (id: number, root: string, what: string, file?: string) =>
     this.call<{ text: string }>(
       "GET",
@@ -320,8 +305,6 @@ export class Api {
     this.call<TreeEntry[]>("GET", `/api/groups/${id}/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) =>
     this.call<FilePreview>("GET", `/api/groups/${id}/file?${new URLSearchParams({ path })}`);
-  runDiff = (run: number, file: string) =>
-    this.call<{ text: string | null }>("GET", `/api/runs/${run}/diff?${new URLSearchParams({ file })}`);
   group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });

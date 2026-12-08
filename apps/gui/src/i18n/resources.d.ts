@@ -107,16 +107,7 @@ export interface Resources {
     "note": "Files the team changed in this folder (read-only)";
     "loading": "Loading…";
     "back": "Back to changes";
-    "notStored": "This file is too large or not text: only the change was recorded, not its content.";
     "readFailed": "(Couldn't load: {{error}})";
-    "turnSub": "{{member}} · turn at {{time}}";
-    "byTurn": "Changed by turn";
-    "fileCount_one": "{{count}} file";
-    "fileCount_other": "{{count}} files";
-    "moreFiles_one": "{{count}} more file…";
-    "moreFiles_other": "{{count}} more files…";
-    "noGitWithTurns": "This folder isn't a git repository: the files the team changed are listed by turn above.";
-    "noGit": "This folder isn't a git repository. From the next turn on, the files each turn changes will be listed here.";
     "allCommitted": "All changes in the files are committed to git";
     "uncommittedLabel": "Not committed (in the files, not yet in git history)";
     "uncommittedSub": "{{repo}} · not committed";
@@ -181,12 +172,6 @@ export interface Resources {
     };
     "notice": {
       "log": "View log";
-    };
-    "turn": {
-      "chip_one": "Turn changes · {{count}} file";
-      "chip_other": "Turn changes · {{count}} files";
-      "oneFile": "See what changed in this file";
-      "files": "See which files this turn changed";
     };
     "composer": {
       "placeholder": "Say what you need — without @, it goes to the lead.";

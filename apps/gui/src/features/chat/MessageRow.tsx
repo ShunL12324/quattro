@@ -3,7 +3,7 @@ import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Flag, Icon } from "../../design";
-import { type Card, type Message, type Turn } from "../../lib/api";
+import { type Card, type Message } from "../../lib/api";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { noticeIcon, noticeOf, noticeText } from "../../lib/notice";
@@ -97,7 +97,6 @@ export const MessageRow = memo(function MessageRow({
   cards,
   groupId,
   needs,
-  turn,
   quoted,
   readBy,
   unreadBy,
@@ -109,8 +108,6 @@ export const MessageRow = memo(function MessageRow({
   cards: Card[];
   groupId: number;
   needs: boolean;
-  /** The turn this message ended, when it changed files (the 改动 chip). */
-  turn?: Turn;
   quoted?: Message;
   /** On the boss's messages: who has read it and who has not yet (strings, so the row stays memo'd). */
   readBy?: string;
@@ -224,16 +221,6 @@ export const MessageRow = memo(function MessageRow({
               </div>
             )}
             <Files paths={m.attachments} groupId={groupId} />
-            {turn && (
-              <button
-                className="turn-chip"
-                title={turn.files.length === 1 ? t("turn.oneFile") : t("turn.files")}
-                onClick={() => actions.showChanges(turn.run, turn.files.length === 1 ? turn.files[0].path : null)}
-              >
-                <Icon name="branch" size={12} />
-                <span className="turn-chip-txt">{t("turn.chip", { count: turn.files.length })}</span>
-              </button>
-            )}
             <Actions m={m} groupId={groupId} />
           </div>
         </div>
