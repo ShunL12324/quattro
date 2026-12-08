@@ -184,9 +184,25 @@
   height: 36px;
   display: grid;
   place-items: center;
+  flex: none;
+  overflow: hidden;
   color: var(--text-3);
   background: var(--surface-hover);
   border-radius: 6px;
+}
+
+/* an image shows itself, cropped to the square, and opens in the viewer */
+button.att-thumb {
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}
+
+/* an image shows itself, cropped to the square */
+.att-thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .att-name {

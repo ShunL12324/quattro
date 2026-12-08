@@ -11,6 +11,7 @@ import { Api, connect } from "../lib/api";
 import { actions, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader } from "./GroupHeader";
+import { ImageViewer } from "./ImageViewer";
 import { NewGroup } from "./NewGroup";
 import { Rail } from "./Rail";
 import { Settings } from "./Settings";
@@ -30,7 +31,6 @@ export default function App() {
   const hasGroups = useStore((s) => s.groups.length > 0);
   const creating = useStore((s) => s.creating);
   const appSettings = useStore((s) => s.appSettings);
-  const draining = useStore((s) => s.draining);
   const bannerRef = useRef<HTMLDivElement>(null);
   const toastRef = useRef<HTMLDivElement>(null);
 
@@ -83,12 +83,6 @@ export default function App() {
         <div ref={bannerRef} className="banner" role="status">
           <Icon name="link" size={16} />
           <span className="grow">{t("shell.reconnecting")}</span>
-        </div>
-      )}
-      {connected !== false && draining && (
-        <div className="banner" role="status">
-          <Icon name="retry" size={16} />
-          <span className="grow">{t("shell.draining")}</span>
         </div>
       )}
       <div
@@ -144,6 +138,7 @@ export default function App() {
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}
+      <ImageViewer />
       <ConfirmHost />
     </div>
   );
