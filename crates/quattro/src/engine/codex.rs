@@ -1,25 +1,34 @@
-//! Codex members run as threads on one Codex app-server (`codex app-server`, JSON-RPC over
-//! stdio) that the daemon starts once and keeps: one thread per member while its setup is
-//! unchanged. A turn is `turn/start` on the member's thread, followed through the server's
+//! Codex members run as threads on one Codex app-server (`codex app-server`, JSON-RPC over a
+//! local WebSocket) that the daemon starts once and keeps: one thread per member while its setup
+//! is unchanged. A turn is `turn/start` on the member's thread, followed through the server's
 //! notifications until `turn/completed`; messages that arrive meanwhile are added to the running
 //! turn with `turn/steer`.
 //!
+//! The server runs on its own, not as the daemon's child: a turn goes on while no client is
+//! connected, so a daemon handing over leaves it running, and the next daemon connects to the same
+//! server (`<home>/codex-server.json`), rejoins the thread with `thread/resume` and follows the
+//! turn on — or reads how it ended with `thread/turns/list` (observed with codex-cli 0.170). The
+//! server listens on 127.0.0.1 only and takes a connection only with its token (a file in
+//! `<home>`, `--ws-auth capability-token`).
+//!
 //! The protocol (codex-cli 0.170): requests `{id, method, params}`, answers `{id, result | error}`,
-//! notifications `{method, params}` (no `jsonrpc` field). Thread and turn notifications name
-//! their `threadId`, which is how they reach the turn that waits for them.
+//! notifications `{method, params}` (no `jsonrpc` field), one per WebSocket text frame. Thread and
+//! turn notifications name their `threadId`, which is how they reach the turn that waits for them.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
 use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
 
@@ -27,15 +36,21 @@ use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// How long the server may take to answer a request.
 const ANSWER: Duration = Duration::from_secs(90);
+/// How long a new server may take to listen.
+const START: Duration = Duration::from_secs(20);
 
-/// The app-server process and what is waiting on it.
+/// The app-server and the daemon's connection to it.
 struct Server {
+    /// frames to send; an empty one closes the connection
     out: mpsc::UnboundedSender<String>,
+    /// the server process (ended when the server is put away)
+    pid: u32,
+    home: PathBuf,
     next: AtomicI64,
     answers: Mutex<HashMap<i64, oneshot::Sender<Result<Value, String>>>>,
     /// thread id -> the turn following it
     threads: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
-    /// threads started or resumed by this process (others must be resumed first)
+    /// threads started or resumed on this connection (others must be resumed first)
     loaded: Mutex<HashSet<String>>,
     /// turns on this server (counted while the server slot is held, so parking cannot race one)
     turns: AtomicUsize,
@@ -47,29 +62,95 @@ fn slot() -> &'static tokio::sync::Mutex<Option<Arc<Server>>> {
     SERVER.get_or_init(|| tokio::sync::Mutex::new(None))
 }
 
-/// The running app-server, started on first use (and again if it went down or was put away),
-/// with a turn counted on it.
-async fn server(path: &str) -> Result<Arc<Server>> {
+/// Where the running server listens: `{pid, port}` (its token is in [`token_file`]).
+fn server_file(home: &Path) -> PathBuf {
+    home.join("codex-server.json")
+}
+
+fn token_file(home: &Path) -> PathBuf {
+    home.join("codex-server.token")
+}
+
+/// The running app-server, with a turn counted on it: the one this daemon is connected to, else
+/// the one a previous daemon left running, else a new one.
+async fn server(home: &Path, path: &str) -> Result<Arc<Server>> {
     let mut slot = slot().lock().await;
     if let Some(s) = slot.as_ref().filter(|s| s.alive.load(Ordering::SeqCst)) {
         s.turns.fetch_add(1, Ordering::SeqCst);
         return Ok(s.clone());
     }
+    let srv = match running(home).await {
+        Some(s) => s,
+        None => start(home, path).await?,
+    };
+    srv.turns.fetch_add(1, Ordering::SeqCst);
+    *slot = Some(srv.clone());
+    Ok(srv)
+}
+
+/// The server a previous daemon (or this one, before it lost the connection) left running.
+async fn running(home: &Path) -> Option<Arc<Server>> {
+    let v = std::fs::read_to_string(server_file(home)).ok().and_then(|t| parse_json(&t))?;
+    let pid = u32::try_from(v.get("pid")?.as_u64()?).ok()?;
+    let port = u16::try_from(v.get("port")?.as_u64()?).ok()?;
+    let token = std::fs::read_to_string(token_file(home)).ok()?;
+    connect(home, pid, port, token.trim()).await.ok()
+}
+
+/// Starts a server on a free local port, on its own (it outlives this daemon), with a new token.
+async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| anyhow!("no randomness for the codex token: {e}"))?;
+    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    std::fs::write(token_file(home), &token)?;
+    let log = std::fs::File::create(home.join("codex-server.log"))?;
     let mut cmd = Command::new("codex");
-    cmd.arg("app-server")
+    cmd.args(["app-server", "--listen", &format!("ws://127.0.0.1:{port}"), "--ws-auth", "capability-token"])
+        .arg("--ws-token-file")
+        .arg(token_file(home))
         .env("PATH", path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log);
     #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    cmd.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    #[cfg(unix)]
+    cmd.process_group(0);
     let mut child = cmd.spawn().context("starting codex app-server (is Codex installed and on PATH?)")?;
-    let mut stdin = child.stdin.take().context("no stdin")?;
-    let stdout = child.stdout.take().context("no stdout")?;
+    let pid = child.id().context("codex app-server exited at once")?;
+    // reaped when it ends (it is not ended with this daemon)
+    tokio::spawn(async move {
+        let _ = child.wait().await;
+    });
+    let deadline = Instant::now() + START;
+    let srv = loop {
+        match connect(home, pid, port, &token).await {
+            Ok(s) => break s,
+            Err(e) if Instant::now() > deadline => {
+                end_process(pid).await;
+                return Err(e.context("codex app-server did not start listening"));
+            }
+            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+        }
+    };
+    std::fs::write(server_file(home), json!({ "pid": pid, "port": port }).to_string())?;
+    Ok(srv)
+}
+
+/// Connects to the server and introduces this daemon (`initialize`).
+async fn connect(home: &Path, pid: u32, port: u16, token: &str) -> Result<Arc<Server>> {
+    let mut req = format!("ws://127.0.0.1:{port}").into_client_request()?;
+    req.headers_mut().insert("Authorization", HeaderValue::from_str(&format!("Bearer {token}"))?);
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(5), tokio_tungstenite::connect_async(req))
+        .await
+        .context("connecting to codex app-server timed out")??;
+    let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let srv = Arc::new(Server {
         out: tx,
+        pid,
+        home: home.to_path_buf(),
         next: AtomicI64::new(1),
         answers: Mutex::new(HashMap::new()),
         threads: Mutex::new(HashMap::new()),
@@ -78,29 +159,31 @@ async fn server(path: &str) -> Result<Arc<Server>> {
         alive: AtomicBool::new(true),
     });
     tokio::spawn(async move {
-        // an empty line asks the writer to end: stdin closes and the app-server exits
-        while let Some(line) = rx.recv().await {
-            if line.is_empty()
-                || stdin.write_all(line.as_bytes()).await.is_err()
-                || stdin.write_all(b"\n").await.is_err()
-            {
+        // an empty frame asks the writer to end: the connection closes (the server goes on)
+        while let Some(frame) = rx.recv().await {
+            if frame.is_empty() || sink.send(Message::text(frame)).await.is_err() {
                 break;
             }
         }
+        let _ = sink.close().await;
     });
     let reader = srv.clone();
     tokio::spawn(async move {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Some(v) = parse_json(&line) {
-                reader.dispatch(v);
+        while let Some(Ok(msg)) = stream.next().await {
+            match msg {
+                Message::Text(t) => {
+                    if let Some(v) = parse_json(&t) {
+                        reader.dispatch(v);
+                    }
+                }
+                Message::Close(_) => break,
+                _ => {}
             }
         }
-        // the process is gone: everyone waiting learns it
+        // the connection is gone: everyone waiting learns it
         reader.alive.store(false, Ordering::SeqCst);
         reader.answers.lock().unwrap_or_else(|e| e.into_inner()).clear();
         reader.threads.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        let _ = child.wait().await;
     });
     srv.call(
         "initialize",
@@ -112,9 +195,24 @@ async fn server(path: &str) -> Result<Arc<Server>> {
     .await
     .context("codex app-server did not initialize")?;
     srv.notify("initialized", json!({}));
-    srv.turns.fetch_add(1, Ordering::SeqCst);
-    *slot = Some(srv.clone());
     Ok(srv)
+}
+
+/// Ends the server process (and what it runs).
+async fn end_process(pid: u32) {
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut c = Command::new("taskkill");
+        c.args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut cmd = {
+        let mut c = Command::new("kill");
+        c.arg(pid.to_string());
+        c
+    };
+    let _ = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().await;
 }
 
 impl Server {
@@ -260,14 +358,20 @@ async fn start_turn(srv: &Server, ctx: &TurnCtx<'_>, thread: &str, text: &str) -
         p["effort"] = e.clone().into();
     }
     let r = srv.call("turn/start", p).await?;
-    Ok(str_at(&r, "/turn/id").context("turn/start returned no turn id")?.to_string())
+    let turn = str_at(&r, "/turn/id").context("turn/start returned no turn id")?.to_string();
+    // the next daemon follows the turn on from here (the server outlives this daemon)
+    (ctx.handoff)(json!({ "thread": thread, "turn": turn }));
+    Ok(turn)
 }
 
-/// Runs the member's turn on its thread.
+/// Runs the member's turn on its thread, or follows on the one a previous daemon left.
 pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let path = ctx.env.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.clone()).unwrap_or_default();
-    let srv = server(&path).await?;
-    let out = turn(&srv, &mut ctx).await;
+    let srv = server(ctx.home, &path).await?;
+    let out = match ctx.adopt {
+        Some(left) => adopted(&srv, &mut ctx, left).await,
+        None => turn(&srv, &mut ctx).await,
+    };
     srv.turns.fetch_sub(1, Ordering::SeqCst);
     out
 }
@@ -277,21 +381,83 @@ async fn turn(srv: &Server, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     let (tx, mut events) = mpsc::unbounded_channel();
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
-    let out = follow(srv, ctx, &thread, &mut events).await;
+    let out = follow(srv, ctx, &thread, &mut events, None).await;
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
     let mut out = out?;
     out.session = Some(thread);
     Ok(out)
 }
 
-async fn follow(
+/// Follows on a turn a previous daemon left running on the server: rejoins its thread, then
+/// follows the turn to its end, or reads how it ended if that happened in between.
+async fn adopted(srv: &Server, ctx: &mut TurnCtx<'_>, left: &Value) -> Result<Outcome> {
+    let thread = str_at(left, "/thread").context("the turn the previous daemon left names no thread")?.to_string();
+    log(ctx.log, "--- followed on by a new daemon ---");
+    // listening before rejoining: nothing the turn does from then on is missed
+    let (tx, mut events) = mpsc::unbounded_channel();
+    srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
+    let out = rejoin(srv, ctx, &thread, &mut events).await;
+    srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
+    let mut out = out?;
+    out.session = Some(thread);
+    Ok(out)
+}
+
+async fn rejoin(
     srv: &Server,
     ctx: &mut TurnCtx<'_>,
     thread: &str,
     events: &mut mpsc::UnboundedReceiver<Value>,
 ) -> Result<Outcome> {
+    srv.call("thread/resume", json!({ "threadId": thread, "excludeTurns": true })).await?;
+    srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.to_string());
+    // the thread's latest turn: the one left running (or the one late messages started)
+    let r = srv.call("thread/turns/list", json!({ "threadId": thread, "limit": 1 })).await?;
+    let last = r.pointer("/data/0").context("the thread the previous daemon left has no turn")?;
+    let turn = str_at(last, "/id").context("a turn without an id")?.to_string();
+    if str_at(last, "/status") == Some("inProgress") {
+        (ctx.handoff)(json!({ "thread": thread, "turn": turn }));
+        return follow(srv, ctx, thread, events, Some(turn)).await;
+    }
+    log(ctx.log, &format!("--- the turn ended in between: {last} ---"));
+    Ok(ended(last, false, None))
+}
+
+/// How a turn ended, from the turn `turn/completed` or `thread/turns/list` gives.
+fn ended(turn: &Value, stopping: bool, last_error: Option<String>) -> Outcome {
     let mut out = Outcome::default();
-    let mut turn = start_turn(srv, ctx, thread, ctx.prompt).await?;
+    match str_at(turn, "/status") {
+        Some("completed") => {
+            out.ok = last_error.is_none();
+            out.error = last_error;
+        }
+        Some("interrupted") if stopping => out.stopped = true,
+        other => {
+            out.error = Some(
+                str_at(turn, "/error/message")
+                    .map(|m| one_line(m, 300))
+                    .or(last_error)
+                    .unwrap_or_else(|| format!("the turn ended {}", other.unwrap_or("unexpectedly"))),
+            );
+        }
+    }
+    out
+}
+
+/// Follows a turn on the thread to its end: `turn` when it runs already, else one started with
+/// the prompt.
+async fn follow(
+    srv: &Server,
+    ctx: &mut TurnCtx<'_>,
+    thread: &str,
+    events: &mut mpsc::UnboundedReceiver<Value>,
+    turn: Option<String>,
+) -> Result<Outcome> {
+    let mut out = Outcome::default();
+    let mut turn = match turn {
+        Some(t) => t,
+        None => start_turn(srv, ctx, thread, ctx.prompt).await?,
+    };
     let started = Instant::now();
     let mut stopping = false;
     let mut last_error: Option<String> = None;
@@ -345,22 +511,8 @@ async fn follow(
                                 continue;
                             }
                         }
-                        match str_at(p, "/turn/status") {
-                            Some("completed") => {
-                                out.ok = last_error.is_none();
-                                out.error = last_error;
-                            }
-                            Some("interrupted") if stopping => out.stopped = true,
-                            other => {
-                                out.error = Some(
-                                    str_at(p, "/turn/error/message")
-                                        .map(|m| one_line(m, 300))
-                                        .or(last_error)
-                                        .unwrap_or_else(|| format!("the turn ended {}", other.unwrap_or("unexpectedly"))),
-                                );
-                            }
-                        }
-                        return Ok(out);
+                        let end = ended(&p["turn"], stopping, last_error);
+                        return Ok(Outcome { did_work: out.did_work, ..end });
                     }
                     _ => {}
                 }
@@ -396,9 +548,26 @@ pub async fn park() {
     if slot.as_ref().is_some_and(|s| s.turns.load(Ordering::SeqCst) == 0)
         && let Some(s) = slot.take()
     {
-        s.alive.store(false, Ordering::SeqCst);
-        let _ = s.out.send(String::new());
+        put_away(&s).await;
     }
+}
+
+/// A daemon starting with no Codex turn to follow on: a server a previous one left running (it
+/// answers with the token, so it is ours) is put away.
+pub async fn end_left(home: &Path) {
+    let slot = slot().lock().await;
+    if slot.is_none()
+        && let Some(s) = running(home).await
+    {
+        put_away(&s).await;
+    }
+}
+
+async fn put_away(s: &Server) {
+    s.alive.store(false, Ordering::SeqCst);
+    let _ = s.out.send(String::new());
+    end_process(s.pid).await;
+    let _ = std::fs::remove_file(server_file(&s.home));
 }
 
 /// The member's thread is no longer needed (reset, dismissed): archive it if the server runs.
@@ -423,5 +592,18 @@ mod tests {
         assert_eq!(activity(&msg, true).as_deref(), Some("done."));
         let edit = json!({"type":"fileChange","changes":[{"path":"src/a.rs"}]});
         assert_eq!(activity(&edit, false).as_deref(), Some("edit: src/a.rs"));
+    }
+
+    #[test]
+    fn how_turns_ended() {
+        // as turn/completed and thread/turns/list give them
+        let done = json!({"id":"t1","status":"completed"});
+        assert!(ended(&done, false, None).ok);
+        assert_eq!(ended(&done, false, Some("rate limited".into())).error.as_deref(), Some("rate limited"));
+        let cut = json!({"id":"t1","status":"interrupted"});
+        assert!(ended(&cut, true, None).stopped);
+        assert_eq!(ended(&cut, false, None).error.as_deref(), Some("the turn ended interrupted"));
+        let failed = json!({"id":"t1","status":"failed","error":{"message":"model overloaded\nretry later"}});
+        assert_eq!(ended(&failed, false, None).error.as_deref(), Some("model overloaded"));
     }
 }
