@@ -214,11 +214,9 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     messages.sort_by_key(|(x, _)| x.id);
 
     let team = db.members(m.group_id)?;
-    let my_cards: Vec<_> = db
-        .cards(m.group_id)?
-        .into_iter()
-        .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done")
-        .collect();
+    let cards = db.cards(m.group_id)?;
+    let my_cards: Vec<_> =
+        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
     drop(db);
 
     let bin = app.cfg.bin.to_string_lossy().replace('\\', "/");
@@ -229,8 +227,15 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let system = prompts::system(&vars);
     // the lead of a group on an IM channel is told where the boss is
     let im = if member.is_lead { crate::im::prompt_block(app, &group) } else { None };
-    let prompt =
-        prompts::wake(&Wake { group: &group, team: &team, messages: &messages, omitted, my_cards: &my_cards, im });
+    let prompt = prompts::wake(&Wake {
+        group: &group,
+        team: &team,
+        messages: &messages,
+        omitted,
+        my_cards: &my_cards,
+        cards: &cards,
+        im,
+    });
     Ok(Some(begin(app, member, group, run, system, prompt, None, 0)))
 }
 

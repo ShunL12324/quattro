@@ -15,6 +15,8 @@ interface NoticeParams {
   member_left: { by: string; member: string };
   chain_paused: { count: number };
   turn_failed: { member: string; error: string };
+  card_ready: { done: number; card: number; title: string; member: string | null };
+  card_children_done: { card: number; title: string };
 }
 export type NoticeCode = keyof NoticeParams;
 export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }[NoticeCode];
@@ -43,6 +45,17 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
   turn_failed: {
     icon: "warning",
     text: ({ member, error }) => i18n.t("notices:turn_failed", { member, error }),
+  },
+  card_ready: {
+    icon: "baton",
+    text: ({ done, card, title, member }) =>
+      member
+        ? i18n.t("notices:card_ready", { done, card, title, member })
+        : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
+  },
+  card_children_done: {
+    icon: "check",
+    text: ({ card, title }) => i18n.t("notices:card_children_done", { card, title }),
   },
 };
 
