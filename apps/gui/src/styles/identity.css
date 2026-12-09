@@ -83,7 +83,7 @@
 /* working: a small yellow disc on the avatar's top-right corner with an alarm clock in it.
  * The cutout ring is the panel colour, so it reads as sitting on the corner.
  * Motion: the minute hand sweeps round; every few seconds the clock gives a short ring-shake. */
-.mg-av {
+.ml-av {
   position: relative;
   display: block;
 }

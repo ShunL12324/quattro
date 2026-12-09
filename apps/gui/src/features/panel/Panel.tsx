@@ -1,12 +1,12 @@
-// Side panel: the members and the decisions waiting on the boss (always in view), then four tabs —
+// Side panel: the members (MemberList.tsx) and the decisions waiting on the boss (always in view), then four tabs —
 // 任务, 改动, 文件, 群设置 — which hold what used to be the board, the changes sheet and the settings.
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, BusyBadge, Flag, Icon } from "../../design";
+import { Flag, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type Member, type Message } from "../../lib/api";
-import { activityLabel, hhmm, roleLabel } from "../../lib/format";
+import { hhmm } from "../../lib/format";
 import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { ChangesTab } from "../changes/ChangesTab";
@@ -15,6 +15,7 @@ import { FilesTab } from "../files/FilesTab";
 import { Recruit } from "../members/Recruit";
 import { TasksTab } from "../tasks/TasksTab";
 import { GroupSettings } from "./GroupSettings";
+import { MemberList } from "./MemberList";
 
 /** Scrolls the conversation to a message; false when it is not loaded (older than the chat shows). */
 function jumpTo(id: number): boolean {
@@ -53,44 +54,10 @@ export function Panel({ groupId }: { groupId: number }) {
     if (!jumpTo(id)) setFull((f) => (f === id ? null : id));
   };
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
-  const working = members.filter((m) => m.status === "working").length;
   return (
     <aside className="panel">
       <div className="panel-top">
-        <div className="panel-head">
-          <Icon name="team" size={16} />
-          <h2>{t("members.title")}</h2>
-          <span className="grow" />
-          <span className="panel-count">
-            {t("members.count", { count: members.length })}
-            {working > 0 && ` · ${t("members.working", { count: working })}`}
-          </span>
-        </div>
-        <div className="member-grid">
-          {members.map((m) => (
-            <button
-              className="mg"
-              key={m.id}
-              title={`${m.name} · ${roleLabel(m)}${m.status === "working" ? ` · ${activityLabel(m.activity)}` : ""}`}
-              onClick={() => actions.setView("member", m.name)}
-            >
-              <span className="mg-av">
-                <Avatar form={forms[m.name]} size="lg" typing={m.status === "working"} />
-                {m.status === "working" && <BusyBadge />}
-              </span>
-              <span className="mg-name">
-                <span className="mg-txt">{m.name}</span>
-                {m.status === "error" && <span className="err-dot" title={t("members.errorDot")} />}
-              </span>
-            </button>
-          ))}
-          <button className="mg mg--add" title={t("members.addTitle")} onClick={() => setAdding(true)}>
-            <span className="mg-plus">
-              <Icon name="plus" size={16} />
-            </span>
-            <span className="mg-name">{t("members.add")}</span>
-          </button>
-        </div>
+        <MemberList groupId={groupId} members={members} forms={forms} onAdd={() => setAdding(true)} />
         {waiting.length > 0 && (
           <div className="needs-list" aria-label={t("common:flag.needs")}>
             {waiting.map((m) => (

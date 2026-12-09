@@ -1,4 +1,4 @@
-/* Side panel: members grid, decisions waiting on the boss, group settings. */
+/* Side panel: member list, decisions waiting on the boss, group settings. */
 
 /* decision card: a cool plate; amber only in its label; the action stays neutral */
 .needs {
@@ -84,72 +84,10 @@
   overflow: hidden;
 }
 
-/* panel: members as a grid on top; collapsible (the title bar toggle slides it away) */
-.member-grid {
-  display: grid;
-  box-shadow: inset 0 -1px 0 var(--line-faint);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 8px;
-  padding: 4px 14px 16px;
-}
-
-.mg {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 6px 0;
-  cursor: pointer;
-}
-
-.mg:hover .mg-name {
-  color: var(--text-1);
-}
-
-.mg-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--text-xs);
-  color: var(--text-2);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .panel-count {
   font-size: var(--text-xs);
   color: var(--text-4);
   font-variant-numeric: tabular-nums;
-}
-
-.mg--add {
-  border: 0;
-  background: none;
-  color: var(--text-3);
-  font: inherit;
-}
-
-.mg-plus {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  background: var(--surface-sunken);
-  color: var(--text-3);
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
-}
-
-.mg--add:hover .mg-plus {
-  background: var(--surface-hover);
-  color: var(--text-1);
-}
-
-.mg--add .mg-name {
-  color: var(--text-4);
 }
 
 .panel-quiet {
@@ -165,18 +103,6 @@
   opacity: 0;
   transition-delay: 0ms;
   transition-duration: 120ms;
-}
-
-/* side panel */
-.mg:focus-visible {
-  border-radius: var(--radius-sm);
-}
-
-.mg-txt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .needs + .needs {
@@ -290,11 +216,6 @@
   box-shadow: inset 0 -1px 0 var(--line-faint);
 }
 
-.panel-top .member-grid {
-  box-shadow: none;
-  padding-bottom: 10px;
-}
-
 /* decisions: a few at a time (they scroll), above the tabs */
 .needs-list {
   display: grid;
@@ -394,4 +315,322 @@
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+/* ---- members (MemberList.tsx): one row each; a working member is a card that unfolds */
+.mlist {
+  display: grid;
+  min-height: 0;
+}
+
+.mlist .panel-head {
+  padding-right: 10px;
+}
+
+.ml-add {
+  color: var(--text-3);
+}
+
+/* a long team scrolls on its own, so the tabs below keep their room */
+.ml-rows {
+  display: grid;
+  gap: 2px;
+  max-height: 58vh;
+  padding: 0 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ml-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+
+.ml-row:hover {
+  background: var(--surface-hover);
+}
+
+.ml-who {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ml-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-1);
+}
+
+.ml-role {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--text-4);
+}
+
+.ml-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--text-4);
+}
+
+.ml-state--err {
+  color: var(--danger);
+}
+
+.ml-state--err .err-dot {
+  margin-left: 0;
+}
+
+/* working: a raised card like a task card; two lines, the second the step it is on */
+.ml-card {
+  display: grid;
+  min-width: 0;
+  margin: 2px 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.ml-row--work {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 10px;
+  padding: 10px 8px 10px 10px;
+  border-radius: var(--radius-md);
+}
+
+.ml-card .ml-row--work:hover {
+  background: transparent;
+}
+
+.ml-card:has(.ml-row--work:hover) {
+  background: var(--surface-hover);
+}
+
+.ml-card.is-open:has(.ml-row--work:hover) {
+  background: var(--surface-raised);
+}
+
+.ml-row--work .ml-who {
+  display: grid;
+  gap: 2px;
+}
+
+.ml-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ml-step {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  line-height: var(--lh-2xs);
+  color: var(--text-3);
+}
+
+.ml-state--work {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.ml-chev {
+  display: grid;
+  place-items: center;
+  color: var(--text-4);
+}
+
+.ml-chev svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.ml-card.is-open .ml-chev svg {
+  transform: rotate(180deg);
+}
+
+/* hover: the chevron nods the way the card will go */
+.ml-row--work:is(:hover, :focus-visible) .ml-chev path {
+  animation: fold-nod 460ms var(--ease-standard);
+}
+
+/* the unfolded turn: facts, changed files, the last few actions, the way to the full record */
+.ml-live {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 12px 10px 48px;
+  animation: ml-live-in var(--dur-base) var(--ease-enter);
+}
+
+.ml-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ml-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ml-fact svg {
+  color: var(--text-4);
+}
+
+.ml-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ml-file {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-canvas);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-2);
+}
+
+.ml-file--more {
+  color: var(--text-4);
+}
+
+.ml-steps {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-canvas);
+  list-style: none;
+}
+
+.ml-act {
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--text-2xs);
+  line-height: var(--lh-2xs);
+  color: var(--text-4);
+  animation: ml-act-in var(--dur-base) var(--ease-enter);
+}
+
+.ml-act-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-act:is(.ml-act--cmd, .ml-act--edit, .ml-act--read, .ml-act--say) .ml-act-txt {
+  font-family: var(--font-mono);
+}
+
+.ml-act.is-now {
+  color: var(--text-1);
+}
+
+.ml-act.is-failed {
+  color: var(--danger);
+}
+
+.ml-more {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.ml-more:hover {
+  background: var(--line-faint);
+  color: var(--text-1);
+}
+
+.ml-more svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ml-more:hover svg {
+  animation: ml-nudge 460ms var(--ease-standard);
+}
+
+@keyframes ml-live-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes ml-act-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes ml-nudge {
+  45% {
+    transform: translateX(2px);
+  }
+}
+
+:root[data-motion="reduce"] :is(.ml-live, .ml-act, .ml-more svg, .ml-chev path) {
+  animation: none;
+}
+
+:root[data-motion="reduce"] .ml-chev svg {
+  transition: none;
 }
