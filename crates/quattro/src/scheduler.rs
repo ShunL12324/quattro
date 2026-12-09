@@ -28,6 +28,7 @@ pub async fn run(app: Arc<App>) {
         Ok(_) => {}
         Err(e) => eprintln!("quattro: taking over the turns the previous daemon left: {e:#}"),
     }
+    idle_from_start(&app);
     loop {
         // handing over to a newer daemon: leave once every running turn can go on there (and
         // pushes to the boss going out now have gone)
@@ -84,8 +85,25 @@ fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
 }
 
 /// A member whose last turn ended this long ago has its engine process put away (its
-/// conversation is kept; the next message brings it back).
-const PARK_AFTER: Duration = Duration::from_secs(30);
+/// conversation is kept; the next message brings it back). Most follow-up turns come within
+/// minutes, and a live session takes them at once (a woken one needs seconds to start).
+const PARK_AFTER: Duration = Duration::from_secs(10 * 60);
+
+/// Members not working when the daemon starts count as idle from now: sessions a previous daemon
+/// left live are put away after a while too.
+fn idle_from_start(app: &Arc<App>) {
+    let members: Vec<Member> = {
+        let db = app.db();
+        let groups = db.groups().unwrap_or_default();
+        groups.iter().flat_map(|g| db.members(g.id).unwrap_or_default()).collect()
+    };
+    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+    let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    for m in members.into_iter().filter(|m| !running.contains_key(&m.id)) {
+        idle.entry(m.id).or_insert(now);
+    }
+}
 
 /// Starts a turn for every member that needs one, within the concurrency cap (leads are exempt);
 /// puts away the engine processes of members idle for a while.
@@ -221,11 +239,10 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
     drop(db);
 
-    let bin = app.cfg.bin.to_string_lossy().replace('\\', "/");
     let scratch_dir = app.scratch_dir(member.id);
     std::fs::create_dir_all(&scratch_dir)?;
     let scratch = scratch_dir.to_string_lossy().replace('\\', "/");
-    let vars = Vars { member: &member, group: &group, bin: &bin, scratch: &scratch };
+    let vars = Vars { member: &member, group: &group, scratch: &scratch };
     let system = prompts::system(&vars);
     // the lead of a group on an IM channel is told where the boss is
     let im = if member.is_lead { crate::im::prompt_block(app, &group) } else { None };

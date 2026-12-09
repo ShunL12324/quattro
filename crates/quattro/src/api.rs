@@ -589,9 +589,8 @@ async fn guide(
         Some(name) => app.member(g.id, &name)?,
         None => app.db().lead(g.id)?,
     };
-    let bin = app.cfg.bin.to_string_lossy().replace('\\', "/");
     let topics: Vec<&str> = prompts::GUIDES.iter().map(|(t, _)| *t).collect();
     let scratch = app.scratch_dir(member.id).to_string_lossy().replace('\\', "/");
-    prompts::guide(&Vars { member: &member, group: &g, bin: &bin, scratch: &scratch }, &topic)
+    prompts::guide(&Vars { member: &member, group: &g, scratch: &scratch }, &topic)
         .ok_or_else(|| anyhow::anyhow!("no guide {topic:?}; topics: {}", topics.join(", ")).into())
 }

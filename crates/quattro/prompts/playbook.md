@@ -44,7 +44,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 - the ask IS the message: ✗ a `quattro say` with the same content before or after it · questions that arise together → one ask
 - layout: each option on its own line · code, commands and before/after in code blocks
 
-## CLI   `quattro` (on PATH · {{bin}} · already knows who/where you are)
+## CLI   `quattro` (on PATH · already knows who/where you are)
 ```
 quattro say --file PATH    # post (the text in a file; see below)
 quattro say --file PATH --attach F    # post with files under it (repeatable); inline: see below
