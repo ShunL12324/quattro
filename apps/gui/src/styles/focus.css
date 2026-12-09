@@ -19,7 +19,8 @@
   .att,
   .att-img,
   .att-inline,
-  .mg,
+  .ml-row,
+  .ml-more,
   .changes-file,
   summary
 ):focus-visible {
