@@ -195,8 +195,9 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Settings for the member's session: messages from Quattro are accepted without approval, edits
-/// happen in the group's folder (not a worktree), and its tools know who they are.
-fn write_settings(ctx: &TurnCtx) -> Result<PathBuf> {
+/// happen in the group's folder (not a worktree), and its tools know who they are. Returns the
+/// file, and whether it changed (a session reads it when its process starts).
+fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     let dir = ctx.home.join("members").join(ctx.member.id.to_string());
     std::fs::create_dir_all(&dir)?;
     let mut env = serde_json::Map::new();
@@ -222,8 +223,12 @@ fn write_settings(ctx: &TurnCtx) -> Result<PathBuf> {
         "enabledPlugins": { "cc-wechat@cc-wechat": false },
     });
     let file = dir.join("claude-settings.json");
-    std::fs::write(&file, serde_json::to_string_pretty(&settings)?)?;
-    Ok(file)
+    let text = serde_json::to_string_pretty(&settings)?;
+    let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());
+    if changed {
+        std::fs::write(&file, text)?;
+    }
+    Ok((file, changed))
 }
 
 // ---------------------------------------------------------------- the claude command
@@ -281,7 +286,7 @@ fn inline(ctx: &TurnCtx, text: &str) -> Result<String> {
 
 /// Starts the member's session with the prompt; returns the full session id.
 async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
-    let settings = write_settings(ctx)?;
+    let (settings, _) = write_settings(ctx)?;
     let system = ctx.home.join("members").join(ctx.member.id.to_string()).join("system.md");
     std::fs::write(&system, ctx.system)?;
     let mut args: Vec<String> = vec![
@@ -417,9 +422,16 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
         Some(s) => {
             // what the transcript held before this message: the turn is what follows
             let offset = transcript(s).and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
-            write_settings(&ctx)?; // the env may have changed (port, PATH)
-            match live(s) {
-                Some(l) if !l.socket.is_empty() && deliver(&l, s, ctx.prompt).await.is_ok() => {
+            // the env may have changed (a new daemon version: its PATH, port): a live session
+            // started with the old one is restarted, keeping its conversation
+            let (_, renewed) = write_settings(&ctx)?;
+            let running = live(s).filter(|l| !l.socket.is_empty());
+            if renewed && running.is_some() {
+                log(ctx.log, "--- the session's settings changed: restarted with them ---");
+                let _ = claude(ctx.cwd, &["stop".into(), short_id(s)]).await;
+            }
+            match running {
+                Some(l) if !renewed && deliver(&l, s, ctx.prompt).await.is_ok() => {
                     log(ctx.log, "--- into the session's inbox ---");
                 }
                 _ => wake(&ctx, s, ctx.prompt).await?,
@@ -529,6 +541,8 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     "UserPromptSubmit" => {
                         seen.working = true;
                         idle_since = None;
+                        // the model works on it now (until its first step shows)
+                        (ctx.activity)("thinking".into());
                         continue;
                     }
                     // background tasks still running: the session goes on; the status file tells
@@ -638,6 +652,9 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
                 out.did_work = true;
                 seen.working = true;
                 (ctx.activity)(a);
+            } else if thinks(&v) {
+                seen.working = true;
+                (ctx.activity)("thinking".into());
             }
             if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
                 seen.error = text_of(&v).map(|t| one_line(&t, 300));
@@ -694,6 +711,20 @@ fn activity(v: &Value) -> Option<String> {
     })
 }
 
+/// The model is thinking: it took a prompt, or wrote a thinking block (the transcript holds
+/// blocks once they are complete, so the step after it is not shown yet).
+fn thinks(v: &Value) -> bool {
+    match str_at(v, "/type") {
+        Some("user") => v.pointer("/message/content").is_some_and(Value::is_string),
+        Some("assistant") => v
+            .pointer("/message/content")
+            .and_then(Value::as_array)
+            .and_then(|c| c.last())
+            .is_some_and(|b| str_at(b, "/type") == Some("thinking")),
+        _ => false,
+    }
+}
+
 fn text_of(v: &Value) -> Option<String> {
     let content = v.pointer("/message/content")?;
     match content {
@@ -736,6 +767,11 @@ mod tests {
         let text = json!({"type":"assistant","message":{"content":[{"type":"text","text":"done.\nmore"}]}});
         assert_eq!(activity(&text).as_deref(), Some("done."));
         assert_eq!(activity(&json!({"type":"user","message":{"content":"hi"}})), None);
+        // a prompt taken, a thinking block: thinking; a tool result is not
+        assert!(thinks(&json!({"type":"user","message":{"content":"hi"}})));
+        assert!(thinks(&json!({"type":"assistant","message":{"content":[{"type":"thinking","thinking":""}]}})));
+        assert!(!thinks(&json!({"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}})));
+        assert!(!thinks(&tool));
         assert_eq!(strip_ansi("\u{1b}[2mbackgrounded\u{1b}[0m · ab12cd34"), "backgrounded · ab12cd34");
     }
 

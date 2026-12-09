@@ -19,7 +19,6 @@ pub const GUIDES: &[(&str, &str)] = &[
 pub struct Vars<'a> {
     pub member: &'a Member,
     pub group: &'a Group,
-    pub bin: &'a str,
     /// A folder of the member's own, outside the project (message drafts and other scratch files).
     pub scratch: &'a str,
 }
@@ -33,7 +32,6 @@ impl Vars<'_> {
             .replace("{{group}}", &self.group.name)
             .replace("{{cwd}}", &self.group.cwd)
             .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
-            .replace("{{bin}}", self.bin)
             .replace("{{scratch}}", self.scratch)
             .replace("{{lead_topics}}", lead_topics)
     }
