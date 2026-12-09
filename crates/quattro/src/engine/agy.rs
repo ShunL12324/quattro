@@ -25,6 +25,8 @@ use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// How long setup requests (initialize, session/new, …) may take.
 const ANSWER: Duration = Duration::from_secs(90);
+/// The text the agent is writing is reported at most this often.
+const TEXT_EVERY: Duration = Duration::from_secs(2);
 
 /// One member's `agy acp` process.
 struct Agent {
@@ -302,7 +304,12 @@ async fn follow(
     // one takes over)
     let mut answer = prompt(a, session, ctx.prompt)?;
     let mut stopping = false;
+    // what the agent shows now: the text it is writing (since its last step), or thinking
     let mut text = String::new();
+    let mut text_shown: Option<(tokio::time::Instant, String)> = None;
+    // the agent has the prompt: it works on it until its first step shows
+    let mut thinking = true;
+    (ctx.activity)("thinking".into());
     let deadline = tokio::time::sleep(MAX_TURN);
     tokio::pin!(deadline);
     loop {
@@ -329,9 +336,26 @@ async fn follow(
                         out.did_work = true;
                         let name = str_at(u, "/name").or(str_at(u, "/title")).unwrap_or("tool");
                         (ctx.activity)(describe_tool(name, u.get("args").or(u.get("rawInput"))));
+                        (thinking, text_shown) = (false, None);
+                        text.clear();
+                    }
+                    Some("agent_thought_chunk") if !thinking => {
+                        thinking = true;
+                        (ctx.activity)("thinking".into());
                     }
                     Some("agent_message_chunk") => {
+                        if thinking {
+                            thinking = false;
+                            text.clear();
+                        }
                         text.push_str(str_at(u, "/content/text").unwrap_or(""));
+                        let line = one_line(&text, 120);
+                        let due = text_shown.as_ref().is_none_or(|(at, shown)| at.elapsed() >= TEXT_EVERY && *shown != line);
+                        if !line.is_empty() && due {
+                            out.did_work = true;
+                            (ctx.activity)(line.clone());
+                            text_shown = Some((tokio::time::Instant::now(), line));
+                        }
                     }
                     _ => {}
                 }
