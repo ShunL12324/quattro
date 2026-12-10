@@ -231,7 +231,8 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
     let cwd = ctx.cwd.to_string_lossy().into_owned();
     let meta = json!({ "antigravity": { "systemPrompt": { "append": ctx.system } } });
     let id = match (mine, open) {
-        (Some(s), Some((o, _))) if o == s => s.to_string(),
+        // (a reload loads the open session again: it then takes new MCP servers)
+        (Some(s), Some((o, _))) if o == s && !ctx.reload => s.to_string(),
         (Some(s), _) => {
             match a
                 .call("session/load", json!({ "sessionId": s, "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER)

@@ -109,6 +109,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route(&format!("{g}/former/{{id}}/rejoin"), post(rejoin))
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
+        .route(&format!("{g}/reload"), post(reload))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
         .route(&format!("{g}/runs"), get(list_runs))
@@ -505,6 +506,19 @@ async fn member_action(State(app): AppState, Path((key, name, action)): Path<(St
         other => return Err(anyhow::anyhow!("unknown action {other:?} (stop, retry, reset)").into()),
     };
     ok(m)
+}
+
+#[derive(Deserialize)]
+struct Reload {
+    by: String,
+    /// The member to reload (the lead's call); none: `by` itself.
+    member: Option<String>,
+}
+
+/// A member's engine reloads its setup (MCP servers, skills) when its next turn starts (App::reload).
+async fn reload(State(app): AppState, Path(key): Path<String>, Json(b): Json<Reload>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.reload(g.id, &b.by, b.member.as_deref())?)
 }
 
 // ---------------------------------------------------------------- cards

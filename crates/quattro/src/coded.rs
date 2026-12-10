@@ -73,6 +73,15 @@ impl Notice {
         Self { code: "member_rejoined", params: json!({ "by": by, "member": member, "memory": memory }), text }
     }
 
+    /// A member reloaded its engine setup and is woken to go on.
+    pub fn reloaded(member: &str) -> Self {
+        Self {
+            code: "reloaded",
+            params: json!({ "member": member }),
+            text: format!("@{member}: your MCP servers and skills are reloaded; the new ones are ready. Go on."),
+        }
+    }
+
     pub fn chain_paused(count: i64) -> Self {
         Self {
             code: "chain_paused",

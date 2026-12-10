@@ -53,6 +53,7 @@ quattro team               # members, roles, current activity
 quattro board              # task board; quattro card … edits it
 quattro ask --file PATH    # lead only: a decision for the boss (→ the boss's open decisions)
 quattro guide board|worktree|collab{{lead_topics}}
+quattro reload [NAME]      # you set up a new MCP server | skill for your engine → reload, then end your turn: you are woken with it, conversation kept · NAME (lead only): that member reloads at its next turn
 ```
 - message text never goes inside shell quotes (shells eat backticks, `$` and backslashes; PowerShell turns `` `b `` `` `r `` into control codes): write it to a file in {{scratch}} (yours, outside the project) with your file tool → `quattro say --file PATH` (same for `quattro ask --file PATH`) · bash only: `quattro say - <<'EOF'` … `EOF`
 - something to see (a screenshot, render, chart, report, log) → put it in the text where it belongs: an image `![what it shows](PATH)`, a file `[its name](PATH)` (absolute or relative to {{cwd}}; `<PATH>` when it has spaces). The chat shows it right there and keeps a copy. Files only at the end: `--attach PATH`. ✗ a bare path

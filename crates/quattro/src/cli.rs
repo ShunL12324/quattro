@@ -119,6 +119,10 @@ pub enum Cmd {
     Stop { name: String },
     /// Run a failed or stopped member's pending messages again (boss)
     Retry { name: String },
+    /// Reload your engine's MCP servers and skills (new ones you set up): after this turn you are
+    /// woken again with them, conversation kept. The lead may name a member: it reloads at its next
+    /// turn
+    Reload { name: Option<String> },
 }
 
 #[derive(Subcommand)]
@@ -542,6 +546,18 @@ pub fn run(cli: Cli) -> Result<()> {
         Cmd::Retry { name } => {
             c.send("POST", &ctx.path(&format!("/members/{name}/retry")), None)?;
             println!("{name} will run its pending messages again");
+        }
+        Cmd::Reload { name } => {
+            let body = json!({ "by": ctx.me, "member": name });
+            let m: Value = serde_json::from_str(&c.send("POST", &ctx.path("/reload"), Some(body))?)?;
+            let who = m["name"].as_str().unwrap_or_default();
+            if who == ctx.me {
+                println!(
+                    "you reload once this turn ends, then you are woken to go on (conversation kept): end your turn now"
+                );
+            } else {
+                println!("{who} reloads its MCP servers and skills when its next turn starts (conversation kept)");
+            }
         }
         Cmd::Daemon { .. } | Cmd::Group(_) => unreachable!(),
     }
