@@ -26,6 +26,12 @@ pub struct Vars<'a> {
 impl Vars<'_> {
     fn render(&self, template: &str) -> String {
         let lead_topics = if self.member.is_lead { "|recruit" } else { "" };
+        // the lead has the card basics in its own rules (lead.md ## BOARD)
+        let board_guide = if self.member.is_lead {
+            "before cards beyond the basics in ## BOARD"
+        } else {
+            "before touching cards"
+        };
         template
             .replace("{{name}}", &self.member.name)
             .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
@@ -34,6 +40,7 @@ impl Vars<'_> {
             .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
             .replace("{{scratch}}", self.scratch)
             .replace("{{lead_topics}}", lead_topics)
+            .replace("{{board_guide}}", board_guide)
     }
 }
 
@@ -180,4 +187,63 @@ pub fn wake(w: &Wake) -> String {
         "\nDecide what to do now. Others only see what you post with `quattro say`; your final answer is not shown to anyone.\n",
     );
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(is_lead: bool) -> Member {
+        Member {
+            id: 1,
+            group_id: 1,
+            name: "m".into(),
+            role: "r".into(),
+            engine: "claude".into(),
+            model: None,
+            effort: None,
+            instructions: String::new(),
+            is_lead,
+            session_id: None,
+            status: "idle".into(),
+            activity: String::new(),
+            cursor: 0,
+            created_at: String::new(),
+        }
+    }
+
+    fn group() -> Group {
+        Group {
+            id: 1,
+            name: "g".into(),
+            cwd: "/p".into(),
+            chain_budget: 0,
+            chain_used: 0,
+            paused: false,
+            im_channel: None,
+            created_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn system_prompts_fill_every_placeholder() {
+        let g = group();
+        for lead in [false, true] {
+            let m = member(lead);
+            let s = system(&Vars { member: &m, group: &g, scratch: "/s" });
+            assert!(!s.contains("{{"), "unfilled placeholder (lead: {lead})");
+            // the lead has the card basics inline; members read the board guide first
+            assert_eq!(s.contains("## BOARD"), lead);
+            assert_eq!(s.contains("`quattro guide board` before touching cards"), !lead);
+        }
+    }
+
+    #[test]
+    fn guides_fill_every_placeholder() {
+        let (m, g) = (member(true), group());
+        let v = Vars { member: &m, group: &g, scratch: "/s" };
+        for (topic, _) in GUIDES {
+            assert!(!guide(&v, topic).unwrap().contains("{{"), "unfilled placeholder in guide {topic}");
+        }
+    }
 }
