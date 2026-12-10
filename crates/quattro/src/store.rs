@@ -67,7 +67,10 @@ CREATE TABLE IF NOT EXISTS members (
     created_at TEXT NOT NULL,
     removed INTEGER NOT NULL DEFAULT 0,
     removed_at TEXT,
-    removed_by TEXT
+    removed_by TEXT,
+    -- reload the member's engine setup (MCP servers, skills) when its next turn starts: 1; and
+    -- wake it for that turn once its current one ends (it asked for itself): 2
+    reload INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS members_name ON members(group_id, name) WHERE removed = 0;
 CREATE TABLE IF NOT EXISTS messages (
@@ -261,6 +264,10 @@ fn migrate(conn: &Connection) -> Result<()> {
             "ALTER TABLE runs ADD COLUMN steps INTEGER NOT NULL DEFAULT 0;
              ALTER TABLE runs ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
         )?;
+    }
+    let has_reload = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'reload'")?.exists([])?;
+    if !has_reload {
+        conn.execute_batch("ALTER TABLE members ADD COLUMN reload INTEGER NOT NULL DEFAULT 0;")?;
     }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
@@ -704,6 +711,24 @@ impl Store {
             params![seen, id],
         )?;
         self.member(id)
+    }
+
+    /// The member's engine reloads its setup (MCP servers, skills) when its next turn starts;
+    /// `wake`: the member is woken for that turn once its current one ends.
+    pub fn request_reload(&self, id: i64, wake: bool) -> Result<()> {
+        let level = if wake { 2 } else { 1 };
+        self.conn.execute("UPDATE members SET reload = MAX(reload, ?) WHERE id = ?", params![level, id])?;
+        Ok(())
+    }
+
+    /// The member's turn ended: whether it is to be woken for its reload (asked once).
+    pub fn take_reload_wake(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE members SET reload = 1 WHERE id = ? AND reload = 2", [id])? > 0)
+    }
+
+    /// Whether the member's turn starting now reloads its setup (the request is taken).
+    pub fn take_reload(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE members SET reload = 0 WHERE id = ? AND reload = 1", [id])? > 0)
     }
 
     pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
@@ -1181,6 +1206,20 @@ mod tests {
         migrate(&s.conn).unwrap();
         assert_eq!(s.member_by_name(g.id, "lead").unwrap().role, "");
         assert_eq!(s.member_by_name(g.id, "dev").unwrap().role, "负责人", "only a lead's default is cleared");
+    }
+
+    #[test]
+    fn a_reload_is_taken_by_the_next_turn_only() {
+        let (s, _, lead) = setup();
+        assert!(!s.take_reload(lead.id).unwrap());
+        s.request_reload(lead.id, true).unwrap();
+        s.request_reload(lead.id, false).unwrap();
+        assert!(s.take_reload_wake(lead.id).unwrap(), "asked for itself: woken");
+        assert!(!s.take_reload_wake(lead.id).unwrap(), "woken once");
+        assert!(s.take_reload(lead.id).unwrap(), "the next turn reloads");
+        assert!(!s.take_reload(lead.id).unwrap(), "once");
+        s.request_reload(lead.id, false).unwrap();
+        assert!(!s.take_reload_wake(lead.id).unwrap(), "reloaded by someone else: not woken");
     }
 
     #[test]

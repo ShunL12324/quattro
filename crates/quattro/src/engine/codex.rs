@@ -382,6 +382,12 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
 }
 
 async fn turn(srv: &Server, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
+    if ctx.reload {
+        // the server reads its MCP servers again, for every thread it has (skills are read anew
+        // each turn anyway)
+        srv.call("config/mcpServer/reload", Value::Null).await?;
+        log(ctx.log, "--- codex: reloaded the MCP servers ---");
+    }
     let thread = thread(srv, ctx).await?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     let (tx, mut events) = mpsc::unbounded_channel();

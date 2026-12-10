@@ -424,10 +424,14 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             let offset = transcript(s).and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
             // the env may have changed (a new daemon version: its PATH, port): a live session
             // started with the old one is restarted, keeping its conversation
-            let (_, renewed) = write_settings(&ctx)?;
+            // so does a reload the boss asked for (a live session does not take new MCP servers
+            // or skills; one that starts reads them)
+            let (_, changed) = write_settings(&ctx)?;
+            let renewed = changed || ctx.reload;
             let running = live(s).filter(|l| !l.socket.is_empty());
             if renewed && running.is_some() {
-                log(ctx.log, "--- the session's settings changed: restarted with them ---");
+                let why = if changed { "the session's settings changed" } else { "reload" };
+                log(ctx.log, &format!("--- {why}: restarted the session ---"));
                 let _ = claude(ctx.cwd, &["stop".into(), short_id(s)]).await;
             }
             match running {
