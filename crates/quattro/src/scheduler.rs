@@ -168,6 +168,8 @@ struct Turn {
     hooks: Option<mpsc::UnboundedReceiver<serde_json::Value>>,
     /// A turn a previous daemon left: what its engine needs to follow it on.
     adopt: Option<serde_json::Value>,
+    /// The member's engine reloads its setup before this turn (App::reload).
+    reload: bool,
     /// Where the engine's handoff reports go (RunHandle::handoff).
     handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
 }
@@ -220,6 +222,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let read_to = db.max_message_id(m.group_id)?;
     db.advance_cursor(m.id, read_to)?;
     let member = db.set_status(m.id, "working", "starting")?;
+    let reload = db.take_reload(m.id)?;
 
     // Routed messages always; recent unrouted chat as context, capped.
     let ambient: Vec<Message> =
@@ -255,7 +258,9 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         cards: &cards,
         im,
     });
-    Ok(Some(begin(app, member, group, run, system, prompt, None, 0)))
+    let mut turn = begin(app, member, group, run, system, prompt, None, 0);
+    turn.reload = reload;
+    Ok(Some(turn))
 }
 
 /// Registers a turn as running (its handle: stop, live input, hook reports, handoff) and tells
@@ -294,6 +299,7 @@ fn begin(
         live,
         hooks,
         adopt,
+        reload: false,
         handoff: Arc::default(),
     };
     app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
@@ -368,6 +374,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             activity: &report,
             step: &step,
             handoff: &handoff,
+            reload: t.reload,
             adopt: t.adopt.as_ref(),
         };
         engine::run_turn(&t.member.engine, ctx).await
@@ -418,6 +425,11 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
             app.emit(Event::Run { group_id: t.group.id, run });
             if let Some(m) = member {
                 app.emit_member(&m);
+            }
+            // it asked to reload: woken to go on (its next turn reloads); a turn that did not end
+            // well reloads next time without a wake
+            if app.db().take_reload_wake(t.member.id).unwrap_or(false) && out.ok {
+                app.notify(t.group.id, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
             }
             if !out.ok && !out.stopped {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();

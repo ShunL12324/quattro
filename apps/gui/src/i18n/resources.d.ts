@@ -373,6 +373,7 @@ export interface Resources {
     "card_ready": "#card-{{done}} is done: {{member}} can start #card-{{card}} ({{title}}) now.";
     "card_ready_nobody": "#card-{{done}} is done: #card-{{card}} ({{title}}) can start now, but nobody is assigned to it.";
     "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done, so it is done too; the lead checks the result.";
+    "reloaded": "{{member}} reloaded its MCP servers and skills and carries on";
   };
   "panel": {
     "tabs": {
