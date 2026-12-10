@@ -19,7 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
-use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+use super::{Outcome, TurnCtx, describe_tool, edited_files, log, one_line, parse_json, str_at};
 
 /// A turn longer than this is stopped.
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
@@ -335,7 +335,9 @@ async fn follow(
                     Some("tool_call") => {
                         out.did_work = true;
                         let name = str_at(u, "/name").or(str_at(u, "/title")).unwrap_or("tool");
-                        (ctx.activity)(describe_tool(name, u.get("args").or(u.get("rawInput"))));
+                        let input = u.get("args").or(u.get("rawInput"));
+                        (ctx.step)(edited_files(name, input));
+                        (ctx.activity)(describe_tool(name, input));
                         (thinking, text_shown) = (false, None);
                         text.clear();
                     }

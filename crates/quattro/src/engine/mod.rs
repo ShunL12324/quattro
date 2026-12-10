@@ -55,6 +55,9 @@ pub struct TurnCtx<'a> {
     pub hooks: Option<&'a mut mpsc::UnboundedReceiver<Value>>,
     /// Reports what the agent is doing now (one line).
     pub activity: &'a (dyn Fn(String) + Send + Sync),
+    /// Reports a step the agent took (a tool call) with the files it changes (an edit; paths as
+    /// the agent gives them, none for other tools).
+    pub step: &'a (dyn Fn(Vec<String>) + Send + Sync),
     /// The engine reports what another daemon would need to follow this turn on (adoptable
     /// engines, once the turn runs outside the daemon; again when it changes).
     pub handoff: &'a (dyn Fn(Value) + Send + Sync),
@@ -184,6 +187,34 @@ pub(crate) fn describe_tool(name: &str, input: Option<&Value>) -> String {
     }
 }
 
+/// The files an edit tool call changes, from its name and input (each engine names its edit tools
+/// and their path argument differently); none for other tools.
+pub(crate) fn edited_files(name: &str, input: Option<&Value>) -> Vec<String> {
+    const EDITS: [&str; 9] = [
+        "edit",
+        "write",
+        "multiedit",
+        "notebookedit",
+        "edit_file",
+        "write_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+    ];
+    const KEYS: [&str; 6] = ["filepath", "notebookpath", "absolutepath", "targetfile", "path", "file"];
+    if !EDITS.contains(&name.to_ascii_lowercase().as_str()) {
+        return vec![];
+    }
+    let Some(o) = input.and_then(Value::as_object) else { return vec![] };
+    KEYS.iter()
+        .find_map(|k| {
+            o.iter().find(|(key, _)| key.replace(['_', '-'], "").eq_ignore_ascii_case(k)).and_then(|(_, v)| v.as_str())
+        })
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| vec![p.to_string()])
+        .unwrap_or_default()
+}
+
 /// Appends a line to a run's log.
 pub(crate) fn log(path: &Path, line: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
@@ -204,5 +235,16 @@ mod tests {
         let claude = serde_json::json!({ "file_path": "a.rs" });
         assert_eq!(describe_tool("Read", Some(&claude)), "Read: a.rs");
         assert_eq!(describe_tool("thing", None), "thing");
+    }
+
+    #[test]
+    fn files_an_edit_changes() {
+        let claude = serde_json::json!({ "file_path": "C:/p/a.rs", "old_string": "x" });
+        assert_eq!(edited_files("Edit", Some(&claude)), ["C:/p/a.rs"]);
+        let agy = serde_json::json!({ "TargetFile": "/p/b.ts", "CodeContent": "y" });
+        assert_eq!(edited_files("write_to_file", Some(&agy)), ["/p/b.ts"]);
+        let read = serde_json::json!({ "file_path": "C:/p/a.rs" });
+        assert!(edited_files("Read", Some(&read)).is_empty());
+        assert!(edited_files("Bash", Some(&serde_json::json!({ "command": "rm a" }))).is_empty());
     }
 }

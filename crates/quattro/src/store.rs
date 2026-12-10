@@ -123,6 +123,9 @@ CREATE TABLE IF NOT EXISTS runs (
     status TEXT NOT NULL DEFAULT 'running',
     error TEXT,
     log_path TEXT NOT NULL DEFAULT '',
+    -- the agent's steps so far, and the files they changed (JSON list)
+    steps INTEGER NOT NULL DEFAULT 0,
+    files TEXT NOT NULL DEFAULT '[]',
     -- set when a daemon handing over leaves the run to its successor (what the engine needs to
     -- follow the turn on); cleared when the successor takes it
     handoff TEXT
@@ -212,6 +215,8 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
         status: r.get("status")?,
         error: r.get("error")?,
         log_path: r.get("log_path")?,
+        steps: r.get("steps")?,
+        files: serde_json::from_str(&r.get::<_, String>("files")?).unwrap_or_default(),
     })
 }
 
@@ -248,6 +253,13 @@ fn migrate(conn: &Connection) -> Result<()> {
         conn.execute_batch(
             "ALTER TABLE members ADD COLUMN removed_at TEXT;
              ALTER TABLE members ADD COLUMN removed_by TEXT;",
+        )?;
+    }
+    let has_steps = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'steps'")?.exists([])?;
+    if !has_steps {
+        conn.execute_batch(
+            "ALTER TABLE runs ADD COLUMN steps INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE runs ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
         )?;
     }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
@@ -1123,6 +1135,15 @@ impl Store {
         self.conn.execute(
             "UPDATE runs SET status = ?, error = ?, ended_at = ? WHERE id = ?",
             params![status, error, now(), id],
+        )?;
+        self.run(id)
+    }
+
+    /// The run's steps so far and the files they changed.
+    pub fn set_run_stats(&self, id: i64, steps: i64, files: &[String]) -> Result<Run> {
+        self.conn.execute(
+            "UPDATE runs SET steps = ?, files = ? WHERE id = ?",
+            params![steps, serde_json::to_string(files)?, id],
         )?;
         self.run(id)
     }
