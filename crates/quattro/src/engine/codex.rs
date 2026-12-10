@@ -496,6 +496,11 @@ async fn follow(
                 let p = &v["params"];
                 match method {
                     "item/started" | "item/completed" => {
+                        if method == "item/started"
+                            && let Some(files) = step(&p["item"])
+                        {
+                            (ctx.step)(files);
+                        }
                         if let Some(a) = activity(&p["item"], method == "item/completed") {
                             out.did_work = true;
                             (ctx.activity)(a);
@@ -528,6 +533,21 @@ async fn follow(
                 return Ok(out);
             }
         }
+    }
+}
+
+/// A thread item that is a step of the agent (a command, an edit, a tool call), with the files it
+/// changes.
+fn step(item: &Value) -> Option<Vec<String>> {
+    match str_at(item, "/type")? {
+        "fileChange" => Some(
+            item.get("changes")
+                .and_then(Value::as_array)
+                .map(|c| c.iter().filter_map(|x| str_at(x, "/path")).map(String::from).collect())
+                .unwrap_or_default(),
+        ),
+        "commandExecution" | "mcpToolCall" | "webSearch" => Some(vec![]),
+        _ => None,
     }
 }
 
