@@ -139,6 +139,12 @@ pub struct Run {
     pub status: String,
     pub error: Option<String>,
     pub log_path: String,
+    /// Steps the agent took so far (its tool calls).
+    #[serde(default)]
+    pub steps: i64,
+    /// Files its steps changed (edits; not the member's scratch folder), first change first.
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 /// Live update pushed to the GUI over server-sent events.

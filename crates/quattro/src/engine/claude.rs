@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+use super::{Outcome, TurnCtx, describe_tool, edited_files, log, one_line, parse_json, str_at};
 
 /// How often the session's status and transcript are read while a turn runs.
 const POLL: Duration = Duration::from_millis(600);
@@ -648,6 +648,9 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
     for line in read_new(p, offset) {
         log(ctx.log, &line);
         if let Some(v) = parse_json(&line) {
+            for (name, input) in tool_calls(&v) {
+                (ctx.step)(edited_files(name, input));
+            }
             if let Some(a) = activity(&v) {
                 out.did_work = true;
                 seen.working = true;
@@ -709,6 +712,19 @@ fn activity(v: &Value) -> Option<String> {
         Some("text") => str_at(b, "/text").filter(|t| !t.trim().is_empty()).map(|t| one_line(t, 120)),
         _ => None,
     })
+}
+
+/// The tool calls in an assistant transcript entry: name and input.
+fn tool_calls(v: &Value) -> Vec<(&str, Option<&Value>)> {
+    if str_at(v, "/type") != Some("assistant") {
+        return vec![];
+    }
+    let blocks = v.pointer("/message/content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    blocks
+        .iter()
+        .filter(|b| str_at(b, "/type") == Some("tool_use"))
+        .map(|b| (str_at(b, "/name").unwrap_or("tool"), b.get("input")))
+        .collect()
 }
 
 /// The model is thinking: it took a prompt, or wrote a thinking block (the transcript holds

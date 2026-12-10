@@ -335,6 +335,20 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 app.emit_member(&m);
             }
         };
+        // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
+        let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
+        let scratch = app.scratch_dir(member_id);
+        let (run_id, group_id) = (t.run.id, t.group.id);
+        let step = |files: Vec<String>| {
+            let (steps, files) = {
+                let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
+                s.add(files, &cwd, &scratch);
+                (s.steps, s.files.clone())
+            };
+            if let Ok(run) = app.db().set_run_stats(run_id, steps, &files) {
+                app.emit(Event::Run { group_id, run });
+            }
+        };
         let slot = t.handoff.clone();
         let handoff = move |state: serde_json::Value| *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
         let ctx = engine::TurnCtx {
@@ -352,6 +366,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             live: t.live.as_mut(),
             hooks: t.hooks.as_mut(),
             activity: &report,
+            step: &step,
             handoff: &handoff,
             adopt: t.adopt.as_ref(),
         };
@@ -414,6 +429,34 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
     app.wake.notify_one();
 }
 
+/// A run's steps so far and the files they changed.
+struct Stats {
+    steps: i64,
+    files: Vec<String>,
+}
+
+impl Stats {
+    /// One more step, changing `files` (a relative path is in `cwd`). Files in `skip` (the
+    /// member's scratch folder) are not counted; a file changed again is listed once.
+    fn add(&mut self, files: Vec<String>, cwd: &Path, skip: &Path) {
+        // compared with `/` and, on Windows, in any case
+        let key = |p: &Path| {
+            let s = p.to_string_lossy().replace('\\', "/");
+            if cfg!(windows) { s.to_lowercase() } else { s }
+        };
+        let skip = format!("{}/", key(skip).trim_end_matches('/'));
+        self.steps += 1;
+        for f in files {
+            let path = cwd.join(&f);
+            let shown = path.to_string_lossy().replace('\\', "/");
+            if key(&path).starts_with(&skip) || self.files.iter().any(|x| key(Path::new(x)) == key(&path)) {
+                continue;
+            }
+            self.files.push(shown);
+        }
+    }
+}
+
 /// `path` with the directory of this executable first, so agents find `quattro`.
 fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
     let mut dirs: Vec<PathBuf> = bin.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default();
@@ -426,6 +469,17 @@ mod tests {
     use super::*;
     use crate::app::Config;
     use crate::store::{MemberConfig, MessageExtra, Store};
+
+    #[test]
+    fn steps_and_the_files_they_change() {
+        let (cwd, scratch) = (Path::new("/work/app"), Path::new("/home/q/members/3/scratch"));
+        let mut s = Stats { steps: 2, files: vec!["/work/app/a.rs".into()] };
+        s.add(vec![], cwd, scratch);
+        s.add(vec!["src/b.rs".into(), "/work/app/a.rs".into()], cwd, scratch);
+        s.add(vec!["/home/q/members/3/scratch/note.md".into()], cwd, scratch);
+        assert_eq!(s.steps, 5, "every step counts, an edit of a scratch file too");
+        assert_eq!(s.files, ["/work/app/a.rs", "/work/app/src/b.rs"], "once each, scratch left out");
+    }
 
     #[tokio::test]
     async fn a_lead_starts_while_member_turns_fill_the_cap() {
