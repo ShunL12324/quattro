@@ -397,6 +397,7 @@ export interface Resources {
     "live": {
       "forM": "{{m}}m {{s}}s so far";
       "forH": "{{h}}h {{m}}m so far";
+      "forS": "{{s}}s so far";
       "steps_one": "{{count}} step";
       "steps_other": "{{count}} steps";
       "files_one": "{{count}} file changed";

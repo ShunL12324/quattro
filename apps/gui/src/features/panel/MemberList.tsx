@@ -1,17 +1,18 @@
 // The members, one row each: portrait, name, role, and whether it is working. A working member is a
 // card that unfolds into its running turn: the current step, how long it has run, how many steps,
-// the files it changed and its last few actions, read from the tail of the turn's log.
+// the files it changed (the daemon counts them on the run) and its last few actions (the tail of the
+// turn's log).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, BusyBadge, Icon } from "../../design";
-import { type Member, type Run } from "../../lib/api";
+import { type Member } from "../../lib/api";
 import { activityLabel, fileName, roleLabel, toolKind } from "../../lib/format";
 import { readableRun, type RunStep } from "../../lib/runlog";
-import { actions, useStore } from "../../lib/store";
+import { actions, liveKey, useStore } from "../../lib/store";
 
-/** Log lines read from the end of a running turn's log when unfolded. */
-const TAIL = 3000;
+/** Log lines read from the end of a running turn's log when unfolded (each is one engine event). */
+const TAIL = 80;
 /** At most one log read per this many ms while the activity changes. */
 const EVERY_MS = 1500;
 /** Last actions shown in an unfolded card. */
@@ -42,7 +43,7 @@ function useElapsed(iso: string | undefined): number | null {
 }
 
 /** A step said briefly, for one narrow line: a command without its tool's name or a leading
- *  `cd <dir> &&`, a file by its name; other states as activityLabel says them. */
+ *  `cd <dir> &&` (or git's `-C <dir>`), a file by its name; other states as activityLabel says them. */
 function brief(step: string): string {
   const m = step.trim().match(/^([\w .-]+?):\s*([\s\S]*)$/);
   if (!m) return activityLabel(step);
@@ -50,7 +51,9 @@ function brief(step: string): string {
   const kind = toolKind(tool);
   if (kind === "run") {
     const cmd = arg.replace(/^(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*)+/, "").trim();
-    return (cmd.split(/\r?\n/).find((l) => l.trim()) ?? cmd).replace(/\s+/g, " ");
+    // `git -C <dir> …` says the same as `git …` here
+    const said = cmd.replace(/^git\s+-C\s+(?:"[^"]*"|'[^']*'|\S+)/, "git");
+    return (said.split(/\r?\n/).find((l) => l.trim()) ?? said).replace(/\s+/g, " ");
   }
   if ((kind === "edit" || kind === "read") && arg) return fileName(arg);
   return activityLabel(step);
@@ -59,37 +62,48 @@ function brief(step: string): string {
 /** Hours, minutes and seconds of a span. */
 const hms = (secs: number) => ({ h: Math.floor(secs / 3600), m: Math.floor((secs % 3600) / 60), s: secs % 60 });
 
-/** A working member's running turn and, when `detailed`, its steps (refreshed as its activity changes). */
+/** A working member's running turn (kept current by run events; read once if none came yet) and,
+ *  when `detailed`, the steps at the tail of its log (re-read as its activity changes). */
 function useLiveRun(groupId: number, member: string, activity: string, detailed: boolean) {
   const api = useStore((s) => s.api)!;
-  const [run, setRun] = useState<Run | null>(null);
+  const run = useStore((s) => s.liveRuns[liveKey(groupId, member)]);
   const [steps, setSteps] = useState<RunStep[] | null>(null);
   const last = useRef(0);
+  const runId = run?.id;
   useEffect(() => {
+    if (runId !== undefined) return;
     let live = true;
-    const read = async () => {
-      last.current = Date.now();
-      try {
-        let current = run;
-        if (!current) {
-          current = (await api.runs(groupId, member)).find((r) => r.status === "running") ?? null;
-          if (live) setRun(current);
-        }
-        if (!current || !detailed) return;
-        const log = await api.runLog(current.id, TAIL);
-        if (live) setSteps(readableRun(log));
-      } catch {
-        // the turn just ended: the next activity reads again
-        if (live) setRun(null);
-      }
+    api.runs(groupId, member).then(
+      (runs) => {
+        const running = runs.find((r) => r.status === "running");
+        if (live && running) actions.liveRun(running);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
     };
-    const wait = run && detailed ? Math.max(0, last.current + EVERY_MS - Date.now()) : 0;
-    const timer = setTimeout(read, wait);
+  }, [api, groupId, member, runId]);
+  useEffect(() => {
+    if (runId === undefined || !detailed) return;
+    let live = true;
+    const timer = setTimeout(
+      async () => {
+        last.current = Date.now();
+        try {
+          const log = await api.runLog(runId, TAIL);
+          if (live) setSteps(readableRun(log));
+        } catch {
+          // the turn just ended: the row goes with it
+        }
+      },
+      Math.max(0, last.current + EVERY_MS - Date.now()),
+    );
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [api, groupId, member, activity, detailed, run]);
+  }, [api, runId, activity, detailed]);
   return { run, steps };
 }
 
@@ -165,7 +179,7 @@ export function MemberList({
 function Took({ secs, short = false }: { secs: number; short?: boolean }) {
   const { t } = useTranslation("panel");
   const { h, m, s } = hms(secs);
-  if (!short) return h ? t("live.forH", { h, m }) : t("live.forM", { m, s });
+  if (!short) return h ? t("live.forH", { h, m }) : m ? t("live.forM", { m, s }) : t("live.forS", { s });
   return h ? t("live.shortH", { h, m }) : m ? t("live.shortM", { m }) : t("live.shortS", { s });
 }
 
@@ -205,20 +219,27 @@ function WorkingRow({
           <Icon name="chevron-down" size={14} />
         </span>
       </button>
-      {open && <LiveBody m={m} secs={secs} steps={steps} />}
+      {open && <LiveBody m={m} secs={secs} count={run?.steps} files={run?.files ?? []} steps={steps} />}
     </div>
   );
 }
 
-function LiveBody({ m, secs, steps }: { m: Member; secs: number | null; steps: RunStep[] | null }) {
+function LiveBody({
+  m,
+  secs,
+  count,
+  files,
+  steps,
+}: {
+  m: Member;
+  secs: number | null;
+  /** Steps so far, as the daemon counts them (unknown until the run is read). */
+  count: number | undefined;
+  files: string[];
+  steps: RunStep[] | null;
+}) {
   const { t } = useTranslation("panel");
-  const { tools, files, recent } = useMemo(() => {
-    const all = steps ?? [];
-    const tools = all.filter((s) => s.kind === "cmd" || s.kind === "edit" || s.kind === "read" || s.kind === "say");
-    const files = [...new Set(all.flatMap((s) => (s.kind === "edit" && s.path ? [s.path] : [])))];
-    const recent = all.filter((s) => s.kind in STEP_ICON).slice(-SHOWN);
-    return { tools, files, recent };
-  }, [steps]);
+  const recent = useMemo(() => (steps ?? []).filter((s) => s.kind in STEP_ICON).slice(-SHOWN), [steps]);
   return (
     <div className="ml-live">
       <div className="ml-facts">
@@ -228,11 +249,11 @@ function LiveBody({ m, secs, steps }: { m: Member; secs: number | null; steps: R
             <Took secs={secs} />
           </span>
         )}
-        {steps && (
+        {count !== undefined && (
           <>
             <span className="ml-fact">
               <Icon name="stages" size={13} />
-              {t("live.steps", { count: tools.length })}
+              {t("live.steps", { count })}
             </span>
             <span className="ml-fact">
               <Icon name="edit" size={13} />
