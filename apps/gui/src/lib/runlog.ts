@@ -11,6 +11,8 @@ export interface RunStep {
   title: string;
   detail?: string;
   failed?: boolean;
+  /** The file an edit step changed. */
+  path?: string;
 }
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "\n…" : s);
@@ -42,7 +44,11 @@ function toolStep(name: string, input: Obj): RunStep {
       : tool === "read"
         ? "read"
         : "cmd";
-  return { kind, title: kind === "cmd" ? `${name}: ${clip(arg, 300)}` : activityLabel(`${name}: ${arg}`) };
+  return {
+    kind,
+    title: kind === "cmd" ? `${name}: ${clip(arg, 300)}` : activityLabel(`${name}: ${arg}`),
+    ...(kind === "edit" && arg ? { path: arg } : {}),
+  };
 }
 
 /** A Codex command as written, without the shell it runs in (`"…pwsh.exe" -Command '…'`): its
@@ -130,6 +136,7 @@ export function readableRun(log: string): RunStep[] {
           const kind = str(obj(obj(c).kind).type);
           steps.push({
             kind: "edit",
+            path: str(obj(c).path),
             title: i18n.t(
               kind === "add"
                 ? "activity:log.added"

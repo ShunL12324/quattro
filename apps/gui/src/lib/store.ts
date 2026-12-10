@@ -11,6 +11,7 @@ import {
   type ImStatus,
   type Member,
   type Message,
+  type Run,
 } from "./api";
 import { followAppLanguage, syncImLang } from "./im";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
@@ -70,6 +71,9 @@ export interface State {
   unread: Record<number, number>;
   /** Increments on daemon run events so open member pages refresh live. */
   runSeq: number;
+  /** Each working member's running turn (its steps and changed files grow as it goes), keyed by
+   *  liveKey(group, member); filled by run events, seeded by the member list when it opens. */
+  liveRuns: Record<string, Run>;
   /** The daemon is handing over to a newer one (after an update). */
   draining: boolean;
   /** IM channels (WeChat …): login, push window, groups on them. */
@@ -165,6 +169,7 @@ let state: State = {
   seen: loadSeen(),
   unread: {},
   runSeq: 0,
+  liveRuns: {},
   draining: false,
   im: [],
   viewer: null,
@@ -189,6 +194,18 @@ export function useStore<T>(select: (s: State) => T): T {
 }
 
 /** Replaces or inserts by id, keeping id order. */
+/** The key of a member's running turn in `liveRuns`. */
+export const liveKey = (groupId: number, member: string) => `${groupId}:${member}`;
+
+/** liveRuns with a run in it while it runs, and without it once it ended. */
+function withRun(runs: Record<string, Run>, run: Run): Record<string, Run> {
+  const key = liveKey(run.group_id, run.member);
+  if (run.status === "running") return { ...runs, [key]: run };
+  if (runs[key]?.id !== run.id) return runs;
+  const { [key]: _ended, ...rest } = runs; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return rest;
+}
+
 function upsert<T extends { id: number }>(list: T[] = [], item: T): T[] {
   const i = list.findIndex((x) => x.id === item.id);
   if (i >= 0) return list.map((x) => (x.id === item.id ? { ...x, ...item } : x));
@@ -311,6 +328,10 @@ function mergeMessages(current: Message[] = [], incoming: Message[]) {
 }
 
 export const actions = {
+  /** A running turn read from the daemon (the member list opening before any run event came). */
+  liveRun(run: Run) {
+    set((s) => ({ liveRuns: withRun(s.liveRuns, run) }));
+  },
   start(api: Api) {
     set({ api, changes: {}, connected: null, error: null });
     followAppLanguage();
@@ -567,7 +588,7 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "run":
       if (state.active === e.group_id && e.run.ended_at) void refreshChanges(e.group_id);
-      set((s) => ({ runSeq: s.runSeq + 1 }));
+      set((s) => ({ runSeq: s.runSeq + 1, liveRuns: withRun(s.liveRuns, e.run) }));
       break;
     case "draining":
       set({ draining: true });
