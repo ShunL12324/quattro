@@ -65,7 +65,10 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
     let started_with = hash(&[&ctx.cwd.to_string_lossy(), &env_key.join("\n")]);
     let mut all = agents().lock().await;
     if let Some(a) =
-        all.get(&ctx.member.id).filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with)
+        // (a reload starts a new process: one that runs reads its MCP servers only now and then)
+        all
+            .get(&ctx.member.id)
+            .filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with && !ctx.reload)
     {
         a.turns.fetch_add(1, Ordering::SeqCst);
         return Ok(a.clone());
@@ -231,8 +234,7 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
     let cwd = ctx.cwd.to_string_lossy().into_owned();
     let meta = json!({ "antigravity": { "systemPrompt": { "append": ctx.system } } });
     let id = match (mine, open) {
-        // (a reload loads the open session again: it then takes new MCP servers)
-        (Some(s), Some((o, _))) if o == s && !ctx.reload => s.to_string(),
+        (Some(s), Some((o, _))) if o == s => s.to_string(),
         (Some(s), _) => {
             match a
                 .call("session/load", json!({ "sessionId": s, "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER)

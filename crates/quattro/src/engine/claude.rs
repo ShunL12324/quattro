@@ -216,6 +216,9 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
             .collect();
     let settings = json!({
         "crossSessionInbound": "accept",
+        // a project's own MCP servers (.mcp.json) start without asking: a session started in the
+        // background cannot answer that question and waits on it for good
+        "enableAllProjectMcpServers": true,
         "worktree": { "bgIsolation": "none" },
         "env": env,
         "hooks": hooks,
@@ -307,13 +310,8 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
     let out = claude(ctx.cwd, &args).await?;
-    // "backgrounded · 2a5a5728 · name": the short id starts the full session id
-    let short = out
-        .split("backgrounded")
-        .nth(1)
-        .and_then(|rest| rest.split(|c: char| !c.is_ascii_hexdigit()).find(|w| w.len() >= 6))
-        .with_context(|| format!("claude --bg did not start a session: {}", one_line(&out, 200)))?
-        .to_string();
+    let short =
+        backgrounded(&out).with_context(|| format!("claude --bg did not start a session: {}", one_line(&out, 200)))?;
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         if let Some(id) = full_id(&short) {
@@ -322,6 +320,15 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     bail!("the new Claude Code session {short} did not appear")
+}
+
+/// The job `claude --bg` started: "backgrounded · 2a5a5728 · name" (the short id starts the full
+/// session id).
+fn backgrounded(out: &str) -> Option<String> {
+    out.split("backgrounded")
+        .nth(1)
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_hexdigit()).find(|w| w.len() >= 6))
+        .map(String::from)
 }
 
 /// The full id of a session from the short id `claude --bg` prints.
@@ -424,15 +431,20 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             let offset = transcript(s).and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
             // the env may have changed (a new daemon version: its PATH, port): a live session
             // started with the old one is restarted, keeping its conversation
-            // so does a reload the boss asked for (a live session does not take new MCP servers
+            // so does a reload asked for (a live session does not take new MCP servers
             // or skills; one that starts reads them)
             let (_, changed) = write_settings(&ctx)?;
             let renewed = changed || ctx.reload;
             let running = live(s).filter(|l| !l.socket.is_empty());
-            if renewed && running.is_some() {
+            if renewed && let Some(l) = &running {
                 let why = if changed { "the session's settings changed" } else { "reload" };
                 log(ctx.log, &format!("--- {why}: restarted the session ---"));
                 let _ = claude(ctx.cwd, &["stop".into(), short_id(s)]).await;
+                // its process gone before it is woken (a wake while it goes down goes down with it)
+                let deadline = Instant::now() + Duration::from_secs(15);
+                while process_alive(l.pid) && Instant::now() < deadline {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
             }
             match running {
                 Some(l) if !renewed && deliver(&l, s, ctx.prompt).await.is_ok() => {
@@ -460,13 +472,18 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
     let args = ["--bg".into(), "--resume".into(), session.to_string(), "--".into(), inline(ctx, text)?];
     for attempt in 1..=2 {
         log(ctx.log, "--- claude --bg --resume ---");
-        claude(ctx.cwd, &args).await?;
+        let out = claude(ctx.cwd, &args).await?;
         let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
             if live(session).is_some() {
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        // the job it started did not become the session (it waits on a startup question, or
+        // runs as a copy of the session): ended, not left behind
+        if let Some(job) = backgrounded(&out) {
+            let _ = claude(ctx.cwd, &["stop".into(), job]).await;
         }
         if attempt == 1 {
             log(ctx.log, "--- the session did not come up; waking it again ---");
