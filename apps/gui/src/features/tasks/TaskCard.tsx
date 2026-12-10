@@ -12,7 +12,6 @@ import { type Card, type CardStatus, ENGINES, type Member, type Message } from "
 import { fullTime, hhmm, previewText, shortWhen } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { MarkdownBody } from "../chat/Markdown";
-import { LivePeek } from "./LivePeek";
 import { StageMark, StageTrack } from "./StageArt";
 import { CardLinks, SubtaskProgress, Subtasks, WaitChip } from "./TaskLinks";
 
@@ -147,9 +146,6 @@ export function TaskCard({
               )}
               <span className="task-id">#{card.id}</span>
             </span>
-            {running && card.assignee && (
-              <LivePeek groupId={card.group_id} member={card.assignee} activity={activity} />
-            )}
           </>
         )}
       </button>

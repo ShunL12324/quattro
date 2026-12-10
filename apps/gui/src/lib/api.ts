@@ -103,6 +103,11 @@ export interface Run {
   status: "running" | "ok" | "failed" | "stopped";
   error: string | null;
   log_path: string;
+  /** Steps taken so far (each tool call is one). */
+  steps: number;
+  /** Files its steps changed: absolute paths with `/`, in the order first changed; the member's own
+   *  scratch folder left out. */
+  files: string[];
 }
 
 export interface ModelInfo {

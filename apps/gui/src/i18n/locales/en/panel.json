@@ -13,7 +13,24 @@
     "working_other": "{{count}} working",
     "errorDot": "The last turn failed; open to see why",
     "addTitle": "Add a member yourself (the lead usually recruits as needed)",
-    "add": "Add"
+    "state": {
+      "idle": "Idle",
+      "error": "Last turn failed"
+    }
+  },
+  "live": {
+    "forM": "{{m}}m {{s}}s so far",
+    "forH": "{{h}}h {{m}}m so far",
+    "forS": "{{s}}s so far",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "files_one": "{{count}} file changed",
+    "files_other": "{{count}} files changed",
+    "full": "Full record",
+    "shortH": "{{h}}h {{m}}m",
+    "shortM": "{{m}} min",
+    "shortS": "{{s}}s",
+    "said": "Posted to the chat"
   },
   "needs": {
     "jump": "Jump to it in the chat",

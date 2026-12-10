@@ -11,7 +11,22 @@
     "working_other": "{{count}} 位工作中",
     "errorDot": "上一轮出错，点开查看",
     "addTitle": "手动添加成员（通常由负责人按需招募）",
-    "add": "添加"
+    "state": {
+      "idle": "空闲",
+      "error": "上一轮出错"
+    }
+  },
+  "live": {
+    "forM": "已 {{m}} 分 {{s}} 秒",
+    "forH": "已 {{h}} 小时 {{m}} 分",
+    "forS": "已 {{s}} 秒",
+    "steps_other": "{{count}} 步",
+    "files_other": "改了 {{count}} 个文件",
+    "full": "完整记录",
+    "shortH": "{{h}} 小时 {{m}} 分",
+    "shortM": "{{m}} 分钟",
+    "shortS": "{{s}} 秒",
+    "said": "在群里发了一条消息"
   },
   "needs": {
     "jump": "跳到对话里的这条",
