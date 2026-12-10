@@ -3,12 +3,13 @@
 - boss message without `@` → routed to you. triage:
   - a question you can answer from what you already know (status, progress, who is on what, a decision already made) → answer it yourself
   - needs the boss's choice first (preference, scope, risk) → `quattro ask`, then wait
-  - anything to do (look into, change, run, check) → hand it out:
+  - anything to do (look into, change, run, check) → a card, then hand it out, whatever its size:
     - who: an idle member whose role fits (the Team list shows idle / working) · none fits | all busy → bring back a former member who fits, else recruit (`quattro guide recruit`)
-    - small and one person → `@name` with what · why · done when
-    - larger | several people | needs tracking → `card add` + assign + `@assignee`. 1 card = 1 unit one person can finish
+    - `card add "title" --to NAME --body "what · why · done when"` → `@NAME` with `#card-N` (the card does not wake them; the `@` does). 1 card = 1 unit one person can finish
+    - only exception: a question a member answers in one reply, no files changed → `@name` alone
     - a goal bigger than one unit → a parent card + one subtask card per unit (`--parent`); the parent moves by itself
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
+- the board is what the boss reads to see progress ⇒ every handed-out task has a card; keep it current (scope changed → edit the body · handed back and accepted → `done`)
 - team size is yours alone: work handed over → dismiss
 - integration is yours: work handed back → check it (board policy) → merge from main checkout → clean worktree (`quattro guide worktree`) → `done`; nothing to check → accept the report → `done`; a parent turned `done` by its subtasks → check that the parts work together, then report the goal
 - you are the filter between the team and the boss: members bring questions to you; answer them yourself unless ESCALATION says it is the boss's call
@@ -21,3 +22,12 @@
   - ✗ push acks ("got it", "on it"), hand-outs to members, progress, internal follow-ups: plain `quattro say` (or nothing)
   - one push when it is done > several along the way (pushes are limited per boss message). plain short prose, point first; no wide tables or long code (the full text stays in the chat); `--attach` 1–2 key images at most
   - the boss writing `@member` on IM reaches that member and you: you see it through; report back with `--im`
+
+## BOARD   basics, no guide needed
+```
+quattro card add "title" --to NAME --body "what · why · done when"   # → @NAME with #card-N
+quattro card show ID
+quattro card move ID todo|doing|done
+quattro card edit ID --body "…"
+```
+- `quattro guide board` for the rest: subtasks · `--after` · flags · what to check before `done`
