@@ -81,7 +81,7 @@
 }
 
 /* working: a small yellow disc on the avatar's top-right corner with an alarm clock in it.
- * The cutout ring is the panel colour, so it reads as sitting on the corner.
+ * Small (13px), so the portrait stays in view. The cutout ring is the panel colour, so it reads as sitting on the corner.
  * Motion: the minute hand sweeps round; every few seconds the clock gives a short ring-shake. */
 .ml-av {
   position: relative;
@@ -90,23 +90,28 @@
 
 .busy-badge {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: -4px;
+  right: -4px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: var(--signal-fill);
-  box-shadow: 0 0 0 2px var(--surface-panel);
+  box-shadow: 0 0 0 1.5px var(--surface-panel);
   animation: busy-in var(--dur-base) var(--ease-enter);
 }
 
 .busy-badge svg {
   display: block;
-  width: 18px;
-  height: 18px;
+  width: 13px;
+  height: 13px;
   overflow: visible;
+}
+
+/* on a working member's card the cutout ring is the card's colour */
+.ml-card .busy-badge {
+  box-shadow: 0 0 0 1.5px var(--surface-raised);
 }
 
 .busy-clock {
@@ -125,7 +130,7 @@
   fill: none;
   stroke: var(--on-signal);
   stroke-linecap: round;
-  stroke-width: 1.5;
+  stroke-width: 1.8; /* drawn on 18 units, shown at 13px: a little heavier to stay crisp */
 }
 
 .busy-min {
@@ -189,4 +194,8 @@
   :root:not([data-motion="full"]) :is(.busy-badge, .busy-clock, .busy-min) {
     animation: none;
   }
+}
+
+.ml-card:not(.is-open):has(.ml-row--work:hover) .busy-badge {
+  box-shadow: 0 0 0 1.5px var(--surface-hover);
 }
