@@ -102,10 +102,11 @@
   animation: busy-in var(--dur-base) var(--ease-enter);
 }
 
+/* the clock drawn small inside the disc, with room around it */
 .busy-badge svg {
   display: block;
-  width: 13px;
-  height: 13px;
+  width: 10px;
+  height: 10px;
   overflow: visible;
 }
 
@@ -130,7 +131,7 @@
   fill: none;
   stroke: var(--on-signal);
   stroke-linecap: round;
-  stroke-width: 1.8; /* drawn on 18 units, shown at 13px: a little heavier to stay crisp */
+  stroke-width: 2.2; /* drawn on 18 units, shown at 10px: heavier so the lines stay crisp */
 }
 
 .busy-min {
