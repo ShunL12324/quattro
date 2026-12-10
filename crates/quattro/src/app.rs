@@ -533,6 +533,34 @@ impl App {
         Ok(m)
     }
 
+    /// Has a member's engine reload its setup (new MCP servers, skills), keeping its conversation:
+    /// it happens when the member's next turn starts (a running one is not cut short).
+    /// - a member for itself (`name` empty or its own): once its turn ends it is woken to go on;
+    /// - the lead (or the boss) for anyone: no wake, the member's next turn reloads.
+    ///
+    /// Returns the member.
+    pub fn reload(&self, group_id: i64, by: &str, name: Option<&str>) -> Result<Member> {
+        let name = name.filter(|n| !n.is_empty() && *n != by);
+        let m = match name {
+            None => self.member(group_id, by).map_err(|_| anyhow::anyhow!("name the member to reload"))?,
+            Some(n) => {
+                let lead = self.db().lead(group_id)?;
+                if by != BOSS && by != lead.name {
+                    bail!("only the lead reloads other members; reload yourself with `quattro reload`");
+                }
+                self.member(group_id, n)?
+            }
+        };
+        let own = name.is_none();
+        self.db().request_reload(m.id, own)?;
+        // asked outside a turn of its own: woken now
+        let running = self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id);
+        if own && !running && self.db().take_reload_wake(m.id)? {
+            self.notify(group_id, crate::coded::Notice::reloaded(&m.name), &[&m.name]);
+        }
+        Ok(m)
+    }
+
     /// Asks a running turn to stop; no-op when the member is not running.
     pub fn stop(&self, member_id: i64) -> bool {
         let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
@@ -777,6 +805,36 @@ mod tests {
         let left = app.db().take_handoffs().unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].1["engine"]["offset"], 42);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn reloads_a_member_asks_for_itself_or_the_lead_asks_for() {
+        let home = std::env::temp_dir().join(format!("quattro-reload-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai, mira) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &claude).unwrap();
+            let mira = db.create_member(g.id, "mira", false, &claude).unwrap();
+            (g, kai, mira)
+        };
+        // a member reloads only itself
+        assert!(app.reload(g.id, "kai", Some("mira")).is_err());
+        // the lead reloads another: its next turn reloads, nobody is woken
+        assert_eq!(app.reload(g.id, "lead", Some("mira")).unwrap().name, "mira");
+        assert!(app.db().pending(mira.id).unwrap().is_empty());
+        assert!(app.db().take_reload(mira.id).unwrap());
+        // a member for itself, outside a turn: woken now for a turn that reloads
+        app.reload(g.id, "kai", None).unwrap();
+        let woken = app.db().pending(kai.id).unwrap();
+        assert_eq!(woken.len(), 1);
+        assert_eq!(woken[0].meta.as_ref().unwrap()["code"], "reloaded");
+        assert!(app.db().take_reload(kai.id).unwrap());
         let _ = std::fs::remove_dir_all(&home);
     }
 

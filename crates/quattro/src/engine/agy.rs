@@ -65,7 +65,10 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
     let started_with = hash(&[&ctx.cwd.to_string_lossy(), &env_key.join("\n")]);
     let mut all = agents().lock().await;
     if let Some(a) =
-        all.get(&ctx.member.id).filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with)
+        // (a reload starts a new process: one that runs reads its MCP servers only now and then)
+        all
+            .get(&ctx.member.id)
+            .filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with && !ctx.reload)
     {
         a.turns.fetch_add(1, Ordering::SeqCst);
         return Ok(a.clone());

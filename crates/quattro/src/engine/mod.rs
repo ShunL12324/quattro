@@ -61,6 +61,9 @@ pub struct TurnCtx<'a> {
     /// The engine reports what another daemon would need to follow this turn on (adoptable
     /// engines, once the turn runs outside the daemon; again when it changes).
     pub handoff: &'a (dyn Fn(Value) + Send + Sync),
+    /// A reload of the member's engine setup was asked for (new MCP servers, skills): the engine
+    /// makes its session take them before this turn (the conversation is kept).
+    pub reload: bool,
     /// Set when this daemon takes over a turn a previous one left (what that one reported through
     /// `handoff`): the engine follows the running turn instead of starting one.
     pub adopt: Option<&'a Value>,
