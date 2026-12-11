@@ -597,3 +597,51 @@
   border-radius: 50%;
   background: var(--signal);
 }
+
+/* a paired computer's groups (remote control): its name above them, greyed while it is away */
+.rail-host {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 10px 6px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.rail-host-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-semibold);
+}
+
+.rail-host-state {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-4);
+}
+
+.rail-item--away {
+  opacity: 0.55;
+}
+
+/* a paired computer's group: the computer's name beside the group's */
+.ghead-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 0 8px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.ghead-host--away {
+  color: var(--text-4);
+}

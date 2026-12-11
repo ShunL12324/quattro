@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type Commit, errorText, inTauri } from "../../lib/api";
+import { type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { EMPTY, groupChanges, useStore } from "../../lib/store";
@@ -75,7 +75,9 @@ export function ChangesTab({ groupId }: { groupId: number }) {
         sub={open.sub()}
         tools={
           open.reveal &&
-          inTauri && (
+          inTauri &&
+          // a paired computer's folders are not on this one
+          !isRemote(groupId) && (
             <button className="btn btn--sm btn--ghost" onClick={() => reveal(open.reveal!)}>
               <Icon name="folder" size={14} />
               {isMac ? t("common:action.revealMac") : t("common:action.reveal")}

@@ -30,7 +30,15 @@
     "mentioned": "Someone @-mentioned you",
     "settings": "Settings",
     "settingsKeys": "Settings ({{keys}})",
-    "updateReady": "Update {{version}} is ready"
+    "updateReady": "Update {{version}} is ready",
+    "hostRevoked": "Removed",
+    "hostState": {
+      "connecting": "Connecting…",
+      "waiting_approval": "Waiting",
+      "online": "Connected",
+      "offline": "Offline",
+      "failed": "Not connected"
+    }
   },
   "palette": {
     "placeholder": "Search groups, members, tasks, or type a command",

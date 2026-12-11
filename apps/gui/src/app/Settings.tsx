@@ -14,33 +14,8 @@ import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate,
 import { Dialog } from "../ui/Dialog";
 import { Seg } from "../ui/Seg";
 import { Select } from "../ui/Select";
-
-function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      className={`switch ${on ? "on" : ""}`}
-      onClick={() => onChange(!on)}
-    >
-      <span className="switch-knob" />
-    </button>
-  );
-}
-
-function Row({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) {
-  return (
-    <div className="aset-row">
-      <div className="aset-row-txt">
-        <span className="aset-row-title">{title}</span>
-        {help && <span className="aset-row-help">{help}</span>}
-      </div>
-      <div className="aset-row-ctl">{children}</div>
-    </div>
-  );
-}
+import { RemoteSection } from "./Remote";
+import { Row, Switch } from "./SettingsRow";
 
 function UpdateSection({ version }: { version: string | null }) {
   const { t } = useTranslation("settings");
@@ -318,6 +293,7 @@ export function Settings() {
           />
         </Row>
       </section>
+      <RemoteSection />
       <ImSection />
       <section className="aset-sec">
         <h5>{t("engines.title")}</h5>

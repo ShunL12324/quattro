@@ -5,15 +5,16 @@ import { Icon, LogoMark } from "../design";
 import { iconMotion } from "../design/helpers";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
-import { prefetchModels } from "../features/members/models";
+import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
-import { Api, connect } from "../lib/api";
+import { Api, connect, groupRef } from "../lib/api";
 import { actions, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { NewGroup } from "./NewGroup";
 import { Rail } from "./Rail";
+import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
 import { TitleBar } from "./TitleBar";
 export default function App() {
@@ -85,44 +86,47 @@ export default function App() {
           <span className="grow">{t("shell.reconnecting")}</span>
         </div>
       )}
-      <div
-        className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""} ${chat && panelWide ? "panel-wide" : ""}`}
-      >
-        <Rail />
-        {groupsLoaded && active !== null && <GroupHeader />}
-        <section className="canvas">
-          {boot ? (
-            <div className="empty">
-              <LogoMark size={48} />
-              <h3>{t("shell.bootFailed")}</h3>
-              <p className="t3">{boot}</p>
+      {/* a paired computer's group sets up members with that computer's engines */}
+      <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
+        <div
+          className={`shell ${chat && active !== null ? "shell--panel" : ""} ${chat && !panelOpen ? "panel-off" : ""} ${chat && panelWide ? "panel-wide" : ""}`}
+        >
+          <Rail />
+          {groupsLoaded && active !== null && <GroupHeader />}
+          <section className="canvas">
+            {boot ? (
+              <div className="empty">
+                <LogoMark size={48} />
+                <h3>{t("shell.bootFailed")}</h3>
+                <p className="t3">{boot}</p>
+              </div>
+            ) : !groupsLoaded ? (
+              <div className="empty" role="status">
+                {t("shell.loadingGroups")}
+              </div>
+            ) : !hasGroups ? (
+              <div className="empty">
+                <LogoMark size={56} />
+                <h3>{t("shell.firstGroup.title")}</h3>
+                <p className="t3">{t("shell.firstGroup.body")}</p>
+                <button className="btn btn--primary" onClick={() => actions.newGroup(true)}>
+                  <Icon name="plus" size={16} />
+                  {t("newGroup.title")}
+                </button>
+              </div>
+            ) : active === null ? null : view === "member" && focusMember ? (
+              <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
+            ) : (
+              <ChatView key={active} groupId={active} />
+            )}
+          </section>
+          {chat && active !== null && (
+            <div className="panel-col" inert={!panelOpen}>
+              <Panel groupId={active} />
             </div>
-          ) : !groupsLoaded ? (
-            <div className="empty" role="status">
-              {t("shell.loadingGroups")}
-            </div>
-          ) : !hasGroups ? (
-            <div className="empty">
-              <LogoMark size={56} />
-              <h3>{t("shell.firstGroup.title")}</h3>
-              <p className="t3">{t("shell.firstGroup.body")}</p>
-              <button className="btn btn--primary" onClick={() => actions.newGroup(true)}>
-                <Icon name="plus" size={16} />
-                {t("newGroup.title")}
-              </button>
-            </div>
-          ) : active === null ? null : view === "member" && focusMember ? (
-            <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
-          ) : (
-            <ChatView key={active} groupId={active} />
           )}
-        </section>
-        {chat && active !== null && (
-          <div className="panel-col" inert={!panelOpen}>
-            <Panel groupId={active} />
-          </div>
-        )}
-      </div>
+        </div>
+      </MachineContext.Provider>
       {error && (
         <div ref={toastRef} className="toast toast--float" role="alert">
           <Icon name="warning" size={16} />
@@ -139,6 +143,7 @@ export default function App() {
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}
       <ImageViewer />
+      <RemoteRequests />
       <ConfirmHost />
     </div>
   );
