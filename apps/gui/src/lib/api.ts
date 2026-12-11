@@ -201,20 +201,35 @@ export class ApiError extends Error {
   }
 }
 
-/** Resolves the daemon URL, starting the daemon through the desktop shell when needed. */
-export async function connect(): Promise<string> {
+/** Where the daemon is and the token its API needs (null: an older daemon that has none). */
+export interface Daemon {
+  url: string;
+  token: string | null;
+}
+
+/** The daemon's token as it is now (the desktop shell reads it again from `~/.quattro/token`). */
+async function currentToken(): Promise<string | null> {
+  if (!inTauri) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string | null>("daemon_token");
+}
+
+/** Resolves the daemon, starting it through the desktop shell when needed. */
+export async function connect(): Promise<Daemon> {
   if (inTauri) {
     const { invoke } = await import("@tauri-apps/api/core");
     try {
-      return await invoke<string>("ensure_daemon");
+      return await invoke<Daemon>("ensure_daemon");
     } catch (e) {
       throw ApiError.from(String(e));
     }
   }
-  // in a plain browser, ?daemon=PORT picks the daemon (used by the UX test environments)
-  const port = new URLSearchParams(location.search).get("daemon");
-  if (port && /^\d+$/.test(port)) return `http://127.0.0.1:${port}`;
-  return import.meta.env.VITE_QUATTRO_URL ?? "http://127.0.0.1:47821";
+  // in a plain browser, ?daemon=PORT&token=TOKEN pick the daemon (used by the UX test environments)
+  const q = new URLSearchParams(location.search);
+  const port = q.get("daemon");
+  const token = q.get("token");
+  if (port && /^\d+$/.test(port)) return { url: `http://127.0.0.1:${port}`, token };
+  return { url: import.meta.env.VITE_QUATTRO_URL ?? "http://127.0.0.1:47821", token };
 }
 
 export interface EngineStatus {
@@ -258,18 +273,27 @@ export interface FilePreview {
 }
 
 export class Api {
-  constructor(readonly base: string) {}
+  constructor(
+    readonly base: string,
+    private token: string | null,
+  ) {}
 
   private async call<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
-    const res = await fetch(this.base + path, {
-      method,
-      headers: raw
-        ? { "content-type": "application/octet-stream" }
-        : body === undefined
-          ? undefined
-          : { "content-type": "application/json" },
-      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
-    });
+    const send = () =>
+      fetch(this.base + path, {
+        method,
+        headers: {
+          ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+          ...(raw
+            ? { "content-type": "application/octet-stream" }
+            : body === undefined
+              ? {}
+              : { "content-type": "application/json" }),
+        },
+        body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+      });
+    let res = await send();
+    if (res.status === 401 && (await this.renewToken())) res = await send();
     const text = await res.text();
     if (!res.ok) throw ApiError.from(text);
     try {
@@ -277,6 +301,21 @@ export class Api {
     } catch {
       return text as T;
     }
+  }
+
+  /** After a refusal: takes the daemon's token anew; true when it changed (a daemon of this
+   * version took over from an older one, which had none). */
+  private async renewToken(): Promise<boolean> {
+    const fresh = await currentToken().catch(() => null);
+    if (!fresh || fresh === this.token) return false;
+    this.token = fresh;
+    return true;
+  }
+
+  /** A GET URL that carries the token itself: for EventSource, <img> and links opened elsewhere. */
+  private url(path: string) {
+    if (!this.token) return this.base + path;
+    return `${this.base}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(this.token)}`;
   }
 
   private g(id: number, rest = "") {
@@ -302,10 +341,10 @@ export class Api {
     );
   /** Where an attachment's bytes are served (image previews, opening it in a browser). */
   attachmentUrl = (id: number, path: string) =>
-    `${this.base}/api/groups/${id}/attachments?${new URLSearchParams({ path })}`;
+    this.url(`/api/groups/${id}/attachments?${new URLSearchParams({ path })}`);
   /** An attachment by its stored name (`attachment:<name>` in a message). */
   attachmentNamed = (id: number, name: string) =>
-    `${this.base}/api/groups/${id}/attachments?${new URLSearchParams({ name })}`;
+    this.url(`/api/groups/${id}/attachments?${new URLSearchParams({ name })}`);
   tree = (id: number, path = "") =>
     this.call<TreeEntry[]>("GET", `/api/groups/${id}/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) =>
@@ -365,17 +404,36 @@ export class Api {
     this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 
   events(onEvent: (e: DaemonEvent) => void, onState: (connected: boolean) => void): () => void {
-    const es = new EventSource(this.base + "/api/events");
-    es.onopen = () => onState(true);
-    es.onerror = () => onState(false);
-    es.onmessage = (m) => {
-      if (!m.data) return;
-      try {
-        onEvent(JSON.parse(m.data));
-      } catch {
-        /* ignore malformed SSE frame */
-      }
+    let es: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    const open = () => {
+      es = new EventSource(this.url("/api/events"));
+      es.onopen = () => onState(true);
+      es.onerror = () => {
+        onState(false);
+        // a lost connection is retried by EventSource itself; a refusal (such as a 401 from a
+        // daemon that took over with a token) closes it for good, so open it again, token renewed
+        if (es?.readyState !== EventSource.CLOSED) return;
+        es = null;
+        retry = setTimeout(() => {
+          if (!closed) void this.renewToken().finally(() => !closed && open());
+        }, 1000);
+      };
+      es.onmessage = (m) => {
+        if (!m.data) return;
+        try {
+          onEvent(JSON.parse(m.data));
+        } catch {
+          /* ignore malformed SSE frame */
+        }
+      };
     };
-    return () => es.close();
+    open();
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      es?.close();
+    };
   }
 }

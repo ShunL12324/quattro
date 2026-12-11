@@ -42,12 +42,15 @@ fn alive(port: u16) -> bool {
     TcpStream::connect_timeout(&addr(port), Duration::from_millis(300)).is_ok()
 }
 
-/// A bodiless request to the local daemon; its JSON answer (None when it does not answer, or with
-/// something that is not JSON, such as an older daemon's 404).
+/// A bodiless request to the local daemon, with its API token when there is one (older daemons
+/// ignore it); its JSON answer (None when it does not answer, or with something that is not JSON,
+/// such as an older daemon's 404).
 fn request(port: u16, method: &str, path: &str) -> Option<Value> {
     let mut s = TcpStream::connect_timeout(&addr(port), Duration::from_millis(500)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
-    write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").ok()?;
+    let auth = token().map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
+    write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n")
+        .ok()?;
     let mut raw = String::new();
     s.read_to_string(&mut raw).ok()?;
     let (head, body) = raw.split_once("\r\n\r\n")?;
@@ -62,6 +65,21 @@ fn home() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .or_else(|| std::env::home_dir().map(|h| h.join(".quattro")))
         .ok_or_else(|| "no home directory".to_string())
+}
+
+/// The local API token the daemon keeps in `<home>/token` (it writes it before its port opens and
+/// keeps it across restarts and handovers). None while only an older daemon, which has none, ran.
+fn token() -> Option<String> {
+    let t = std::fs::read_to_string(home().ok()?.join("token")).ok()?;
+    let t = t.trim();
+    (!t.is_empty()).then(|| t.to_string())
+}
+
+/// The token as it is now: the app asks again when the daemon refuses the one it has (a daemon
+/// of this version took over from one without a token).
+#[tauri::command]
+fn daemon_token() -> Option<String> {
+    token()
 }
 
 /// The `quattro` binary that ships with the app: next to it first, then on PATH.
@@ -148,24 +166,31 @@ fn hand_over(port: u16) {
     });
 }
 
-/// Returns the daemon's URL, starting the daemon if it is not running. An older daemon keeps
-/// serving until it has handed over (see the module docs).
+/// Where the app reaches the daemon: its URL and API token.
+#[derive(serde::Serialize)]
+struct Daemon {
+    url: String,
+    token: Option<String>,
+}
+
+/// Returns the daemon's URL and token, starting the daemon if it is not running. An older daemon
+/// keeps serving until it has handed over (see the module docs).
 #[tauri::command]
-async fn ensure_daemon() -> Result<String, String> {
+async fn ensure_daemon() -> Result<Daemon, String> {
     let port = port();
-    let url = format!("http://127.0.0.1:{port}");
+    let daemon = || Daemon { url: format!("http://127.0.0.1:{port}"), token: token() };
     if alive(port) {
         let running = request(port, "GET", "/api/health");
         if running.as_ref().and_then(|h| h["version"].as_str()).is_some_and(|v| v != APP_VERSION) {
             hand_over(port);
         }
-        return Ok(url);
+        return Ok(daemon());
     }
     spawn_daemon(port)?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {
         if alive(port) {
-            return Ok(url);
+            return Ok(daemon());
         }
         std::thread::sleep(Duration::from_millis(150));
     }
@@ -201,6 +226,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             ensure_daemon,
+            daemon_token,
             #[cfg(target_os = "macos")]
             mac_titlebar::titlebar_inset
         ])

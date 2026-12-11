@@ -250,6 +250,8 @@ impl MemberArgs {
 struct Client {
     base: String,
     agent: ureq::Agent,
+    /// `Bearer <token>` (crate::auth): $QUATTRO_TOKEN (agents), else the daemon's token file
+    auth: String,
 }
 
 impl Client {
@@ -259,16 +261,23 @@ impl Client {
             format!("http://127.0.0.1:{port}")
         });
         let agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
-        Self { base, agent }
+        let token = std::env::var(crate::auth::ENV)
+            .ok()
+            .filter(|t| !t.is_empty())
+            .or_else(|| crate::home().ok().and_then(|h| crate::auth::read(&h)))
+            .unwrap_or_default();
+        Self { base, agent, auth: format!("Bearer {token}") }
     }
 
     fn send(&self, method: &str, path: &str, body: Option<Value>) -> Result<String> {
         let url = format!("{}{path}", self.base);
         let res = match (method, body) {
-            ("GET", _) => self.agent.get(&url).call(),
-            ("DELETE", _) => self.agent.delete(&url).call(),
-            ("POST", b) => self.agent.post(&url).send_json(b.unwrap_or(json!({}))),
-            ("PATCH", b) => self.agent.patch(&url).send_json(b.unwrap_or(json!({}))),
+            ("GET", _) => self.agent.get(&url).header("authorization", &self.auth).call(),
+            ("DELETE", _) => self.agent.delete(&url).header("authorization", &self.auth).call(),
+            ("POST", b) => self.agent.post(&url).header("authorization", &self.auth).send_json(b.unwrap_or(json!({}))),
+            ("PATCH", b) => {
+                self.agent.patch(&url).header("authorization", &self.auth).send_json(b.unwrap_or(json!({})))
+            }
             _ => unreachable!(),
         };
         let mut res = res.map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
@@ -295,6 +304,7 @@ impl Client {
             .agent
             .post(&url)
             .header("content-type", "application/octet-stream")
+            .header("authorization", &self.auth)
             .send(bytes)
             .map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
         let status = res.status();

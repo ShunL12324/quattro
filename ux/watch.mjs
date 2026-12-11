@@ -14,8 +14,11 @@ const reports = path.join(ROOT, "ux", "rounds", round);
 const last = {};
 const done = new Set();
 
-async function get(port, p) {
-  const res = await fetch(`http://127.0.0.1:${port}${p}`, { signal: AbortSignal.timeout(5000) });
+async function get(t, p) {
+  const res = await fetch(`http://127.0.0.1:${t.port}${p}`, {
+    headers: { authorization: `Bearer ${t.token}` },
+    signal: AbortSignal.timeout(5000),
+  });
   return res.json();
 }
 
@@ -33,9 +36,9 @@ async function tick() {
     }
     let state;
     try {
-      const groups = await get(t.port, "/api/groups");
+      const groups = await get(t, "/api/groups");
       let working = 0;
-      for (const g of groups) working += (await get(t.port, `/api/groups/${g.id}`)).members.filter((m) => m.status === "working").length;
+      for (const g of groups) working += (await get(t, `/api/groups/${g.id}`)).members.filter((m) => m.status === "working").length;
       const msgs = groups.reduce((n, g) => Math.max(n, g.last_message_id ?? 0), 0);
       const waiting = groups.reduce((n, g) => n + (g.waiting ?? 0), 0);
       state = `${groups.length} 群 · 消息#${msgs} · 待决定 ${waiting} · 干活中 ${working}`;
