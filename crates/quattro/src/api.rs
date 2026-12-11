@@ -115,7 +115,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route(&format!("{g}/runs"), get(list_runs))
         .route(&format!("{g}/guide/{{topic}}"), get(guide))
         .route("/api/runs/{id}/log", get(run_log))
-        .layer(tower_http::cors::CorsLayer::permissive())
+        // the token check runs inside CORS: a preflight is answered without it
+        .layer(axum::middleware::from_fn_with_state(app.clone(), crate::auth::require))
+        .layer(crate::auth::cors())
         .with_state(app)
 }
 

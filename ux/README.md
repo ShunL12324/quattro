@@ -10,7 +10,7 @@ Stop rule: stop when a round finds no 阻断/严重 problem, or after 3 rounds; 
 1. **Environments** — `node ux/env.mjs up <N>` (needs `cargo build --release -p quattro`).
    Ten isolated environments: each tester gets an empty daemon (own data dir and port), a small
    sample project in a git repo, and its own headless Chrome session. The GUI is served by a
-   dev server on :1430 and opened as `?daemon=<port>`. `env.json` lists everything.
+   dev server on :1430 and opened as `?daemon=<port>&token=<token>`. `env.json` lists everything.
 
 2. **Ten first-time users** — ten `ux-tester` agents (.claude/agents/ux-tester.md) in parallel.
    Each gets only: `brief.md` (one sentence), its persona line from `personas.md`, its project

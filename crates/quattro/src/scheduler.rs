@@ -330,6 +330,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
             ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
             ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
+            (crate::auth::ENV.to_string(), app.cfg.token.clone()),
             (
                 "PATH".to_string(),
                 path_with_bin(&app.cfg.bin, &crate::user_path::get().await).to_string_lossy().into_owned(),
@@ -497,7 +498,7 @@ mod tests {
     async fn a_lead_starts_while_member_turns_fill_the_cap() {
         let home = std::env::temp_dir().join(format!("quattro-lead-cap-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, kai, lead) = {
             let db = app.db();

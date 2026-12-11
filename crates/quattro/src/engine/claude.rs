@@ -207,7 +207,9 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     // the session reports its turns to the daemon as they happen (Claude Code http hooks)
     let base = ctx.env.iter().find(|(k, _)| k == "QUATTRO_URL").map_or("", |(_, v)| v.as_str());
     let url = format!("{base}/api/hooks/claude?member={}", ctx.member.id);
-    let hook = json!([{ "hooks": [{ "type": "http", "url": url, "timeout": 5 }] }]);
+    let token = ctx.env.iter().find(|(k, _)| k == crate::auth::ENV).map_or("", |(_, v)| v.as_str());
+    let auth = json!({ "Authorization": format!("Bearer {token}") });
+    let hook = json!([{ "hooks": [{ "type": "http", "url": url, "headers": auth, "timeout": 5 }] }]);
     let hooks: serde_json::Map<String, Value> =
         // (SessionStart is not sent to http hooks; UserPromptSubmit tells when a message is taken)
         ["UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"]

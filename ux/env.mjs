@@ -5,8 +5,9 @@
 //   node ux/env.mjs down <round>         stop the round's daemons and browser sessions
 //
 // Every tester starts like a first launch: an empty data directory (no groups), its own port,
-// its own browser session (headless Chrome). The GUI is opened as http://localhost:1430/?daemon=<port>.
+// its own browser session (headless Chrome). The GUI is opened as http://localhost:1430/?daemon=<port>&token=<token>.
 import { execFileSync, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -148,6 +149,9 @@ async function up() {
     if (fs.existsSync(cachedModels))
       fs.copyFileSync(cachedModels, path.join(home, "models.json"));
     sampleProject(project);
+    // the daemon's API token (it keeps one it finds): the GUI gets it in its URL, watch.mjs from env.json
+    const token = crypto.randomBytes(32).toString("hex");
+    fs.writeFileSync(path.join(home, "token"), token);
     const port = BASE_PORT + Number(round) * 20 + k;
     const pid = detached(
       DAEMON,
@@ -166,11 +170,12 @@ async function up() {
       pid,
       project,
       session,
-      url: `${gui}?daemon=${port}`,
+      token,
+      url: `${gui}?daemon=${port}&token=${token}`,
     });
   }
   for (const t of testers)
-    await waitFor(`http://127.0.0.1:${t.port}/api/groups`, `daemon ${t.id}`);
+    await waitFor(`http://127.0.0.1:${t.port}/api/health`, `daemon ${t.id}`);
   const env = { round, base, gui, guiPid, testers };
   fs.writeFileSync(path.join(base, "env.json"), JSON.stringify(env, null, 2));
   console.log(JSON.stringify(env, null, 2));

@@ -38,8 +38,8 @@ export default function App() {
     let active = true;
     let close: (() => void) | undefined;
     connect()
-      .then((url) => {
-        if (active) close = actions.start(new Api(url));
+      .then((d) => {
+        if (active) close = actions.start(new Api(d.url, d.token));
       })
       .catch((e) => {
         if (active) setBoot(String(e?.message ?? e));
