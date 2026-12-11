@@ -337,6 +337,10 @@ pub struct MessageExtra {
     /// The lead pushes it to the boss on the group's IM channel (`quattro say|ask --im`).
     #[serde(default)]
     pub im: bool,
+    /// Written on a paired computer (crate::remote): links name files there, not here, so none
+    /// are copied in; attachments must already be the group's.
+    #[serde(skip)]
+    pub remote: bool,
 }
 
 /// Fields of a member that can be set on creation or edited later.

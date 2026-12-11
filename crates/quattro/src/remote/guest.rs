@@ -238,6 +238,8 @@ enum Down {
 /// Keeps the host's events coming while it can be reached; waits and retries while it cannot.
 async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
     let mut wait = Duration::from_secs(2);
+    // the last look on the network for where the host went (not more often than every 5 minutes)
+    let mut looked: Option<tokio::time::Instant> = None;
     loop {
         let Some(h) = app.remote.entry(id) else { return };
         let client = app.remote.guest_rt().hosts.get(&id).and_then(|l| l.client.clone());
@@ -258,7 +260,12 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
             wait = Duration::from_secs(2);
         }
         // a new address (the router gave it another one), or another port after a handover
-        if let Some(n) = nearby(&app).await.into_iter().find(|n| n.fingerprint == h.fingerprint)
+        let look = looked.is_none_or(|t| t.elapsed() >= Duration::from_secs(300));
+        if look {
+            looked = Some(tokio::time::Instant::now());
+        }
+        if look
+            && let Some(n) = nearby(&app).await.into_iter().find(|n| n.fingerprint == h.fingerprint)
             && !n.addresses.contains(&h.address)
             && let Some(address) = reachable(&n.addresses, &h.fingerprint).await
         {
@@ -306,6 +313,9 @@ async fn events(app: &App, h: &HostEntry, client: &reqwest::Client, cancel: &Can
         };
         let Ok(Ok(Some(bytes))) = chunk else { return Err(Down::Gone) };
         buf.extend_from_slice(&bytes);
+        if buf.len() > 1 << 20 {
+            return Err(Down::Gone); // a line that never ends: not an event stream
+        }
         while let Some(end) = buf.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = buf.drain(..=end).collect();
             let line = String::from_utf8_lossy(&line);
@@ -352,10 +362,60 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         set(&app, id, "failed", Some("revoked"), |_| {});
         return refuse(StatusCode::FORBIDDEN, "revoked", "the other computer removed this one; pair again");
     }
-    let ct = res.headers().get(header::CONTENT_TYPE).cloned().unwrap_or(HeaderValue::from_static("application/json"));
-    match res.bytes().await {
-        Ok(b) => (status, [(header::CONTENT_TYPE, ct)], b).into_response(),
-        Err(_) => refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+    let ct = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut res = res;
+    let mut out: Vec<u8> = Vec::new();
+    loop {
+        match res.chunk().await {
+            Ok(Some(c)) if out.len() + c.len() <= MAX_REPLY => out.extend_from_slice(&c),
+            Ok(Some(_)) => return refuse(StatusCode::BAD_GATEWAY, "too_large", "the other computer sent too much"),
+            Ok(None) => break,
+            Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+        }
+    }
+    let mut resp = (status, out).into_response();
+    safe_headers(resp.headers_mut(), &ct);
+    resp
+}
+
+/// A reply of the other computer is at most this large (attachments included).
+const MAX_REPLY: usize = 64 << 20;
+
+/// What another computer sends is served here on this daemon's own address, so it must not run as
+/// a page there: only known harmless types pass, never sniffed, scripts sandboxed, anything else is
+/// a download.
+fn safe_headers(h: &mut axum::http::HeaderMap, content_type: &str) {
+    let media = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let known = matches!(
+        media.as_str(),
+        "application/json"
+            | "text/plain"
+            | "application/pdf"
+            | "image/png"
+            | "image/jpeg"
+            | "image/gif"
+            | "image/webp"
+            | "image/bmp"
+            | "image/svg+xml"
+    );
+    let ct = if !known {
+        HeaderValue::from_static("application/octet-stream")
+    } else if media == "text/plain" {
+        HeaderValue::from_static("text/plain; charset=utf-8")
+    } else {
+        HeaderValue::from_str(&media).unwrap_or(HeaderValue::from_static("application/octet-stream"))
+    };
+    h.insert(header::CONTENT_TYPE, ct);
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    if !known {
+        h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
+    }
+    // (a sandboxed PDF does not open in the webview's viewer; PDF runs no script on this origin)
+    if media != "application/pdf" {
+        h.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"),
+        );
     }
 }
 

@@ -3668,6 +3668,7 @@ dependencies = [
  "chrono",
  "clap",
  "dirs",
+ "form_urlencoded",
  "futures-util",
  "getrandom 0.4.3",
  "git2",
