@@ -47,7 +47,7 @@ struct On {
     cancel: CancellationToken,
     port: u16,
     fingerprint: tls::Fingerprint,
-    mdns: Option<mdns_sd::ServiceDaemon>,
+    announced: Option<Announced>,
 }
 
 struct Invite {
@@ -187,8 +187,8 @@ async fn start_locked(app: &Arc<App>) -> Result<()> {
     let port = listener.local_addr()?.port();
     app.remote.update(|s| s.enabled = true)?;
     let cancel = CancellationToken::new();
-    let mdns = advertise(port, &identity.fingerprint);
-    app.remote.host_rt().on = Some(On { cancel: cancel.clone(), port, fingerprint: identity.fingerprint, mdns });
+    let announced = announce(port, &identity.fingerprint);
+    app.remote.host_rt().on = Some(On { cancel: cancel.clone(), port, fingerprint: identity.fingerprint, announced });
     tokio::spawn(serve(app.clone(), listener, acceptor, cancel));
     changed(app);
     Ok(())
@@ -218,8 +218,8 @@ pub async fn stop(app: &App) -> Result<()> {
     };
     if let Some(on) = on {
         on.cancel.cancel();
-        if let Some(d) = on.mdns {
-            let _ = d.shutdown();
+        if let Some(a) = on.announced {
+            a.end();
         }
     }
     app.remote.update(|s| s.enabled = false)?;
@@ -227,16 +227,53 @@ pub async fn stop(app: &App) -> Result<()> {
     Ok(())
 }
 
-fn advertise(port: u16, fp: &tls::Fingerprint) -> Option<mdns_sd::ServiceDaemon> {
+/// This computer announced on the network (`_quattro._tcp`, TXT name · fp · v) while on.
+enum Announced {
+    /// macOS: through the system's Bonjour (crate::remote::bonjour says why)
+    #[cfg(target_os = "macos")]
+    Bonjour(super::bonjour::Registration),
+    #[cfg(not(target_os = "macos"))]
+    Mdns(mdns_sd::ServiceDaemon),
+}
+
+impl Announced {
+    fn end(self) {
+        match self {
+            #[cfg(target_os = "macos")]
+            Self::Bonjour(r) => drop(r),
+            #[cfg(not(target_os = "macos"))]
+            Self::Mdns(d) => {
+                let _ = d.shutdown();
+            }
+        }
+    }
+}
+
+fn announce(port: u16, fp: &tls::Fingerprint) -> Option<Announced> {
     let name = machine_name();
-    let host: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    let props = [("name", name), ("fp", &tls::hex(fp)), ("v", env!("CARGO_PKG_VERSION"))];
-    let d = mdns_sd::ServiceDaemon::new().ok()?;
-    let info = mdns_sd::ServiceInfo::new(SERVICE, name, &format!("{host}.local."), "", port, &props[..])
-        .ok()?
-        .enable_addr_auto();
-    d.register(info).ok()?;
-    Some(d)
+    let fp = tls::hex(fp);
+    let props = [("name", name), ("fp", fp.as_str()), ("v", env!("CARGO_PKG_VERSION"))];
+    #[cfg(target_os = "macos")]
+    {
+        let regtype = SERVICE.trim_end_matches(".local.");
+        match super::bonjour::register(name, regtype, port, &props) {
+            Ok(r) => Some(Announced::Bonjour(r)),
+            Err(e) => {
+                eprintln!("quattro: remote control is not announced on the network: {e:#}");
+                None
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let host: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        let d = mdns_sd::ServiceDaemon::new().ok()?;
+        let info = mdns_sd::ServiceInfo::new(SERVICE, name, &format!("{host}.local."), "", port, &props[..])
+            .ok()?
+            .enable_addr_auto();
+        d.register(info).ok()?;
+        Some(Announced::Mdns(d))
+    }
 }
 
 // ---------------------------------------------------------------- the listener
