@@ -91,7 +91,7 @@ function useLiveRun(groupId: number, member: string, activity: string, detailed:
       async () => {
         last.current = Date.now();
         try {
-          const log = await api.runLog(runId, TAIL);
+          const log = await api.runLog(groupId, runId, TAIL);
           if (live) setSteps(readableRun(log));
         } catch {
           // the turn just ended: the row goes with it
@@ -103,7 +103,7 @@ function useLiveRun(groupId: number, member: string, activity: string, detailed:
       live = false;
       clearTimeout(timer);
     };
-  }, [api, runId, activity, detailed]);
+  }, [api, groupId, runId, activity, detailed]);
   return { run, steps };
 }
 

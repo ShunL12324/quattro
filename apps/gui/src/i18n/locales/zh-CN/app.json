@@ -28,7 +28,15 @@
     "mentioned": "有人 @ 你",
     "settings": "设置",
     "settingsKeys": "设置（{{keys}}）",
-    "updateReady": "有新版本 {{version}}"
+    "updateReady": "有新版本 {{version}}",
+    "hostRevoked": "已被移除",
+    "hostState": {
+      "connecting": "连接中…",
+      "waiting_approval": "等待允许",
+      "online": "已连接",
+      "offline": "离线",
+      "failed": "未连接"
+    }
   },
   "palette": {
     "placeholder": "搜索群、成员、任务，或输入命令",

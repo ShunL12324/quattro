@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { errorText, type FilePreview, inTauri, type TreeEntry } from "../../lib/api";
+import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { fileSize } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { useStore } from "../../lib/store";
@@ -139,7 +139,9 @@ function Preview({
         </span>
       }
       tools={
-        inTauri && (
+        // a paired computer's folders are not on this one
+        inTauri &&
+        !isRemote(groupId) && (
           <button
             className="btn btn--sm btn--ghost"
             onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}

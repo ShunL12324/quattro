@@ -634,3 +634,11 @@
 :root[data-motion="reduce"] .ml-chev svg {
   transition: none;
 }
+
+/* a value that cannot be changed here (a paired computer's folder) */
+.pset-static {
+  padding: 6px 0;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}

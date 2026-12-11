@@ -67,5 +67,60 @@
     "groups": "接入的群",
     "noGroups": "还没有群接入：在群设置里选，或在{{channel}}发 /list",
     "focused": "当前"
+  },
+  "remote": {
+    "title": "远程控制",
+    "help": "在同一个 Wi-Fi 下，用一台电脑使用另一台电脑上的群。成员仍在创建群的那台电脑上运行。",
+    "allow": "允许",
+    "deny": "拒绝",
+    "host": {
+      "allow": "允许其他电脑使用这台电脑上的群",
+      "allowHelp": "只限同一个 Wi-Fi 下的电脑，而且每台都要你点允许。关闭时不对网络开放任何东西。第一次打开时，系统可能会问是否允许接入连接，请选允许。",
+      "code": "加入码",
+      "codeHelp": "生成一个加入码，在另一台电脑上输入。只能用一次，10 分钟内有效。",
+      "codeUntil": "只能用一次，{{time}} 前有效",
+      "makeCode": "生成加入码",
+      "newCode": "换一个",
+      "codeWhere": "在另一台电脑上：设置 → 远程控制，选择 {{name}} 或输入 {{address}}，再输入这个码。",
+      "wants": "{{name}} 想连接",
+      "devices": "可以使用这台电脑的设备",
+      "online": "已连接",
+      "lastSeen": "上次连接：{{when}}",
+      "revoke": "移除",
+      "revokeTitle": "移除 {{name}}？",
+      "revokeBody": "它会马上断开，不能再使用这台电脑上的群。要再连接需要新的加入码。"
+    },
+    "guest": {
+      "connect": "使用另一台电脑上的群",
+      "connectHelp": "在另一台电脑上打开远程控制并生成加入码，然后在下面选中它（或输入它的地址），再输入加入码。",
+      "code": "加入码",
+      "address": "地址",
+      "addressHint": "地址（列表里没有时填写）",
+      "join": "连接",
+      "noneNearby": "这个 Wi-Fi 下没找到打开了远程控制的电脑。可以直接输入它的地址（显示在加入码旁边）。",
+      "pairing": "正在连接…",
+      "forget": "忘记",
+      "state": {
+        "connecting": "正在连接…",
+        "waiting_approval": "等对方在那台电脑上点允许",
+        "online": "已连接",
+        "offline": "离线",
+        "failed": "没能连接"
+      },
+      "error": {
+        "not_found": "没找到用这个码的电脑",
+        "code_wrong": "加入码不对",
+        "code_expired": "加入码过期了，或对方没及时点允许",
+        "denied": "对方拒绝了",
+        "revoked": "对方已经移除了这台电脑",
+        "unreachable": "连不上那台电脑"
+      },
+      "codeHint": "XXXX-XXXX-XXXX"
+    },
+    "prompt": {
+      "title": "{{name}} 想连接这台电脑",
+      "body": "{{os}} · {{address}}，在你的 Wi-Fi 下。",
+      "rights": "允许后，它可以以你的身份查看和使用这台电脑上的群：看消息、发言、回决定、改看板。它不能删群、不能用 IM，也不能改远程控制。"
+    }
   }
 }

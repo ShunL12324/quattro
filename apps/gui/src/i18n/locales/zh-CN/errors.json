@@ -20,5 +20,8 @@
   "daemon_start_failed": "后台没能启动：{{detail}}",
   "daemon_timeout": "后台没在端口 {{port}} 上启动，详情见 ~/.quattro/daemon.log。",
   "card_parent_derived": "父任务跟着子任务走，不能手动移动。",
-  "card_waiting": "#{{id}} 还不能开始：要等 {{waiting_on}} 做完。"
+  "card_waiting": "#{{id}} 还不能开始：要等 {{waiting_on}} 做完。",
+  "remote_offline": "那台电脑现在连不上。",
+  "remote_forbidden": "这个只能在那台电脑本机上操作。",
+  "revoked": "那台电脑已经移除了这台电脑。"
 }

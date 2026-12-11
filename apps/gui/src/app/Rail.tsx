@@ -1,9 +1,11 @@
-// Left rail: search, the group list with unread counts (amber when they need the boss), new group.
+// Left rail: search, the group list with unread counts (amber when they need the boss), new group;
+// below this computer's groups, each paired computer's (remote control), under its name.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { groupMark } from "../design/helpers";
+import type { Group, RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { actions, getState, useStore } from "../lib/store";
 import { useUpdate } from "../lib/updater";
@@ -17,6 +19,7 @@ export function Rail() {
   const view = useStore((s) => s.view);
   const seen = useStore((s) => s.seen);
   const unreadCounts = useStore((s) => s.unread);
+  const hosts = useStore((s) => s.hosts);
   const update = useUpdate();
   const [palette, setPalette] = useState(false);
   const hl = useRef<HTMLDivElement>(null);
@@ -76,6 +79,36 @@ export function Rail() {
     hl.current.style.opacity = "1";
     shown.current = true;
   };
+  const item = (g: Group, away = false) => {
+    const here = g.id === active;
+    const unread = here ? 0 : (unreadCounts[g.id] ?? 0);
+    const waiting = here && view === "chat" ? 0 : (g.waiting ?? 0);
+    const mentioned = !here && (g.last_mention_id ?? 0) > (seen[g.id] ?? 0);
+    // the count is unread messages; amber when something in it (or a decision) needs the boss
+    const needs = waiting > 0 || mentioned;
+    const why = [
+      unread > 0 && t("rail.unread", { count: unread }),
+      mentioned && t("rail.mentioned"),
+      waiting > 0 && t("rail.waiting", { count: waiting }),
+    ].filter(Boolean);
+    return (
+      <button
+        key={g.id}
+        aria-current={here ? "true" : undefined}
+        className={`rail-item ${here ? "on" : ""} ${unread ? "unread" : ""} ${away ? "rail-item--away" : ""}`}
+        onPointerEnter={(e) => enter(e.currentTarget)}
+        onClick={() => void actions.open(g.id)}
+      >
+        <span className="gm">{groupMark(g.name)}</span>
+        <span className="nm">{g.name}</span>
+        {(unread > 0 || needs) && (
+          <span className={`count ${needs ? "count--needs" : ""} ${unread ? "" : "dot"}`} title={why.join(" · ")}>
+            {unread > 0 && (unread > 99 ? "99+" : unread)}
+          </span>
+        )}
+      </button>
+    );
+  };
   return (
     <aside className="rail">
       <button className="rail-search" onClick={() => setPalette(true)}>
@@ -105,36 +138,14 @@ export function Rail() {
         }}
       >
         <div className="rail-hl" ref={hl} />
-        {groups.map((g) => {
-          const here = g.id === active;
-          const unread = here ? 0 : (unreadCounts[g.id] ?? 0);
-          const waiting = here && view === "chat" ? 0 : (g.waiting ?? 0);
-          const mentioned = !here && (g.last_mention_id ?? 0) > (seen[g.id] ?? 0);
-          // the count is unread messages; amber when something in it (or a decision) needs the boss
-          const needs = waiting > 0 || mentioned;
-          const why = [
-            unread > 0 && t("rail.unread", { count: unread }),
-            mentioned && t("rail.mentioned"),
-            waiting > 0 && t("rail.waiting", { count: waiting }),
-          ].filter(Boolean);
-          return (
-            <button
-              key={g.id}
-              aria-current={here ? "true" : undefined}
-              className={`rail-item ${here ? "on" : ""} ${unread ? "unread" : ""}`}
-              onPointerEnter={(e) => enter(e.currentTarget)}
-              onClick={() => void actions.open(g.id)}
-            >
-              <span className="gm">{groupMark(g.name)}</span>
-              <span className="nm">{g.name}</span>
-              {(unread > 0 || needs) && (
-                <span className={`count ${needs ? "count--needs" : ""} ${unread ? "" : "dot"}`} title={why.join(" · ")}>
-                  {unread > 0 && (unread > 99 ? "99+" : unread)}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        {groups.filter((g) => g.host === undefined).map((g) => item(g))}
+        {hosts
+          .filter((h) => h.name)
+          .map((h) => (
+            <RailHost key={`h${h.id}`} host={h}>
+              {groups.filter((g) => g.host === h.id).map((g) => item(g, h.state !== "online"))}
+            </RailHost>
+          ))}
       </div>
       <button
         className="rail-foot"
@@ -157,5 +168,25 @@ export function Rail() {
         />
       )}
     </aside>
+  );
+}
+
+/** A paired computer's heading in the rail, its groups below (greyed while it cannot be reached). */
+function RailHost({ host, children }: { host: RemoteHost; children: React.ReactNode }) {
+  const { t } = useTranslation("app");
+  const away = host.state !== "online";
+  return (
+    <>
+      <div className={`rail-host ${away ? "rail-host--away" : ""}`} title={host.address}>
+        <Icon name="link" size={12} />
+        <span className="rail-host-name">{host.name}</span>
+        {away && (
+          <span className="rail-host-state">
+            {host.error === "revoked" ? t("rail.hostRevoked") : t(`rail.hostState.${host.state}`)}
+          </span>
+        )}
+      </div>
+      {children}
+    </>
   );
 }
