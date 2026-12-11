@@ -672,6 +672,15 @@ async function notify(groupId: number, m: Message) {
 
 // ------------------------------------------------------------------ derived
 
+/** Changes whenever the computer a group lives on changes state (empty for this computer's groups):
+ *  an image keyed by it loads again once a paired computer is back. */
+export function useHostEpoch(groupId: number): string {
+  return useStore((s) => {
+    const host = s.groups.find((g) => g.id === groupId)?.host;
+    return host === undefined ? "" : (s.hosts.find((h) => h.id === host)?.since ?? "");
+  });
+}
+
 /** Members at work right now, the lead first (the typing row shows them and their current step). */
 export function workingMembers(members: Member[]): Member[] {
   return members.filter((m) => m.status === "working").sort((a, b) => Number(b.is_lead) - Number(a.is_lead));

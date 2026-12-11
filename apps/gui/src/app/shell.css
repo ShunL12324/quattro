@@ -626,3 +626,22 @@
 .rail-item--away {
   opacity: 0.55;
 }
+
+/* a paired computer's group: the computer's name beside the group's */
+.ghead-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 0 8px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.ghead-host--away {
+  color: var(--text-4);
+}

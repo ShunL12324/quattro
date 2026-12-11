@@ -7,13 +7,14 @@ import { Icon } from "../../design";
 import { inTauri, isRemote } from "../../lib/api";
 import { fileName } from "../../lib/format";
 import { openExternal } from "../../lib/reveal";
-import { actions, useStore } from "../../lib/store";
+import { actions, useHostEpoch, useStore } from "../../lib/store";
 
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
 
 export function Files({ paths, groupId }: { paths: string[]; groupId: number }) {
   const { t } = useTranslation("chat");
   const api = useStore((s) => s.api);
+  const epoch = useHostEpoch(groupId);
   if (!paths.length || !api) return null;
   const open = async (p: string) => {
     // in a browser, or a paired computer's file (it is not on this one): from its URL
@@ -41,7 +42,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
             )
           }
         >
-          <img src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
+          <img key={epoch} src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
         </button>
       ))}
       {others.map((p) => (

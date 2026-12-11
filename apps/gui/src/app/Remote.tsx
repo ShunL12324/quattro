@@ -255,7 +255,7 @@ function GuestPart() {
             {t("remote.guest.join")}
           </button>
         </div>
-        {nearby !== null && !fresh.length && <span className="aset-row-help">{t("remote.guest.noneNearby")}</span>}
+        {nearby !== null && !nearby.length && <span className="aset-row-help">{t("remote.guest.noneNearby")}</span>}
       </form>
     </>
   );
