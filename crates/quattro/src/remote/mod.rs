@@ -27,8 +27,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::App;
 
-/// The port a host listens on (another one when it is taken).
-pub const PORT: u16 = 47822;
+/// The port a host listens on (another one when it is taken). `$QUATTRO_REMOTE_PORT` changes it
+/// (several daemons on one machine, tests).
+pub fn port() -> u16 {
+    std::env::var("QUATTRO_REMOTE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47822)
+}
 pub const SERVICE: &str = "_quattro._tcp.local.";
 
 /// What is kept in `state.json`.
@@ -122,7 +125,7 @@ pub fn start(app: &Arc<App>) {
     if app.remote.saved().enabled {
         let app = app.clone();
         tokio::spawn(async move {
-            if let Err(e) = host::start(&app).await {
+            if let Err(e) = host::resume(&app).await {
                 eprintln!("quattro: remote control could not start: {e:#}");
             }
         });
