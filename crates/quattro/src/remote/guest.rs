@@ -141,7 +141,11 @@ async fn pair(app: &Arc<App>, id: i64, code: &str, address: Option<String>) -> R
     let code = Code::parse(code).ok_or("code_wrong")?;
     let candidates: Vec<(String, Option<String>)> = match address {
         Some(a) => vec![(a, None)],
-        None => nearby(app).await.into_iter().map(|n| (n.address, Some(n.name))).collect(),
+        None => nearby(app)
+            .await
+            .into_iter()
+            .flat_map(|n| n.addresses.into_iter().map(move |a| (a, Some(n.name.clone()))))
+            .collect(),
     };
     if candidates.is_empty() {
         return Err("not_found");
@@ -255,11 +259,12 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
         }
         // a new address (the router gave it another one), or another port after a handover
         if let Some(n) = nearby(&app).await.into_iter().find(|n| n.fingerprint == h.fingerprint)
-            && n.address != h.address
+            && !n.addresses.contains(&h.address)
+            && let Some(address) = reachable(&n.addresses, &h.fingerprint).await
         {
             let _ = app.remote.update(|s| {
                 if let Some(x) = s.hosts.iter_mut().find(|x| x.id == id) {
-                    x.address = n.address.clone();
+                    x.address = address;
                 }
             });
             continue;
@@ -342,6 +347,11 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
     };
     let status = res.status();
+    if status == StatusCode::UNAUTHORIZED {
+        // the host removed this computer (a 401 here would read as the local token being wrong)
+        set(&app, id, "failed", Some("revoked"), |_| {});
+        return refuse(StatusCode::FORBIDDEN, "revoked", "the other computer removed this one; pair again");
+    }
     let ct = res.headers().get(header::CONTENT_TYPE).cloned().unwrap_or(HeaderValue::from_static("application/json"));
     match res.bytes().await {
         Ok(b) => (status, [(header::CONTENT_TYPE, ct)], b).into_response(),
@@ -354,7 +364,10 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
 #[derive(Serialize)]
 pub struct Nearby {
     pub name: String,
+    /// The address most likely to work (`addresses[0]`).
     pub address: String,
+    #[serde(skip)]
+    addresses: Vec<String>,
     #[serde(skip)]
     fingerprint: String,
 }
@@ -366,32 +379,75 @@ pub async fn nearby(app: &App) -> Vec<Nearby> {
     found.into_iter().filter(|n| Some(&n.fingerprint) != own.as_ref()).collect()
 }
 
+/// The first address of `addresses` that shows the certificate `fp` (hex).
+async fn reachable(addresses: &[String], fp: &str) -> Option<String> {
+    for a in addresses {
+        if tls::peer_fingerprint(a).await.is_ok_and(|f| tls::hex(&f) == fp) {
+            return Some(a.clone());
+        }
+    }
+    None
+}
+
 fn browse(within: Duration) -> Vec<Nearby> {
     let Ok(d) = mdns_sd::ServiceDaemon::new() else { return vec![] };
     let Ok(rx) = d.browse(SERVICE) else { return vec![] };
     let deadline = std::time::Instant::now() + within;
-    let mut out: Vec<Nearby> = vec![];
+    // fingerprint -> (name, port, addresses); a computer is resolved more than once as its
+    // addresses come in
+    let mut seen: Vec<(String, String, u16, Vec<std::net::IpAddr>)> = vec![];
     while let Ok(ev) = rx.recv_deadline(deadline) {
         let mdns_sd::ServiceEvent::ServiceResolved(s) = ev else { continue };
-        let fp = s.get_property_val_str("fp").unwrap_or("").to_string();
-        if fp.is_empty() || out.iter().any(|n| n.fingerprint == fp) {
-            continue;
+        let Some(fp) = s.get_property_val_str("fp").filter(|f| !f.is_empty()) else { continue };
+        let ips = s.get_addresses().iter().map(|a| a.to_ip_addr()).filter(|ip| rank(*ip).is_some());
+        match seen.iter_mut().find(|x| x.0 == fp) {
+            Some(x) => x.3.extend(ips),
+            None => {
+                let name = s.get_property_val_str("name").unwrap_or("").to_string();
+                seen.push((fp.to_string(), name, s.get_port(), ips.collect()));
+            }
         }
-        let mut ips: Vec<std::net::IpAddr> =
-            s.get_addresses().iter().map(|a| a.to_ip_addr()).filter(|ip| super::lan(*ip)).collect();
-        ips.sort_by_key(|ip| (!ip.is_ipv4(), ip.is_loopback()));
-        let Some(ip) = ips.first() else { continue };
-        let address = std::net::SocketAddr::new(*ip, s.get_port()).to_string();
-        let name = s.get_property_val_str("name").unwrap_or(&address).to_string();
-        out.push(Nearby { name, address, fingerprint: fp });
     }
     let _ = d.shutdown();
-    out
+    seen.into_iter()
+        .filter_map(|(fingerprint, name, port, mut ips)| {
+            ips.sort_by_key(|ip| rank(*ip));
+            ips.dedup();
+            let addresses: Vec<String> =
+                ips.iter().map(|ip| std::net::SocketAddr::new(*ip, port).to_string()).collect();
+            let address = addresses.first()?.clone();
+            let name = if name.is_empty() { address.clone() } else { name };
+            Some(Nearby { name, address, addresses, fingerprint })
+        })
+        .collect()
+}
+
+/// Which addresses to try first: a home router's (192.168/16), then other private IPv4, then
+/// IPv6 unique-local. `None`: not usable (public, loopback, IPv6 link-local without its scope).
+pub(super) fn rank(ip: std::net::IpAddr) -> Option<u8> {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(v4) if v4.octets()[..2] == [192, 168] => Some(0),
+        IpAddr::V4(v4) if v4.is_private() => Some(1),
+        IpAddr::V4(v4) if v4.is_link_local() => Some(2),
+        IpAddr::V6(v6) if v6.is_unique_local() => Some(3),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn address_order() {
+        let r = |s: &str| rank(s.parse().unwrap());
+        assert!(r("192.168.0.101") < r("172.19.0.1"));
+        assert!(r("10.0.0.2") < r("fd00::1"));
+        assert_eq!(r("fe80::1"), None);
+        assert_eq!(r("127.0.0.1"), None);
+        assert_eq!(r("8.8.8.8"), None);
+    }
 
     #[test]
     fn default_port() {

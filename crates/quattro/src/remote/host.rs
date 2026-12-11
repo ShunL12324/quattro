@@ -137,7 +137,7 @@ fn lan_addresses() -> Vec<IpAddr> {
         .map(|i| i.ip())
         .filter(|ip| ip.is_ipv4() && lan(*ip) && !ip.is_loopback())
         .collect();
-    out.sort();
+    out.sort_by_key(|ip| (super::guest::rank(*ip), *ip));
     out.dedup();
     out
 }
