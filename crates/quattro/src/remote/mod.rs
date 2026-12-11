@@ -70,6 +70,8 @@ pub struct Remote {
     saved: Mutex<Saved>,
     host: Mutex<host::Runtime>,
     guest: Mutex<guest::Runtime>,
+    /// Turning the host on or off, one at a time (starting waits for the port).
+    toggle: tokio::sync::Mutex<()>,
 }
 
 impl Remote {
@@ -79,7 +81,13 @@ impl Remote {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        Self { dir, saved: Mutex::new(saved), host: Default::default(), guest: Default::default() }
+        Self {
+            dir,
+            saved: Mutex::new(saved),
+            host: Default::default(),
+            guest: Default::default(),
+            toggle: Default::default(),
+        }
     }
 
     fn saved(&self) -> MutexGuard<'_, Saved> {

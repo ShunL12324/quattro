@@ -312,8 +312,14 @@ struct NewMessage {
     extra: MessageExtra,
 }
 
-async fn post_message(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewMessage>) -> ApiResult {
+async fn post_message(
+    State(app): AppState,
+    Path(key): Path<String>,
+    remote: Option<axum::Extension<crate::remote::host::Conn>>,
+    Json(mut b): Json<NewMessage>,
+) -> ApiResult {
     let g = group(&app, &key)?;
+    b.extra.remote = remote.is_some();
     let m = app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?;
     let mut out = serde_json::to_value(&m)?;
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)
@@ -417,6 +423,7 @@ async fn attachment(
     let path = match (q.name, q.path) {
         (Some(name), _) => crate::attachments::named(cwd, &name)?,
         (None, Some(path)) => {
+            crate::attachments::not_network(&path)?;
             let dir = crate::attachments::dir(cwd).canonicalize()?;
             let path = std::path::Path::new(&path).canonicalize().context("no such attachment")?;
             if !path.starts_with(&dir) {
@@ -654,7 +661,7 @@ async fn remote_host_patch(State(app): AppState, Json(b): Json<RemoteHostPatch>)
     if b.enabled {
         crate::remote::host::start(&app).await?;
     } else {
-        crate::remote::host::stop(&app)?;
+        crate::remote::host::stop(&app).await?;
     }
     ok(crate::remote::host::status(&app))
 }

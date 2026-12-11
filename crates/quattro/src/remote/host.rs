@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -29,6 +29,7 @@ use crate::model::{BOSS, Event, now};
 /// How long a join code works, how often a wrong one may be tried, how long the boss has to allow.
 const CODE_FOR: Duration = Duration::from_secs(10 * 60);
 const CODE_TRIES: u32 = 5;
+const CODE_TRIES_ALL: u32 = 30;
 const DECIDE_FOR: Duration = Duration::from_secs(120);
 
 #[derive(Default)]
@@ -53,7 +54,10 @@ struct Invite {
     code: Code,
     until: Instant,
     until_at: String,
-    tries: u32,
+    /// wrong tries per address, and in all (a wrong guess from one machine does not end the code
+    /// for the others)
+    tries: HashMap<IpAddr, u32>,
+    total: u32,
 }
 
 struct Pending {
@@ -146,6 +150,7 @@ fn lan_addresses() -> Vec<IpAddr> {
 
 /// Turns remote control on (kept across restarts).
 pub async fn start(app: &Arc<App>) -> Result<()> {
+    let _one = app.remote.toggle.lock().await;
     if app.remote.host_rt().on.is_some() {
         return Ok(());
     }
@@ -153,16 +158,10 @@ pub async fn start(app: &Arc<App>) -> Result<()> {
     let acceptor = tokio_rustls::TlsAcceptor::from(identity.server_config()?);
     let listener = bind().await?;
     let port = listener.local_addr()?.port();
+    app.remote.update(|s| s.enabled = true)?;
     let cancel = CancellationToken::new();
     let mdns = advertise(port, &identity.fingerprint);
-    {
-        let mut rt = app.remote.host_rt();
-        if rt.on.is_some() {
-            return Ok(()); // started meanwhile
-        }
-        rt.on = Some(On { cancel: cancel.clone(), port, fingerprint: identity.fingerprint, mdns });
-    }
-    app.remote.update(|s| s.enabled = true)?;
+    app.remote.host_rt().on = Some(On { cancel: cancel.clone(), port, fingerprint: identity.fingerprint, mdns });
     tokio::spawn(serve(app.clone(), listener, acceptor, cancel));
     changed(app);
     Ok(())
@@ -182,7 +181,8 @@ async fn bind() -> Result<tokio::net::TcpListener> {
 
 /// Turns it off: the listener and every connection close, the announcement stops, a pending code
 /// and requests are dropped. Paired devices stay paired.
-pub fn stop(app: &App) -> Result<()> {
+pub async fn stop(app: &App) -> Result<()> {
+    let _one = app.remote.toggle.lock().await;
     let on = {
         let mut rt = app.remote.host_rt();
         rt.invite = None;
@@ -222,6 +222,9 @@ async fn serve(
 ) {
     static IDS: AtomicU64 = AtomicU64::new(1);
     let router = router(app.clone());
+    // connections from the LAN at once: in all, and from one address
+    let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNS));
+    let per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
     loop {
         let (tcp, addr) = tokio::select! {
             _ = cancel.cancelled() => return,
@@ -236,15 +239,21 @@ async fn serve(
         if !lan(addr.ip()) {
             continue; // not from the home network: closed without a word
         }
+        let Ok(slot) = slots.clone().try_acquire_owned() else { continue };
+        let ip_slot = IpSlot::take(&per_ip, addr.ip());
+        let Some(ip_slot) = ip_slot else { continue };
         let conn = Conn { id: IDS.fetch_add(1, Ordering::Relaxed), addr, token: cancel.child_token() };
         let (app, acceptor, router) = (app.clone(), acceptor.clone(), router.clone());
         tokio::spawn(async move {
+            let _held = (slot, ip_slot);
             let Ok(Ok(tls)) = tokio::time::timeout(Duration::from_secs(10), acceptor.accept(tcp)).await else {
                 return;
             };
             let svc = hyper_util::service::TowerToHyperService::new(router.layer(Extension(conn.clone())));
-            let http =
-                hyper::server::conn::http1::Builder::new().serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
+            let http = hyper::server::conn::http1::Builder::new()
+                .timer(hyper_util::rt::TokioTimer::new())
+                .header_read_timeout(Duration::from_secs(10))
+                .serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
             tokio::select! {
                 _ = http => {}
                 _ = conn.token.cancelled() => {}
@@ -265,6 +274,37 @@ async fn serve(
                 changed(&app);
             }
         });
+    }
+}
+
+/// Connections served at once, in all and from one address.
+const MAX_CONNS: usize = 64;
+const MAX_CONNS_PER_IP: usize = 16;
+
+/// A place among the connections of one address, given back when dropped.
+struct IpSlot(Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, IpAddr);
+
+impl IpSlot {
+    fn take(map: &Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr) -> Option<Self> {
+        let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
+        let n = m.entry(ip).or_default();
+        if *n >= MAX_CONNS_PER_IP {
+            return None;
+        }
+        *n += 1;
+        Some(Self(map.clone(), ip))
+    }
+}
+
+impl Drop for IpSlot {
+    fn drop(&mut self) {
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = m.get_mut(&self.1) {
+            *n -= 1;
+            if *n == 0 {
+                m.remove(&self.1);
+            }
+        }
     }
 }
 
@@ -290,7 +330,7 @@ pub fn invite(app: &App) -> Result<Value> {
         let Some(on) = &rt.on else { bail!("remote control is off") };
         let code = Code::new(&on.fingerprint)?;
         let until_at = (chrono::Local::now() + CODE_FOR).to_rfc3339_opts(chrono::SecondsFormat::Millis, false);
-        rt.invite = Some(Invite { code, until: Instant::now() + CODE_FOR, until_at, tries: 0 });
+        rt.invite = Some(Invite { code, until: Instant::now() + CODE_FOR, until_at, tries: HashMap::new(), total: 0 });
     }
     changed(app);
     let s = status(app);
@@ -312,9 +352,14 @@ async fn pair(State(app): State<Arc<App>>, Extension(conn): Extension<Conn>, Jso
         let Some(inv) = rt.invite.as_mut().filter(|i| i.until > Instant::now()) else {
             return refuse(StatusCode::GONE, "code_expired", "the join code has expired; show a new one");
         };
+        let tries = inv.tries.entry(conn.addr.ip()).or_default();
+        if *tries >= CODE_TRIES {
+            return refuse(StatusCode::FORBIDDEN, "code_wrong", "too many wrong codes from this computer");
+        }
         if Code::parse(&b.code).map(|c| c.secret) != Some(inv.code.secret) {
-            inv.tries += 1;
-            if inv.tries >= CODE_TRIES {
+            *tries += 1;
+            inv.total += 1;
+            if inv.total >= CODE_TRIES_ALL {
                 rt.invite = None;
             }
             return refuse(StatusCode::FORBIDDEN, "code_wrong", "wrong join code");
@@ -422,38 +467,103 @@ async fn require_device(
     if first {
         changed(&app);
     }
-    let req = match body_checked(req).await {
-        Ok(req) => req,
-        Err(resp) => return resp,
-    };
-    next.run(req).await
+    match as_boss(req).await {
+        Ok(req) => next.run(req).await,
+        Err(resp) => resp,
+    }
 }
 
-/// Refuses what a device may not do; a JSON body is read to check who it claims to be.
-async fn body_checked(req: Request) -> Result<Request, Response> {
-    let (parts, body) = req.into_parts();
-    let query = parts.uri.query().unwrap_or("");
-    let by_other = query.split('&').filter_map(|kv| kv.split_once('=')).any(|(k, v)| k == "by" && v != BOSS);
-    if forbidden(&parts.method, parts.uri.path()) || by_other {
-        return Err(no());
+/// What a paired computer may do: (method, route) of the daemon's API. Everything else is refused,
+/// including what is added to the API later, until it is put here.
+const ALLOWED: &[(&str, &str)] = &[
+    ("GET", "/api/health"),
+    ("GET", "/api/events"),
+    ("GET", "/api/engines"),
+    ("GET", "/api/engines/{engine}/models"),
+    ("GET", "/api/groups"),
+    ("GET", "/api/groups/{g}"),
+    ("PATCH", "/api/groups/{g}"),
+    ("GET", "/api/groups/{g}/messages"),
+    ("POST", "/api/groups/{g}/messages"),
+    ("GET", "/api/groups/{g}/attachments"),
+    ("POST", "/api/groups/{g}/attachments"),
+    ("GET", "/api/groups/{g}/asks"),
+    ("GET", "/api/groups/{g}/changes"),
+    ("GET", "/api/groups/{g}/diff"),
+    ("GET", "/api/groups/{g}/tree"),
+    ("GET", "/api/groups/{g}/file"),
+    ("GET", "/api/groups/{g}/members"),
+    ("POST", "/api/groups/{g}/members"),
+    ("GET", "/api/groups/{g}/former"),
+    ("POST", "/api/groups/{g}/former/{id}/rejoin"),
+    ("GET", "/api/groups/{g}/members/{name}"),
+    ("PATCH", "/api/groups/{g}/members/{name}"),
+    ("DELETE", "/api/groups/{g}/members/{name}"),
+    ("POST", "/api/groups/{g}/members/{name}/{action}"),
+    ("POST", "/api/groups/{g}/reload"),
+    ("GET", "/api/groups/{g}/cards"),
+    ("POST", "/api/groups/{g}/cards"),
+    ("GET", "/api/groups/{g}/cards/{id}"),
+    ("PATCH", "/api/groups/{g}/cards/{id}"),
+    ("GET", "/api/groups/{g}/runs"),
+    ("GET", "/api/groups/{g}/guide/{topic}"),
+    ("GET", "/api/runs/{id}/log"),
+];
+
+/// What a group edit from a paired computer may change (not its folder, not its IM channel).
+const GROUP_FIELDS: &[&str] = &["name", "chain_budget"];
+
+pub fn allowed(method: &Method, route: &str) -> bool {
+    ALLOWED.iter().any(|(m, r)| *m == method.as_str() && *r == route)
+}
+
+/// Lets through only what a paired computer may do, as the boss whatever it says: `sender` and
+/// `by` (body or query) become `boss`, an IM push and a model-list refresh are dropped.
+async fn as_boss(req: Request) -> Result<Request, Response> {
+    let route = req.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string());
+    let Some(route) = route.filter(|r| allowed(req.method(), r)) else { return Err(no()) };
+    let (mut parts, body) = req.into_parts();
+    if let Some(q) = parts.uri.query() {
+        let mut by = false;
+        let pairs: Vec<(String, String)> = form_urlencoded::parse(q.as_bytes())
+            .filter(|(k, _)| {
+                by |= k == "by";
+                !matches!(k.as_ref(), "by" | "refresh" | "token")
+            })
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        let mut q = form_urlencoded::Serializer::new(String::new());
+        q.extend_pairs(&pairs);
+        if by {
+            q.append_pair("by", BOSS);
+        }
+        let q = q.finish();
+        let path = parts.uri.path();
+        let uri = if q.is_empty() { path.to_string() } else { format!("{path}?{q}") };
+        parts.uri = uri.parse().map_err(|_| no())?;
     }
-    let json = parts
-        .headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("application/json"));
-    if !json {
+    // an upload is the file itself; any other body is JSON, read whatever its declared type
+    if route == "/api/groups/{g}/attachments" {
         return Ok(Request::from_parts(parts, body));
     }
     let Ok(bytes) = axum::body::to_bytes(body, 2 << 20).await else {
         return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large"));
     };
-    if let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&bytes) {
-        let not_boss = |k: &str| m.get(k).is_some_and(|v| !v.is_null() && v != BOSS);
-        if not_boss("sender") || not_boss("by") || m.contains_key("im_channel") {
-            return Err(no());
+    let bytes = match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(mut m)) => {
+            if route == "/api/groups/{g}" && m.keys().any(|k| !GROUP_FIELDS.contains(&k.as_str())) {
+                return Err(no());
+            }
+            for k in ["sender", "by"] {
+                if m.contains_key(k) {
+                    m.insert(k.into(), BOSS.into());
+                }
+            }
+            m.remove("im");
+            axum::body::Bytes::from(serde_json::to_vec(&m).map_err(|_| no())?)
         }
-    }
+        _ => bytes,
+    };
     Ok(Request::from_parts(parts, axum::body::Body::from(bytes)))
 }
 
@@ -461,51 +571,113 @@ fn no() -> Response {
     refuse(StatusCode::FORBIDDEN, "remote_forbidden", "only on the computer itself")
 }
 
-/// What stays with the host's owner: deleting a group, IM, handing over, hooks, remote control
-/// itself (and reaching further computers through it), marking a member's messages read.
-pub fn forbidden(method: &Method, path: &str) -> bool {
-    let p: Vec<&str> = path.trim_end_matches('/').split('/').skip(1).collect();
-    match p.as_slice() {
-        ["api", "im", ..] | ["api", "handover"] | ["api", "hooks", ..] | ["api", "remote", ..] | ["api", "r", ..] => {
-            true
-        }
-        ["api", "groups", _] => method == Method::DELETE,
-        ["api", "groups", _, "read"] => true,
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The device router on a local port, with one paired device: what it may do, and that it is
+    /// the boss whatever it claims.
+    #[tokio::test]
+    async fn a_device_is_the_boss_and_no_more() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = std::env::temp_dir().join(format!("quattro-remote-dev-{}", std::process::id()));
+        let cwd = home.join("project");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let secret = home.join("secret.txt");
+        std::fs::write(&secret, "do not leak").unwrap();
+        let cfg =
+            Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: "local".into() };
+        let app = App::new(cfg, Store::memory());
+        {
+            let db = app.db();
+            let g = db.create_group("g", &cwd.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            db.create_member(g.id, "kai", false, &claude).unwrap();
+        }
+        app.remote
+            .update(|s| {
+                s.devices.push(Device {
+                    id: 1,
+                    name: "pc".into(),
+                    os: "windows".into(),
+                    token_hash: super::super::hash("devtok"),
+                    paired_at: now(),
+                    last_seen: None,
+                })
+            })
+            .unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let conn = Conn { id: 1, addr, token: CancellationToken::new() };
+        tokio::spawn(async move { axum::serve(listener, router(app).layer(Extension(conn))).await });
+        let base = format!("http://{addr}");
+        let c = reqwest::Client::new();
+        let send = |r: reqwest::RequestBuilder| async move {
+            let r = r.bearer_auth("devtok").send().await.unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap_or(Value::Null))
+        };
+        let json_as = |r: reqwest::RequestBuilder, ct: &str, v: Value| r.header("content-type", ct).body(v.to_string());
+
+        // not paired
+        assert_eq!(c.get(format!("{base}/api/groups")).send().await.unwrap().status(), 401);
+        // not on the list
+        assert_eq!(send(c.post(format!("{base}/api/groups")).json(&json!({"name": "x", "cwd": "C:/"}))).await.0, 403);
+        assert_eq!(send(c.delete(format!("{base}/api/groups/g"))).await.0, 403);
+        assert_eq!(send(c.get(format!("{base}/api/im"))).await.0, 403);
+        assert_eq!(send(c.get(format!("{base}/api/remote/host"))).await.0, 403);
+        assert_eq!(send(c.post(format!("{base}/api/groups/g/read")).json(&json!({"member": "kai"}))).await.0, 403);
+        // a group's folder and IM channel stay; its name may change
+        assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"cwd": "C:/"}))).await.0, 403);
+        assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"im_channel": "wechat"}))).await.0, 403);
+        assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"name": "g2"}))).await.0, 200);
+        // the boss, whatever the body says and however its type is written
+        for ct in ["APPLICATION/JSON", "application/x+json", "application/json; charset=utf-8"] {
+            let (s, m) = send(json_as(
+                c.post(format!("{base}/api/groups/g2/messages")),
+                ct,
+                json!({"sender": "kai", "text": "hi"}),
+            ))
+            .await;
+            assert_eq!(s, 200, "{ct}");
+            assert_eq!(m["sender"], "boss", "{ct}");
+        }
+        // ... and whatever the query says (`b%79` is `by`)
+        assert_eq!(send(c.delete(format!("{base}/api/groups/g2/members/kai?b%79=lead"))).await.0, 200);
+        let (_, former) = send(c.get(format!("{base}/api/groups/g2/former"))).await;
+        assert_eq!(former[0]["removed_by"], "boss");
+        // a link to a file here stays a link; a file here is no attachment
+        let link = format!("see [it]({})", secret.to_string_lossy().replace('\\', "/"));
+        let (s, m) = send(c.post(format!("{base}/api/groups/g2/messages")).json(&json!({"text": link}))).await;
+        assert_eq!(s, 200);
+        assert_eq!(m["text"], link);
+        let att = json!({"text": "x", "attachments": [secret.to_string_lossy()]});
+        assert_eq!(send(c.post(format!("{base}/api/groups/g2/messages")).json(&att)).await.0, 400);
+        // never a path on another machine
+        assert_eq!(send(c.get(format!("{base}/api/groups/g2/attachments?path=//10.0.0.1/share/x"))).await.0, 400);
+        std::fs::remove_dir_all(&home).ok();
+    }
+
     #[test]
-    fn what_devices_may_not_do() {
+    fn what_devices_may_do() {
         let (get, post, del, patch) = (Method::GET, Method::POST, Method::DELETE, Method::PATCH);
-        for (m, p) in [
-            (&del, "/api/groups/3"),
+        for (m, r) in [
+            (&post, "/api/groups"),
+            (&del, "/api/groups/{g}"),
             (&get, "/api/im"),
-            (&post, "/api/im/wechat/login"),
             (&post, "/api/handover"),
             (&post, "/api/hooks/claude"),
             (&get, "/api/remote/host"),
             (&post, "/api/remote/hosts"),
-            (&get, "/api/r/1/groups"),
-            (&post, "/api/groups/3/read"),
+            (&get, "/api/r/{host}/{*rest}"),
+            (&post, "/api/groups/{g}/read"),
+            (&patch, "/api/groups/{g}/messages"),
         ] {
-            assert!(forbidden(m, p), "{m} {p}");
+            assert!(!allowed(m, r), "{m} {r}");
         }
-        for (m, p) in [
-            (&get, "/api/groups"),
-            (&get, "/api/groups/3"),
-            (&patch, "/api/groups/3"),
-            (&post, "/api/groups/3/messages"),
-            (&patch, "/api/groups/3/cards/7"),
-            (&del, "/api/groups/3/members/kai"),
-            (&get, "/api/events"),
-            (&get, "/api/runs/4/log"),
-        ] {
-            assert!(!forbidden(m, p), "{m} {p}");
+        for (m, r) in [(&get, "/api/groups"), (&patch, "/api/groups/{g}"), (&post, "/api/groups/{g}/messages")] {
+            assert!(allowed(m, r), "{m} {r}");
         }
     }
 }
