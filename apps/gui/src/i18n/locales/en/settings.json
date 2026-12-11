@@ -114,7 +114,8 @@
         "code_expired": "The code expired, or nobody allowed it in time",
         "denied": "That computer said no",
         "revoked": "That computer removed this one",
-        "unreachable": "Cannot reach that computer"
+        "unreachable": "Cannot reach that computer. Check that it is awake, on the same Wi-Fi, and has remote control on.",
+        "other_network": "That computer is probably on another network. Connect both computers to the same Wi-Fi."
       },
       "codeHint": "XXXX-XXXX-XXXX"
     },

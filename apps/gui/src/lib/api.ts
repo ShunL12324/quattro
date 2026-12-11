@@ -179,7 +179,7 @@ export interface RemoteHost {
   address: string;
   state: RemoteState;
   since: string;
-  /** not_found · code_wrong · code_expired · denied · revoked · unreachable */
+  /** not_found · code_wrong · code_expired · denied · revoked · unreachable · other_network */
   error: string | null;
 }
 

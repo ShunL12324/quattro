@@ -181,8 +181,11 @@ function GuestPart() {
   // nearby computers not paired yet; picking one fills the address
   const fresh = (nearby ?? []).filter((n) => !hosts.some((h) => h.address === n.address));
   const codeOk = code.replace(/[^0-9a-z]/gi, "").length === 12;
+  // the computers already linked sit under this part's own title, not under the host switch above
   return (
-    <>
+    <div className="remote-guest">
+      <span className="aset-row-title">{t("remote.guest.connect")}</span>
+      <span className="aset-row-help">{t("remote.guest.connectHelp")}</span>
       {hosts.length > 0 && (
         <div className="remote-list">
           {hosts.map((h) => (
@@ -216,8 +219,6 @@ function GuestPart() {
           });
         }}
       >
-        <span className="aset-row-title">{t("remote.guest.connect")}</span>
-        <span className="aset-row-help">{t("remote.guest.connectHelp")}</span>
         {fresh.length > 0 && (
           <div className="remote-nearby">
             {fresh.map((n) => (
@@ -257,7 +258,7 @@ function GuestPart() {
         </div>
         {nearby !== null && !nearby.length && <span className="aset-row-help">{t("remote.guest.noneNearby")}</span>}
       </form>
-    </>
+    </div>
   );
 }
 
