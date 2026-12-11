@@ -660,10 +660,22 @@
   background: var(--ok);
 }
 
+/* this computer using others': its own part below the host switch, a hairline between them */
+.remote-guest {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 14px;
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+
+.remote-guest > .aset-row-help {
+  margin-top: -6px;
+}
+
 .remote-join {
   display: grid;
   gap: 8px;
-  padding-top: 4px;
 }
 
 .remote-join-fields {
