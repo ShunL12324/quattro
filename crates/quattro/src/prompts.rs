@@ -27,11 +27,8 @@ impl Vars<'_> {
     fn render(&self, template: &str) -> String {
         let lead_topics = if self.member.is_lead { "|recruit" } else { "" };
         // the lead has the card basics in its own rules (lead.md ## BOARD)
-        let board_guide = if self.member.is_lead {
-            "before cards beyond the basics in ## BOARD"
-        } else {
-            "before touching cards"
-        };
+        let board_guide =
+            if self.member.is_lead { "before cards beyond the basics in ## BOARD" } else { "before touching cards" };
         template
             .replace("{{name}}", &self.member.name)
             .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
