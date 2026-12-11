@@ -139,6 +139,7 @@ fn with_port(a: &str) -> String {
 
 async fn pair(app: &Arc<App>, id: i64, code: &str, address: Option<String>) -> Result<(), &'static str> {
     let code = Code::parse(code).ok_or("code_wrong")?;
+    let typed = address.clone();
     let candidates: Vec<(String, Option<String>)> = match address {
         Some(a) => vec![(a, None)],
         None => nearby(app)
@@ -162,7 +163,13 @@ async fn pair(app: &Arc<App>, id: i64, code: &str, address: Option<String>) -> R
             }
         }
     }
-    let Some((addr, name, fp)) = found else { return Err(if reached { "code_wrong" } else { "unreachable" }) };
+    let Some((addr, name, fp)) = found else {
+        return Err(match (reached, typed) {
+            (true, _) => "code_wrong",
+            (false, Some(a)) => unreachable_why(&a),
+            (false, None) => "unreachable",
+        });
+    };
     let client = tls::pinned_client(fp).map_err(|_| "unreachable")?;
     let base = format!("https://{addr}");
     let name = match name {
@@ -256,7 +263,7 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
             }
             Err(Down::Gone) => {
                 let was_online = app.remote.guest_rt().hosts.get(&id).is_some_and(|l| l.view.state == "online");
-                set(&app, id, "offline", Some("unreachable"), |_| {});
+                set(&app, id, "offline", Some(unreachable_why(&h.address)), |_| {});
                 if was_online {
                     // the link just broke: ask again at once (the host may have removed this
                     // computer, or be restarting), then back off as usual
@@ -338,6 +345,31 @@ async fn events(app: &App, h: &HostEntry, client: &reqwest::Client, cancel: &Can
             }
         }
     }
+}
+
+/// Why a computer cannot be reached: `other_network` when its address is on none of this
+/// computer's networks (probably another Wi-Fi or router; a routed home network may still reach
+/// it, so it is a hint), else `unreachable`.
+fn unreachable_why(address: &str) -> &'static str {
+    let local = address.parse::<std::net::SocketAddr>().map(|a| on_local_network(a.ip(), &local_v4()));
+    if local == Ok(false) { "other_network" } else { "unreachable" }
+}
+
+/// This computer's IPv4 networks: (address, netmask).
+fn local_v4() -> Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)> {
+    if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(a) => Some((a.ip, a.netmask)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn on_local_network(ip: std::net::IpAddr, nets: &[(std::net::Ipv4Addr, std::net::Ipv4Addr)]) -> bool {
+    let std::net::IpAddr::V4(v4) = ip else { return true };
+    v4.is_loopback() || nets.iter().any(|(a, m)| u32::from(*a) & u32::from(*m) == u32::from(v4) & u32::from(*m))
 }
 
 // ---------------------------------------------------------------- the proxy
@@ -533,6 +565,17 @@ mod tests {
         assert_eq!(r("fe80::1"), None);
         assert_eq!(r("127.0.0.1"), None);
         assert_eq!(r("8.8.8.8"), None);
+    }
+
+    #[test]
+    fn another_network() {
+        let nets = [("192.168.0.101".parse().unwrap(), "255.255.255.0".parse().unwrap())];
+        let on = |s: &str| on_local_network(s.parse().unwrap(), &nets);
+        assert!(on("192.168.0.7"));
+        assert!(on("127.0.0.1"));
+        assert!(on("fe80::1"));
+        assert!(!on("192.168.18.119"));
+        assert!(!on("192.168.1.5"));
     }
 
     #[test]
