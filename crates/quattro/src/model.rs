@@ -183,6 +183,20 @@ pub enum Event {
     Im {
         channels: serde_json::Value,
     },
+    /// This computer's remote control (crate::remote::host::status).
+    RemoteHost {
+        host: serde_json::Value,
+    },
+    /// The computers this one is paired with, and how each is (crate::remote::guest::list).
+    RemoteHosts {
+        hosts: serde_json::Value,
+    },
+    /// An event of a paired computer, as it sent it.
+    #[serde(rename = "remote_event")]
+    Relayed {
+        host: i64,
+        event: serde_json::Value,
+    },
 }
 
 /// A valid member name: lowercase ASCII letters, digits, `-`, `_`; starts with a letter.

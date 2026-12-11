@@ -11,6 +11,7 @@ mod im;
 mod model;
 mod models;
 mod prompts;
+mod remote;
 mod scheduler;
 mod store;
 mod user_path;
@@ -62,6 +63,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
     tokio::spawn(scheduler::run(app.clone()));
     im::start(&app);
+    remote::start(&app);
     models::start(&home);
     axum::serve(listener, api::router(app)).await?;
     Ok(())

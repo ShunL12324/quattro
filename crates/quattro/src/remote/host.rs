@@ -1,0 +1,780 @@
+//! Host side: the LAN listener, the join code and the "allow?" step, the paired devices and what
+//! they may do.
+
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, bail};
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::{Method, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
+
+use super::code::Code;
+use super::tls::{self, Identity};
+use super::{Device, Remote, SERVICE, lan, machine_name, port};
+use crate::app::App;
+use crate::auth::refuse;
+use crate::model::{BOSS, Event, now};
+
+/// How long a join code works, how often a wrong one may be tried, how long the boss has to allow.
+const CODE_FOR: Duration = Duration::from_secs(10 * 60);
+const CODE_TRIES: u32 = 5;
+const CODE_TRIES_ALL: u32 = 30;
+const DECIDE_FOR: Duration = Duration::from_secs(120);
+
+#[derive(Default)]
+pub struct Runtime {
+    /// The listener is running: cancelling it closes it and every connection.
+    on: Option<On>,
+    invite: Option<Invite>,
+    requests: Vec<Pending>,
+    next_request: i64,
+    /// device id -> its open connections (by connection id)
+    conns: HashMap<i64, HashMap<u64, CancellationToken>>,
+}
+
+struct On {
+    cancel: CancellationToken,
+    port: u16,
+    fingerprint: tls::Fingerprint,
+    mdns: Option<mdns_sd::ServiceDaemon>,
+}
+
+struct Invite {
+    code: Code,
+    until: Instant,
+    until_at: String,
+    /// wrong tries per address, and in all (a wrong guess from one machine does not end the code
+    /// for the others)
+    tries: HashMap<IpAddr, u32>,
+    total: u32,
+}
+
+struct Pending {
+    id: i64,
+    name: String,
+    os: String,
+    address: String,
+    at: String,
+    decide: Option<oneshot::Sender<bool>>,
+}
+
+/// One TLS connection from the LAN (a request extension on the host's remote router).
+#[derive(Clone)]
+pub struct Conn {
+    id: u64,
+    addr: SocketAddr,
+    token: CancellationToken,
+    /// Its place among the connections not (yet) known as a paired device's; given back on the
+    /// first request with a device token.
+    unauth: Arc<std::sync::Mutex<Option<(tokio::sync::OwnedSemaphorePermit, IpSlot)>>>,
+}
+
+impl Conn {
+    fn known(&self) {
+        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+
+    fn unknown(&self) -> bool {
+        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+}
+
+impl Runtime {
+    /// This computer's certificate while it lets others in.
+    pub fn own_fingerprint(&self) -> Option<tls::Fingerprint> {
+        self.on.as_ref().map(|o| o.fingerprint)
+    }
+}
+
+impl Remote {
+    fn device_online(&self, id: i64) -> bool {
+        self.host_rt().conns.get(&id).is_some_and(|c| c.values().any(|t| !t.is_cancelled()))
+    }
+}
+
+// ---------------------------------------------------------------- status (local API, events)
+
+/// `GET /api/remote/host`.
+pub fn status(app: &App) -> Value {
+    let r = &app.remote;
+    let devices: Vec<Value> = r
+        .saved()
+        .devices
+        .iter()
+        .map(|d| {
+            json!({ "id": d.id, "name": d.name, "os": d.os, "paired_at": d.paired_at,
+                    "last_seen": d.last_seen, "online": r.device_online(d.id) })
+        })
+        .collect();
+    let rt = r.host_rt();
+    let port = rt.on.as_ref().map(|o| o.port);
+    let invite = rt
+        .invite
+        .as_ref()
+        .filter(|i| i.until > Instant::now())
+        .map(|i| json!({ "code": i.code.to_string(), "expires_at": i.until_at }));
+    let requests: Vec<Value> = rt
+        .requests
+        .iter()
+        .map(|p| json!({ "id": p.id, "name": p.name, "os": p.os, "address": p.address, "at": p.at }))
+        .collect();
+    let addresses: Vec<String> =
+        port.map(|p| lan_addresses().iter().map(|ip| format!("{ip}:{p}")).collect()).unwrap_or_default();
+    json!({
+        "enabled": rt.on.is_some(),
+        "port": port,
+        "addresses": addresses,
+        "name": machine_name(),
+        "invite": invite,
+        "requests": requests,
+        "devices": devices,
+    })
+}
+
+fn changed(app: &App) {
+    app.emit(Event::RemoteHost { host: status(app) });
+}
+
+/// This computer's IPv4 addresses on the home network.
+fn lan_addresses() -> Vec<IpAddr> {
+    let mut out: Vec<IpAddr> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| i.ip())
+        .filter(|ip| ip.is_ipv4() && lan(*ip) && !ip.is_loopback())
+        .collect();
+    out.sort_by_key(|ip| (super::guest::rank(*ip), *ip));
+    out.dedup();
+    out
+}
+
+// ---------------------------------------------------------------- on / off
+
+/// Turns remote control on (kept across restarts).
+pub async fn start(app: &Arc<App>) -> Result<()> {
+    let _one = app.remote.toggle.lock().await;
+    start_locked(app).await
+}
+
+/// At daemon start: on again when it was on (and still is once it is this one's turn: an "off"
+/// that came first wins).
+pub async fn resume(app: &Arc<App>) -> Result<()> {
+    let _one = app.remote.toggle.lock().await;
+    if !app.remote.saved().enabled {
+        return Ok(());
+    }
+    start_locked(app).await
+}
+
+async fn start_locked(app: &Arc<App>) -> Result<()> {
+    if app.remote.host_rt().on.is_some() {
+        return Ok(());
+    }
+    let identity = Identity::load_or_create(&app.remote.dir)?;
+    let acceptor = tokio_rustls::TlsAcceptor::from(identity.server_config()?);
+    let listener = bind().await?;
+    let port = listener.local_addr()?.port();
+    app.remote.update(|s| s.enabled = true)?;
+    let cancel = CancellationToken::new();
+    let mdns = advertise(port, &identity.fingerprint);
+    app.remote.host_rt().on = Some(On { cancel: cancel.clone(), port, fingerprint: identity.fingerprint, mdns });
+    tokio::spawn(serve(app.clone(), listener, acceptor, cancel));
+    changed(app);
+    Ok(())
+}
+
+/// The usual port; while a daemon handing over still holds it, wait a little, then any port (the
+/// announcement tells guests where).
+async fn bind() -> Result<tokio::net::TcpListener> {
+    for _ in 0..20 {
+        if let Ok(l) = tokio::net::TcpListener::bind(("0.0.0.0", port())).await {
+            return Ok(l);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    Ok(tokio::net::TcpListener::bind(("0.0.0.0", 0)).await?)
+}
+
+/// Turns it off: the listener and every connection close, the announcement stops, a pending code
+/// and requests are dropped. Paired devices stay paired.
+pub async fn stop(app: &App) -> Result<()> {
+    let _one = app.remote.toggle.lock().await;
+    let on = {
+        let mut rt = app.remote.host_rt();
+        rt.invite = None;
+        rt.requests.clear(); // their waiting pair requests get "denied"
+        rt.on.take()
+    };
+    if let Some(on) = on {
+        on.cancel.cancel();
+        if let Some(d) = on.mdns {
+            let _ = d.shutdown();
+        }
+    }
+    app.remote.update(|s| s.enabled = false)?;
+    changed(app);
+    Ok(())
+}
+
+fn advertise(port: u16, fp: &tls::Fingerprint) -> Option<mdns_sd::ServiceDaemon> {
+    let name = machine_name();
+    let host: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let props = [("name", name), ("fp", &tls::hex(fp)), ("v", env!("CARGO_PKG_VERSION"))];
+    let d = mdns_sd::ServiceDaemon::new().ok()?;
+    let info = mdns_sd::ServiceInfo::new(SERVICE, name, &format!("{host}.local."), "", port, &props[..])
+        .ok()?
+        .enable_addr_auto();
+    d.register(info).ok()?;
+    Some(d)
+}
+
+// ---------------------------------------------------------------- the listener
+
+async fn serve(
+    app: Arc<App>,
+    listener: tokio::net::TcpListener,
+    acceptor: tokio_rustls::TlsAcceptor,
+    cancel: CancellationToken,
+) {
+    static IDS: AtomicU64 = AtomicU64::new(1);
+    let router = router(app.clone());
+    // connections from the LAN at once: in all, and from one address
+    let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNS));
+    let unauth_slots = Arc::new(tokio::sync::Semaphore::new(MAX_UNKNOWN));
+    let unauth_per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
+    let per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
+    loop {
+        let (tcp, addr) = tokio::select! {
+            _ = cancel.cancelled() => return,
+            r = listener.accept() => match r {
+                Ok(v) => v,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                }
+            },
+        };
+        if !lan(addr.ip()) {
+            continue; // not from the home network: closed without a word
+        }
+        let Ok(slot) = slots.clone().try_acquire_owned() else { continue };
+        let Some(unknown_ip) = IpSlot::take(&unauth_per_ip, addr.ip(), MAX_UNKNOWN_PER_IP) else { continue };
+        let Ok(unauth) = unauth_slots.clone().try_acquire_owned() else { continue };
+        let ip_slot = IpSlot::take(&per_ip, addr.ip(), MAX_CONNS_PER_IP);
+        let Some(ip_slot) = ip_slot else { continue };
+        let conn = Conn {
+            id: IDS.fetch_add(1, Ordering::Relaxed),
+            addr,
+            token: cancel.child_token(),
+            unauth: Arc::new(std::sync::Mutex::new(Some((unauth, unknown_ip)))),
+        };
+        // a connection that never shows a device token does not stay (pairing included)
+        let watch = conn.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = watch.token.cancelled() => {}
+                _ = tokio::time::sleep(UNKNOWN_FOR) => if watch.unknown() {
+                    watch.token.cancel();
+                },
+            }
+        });
+        let (app, acceptor, router) = (app.clone(), acceptor.clone(), router.clone());
+        tokio::spawn(async move {
+            let _held = (slot, ip_slot);
+            let Ok(Ok(tls)) = tokio::time::timeout(Duration::from_secs(10), acceptor.accept(tcp)).await else {
+                return;
+            };
+            let svc = hyper_util::service::TowerToHyperService::new(router.layer(Extension(conn.clone())));
+            let http = hyper::server::conn::http1::Builder::new()
+                .timer(hyper_util::rt::TokioTimer::new())
+                .header_read_timeout(Duration::from_secs(10))
+                .serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
+            tokio::select! {
+                _ = http => {}
+                _ = conn.token.cancelled() => {}
+            }
+            conn.token.cancel();
+            conn.known(); // its place is free again
+            let device = {
+                let mut rt = app.remote.host_rt();
+                let found = rt.conns.iter_mut().find_map(|(d, c)| c.remove(&conn.id).map(|_| *d));
+                rt.conns.retain(|_, c| !c.is_empty());
+                found
+            };
+            if let Some(d) = device {
+                let _ = app.remote.update(|s| {
+                    if let Some(x) = s.devices.iter_mut().find(|x| x.id == d) {
+                        x.last_seen = Some(now());
+                    }
+                });
+                changed(&app);
+            }
+        });
+    }
+}
+
+/// Connections served at once, in all and from one address.
+const MAX_CONNS: usize = 64;
+const MAX_CONNS_PER_IP: usize = 16;
+/// Connections without a device token yet (pairing, strangers): few, and short-lived.
+const MAX_UNKNOWN: usize = 8;
+const MAX_UNKNOWN_PER_IP: usize = 2;
+const UNKNOWN_FOR: Duration = Duration::from_secs(150);
+/// A request body arrives within this.
+const BODY_FOR: Duration = Duration::from_secs(30);
+
+/// A place among the connections of one address, given back when dropped.
+struct IpSlot(Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, IpAddr);
+
+impl IpSlot {
+    fn take(map: &Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr, cap: usize) -> Option<Self> {
+        let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
+        let n = m.entry(ip).or_default();
+        if *n >= cap {
+            return None;
+        }
+        *n += 1;
+        Some(Self(map.clone(), ip))
+    }
+}
+
+impl Drop for IpSlot {
+    fn drop(&mut self) {
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = m.get_mut(&self.1) {
+            *n -= 1;
+            if *n == 0 {
+                m.remove(&self.1);
+            }
+        }
+    }
+}
+
+/// What a device reaches: the daemon's API behind the device check, plus pairing.
+fn router(app: Arc<App>) -> Router {
+    crate::api::routes()
+        .layer(axum::middleware::from_fn_with_state(app.clone(), require_device))
+        .route("/remote/hello", get(hello))
+        .route("/remote/pair", post(pair))
+        .with_state(app)
+}
+
+async fn hello() -> Response {
+    closing(
+        Json(json!({ "name": machine_name(), "os": super::os(), "version": env!("CARGO_PKG_VERSION") }))
+            .into_response(),
+    )
+}
+
+/// The connection ends with this answer (one that showed no device token does not stay open).
+fn closing(mut r: Response) -> Response {
+    r.headers_mut().insert(header::CONNECTION, axum::http::HeaderValue::from_static("close"));
+    r
+}
+
+// ---------------------------------------------------------------- pairing
+
+/// `POST /api/remote/host/invite`: a new join code (the previous one stops working).
+pub fn invite(app: &App) -> Result<Value> {
+    {
+        let mut rt = app.remote.host_rt();
+        let Some(on) = &rt.on else { bail!("remote control is off") };
+        let code = Code::new(&on.fingerprint)?;
+        let until_at = (chrono::Local::now() + CODE_FOR).to_rfc3339_opts(chrono::SecondsFormat::Millis, false);
+        rt.invite = Some(Invite { code, until: Instant::now() + CODE_FOR, until_at, tries: HashMap::new(), total: 0 });
+    }
+    changed(app);
+    let s = status(app);
+    Ok(s["invite"].clone())
+}
+
+#[derive(Deserialize)]
+struct PairReq {
+    code: String,
+    name: String,
+    os: String,
+}
+
+/// A guest that passed the code check: the code is used up, the boss is asked, and on "allow" the
+/// guest gets its device token.
+async fn pair(State(app): State<Arc<App>>, Extension(conn): Extension<Conn>, body: axum::body::Body) -> Response {
+    closing(pair_inner(&app, &conn, body).await)
+}
+
+async fn pair_inner(app: &Arc<App>, conn: &Conn, body: axum::body::Body) -> Response {
+    let Ok(Ok(bytes)) = tokio::time::timeout(Duration::from_secs(10), axum::body::to_bytes(body, 4096)).await else {
+        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large or too slow");
+    };
+    let Ok(b) = serde_json::from_slice::<PairReq>(&bytes) else {
+        return refuse(StatusCode::BAD_REQUEST, "bad_request", "code, name and os");
+    };
+    let app = app.clone();
+    let (id, decided) = {
+        let mut rt = app.remote.host_rt();
+        let Some(inv) = rt.invite.as_mut().filter(|i| i.until > Instant::now()) else {
+            return refuse(StatusCode::GONE, "code_expired", "the join code has expired; show a new one");
+        };
+        let tries = inv.tries.entry(conn.addr.ip()).or_default();
+        if *tries >= CODE_TRIES {
+            return refuse(StatusCode::FORBIDDEN, "code_wrong", "too many wrong codes from this computer");
+        }
+        if Code::parse(&b.code).map(|c| c.secret) != Some(inv.code.secret) {
+            *tries += 1;
+            inv.total += 1;
+            if inv.total >= CODE_TRIES_ALL {
+                rt.invite = None;
+            }
+            return refuse(StatusCode::FORBIDDEN, "code_wrong", "wrong join code");
+        }
+        rt.invite = None;
+        rt.next_request += 1;
+        let (tx, rx) = oneshot::channel();
+        let id = rt.next_request;
+        let name: String = b.name.chars().take(64).collect();
+        let os: String = b.os.chars().take(16).collect();
+        rt.requests.push(Pending { id, name, os, address: conn.addr.ip().to_string(), at: now(), decide: Some(tx) });
+        (id, rx)
+    };
+    changed(&app);
+    let decision = tokio::time::timeout(DECIDE_FOR, decided).await;
+    let pending = {
+        let mut rt = app.remote.host_rt();
+        let i = rt.requests.iter().position(|p| p.id == id);
+        i.map(|i| rt.requests.remove(i))
+    };
+    changed(&app);
+    match (decision, pending) {
+        (Ok(Ok(true)), Some(p)) => match add_device(&app, &p) {
+            Ok((device_id, token)) => {
+                Json(json!({ "device_id": device_id, "token": token, "name": machine_name() })).into_response()
+            }
+            Err(e) => refuse(StatusCode::INTERNAL_SERVER_ERROR, "error", &format!("{e:#}")),
+        },
+        (Err(_), _) => refuse(StatusCode::REQUEST_TIMEOUT, "code_expired", "nobody allowed it in time"),
+        _ => refuse(StatusCode::FORBIDDEN, "denied", "the other computer said no"),
+    }
+}
+
+fn add_device(app: &App, p: &Pending) -> Result<(i64, String)> {
+    let token = super::random_token()?;
+    let id = app.remote.update(|s| {
+        let id = Remote::new_id(s);
+        s.devices.push(Device {
+            id,
+            name: p.name.clone(),
+            os: p.os.clone(),
+            token_hash: super::hash(&token),
+            paired_at: now(),
+            last_seen: None,
+        });
+        id
+    })?;
+    changed(app);
+    Ok((id, token))
+}
+
+/// `POST /api/remote/host/requests/{id}/allow|deny`.
+pub fn decide(app: &App, id: i64, allow: bool) -> Result<()> {
+    let mut rt = app.remote.host_rt();
+    let Some(p) = rt.requests.iter_mut().find(|p| p.id == id) else { bail!("no such request (it may have expired)") };
+    if let Some(tx) = p.decide.take() {
+        let _ = tx.send(allow);
+    }
+    Ok(())
+}
+
+/// `DELETE /api/remote/host/devices/{id}`: its token stops working and its connections close now.
+pub fn revoke(app: &App, id: i64) -> Result<()> {
+    let found = app.remote.update(|s| {
+        let n = s.devices.len();
+        s.devices.retain(|d| d.id != id);
+        n != s.devices.len()
+    })?;
+    if !found {
+        bail!("no such device");
+    }
+    if let Some(conns) = app.remote.host_rt().conns.remove(&id) {
+        conns.values().for_each(CancellationToken::cancel);
+    }
+    changed(app);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- what a device may do
+
+/// Every request from a device: its token, then the things only the host's owner does.
+async fn require_device(
+    State(app): State<Arc<App>>,
+    Extension(conn): Extension<Conn>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let token = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    let hashed = super::hash(token);
+    let Some(device) = app.remote.saved().devices.iter().find(|d| d.token_hash == hashed).map(|d| d.id) else {
+        return closing(refuse(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "this computer is not paired (or was removed)",
+        ));
+    };
+    conn.known();
+    let first = {
+        let mut rt = app.remote.host_rt();
+        let conns = rt.conns.entry(device).or_default();
+        let first = conns.is_empty();
+        conns.insert(conn.id, conn.token.clone());
+        first
+    };
+    if first {
+        changed(&app);
+    }
+    match as_boss(req).await {
+        Ok(req) => next.run(req).await,
+        Err(resp) => resp,
+    }
+}
+
+/// What a paired computer may do: (method, route) of the daemon's API. Everything else is refused,
+/// including what is added to the API later, until it is put here.
+const ALLOWED: &[(&str, &str)] = &[
+    ("GET", "/api/health"),
+    ("GET", "/api/events"),
+    ("GET", "/api/engines"),
+    ("GET", "/api/engines/{engine}/models"),
+    ("GET", "/api/groups"),
+    ("GET", "/api/groups/{g}"),
+    ("PATCH", "/api/groups/{g}"),
+    ("GET", "/api/groups/{g}/messages"),
+    ("POST", "/api/groups/{g}/messages"),
+    ("GET", "/api/groups/{g}/attachments"),
+    ("POST", "/api/groups/{g}/attachments"),
+    ("GET", "/api/groups/{g}/asks"),
+    ("GET", "/api/groups/{g}/changes"),
+    ("GET", "/api/groups/{g}/diff"),
+    ("GET", "/api/groups/{g}/tree"),
+    ("GET", "/api/groups/{g}/file"),
+    ("GET", "/api/groups/{g}/members"),
+    ("POST", "/api/groups/{g}/members"),
+    ("GET", "/api/groups/{g}/former"),
+    ("POST", "/api/groups/{g}/former/{id}/rejoin"),
+    ("GET", "/api/groups/{g}/members/{name}"),
+    ("PATCH", "/api/groups/{g}/members/{name}"),
+    ("DELETE", "/api/groups/{g}/members/{name}"),
+    ("POST", "/api/groups/{g}/members/{name}/{action}"),
+    ("POST", "/api/groups/{g}/reload"),
+    ("GET", "/api/groups/{g}/cards"),
+    ("POST", "/api/groups/{g}/cards"),
+    ("GET", "/api/groups/{g}/cards/{id}"),
+    ("PATCH", "/api/groups/{g}/cards/{id}"),
+    ("GET", "/api/groups/{g}/runs"),
+    ("GET", "/api/groups/{g}/guide/{topic}"),
+    ("GET", "/api/runs/{id}/log"),
+];
+
+/// What a group edit from a paired computer may change (not its folder, not its IM channel).
+const GROUP_FIELDS: &[&str] = &["name", "chain_budget"];
+
+pub fn allowed(method: &Method, route: &str) -> bool {
+    ALLOWED.iter().any(|(m, r)| *m == method.as_str() && *r == route)
+}
+
+/// Lets through only what a paired computer may do, as the boss whatever it says: `sender` and
+/// `by` (body or query) become `boss`, an IM push and a model-list refresh are dropped.
+async fn as_boss(req: Request) -> Result<Request, Response> {
+    let route = req.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string());
+    let Some(route) = route.filter(|r| allowed(req.method(), r)) else { return Err(no()) };
+    let (mut parts, body) = req.into_parts();
+    if let Some(q) = parts.uri.query() {
+        let mut by = false;
+        let pairs: Vec<(String, String)> = form_urlencoded::parse(q.as_bytes())
+            .filter(|(k, _)| {
+                by |= k == "by";
+                !matches!(k.as_ref(), "by" | "refresh" | "token")
+            })
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        let mut q = form_urlencoded::Serializer::new(String::new());
+        q.extend_pairs(&pairs);
+        if by {
+            q.append_pair("by", BOSS);
+        }
+        let q = q.finish();
+        let path = parts.uri.path();
+        let uri = if q.is_empty() { path.to_string() } else { format!("{path}?{q}") };
+        parts.uri = uri.parse().map_err(|_| no())?;
+    }
+    // an upload is the file itself; any other body is JSON, read whatever its declared type
+    if route == "/api/groups/{g}/attachments" {
+        return Ok(Request::from_parts(parts, body));
+    }
+    let Ok(Ok(bytes)) = tokio::time::timeout(BODY_FOR, axum::body::to_bytes(body, 2 << 20)).await else {
+        return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large or too slow"));
+    };
+    let bytes = match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(mut m)) => {
+            if route == "/api/groups/{g}" && m.keys().any(|k| !GROUP_FIELDS.contains(&k.as_str())) {
+                return Err(no());
+            }
+            for k in ["sender", "by"] {
+                if m.contains_key(k) {
+                    m.insert(k.into(), BOSS.into());
+                }
+            }
+            m.remove("im");
+            axum::body::Bytes::from(serde_json::to_vec(&m).map_err(|_| no())?)
+        }
+        // nothing, or a JSON object: serde would fill a request from an array by field order
+        // (`[null, "C:\\"]` as a group edit), and anything else is no request of the app
+        _ if bytes.iter().all(u8::is_ascii_whitespace) => bytes,
+        _ => return Err(no()),
+    };
+    Ok(Request::from_parts(parts, axum::body::Body::from(bytes)))
+}
+
+fn no() -> Response {
+    refuse(StatusCode::FORBIDDEN, "remote_forbidden", "only on the computer itself")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The device router on a local port, with one paired device: what it may do, and that it is
+    /// the boss whatever it claims.
+    #[tokio::test]
+    async fn a_device_is_the_boss_and_no_more() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = std::env::temp_dir().join(format!("quattro-remote-dev-{}", std::process::id()));
+        let cwd = home.join("project");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let secret = home.join("secret.txt");
+        std::fs::write(&secret, "do not leak").unwrap();
+        let cfg =
+            Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: "local".into() };
+        let app = App::new(cfg, Store::memory());
+        {
+            let db = app.db();
+            let g = db.create_group("g", &cwd.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            db.create_member(g.id, "kai", false, &claude).unwrap();
+        }
+        app.remote
+            .update(|s| {
+                s.devices.push(Device {
+                    id: 1,
+                    name: "pc".into(),
+                    os: "windows".into(),
+                    token_hash: super::super::hash("devtok"),
+                    paired_at: now(),
+                    last_seen: None,
+                })
+            })
+            .unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let conn = Conn { id: 1, addr, token: CancellationToken::new(), unauth: Arc::default() };
+        tokio::spawn(async move { axum::serve(listener, router(app).layer(Extension(conn))).await });
+        let base = format!("http://{addr}");
+        let c = reqwest::Client::new();
+        let send = |r: reqwest::RequestBuilder| async move {
+            let r = r.bearer_auth("devtok").send().await.unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap_or(Value::Null))
+        };
+        let json_as = |r: reqwest::RequestBuilder, ct: &str, v: Value| r.header("content-type", ct).body(v.to_string());
+
+        // not paired
+        assert_eq!(c.get(format!("{base}/api/groups")).send().await.unwrap().status(), 401);
+        // not on the list
+        assert_eq!(send(c.post(format!("{base}/api/groups")).json(&json!({"name": "x", "cwd": "C:/"}))).await.0, 403);
+        assert_eq!(send(c.delete(format!("{base}/api/groups/g"))).await.0, 403);
+        assert_eq!(send(c.get(format!("{base}/api/im"))).await.0, 403);
+        assert_eq!(send(c.get(format!("{base}/api/remote/host"))).await.0, 403);
+        assert_eq!(send(c.post(format!("{base}/api/groups/g/read")).json(&json!({"member": "kai"}))).await.0, 403);
+        // a group's folder and IM channel stay; its name may change
+        assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"cwd": "C:/"}))).await.0, 403);
+        assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"im_channel": "wechat"}))).await.0, 403);
+        assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"name": "g2"}))).await.0, 200);
+        // only an object or nothing: serde would read an array by field order
+        let raw = |m: Method, path: &str, body: &str| {
+            c.request(m, format!("{base}{path}")).header("content-type", "application/json").body(body.to_string())
+        };
+        for (m, path, body) in [
+            (Method::PATCH, "/api/groups/g2", r#"[null, "C:\\", null, null]"#),
+            (Method::PATCH, "/api/groups/g2", r#"[null, null, null, "wechat"]"#),
+            (Method::POST, "/api/groups/g2/cards", r#"["lead", "t"]"#),
+            (Method::POST, "/api/groups/g2/reload", r#"["lead", "kai"]"#),
+            (Method::POST, "/api/groups/g2/messages", r#""text""#),
+            (Method::POST, "/api/groups/g2/messages", "not json"),
+        ] {
+            assert_eq!(send(raw(m.clone(), path, body)).await.0, 403, "{m} {path} {body}");
+        }
+        let (_, group) = send(c.get(format!("{base}/api/groups/g2"))).await;
+        assert_eq!(group["group"]["cwd"].as_str().or(group["cwd"].as_str()), Some(&*cwd.to_string_lossy()));
+        // the boss, whatever the body says and however its type is written
+        for ct in ["APPLICATION/JSON", "application/x+json", "application/json; charset=utf-8"] {
+            let (s, m) = send(json_as(
+                c.post(format!("{base}/api/groups/g2/messages")),
+                ct,
+                json!({"sender": "kai", "text": "hi"}),
+            ))
+            .await;
+            assert_eq!(s, 200, "{ct}");
+            assert_eq!(m["sender"], "boss", "{ct}");
+        }
+        // ... and whatever the query says (`b%79` is `by`)
+        assert_eq!(send(c.delete(format!("{base}/api/groups/g2/members/kai?b%79=lead"))).await.0, 200);
+        let (_, former) = send(c.get(format!("{base}/api/groups/g2/former"))).await;
+        assert_eq!(former[0]["removed_by"], "boss");
+        // a link to a file here stays a link; a file here is no attachment
+        let link = format!("see [it]({})", secret.to_string_lossy().replace('\\', "/"));
+        let (s, m) = send(c.post(format!("{base}/api/groups/g2/messages")).json(&json!({"text": link}))).await;
+        assert_eq!(s, 200);
+        assert_eq!(m["text"], link);
+        let att = json!({"text": "x", "attachments": [secret.to_string_lossy()]});
+        assert_eq!(send(c.post(format!("{base}/api/groups/g2/messages")).json(&att)).await.0, 400);
+        // never a path on another machine
+        assert_eq!(send(c.get(format!("{base}/api/groups/g2/attachments?path=//10.0.0.1/share/x"))).await.0, 400);
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn what_devices_may_do() {
+        let (get, post, del, patch) = (Method::GET, Method::POST, Method::DELETE, Method::PATCH);
+        for (m, r) in [
+            (&post, "/api/groups"),
+            (&del, "/api/groups/{g}"),
+            (&get, "/api/im"),
+            (&post, "/api/handover"),
+            (&post, "/api/hooks/claude"),
+            (&get, "/api/remote/host"),
+            (&post, "/api/remote/hosts"),
+            (&get, "/api/r/{host}/{*rest}"),
+            (&post, "/api/groups/{g}/read"),
+            (&patch, "/api/groups/{g}/messages"),
+        ] {
+            assert!(!allowed(m, r), "{m} {r}");
+        }
+        for (m, r) in [(&get, "/api/groups"), (&patch, "/api/groups/{g}"), (&post, "/api/groups/{g}/messages")] {
+            assert!(allowed(m, r), "{m} {r}");
+        }
+    }
+}

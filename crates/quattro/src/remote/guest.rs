@@ -1,0 +1,531 @@
+//! Guest side: pairing with a host by its join code, one live link per paired host (its events,
+//! passed on to the app), and the proxy the app reaches a host's API through.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Result, anyhow};
+use axum::extract::{Path, Request, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use super::code::Code;
+use super::tls;
+use super::{DEFAULT_PORT, HostEntry, Remote, SERVICE, machine_name};
+use crate::app::App;
+use crate::auth::refuse;
+use crate::model::{Event, now};
+
+#[derive(Default)]
+pub struct Runtime {
+    hosts: HashMap<i64, Live>,
+}
+
+/// A host as the app sees it (`GET /api/remote/hosts`).
+#[derive(Serialize, Clone)]
+struct View {
+    id: i64,
+    name: String,
+    address: String,
+    /// connecting · waiting_approval · online · offline · failed
+    state: &'static str,
+    since: String,
+    /// not_found · code_wrong · code_expired · denied · revoked · unreachable
+    error: Option<&'static str>,
+}
+
+struct Live {
+    view: View,
+    cancel: CancellationToken,
+    client: Option<reqwest::Client>,
+}
+
+impl Remote {
+    fn entry(&self, id: i64) -> Option<HostEntry> {
+        self.saved().hosts.iter().find(|h| h.id == id).cloned()
+    }
+}
+
+pub fn list(app: &App) -> Value {
+    let mut v: Vec<View> = app.remote.guest_rt().hosts.values().map(|l| l.view.clone()).collect();
+    v.sort_by_key(|h| h.id);
+    json!(v)
+}
+
+fn changed(app: &App) {
+    app.emit(Event::RemoteHosts { hosts: list(app) });
+}
+
+/// Changes how a host is shown; `since` moves when the state does.
+fn set(app: &App, id: i64, state: &'static str, error: Option<&'static str>, f: impl FnOnce(&mut View)) {
+    {
+        let mut rt = app.remote.guest_rt();
+        let Some(l) = rt.hosts.get_mut(&id) else { return };
+        if l.view.state != state {
+            l.view.since = now();
+        }
+        l.view.state = state;
+        l.view.error = error;
+        f(&mut l.view);
+    }
+    changed(app);
+}
+
+/// At start: a link to every paired host.
+pub fn start_all(app: &Arc<App>) {
+    let hosts = app.remote.saved().hosts.clone();
+    for h in hosts {
+        link(app, &h);
+    }
+}
+
+fn link(app: &Arc<App>, h: &HostEntry) {
+    let cancel = CancellationToken::new();
+    let client = tls::unhex(&h.fingerprint).and_then(|fp| tls::pinned_client(fp).ok());
+    let view = View {
+        id: h.id,
+        name: h.name.clone(),
+        address: h.address.clone(),
+        state: "offline",
+        since: now(),
+        error: None,
+    };
+    if let Some(old) = app.remote.guest_rt().hosts.insert(h.id, Live { view, cancel: cancel.clone(), client }) {
+        old.cancel.cancel();
+    }
+    changed(app);
+    tokio::spawn(run(app.clone(), h.id, cancel));
+}
+
+// ---------------------------------------------------------------- pairing
+
+/// `POST /api/remote/hosts {code, address?}`: starts pairing; progress comes as events.
+pub fn add(app: &Arc<App>, code: &str, address: Option<&str>) -> Value {
+    let id = {
+        let mut s = app.remote.saved();
+        Remote::new_id(&mut s)
+    };
+    let view = View {
+        id,
+        name: String::new(),
+        address: address.map(with_port).unwrap_or_default(),
+        state: "connecting",
+        since: now(),
+        error: None,
+    };
+    let cancel = CancellationToken::new();
+    app.remote.guest_rt().hosts.insert(id, Live { view: view.clone(), cancel: cancel.clone(), client: None });
+    changed(app);
+    let (app2, code, address) = (app.clone(), code.to_string(), address.map(with_port));
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = cancel.cancelled() => {}
+            r = pair(&app2, id, &code, address) => if let Err(e) = r {
+                set(&app2, id, "failed", Some(e), |_| {});
+            },
+        }
+    });
+    json!(view)
+}
+
+fn with_port(a: &str) -> String {
+    let a = a.trim();
+    if a.parse::<std::net::SocketAddr>().is_ok() { a.to_string() } else { format!("{a}:{DEFAULT_PORT}") }
+}
+
+async fn pair(app: &Arc<App>, id: i64, code: &str, address: Option<String>) -> Result<(), &'static str> {
+    let code = Code::parse(code).ok_or("code_wrong")?;
+    let candidates: Vec<(String, Option<String>)> = match address {
+        Some(a) => vec![(a, None)],
+        None => nearby(app)
+            .await
+            .into_iter()
+            .flat_map(|n| n.addresses.into_iter().map(move |a| (a, Some(n.name.clone()))))
+            .collect(),
+    };
+    if candidates.is_empty() {
+        return Err("not_found");
+    }
+    // the host is the one whose certificate the code was made for
+    let mut reached = false;
+    let mut found = None;
+    for (addr, name) in candidates {
+        if let Ok(fp) = tls::peer_fingerprint(&addr).await {
+            reached = true;
+            if code.matches(&fp) {
+                found = Some((addr, name, fp));
+                break;
+            }
+        }
+    }
+    let Some((addr, name, fp)) = found else { return Err(if reached { "code_wrong" } else { "unreachable" }) };
+    let client = tls::pinned_client(fp).map_err(|_| "unreachable")?;
+    let base = format!("https://{addr}");
+    let name = match name {
+        Some(n) => n,
+        None => async { client.get(format!("{base}/remote/hello")).send().await?.json::<Value>().await }
+            .await
+            .ok()
+            .and_then(|v| v["name"].as_str().map(String::from))
+            .unwrap_or_else(|| addr.clone()),
+    };
+    set(app, id, "waiting_approval", None, |v| {
+        v.name = name.clone();
+        v.address = addr.clone();
+    });
+    let body = json!({ "code": code.to_string(), "name": machine_name(), "os": super::os() });
+    let res = client
+        .post(format!("{base}/remote/pair"))
+        .json(&body)
+        .timeout(Duration::from_secs(150))
+        .send()
+        .await
+        .map_err(|_| "unreachable")?;
+    let ok = res.status().is_success();
+    let v: Value = res.json().await.map_err(|_| "unreachable")?;
+    if !ok {
+        return Err(match v["code"].as_str() {
+            Some("code_wrong") => "code_wrong",
+            Some("denied") => "denied",
+            _ => "code_expired",
+        });
+    }
+    let token = v["token"].as_str().ok_or("unreachable")?.to_string();
+    let name = v["name"].as_str().map(String::from).unwrap_or(name);
+    let entry = HostEntry { id, name, address: addr, fingerprint: tls::hex(&fp), token };
+    // paired again with the same computer: the new pairing replaces the old one
+    let replaced: Vec<i64> = app
+        .remote
+        .update(|s| {
+            let old: Vec<i64> = s.hosts.iter().filter(|h| h.fingerprint == entry.fingerprint).map(|h| h.id).collect();
+            s.hosts.retain(|h| h.fingerprint != entry.fingerprint);
+            s.hosts.push(entry.clone());
+            old
+        })
+        .map_err(|_| "unreachable")?;
+    for old in replaced {
+        if let Some(l) = app.remote.guest_rt().hosts.remove(&old) {
+            l.cancel.cancel();
+        }
+    }
+    link(app, &entry);
+    Ok(())
+}
+
+/// `DELETE /api/remote/hosts/{id}`: forgets the host (its token too).
+pub fn forget(app: &App, id: i64) -> Result<()> {
+    app.remote.update(|s| s.hosts.retain(|h| h.id != id))?;
+    let live = app.remote.guest_rt().hosts.remove(&id);
+    let Some(l) = live else { return Err(anyhow!("no such computer")) };
+    l.cancel.cancel();
+    changed(app);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- the link
+
+enum Down {
+    /// Not reachable now (asleep, off, another network, remote control turned off).
+    Gone,
+    /// The host no longer knows this computer.
+    Revoked,
+}
+
+/// Keeps the host's events coming while it can be reached; waits and retries while it cannot.
+async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
+    let mut wait = Duration::from_secs(2);
+    // the last look on the network for where the host went (not more often than every 5 minutes)
+    let mut looked: Option<tokio::time::Instant> = None;
+    loop {
+        let Some(h) = app.remote.entry(id) else { return };
+        let client = app.remote.guest_rt().hosts.get(&id).and_then(|l| l.client.clone());
+        let Some(client) = client else {
+            set(&app, id, "failed", Some("unreachable"), |_| {});
+            return;
+        };
+        let started = tokio::time::Instant::now();
+        match events(&app, &h, &client, &cancel).await {
+            Ok(()) => return,
+            Err(Down::Revoked) => {
+                set(&app, id, "failed", Some("revoked"), |_| {});
+                return;
+            }
+            Err(Down::Gone) => set(&app, id, "offline", Some("unreachable"), |_| {}),
+        }
+        if started.elapsed() > Duration::from_secs(60) {
+            wait = Duration::from_secs(2);
+        }
+        // a new address (the router gave it another one), or another port after a handover
+        let look = looked.is_none_or(|t| t.elapsed() >= Duration::from_secs(300));
+        if look {
+            looked = Some(tokio::time::Instant::now());
+        }
+        if look
+            && let Some(n) = nearby(&app).await.into_iter().find(|n| n.fingerprint == h.fingerprint)
+            && !n.addresses.contains(&h.address)
+            && let Some(address) = reachable(&n.addresses, &h.fingerprint).await
+        {
+            let _ = app.remote.update(|s| {
+                if let Some(x) = s.hosts.iter_mut().find(|x| x.id == id) {
+                    x.address = address;
+                }
+            });
+            continue;
+        }
+        tokio::select! {
+            _ = cancel.cancelled() => return,
+            _ = tokio::time::sleep(wait) => {}
+        }
+        wait = (wait * 2).min(Duration::from_secs(30));
+    }
+}
+
+/// The host's event stream, each event passed on as `remote_event`. Ok when cancelled.
+async fn events(app: &App, h: &HostEntry, client: &reqwest::Client, cancel: &CancellationToken) -> Result<(), Down> {
+    let req = client.get(format!("https://{}/api/events", h.address)).bearer_auth(&h.token).send();
+    let mut res = tokio::select! {
+        _ = cancel.cancelled() => return Ok(()),
+        r = tokio::time::timeout(Duration::from_secs(8), req) => match r {
+            Ok(Ok(res)) => res,
+            _ => return Err(Down::Gone),
+        },
+    };
+    if res.status() == StatusCode::UNAUTHORIZED {
+        return Err(Down::Revoked);
+    }
+    if !res.status().is_success() {
+        return Err(Down::Gone);
+    }
+    set(app, h.id, "online", None, |v| {
+        v.name = h.name.clone();
+        v.address = h.address.clone();
+    });
+    let mut buf: Vec<u8> = Vec::new();
+    loop {
+        // the host sends a keep-alive every 15 s: silence for longer means the link is gone
+        let chunk = tokio::select! {
+            _ = cancel.cancelled() => return Ok(()),
+            c = tokio::time::timeout(Duration::from_secs(40), res.chunk()) => c,
+        };
+        let Ok(Ok(Some(bytes))) = chunk else { return Err(Down::Gone) };
+        buf.extend_from_slice(&bytes);
+        if buf.len() > 1 << 20 {
+            return Err(Down::Gone); // a line that never ends: not an event stream
+        }
+        while let Some(end) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=end).collect();
+            let line = String::from_utf8_lossy(&line);
+            if let Some(data) = line.trim_end().strip_prefix("data:")
+                && let Ok(event) = serde_json::from_str::<Value>(data.trim_start())
+            {
+                app.emit(Event::Relayed { host: h.id, event });
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the proxy
+
+/// `ANY /api/r/{host}/{*rest}` → the host's `/api/{rest}` with this computer's device token.
+pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, String)>, req: Request) -> Response {
+    let (Some(h), Some(client)) =
+        (app.remote.entry(id), app.remote.guest_rt().hosts.get(&id).and_then(|l| l.client.clone()))
+    else {
+        return refuse(StatusCode::NOT_FOUND, "not_found", "no such computer");
+    };
+    let (parts, body) = req.into_parts();
+    // the local token is for this daemon only
+    let query: Vec<&str> =
+        parts.uri.query().unwrap_or("").split('&').filter(|kv| !kv.is_empty() && !kv.starts_with("token=")).collect();
+    let mut url = format!("https://{}/api/{rest}", h.address);
+    if !query.is_empty() {
+        url = format!("{url}?{}", query.join("&"));
+    }
+    let Ok(bytes) = axum::body::to_bytes(body, 64 << 20).await else {
+        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
+    };
+    let ct = parts.headers.get(header::CONTENT_TYPE).cloned();
+    // the host takes few new connections from one address at once: a burst of requests (the app
+    // loading a group) may be turned away before anything was sent, so try again a little later
+    let mut tries = 0;
+    let res = loop {
+        let mut req = client
+            .request(parts.method.clone(), &url)
+            .bearer_auth(&h.token)
+            .timeout(Duration::from_secs(120))
+            .body(bytes.clone());
+        if let Some(ct) = &ct {
+            req = req.header(header::CONTENT_TYPE, ct.clone());
+        }
+        match req.send().await {
+            Ok(r) => break r,
+            Err(e) if e.is_connect() && tries < 4 => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(100 << tries)).await;
+            }
+            Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+        }
+    };
+    let status = res.status();
+    if status == StatusCode::UNAUTHORIZED {
+        // the host removed this computer (a 401 here would read as the local token being wrong)
+        set(&app, id, "failed", Some("revoked"), |_| {});
+        return refuse(StatusCode::FORBIDDEN, "revoked", "the other computer removed this one; pair again");
+    }
+    let ct = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut res = res;
+    let mut out: Vec<u8> = Vec::new();
+    loop {
+        match res.chunk().await {
+            Ok(Some(c)) if out.len() + c.len() <= MAX_REPLY => out.extend_from_slice(&c),
+            Ok(Some(_)) => return refuse(StatusCode::BAD_GATEWAY, "too_large", "the other computer sent too much"),
+            Ok(None) => break,
+            Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+        }
+    }
+    let mut resp = (status, out).into_response();
+    safe_headers(resp.headers_mut(), &ct);
+    resp
+}
+
+/// A reply of the other computer is at most this large (attachments included).
+const MAX_REPLY: usize = 64 << 20;
+
+/// What another computer sends is served here on this daemon's own address, so it must not run as
+/// a page there: only known harmless types pass, never sniffed, scripts sandboxed, anything else is
+/// a download.
+fn safe_headers(h: &mut axum::http::HeaderMap, content_type: &str) {
+    let media = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let known = matches!(
+        media.as_str(),
+        "application/json"
+            | "text/plain"
+            | "application/pdf"
+            | "image/png"
+            | "image/jpeg"
+            | "image/gif"
+            | "image/webp"
+            | "image/bmp"
+            | "image/svg+xml"
+    );
+    let ct = if !known {
+        HeaderValue::from_static("application/octet-stream")
+    } else if media == "text/plain" {
+        HeaderValue::from_static("text/plain; charset=utf-8")
+    } else {
+        HeaderValue::from_str(&media).unwrap_or(HeaderValue::from_static("application/octet-stream"))
+    };
+    h.insert(header::CONTENT_TYPE, ct);
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    if !known {
+        h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
+    }
+    // (a sandboxed PDF does not open in the webview's viewer; PDF runs no script on this origin)
+    if media != "application/pdf" {
+        h.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"),
+        );
+    }
+}
+
+// ---------------------------------------------------------------- discovery
+
+#[derive(Serialize)]
+pub struct Nearby {
+    pub name: String,
+    /// The address most likely to work (`addresses[0]`).
+    pub address: String,
+    #[serde(skip)]
+    addresses: Vec<String>,
+    #[serde(skip)]
+    fingerprint: String,
+}
+
+/// Computers on this network with remote control on (mDNS; this one left out), within ~1.5 s.
+pub async fn nearby(app: &App) -> Vec<Nearby> {
+    let own = app.remote.host_rt().own_fingerprint().map(|f| tls::hex(&f));
+    let found = tokio::task::spawn_blocking(|| browse(Duration::from_millis(1500))).await.unwrap_or_default();
+    found.into_iter().filter(|n| Some(&n.fingerprint) != own.as_ref()).collect()
+}
+
+/// The first address of `addresses` that shows the certificate `fp` (hex).
+async fn reachable(addresses: &[String], fp: &str) -> Option<String> {
+    for a in addresses {
+        if tls::peer_fingerprint(a).await.is_ok_and(|f| tls::hex(&f) == fp) {
+            return Some(a.clone());
+        }
+    }
+    None
+}
+
+fn browse(within: Duration) -> Vec<Nearby> {
+    let Ok(d) = mdns_sd::ServiceDaemon::new() else { return vec![] };
+    let Ok(rx) = d.browse(SERVICE) else { return vec![] };
+    let deadline = std::time::Instant::now() + within;
+    // fingerprint -> (name, port, addresses); a computer is resolved more than once as its
+    // addresses come in
+    let mut seen: Vec<(String, String, u16, Vec<std::net::IpAddr>)> = vec![];
+    while let Ok(ev) = rx.recv_deadline(deadline) {
+        let mdns_sd::ServiceEvent::ServiceResolved(s) = ev else { continue };
+        let Some(fp) = s.get_property_val_str("fp").filter(|f| !f.is_empty()) else { continue };
+        let ips = s.get_addresses().iter().map(|a| a.to_ip_addr()).filter(|ip| rank(*ip).is_some());
+        match seen.iter_mut().find(|x| x.0 == fp) {
+            Some(x) => x.3.extend(ips),
+            None => {
+                let name = s.get_property_val_str("name").unwrap_or("").to_string();
+                seen.push((fp.to_string(), name, s.get_port(), ips.collect()));
+            }
+        }
+    }
+    let _ = d.shutdown();
+    seen.into_iter()
+        .filter_map(|(fingerprint, name, port, mut ips)| {
+            ips.sort_by_key(|ip| rank(*ip));
+            ips.dedup();
+            let addresses: Vec<String> =
+                ips.iter().map(|ip| std::net::SocketAddr::new(*ip, port).to_string()).collect();
+            let address = addresses.first()?.clone();
+            let name = if name.is_empty() { address.clone() } else { name };
+            Some(Nearby { name, address, addresses, fingerprint })
+        })
+        .collect()
+}
+
+/// Which addresses to try first: a home router's (192.168/16), then other private IPv4, then
+/// IPv6 unique-local. `None`: not usable (public, loopback, IPv6 link-local without its scope).
+pub(super) fn rank(ip: std::net::IpAddr) -> Option<u8> {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(v4) if v4.octets()[..2] == [192, 168] => Some(0),
+        IpAddr::V4(v4) if v4.is_private() => Some(1),
+        IpAddr::V4(v4) if v4.is_link_local() => Some(2),
+        IpAddr::V6(v6) if v6.is_unique_local() => Some(3),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn address_order() {
+        let r = |s: &str| rank(s.parse().unwrap());
+        assert!(r("192.168.0.101") < r("172.19.0.1"));
+        assert!(r("10.0.0.2") < r("fd00::1"));
+        assert_eq!(r("fe80::1"), None);
+        assert_eq!(r("127.0.0.1"), None);
+        assert_eq!(r("8.8.8.8"), None);
+    }
+
+    #[test]
+    fn default_port() {
+        assert_eq!(with_port("192.168.1.5"), "192.168.1.5:47822");
+        assert_eq!(with_port(" 192.168.1.5:5000 "), "192.168.1.5:5000");
+    }
+}
