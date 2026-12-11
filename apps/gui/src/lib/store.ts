@@ -11,6 +11,10 @@ import {
   type ImStatus,
   type Member,
   type Message,
+  relabel,
+  remoteGroup,
+  type RemoteHost,
+  type RemoteHostStatus,
   type Run,
 } from "./api";
 import { followAppLanguage, syncImLang } from "./im";
@@ -78,6 +82,10 @@ export interface State {
   draining: boolean;
   /** IM channels (WeChat …): login, push window, groups on them. */
   im: ImStatus[];
+  /** This computer's remote control: whether others may use its groups, codes, requests, devices. */
+  remoteHost: RemoteHostStatus | null;
+  /** The paired computers whose groups this one shows (after its own), and how each is. */
+  hosts: RemoteHost[];
   /** The images open in the built-in viewer, and which one shows first (seq: a fresh viewer each time). */
   viewer: { images: ViewerImage[]; index: number; seq: number } | null;
 }
@@ -172,6 +180,8 @@ let state: State = {
   liveRuns: {},
   draining: false,
   im: [],
+  remoteHost: null,
+  hosts: [],
   viewer: null,
 };
 const listeners = new Set<() => void>();
@@ -342,6 +352,11 @@ export const actions = {
         (h) => api === state.api && set({ draining: !!h.draining }),
         () => undefined,
       );
+      // remote control: this computer as host, and the computers it uses
+      void api.remoteHost().then(
+        (remoteHost) => api === state.api && set({ remoteHost }),
+        () => undefined,
+      );
       // the IM channels, and the app's language for what they say
       void api.im().then(
         (im) => {
@@ -364,8 +379,19 @@ export const actions = {
   async reload() {
     const api = state.api;
     if (!api) return;
-    const groups = await api.groups();
+    const [own, hosts] = await Promise.all([api.groups(), api.remoteHosts().catch(() => state.hosts)]);
     if (api !== state.api) return;
+    // a paired computer's groups: fresh while it is online, else the ones already shown
+    const remote = await Promise.all(
+      hosts.map((h) =>
+        h.state === "online"
+          ? api.groups(h.id).catch(() => state.groups.filter((g) => g.host === h.id))
+          : state.groups.filter((g) => g.host === h.id),
+      ),
+    );
+    if (api !== state.api) return;
+    const groups = [...own, ...remote.flat()];
+    set({ hosts });
     const current = state.active;
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
     set({ groups, groupsLoaded: true });
@@ -485,6 +511,11 @@ export const actions = {
     return older.length > 0;
   },
 
+  /** This computer's remote control as the daemon just answered (its event follows). */
+  remoteHost(remoteHost: RemoteHostStatus) {
+    set({ remoteHost });
+  },
+
   fail(error: string | null) {
     set({ error });
   },
@@ -596,7 +627,32 @@ function applyEvent(e: DaemonEvent) {
     case "im":
       set({ im: e.channels });
       break;
+    case "remote_host":
+      set({ remoteHost: e.host });
+      break;
+    case "remote_hosts":
+      hostsChanged(e.hosts);
+      break;
+    case "remote_event": {
+      const inner = e.event;
+      // a paired computer's own handing over, IM and remote control are none of this app's business
+      if (inner.kind === "group") applyEvent({ kind: "group", group: remoteGroup(inner.group, e.host) });
+      else if (inner.kind !== "draining" && inner.kind !== "im" && !inner.kind.startsWith("remote"))
+        applyEvent(relabel(inner, e.host));
+      break;
+    }
   }
+}
+
+/** The paired computers changed: one that came online is read again (it may have changed while
+ *  away); the groups of one that was forgotten go. */
+function hostsChanged(hosts: RemoteHost[]) {
+  const before = state.hosts;
+  set({ hosts });
+  const back = hosts.filter((h) => h.state === "online" && before.find((b) => b.id === h.id)?.state !== "online");
+  const gone = state.groups.filter((g) => g.host !== undefined && !hosts.some((h) => h.id === g.host));
+  for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
+  if (back.length) void actions.reload().catch((err) => actions.fail(String((err as Error).message)));
 }
 
 document.addEventListener("visibilitychange", () => {

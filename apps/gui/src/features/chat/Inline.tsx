@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { inTauri } from "../../lib/api";
+import { inTauri, isRemote } from "../../lib/api";
+import { openExternal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
 
 function useAttachment(name: string) {
@@ -14,8 +15,9 @@ function useAttachment(name: string) {
   const url = api && group ? api.attachmentNamed(group.id, name) : "";
   const open = async () => {
     if (!group) return;
-    if (!inTauri) {
-      window.open(url, "_blank", "noreferrer");
+    // in a browser, or a paired computer's file (it is not on this one): from its URL
+    if (!inTauri || isRemote(group.id)) {
+      openExternal(url);
       return;
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");

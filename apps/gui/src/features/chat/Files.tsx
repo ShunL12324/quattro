@@ -4,8 +4,9 @@
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { inTauri } from "../../lib/api";
+import { inTauri, isRemote } from "../../lib/api";
 import { fileName } from "../../lib/format";
+import { openExternal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
 
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
@@ -15,8 +16,9 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
   const api = useStore((s) => s.api);
   if (!paths.length || !api) return null;
   const open = async (p: string) => {
-    if (!inTauri) {
-      window.open(api.attachmentUrl(groupId, p), "_blank", "noreferrer");
+    // in a browser, or a paired computer's file (it is not on this one): from its URL
+    if (!inTauri || isRemote(groupId)) {
+      openExternal(api.attachmentUrl(groupId, p));
       return;
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");

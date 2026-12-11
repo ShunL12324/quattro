@@ -594,3 +594,105 @@
   font-size: var(--text-sm);
   color: var(--text-3);
 }
+
+/* remote control (app/Remote.tsx): the join code, paired devices and computers, connecting */
+.remote-code {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  box-shadow: var(--well-shadow);
+}
+
+.remote-code-value {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  color: var(--text-1);
+  user-select: all;
+}
+
+.remote-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.remote-list {
+  display: grid;
+  gap: 2px;
+}
+
+.remote-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: var(--text-sm);
+}
+
+.remote-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+
+.remote-item-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.remote-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+
+.remote-dot.on {
+  background: var(--ok);
+}
+
+.remote-join {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.remote-join-fields {
+  display: flex;
+  gap: 8px;
+}
+
+.remote-join-fields .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.remote-nearby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.remote-nearby .chip {
+  cursor: pointer;
+}
+
+.remote-nearby .chip.on {
+  color: var(--text-1);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.remote-prompt {
+  margin: 0 0 8px;
+  color: var(--text-2);
+}

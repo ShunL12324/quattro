@@ -1,18 +1,23 @@
 // Model lists per engine, from the daemon (GET /api/engines/{engine}/models). The app keeps the
 // last lists in localStorage, fetches all engines at launch and refreshes them quietly, so a
-// picker never waits once the app has seen the engine.
-import { useEffect, useSyncExternalStore } from "react";
+// picker never waits once the app has seen the engine. A paired computer's group lists that
+// computer's engines and models (its members run there), read through the proxy when first needed.
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 
 import { type Api, type Engine, ENGINES, type EngineStatus, type ModelInfo } from "../../lib/api";
 import { useStore } from "../../lib/store";
 type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
 const REFRESH_MS = 30 * 60 * 1000;
-const cacheKey = (engine: Engine) => `quattro.models.${engine}`;
+/** The computer the members being set up run on: null = this one, else a paired one's id. */
+export const MachineContext = createContext<number | null>(null);
 
-function modelList(engine: Engine) {
+const cacheKey = (host: number | null, engine: Engine) =>
+  host === null ? `quattro.models.${engine}` : `quattro.models.h${host}.${engine}`;
+
+function modelList(host: number | null, engine: Engine) {
   const cached: ModelInfo[] = (() => {
     try {
-      return JSON.parse(localStorage.getItem(cacheKey(engine)) ?? "[]");
+      return JSON.parse(localStorage.getItem(cacheKey(host, engine)) ?? "[]");
     } catch {
       return [];
     }
@@ -40,7 +45,7 @@ function modelList(engine: Engine) {
       request.then(
         (models) => {
           if (request !== latest) return;
-          localStorage.setItem(cacheKey(engine), JSON.stringify(models));
+          localStorage.setItem(cacheKey(host, engine), JSON.stringify(models));
           publish({ models, loading: false, error: "" });
         },
         (e) => {
@@ -52,27 +57,43 @@ function modelList(engine: Engine) {
     },
   };
 }
-const lists = { claude: modelList("claude"), codex: modelList("codex"), agy: modelList("agy") };
+const lists = new Map<string, ReturnType<typeof modelList>>();
+function listOf(host: number | null, engine: Engine) {
+  const key = `${host}:${engine}`;
+  let list = lists.get(key);
+  if (!list) lists.set(key, (list = modelList(host, engine)));
+  return list;
+}
 
-/** Fetches every engine's models now and every REFRESH_MS; returns the stop function. */
-// which engines can run here; an engine that is not installed is neither fetched nor offered as if it were
-let status: EngineStatus[] = [];
+// which engines can run on each computer; an engine that is not installed is neither fetched nor
+// offered as if it were
+const status = new Map<number | null, EngineStatus[]>();
+const statusAsked = new Set<number | null>();
 const statusListeners = new Set<() => void>();
-async function loadStatus(api: Api) {
-  status = await api.engines().catch(() => status);
+const NO_STATUS: EngineStatus[] = [];
+async function loadStatus(api: Api, host: number | null = null) {
+  statusAsked.add(host);
+  const list = await api.engines(host).catch(() => status.get(host) ?? NO_STATUS);
+  status.set(host, list);
   statusListeners.forEach((l) => l());
 }
 export function useEngineStatus(): EngineStatus[] {
+  const host = useContext(MachineContext);
+  const api = useStore((s) => s.api);
+  useEffect(() => {
+    // this computer's is loaded at launch (prefetchModels); a paired one's when first needed
+    if (api && host !== null && !statusAsked.has(host)) void loadStatus(api, host);
+  }, [api, host]);
   return useSyncExternalStore(
     (l) => {
       statusListeners.add(l);
       return () => statusListeners.delete(l);
     },
-    () => status,
+    () => status.get(host) ?? NO_STATUS,
   );
 }
 
-/** The engine a new member starts on: the first this machine can run (Claude Code until that is known). */
+/** The engine a new member starts on: the first its machine can run (Claude Code until that is known). */
 export function useDefaultEngine(): Engine {
   const st = useEngineStatus();
   return ENGINES.find(([id]) => st.find((x) => x.id === id)?.available)?.[0] ?? "claude";
@@ -83,10 +104,10 @@ export function prefetchModels(api: Api) {
   const all = async (refresh: boolean) => {
     await loadStatus(api);
     for (const [e] of ENGINES) {
-      const s = status.find((x) => x.id === e);
+      const s = status.get(null)?.find((x) => x.id === e);
       // unknown yet (first start): ask once; known broken: skip (the daemon remembers why)
-      if (s?.available) lists[e].load(() => api.models(e), refresh);
-      else if (!s?.error) lists[e].load(() => api.models(e), false);
+      if (s?.available) listOf(null, e).load(() => api.models(e), refresh);
+      else if (!s?.error) listOf(null, e).load(() => api.models(e), false);
     }
     // the probes just started report their outcome a little later
     clearTimeout(again);
@@ -103,12 +124,13 @@ export function prefetchModels(api: Api) {
 
 export function useModels(engine: Engine) {
   const api = useStore((s) => s.api)!;
-  const list = lists[engine];
+  const host = useContext(MachineContext);
+  const list = listOf(host, engine);
   const state = useSyncExternalStore(list.subscribe, list.snapshot);
   useEffect(() => {
-    list.load(() => api.models(engine));
-  }, [api, engine, list]);
-  return { ...state, refresh: () => list.load(() => api.models(engine, true), true) };
+    list.load(() => api.models(engine, false, host));
+  }, [api, engine, host, list]);
+  return { ...state, refresh: () => list.load(() => api.models(engine, true, host), true) };
 }
 
 export { effortLabel } from "../../lib/format";
