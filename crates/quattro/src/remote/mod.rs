@@ -13,6 +13,8 @@
 //! State kept across restarts and handovers: `<home>/remote/state.json` (owner-only: it holds the
 //! guest's device tokens) and the host certificate.
 
+#[cfg(target_os = "macos")]
+mod bonjour;
 pub mod code;
 pub mod guest;
 pub mod host;
