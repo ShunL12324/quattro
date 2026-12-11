@@ -4,6 +4,9 @@
 //! mDNSResponder answers for it. The registration lives as long as this process holds it: when the
 //! daemon exits (a handover included), the system withdraws it.
 
+// FFI to libSystem's dns_sd (DNSServiceRegister); nothing else here is unsafe.
+#![allow(unsafe_code)]
+
 use std::ffi::{CString, c_char, c_void};
 
 use anyhow::{Result, bail};
