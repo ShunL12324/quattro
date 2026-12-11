@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::code::Code;
 use super::tls::{self, Identity};
-use super::{Device, PORT, Remote, SERVICE, lan, machine_name};
+use super::{Device, Remote, SERVICE, lan, machine_name, port};
 use crate::app::App;
 use crate::auth::refuse;
 use crate::model::{BOSS, Event, now};
@@ -75,6 +75,19 @@ pub struct Conn {
     id: u64,
     addr: SocketAddr,
     token: CancellationToken,
+    /// Its place among the connections not (yet) known as a paired device's; given back on the
+    /// first request with a device token.
+    unauth: Arc<std::sync::Mutex<Option<tokio::sync::OwnedSemaphorePermit>>>,
+}
+
+impl Conn {
+    fn known(&self) {
+        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+
+    fn unknown(&self) -> bool {
+        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
 }
 
 impl Runtime {
@@ -151,6 +164,20 @@ fn lan_addresses() -> Vec<IpAddr> {
 /// Turns remote control on (kept across restarts).
 pub async fn start(app: &Arc<App>) -> Result<()> {
     let _one = app.remote.toggle.lock().await;
+    start_locked(app).await
+}
+
+/// At daemon start: on again when it was on (and still is once it is this one's turn: an "off"
+/// that came first wins).
+pub async fn resume(app: &Arc<App>) -> Result<()> {
+    let _one = app.remote.toggle.lock().await;
+    if !app.remote.saved().enabled {
+        return Ok(());
+    }
+    start_locked(app).await
+}
+
+async fn start_locked(app: &Arc<App>) -> Result<()> {
     if app.remote.host_rt().on.is_some() {
         return Ok(());
     }
@@ -171,7 +198,7 @@ pub async fn start(app: &Arc<App>) -> Result<()> {
 /// announcement tells guests where).
 async fn bind() -> Result<tokio::net::TcpListener> {
     for _ in 0..20 {
-        if let Ok(l) = tokio::net::TcpListener::bind(("0.0.0.0", PORT)).await {
+        if let Ok(l) = tokio::net::TcpListener::bind(("0.0.0.0", port())).await {
             return Ok(l);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -224,6 +251,7 @@ async fn serve(
     let router = router(app.clone());
     // connections from the LAN at once: in all, and from one address
     let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNS));
+    let unauth_slots = Arc::new(tokio::sync::Semaphore::new(MAX_UNKNOWN));
     let per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
     loop {
         let (tcp, addr) = tokio::select! {
@@ -240,9 +268,25 @@ async fn serve(
             continue; // not from the home network: closed without a word
         }
         let Ok(slot) = slots.clone().try_acquire_owned() else { continue };
+        let Ok(unauth) = unauth_slots.clone().try_acquire_owned() else { continue };
         let ip_slot = IpSlot::take(&per_ip, addr.ip());
         let Some(ip_slot) = ip_slot else { continue };
-        let conn = Conn { id: IDS.fetch_add(1, Ordering::Relaxed), addr, token: cancel.child_token() };
+        let conn = Conn {
+            id: IDS.fetch_add(1, Ordering::Relaxed),
+            addr,
+            token: cancel.child_token(),
+            unauth: Arc::new(std::sync::Mutex::new(Some(unauth))),
+        };
+        // a connection that never shows a device token does not stay (pairing included)
+        let watch = conn.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = watch.token.cancelled() => {}
+                _ = tokio::time::sleep(UNKNOWN_FOR) => if watch.unknown() {
+                    watch.token.cancel();
+                },
+            }
+        });
         let (app, acceptor, router) = (app.clone(), acceptor.clone(), router.clone());
         tokio::spawn(async move {
             let _held = (slot, ip_slot);
@@ -259,6 +303,7 @@ async fn serve(
                 _ = conn.token.cancelled() => {}
             }
             conn.token.cancel();
+            conn.known(); // its place is free again
             let device = {
                 let mut rt = app.remote.host_rt();
                 let found = rt.conns.iter_mut().find_map(|(d, c)| c.remove(&conn.id).map(|_| *d));
@@ -280,6 +325,11 @@ async fn serve(
 /// Connections served at once, in all and from one address.
 const MAX_CONNS: usize = 64;
 const MAX_CONNS_PER_IP: usize = 16;
+/// Connections without a device token yet (pairing, strangers): few, and short-lived.
+const MAX_UNKNOWN: usize = 8;
+const UNKNOWN_FOR: Duration = Duration::from_secs(150);
+/// A request body arrives within this.
+const BODY_FOR: Duration = Duration::from_secs(30);
 
 /// A place among the connections of one address, given back when dropped.
 struct IpSlot(Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, IpAddr);
@@ -317,8 +367,17 @@ fn router(app: Arc<App>) -> Router {
         .with_state(app)
 }
 
-async fn hello() -> Json<Value> {
-    Json(json!({ "name": machine_name(), "os": super::os(), "version": env!("CARGO_PKG_VERSION") }))
+async fn hello() -> Response {
+    closing(
+        Json(json!({ "name": machine_name(), "os": super::os(), "version": env!("CARGO_PKG_VERSION") }))
+            .into_response(),
+    )
+}
+
+/// The connection ends with this answer (one that showed no device token does not stay open).
+fn closing(mut r: Response) -> Response {
+    r.headers_mut().insert(header::CONNECTION, axum::http::HeaderValue::from_static("close"));
+    r
 }
 
 // ---------------------------------------------------------------- pairing
@@ -346,7 +405,18 @@ struct PairReq {
 
 /// A guest that passed the code check: the code is used up, the boss is asked, and on "allow" the
 /// guest gets its device token.
-async fn pair(State(app): State<Arc<App>>, Extension(conn): Extension<Conn>, Json(b): Json<PairReq>) -> Response {
+async fn pair(State(app): State<Arc<App>>, Extension(conn): Extension<Conn>, body: axum::body::Body) -> Response {
+    closing(pair_inner(&app, &conn, body).await)
+}
+
+async fn pair_inner(app: &Arc<App>, conn: &Conn, body: axum::body::Body) -> Response {
+    let Ok(Ok(bytes)) = tokio::time::timeout(Duration::from_secs(10), axum::body::to_bytes(body, 4096)).await else {
+        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large or too slow");
+    };
+    let Ok(b) = serde_json::from_slice::<PairReq>(&bytes) else {
+        return refuse(StatusCode::BAD_REQUEST, "bad_request", "code, name and os");
+    };
+    let app = app.clone();
     let (id, decided) = {
         let mut rt = app.remote.host_rt();
         let Some(inv) = rt.invite.as_mut().filter(|i| i.until > Instant::now()) else {
@@ -455,8 +525,13 @@ async fn require_device(
         .unwrap_or("");
     let hashed = super::hash(token);
     let Some(device) = app.remote.saved().devices.iter().find(|d| d.token_hash == hashed).map(|d| d.id) else {
-        return refuse(StatusCode::UNAUTHORIZED, "unauthorized", "this computer is not paired (or was removed)");
+        return closing(refuse(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "this computer is not paired (or was removed)",
+        ));
     };
+    conn.known();
     let first = {
         let mut rt = app.remote.host_rt();
         let conns = rt.conns.entry(device).or_default();
@@ -546,8 +621,8 @@ async fn as_boss(req: Request) -> Result<Request, Response> {
     if route == "/api/groups/{g}/attachments" {
         return Ok(Request::from_parts(parts, body));
     }
-    let Ok(bytes) = axum::body::to_bytes(body, 2 << 20).await else {
-        return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large"));
+    let Ok(Ok(bytes)) = tokio::time::timeout(BODY_FOR, axum::body::to_bytes(body, 2 << 20)).await else {
+        return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large or too slow"));
     };
     let bytes = match serde_json::from_slice::<Value>(&bytes) {
         Ok(Value::Object(mut m)) => {
@@ -562,7 +637,10 @@ async fn as_boss(req: Request) -> Result<Request, Response> {
             m.remove("im");
             axum::body::Bytes::from(serde_json::to_vec(&m).map_err(|_| no())?)
         }
-        _ => bytes,
+        // nothing, or a JSON object: serde would fill a request from an array by field order
+        // (`[null, "C:\\"]` as a group edit), and anything else is no request of the app
+        _ if bytes.iter().all(u8::is_ascii_whitespace) => bytes,
+        _ => return Err(no()),
     };
     Ok(Request::from_parts(parts, axum::body::Body::from(bytes)))
 }
@@ -610,7 +688,7 @@ mod tests {
             .unwrap();
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let conn = Conn { id: 1, addr, token: CancellationToken::new() };
+        let conn = Conn { id: 1, addr, token: CancellationToken::new(), unauth: Arc::default() };
         tokio::spawn(async move { axum::serve(listener, router(app).layer(Extension(conn))).await });
         let base = format!("http://{addr}");
         let c = reqwest::Client::new();
@@ -632,6 +710,22 @@ mod tests {
         assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"cwd": "C:/"}))).await.0, 403);
         assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"im_channel": "wechat"}))).await.0, 403);
         assert_eq!(send(c.patch(format!("{base}/api/groups/g")).json(&json!({"name": "g2"}))).await.0, 200);
+        // only an object or nothing: serde would read an array by field order
+        let raw = |m: Method, path: &str, body: &str| {
+            c.request(m, format!("{base}{path}")).header("content-type", "application/json").body(body.to_string())
+        };
+        for (m, path, body) in [
+            (Method::PATCH, "/api/groups/g2", r#"[null, "C:\\", null, null]"#),
+            (Method::PATCH, "/api/groups/g2", r#"[null, null, null, "wechat"]"#),
+            (Method::POST, "/api/groups/g2/cards", r#"["lead", "t"]"#),
+            (Method::POST, "/api/groups/g2/reload", r#"["lead", "kai"]"#),
+            (Method::POST, "/api/groups/g2/messages", r#""text""#),
+            (Method::POST, "/api/groups/g2/messages", "not json"),
+        ] {
+            assert_eq!(send(raw(m.clone(), path, body)).await.0, 403, "{m} {path} {body}");
+        }
+        let (_, group) = send(c.get(format!("{base}/api/groups/g2"))).await;
+        assert_eq!(group["group"]["cwd"].as_str().or(group["cwd"].as_str()), Some(&*cwd.to_string_lossy()));
         // the boss, whatever the body says and however its type is written
         for ct in ["APPLICATION/JSON", "application/x+json", "application/json; charset=utf-8"] {
             let (s, m) = send(json_as(

@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::code::Code;
 use super::tls;
-use super::{HostEntry, PORT, Remote, SERVICE, machine_name};
+use super::{HostEntry, Remote, SERVICE, machine_name, port};
 use crate::app::App;
 use crate::auth::refuse;
 use crate::model::{Event, now};
@@ -134,7 +134,7 @@ pub fn add(app: &Arc<App>, code: &str, address: Option<&str>) -> Value {
 
 fn with_port(a: &str) -> String {
     let a = a.trim();
-    if a.parse::<std::net::SocketAddr>().is_ok() { a.to_string() } else { format!("{a}:{PORT}") }
+    if a.parse::<std::net::SocketAddr>().is_ok() { a.to_string() } else { format!("{a}:{}", port()) }
 }
 
 async fn pair(app: &Arc<App>, id: i64, code: &str, address: Option<String>) -> Result<(), &'static str> {
