@@ -254,7 +254,19 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
                 set(&app, id, "failed", Some("revoked"), |_| {});
                 return;
             }
-            Err(Down::Gone) => set(&app, id, "offline", Some("unreachable"), |_| {}),
+            Err(Down::Gone) => {
+                let was_online = app.remote.guest_rt().hosts.get(&id).is_some_and(|l| l.view.state == "online");
+                set(&app, id, "offline", Some("unreachable"), |_| {});
+                if was_online {
+                    // the link just broke: ask again at once (the host may have removed this
+                    // computer, or be restarting), then back off as usual
+                    wait = Duration::from_secs(2);
+                    tokio::select! {
+                        _ = cancel.cancelled() => return,
+                        _ = tokio::time::sleep(Duration::from_millis(300)) => continue,
+                    }
+                }
+            }
         }
         if started.elapsed() > Duration::from_secs(60) {
             wait = Duration::from_secs(2);
