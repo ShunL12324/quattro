@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(status(rebound).await, 403);
         // CORS: the app's origin is allowed, a web page's is not
         let preflight = |origin: &str| {
-            c.request(reqwest::Method::OPTIONS, format!("{base}/api/groups"))
+            c.request(Method::OPTIONS, format!("{base}/api/groups"))
                 .header("origin", origin)
                 .header("access-control-request-method", "POST")
                 .header("access-control-request-headers", "authorization,content-type")
