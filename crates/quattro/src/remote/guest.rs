@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::code::Code;
 use super::tls;
-use super::{HostEntry, Remote, SERVICE, machine_name, port};
+use super::{DEFAULT_PORT, HostEntry, Remote, SERVICE, machine_name};
 use crate::app::App;
 use crate::auth::refuse;
 use crate::model::{Event, now};
@@ -134,7 +134,7 @@ pub fn add(app: &Arc<App>, code: &str, address: Option<&str>) -> Value {
 
 fn with_port(a: &str) -> String {
     let a = a.trim();
-    if a.parse::<std::net::SocketAddr>().is_ok() { a.to_string() } else { format!("{a}:{}", port()) }
+    if a.parse::<std::net::SocketAddr>().is_ok() { a.to_string() } else { format!("{a}:{DEFAULT_PORT}") }
 }
 
 async fn pair(app: &Arc<App>, id: i64, code: &str, address: Option<String>) -> Result<(), &'static str> {
@@ -348,13 +348,27 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
     let Ok(bytes) = axum::body::to_bytes(body, 64 << 20).await else {
         return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
     };
-    let mut req = client.request(parts.method, url).bearer_auth(&h.token).timeout(Duration::from_secs(120)).body(bytes);
-    if let Some(ct) = parts.headers.get(header::CONTENT_TYPE) {
-        req = req.header(header::CONTENT_TYPE, ct.clone());
-    }
-    let res = match req.send().await {
-        Ok(r) => r,
-        Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+    let ct = parts.headers.get(header::CONTENT_TYPE).cloned();
+    // the host takes few new connections from one address at once: a burst of requests (the app
+    // loading a group) may be turned away before anything was sent, so try again a little later
+    let mut tries = 0;
+    let res = loop {
+        let mut req = client
+            .request(parts.method.clone(), &url)
+            .bearer_auth(&h.token)
+            .timeout(Duration::from_secs(120))
+            .body(bytes.clone());
+        if let Some(ct) = &ct {
+            req = req.header(header::CONTENT_TYPE, ct.clone());
+        }
+        match req.send().await {
+            Ok(r) => break r,
+            Err(e) if e.is_connect() && tries < 4 => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(100 << tries)).await;
+            }
+            Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+        }
     };
     let status = res.status();
     if status == StatusCode::UNAUTHORIZED {

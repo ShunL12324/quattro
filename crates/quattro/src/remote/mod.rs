@@ -30,8 +30,11 @@ use crate::app::App;
 /// The port a host listens on (another one when it is taken). `$QUATTRO_REMOTE_PORT` changes it
 /// (several daemons on one machine, tests).
 pub fn port() -> u16 {
-    std::env::var("QUATTRO_REMOTE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47822)
+    std::env::var("QUATTRO_REMOTE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
 }
+
+/// Where a host listens unless told otherwise (an address typed without a port means this one).
+pub const DEFAULT_PORT: u16 = 47822;
 pub const SERVICE: &str = "_quattro._tcp.local.";
 
 /// What is kept in `state.json`.

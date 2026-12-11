@@ -77,7 +77,7 @@ pub struct Conn {
     token: CancellationToken,
     /// Its place among the connections not (yet) known as a paired device's; given back on the
     /// first request with a device token.
-    unauth: Arc<std::sync::Mutex<Option<tokio::sync::OwnedSemaphorePermit>>>,
+    unauth: Arc<std::sync::Mutex<Option<(tokio::sync::OwnedSemaphorePermit, IpSlot)>>>,
 }
 
 impl Conn {
@@ -252,6 +252,7 @@ async fn serve(
     // connections from the LAN at once: in all, and from one address
     let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNS));
     let unauth_slots = Arc::new(tokio::sync::Semaphore::new(MAX_UNKNOWN));
+    let unauth_per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
     let per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
     loop {
         let (tcp, addr) = tokio::select! {
@@ -268,14 +269,15 @@ async fn serve(
             continue; // not from the home network: closed without a word
         }
         let Ok(slot) = slots.clone().try_acquire_owned() else { continue };
+        let Some(unknown_ip) = IpSlot::take(&unauth_per_ip, addr.ip(), MAX_UNKNOWN_PER_IP) else { continue };
         let Ok(unauth) = unauth_slots.clone().try_acquire_owned() else { continue };
-        let ip_slot = IpSlot::take(&per_ip, addr.ip());
+        let ip_slot = IpSlot::take(&per_ip, addr.ip(), MAX_CONNS_PER_IP);
         let Some(ip_slot) = ip_slot else { continue };
         let conn = Conn {
             id: IDS.fetch_add(1, Ordering::Relaxed),
             addr,
             token: cancel.child_token(),
-            unauth: Arc::new(std::sync::Mutex::new(Some(unauth))),
+            unauth: Arc::new(std::sync::Mutex::new(Some((unauth, unknown_ip)))),
         };
         // a connection that never shows a device token does not stay (pairing included)
         let watch = conn.clone();
@@ -327,6 +329,7 @@ const MAX_CONNS: usize = 64;
 const MAX_CONNS_PER_IP: usize = 16;
 /// Connections without a device token yet (pairing, strangers): few, and short-lived.
 const MAX_UNKNOWN: usize = 8;
+const MAX_UNKNOWN_PER_IP: usize = 2;
 const UNKNOWN_FOR: Duration = Duration::from_secs(150);
 /// A request body arrives within this.
 const BODY_FOR: Duration = Duration::from_secs(30);
@@ -335,10 +338,10 @@ const BODY_FOR: Duration = Duration::from_secs(30);
 struct IpSlot(Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, IpAddr);
 
 impl IpSlot {
-    fn take(map: &Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr) -> Option<Self> {
+    fn take(map: &Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr, cap: usize) -> Option<Self> {
         let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
         let n = m.entry(ip).or_default();
-        if *n >= MAX_CONNS_PER_IP {
+        if *n >= cap {
             return None;
         }
         *n += 1;
