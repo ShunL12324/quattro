@@ -1,6 +1,7 @@
 mod api;
 mod app;
 mod attachments;
+mod auth;
 mod changes;
 mod cli;
 mod coded;
@@ -51,7 +52,9 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     // per-turn file records left by earlier versions (changes now come from git only)
     let old = home.join("snapshots");
     tokio::task::spawn_blocking(move || std::fs::remove_dir_all(old));
-    let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin }, store);
+    // before the port opens: an answering daemon has its token in place for the app and the CLI
+    let token = auth::load_or_create(&home)?;
+    let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin, token }, store);
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await

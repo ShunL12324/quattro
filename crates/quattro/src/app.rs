@@ -23,6 +23,8 @@ pub struct Config {
     pub max_running: usize,
     /// Absolute path of this executable, given to agents.
     pub bin: PathBuf,
+    /// What every API request must carry (crate::auth).
+    pub token: String,
 }
 
 /// A running turn the daemon can stop (and, for engines that take it, write to).
@@ -767,7 +769,7 @@ mod tests {
     fn handing_over_leaves_turns_that_can_go_on_and_waits_for_the_rest() {
         let home = std::env::temp_dir().join(format!("quattro-handover-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -812,7 +814,7 @@ mod tests {
     fn reloads_a_member_asks_for_itself_or_the_lead_asks_for() {
         let home = std::env::temp_dir().join(format!("quattro-reload-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, kai, mira) = {
             let db = app.db();
@@ -854,7 +856,7 @@ mod tests {
     fn team_app(tag: &str) -> (Arc<App>, Group, PathBuf) {
         let home = std::env::temp_dir().join(format!("quattro-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();
@@ -932,7 +934,7 @@ mod tests {
     fn bringing_back_says_whether_the_member_remembers() {
         let home = std::env::temp_dir().join(format!("quattro-rejoin-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = app.create_group("demo", &home.to_string_lossy(), MemberConfig::default()).unwrap();
         let codex = MemberConfig { engine: Some("codex".into()), role: Some("x".into()), ..Default::default() };
