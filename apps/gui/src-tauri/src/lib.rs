@@ -42,12 +42,15 @@ fn alive(port: u16) -> bool {
     TcpStream::connect_timeout(&addr(port), Duration::from_millis(300)).is_ok()
 }
 
-/// A bodiless request to the local daemon; its JSON answer (None when it does not answer, or with
-/// something that is not JSON, such as an older daemon's 404).
+/// A bodiless request to the local daemon, with its API token when there is one (older daemons
+/// ignore it); its JSON answer (None when it does not answer, or with something that is not JSON,
+/// such as an older daemon's 404).
 fn request(port: u16, method: &str, path: &str) -> Option<Value> {
     let mut s = TcpStream::connect_timeout(&addr(port), Duration::from_millis(500)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
-    write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").ok()?;
+    let auth = token().map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
+    write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n")
+        .ok()?;
     let mut raw = String::new();
     s.read_to_string(&mut raw).ok()?;
     let (head, body) = raw.split_once("\r\n\r\n")?;
