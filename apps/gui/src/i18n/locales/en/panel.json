@@ -49,6 +49,7 @@
     "im": "IM channel",
     "imHint": "The lead can push messages to your phone through it; what you send there goes into this group",
     "imNone": "None",
-    "imLoggedOut": "logged out"
+    "imLoggedOut": "logged out",
+    "cwdRemote": "On the computer the group lives on; it can be changed only there."
   }
 }

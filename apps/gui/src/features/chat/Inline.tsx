@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { inTauri } from "../../lib/api";
-import { actions, useStore } from "../../lib/store";
+import { inTauri, isRemote } from "../../lib/api";
+import { openExternal } from "../../lib/reveal";
+import { actions, useHostEpoch, useStore } from "../../lib/store";
 
 function useAttachment(name: string) {
   const api = useStore((s) => s.api);
@@ -14,8 +15,9 @@ function useAttachment(name: string) {
   const url = api && group ? api.attachmentNamed(group.id, name) : "";
   const open = async () => {
     if (!group) return;
-    if (!inTauri) {
-      window.open(url, "_blank", "noreferrer");
+    // in a browser, or a paired computer's file (it is not on this one): from its URL
+    if (!inTauri || isRemote(group.id)) {
+      openExternal(url);
       return;
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");
@@ -28,6 +30,7 @@ function useAttachment(name: string) {
 export function InlineImage({ name, alt }: { name: string; alt: string }) {
   const { t } = useTranslation("chat");
   const { url, open } = useAttachment(name);
+  const epoch = useHostEpoch(useStore((s) => s.active) ?? 0);
   return (
     <button
       type="button"
@@ -35,7 +38,7 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
       title={t("file.open", { name: alt || name })}
       onClick={() => actions.viewImages([{ src: url, name: alt || name.replace(/^\d{8}-\d{9}-/, ""), open }])}
     >
-      <img src={url} alt={alt} loading="lazy" />
+      <img key={epoch} src={url} alt={alt} loading="lazy" />
       {alt && <span className="att-caption">{alt}</span>}
     </button>
   );

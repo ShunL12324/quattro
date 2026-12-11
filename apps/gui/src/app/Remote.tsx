@@ -1,0 +1,320 @@
+// Remote control in the app settings: this computer letting others on the same Wi-Fi use its groups
+// (switch, join code, requests, paired devices), and the other computers this one uses (connect with
+// a code, their state, forget). RemoteRequests asks "allow?" wherever the app is when a device
+// enters the code.
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../design";
+import { errorText, type RemoteHost, type RemoteRequest } from "../lib/api";
+import { hhmm, timeAgo } from "../lib/format";
+import { actions, useStore } from "../lib/store";
+import { confirmAction } from "../ui/confirmAction";
+import { Dialog } from "../ui/Dialog";
+import { Row, Switch } from "./SettingsRow";
+
+/** Runs an action of the section; its error shows as the app's toast. */
+function useRun() {
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      actions.fail(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, run };
+}
+
+/** This computer as host: the switch, a join code, who waits and who is paired. */
+function HostPart() {
+  const { t } = useTranslation(["settings", "common"]);
+  const api = useStore((s) => s.api);
+  const host = useStore((s) => s.remoteHost);
+  const { busy, run } = useRun();
+  // the join code's expiry is shown as "valid until", and the code goes once it has passed
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!host?.invite) return;
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [host?.invite]);
+  if (!api || !host) return null;
+  const invite = host.invite && new Date(host.invite.expires_at).getTime() > now ? host.invite : null;
+  return (
+    <>
+      <Row title={t("remote.host.allow")} help={t("remote.host.allowHelp")}>
+        <Switch
+          on={host.enabled}
+          label={t("remote.host.allow")}
+          onChange={(on) => void run(() => api.setRemoteHost(on).then((h) => actions.remoteHost(h)))}
+        />
+      </Row>
+      {host.enabled && (
+        <>
+          <Row
+            title={t("remote.host.code")}
+            help={invite ? t("remote.host.codeUntil", { time: hhmm(invite.expires_at) }) : t("remote.host.codeHelp")}
+          >
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={busy}
+              onClick={() => void run(() => api.remoteInvite())}
+            >
+              <Icon name={invite ? "retry" : "plus"} size={14} />
+              {invite ? t("remote.host.newCode") : t("remote.host.makeCode")}
+            </button>
+          </Row>
+          {invite && (
+            <div className="remote-code">
+              <span className="remote-code-value">{invite.code}</span>
+              <span className="aset-row-help">
+                {t("remote.host.codeWhere", { name: host.name, address: host.addresses[0] ?? "" })}
+              </span>
+            </div>
+          )}
+          {host.requests.map((r) => (
+            <Row
+              key={`r${r.id}`}
+              title={t("remote.host.wants", { name: r.name })}
+              help={`${osName(r.os)} · ${r.address}`}
+            >
+              <div className="remote-actions">
+                <button
+                  type="button"
+                  className="btn btn--sm btn--ghost"
+                  disabled={busy}
+                  onClick={() => void run(() => api.remoteDecide(r.id, false))}
+                >
+                  {t("remote.deny")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--primary"
+                  disabled={busy}
+                  onClick={() => void run(() => api.remoteDecide(r.id, true))}
+                >
+                  {t("remote.allow")}
+                </button>
+              </div>
+            </Row>
+          ))}
+        </>
+      )}
+      {host.devices.length > 0 && (
+        <div className="remote-list">
+          <span className="aset-row-help">{t("remote.host.devices")}</span>
+          {host.devices.map((d) => (
+            <div key={d.id} className="remote-item">
+              <span className={`remote-dot ${d.online ? "on" : ""}`} />
+              <span className="remote-item-name">{d.name}</span>
+              <span className="remote-item-meta">
+                {d.online
+                  ? t("remote.host.online")
+                  : d.last_seen
+                    ? t("remote.host.lastSeen", { when: timeAgo(d.last_seen) ?? "" })
+                    : osName(d.os)}
+              </span>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    await confirmAction({
+                      title: t("remote.host.revokeTitle", { name: d.name }),
+                      body: t("remote.host.revokeBody"),
+                      action: t("remote.host.revoke"),
+                      danger: true,
+                    })
+                  )
+                    void run(() => api.remoteRevoke(d.id));
+                }}
+              >
+                {t("remote.host.revoke")}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** How a paired computer is, in words. */
+function hostStatus(t: ReturnType<typeof useTranslation<"settings">>["t"], h: RemoteHost) {
+  if (h.state === "failed" || (h.state === "offline" && h.error && h.error !== "unreachable"))
+    return t(`remote.guest.error.${(h.error ?? "unreachable") as "unreachable"}`);
+  return t(`remote.guest.state.${h.state}`);
+}
+
+/** The other computers this one uses, and connecting to one more. */
+function GuestPart() {
+  const { t } = useTranslation(["settings", "common"]);
+  const api = useStore((s) => s.api);
+  const hosts = useStore((s) => s.hosts);
+  const { busy, run } = useRun();
+  const [code, setCode] = useState("");
+  const [address, setAddress] = useState("");
+  const [nearby, setNearby] = useState<{ name: string; address: string }[] | null>(null);
+  useEffect(() => {
+    if (!api) return;
+    let live = true;
+    const look = () =>
+      api.remoteNearby().then(
+        (list) => live && setNearby(list),
+        () => live && setNearby([]),
+      );
+    void look();
+    // a computer switched on meanwhile shows up without reopening
+    const timer = setInterval(() => void look(), 5000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [api]);
+  if (!api) return null;
+  // nearby computers not paired yet; picking one fills the address
+  const fresh = (nearby ?? []).filter((n) => !hosts.some((h) => h.address === n.address));
+  const codeOk = code.replace(/[^0-9a-z]/gi, "").length === 12;
+  return (
+    <>
+      {hosts.length > 0 && (
+        <div className="remote-list">
+          {hosts.map((h) => (
+            <div key={h.id} className="remote-item">
+              <span className={`remote-dot ${h.state === "online" ? "on" : ""}`} />
+              <span className="remote-item-name">{h.name || h.address || t("remote.guest.pairing")}</span>
+              <span className={`remote-item-meta ${h.state === "failed" ? "t-danger" : ""}`}>{hostStatus(t, h)}</span>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                disabled={busy}
+                onClick={() => void run(() => api.remoteForget(h.id))}
+              >
+                {h.state === "connecting" || h.state === "waiting_approval"
+                  ? t("common:action.cancel")
+                  : t("remote.guest.forget")}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <form
+        className="remote-join"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!codeOk) return;
+          void run(async () => {
+            await api.remoteAdd(code.trim(), address.trim() || undefined);
+            setCode("");
+            setAddress("");
+          });
+        }}
+      >
+        <span className="aset-row-title">{t("remote.guest.connect")}</span>
+        <span className="aset-row-help">{t("remote.guest.connectHelp")}</span>
+        {fresh.length > 0 && (
+          <div className="remote-nearby">
+            {fresh.map((n) => (
+              <button
+                key={n.address}
+                type="button"
+                className={`chip ${address === n.address ? "on" : ""}`}
+                onClick={() => setAddress(address === n.address ? "" : n.address)}
+              >
+                <Icon name="link" size={12} />
+                {n.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="remote-join-fields">
+          <input
+            className="input input--mono"
+            value={code}
+            placeholder={t("remote.guest.codeHint")}
+            aria-label={t("remote.guest.code")}
+            spellCheck={false}
+            autoCapitalize="characters"
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+          />
+          <input
+            className="input input--mono"
+            value={address}
+            placeholder={t("remote.guest.addressHint")}
+            aria-label={t("remote.guest.address")}
+            spellCheck={false}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+          <button type="submit" className="btn btn--sm btn--primary" disabled={busy || !codeOk}>
+            {t("remote.guest.join")}
+          </button>
+        </div>
+        {nearby !== null && !nearby.length && <span className="aset-row-help">{t("remote.guest.noneNearby")}</span>}
+      </form>
+    </>
+  );
+}
+
+export function RemoteSection() {
+  const { t } = useTranslation("settings");
+  return (
+    <section className="aset-sec">
+      <h5>{t("remote.title")}</h5>
+      <p className="aset-note">{t("remote.help")}</p>
+      <HostPart />
+      <GuestPart />
+    </section>
+  );
+}
+
+/** "NAME wants to connect": asked wherever the app is, one device at a time. */
+export function RemoteRequests() {
+  const { t } = useTranslation("settings");
+  const api = useStore((s) => s.api);
+  const request: RemoteRequest | undefined = useStore((s) => s.remoteHost?.requests[0]);
+  const [busy, setBusy] = useState(false);
+  if (!api || !request) return null;
+  const decide = async (allow: boolean) => {
+    setBusy(true);
+    try {
+      await api.remoteDecide(request.id, allow);
+    } catch (e) {
+      actions.fail(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      key={request.id}
+      title={t("remote.prompt.title", { name: request.name })}
+      width={420}
+      onClose={() => void decide(false)}
+      foot={
+        <>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => void decide(false)}>
+            {t("remote.deny")}
+          </button>
+          <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void decide(true)}>
+            {t("remote.allow")}
+          </button>
+        </>
+      }
+    >
+      <p className="remote-prompt">{t("remote.prompt.body", { os: osName(request.os), address: request.address })}</p>
+      <p className="aset-note">{t("remote.prompt.rights")}</p>
+    </Dialog>
+  );
+}
+
+/** The operating system a device reported, by its usual name. */
+function osName(os: string) {
+  // i18n-ignore: product names, the same in every language
+  return ({ macos: "macOS", windows: "Windows", linux: "Linux" } as Record<string, string>)[os] ?? os;
+}

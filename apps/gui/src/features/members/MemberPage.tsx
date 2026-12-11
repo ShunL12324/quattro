@@ -50,7 +50,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   useEffect(() => {
     if (openRun === null) return;
     let active = true;
-    api.runLog(openRun).then(
+    api.runLog(groupId, openRun).then(
       (text) => {
         if (active) setLog({ run: openRun, text });
       },
@@ -64,7 +64,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     return () => {
       active = false;
     };
-  }, [api, openRun, m?.status, m?.activity, runSeq]);
+  }, [api, groupId, openRun, m?.status, m?.activity, runSeq]);
   const toggleLog = (id: number) => {
     setOpenRun((cur) => (cur === id ? null : id));
   };

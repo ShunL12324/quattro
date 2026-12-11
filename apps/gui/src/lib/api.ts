@@ -12,7 +12,11 @@ export type CardStatus = (typeof STATUSES)[number];
 export type CardFlag = "blocked" | "needs";
 
 export interface Group {
+  /** The app's key for the group: the daemon's id, or for another computer's group a key made
+   *  from that computer and its id there (see remoteKey). */
   id: number;
+  /** The paired computer the group lives on (its id in the local daemon); absent: this computer. */
+  host?: number;
   name: string;
   cwd: string;
   chain_budget: number;
@@ -131,7 +135,77 @@ export type DaemonEvent =
   /** The daemon is handing over to a newer one: running turns finish, nothing new starts. */
   | { kind: "draining" }
   /** An IM channel changed (login, push window, groups on it). */
-  | { kind: "im"; channels: ImStatus[] };
+  | { kind: "im"; channels: ImStatus[] }
+  /** This computer's remote control changed (switch, code, requests, devices). */
+  | { kind: "remote_host"; host: RemoteHostStatus }
+  /** The computers this one is paired with changed (or how each is). */
+  | { kind: "remote_hosts"; hosts: RemoteHost[] }
+  /** An event of a paired computer, as it sent it (group ids are its own). */
+  | { kind: "remote_event"; host: number; event: DaemonEvent };
+
+/** A device that entered this computer's join code and waits to be allowed. */
+export interface RemoteRequest {
+  id: number;
+  name: string;
+  os: string;
+  address: string;
+  at: string;
+}
+/** A device paired with this computer. */
+export interface RemoteDevice {
+  id: number;
+  name: string;
+  os: string;
+  paired_at: string;
+  last_seen: string | null;
+  online: boolean;
+}
+/** This computer as a host: whether others may use its groups, and who does (GET /api/remote/host). */
+export interface RemoteHostStatus {
+  enabled: boolean;
+  port: number | null;
+  /** Where the others reach it, best first. */
+  addresses: string[];
+  name: string;
+  invite: { code: string; expires_at: string } | null;
+  requests: RemoteRequest[];
+  devices: RemoteDevice[];
+}
+export type RemoteState = "connecting" | "waiting_approval" | "online" | "offline" | "failed";
+/** Another computer whose groups this one uses (GET /api/remote/hosts). */
+export interface RemoteHost {
+  id: number;
+  name: string;
+  address: string;
+  state: RemoteState;
+  since: string;
+  /** not_found · code_wrong · code_expired · denied · revoked · unreachable */
+  error: string | null;
+}
+
+/** Another computer's groups share the app's group keys with this one's: theirs are negative. */
+const HOST_SPAN = 1_000_000;
+export const remoteKey = (host: number, id: number) => -(host * HOST_SPAN + id);
+/** Where a group key points: this computer (host null) or a paired one, and the id there. */
+export function groupRef(key: number): { host: number | null; id: number } {
+  if (key >= 0) return { host: null, id: key };
+  return { host: Math.floor(-key / HOST_SPAN), id: -key % HOST_SPAN };
+}
+export const isRemote = (key: number) => key < 0;
+
+/** A paired computer's reply or event as the app keys it: every `group_id` becomes the app's key. */
+export function relabel<T>(value: T, host: number): T {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!v || typeof v !== "object") return v;
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [k, k === "group_id" && typeof x === "number" ? remoteKey(host, x) : walk(x)]),
+    );
+  };
+  return walk(value) as T;
+}
+/** A paired computer's group as the app keys it. */
+export const remoteGroup = (g: Group, host: number): Group => ({ ...g, id: remoteKey(host, g.id), host });
 
 /** A step of logging in to an IM channel. */
 export type ImLoginStep = { state: "qr"; svg: string } | { state: "scanned" } | { state: "need_code" };
@@ -318,42 +392,54 @@ export class Api {
     return `${this.base}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(this.token)}`;
   }
 
-  private g(id: number, rest = "") {
-    return `/api/groups/${id}${rest}`;
+  /** Where a computer's API is reached: this one's own, or a paired one's through the proxy. */
+  private root(host: number | null) {
+    return host === null ? "/api" : `/api/r/${host}`;
   }
 
-  groups = () => this.call<Group[]>("GET", "/api/groups");
+  /** A group's path, on the computer it lives on. */
+  private g(key: number, rest = "") {
+    const { host, id } = groupRef(key);
+    return `${this.root(host)}/groups/${id}${rest}`;
+  }
+
+  /** A call about a group: sent to its computer, the reply keyed as the app keys groups. */
+  private async gcall<T>(method: string, key: number, rest: string, body?: unknown, raw?: Blob): Promise<T> {
+    const { host } = groupRef(key);
+    const v = await this.call<T>(method, this.g(key, rest), body, raw);
+    return host === null ? v : relabel(v, host);
+  }
+
+  /** This computer's groups, or a paired computer's (keyed for the app). */
+  groups = async (host: number | null = null) => {
+    const list = await this.call<Group[]>("GET", `${this.root(host)}/groups`);
+    return host === null ? list : list.map((g) => remoteGroup(g, host));
+  };
   /** Its version, and whether it is handing over to a newer daemon (after an update). */
   health = () => this.call<{ ok: boolean; version: string; draining?: boolean }>("GET", "/api/health");
+  /** Which engines a computer can run (this one, or a paired one for its groups). */
+  engines = (host: number | null = null) => this.call<EngineStatus[]>("GET", `${this.root(host)}/engines`);
   /** Decisions still waiting on the boss, oldest first. */
-  /** Which engines this machine can run. */
-  engines = () => this.call<EngineStatus[]>("GET", "/api/engines");
-  asks = (id: number) => this.call<Message[]>("GET", `/api/groups/${id}/asks`);
+  asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    this.call<{ roots: ChangeRoot[]; stale?: boolean }>(
-      "GET",
-      `/api/groups/${id}/changes${fresh ? "?fresh=true" : ""}`,
-    );
+    this.gcall<{ roots: ChangeRoot[]; stale?: boolean }>("GET", id, `/changes${fresh ? "?fresh=true" : ""}`);
   diff = (id: number, root: string, what: string, file?: string) =>
-    this.call<{ text: string }>(
-      "GET",
-      `/api/groups/${id}/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`,
-    );
+    this.gcall<{ text: string }>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
   /** Where an attachment's bytes are served (image previews, opening it in a browser). */
-  attachmentUrl = (id: number, path: string) =>
-    this.url(`/api/groups/${id}/attachments?${new URLSearchParams({ path })}`);
+  attachmentUrl = (id: number, path: string) => this.url(this.g(id, `/attachments?${new URLSearchParams({ path })}`));
   /** An attachment by its stored name (`attachment:<name>` in a message). */
-  attachmentNamed = (id: number, name: string) =>
-    this.url(`/api/groups/${id}/attachments?${new URLSearchParams({ name })}`);
-  tree = (id: number, path = "") =>
-    this.call<TreeEntry[]>("GET", `/api/groups/${id}/tree?${new URLSearchParams({ path })}`);
-  file = (id: number, path: string) =>
-    this.call<FilePreview>("GET", `/api/groups/${id}/file?${new URLSearchParams({ path })}`);
-  group = (id: number) => this.call<{ group: Group; members: Member[]; cards: Card[] }>("GET", this.g(id));
+  attachmentNamed = (id: number, name: string) => this.url(this.g(id, `/attachments?${new URLSearchParams({ name })}`));
+  tree = (id: number, path = "") => this.gcall<TreeEntry[]>("GET", id, `/tree?${new URLSearchParams({ path })}`);
+  file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
+  group = async (id: number) => {
+    const d = await this.gcall<{ group: Group; members: Member[]; cards: Card[] }>("GET", id, "");
+    const { host } = groupRef(id);
+    return host === null ? d : { ...d, group: remoteGroup(d.group, host) };
+  };
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });
   updateGroup = (id: number, patch: Partial<Pick<Group, "name" | "cwd" | "chain_budget" | "im_channel">>) =>
-    this.call<Group>("PATCH", this.g(id), patch);
+    this.gcall<Group>("PATCH", id, "", patch);
 
   /** IM channels: their state, logging in and out, the language they speak in. */
   im = () => this.call<ImStatus[]>("GET", "/api/im");
@@ -362,46 +448,61 @@ export class Api {
   imCancel = (id: string) => this.call("POST", `/api/im/${id}/cancel`);
   imLogout = (id: string) => this.call("POST", `/api/im/${id}/logout`);
   imLang = (id: string, lang: string) => this.call("PATCH", `/api/im/${id}`, { lang });
-  deleteGroup = (id: number) => this.call("DELETE", this.g(id));
+  deleteGroup = (id: number) => this.gcall("DELETE", id, "");
 
   messages = (id: number, opts: { after?: number; before?: number; limit?: number } = {}) => {
     const q = new URLSearchParams();
     if (opts.after) q.set("after", String(opts.after));
     if (opts.before) q.set("before", String(opts.before));
     q.set("limit", String(opts.limit ?? 200));
-    return this.call<Message[]>("GET", this.g(id, `/messages?${q}`));
+    return this.gcall<Message[]>("GET", id, `/messages?${q}`);
   };
   post = (id: number, text: string, extra: { reply_to?: number | null; attachments?: string[] } = {}) =>
-    this.call<Message>("POST", this.g(id, "/messages"), { text, ...extra });
+    this.gcall<Message>("POST", id, "/messages", { text, ...extra });
   upload = (id: number, file: File) =>
-    this.call<{ path: string; size: number }>(
+    this.gcall<{ path: string; size: number }>(
       "POST",
-      this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`),
+      id,
+      `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`,
       undefined,
       file,
     );
 
   recruit = (id: number, name: string, cfg: MemberConfig) =>
-    this.call<Member>("POST", this.g(id, "/members"), { name, by: "boss", ...cfg });
+    this.gcall<Member>("POST", id, "/members", { name, by: "boss", ...cfg });
   configure = (id: number, name: string, cfg: MemberConfig) =>
-    this.call<Member>("PATCH", this.g(id, `/members/${encodeURIComponent(name)}`), cfg);
+    this.gcall<Member>("PATCH", id, `/members/${encodeURIComponent(name)}`, cfg);
   memberAction = (id: number, name: string, action: "stop" | "retry" | "reset") =>
-    this.call<Member>("POST", this.g(id, `/members/${encodeURIComponent(name)}/${action}`));
-  dismiss = (id: number, name: string) =>
-    this.call("DELETE", this.g(id, `/members/${encodeURIComponent(name)}?by=boss`));
+    this.gcall<Member>("POST", id, `/members/${encodeURIComponent(name)}/${action}`);
+  dismiss = (id: number, name: string) => this.gcall("DELETE", id, `/members/${encodeURIComponent(name)}?by=boss`);
 
   updateCard = (
     id: number,
     cardId: number,
     patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string },
-  ) => this.call<Card>("PATCH", this.g(id, `/cards/${cardId}`), patch);
+  ) => this.gcall<Card>("PATCH", id, `/cards/${cardId}`, patch);
 
   runs = (id: number, member?: string) =>
-    this.call<Run[]>("GET", this.g(id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`));
-  /** The last `lines` lines of a run's log. */
-  runLog = (runId: number, lines = 400) => this.call<string>("GET", `/api/runs/${runId}/log?lines=${lines}`);
-  models = (engine: Engine, refresh = false) =>
-    this.call<ModelInfo[]>("GET", `/api/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
+    this.gcall<Run[]>("GET", id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`);
+  /** The last `lines` lines of a run's log (runs are numbered per computer: the group says which). */
+  runLog = (groupId: number, runId: number, lines = 400) =>
+    this.call<string>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}`);
+  models = (engine: Engine, refresh = false, host: number | null = null) =>
+    this.call<ModelInfo[]>("GET", `${this.root(host)}/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
+
+  /** Remote control, this computer as host: the switch, a join code, requests, paired devices. */
+  remoteHost = () => this.call<RemoteHostStatus>("GET", "/api/remote/host");
+  setRemoteHost = (enabled: boolean) => this.call<RemoteHostStatus>("PATCH", "/api/remote/host", { enabled });
+  remoteInvite = () => this.call<{ code: string; expires_at: string }>("POST", "/api/remote/host/invite");
+  remoteDecide = (id: number, allow: boolean) =>
+    this.call("POST", `/api/remote/host/requests/${id}/${allow ? "allow" : "deny"}`);
+  remoteRevoke = (id: number) => this.call("DELETE", `/api/remote/host/devices/${id}`);
+  /** Remote control, this computer as guest: the computers it uses, nearby ones, pairing, forgetting. */
+  remoteHosts = () => this.call<RemoteHost[]>("GET", "/api/remote/hosts");
+  remoteNearby = () => this.call<{ name: string; address: string }[]>("GET", "/api/remote/nearby");
+  remoteAdd = (code: string, address?: string) =>
+    this.call<RemoteHost>("POST", "/api/remote/hosts", { code, ...(address ? { address } : {}) });
+  remoteForget = (id: number) => this.call("DELETE", `/api/remote/hosts/${id}`);
 
   events(onEvent: (e: DaemonEvent) => void, onState: (connected: boolean) => void): () => void {
     let es: EventSource | null = null;

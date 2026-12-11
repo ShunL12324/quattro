@@ -68,5 +68,60 @@
     "groups": "Groups on it",
     "noGroups": "No group yet: pick one in a group's settings, or send /list in {{channel}}",
     "focused": "current"
+  },
+  "remote": {
+    "title": "Remote control",
+    "help": "Use one computer's groups from another on the same Wi-Fi. Members keep running where their group was created.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "host": {
+      "allow": "Let other computers use this one's groups",
+      "allowHelp": "Only computers on the same Wi-Fi, and only after you allow each. Off: nothing is open to the network. The first time, your system may ask whether to allow incoming connections: allow it.",
+      "code": "Join code",
+      "codeHelp": "Make a code, then enter it on the other computer. It works once, for 10 minutes.",
+      "codeUntil": "Valid once, until {{time}}",
+      "makeCode": "Make a code",
+      "newCode": "New code",
+      "codeWhere": "On the other computer: Settings → Remote control, pick {{name}} or type {{address}}, and enter this code.",
+      "wants": "{{name}} wants to connect",
+      "devices": "Computers that can use this one",
+      "online": "Connected now",
+      "lastSeen": "Last seen {{when}}",
+      "revoke": "Remove",
+      "revokeTitle": "Remove {{name}}?",
+      "revokeBody": "It is disconnected now and can no longer use this computer's groups. To connect again it needs a new code."
+    },
+    "guest": {
+      "connect": "Use another computer's groups",
+      "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.",
+      "code": "Join code",
+      "address": "Address",
+      "addressHint": "Address (if it is not listed)",
+      "join": "Connect",
+      "noneNearby": "No computer with remote control on was found on this Wi-Fi. Type its address instead (shown next to its code).",
+      "pairing": "Connecting…",
+      "forget": "Forget",
+      "state": {
+        "connecting": "Connecting…",
+        "waiting_approval": "Waiting to be allowed on that computer",
+        "online": "Connected",
+        "offline": "Offline",
+        "failed": "Could not connect"
+      },
+      "error": {
+        "not_found": "No computer with that code was found",
+        "code_wrong": "The code is wrong",
+        "code_expired": "The code expired, or nobody allowed it in time",
+        "denied": "That computer said no",
+        "revoked": "That computer removed this one",
+        "unreachable": "Cannot reach that computer"
+      },
+      "codeHint": "XXXX-XXXX-XXXX"
+    },
+    "prompt": {
+      "title": "{{name}} wants to connect",
+      "body": "{{os}} · {{address}}, on your Wi-Fi.",
+      "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and change the board. It cannot delete groups, use IM or change remote control."
+    }
   }
 }
