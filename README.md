@@ -37,7 +37,7 @@ Download the latest build from [Releases](https://github.com/ShunL12324/quattro/
 | Platform | File |
 | --- | --- |
 | Windows | `Quattro_x.y.z_x64-setup.exe` |
-| macOS (Apple silicon / Intel) | `Quattro_x.y.z_aarch64.dmg` / `Quattro_x.y.z_x64.dmg` |
+| macOS (Apple silicon) | `Quattro_x.y.z_aarch64.dmg` |
 
 The app updates itself. When a new release is out, an **Update** button shows up in the title bar. You can also check in Settings.
 
@@ -128,6 +128,6 @@ The script:
 
 [The Release workflow](.github/workflows/release.yml) then:
 
-- Builds Windows x64 and macOS (arm64 and x64), with the daemon bundled.
+- Builds Windows x64 and macOS (Apple silicon), with the daemon bundled.
 - Signs the update packages.
 - Publishes the release with the `latest.json` that installed apps check for updates.

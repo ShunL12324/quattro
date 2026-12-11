@@ -1,4 +1,4 @@
-# Push a tag vX.Y.Z (scripts/release.mjs does it) to build the desktop app (Windows x64, macOS arm64 and x64) and
+# Push a tag vX.Y.Z (scripts/release.mjs does it) to build the desktop app (Windows x64, macOS Apple silicon) and
 # publish a GitHub release. The release carries latest.json, which installed apps read to update.
 name: Release
 
@@ -41,8 +41,6 @@ jobs:
             target: x86_64-pc-windows-msvc
           - os: macos-latest
             target: aarch64-apple-darwin
-          - os: macos-latest
-            target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
