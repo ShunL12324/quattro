@@ -113,7 +113,8 @@
         "code_expired": "加入码过期了，或对方没及时点允许",
         "denied": "对方拒绝了",
         "revoked": "对方已经移除了这台电脑",
-        "unreachable": "连不上那台电脑。请确认它没睡着、在同一个 Wi-Fi 下，并且打开了远程控制。"
+        "unreachable": "连不上那台电脑。请确认它没睡着、在同一个 Wi-Fi 下，并且打开了远程控制。",
+        "other_network": "那台电脑可能在另一个网络上，请把两台电脑连到同一个 Wi-Fi。"
       },
       "codeHint": "XXXX-XXXX-XXXX"
     },
