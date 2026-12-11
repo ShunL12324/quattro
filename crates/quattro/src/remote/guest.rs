@@ -507,28 +507,24 @@ async fn reachable(addresses: &[String], fp: &str) -> Option<String> {
     None
 }
 
+/// A computer announcing remote control: its certificate (hex), name, port and addresses.
+pub(super) struct Found {
+    pub fingerprint: String,
+    pub name: String,
+    pub port: u16,
+    pub ips: Vec<std::net::IpAddr>,
+}
+
 fn browse(within: Duration) -> Vec<Nearby> {
-    let Ok(d) = mdns_sd::ServiceDaemon::new() else { return vec![] };
-    let Ok(rx) = d.browse(SERVICE) else { return vec![] };
-    let deadline = std::time::Instant::now() + within;
-    // fingerprint -> (name, port, addresses); a computer is resolved more than once as its
-    // addresses come in
-    let mut seen: Vec<(String, String, u16, Vec<std::net::IpAddr>)> = vec![];
-    while let Ok(ev) = rx.recv_deadline(deadline) {
-        let mdns_sd::ServiceEvent::ServiceResolved(s) = ev else { continue };
-        let Some(fp) = s.get_property_val_str("fp").filter(|f| !f.is_empty()) else { continue };
-        let ips = s.get_addresses().iter().map(|a| a.to_ip_addr()).filter(|ip| rank(*ip).is_some());
-        match seen.iter_mut().find(|x| x.0 == fp) {
-            Some(x) => x.3.extend(ips),
-            None => {
-                let name = s.get_property_val_str("name").unwrap_or("").to_string();
-                seen.push((fp.to_string(), name, s.get_port(), ips.collect()));
-            }
-        }
-    }
-    let _ = d.shutdown();
-    seen.into_iter()
-        .filter_map(|(fingerprint, name, port, mut ips)| {
+    // macOS: through the system's Bonjour (crate::remote::bonjour says why)
+    #[cfg(target_os = "macos")]
+    let found = super::bonjour::browse(SERVICE.trim_end_matches(".local."), within);
+    #[cfg(not(target_os = "macos"))]
+    let found = browse_mdns(within);
+    found
+        .into_iter()
+        .filter_map(|Found { fingerprint, name, port, mut ips }| {
+            ips.retain(|ip| rank(*ip).is_some());
             ips.sort_by_key(|ip| rank(*ip));
             ips.dedup();
             let addresses: Vec<String> =
@@ -538,6 +534,31 @@ fn browse(within: Duration) -> Vec<Nearby> {
             Some(Nearby { name, address, addresses, fingerprint })
         })
         .collect()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn browse_mdns(within: Duration) -> Vec<Found> {
+    let Ok(d) = mdns_sd::ServiceDaemon::new() else { return vec![] };
+    let Ok(rx) = d.browse(SERVICE) else { return vec![] };
+    let deadline = std::time::Instant::now() + within;
+    // a computer is resolved more than once as its addresses come in
+    let mut seen: Vec<Found> = vec![];
+    while let Ok(ev) = rx.recv_deadline(deadline) {
+        let mdns_sd::ServiceEvent::ServiceResolved(s) = ev else { continue };
+        let Some(fp) = s.get_property_val_str("fp").filter(|f| !f.is_empty()) else { continue };
+        let ips = s.get_addresses().iter().map(|a| a.to_ip_addr());
+        match seen.iter_mut().find(|x| x.fingerprint == fp) {
+            Some(x) => x.ips.extend(ips),
+            None => seen.push(Found {
+                fingerprint: fp.to_string(),
+                name: s.get_property_val_str("name").unwrap_or("").to_string(),
+                port: s.get_port(),
+                ips: ips.collect(),
+            }),
+        }
+    }
+    let _ = d.shutdown();
+    seen
 }
 
 /// Which addresses to try first: a home router's (192.168/16), then other private IPv4, then
