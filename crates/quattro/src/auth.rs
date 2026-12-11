@@ -38,7 +38,7 @@ pub fn load_or_create(home: &Path) -> Result<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("no randomness for the API token: {e}"))?;
     let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    write_private(&token_file(home), &token).context("writing the API token")?;
+    write_private(&token_file(home), token.as_bytes()).context("writing the API token")?;
     Ok(token)
 }
 
@@ -50,13 +50,13 @@ pub fn read(home: &Path) -> Option<String> {
 }
 
 /// Written next to the file and renamed in place, readable by the user only.
-fn write_private(file: &Path, text: &str) -> Result<()> {
+pub(crate) fn write_private(file: &Path, text: &[u8]) -> Result<()> {
     let tmp = file.with_extension("tmp");
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-    std::io::Write::write_all(&mut opts.open(&tmp)?, text.as_bytes())?;
+    std::io::Write::write_all(&mut opts.open(&tmp)?, text)?;
     std::fs::rename(&tmp, file)?;
     Ok(())
 }
@@ -72,7 +72,7 @@ pub async fn require(State(app): State<Arc<App>>, req: Request, next: Next) -> R
     refuse(StatusCode::UNAUTHORIZED, "unauthorized", "missing or wrong API token (see ~/.quattro/token)")
 }
 
-fn refuse(status: StatusCode, code: &str, msg: &str) -> Response {
+pub(crate) fn refuse(status: StatusCode, code: &str, msg: &str) -> Response {
     (status, Json(json!({ "error": msg, "code": code, "params": {} }))).into_response()
 }
 

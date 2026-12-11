@@ -61,6 +61,8 @@ pub struct App {
     draining: std::sync::atomic::AtomicBool,
     /// IM channels (WeChat …) the boss chats from.
     pub im: crate::im::Hub,
+    /// Remote control on the home network (crate::remote).
+    pub remote: crate::remote::Remote,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -87,6 +89,7 @@ pub fn route<'a>(sender: &str, mentions: &[String], members: &'a [Member]) -> Ve
 impl App {
     pub fn new(cfg: Config, store: Store) -> Arc<Self> {
         let (events, _) = broadcast::channel(1024);
+        let remote = crate::remote::Remote::new(&cfg.home);
         Arc::new(Self {
             cfg,
             store: Mutex::new(store),
@@ -97,6 +100,7 @@ impl App {
             idle: Mutex::new(HashMap::new()),
             draining: std::sync::atomic::AtomicBool::new(false),
             im: crate::im::Hub::default(),
+            remote,
         })
     }
 

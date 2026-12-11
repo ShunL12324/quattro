@@ -18,7 +18,7 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 
 use crate::app::App;
-use crate::model::{BOSS, Group, Member};
+use crate::model::{BOSS, Event, Group, Member};
 use crate::prompts::{self, Vars};
 use crate::store::{CardPatch, MemberConfig, MessageExtra};
 
@@ -79,7 +79,18 @@ fn ok<T: serde::Serialize>(v: T) -> ApiResult {
     Ok(Json(serde_json::to_value(v)?))
 }
 
+/// The daemon's API on 127.0.0.1: the app, the CLI, members (the local token).
 pub fn router(app: Arc<App>) -> Router {
+    routes()
+        // the token check runs inside CORS: a preflight is answered without it
+        .layer(axum::middleware::from_fn_with_state(app.clone(), crate::auth::require))
+        .layer(crate::auth::cors())
+        .with_state(app)
+}
+
+/// Every route, before access control: the local router and the one paired computers reach
+/// (crate::remote::host) put their own checks around it.
+pub fn routes() -> Router<Arc<App>> {
     let g = "/api/groups/{g}";
     Router::new()
         .route("/api/health", get(health))
@@ -115,19 +126,36 @@ pub fn router(app: Arc<App>) -> Router {
         .route(&format!("{g}/runs"), get(list_runs))
         .route(&format!("{g}/guide/{{topic}}"), get(guide))
         .route("/api/runs/{id}/log", get(run_log))
-        // the token check runs inside CORS: a preflight is answered without it
-        .layer(axum::middleware::from_fn_with_state(app.clone(), crate::auth::require))
-        .layer(crate::auth::cors())
-        .with_state(app)
+        .route("/api/remote/host", get(remote_host).patch(remote_host_patch))
+        .route("/api/remote/host/invite", post(remote_invite))
+        .route("/api/remote/host/requests/{id}/{action}", post(remote_request))
+        .route("/api/remote/host/devices/{id}", axum::routing::delete(remote_revoke))
+        .route("/api/remote/hosts", get(remote_hosts).post(remote_add))
+        .route("/api/remote/hosts/{id}", axum::routing::delete(remote_forget))
+        .route("/api/remote/nearby", get(remote_nearby))
+        .route("/api/r/{host}/{*rest}", axum::routing::any(crate::remote::guest::proxy))
 }
 
 fn group(app: &App, key: &str) -> anyhow::Result<Group> {
     app.db().find_group(key)
 }
 
-async fn events(State(app): AppState) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
-    let stream = BroadcastStream::new(app.subscribe()).filter_map(|e| {
+async fn events(
+    State(app): AppState,
+    remote: Option<axum::Extension<crate::remote::host::Conn>>,
+) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
+    let remote = remote.is_some();
+    let stream = BroadcastStream::new(app.subscribe()).filter_map(move |e| {
         let e = e.ok()?;
+        // a paired computer sees the groups, not this computer's IM and remote-control settings
+        if remote
+            && matches!(
+                e,
+                Event::Im { .. } | Event::RemoteHost { .. } | Event::RemoteHosts { .. } | Event::Relayed { .. }
+            )
+        {
+            return None;
+        }
         Some(Ok(SseEvent::default().json_data(e).unwrap_or_default()))
     });
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
@@ -609,4 +637,67 @@ async fn guide(
     let scratch = app.scratch_dir(member.id).to_string_lossy().replace('\\', "/");
     prompts::guide(&Vars { member: &member, group: &g, scratch: &scratch }, &topic)
         .ok_or_else(|| anyhow::anyhow!("no guide {topic:?}; topics: {}", topics.join(", ")).into())
+}
+
+// ---------------------------------------------------------------- remote control (crate::remote)
+
+async fn remote_host(State(app): AppState) -> Json<Value> {
+    Json(crate::remote::host::status(&app))
+}
+
+#[derive(Deserialize)]
+struct RemoteHostPatch {
+    enabled: bool,
+}
+
+async fn remote_host_patch(State(app): AppState, Json(b): Json<RemoteHostPatch>) -> ApiResult {
+    if b.enabled {
+        crate::remote::host::start(&app).await?;
+    } else {
+        crate::remote::host::stop(&app)?;
+    }
+    ok(crate::remote::host::status(&app))
+}
+
+async fn remote_invite(State(app): AppState) -> ApiResult {
+    ok(crate::remote::host::invite(&app)?)
+}
+
+async fn remote_request(State(app): AppState, Path((id, action)): Path<(i64, String)>) -> ApiResult {
+    let allow = match action.as_str() {
+        "allow" => true,
+        "deny" => false,
+        other => return Err(anyhow::anyhow!("unknown action {other:?} (allow, deny)").into()),
+    };
+    crate::remote::host::decide(&app, id, allow)?;
+    ok(json!({ "ok": true }))
+}
+
+async fn remote_revoke(State(app): AppState, Path(id): Path<i64>) -> ApiResult {
+    crate::remote::host::revoke(&app, id)?;
+    ok(json!({ "ok": true }))
+}
+
+async fn remote_hosts(State(app): AppState) -> Json<Value> {
+    Json(crate::remote::guest::list(&app))
+}
+
+#[derive(Deserialize)]
+struct NewHost {
+    code: String,
+    address: Option<String>,
+}
+
+async fn remote_add(State(app): AppState, Json(b): Json<NewHost>) -> Json<Value> {
+    let address = b.address.as_deref().map(str::trim).filter(|a| !a.is_empty());
+    Json(crate::remote::guest::add(&app, &b.code, address))
+}
+
+async fn remote_forget(State(app): AppState, Path(id): Path<i64>) -> ApiResult {
+    crate::remote::guest::forget(&app, id)?;
+    ok(json!({ "ok": true }))
+}
+
+async fn remote_nearby(State(app): AppState) -> Json<Value> {
+    Json(json!(crate::remote::guest::nearby(&app).await))
 }
