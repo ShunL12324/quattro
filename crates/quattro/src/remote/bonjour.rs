@@ -1,21 +1,34 @@
-//! macOS: the host is announced through the system's Bonjour (mDNSResponder) instead of an mDNS
-//! responder of its own. A daemon started by the app is held back by Local Network privacy (its
-//! own multicast never reaches the Wi-Fi), and it does not hear other computers' queries either;
-//! mDNSResponder answers for it. The registration lives as long as this process holds it: when the
-//! daemon exits (a handover included), the system withdraws it.
+//! macOS: the host is announced, and a guest looks for hosts, through the system's Bonjour
+//! (mDNSResponder) instead of an mDNS responder of its own. A daemon started by the app is held
+//! back by Local Network privacy (its own multicast never reaches the Wi-Fi), and it does not hear
+//! other computers' answers or queries either; mDNSResponder does that for it. A registration
+//! lives as long as this process holds it: when the daemon exits (a handover included), the system
+//! withdraws it.
 
-// FFI to libSystem's dns_sd (DNSServiceRegister); nothing else here is unsafe.
+// FFI to libSystem's dns_sd; nothing else here is unsafe.
 #![allow(unsafe_code)]
 
-use std::ffi::{CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::net::{IpAddr, Ipv4Addr};
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
+
+use super::guest::Found;
 
 #[repr(C)]
 struct Opaque {
     _private: [u8; 0],
 }
 type ServiceRef = *mut Opaque;
+
+type BrowseReply = extern "C" fn(ServiceRef, u32, u32, i32, *const c_char, *const c_char, *const c_char, *mut c_void);
+type ResolveReply =
+    extern "C" fn(ServiceRef, u32, u32, i32, *const c_char, *const c_char, u16, u16, *const u8, *mut c_void);
+type AddrReply = extern "C" fn(ServiceRef, u32, u32, i32, *const c_char, *const libc::sockaddr, u32, *mut c_void);
+
+const FLAG_ADD: u32 = 0x2;
+const PROTOCOL_IPV4: u32 = 0x1;
 
 #[link(name = "System", kind = "dylib")]
 unsafe extern "C" {
@@ -33,20 +46,53 @@ unsafe extern "C" {
         callback: *const c_void,
         context: *mut c_void,
     ) -> i32;
+    fn DNSServiceBrowse(
+        sd_ref: *mut ServiceRef,
+        flags: u32,
+        interface_index: u32,
+        regtype: *const c_char,
+        domain: *const c_char,
+        callback: BrowseReply,
+        context: *mut c_void,
+    ) -> i32;
+    fn DNSServiceResolve(
+        sd_ref: *mut ServiceRef,
+        flags: u32,
+        interface_index: u32,
+        name: *const c_char,
+        regtype: *const c_char,
+        domain: *const c_char,
+        callback: ResolveReply,
+        context: *mut c_void,
+    ) -> i32;
+    fn DNSServiceGetAddrInfo(
+        sd_ref: *mut ServiceRef,
+        flags: u32,
+        interface_index: u32,
+        protocol: u32,
+        hostname: *const c_char,
+        callback: AddrReply,
+        context: *mut c_void,
+    ) -> i32;
+    fn DNSServiceRefSockFD(sd_ref: ServiceRef) -> c_int;
+    fn DNSServiceProcessResult(sd_ref: ServiceRef) -> i32;
     fn DNSServiceRefDeallocate(sd_ref: ServiceRef);
 }
 
-/// A service announced while this is held.
-pub struct Registration(ServiceRef);
+/// An operation with mDNSResponder (a registration, a browse …), ended when dropped.
+pub struct Handle(ServiceRef);
 
-// The reference is only deallocated, once, by its owner; mDNSResponder does the rest.
-unsafe impl Send for Registration {}
+// The reference is only used by its owner, then deallocated once; mDNSResponder does the rest.
+unsafe impl Send for Handle {}
 
-impl Drop for Registration {
+impl Drop for Handle {
     fn drop(&mut self) {
         unsafe { DNSServiceRefDeallocate(self.0) }
     }
 }
+
+/// A service announced while this is held.
+pub type Registration = Handle;
 
 /// Announces `name` as `regtype` (`_quattro._tcp`) on `port`, with TXT `key=value` pairs.
 pub fn register(name: &str, regtype: &str, port: u16, txt: &[(&str, &str)]) -> Result<Registration> {
@@ -73,7 +119,7 @@ pub fn register(name: &str, regtype: &str, port: u16, txt: &[(&str, &str)]) -> R
     if err != 0 || sd.is_null() {
         bail!("Bonjour registration failed ({err})");
     }
-    Ok(Registration(sd))
+    Ok(Handle(sd))
 }
 
 /// A TXT record: each `key=value` prefixed with its length (at most 255 bytes each).
@@ -93,21 +139,194 @@ fn txt_record(pairs: &[(&str, &str)]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// The value of `key` in a TXT record.
+fn txt_value(txt: &[u8], key: &str) -> Option<String> {
+    let mut rest = txt;
+    while let Some((&len, tail)) = rest.split_first() {
+        let (item, next) = tail.split_at((len as usize).min(tail.len()));
+        if let Some(v) = item.strip_prefix(key.as_bytes()).and_then(|r| r.strip_prefix(b"=")) {
+            return Some(String::from_utf8_lossy(v).into_owned());
+        }
+        rest = next;
+    }
+    None
+}
+
+// ---------------------------------------------------------------- looking for hosts
+
+/// A service seen while browsing: name, type, domain, interface.
+type Seen = (CString, CString, CString, u32);
+/// A service resolved: its host name, port and TXT record.
+type Resolved = (CString, u16, Vec<u8>);
+
+/// Hosts announcing `regtype` within about `within`: browse, then resolve each (port, TXT), then
+/// its IPv4 addresses. Blocking: run it off the async runtime.
+pub fn browse(regtype: &str, within: Duration) -> Vec<Found> {
+    let start = Instant::now();
+    let Ok(regtype) = CString::new(regtype) else { return vec![] };
+    // 1. who is there (most of the time goes here)
+    let mut seen: Vec<Seen> = vec![];
+    let mut sd: ServiceRef = std::ptr::null_mut();
+    let ctx = (&mut seen as *mut Vec<Seen>).cast();
+    if unsafe { DNSServiceBrowse(&mut sd, 0, 0, regtype.as_ptr(), std::ptr::null(), on_browse, ctx) } != 0 {
+        return vec![];
+    }
+    let browsing = Handle(sd);
+    pump(&[&browsing], start + within * 2 / 3);
+    drop(browsing);
+    // 2. where each one listens and what it says
+    let mut resolved: Vec<Resolved> = vec![];
+    let mut resolving = vec![];
+    for (name, ty, domain, ifindex) in &seen {
+        let mut sd: ServiceRef = std::ptr::null_mut();
+        let ctx = (&mut resolved as *mut Vec<Resolved>).cast();
+        let err = unsafe {
+            DNSServiceResolve(&mut sd, 0, *ifindex, name.as_ptr(), ty.as_ptr(), domain.as_ptr(), on_resolve, ctx)
+        };
+        if err == 0 {
+            resolving.push(Handle(sd));
+        }
+    }
+    pump(&resolving.iter().collect::<Vec<_>>(), start + within * 5 / 6);
+    drop(resolving);
+    // 3. its addresses
+    let mut found: Vec<Found> = vec![];
+    for (host, port, txt) in resolved {
+        let fingerprint = txt_value(&txt, "fp").unwrap_or_default();
+        if fingerprint.is_empty() || found.iter().any(|f| f.fingerprint == fingerprint) {
+            continue;
+        }
+        let mut ips: Vec<IpAddr> = vec![];
+        let mut sd: ServiceRef = std::ptr::null_mut();
+        let ctx = (&mut ips as *mut Vec<IpAddr>).cast();
+        if unsafe { DNSServiceGetAddrInfo(&mut sd, 0, 0, PROTOCOL_IPV4, host.as_ptr(), on_addr, ctx) } != 0 {
+            continue;
+        }
+        let asking = Handle(sd);
+        pump(&[&asking], (start + within).max(Instant::now() + Duration::from_millis(200)));
+        drop(asking);
+        let name = txt_value(&txt, "name").unwrap_or_default();
+        found.push(Found { fingerprint, name, port, ips });
+    }
+    found
+}
+
+/// Hands the replies waiting on these operations to their callbacks until `until`.
+fn pump(ops: &[&Handle], until: Instant) {
+    if ops.is_empty() {
+        return;
+    }
+    let mut fds: Vec<libc::pollfd> = ops
+        .iter()
+        .map(|h| libc::pollfd { fd: unsafe { DNSServiceRefSockFD(h.0) }, events: libc::POLLIN, revents: 0 })
+        .collect();
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let ms = left.as_millis().clamp(1, i32::MAX as u128) as c_int;
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) } <= 0 {
+            return;
+        }
+        for (fd, h) in fds.iter_mut().zip(ops) {
+            if fd.revents & libc::POLLIN != 0 {
+                unsafe { DNSServiceProcessResult(h.0) };
+            }
+            fd.revents = 0;
+        }
+    }
+}
+
+extern "C" fn on_browse(
+    _sd: ServiceRef,
+    flags: u32,
+    ifindex: u32,
+    err: i32,
+    name: *const c_char,
+    regtype: *const c_char,
+    domain: *const c_char,
+    ctx: *mut c_void,
+) {
+    if err != 0 || flags & FLAG_ADD == 0 || name.is_null() || regtype.is_null() || domain.is_null() {
+        return;
+    }
+    let seen = unsafe { &mut *ctx.cast::<Vec<Seen>>() };
+    let (name, regtype, domain) = unsafe { (CStr::from_ptr(name), CStr::from_ptr(regtype), CStr::from_ptr(domain)) };
+    if !seen.iter().any(|s| s.0.as_c_str() == name) {
+        seen.push((name.into(), regtype.into(), domain.into(), ifindex));
+    }
+}
+
+extern "C" fn on_resolve(
+    _sd: ServiceRef,
+    _flags: u32,
+    _ifindex: u32,
+    err: i32,
+    _fullname: *const c_char,
+    host: *const c_char,
+    port: u16,
+    txt_len: u16,
+    txt: *const u8,
+    ctx: *mut c_void,
+) {
+    if err != 0 || host.is_null() {
+        return;
+    }
+    let out = unsafe { &mut *ctx.cast::<Vec<Resolved>>() };
+    let host: CString = unsafe { CStr::from_ptr(host) }.into();
+    let port = u16::from_be(port);
+    let txt =
+        if txt.is_null() { vec![] } else { unsafe { std::slice::from_raw_parts(txt, txt_len as usize) }.to_vec() };
+    if !out.iter().any(|r| r.0 == host && r.1 == port) {
+        out.push((host, port, txt));
+    }
+}
+
+extern "C" fn on_addr(
+    _sd: ServiceRef,
+    _flags: u32,
+    _ifindex: u32,
+    err: i32,
+    _host: *const c_char,
+    addr: *const libc::sockaddr,
+    _ttl: u32,
+    ctx: *mut c_void,
+) {
+    if err != 0 || addr.is_null() || i32::from(unsafe { (*addr).sa_family }) != libc::AF_INET {
+        return;
+    }
+    let ips = unsafe { &mut *ctx.cast::<Vec<IpAddr>>() };
+    let v4 = unsafe { &*addr.cast::<libc::sockaddr_in>() };
+    ips.push(Ipv4Addr::from(u32::from_be(v4.sin_addr.s_addr)).into());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn txt_layout() {
-        assert_eq!(txt_record(&[("a", "1"), ("fp", "xy")]).unwrap(), b"\x03a=1\x05fp=xy".to_vec());
+        let rec = txt_record(&[("a", "1"), ("fp", "xy")]).unwrap();
+        assert_eq!(rec, b"\x03a=1\x05fp=xy".to_vec());
+        assert_eq!(txt_value(&rec, "fp").as_deref(), Some("xy"));
+        assert_eq!(txt_value(&rec, "f"), None);
         assert!(txt_record(&[("k", &"x".repeat(300))]).is_err());
     }
 
-    /// Registers with the real mDNSResponder (macOS only) and withdraws on drop.
+    /// Registers with the real mDNSResponder and finds itself by browsing (macOS only).
     #[test]
-    fn registers_and_withdraws() {
-        let r = register("quattro-test", "_quattro-test._tcp", 47999, &[("v", "0")]);
+    fn finds_what_is_registered() {
+        let fp = format!("{:064x}", std::process::id());
+        let r = register("quattro-browse-test", "_quattro-bt._tcp", 47998, &[("name", "bt"), ("fp", &fp)]);
         assert!(r.is_ok(), "{:?}", r.err());
+        std::thread::sleep(Duration::from_millis(300));
+        let found = browse("_quattro-bt._tcp", Duration::from_millis(2500));
+        let me = found.iter().find(|f| f.fingerprint == fp).expect("found itself");
+        assert_eq!((me.name.as_str(), me.port), ("bt", 47998));
+        assert!(!me.ips.is_empty());
         drop(r);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(browse("_quattro-bt._tcp", Duration::from_millis(1500)).iter().all(|f| f.fingerprint != fp));
     }
 }
