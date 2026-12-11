@@ -58,7 +58,7 @@ fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
         s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
             && s.starts_with(|c: char| c.is_ascii_alphabetic())
     });
-    if scheme.is_some_and(|s| s.len() > 1) || target.starts_with('#') {
+    if scheme.is_some_and(|s| s.len() > 1) || target.starts_with('#') || not_network(target).is_err() {
         return None;
     }
     let expanded = match target.strip_prefix("~") {
@@ -69,6 +69,32 @@ fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
     };
     let path = if expanded.is_absolute() { expanded } else { cwd.join(expanded) };
     path.canonicalize().ok().filter(|p| p.is_file())
+}
+
+/// Refuses a path on another machine (`\\server\share`, `//server/share`): looking at it would
+/// make Windows contact that machine with the user's credentials.
+pub fn not_network(path: &str) -> Result<()> {
+    let p = path.trim_start();
+    if p.chars().take(2).filter(|c| matches!(c, '/' | '\\')).count() == 2 {
+        bail!("not an attachment of this group");
+    }
+    Ok(())
+}
+
+/// Every path is a file in the group's attachments folder (a message from a paired computer).
+pub fn check_own(paths: &[String], cwd: &Path) -> Result<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let dir = dir(cwd).canonicalize().map_err(|_| anyhow::anyhow!("not an attachment of this group"))?;
+    for p in paths {
+        not_network(p)?;
+        let ok = Path::new(p).canonicalize().is_ok_and(|c| c.starts_with(&dir) && c.is_file());
+        if !ok {
+            bail!("not an attachment of this group: {p}");
+        }
+    }
+    Ok(())
 }
 
 /// Copies the local files a message links to into the group's attachments and points the links at
