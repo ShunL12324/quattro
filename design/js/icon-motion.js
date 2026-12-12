@@ -1,12 +1,10 @@
 // Each motion is performed by the glyph's own ink and ends at its original drawing.
 // Coordinates and transform origins are in the SVG's local 24 × 24 viewBox.
 (() => {
-  const { SPRING } = Q;
-  // Motion supplies the same spring curve used by the controls. WAAPI gives it
-  // a fixed timeline, including any stagger, with no residual inline styles.
-  const curve = preset => String(Motion.spring({ ...preset, keyframes: [0, 1] })).split(" ").slice(1).join(" ");
-  const snappy = curve(SPRING.snappy), detent = curve(SPRING.detent), gentle = curve(SPRING.gentle);
-  const pop = curve(SPRING.pop);
+  // Native timelines also run when the handbook is opened offline.
+  const token = (key, fallback) => getComputedStyle(document.documentElement).getPropertyValue(key).trim() || fallback;
+  const snappy = token("--ease", "ease-out"), gentle = token("--flow", "ease-in-out");
+  const detent = token("--settle", "ease-out"), pop = detent;
   const rest = "none", center = "12px 12px";
   const translate = (x, y) => `translate(${x}px,${y}px)`;
   const rotate = angle => `rotate(${angle}deg)`;
@@ -14,7 +12,7 @@
 
   // Two kinds of motion:
   //  pose    — the glyph moves to a pose and HOLDS it while hovered, then springs home on
-  //            leave (Motion springs, interruptible from wherever it is: no jumps).
+  //            leave (interruptible from the current transform).
   //  gesture — a one-off performance (draw, sweep, hop), played to the end, never cut.
   // Poses that are staggered across several parts, or flagged `once`, play as gestures.
   function track(target, frames, options = {}) {
@@ -36,6 +34,11 @@
     [node.getAttribute("d"), to, node.getAttribute("d")].map(d => ({ d: `path('${d}')` })), opts);
 
   const motions = {
+    steps: [nudge(".ln", 0, -2, {step: 45})],
+    tokens: [nudge(".reed", 1, -1.4, {step: 45})],
+    wake: [rock(".mv", 30, center), nudge(".ln", 0, -1.5, {step: 45})],
+    process: [press(".mv", 1.1, .45, center, {once: true})],
+    download: [nudge(".mv", 0, 2)],
     send: [track(".mv", [
       { transform: rest, opacity: 1 }, { transform: translate(0, -4), opacity: 0, offset: .43 },
       { transform: translate(0, 3), opacity: 0, offset: .44 }, { transform: rest, opacity: 1 },
@@ -128,7 +131,7 @@
   // Gestures: lengthened to a readable minimum and eased as ONE continuous curve
   // (out-and-back keyframes share a smooth in-out; single sweeps keep a spring).
   const SMOOTH = "cubic-bezier(.37, 0, .2, 1)";
-  const MIN_MS = 460, STRETCH = 1.5;
+  const MIN_MS = 240, STRETCH = 1;
   const running = new Map();           // svg -> Set<Animation> (gestures in flight)
   function cancel(svg) {
     const group = running.get(svg);
@@ -140,20 +143,21 @@
   const poseFrames = (item) => [rest, transformOf({ ...REST, ...item.pose }), rest]
     .map(transform => ({ transform, transformOrigin: item.origin, transformBox: item.box }));
 
-  // Poses: per-node spring state, so a new hover or a leave continues from the current value.
-  const HOLD_IN = { type: "spring", stiffness: 300, damping: 20 };   // settles with a hint of overshoot
-  const HOLD_OUT = { type: "spring", stiffness: 240, damping: 24 };  // softer on the way home
-  const poseState = new WeakMap();
-  function holdTo(node, item, target, spring, delay) {
-    const st = poseState.get(node) || { ...REST, runs: [] };
-    poseState.set(node, st);
-    node.style.transformOrigin = item.origin; node.style.transformBox = item.box;
-    st.runs.forEach((run) => run.stop()); st.runs = [];
-    const goal = { ...REST, ...target };
-    for (const k of Object.keys(REST)) {
-      if (Math.abs(st[k] - goal[k]) < 1e-3) continue;
-      st.runs.push(Motion.animate(st[k], goal[k], { ...spring, delay: delay / 1000, onUpdate: (v) => { st[k] = v; node.style.transform = transformOf(st); } }));
-    }
+  // Interrupt from the displayed matrix. Release always restores the authored SVG.
+  const HOLD_IN = 240, HOLD_OUT = 160;
+  const poseState = new Map();
+  function holdTo(node, item, target, duration, delay) {
+    const from = getComputedStyle(node).transform;
+    poseState.get(node)?.cancel();
+    const to = target === REST ? rest : transformOf({ ...REST, ...target });
+    const run = node.animate([from, to].map(transform => ({
+      transform, transformOrigin: item.origin, transformBox: item.box,
+    })), { duration, delay, easing: target === REST ? snappy : detent, fill: "both" });
+    poseState.set(node, run);
+    if (target === REST) run.onfinish = () => {
+      run.cancel();
+      if (poseState.get(node) === run) poseState.delete(node);
+    };
   }
   const isHold = (item) => item.pose && !item.once && !item.step;
   const recipeOf = (svg) => {
@@ -234,7 +238,7 @@
     }
   };
 
-  const rows = ".icon-cell,.icon-big,.menu-item,.rail-item,.taskref,.task,.card,.file-row,.subnav a,.mrow,.tcard,.grow-row,.opt,.cref,.tr,.ldoc,.foot,.stk,.motion-cell";
+  const rows = ".icon-cell,.icon-big,.menu-item,.rail-item,.taskref,.task,.card,.file-row,.subnav a";
   const interactive = `button,a,summary,[role="button"],[role="tab"],[role="switch"],[role^="menuitem"],[role="option"],[role="link"],[tabindex]:not([tabindex="-1"]),${rows}`;
   const host = node => node instanceof Element ? node.closest(interactive) : null;
   let hovered = null;
@@ -268,10 +272,15 @@
       if (!el.hasAttribute("tabindex") && !el.matches('a[href],button,[role="option"]') && el.querySelector("svg.ic")) el.tabIndex = 0;
     }
   }
-  const resetReduced = () => { for (const svg of running.keys()) if (reduceMotion(svg)) cancel(svg); };
+  const resetReduced = () => {
+    for (const svg of running.keys()) if (reduceMotion(svg)) cancel(svg);
+    for (const [node, run] of poseState) {
+      if (!node.isConnected || reduceMotion(node)) { run.cancel(); poseState.delete(node); }
+    }
+  };
   const observer = new MutationObserver(records => {
     for (const record of records) {
-      if (record.type === "attributes") resetReduced();
+      if (record.type === "attributes" || record.removedNodes.length) resetReduced();
       else for (const node of record.addedNodes) if (node instanceof Element) enableKeyboard(node);
     }
   });

@@ -1,201 +1,103 @@
-/* Quattro design primitives, v3 "quiet instrument": flat, soft, cool neutral greys.
- * The single source for colour, type, numerals, space, shape, elevation, opacity, layers and motion.
- * Themes: "graphite" (dark, default) and "paper" (light), switched by [data-theme] on any element,
- * so one page can show both themes side by side. */
-
-:root {
-  /* ---------------------------------------------------------------- type
-   * Instrument Sans for Latin, the system CJK face for Chinese (PingFang / YaHei),
-   * Fragment Mono only for code, paths and hashes. Every number is tabular. */
-  --font-sans: "Instrument Sans", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
-  --font-mono: "Fragment Mono", "Cascadia Mono", "SF Mono", "PingFang SC", "Microsoft YaHei UI", monospace;
-
-  --text-2xs: 11px;  --lh-2xs: 16px;  /* counts inside pills */
-  --text-xs: 12px;   --lh-xs: 18px;   /* metadata: times, ids, metrics */
-  --text-sm: 13px;   --lh-sm: 20px;   /* secondary lines: roles, steps, labels */
-  --text-ctl: 13px;  --lh-ctl: 20px;  /* controls and inputs */
-  --text-md: 14px;   --lh-md: 22px;   /* names, card titles, rows */
-  --text-body: 15px; --lh-body: 25px; /* message text: long reading */
-  --text-lg: 16px;   --lh-lg: 24px;   /* section heads */
-  --text-xl: 18px;   --lh-xl: 26px;   /* sheet and dialog titles */
-  --text-2xl: 22px;  --lh-2xl: 30px;  /* page titles */
-  --text-3xl: 56px;  --lh-3xl: 60px;  /* brand moments only */
-  --weight-regular: 400;
-  --weight-medium: 500;
-  --weight-semibold: 600;
-  --tracking-tight: -0.01em;
-  --tracking-display: -0.03em;
-  --num: tabular-nums;              /* font-variant-numeric for every figure */
-
-  /* ---------------------------------------------------------------- space: a 4px grid */
-  --space-1: 2px; --space-2: 4px; --space-3: 6px; --space-4: 8px; --space-5: 12px;
-  --space-6: 16px; --space-7: 20px; --space-8: 24px; --space-9: 32px; --space-10: 40px; --space-11: 56px;
-
-  /* ---------------------------------------------------------------- shape
-   * Large, concentric corners: an inner radius is the outer radius minus the inset.
-   * Pills only for short counts and flags. */
-  --radius-xs: 6px;    /* kbd, inline code, mentions */
-  --radius-sm: 10px;   /* buttons, inputs, rows */
-  --radius-md: 14px;   /* cards, member rows */
-  --radius-lg: 18px;   /* composer, popovers, panel blocks */
-  --radius-xl: 22px;   /* dialogs */
-  --radius-pill: 999px;
-
-  /* one control height per row, so a row never mixes heights */
-  --h-ctl: 32px;       /* toolbars, dialogs, the composer */
-  --h-ctl-sm: 26px;    /* inside cards, rows and menus */
-  --h-row: 40px;       /* single-line list rows: rail groups, idle members, menu items */
-
-  /* ---------------------------------------------------------------- layout */
-  --titlebar-h: 44px;
-  --rail-w: 232px;
-  --panel-w: 344px;
-  --read-max: 760px;   /* the measure of the conversation */
-
-  /* ---------------------------------------------------------------- opacity */
-  --o-disabled: 0.4;
-  --o-muted: 0.64;     /* a whole element stepped back (done subtasks, read marks) */
-  --o-ghost: 0;        /* hover-only affordances at rest */
-
-  /* ---------------------------------------------------------------- layers */
-  --z-base: 0;
-  --z-sticky: 10;      /* chat day rule, panel heads */
-  --z-panel: 20;       /* detail sheet over the panel */
-  --z-popover: 30;     /* menus, pickers, tooltips */
-  --z-toast: 40;
-  --z-dialog: 50;
-
-  /* ---------------------------------------------------------------- motion
-   * Springs for anything that moves (Motion, motion.dev); CSS curves for colour and opacity.
-   *   snappy  stiffness 380 damping 38   controls, highlights, list reorder
-   *   follow  stiffness 900 damping 60   highlights that track the pointer
-   *   detent  stiffness 480 damping 30   toggles, counters: one soft overshoot
-   *   gentle  stiffness 240 damping 31   panels, sheets, height changes
-   *   pop     visualDuration .36 bounce .2   chips, badges, bubbles
-   * Choreography: what the eye should read first leads; followers start 40ms later;
-   * at most 5 items stagger (30ms each); an exit takes 60% of its entry. */
-  --dur-instant: 90ms;   /* hover fills */
-  --dur-fast: 140ms;     /* press, small fades */
-  --dur-base: 220ms;     /* entries, swaps */
-  --dur-slow: 360ms;     /* sheets, collapses */
-  --dur-deliberate: 560ms; /* a moment the boss should notice: a decision answered */
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
-  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
-  --lead-lag: 40ms;
-  --stagger: 30ms;
-  --rise: 4px;           /* how far things travel when they appear */
-
-  /* avatar ink stays the same in both themes: the faces are printed, not lit */
-  --av-ink: #1a1f26;
-  --av-white: #f3f5f8;
-}
-
-/* ------------------------------------------------------------------ graphite (dark, default)
- * Cool neutral: hue 220, chroma under 1.5%. Surfaces step by lightness only. */
-:root,
-[data-theme="graphite"] {
+/* Theme values live on the nearest surface. The handbook reads the same
+   custom properties as the desktop specimens, including nested previews. */
+:root, [data-theme=graphite] {
   color-scheme: dark;
-  --surface-frame: #141619;   /* window frame, title bar, rail */
-  --surface-canvas: #1a1c20;  /* the conversation */
-  --surface-panel: #1f2125;   /* the side panel */
-  --surface-raised: #272a2f;  /* cards, working rows, selected rows, buttons */
-  --surface-hover: #2f3238;
-  --surface-overlay: #2b2e33; /* menus, dialogs */
-  --surface-sunken: #121417;  /* wells: inputs, tracks, empty stages */
-  --surface-inset: #1f2226;   /* a well inside a raised card: options, subtasks */
-  --line-faint: #282b30;
-  --line: #3a3e45;
-  --line-strong: #7a8089;
-  --text-1: #eceef1;          /* names, titles */
-  --text-body: #d7dadf;       /* long reading */
-  --text-2: #bfc3ca;          /* secondary */
-  --text-3: #9da3ac;          /* metadata */
-  --text-4: #848a94;          /* placeholders, inert marks */
-  --text-inverse: #16181b;
-
-  /* the one colour that asks for the boss */
-  --signal: #e9b760;
+  --surface-base: #181a1d;
+  --surface-sunken: #131518;
+  --surface-main: #1f2125;
+  --surface-panel: #24272b;
+  --surface-raised: #2d3035;
+  --surface-float: #35383e;
+  --surface-hover: #a5bbdf14;
+  --surface-press: #b8c9e424;
+  --text-1: #f4f5f7;
+  --text-2: #d6dae1;
+  --text-3: #adb4bf;
+  --text-4: #a1a9b6;
+  --line-faint: #ffffff0e;
+  --line: #ffffff18;
+  --line-strong: #ffffff42;
+  --focus: #b8cce8;
+  --signal: #efbe73;
   --signal-fill: #e1a546;
-  --signal-fill-hover: #ebb45d;
-  --on-signal: #21190d;
-  --signal-soft: #3a301f;
-  --signal-line: #8a6939;
-
-  --ok: #8dbba3;
-  --ok-soft: #223129;
-  --danger: #ec969e;
-  --danger-soft: #3a272b;
-
-  --live: var(--text-2);      /* the working arc: neutral, never a colour */
-
-  --shadow-2: 0 4px 12px #0000003d, 0 0 0 1px var(--line);
-  --shadow-3: 0 14px 36px #00000059, 0 0 0 1px var(--line);
-  --shadow-win: 0 0 0 1px var(--line-faint), 0 18px 48px #0000006b;
-  --focus-ring: 0 0 0 2px var(--surface-canvas), 0 0 0 4px #c6cad1;
-  --scrim: #07090c85;
+  --signal-soft: #eab25c16;
+  --signal-line: #eab25c42;
+  --danger: #ffa5ac;
+  --ok: #99cfb7;
+  --veil: #08090c9c;
 }
-
-/* ------------------------------------------------------------------ paper (light) */
-[data-theme="paper"] {
+[data-theme=paper] {
   color-scheme: light;
-  --surface-frame: #e7e9ec;
-  --surface-canvas: #f4f5f7;
-  --surface-panel: #fafbfc;
+  --surface-base: #e9ecf1;
+  --surface-sunken: #e1e5eb;
+  --surface-main: #f6f7f9;
+  --surface-panel: #eef1f5;
   --surface-raised: #ffffff;
-  --surface-hover: #e8eaee;
-  --surface-overlay: #ffffff;
-  --surface-sunken: #e2e5e9;
-  --surface-inset: #f0f2f5;
-  --line-faint: #e1e4e8;
-  --line: #c9cdd3;
-  --line-strong: #757b84;
-  --text-1: #1c1f24;
-  --text-body: #292d33;
-  --text-2: #3f444c;
-  --text-3: #565c65;
-  --text-4: #676d76;
-  --text-inverse: #ffffff;
-
-  --signal: #7a520f;
+  --surface-float: #ffffff;
+  --surface-hover: #273c620c;
+  --surface-press: #233d6519;
+  --text-1: #191d23;
+  --text-2: #343b45;
+  --text-3: #525c6b;
+  --text-4: #596474;
+  --line-faint: #1223430b;
+  --line: #13234418;
+  --line-strong: #13234442;
+  --focus: #38577e;
+  --signal: #77500d;
   --signal-fill: #ebb24f;
-  --signal-fill-hover: #dda23f;
-  --on-signal: #21190d;
-  --signal-soft: #f7ebd2;
-  --signal-line: #b88c43;
-
-  --ok: #2f6447;
-  --ok-soft: #e3efe8;
-  --danger: #9b3646;
-  --danger-soft: #f8e6e8;
-
-  --live: var(--text-3);
-
-  --shadow-2: 0 4px 12px #0b0f1414, 0 0 0 1px var(--line);
-  --shadow-3: 0 14px 36px #0b0f1421, 0 0 0 1px var(--line);
-  --shadow-win: 0 0 0 1px var(--line), 0 18px 48px #0b0f1426;
-  --focus-ring: 0 0 0 2px var(--surface-canvas), 0 0 0 4px #4a5059;
-  --scrim: #10141a38;
+  --signal-soft: #edaf341a;
+  --signal-line: #ac6a0040;
+  --danger: #a63144;
+  --ok: #28654f;
+  --veil: #19203154;
 }
-
-/* legacy names still read by older section styles */
-:root, [data-theme] {
-  --text-body-size: var(--text-body);
-  --decision: var(--surface-raised);
-  --decision-ink: var(--text-1);
-  --lamp-white: var(--text-2);
-  --lamp-amber: var(--signal);
-  --lamp-red: var(--danger);
-  --stage-done: var(--text-2);
-  --shadow-1: none;
-  --well-shadow: none;
-  --grain-opacity: 0;
-  --signal-wash: var(--signal-soft);
+:root {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Microsoft YaHei UI", monospace;
+  --text-xs: 12px;
+  --meta: 400 12px/18px var(--font-sans);
+  --control: 500 13px/20px var(--font-sans);
+  --item: 600 14px/21px var(--font-sans);
+  --reading: 400 15px/25px var(--font-sans);
+  --heading: 600 17px/25px var(--font-sans);
+  --title: 600 22px/30px var(--font-sans);
+  --code: 400 12px/18px var(--font-mono);
+  --numbers: tabular-nums lining-nums;
+  --hair: 2px;
+  --xs: 4px;
+  --sm: 8px;
+  --md: 12px;
+  --lg: 16px;
+  --xl: 20px;
+  --section: 24px;
+  --margin: 32px;
+  --r-inline: 6px;
+  --r-button: 10px;
+  --r-row: 12px;
+  --r-card: 16px;
+  --r-block: 20px;
+  --r-modal: 24px;
+  --radius-pill: 999px;
+  --compact: 26px;
+  --regular: 32px;
+  --row: 40px;
+  --titlebar-h: 44px;
+  --rail-w: clamp(200px, 17vw, 232px);
+  --panel-w: clamp(304px, 25vw, 344px);
+  --measure: 760px;
+  --disabled: .42;
+  --z-body: 0;
+  --z-sticky: 1;
+  --z-menu: 4;
+  --z-dialog: 8;
+  --z-toast: 12;
+  --touch: 100ms;
+  --fade: 160ms;
+  --step: 240ms;
+  --shift: 360ms;
+  --beat: 45ms;
+  --ease: cubic-bezier(.22,.72,.15,1);
+  --settle: cubic-bezier(.22,1.12,.36,1);
+  --flow: cubic-bezier(.32,0,.12,1);
 }
-
-/* ------------------------------------------------------------------ reduced motion
- * Nothing travels, loops or bounces; colour and opacity still change (90ms). */
-:root[data-motion="reduce"] {
-  --dur-base: 90ms; --dur-slow: 90ms; --dur-deliberate: 90ms; --rise: 0px; --stagger: 0ms; --lead-lag: 0ms;
-}
-:root[data-motion="reduce"] :is(.anim-loop, .work-dot, .live-arc, .led.breathe, .typing .q4 i, .av-eyes) { animation: none !important; }
