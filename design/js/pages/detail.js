@@ -4,37 +4,57 @@
     `<div class="row-setting spread"><div class="fill">${title}${help ? `<br><small>${help}</small>` : ""}</div>${value}</div>`;
   const file = (name, icon = "file", action = "preview", meta = "") =>
     `<button class="line file" data-id="${name}" data-act="${action}">${i(icon)}<span class="clip fill">${name}</span><small>${meta}</small></button>`;
-  const doc = ({ id, path, info, by, time }) => `<button class="document" data-id="${id}" data-act="libraryDoc">
-    ${id.endsWith("svg") ? `<span class="doc-preview">${Q.av("fox", 24)}</span>` : i("file", 18)}<b class="clip">${Q.esc(Q.basename(path))}</b>
-    <span class="clip dim">${info}</span>
-    <span class="line meta">${av(by, 18)}${by} · ${time}</span></button>`;
   const back = (title) => btn(title, "back", "reply", "mini ghost back");
+  function doc({ id, path, info, by, time }) {
+    const name = Q.esc(Q.basename(path));
+    const changed = [by, time].filter(Boolean).join(" · ");
+    const hint = Q.esc([path, info, changed].filter(Boolean).join("\n"));
+    return `<button class="document" data-id="${Q.esc(id)}" data-act="libraryDoc" title="${hint}">
+      ${id.endsWith(".svg") ? `<span class="doc-preview">${av("fox", 20)}</span>` : i("file")}
+      <span class="doc-heading line"><b class="fill clip">${name}</b><span class="meta clip">${Q.esc(changed)}</span></span>
+      ${info ? `<span class="doc-summary clip">${Q.esc(info)}</span>` : ""}</button>`;
+  }
   function listing({ docs } = Q.library()) {
+    const items = docs.filter((d) => d.path);
+    const add = (cls) => btn("新建资料", "createDoc", "plus", cls) + btn("添加文件", "upload", "attach", cls);
+    if (!items.length) return `<div class="library-empty stack">
+      ${i("library", 24)}<h3>还没有资料</h3>
+      <small>把群里常用的说明和文件放在这里。</small>
+      <div class="line wrap">${add("mini")}</div></div>`;
     const groups = new Map();
-    for (const d of docs) {
-      if (!d.path) continue;
-      const name = Q.parentFolder(d.path);
-      groups.set(name, (groups.get(name) || "") + doc(d));
+    for (const item of items) {
+      const dir = Q.parentFolder(item.path);
+      if (!groups.has(dir)) groups.set(dir, []);
+      groups.get(dir).push(item);
     }
-    return [...groups].map(([name, rows]) => name
-      ? `<details open><summary class="line">${i("folder")}<span class="clip fill">${Q.esc(name.slice(0, -1))}</span>${i("chevron-right", 14)}</summary><div class="stack listing">${rows}</div></details>`
-      : rows).join("") || '<small class="panel-note">暂无资料</small>';
+    const folders = [...groups.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b, "zh-CN"));
+    return `<div class="library-list listing stack" role="group" aria-label="共 ${items.length} 份资料">
+      <div class="library-actions line">
+        ${add("mini ghost")}<span class="fill"></span>
+        ${btn("整理", "organize", "tasks", "mini ghost", `title="整理资料（共 ${items.length} 份）"`)}
+      </div>
+      ${folders.map((dir) => {
+        const rows = groups.get(dir);
+        const label = Q.esc(dir.slice(0, -1));
+        return `<details open class="library-folder">
+          <summary class="line" title="${label}">${i("folder")}<span class="clip">${label}</span><small>${rows.length}</small>
+          <span class="fill"></span>${i("chevron-right", 14)}</summary>
+          <div class="stack listing">${rows.map(doc).join("")}</div></details>`;
+      }).join("")}
+      ${(groups.get("") || []).map(doc).join("")}</div>`;
   }
   const articles = {
     "协作约定.md": [
-      "lead · 今天 10:15",
       "协作约定",
       "每张任务卡指定一位负责人。开发前写清目标和验收方式，完成时附上检查结果。",
       "发布前在本机和远程电脑各打开一次附件。",
     ],
     "尺寸说明.md": [
-      "iris · 昨天 17:04",
       "头像尺寸",
       "对话用 36 px，成员行用 28 px，任务卡用 19 px。",
       "小尺寸隐藏针脚，保留眼睛、耳朵和外轮廓。",
     ],
     "桌面端 0.1.19.md": [
-      "kai · 昨天 16:20",
       "桌面端 0.1.19",
       "远端文件可以下载到当前电脑。",
       "群资料支持按文件夹浏览、编辑和恢复旧版本。",
@@ -54,11 +74,16 @@
   function article(id = "四季布偶.svg", { docs } = Q.library()) {
     const item = docs.find((d) => d.id === id);
     if (!item?.path) return `<div class="stack detail">${back("资料")}<p>这份资料已移除。</p></div>`;
-    const [source, title, intro, body] = articles[id] || ["mira · 今天 14:19 · 82 KB"];
-    return `<div class="stack detail" data-doc="${id}"><div class="spread">${back("资料")}${tool("more", "更多操作", "docMenu")}</div>
-       <h2 class="clip" title="${Q.esc(item.path)}">${Q.esc(Q.basename(item.path))}</h2><small>${source}</small>
-       ${title ? `<div class="stack block"><h2>${title}</h2><p>${intro}</p><p>${body}</p></div>` : sheet()}
-       <div class="line wrap">${title ? btn("编辑", "editDoc", "edit") : ""}${btn("打开", title ? "external" : "art", "external")}${btn("版本", "versions", "clock")}</div></div>`;
+    const text = articles[id];
+    const changed = Q.esc([item.by, item.time, item.size].filter(Boolean).join(" · "));
+    return `<div class="detail doc-reader stack" data-doc="${Q.esc(id)}">
+      <div class="doc-actions line">${back("资料")}<span class="fill"></span>
+        ${text ? btn("编辑", "editDoc", "edit", "mini ghost") : ""}
+        ${btn("打开", text ? "external" : "art", "external", "mini ghost")}
+        ${btn("版本", "versions", "clock", "mini ghost")}${tool("more", "更多操作", "docMenu", "mini")}</div>
+      <div class="doc-source stack"><h2>${Q.esc(item.path)}</h2><small>${changed}</small></div>
+      ${text ? `<div class="doc-text stack"><h3>${text[0]}</h3><p>${text[1]}</p><p>${text[2]}</p></div>` : sheet()}
+    </div>`;
   }
   function groupSettings() {
     return `<div class="stack listing group-settings">
@@ -146,10 +171,7 @@
   const content = (key, id, library) =>
     ({
       organize: () => Q.organizer(library),
-      library: () => `<div class="stack listing">
-      <div class="line section-title library-head"><small class="fill">${(library || Q.library()).docs.filter((doc) => doc.path).length} 项</small>${btn("整理", "organize", "tasks", "mini ghost")}${btn("新建资料", "createDoc", "plus", "mini")}${tool("attach", "添加文件", "upload", "mini")}</div>
-      ${listing(library)}
-    </div>`,
+      library: () => listing(library),
       libraryDoc: () => article(id, library),
       changes: () => changeList(false),
       changesClean: () => changeList(true),

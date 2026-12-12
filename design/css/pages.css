@@ -90,14 +90,50 @@
 .listing .listing {
   padding-left: var(--section);
 }
-.listing .document {
+.library-actions,
+.doc-actions {
+  min-height: var(--panel-head);
+  gap: var(--hair);
+  flex-wrap: wrap;
+}
+.library-actions {
+  padding-block: var(--xs);
+}
+.doc-actions {
+  margin-inline: calc(-1 * var(--row-pad));
+}
+.library-actions > :first-child,
+.doc-actions > .back {
+  padding-left: var(--row-pad);
+}
+.library-actions > :last-child {
+  padding-right: var(--row-pad);
+}
+.library-folder > summary small {
+  flex: none;
+}
+.library-folder > .listing {
+  position: relative;
+}
+.library-folder > .listing::before {
+  content: "";
+  position: absolute;
+  inset-block: 0 var(--sm);
+  left: calc(var(--row-pad) + var(--sm));
+  width: var(--stroke);
+  background: var(--line);
+}
+.library-list .document {
   display: grid;
   grid-template-columns: var(--lg) minmax(0, 1fr);
-  align-items: center;
-  padding: var(--sm) var(--row-pad);
+  align-items: start;
+  width: 100%;
+  min-height: var(--panel-row);
+  padding: var(--row-pad);
   border-radius: var(--r-row);
   background: transparent;
-  gap: var(--hair) var(--sm);
+  text-align: start;
+  gap: var(--xs) var(--sm);
 }
 .document > :first-child {
   justify-self: center;
@@ -105,15 +141,68 @@
 .document > :not(:first-child) {
   grid-column: 2;
 }
-.document > b {
-  font: var(--item);
-  color: var(--text-2);
+.library-list .document > svg {
+  margin-top: var(--hair);
 }
-.document .dim {
-  font-weight: 400;
+.library-list .doc-preview {
+  width: var(--xl);
+  height: var(--xl);
 }
-.listing .document:hover {
+.doc-heading {
+  align-items: baseline;
+}
+.doc-heading b {
+  font: var(--emphasis);
+  color: var(--text-1);
+}
+.doc-heading .meta {
+  flex: none;
+  max-width: 43%;
+}
+.library-list .doc-summary {
+  font: var(--meta);
+  color: var(--text-3);
+}
+.library-list .document:not(:disabled):hover {
   background: var(--inset);
+}
+.library-empty {
+  padding: var(--margin) var(--row-pad);
+  align-items: center;
+  gap: var(--xs);
+  text-align: center;
+}
+.library-empty > svg {
+  color: var(--text-4);
+  margin-bottom: var(--sm);
+}
+.library-empty .line {
+  margin-top: var(--md);
+  justify-content: center;
+}
+.doc-reader {
+  padding-top: 0;
+  gap: var(--sm);
+}
+.doc-source {
+  gap: var(--xs);
+  padding-bottom: var(--md);
+  border-bottom: var(--stroke) solid var(--line);
+}
+.doc-reader .sheet {
+  width: 100%;
+  padding: 0;
+  box-shadow: none;
+}
+.doc-reader .sheet > .meta {
+  display: none;
+}
+.doc-text {
+  padding-top: var(--xs);
+  gap: var(--sm);
+  font: var(--reading);
+  color: var(--text-2);
+  user-select: text;
 }
 .group-fields {
   gap: var(--lg);
