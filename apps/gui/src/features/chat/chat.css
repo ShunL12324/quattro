@@ -663,8 +663,36 @@ summary.steps-head:hover {
   min-width: 0;
 }
 
-.decision.answered .decision-body {
+/* expanded: the question, its options and the whole answer, below a hairline */
+.decision.answered .answer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sm);
+  margin-top: var(--md);
   padding-top: var(--md);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.answer-options {
+  margin: 0;
+  padding-inline-start: var(--xl);
+}
+
+.answer-options small {
+  margin-left: var(--sm);
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.answer-given {
+  color: var(--text-1);
+}
+
+.answer-given > small {
+  display: block;
+  font: var(--meta);
+  color: var(--text-4);
 }
 
 /* ------------------------------------------------------------------ attachments, chips */

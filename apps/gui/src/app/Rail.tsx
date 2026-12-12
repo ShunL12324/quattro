@@ -16,6 +16,9 @@ import { isMac } from "./platform";
 
 const MOD = isMac ? "⌘" : "Ctrl";
 
+/** A group's first two characters: its mark in the narrow rail, where names are hidden. */
+const short = (name: string) => Array.from(name.trim()).slice(0, 2).join("");
+
 export function Rail() {
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
@@ -89,7 +92,7 @@ export function Rail() {
       waiting > 0 ? (
         <span className="pill need" title={why.join(" · ")}>
           <Icon name="beacon" size={14} />
-          {t("rail.decide")}
+          {waiting > 1 ? t("rail.decideCount", { count: waiting }) : t("rail.decide")}
         </span>
       ) : mentioned ? (
         <span className="pill" title={why.join(" · ")}>
@@ -107,10 +110,14 @@ export function Rail() {
         aria-current={here ? "true" : undefined}
         className={`group-row ${here ? "selected" : ""} ${away ? "away" : ""}`}
         title={g.name}
+        aria-label={[g.name, ...why].join(" · ")}
         onClick={() => void actions.open(g.id)}
       >
         <span className="group-icon">
           <Icon name="folder" size={20} />
+        </span>
+        <span className="group-short" aria-hidden="true">
+          {short(g.name)}
         </span>
         <span className="clip grow">{g.name}</span>
         {badge}

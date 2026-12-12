@@ -20,7 +20,9 @@
   },
   "header": {
     "togglePanel": "Show / hide the side panel ({{keys}})",
-    "subtitle": "Group chat"
+    "subtitle": "Group chat",
+    "decisions": "Your call · {{count}} waiting",
+    "decisionList": "Questions waiting on you"
   },
   "rail": {
     "search": "Search",
@@ -32,6 +34,7 @@
     "unread_other": "{{count}} unread",
     "mentioned": "Someone @-mentioned you",
     "decide": "Decide",
+    "decideCount": "Decide {{count}}",
     "settings": "Settings",
     "settingsKeys": "Settings ({{keys}})",
     "theme": "Switch theme",

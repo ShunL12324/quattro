@@ -210,6 +210,7 @@ export const MessageRow = memo(function MessageRow({
   groupId,
   waiting,
   choice,
+  reply,
   quoted,
   readBy,
   unreadBy,
@@ -228,6 +229,8 @@ export const MessageRow = memo(function MessageRow({
   waiting: boolean;
   /** On a decision: the option the boss picked. */
   choice?: string;
+  /** On a decision: the boss's answer in words (their reply to it), when not an option. */
+  reply?: string;
   quoted?: Message;
   /** On the boss's messages: who has read it and who has not yet (strings, so the row stays memo'd). */
   readBy?: string;
@@ -304,7 +307,15 @@ export const MessageRow = memo(function MessageRow({
           </div>
           {quote}
           {m.kind === "ask" ? (
-            <Decision m={m} groupId={groupId} waiting={waiting} choice={choice} names={names} cards={cards} />
+            <Decision
+              m={m}
+              groupId={groupId}
+              waiting={waiting}
+              choice={choice}
+              reply={reply}
+              names={names}
+              cards={cards}
+            />
           ) : (
             m.text && (
               <div className="msg-text">
