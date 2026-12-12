@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { inTauri, isRemote } from "../../lib/api";
 import { fileName } from "../../lib/format";
-import { openExternal } from "../../lib/reveal";
+import { openDownload } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
 
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
@@ -17,9 +17,9 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
   const epoch = useHostEpoch(groupId);
   if (!paths.length || !api) return null;
   const open = async (p: string) => {
-    // in a browser, or a paired computer's file (it is not on this one): from its URL
+    // in a browser, or a paired computer's file (it is not on this one): downloaded first
     if (!inTauri || isRemote(groupId)) {
-      openExternal(api.attachmentUrl(groupId, p));
+      await openDownload(api.attachmentUrl(groupId, p), fileName(p));
       return;
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");
