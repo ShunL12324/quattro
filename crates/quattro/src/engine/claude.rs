@@ -39,6 +39,11 @@ const REWAKE: Duration = Duration::from_secs(15);
 /// resume can be slow: MCP servers starting, a long conversation loading). It is stopped first,
 /// so it does not take the message later with nobody following it (and again on a retry).
 const NO_START: Duration = Duration::from_secs(5 * 60);
+/// How long a `claude` command may take (`--bg` returns once the session is started).
+const COMMAND: Duration = Duration::from_secs(3 * 60);
+/// How long a session started or woken by `claude --bg` may take to show up (a slow resume would
+/// otherwise be stopped and started again, and fail the same way).
+const COME_UP: Duration = Duration::from_secs(2 * 60);
 /// A turn longer than this is stopped.
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// Longer prompts go to a file (Windows limits a command line to 32 K characters).
@@ -339,7 +344,7 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
-    bail!("the new Claude Code session {short} did not appear")
+    bail!("the new Claude Code session {short} did not appear within {} minutes", COME_UP.as_secs() / 60)
 }
 
 /// The job `claude --bg` started: "backgrounded · 2a5a5728 · name" (the short id starts the full
@@ -487,13 +492,14 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
 
 /// Wakes a session that is not live with a message. Right after the session was stopped (the
 /// boss stopped the member, then wrote to it), the new process can go down with the old one:
-/// when the session does not come up, it is woken once more.
+/// when the session does not come up soon, it is woken once more, and then has [`COME_UP`] (a
+/// resume can be slow).
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
     let args = ["--bg".into(), "--resume".into(), session.to_string(), "--".into(), inline(ctx, text)?];
     for attempt in 1..=2 {
         log(ctx.log, "--- claude --bg --resume ---");
         let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + if attempt == 1 { Duration::from_secs(20) } else { COME_UP };
         while Instant::now() < deadline {
             if live(session).is_some() {
                 return Ok(());
@@ -510,7 +516,7 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
     }
-    bail!("the Claude Code session {} did not come up", short_id(session))
+    bail!("the Claude Code session {} did not come up within {} minutes", short_id(session), COME_UP.as_secs() / 60)
 }
 
 /// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
@@ -651,11 +657,21 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     }
                 }
                 if !seen.working && started.elapsed() > NO_START {
+                    let mins = NO_START.as_secs() / 60;
+                    let pid = live(session).map(|l| l.pid);
                     let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
-                    out.error = Some(format!(
-                        "the Claude Code session did not take the message within {} minutes, so it was stopped",
-                        NO_START.as_secs() / 60
-                    ));
+                    let deadline = Instant::now() + Duration::from_secs(15);
+                    while pid.is_some_and(process_alive) && Instant::now() < deadline {
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                    }
+                    out.error = Some(if pid.is_some_and(process_alive) {
+                        format!(
+                            "the Claude Code session did not take the message within {mins} minutes and could not be \
+                             stopped: it may still take it (see its log before retrying)"
+                        )
+                    } else {
+                        format!("the Claude Code session did not take the message within {mins} minutes, so it was stopped")
+                    });
                     return out;
                 }
                 if started.elapsed() > MAX_TURN {
