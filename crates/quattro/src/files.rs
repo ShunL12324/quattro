@@ -80,6 +80,24 @@ pub fn list(root: &Path, rel: &str) -> Result<Vec<Entry>> {
     Ok(out)
 }
 
+/// A file's bytes are sent up to this size (`/file?raw=1`).
+pub const MAX_RAW: u64 = 64 << 20;
+
+/// A file's bytes, as they are (the same checks as the preview), up to `cap`.
+pub fn bytes(root: &Path, rel: &str, cap: u64) -> Result<(PathBuf, Vec<u8>)> {
+    let path = inside(root, rel)?;
+    let meta = std::fs::metadata(&path)?;
+    if meta.is_dir() {
+        return Err(coded("is_folder", json!({}), "that is a folder"));
+    }
+    if meta.len() > cap {
+        let mb = cap >> 20;
+        return Err(coded("file_too_large", json!({ "mb": mb }), format!("the file is larger than {mb} MB")));
+    }
+    let bytes = std::fs::read(&path)?;
+    Ok((path, bytes))
+}
+
 /// A file's text for preview.
 pub fn read(root: &Path, rel: &str) -> Result<Preview> {
     let path = inside(root, rel)?;
@@ -98,6 +116,21 @@ pub fn read(root: &Path, rel: &str) -> Result<Preview> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_bytes_inside_the_folder_and_capped() {
+        let root = std::env::temp_dir().join(format!("quattro-raw-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join("sub/a.bin"), [0u8, 1, 2, 255]).unwrap();
+        let (path, b) = bytes(&root, "sub/a.bin", MAX_RAW).unwrap();
+        assert_eq!(b, vec![0u8, 1, 2, 255]);
+        assert!(path.ends_with("a.bin"));
+        assert!(bytes(&root, "sub/a.bin", 3).is_err());
+        for bad in ["../x", "sub/../../x", "sub"] {
+            assert!(bytes(&root, bad, MAX_RAW).is_err(), "{bad}");
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
 
     #[test]
     fn the_tree_stays_inside_the_folder() {
