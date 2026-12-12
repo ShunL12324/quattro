@@ -163,8 +163,7 @@
     const control = $("[data-act=maskCode]", host);
     value.textContent = visible ? "J8K2 •••• R7VX" : formatted;
     control.textContent = visible ? "显示" : "完成";
-    $("[data-act=copyCode]", host).hidden = visible;
-    arrive(value, 0, 3);
+    arrive(value, 0, 0);
   }
   // The image and its monochrome underlay use exactly the same geometry.
   async function transfer(b) {

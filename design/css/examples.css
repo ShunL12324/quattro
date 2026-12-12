@@ -93,15 +93,14 @@
   border-radius: var(--r-card);
   background: var(--inset);
   padding: var(--md) var(--lg);
-  transition: padding var(--step);
 }
 .invite code {
   font: 500 clamp(12px, 1.25vw, 17px)/24px var(--font-mono);
   letter-spacing: 0.07em;
   white-space: nowrap;
 }
-.invite.masked {
-  padding-block: var(--tight);
+.invite.masked [data-act="copyCode"] {
+  visibility: hidden;
 }
 [data-copied="true"] {
   color: var(--ok);
@@ -127,7 +126,7 @@
 }
 .btn[data-act="download"] b {
   font: var(--meta);
-  width: 4ch;
+  width: 5ch;
   text-align: right;
 }
 

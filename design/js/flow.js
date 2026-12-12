@@ -64,9 +64,10 @@
     $(".thumb", seg)?.remove();
     if (reduced() || !button.offsetWidth) return;
     const end = button.getBoundingClientRect();
+    const bounds = seg.getBoundingClientRect();
     const bg = document.createElement("span");
     bg.className = "thumb";
-    bg.style.cssText = `left:${button.offsetLeft}px;top:${button.offsetTop}px;width:${end.width}px;height:${end.height}px`;
+    bg.style.cssText = `left:${end.left - bounds.left}px;top:${end.top - bounds.top}px;width:${end.width}px;height:${end.height}px`;
     seg.append(bg);
     const run = animate(
       bg,
