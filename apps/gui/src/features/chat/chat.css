@@ -48,7 +48,7 @@
 
 .chat-empty {
   margin: auto;
-  padding: 80px 0;
+  padding: calc(2 * var(--margin)) 0;
   text-align: center;
   font: var(--item);
   color: var(--text-4);
@@ -161,6 +161,7 @@
 
 /* a message reached from elsewhere (a quote, the pin, the side panel) lights up once */
 .message.flash {
+  /* stylelint-disable-next-line quattro/design-tokens -- design/ has no duration for a one-time highlight (stella) */
   animation: msg-flash 1.4s var(--ease);
 }
 
@@ -364,6 +365,7 @@
 
 .notice.flash,
 .wake-note.flash {
+  /* stylelint-disable-next-line quattro/design-tokens -- as .message.flash */
   animation: msg-flash 1.4s var(--ease);
 }
 
@@ -920,7 +922,7 @@ summary.steps-head:hover {
 .relay-target {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--xs);
 }
 
 .relay-target--delivered svg,
@@ -988,6 +990,7 @@ summary.steps-head:hover {
   min-width: 0;
   overflow-wrap: anywhere;
   font: var(--item);
+  /* stylelint-disable-next-line quattro/design-tokens -- task details' text; its type is #card-215's */
   line-height: 1.6;
 }
 
@@ -1001,13 +1004,13 @@ summary.steps-head:hover {
   white-space: pre-line;
 }
 
-/* blocks: paragraphs and blocks 10px apart, list items 3px, so a report's structure shows */
+/* blocks: paragraphs and blocks 10px apart, list items 4px, so a report's structure shows */
 :is(.msg-text, .md, .decision-body) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
   margin-top: var(--row-pad);
 }
 
 :is(.msg-text, .md, .decision-body) li + li {
-  margin-top: 3px;
+  margin-top: var(--xs);
 }
 
 /* a paragraph that is only bold text acts as a section title: more room above than below */
@@ -1024,7 +1027,7 @@ summary.steps-head:hover {
 }
 
 :is(.msg-text, .md, .decision-body) :is(ul, ol) {
-  padding-left: 1.4em;
+  padding-left: var(--xl);
 }
 
 :is(.msg-text, .md, .decision-body) li::marker {
@@ -1038,7 +1041,7 @@ summary.steps-head:hover {
 
 /* inline code: a quiet chip that keeps its shape when it wraps (design base.css code) */
 :is(.msg-text, .md, .decision-body) code {
-  padding: 1px var(--tight);
+  padding: var(--stroke) var(--tight);
   border-radius: var(--r-inline);
   background: var(--surface-hover);
   font: var(--code);
