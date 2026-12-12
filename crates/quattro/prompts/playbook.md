@@ -52,6 +52,7 @@ quattro read [--before ID] # new messages; older history
 quattro team               # members, roles, current activity
 quattro board              # task board; quattro card … edits it
 quattro ask --file PATH    # lead only: a decision for the boss (→ the boss's open decisions)
+quattro leftover [add|keep|clear|stop]    # what you left running or lying around (found here by itself; elsewhere: `add`)
 quattro lib [read|search|add|update|rm]    # the group library: what the team keeps (decisions, rules, taste, machine notes)
 quattro guide board|worktree|collab{{lead_topics}}
 quattro reload [NAME]      # you set up a new MCP server | skill for your engine → reload, then end your turn: you are woken with it, conversation kept · NAME (lead only): that member reloads at its next turn
@@ -63,5 +64,9 @@ quattro reload [NAME]      # you set up a new MCP server | skill for your engine
   - a decision, rule, taste or machine note the team keeps → `quattro lib add NAME --summary "one line"` (text via `--file` | stdin) · it changed → `quattro lib update NAME`
   - a standing fact you need → `quattro lib search WORDS` before asking `@lead`
   - written in the boss's language · ✗ passwords, tokens, keys
+- leftovers = what you start that keeps running or stays after your command ends (servers, test daemons, browsers, loops, files)
+  - on this computer quattro finds your processes itself; temp files → your temp folder (TEMP/TMPDIR already point there)
+  - anything it cannot see (another computer, a login item, files elsewhere) → `quattro leftover add "what" --where W --undo "how to remove"` at once
+  - before handing back: `quattro leftover` → stop | clear yours, or keep with a reason (`keep ID "needed for #card-N"`)
 - MUST `quattro guide worktree` before changing code · `quattro guide board` {{board_guide}}
 - long task → `quattro read` now and then

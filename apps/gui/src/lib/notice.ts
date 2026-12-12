@@ -24,6 +24,8 @@ interface NoticeParams {
   library_updated: { by: string; name: string; summary: string };
   library_removed: { by: string; name: string; summary: string };
   library_restored: { by: string; name: string; summary: string };
+  leftovers_on_done: { card: number; member: string; items: string[] };
+  leftovers_on_dismiss: { member: string; items: string[] };
 }
 export type NoticeCode = keyof NoticeParams;
 export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }[NoticeCode];
@@ -88,6 +90,14 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
   library_removed: {
     icon: "trash",
     text: ({ by, name }) => i18n.t("notices:library_removed", { by: who(by), name }),
+  },
+  leftovers_on_done: {
+    icon: "warning",
+    text: ({ card, member, items }) => i18n.t("notices:leftovers_on_done", { card, member, items: items.join("; ") }),
+  },
+  leftovers_on_dismiss: {
+    icon: "warning",
+    text: ({ member, items }) => i18n.t("notices:leftovers_on_dismiss", { member, items: items.join("; ") }),
   },
   library_restored: {
     icon: "retry",
