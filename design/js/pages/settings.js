@@ -14,25 +14,39 @@
   const footer = (title, action = "confirm") =>
     `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn(title, action, "", "primary")}</div>`;
   const panel = (title, ...rows) => `<section class="block stack"><h3>${title}</h3>${rows.join("")}</section>`;
+  function languageSelect() {
+    const language = navigator.languages?.[0] || navigator.language;
+    const resolved = /^zh\b/i.test(language) ? "简体中文" : "English";
+    const choices = [["system", "跟随系统 · " + resolved], ["zh-CN", "简体中文"], ["en", "English"]];
+    return `<select data-locale aria-label="语言">${choices
+      .map(([key, name]) => `<option value="${key}" ${key === Q.prefs.locale ? "selected" : ""}>${name}</option>`)
+      .join("")}</select>`;
+  }
   const dialogs = {
     settings: () => [
       "设置",
       panel("Quattro", row("版本 0.1.19", btn("检查更新", "updates", "retry", "mini"))) +
         panel(
           "外观",
+          row("语言", languageSelect()),
           row(
             "主题",
             seg(
               [
                 ["graphite", "深色"],
                 ["paper", "浅色"],
+                ["system", "跟随系统"],
               ],
-              root.dataset.theme,
+              Q.prefs.theme,
               "theme",
+              "主题",
             ),
           ),
-          row("减少动态效果", toggle("减少动态效果", Q.reduced()).replace('data-act="toggle"', 'data-act="motion"')),
-          row("语言", '<select aria-label="语言"><option>简体中文</option><option>English</option></select>'),
+          row(
+            "动效",
+            seg([["full", "完整"], ["reduce", "减少"]], root.dataset.motion, "motion", "动效"),
+            "减少时关闭循环动画和大部分过渡",
+          ),
         ) +
         panel(
           "通知与连接",

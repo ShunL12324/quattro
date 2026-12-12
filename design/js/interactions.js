@@ -148,6 +148,11 @@
       $(".composer textarea", app)?.focus({ preventScroll: true });
     }
   }
+  document.addEventListener("change", (e) => {
+    if (!e.target.matches("[data-locale]")) return;
+    Q.prefs.locale = e.target.value;
+    Q.toolbar?.();
+  });
   document.addEventListener("input", (e) => {
     const box = e.target.closest(".composer");
     if (box) inputState(box);
@@ -222,14 +227,16 @@
         b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true");
         break;
       case "motion":
-        root.dataset.motion = Q.reduced() ? "full" : "reduce";
-        if (Q.reduced()) Q.finishMotion();
-        all('[role="switch"][data-act=motion]').forEach((el) => el.setAttribute("aria-checked", Q.reduced()));
+        if (key === root.dataset.motion) break;
+        root.dataset.motion = key || (Q.reduced() ? "full" : "reduce");
+        // Restoring CSS animations must not replay the open dialog's entrance.
+        Q.finishMotion();
+        select($(`.seg [data-act=motion][data-key="${root.dataset.motion}"]`));
         Q.toolbar?.();
         break;
       case "theme":
-        root.dataset.theme = key || (root.dataset.theme === "paper" ? "graphite" : "paper");
-        select(b);
+        Q.setTheme(key || (root.dataset.theme === "paper" ? "graphite" : "paper"));
+        select($(`.seg [data-act=theme][data-key="${Q.prefs.theme}"]`));
         Q.toolbar?.();
         break;
       case "expand": {
