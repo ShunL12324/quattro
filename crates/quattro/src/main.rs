@@ -13,6 +13,7 @@ mod models;
 mod prompts;
 mod remote;
 mod scheduler;
+mod served;
 mod store;
 mod user_path;
 
