@@ -1,0 +1,69 @@
+/* Legacy token names, mapped onto the design system's tokens (design/css/tokens.css, imported
+ * before this file). The screens still use these names; each screen port (#card-164, #card-165)
+ * switches its stylesheet to the design names, and this file is deleted when nothing reads it.
+ * No new values here: every alias resolves to a design token, except the few marked "no design
+ * equivalent", which keep the value the screen was drawn with. */
+
+:root {
+  /* type: design scale is meta 12/18 · control 13/20 · item 14/20 · reading 15/26 · heading 18/26 · title 24/32 */
+  --text-2xs: var(--text-xs);
+  --lh-2xs: 18px;
+  --lh-xs: 18px;
+  --lh-sm: 18px;
+  --text-ctl: 13px;
+  --lh-ctl: 20px;
+  --text-md: 14px;
+  --lh-md: 20px;
+  --text-body-size: 15px;
+  --text-lg: 16px; /* no design equivalent: section headings, until their screens are ported */
+  --lh-lg: 22px;
+  --text-xl: 18px;
+  --lh-xl: 26px;
+  --text-2xl: 24px;
+  --lh-2xl: 32px;
+  --weight-light: 400;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+
+  /* shape */
+  --radius-xs: var(--r-inline);
+  --radius-sm: var(--r-button);
+  --radius-md: var(--r-row);
+  --radius-lg: var(--r-card);
+  --radius-xl: var(--r-modal);
+  --h-ctl: var(--regular);
+  --h-ctl-sm: var(--compact);
+  --content-max: 1240px; /* no design equivalent: the chat column's widest measure */
+
+  /* motion */
+  --dur-instant: var(--touch);
+  --dur-slow: var(--shift);
+  --dur-deliberate: var(--shift);
+  --ease-standard: var(--ease);
+  --ease-exit: var(--flow);
+  --ease-spring-css: var(--settle);
+  --rise: 4px;
+
+  /* colour */
+  --surface-overlay: var(--surface-float);
+  --text-body: var(--text-2);
+  --text-inverse: var(--surface-base);
+  --on-signal: #191919;
+  --signal-fill-hover: var(--signal-fill);
+  --signal-wash: var(--signal-soft);
+  --decision: var(--surface-raised);
+  --decision-ink: var(--text-1);
+  --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
+  --lamp-white: var(--text-2);
+  --lamp-amber: var(--signal);
+  --lamp-red: var(--danger);
+  --stage-done: var(--text-2);
+
+  /* depth: the design has one lift (a hairline edge plus a soft shadow) for every floating layer */
+  --shadow-1: none;
+  --well-shadow: none;
+  --shadow-2: var(--lift);
+  --shadow-3: var(--lift);
+  --shadow-win: var(--lift);
+  --focus-ring: 0 0 0 2px var(--surface-main), 0 0 0 4px var(--focus);
+}

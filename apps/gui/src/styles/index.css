@@ -1,6 +1,8 @@
-/* Every stylesheet, in cascade order: the design system first, then the shell and features
- * (a later file may refine an earlier one). Imported once by main.tsx. */
-@import "./tokens.css";
+/* Every stylesheet, in cascade order: the design system first (its tokens read in place from the
+ * repo's design/ folder), then the shell and features (a later file may refine an earlier one).
+ * Imported once by main.tsx. */
+@import "@design/css/tokens.css";
+@import "./legacy-tokens.css";
 @import "./base.css";
 @import "./controls.css";
 @import "./identity.css";
