@@ -34,6 +34,7 @@
   "progress": "{{total}} 个子任务完成了 {{done}} 个",
   "parentHint": "父任务跟着子任务走：有子任务在做就是进行中，全部做完就完成。",
   "links": {
+    "title": "关联任务",
     "children": "子任务",
     "parent": "所属父任务",
     "after": "前置",

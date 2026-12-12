@@ -296,6 +296,12 @@
   text-overflow: ellipsis;
 }
 
+/* a done parent's subtasks folding away (a copy over the updated board) */
+.subtasks.folding {
+  overflow: hidden;
+  pointer-events: none;
+}
+
 /* a card landing in 已完成 (Board.tsx useLanding) and the check flying into the ring */
 .board .landing {
   position: relative;
@@ -423,6 +429,12 @@
   font: var(--meta);
   color: var(--text-2);
   text-align: left;
+}
+
+.task-link-kind {
+  flex: none;
+  min-width: 5em;
+  color: var(--text-4);
 }
 
 .task-link.done {

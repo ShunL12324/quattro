@@ -134,12 +134,18 @@ function Dial({ total, done }: { total: number; done: number }) {
   );
 }
 
-/** Where a card's row and its stage mark were when last drawn. */
-type Seen = { status: CardStatus; top: number; mark: DOMRect | null };
+/** Where a card's row and its stage mark were when last drawn, and a copy of the subtasks it listed
+ *  (to fold away once it is done and they are gone). */
+type Seen = { status: CardStatus; top: number; mark: DOMRect | null; subs: { copy: Node; height: number } | null };
+
+/** How long a done parent's subtasks take to fold away before its check flies. */
+const FOLD = 284;
 
 /**
- * The landing of a card that is done (a "card" event): its stage mark's check flies into the ring,
- * then the card settles into 已完成 (opened for it) while the rows around it slide to their new places.
+ * The landing of a card that is done (a "card" event): a parent's subtasks fold up into it, its stage
+ * mark's check flies into the ring, then the card settles into 已完成 (opened for it) while the rows
+ * around it slide to their new places. The data is never held back for this: the copy of the folding
+ * subtasks is drawn over the already updated board.
  */
 function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], doneOpen: boolean) {
   const seen = useRef(new Map<number, Seen>());
@@ -163,10 +169,21 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
     if (landed.length && !reduced()) {
       const before = new Map(seen.current);
       const dial = el.querySelector<SVGElement>(".dial");
-      for (const row of rows) {
+      const folds = landed.some((r) => before.get(+r.dataset.task!)?.subs);
+      const wait = (folds ? FOLD : 0) + parseFloat(token("shift"));
+      const moves: [HTMLElement, number][] = rows.flatMap((row) => {
         const was = before.get(+row.dataset.task!);
-        if (!was) continue;
-        const y = was.top - row.getBoundingClientRect().top;
+        return was ? [[row, was.top - row.getBoundingClientRect().top] as [HTMLElement, number]] : [];
+      });
+      for (const row of landed) {
+        const was = before.get(+row.dataset.task!)!;
+        if (was.subs) foldAway(row, was.subs.copy, was.subs.height);
+        if (was.mark && dial) {
+          const from = was.mark;
+          void delay(folds ? FOLD : 0).then(() => fly(from, dial));
+        }
+      }
+      for (const [row, y] of moves) {
         if (!y) continue;
         if (landed.includes(row)) {
           const lift = token("lift");
@@ -181,17 +198,16 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
             ],
             460,
             "flow",
-            380,
+            wait,
           );
           if (run) run.onfinish = run.oncancel = () => row.classList.remove("landing");
           else row.classList.remove("landing");
-          if (was.mark && dial) fly(was.mark, dial);
-        } else animate(row, [{ translate: `0 ${y}px` }, { translate: "none" }], "step", "ease", 380);
+        } else animate(row, [{ translate: `0 ${y}px` }, { translate: "none" }], "step", "ease", wait);
       }
       if (dial) {
         const earned = dial.querySelectorAll(".earned");
         const last = earned[earned.length - 1];
-        void delay("shift").then(() => {
+        void delay(wait).then(() => {
           if (last && !dial.querySelector(".ok"))
             animate(last, [{ strokeDasharray: "0 360" }, { strokeDasharray: last.getAttribute("stroke-dasharray")! }]);
           animate(dial, [{ scale: "1" }, { scale: "1.12" }, { scale: "1" }], "step", "settle");
@@ -207,13 +223,42 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       rows.map((r) => {
         const id = +r.dataset.task!;
         const mark = r.querySelector(".task-state")?.getBoundingClientRect() ?? null;
-        return [id, { status: status.get(id) ?? "todo", top: r.getBoundingClientRect().top, mark }];
+        const list = r.querySelector<HTMLElement>(":scope > .subtasks");
+        const subs = list ? { copy: list.cloneNode(true), height: list.offsetHeight } : null;
+        return [id, { status: status.get(id) ?? "todo", top: r.getBoundingClientRect().top, mark, subs }];
       }),
     );
     // cards not drawn now (a folded stage) keep their status, so their landing is still seen
     for (const c of cards)
-      if (!seen.current.has(c.id)) seen.current.set(c.id, { status: c.status, top: 0, mark: null });
+      if (!seen.current.has(c.id)) seen.current.set(c.id, { status: c.status, top: 0, mark: null, subs: null });
   }, [board, cards, doneOpen]);
+}
+
+/** A done parent's subtasks (a copy of the list it showed) gathering up under its title and folding
+ *  away (design/js/pages/board.js `complete`). */
+function foldAway(row: HTMLElement, copy: Node, height: number) {
+  const list = copy as HTMLElement;
+  list.setAttribute("aria-hidden", "true");
+  list.classList.add("folding");
+  row.append(list);
+  const top = list.getBoundingClientRect().top;
+  list.querySelectorAll<HTMLElement>(":scope > .subtask").forEach((line, j) => {
+    const y = top - line.getBoundingClientRect().top - 16;
+    animate(
+      line,
+      [
+        { transform: "none", opacity: 1 },
+        { opacity: 0, offset: 0.42 },
+        { transform: `translateY(${y}px) scale(.9)`, opacity: 0 },
+      ],
+      "step",
+      "flow",
+      j * 12,
+    );
+  });
+  const fold = animate(list, [{ height: height + "px" }, { height: "0px" }], FOLD, "flow");
+  if (fold) fold.onfinish = fold.oncancel = () => list.remove();
+  else list.remove();
 }
 
 /** A check flying from a card's stage mark into the ring (design: `.flight`). */

@@ -118,6 +118,8 @@ export function TaskDetail({ card }: { card: Card }) {
 
         <CardLinks card={card} cards={cards} />
 
+        <Related card={card} messages={messages} />
+
         {card.usage && (
           <section className="task-sec">
             <h4>{t("usage.title")}</h4>
@@ -137,8 +139,6 @@ export function TaskDetail({ card }: { card: Card }) {
             </div>
           </section>
         )}
-
-        <Related card={card} messages={messages} />
 
         <dl className="task-facts">
           <dt>{t("facts.created")}</dt>
