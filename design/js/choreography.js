@@ -21,11 +21,24 @@
     );
   }
 
-  function streamText(message) {
+  function streamText(message, start = 0) {
     if (reduced()) return;
     const body = $(".text", message);
+    const sources = all(".ref", body);
+    const by = $(".by", message);
+    const stack = document.createElement("span");
+    if (by && sources.length > 1) {
+      stack.className = "source-stack";
+      stack.setAttribute("aria-hidden", "true");
+      by.insertBefore(stack, $("time", by));
+      for (const source of sources) {
+        const chip = document.createElement("span");
+        chip.append($("svg", source).cloneNode(true));
+        stack.append(chip);
+      }
+    }
     const segmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
-    let lag = 0;
+    let lag = start;
     for (const node of [...body.childNodes]) {
       if (node.nodeType === Node.TEXT_NODE) {
         const parts = Array.from(segmenter.segment(node.textContent), ({ segment }) => {
@@ -40,6 +53,49 @@
         }
       } else {
         reveal(node, lag);
+        if (node.matches(".ref")) {
+          const source = stack.children[sources.indexOf(node)];
+          const avatar = (source || $(".av", message))?.getBoundingClientRect();
+          const target = $("svg", node);
+          const rect = target?.getBoundingClientRect();
+          if (rect && avatar) {
+            const dx = avatar.x + avatar.width / 2 - rect.x - rect.width / 2;
+            const dy = avatar.y + avatar.height / 2 - rect.y - rect.height / 2;
+            if (source) {
+              const flight = animate(
+                source,
+                [{ translate: "none" }, { translate: `${-dx}px ${-dy}px`, opacity: 0, scale: ".68" }],
+                "shift",
+                "flow",
+                Math.max(0, lag - 195),
+              );
+              flight.onfinish = () => {
+                source.style.visibility = "hidden";
+                if (node === sources.at(-1)) stack.remove();
+              };
+            }
+            animate(
+              target,
+              [
+                { translate: `${dx * 0.3}px ${dy * 0.3}px`, scale: ".7" },
+                { translate: "none", scale: "1" },
+              ],
+              "shift",
+              "flow",
+              Math.max(0, lag - 90),
+            );
+          }
+          animate(
+            node,
+            [
+              { translate: "-14px 7px", scale: ".83" },
+              { translate: "none", scale: "1" },
+            ],
+            "shift",
+            "settle",
+            lag,
+          );
+        }
         lag += 100;
       }
     }
@@ -234,5 +290,5 @@
     if (!(await wait(850))) return;
     $("[data-act=answer]", question)?.click();
   }
-  Object.assign(Q, { finishMotion, streamText, verify, respond, carry, storeFile, updateRun, story });
+  Object.assign(Q, { delay, finishMotion, streamText, verify, respond, carry, storeFile, updateRun, story });
 })();

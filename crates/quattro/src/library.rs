@@ -14,6 +14,7 @@
 //! A document without one (a file the boss dropped in) is summed up by its first line. Every
 //! change keeps the previous file under `.versions/<name>/<stamp>`, so nothing is lost.
 
+use std::io::{BufRead, BufReader, Read as _, Seek, Write as _};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
@@ -25,6 +26,12 @@ use crate::coded::coded;
 
 /// A text document's body is returned up to this size (larger ones: `raw`).
 const MAX_TEXT: u64 = 512 * 1024;
+pub const MAX_WRITE: u64 = 64 << 20;
+
+pub fn too_large() -> anyhow::Error {
+    coded("library_too_large", json!({}), "Library files can be up to 64 MiB. Send larger files as attachments.")
+}
+
 /// Where earlier versions are kept, inside the library.
 const VERSIONS: &str = ".versions";
 
@@ -296,7 +303,7 @@ fn keep(root: &Path, name: &str, path: &Path, take: bool) -> Result<()> {
 pub fn write(
     root: &Path,
     name: &str,
-    body: Option<&[u8]>,
+    body: Option<tempfile::TempPath>,
     summary: Option<&str>,
     by: &str,
     mode: Mode,
@@ -318,13 +325,13 @@ pub fn write(
     if path.is_dir() {
         return Err(bad_name(&name));
     }
-    let current = if exists { Some(std::fs::read(&path)?) } else { None };
-    let bytes = if is_markdown(&name) {
-        let current = current.as_deref().map(String::from_utf8_lossy).map(|t| t.into_owned());
-        let (fields, old_body) = current.as_deref().map(split).unwrap_or_default();
-        let body = match body {
-            Some(b) => std::str::from_utf8(b).context("a Markdown document must be UTF-8 text")?.to_string(),
-            None => old_body.to_string(),
+    let parent = path.parent().context("missing document folder")?;
+    std::fs::create_dir_all(parent)?;
+    let staged = if is_markdown(&name) {
+        let mut current = if exists { Some(BufReader::new(std::fs::File::open(&path)?)) } else { None };
+        let fields = match &mut current {
+            Some(r) => read_header(r)?,
+            None => vec![],
         };
         let summary = summary.map(one_line).filter(|s| !s.is_empty());
         let summary = summary.or_else(|| field(&fields, "summary").map(String::from));
@@ -335,34 +342,114 @@ pub fn write(
                 "a library document needs a summary: one line on what it holds (--summary)",
             ));
         };
-        // the header's other fields (written by hand) stay as they were
-        let mut head = format!("---\nsummary: {summary}\nby: {by}\n");
+        let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+        writeln!(staged, "---\nsummary: {summary}\nby: {by}")?;
         for (k, v) in fields.iter().filter(|(k, _)| k != "summary" && k != "by") {
-            head.push_str(&format!("{k}: {v}\n"));
+            writeln!(staged, "{k}: {v}")?;
         }
-        head.push_str("---\n");
-        let body = body.trim_start_matches(['\r', '\n']);
-        format!("{head}{body}").into_bytes()
+        writeln!(staged, "---")?;
+        if let Some(body) = body {
+            copy_markdown(std::fs::File::open(&body)?, &mut staged)?;
+        } else if let Some(current) = current {
+            copy_markdown(current, &mut staged)?;
+        }
+        staged.into_temp_path()
     } else {
-        match body {
-            Some(b) => b.to_vec(),
-            None => return Err(anyhow::anyhow!("{name}: only a Markdown document has a summary to change")),
-        }
+        body.with_context(|| format!("{name}: only a Markdown document has a summary to change"))?
     };
-    if current.as_deref() == Some(bytes.as_slice()) {
-        return Ok((doc(root, &path)?, Change::Same));
-    }
     if exists {
+        if same_file(&path, &staged)? {
+            return Ok((doc(root, &path)?, Change::Same));
+        }
         keep(root, &name, &path, false)?;
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    // written beside it, then moved in: a reader never sees half a document
-    let tmp = path.with_file_name(format!(".{}.tmp", path.file_name().unwrap_or_default().to_string_lossy()));
-    std::fs::write(&tmp, &bytes)?;
-    std::fs::rename(&tmp, &path)?;
+    staged.persist(&path)?;
     Ok((doc(root, &path)?, if exists { Change::Updated } else { Change::Added }))
+}
+
+/// Read just the previous Markdown header. If it is absent or malformed the whole file is the body.
+fn read_header(r: &mut BufReader<std::fs::File>) -> Result<Vec<(String, String)>> {
+    let first = r.fill_buf()?;
+    let header = if first.starts_with(b"---\r\n") {
+        5
+    } else if first.starts_with(b"---\n") {
+        4
+    } else {
+        return Ok(vec![]);
+    };
+    r.consume(header);
+    let mut prefix = r.by_ref().take(MAX_TEXT - header as u64);
+    let mut fields = vec![];
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if prefix.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        let text = String::from_utf8_lossy(&line);
+        let text = text.trim_end();
+        if text == "---" {
+            return Ok(fields);
+        }
+        let Some((key, value)) = text.split_once(':') else { break };
+        fields.push((key.trim().to_owned(), value.trim().to_owned()));
+    }
+    r.rewind()?;
+    Ok(vec![])
+}
+
+/// Validate UTF-8 across chunk boundaries, dropping only leading blank lines as before.
+fn copy_markdown(mut input: impl std::io::Read, out: &mut impl std::io::Write) -> Result<()> {
+    let mut buf = [0u8; 64 * 1024];
+    let mut carry = 0;
+    let mut start = true;
+    let mut size = 0u64;
+    loop {
+        let n = input.read(&mut buf[carry..])?;
+        size += n as u64;
+        if size > MAX_WRITE {
+            return Err(too_large());
+        }
+        let total = carry + n;
+        let valid = match std::str::from_utf8(&buf[..total]) {
+            Ok(_) => total,
+            Err(e) if e.error_len().is_none() && n != 0 => e.valid_up_to(),
+            Err(e) => return Err(e).context("a Markdown document must be UTF-8 text"),
+        };
+        let bytes = &buf[..valid];
+        let bytes = if start {
+            &bytes[bytes.iter().position(|b| !matches!(b, b'\r' | b'\n')).unwrap_or(bytes.len())..]
+        } else {
+            bytes
+        };
+        if !bytes.is_empty() {
+            out.write_all(bytes)?;
+            start = false;
+        }
+        if n == 0 {
+            return Ok(());
+        }
+        buf.copy_within(valid..total, 0);
+        carry = total - valid;
+    }
+}
+
+fn same_file(a: &Path, b: &Path) -> Result<bool> {
+    let (mut a, mut b) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
+    if a.metadata()?.len() != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut x, mut y) = ([0; 32 * 1024], [0; 32 * 1024]);
+    loop {
+        let n = a.read(&mut x)?;
+        if n == 0 {
+            return Ok(true);
+        }
+        b.read_exact(&mut y[..n])?;
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
+    }
 }
 
 /// Removes a document; it stays restorable among its versions.
@@ -414,17 +501,29 @@ pub fn restore(root: &Path, name: &str, version: &str, by: &str) -> Result<(Doc,
         return Err(anyhow::anyhow!("not a version of {name}"));
     }
     let from = versions_dir(root, &name).join(version);
-    let bytes = std::fs::read(&from).with_context(|| format!("no version {version} of {name}"))?;
+    let mut src =
+        BufReader::new(std::fs::File::open(&from).with_context(|| format!("no version {version} of {name}"))?);
+    let mut summary = None;
     if is_markdown(&name) {
-        // the header names who put it back
-        let text = String::from_utf8_lossy(&bytes).into_owned();
-        let (fields, body) = split(&text);
-        let summary = field(&fields, "summary").map(String::from).unwrap_or_else(|| first_line(body));
-        let summary = if summary.is_empty() { name.clone() } else { summary };
-        write(root, &name, Some(body.as_bytes()), Some(&summary), by, Mode::Put)
-    } else {
-        write(root, &name, Some(&bytes), None, by, Mode::Put)
+        let fields = read_header(&mut src)?;
+        summary = field(&fields, "summary").map(String::from);
+        if summary.is_none() {
+            let offset = src.stream_position()?;
+            let mut prefix = Vec::new();
+            src.by_ref().take(MAX_TEXT).read_to_end(&mut prefix)?;
+            let first = first_line(&String::from_utf8_lossy(&prefix));
+            if !first.is_empty() {
+                summary = Some(first);
+            }
+            src.seek(std::io::SeekFrom::Start(offset))?;
+            summary.get_or_insert_with(|| name.clone());
+        }
     }
+    let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+    if std::io::copy(&mut src.take(MAX_WRITE + 1), &mut tmp)? > MAX_WRITE {
+        return Err(too_large());
+    }
+    write(root, &name, Some(tmp.into_temp_path()), summary.as_deref(), by, Mode::Put)
 }
 
 /// Documents that mention all of `words` (any case), in their name, summary or text.
@@ -463,8 +562,27 @@ pub fn format_doc(d: &Doc) -> String {
 }
 
 #[cfg(test)]
+pub(crate) fn test_body(root: &Path, bytes: &[u8]) -> tempfile::TempPath {
+    std::fs::create_dir_all(root).unwrap();
+    let mut f = tempfile::NamedTempFile::new_in(root).unwrap();
+    f.write_all(bytes).unwrap();
+    f.into_temp_path()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    fn write(
+        root: &Path,
+        name: &str,
+        body: Option<&[u8]>,
+        summary: Option<&str>,
+        by: &str,
+        mode: Mode,
+    ) -> Result<(Doc, Change)> {
+        super::write(root, name, body.map(|b| test_body(root, b)), summary, by, mode)
+    }
 
     fn root(tag: &str) -> PathBuf {
         let r = std::env::temp_dir().join(format!("quattro-library-{tag}-{}", std::process::id()));
@@ -480,6 +598,20 @@ mod tests {
         for bad in ["", "/", "../x", "a/../b", ".versions/x", "a/.hidden", "C:/x", "a/b.", "x?"] {
             assert!(normalize(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn streamed_markdown_preserves_split_utf8_and_rejects_partial_text_before_versioning() {
+        let root = tempfile::tempdir().unwrap();
+        let mut body = vec![b'a'; (64 << 10) - 1];
+        body.extend_from_slice("🍜".as_bytes());
+        write(root.path(), "text", Some(&body), Some("test"), "boss", Mode::Add).unwrap();
+        let stored = std::fs::read(root.path().join("text.md")).unwrap();
+        assert!(stored.ends_with(&body));
+        body.pop();
+        assert!(write(root.path(), "text", Some(&body), None, "boss", Mode::Update).is_err());
+        assert_eq!(std::fs::read(root.path().join("text.md")).unwrap(), stored);
+        assert!(versions(root.path(), "text").unwrap().is_empty());
     }
 
     #[test]

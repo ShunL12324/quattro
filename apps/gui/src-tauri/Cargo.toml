@@ -23,11 +23,17 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+reqwest = { version = "0.13", default-features = false }
+tempfile = "3.27"
+tokio = { version = "1", features = ["fs", "io-util"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-os = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
 
 # macOS title bar (src/mac_titlebar.rs): the native window buttons placed in the app's header
 [target.'cfg(target_os = "macos")'.dependencies]

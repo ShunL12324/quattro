@@ -237,6 +237,13 @@
 .demo > div {
   min-width: 0;
 }
+.demo-batch {
+  min-height: 400px;
+  align-items: start;
+}
+.demo-pair {
+  min-height: 185px;
+}
 .demo-tasks,
 .demo-counter,
 .demo-expand,

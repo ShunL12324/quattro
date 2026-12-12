@@ -11,6 +11,7 @@ import type { Message } from "./api";
 
 /** The values each notice carries (crate::coded::Notice). */
 interface NoticeParams {
+  relay_failed: { group: string; computer: string; reason: string };
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
   member_left: { by: string; member: string };
   member_rejoined: { by: string; member: string; memory: boolean };
@@ -43,6 +44,7 @@ const cardOf = (note: string) => note.match(/#card-(\d+)/)?.[1];
 const NOTICES: {
   [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) => string; detail?: (p: NoticeParams[C]) => string };
 } = {
+  relay_failed: { icon: "warning", text: (p) => i18n.t("notices:relay_failed", p) },
   member_joined: {
     icon: "recruit",
     text: ({ by, member, engine, model, role }) => {
