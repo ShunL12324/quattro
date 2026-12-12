@@ -168,7 +168,8 @@ CREATE TABLE IF NOT EXISTS relay_out (
 -- A member's wake-up (crate::wakeups): at a time (due_at), or when a command it runs now and then
 -- succeeds (cmd: JSON list, run in cwd every `every` seconds). Removed when it fires or is cancelled.
 CREATE TABLE IF NOT EXISTS wakeups (
-    id INTEGER PRIMARY KEY,
+    -- never reused: a wake-up's number in the chat stays its own
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
     member TEXT NOT NULL,

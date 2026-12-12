@@ -2,8 +2,9 @@
 //! notice that wakes that member, at a time or when a command it runs now and then succeeds.
 //!
 //! - No model runs while waiting: only the check command, one at a time per wake-up. A check still
-//!   running when the next one is due is stopped with its children (a hung `ssh` would otherwise
-//!   stay on the boss's machine for good).
+//!   running when the next one is due is stopped with its children, and whatever a check left
+//!   running is ended with it on Windows (a hung `ssh` would otherwise stay on the boss's machine
+//!   for good).
 //! - A wake-up is a notice from the system, so the turn it starts counts against the group's chain
 //!   budget like a member waking a member, and waits while the team is paused (a member re-arming
 //!   "in 1 minute" every turn would otherwise run up cost with nobody watching).
@@ -213,24 +214,36 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
     c.process_group(0); // its children can be stopped with it
     let mut child = c.spawn().map_err(|e| anyhow::anyhow!("{program}: {e}"))?;
     let pid = child.id();
-    let read = |s: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>| async move {
-        let mut tail: Vec<u8> = vec![];
-        if let Some(mut s) = s {
-            let mut buf = [0u8; 8192];
-            while let Ok(n) = s.read(&mut buf).await {
-                if n == 0 {
-                    break;
-                }
-                tail.extend_from_slice(&buf[..n]);
-                if tail.len() > TAIL_BYTES {
-                    tail.drain(..tail.len() - TAIL_BYTES);
-                }
+    // Windows: everything the check starts is in one job, ended with it (Git Bash's own programs
+    // do not show up as its children, so stopping the tree would miss them)
+    #[cfg(windows)]
+    let _job = child.raw_handle().and_then(|h| {
+        let mut info = win32job::ExtendedLimitInfo::new();
+        info.limit_kill_on_job_close();
+        let job = win32job::Job::create_with_limit_info(&info).ok()?;
+        job.assign_process(h as isize).ok()?;
+        Some(job)
+    });
+    // what it printed, kept as it comes (a process it left behind may hold the pipe open: the
+    // reading is not waited on for long once the check itself has ended)
+    let kept: Arc<Mutex<Vec<u8>>> = Arc::default();
+    let read = |s: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>, kept: Arc<Mutex<Vec<u8>>>| async move {
+        let Some(mut s) = s else { return };
+        let mut buf = [0u8; 8192];
+        while let Ok(n) = s.read(&mut buf).await {
+            if n == 0 {
+                break;
+            }
+            let mut k = kept.lock().unwrap_or_else(|e| e.into_inner());
+            k.extend_from_slice(&buf[..n]);
+            if k.len() > TAIL_BYTES {
+                let cut = k.len() - TAIL_BYTES;
+                k.drain(..cut);
             }
         }
-        tail
     };
-    let out = tokio::spawn(read(child.stdout.take().map(|s| Box::new(s) as _)));
-    let err = tokio::spawn(read(child.stderr.take().map(|s| Box::new(s) as _)));
+    let out = tokio::spawn(read(child.stdout.take().map(|s| Box::new(s) as _), kept.clone()));
+    let err = tokio::spawn(read(child.stderr.take().map(|s| Box::new(s) as _), kept.clone()));
     let (code, stopped) = match tokio::time::timeout(limit, child.wait()).await {
         Ok(status) => (status?.code(), false),
         Err(_) => {
@@ -241,8 +254,13 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
             (None, true)
         }
     };
-    let mut bytes = out.await.unwrap_or_default();
-    bytes.extend(err.await.unwrap_or_default());
+    for reader in [out, err] {
+        let abort = reader.abort_handle();
+        if tokio::time::timeout(Duration::from_secs(2), reader).await.is_err() {
+            abort.abort();
+        }
+    }
+    let bytes = kept.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().collect();
     let mut tail = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");
