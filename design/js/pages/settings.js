@@ -112,7 +112,7 @@
     ],
     art: () => ["四季布偶.svg", sheet()],
     stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
-    docMenu: () => ["资料操作", btn("删除资料", "deleteDoc", "trash", "destructive")],
+    docMenu: (app) => ["资料操作", Q.docMenu(app)],
     deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
     editDoc: (app) => [
       "编辑资料",

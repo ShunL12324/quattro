@@ -62,10 +62,10 @@
     operationError: "操作失败提示",
     collapsed: "收起侧栏",
   };
-  function panelContent(page, id, finished) {
+  function panelContent(page, id, finished, library) {
     if (page === "finish") return board(true, Q.lastSet());
     if (page === "task") return Q.taskDetail(id, finished);
-    return Q.content(page, id) || board(page === "board", finished);
+    return Q.content(page, id, library) || board(page === "board", finished);
   }
   const panelKey = (page) =>
     ({ organize: "library", operationError: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
