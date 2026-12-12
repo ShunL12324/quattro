@@ -835,23 +835,31 @@ fn media_of(g: &Group, m: &Message) -> Vec<std::path::PathBuf> {
 /// push per group. Returns how many messages were held.
 async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
     let cid = ch.id();
-    let held = app.db().outbox_take(cid)?;
+    // (a held push leaves the outbox once it went out, or is no longer to send: one the channel
+    // refuses again, or a failure on the way, keeps it and every one after it for next time)
+    let held = app.db().outbox(cid)?;
     if held.is_empty() {
         return Ok(0);
     }
     let n = held.len();
     let w = Words::new(&app.db().channel_state(cid)?.lang);
-    let mut by_group: Vec<(i64, Vec<Message>)> = vec![];
-    for (gid, mid) in held {
-        let Ok(m) = app.db().message(gid, mid) else { continue };
+    let mut by_group: Vec<(i64, Vec<(i64, Message)>)> = vec![];
+    let mut gone = vec![];
+    for (entry, gid, mid) in held {
+        let Ok(m) = app.db().message(gid, mid) else {
+            gone.push(entry);
+            continue;
+        };
         if m.kind == "ask" && !app.db().open_asks(gid)?.iter().any(|a| a.id == m.id) {
+            gone.push(entry); // answered meanwhile
             continue;
         }
         match by_group.iter_mut().find(|(g, _)| *g == gid) {
-            Some((_, list)) => list.push(m),
-            None => by_group.push((gid, vec![m])),
+            Some((_, list)) => list.push((entry, m)),
+            None => by_group.push((gid, vec![(entry, m)])),
         }
     }
+    app.db().outbox_remove(&gone)?;
     for (i, (gid, list)) in by_group.into_iter().enumerate() {
         let g = app.db().group(gid)?;
         let st = app.db().channel_state(cid)?;
@@ -859,17 +867,16 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         if i == 0 {
             parts.push(w.held(n));
         }
-        for m in &list {
+        for (_, m) in &list {
             parts.push(compose(app, &g, m, ch, &st, w)?);
         }
-        let last = list.last().cloned().expect("a group with messages");
-        if !send_with_media(app, ch, &g, &last, parts.join("\n\n")).await? {
-            // refused again: back in the outbox
-            for m in &list {
-                app.db().outbox_add(cid, gid, m.id)?;
-            }
-            break;
+        let last = list.last().map(|(_, m)| m.clone()).expect("a group with messages");
+        if !send_with_media(app, ch, &g, &last, parts.join("
+
+")).await? {
+            break; // refused again: this group's and the rest stay held
         }
+        app.db().outbox_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     emit_status(app);
     Ok(n)
@@ -927,5 +934,92 @@ pub async fn settle(app: &App, wait: Duration) {
     let until = Instant::now() + wait;
     while app.im.sending.load(Ordering::SeqCst) > 0 && Instant::now() < until {
         tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Config;
+    use crate::store::{MessageExtra, Store};
+    use futures_util::future::BoxFuture;
+
+    /// A channel that takes every push except those for one group (its window closed for it).
+    struct Fake {
+        refuse: &'static str,
+        sent: Mutex<Vec<String>>,
+    }
+
+    impl Channel for Fake {
+        fn id(&self) -> &'static str {
+            "fake"
+        }
+        fn name(&self) -> &'static str {
+            "Fake"
+        }
+        fn caps(&self) -> channel::Caps {
+            channel::Caps {
+                plain_text: true,
+                max_text: 4000,
+                pushes_per_inbound: None,
+                reply_window: None,
+                max_file_bytes: 10,
+            }
+        }
+        fn login(
+            &self,
+            _: mpsc::UnboundedSender<LoginStep>,
+            _: mpsc::UnboundedReceiver<String>,
+        ) -> BoxFuture<'_, Result<Auth>> {
+            unimplemented!()
+        }
+        fn poll<'a>(&'a self, _: &'a Auth, _: &'a str) -> BoxFuture<'a, Result<channel::Batch, PollError>> {
+            unimplemented!()
+        }
+        fn send<'a>(&'a self, _: &'a Auth, _: &'a str, item: Outbound) -> BoxFuture<'a, Result<(), SendError>> {
+            Box::pin(async move {
+                let Outbound::Text(t) = item else { return Ok(()) };
+                if t.contains(self.refuse) {
+                    return Err(SendError::WindowClosed);
+                }
+                self.sent.lock().unwrap().push(t);
+                Ok(())
+            })
+        }
+        fn fetch<'a>(&'a self, _: &'a Auth, _: &'a channel::MediaRef) -> BoxFuture<'a, Result<Vec<u8>>> {
+            unimplemented!()
+        }
+    }
+
+    /// Held pushes leave the outbox only once sent: a group refused again keeps its own and every
+    /// group's after it, and an answered decision is dropped.
+    #[tokio::test]
+    async fn held_pushes_stay_held_until_sent() {
+        let home = std::env::temp_dir().join(format!("quattro-im-flush-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let cwd = home.to_string_lossy().into_owned();
+        {
+            let db = app.db();
+            let mut st = db.channel_state("fake").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            db.save_channel_state(&st).unwrap();
+            for name in ["alpha", "bravo", "charlie"] {
+                let g = db.create_group(name, &cwd).unwrap();
+                let m = db.insert_message(g.id, "lead", &format!("news from {name}"), &[], "chat", &MessageExtra::default());
+                db.outbox_add("fake", g.id, m.unwrap().id).unwrap();
+            }
+        }
+        let ch = Fake { refuse: "bravo", sent: Default::default() };
+        assert_eq!(flush(&app, &ch).await.unwrap(), 3);
+        let sent = ch.sent.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].contains("news from alpha"));
+        let held: Vec<i64> = app.db().outbox("fake").unwrap().into_iter().map(|(_, g, _)| g).collect();
+        assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
+        std::fs::remove_dir_all(&home).ok();
     }
 }

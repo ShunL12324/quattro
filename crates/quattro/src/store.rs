@@ -617,13 +617,20 @@ impl Store {
         Ok(())
     }
 
-    /// The pushes held back for a channel, oldest first; they leave the outbox.
-    pub fn outbox_take(&self, channel: &str) -> Result<Vec<(i64, i64)>> {
-        let mut stmt = self.conn.prepare("SELECT group_id, message_id FROM im_outbox WHERE channel = ? ORDER BY id")?;
-        let rows: Vec<(i64, i64)> =
-            stmt.query_map([channel], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-        self.conn.execute("DELETE FROM im_outbox WHERE channel = ?", [channel])?;
-        Ok(rows)
+    /// The pushes held back for a channel, oldest first: (entry id, group id, message id). They stay
+    /// until [`Store::outbox_remove`] (once sent, or no longer to send).
+    pub fn outbox(&self, channel: &str) -> Result<Vec<(i64, i64, i64)>> {
+        let mut stmt =
+            self.conn.prepare("SELECT id, group_id, message_id FROM im_outbox WHERE channel = ? ORDER BY id")?;
+        Ok(stmt.query_map([channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn outbox_remove(&self, ids: &[i64]) -> Result<()> {
+        let mut stmt = self.conn.prepare("DELETE FROM im_outbox WHERE id = ?")?;
+        for id in ids {
+            stmt.execute([id])?;
+        }
+        Ok(())
     }
 
     pub fn outbox_count(&self, channel: &str) -> Result<i64> {
