@@ -138,16 +138,16 @@ export function ChatView({ groupId }: { groupId: number }) {
   }, [groupId, ready, first, start, shown, messages.length]);
 
   return (
-    <div className="chat-col" data-chat-group={groupId}>
+    <div className="conversation" data-chat-group={groupId}>
       <div
-        className="chat-scroll"
+        className="history"
         ref={scroller}
         onScroll={(e) => {
           // The bottom is zero in a reverse scroller. Keep the reader's rows when they move up.
           if (e.currentTarget.scrollTop < 0 && firstId === null && first !== undefined) setFirstId(first);
         }}
       >
-        <div className="chat">
+        <div className="stream">
           {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
           {shown.slice(start).map((m, i) => (
             <MessageRow
