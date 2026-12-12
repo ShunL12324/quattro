@@ -37,7 +37,7 @@
     let steps = 0, tokens = 0, secs = 0;
     for (let i = 0; i < 14; i++) {
       await wait(420);
-      secs += 7; clock.textContent = K().clock(secs);
+      secs += 7; clock.innerHTML = K().clock(secs);
       tokens += 1800 + Math.round(Math.random() * 2600);
       roll($("[data-roll=tokens]", row), tok(tokens));
       if (i % 3 === 0) {
