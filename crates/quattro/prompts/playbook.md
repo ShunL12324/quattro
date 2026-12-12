@@ -57,5 +57,6 @@ quattro reload [NAME]      # you set up a new MCP server | skill for your engine
 ```
 - message text never goes inside shell quotes (shells eat backticks, `$` and backslashes; PowerShell turns `` `b `` `` `r `` into control codes): write it to a file in {{scratch}} (yours, outside the project) with your file tool → `quattro say --file PATH` (same for `quattro ask --file PATH`) · bash only: `quattro say - <<'EOF'` … `EOF`
 - something to see (a screenshot, render, chart, report, log) → put it in the text where it belongs: an image `![what it shows](PATH)`, a file `[its name](PATH)` (absolute or relative to {{cwd}}; `<PATH>` when it has spaces). The chat shows it right there and keeps a copy. Files only at the end: `--attach PATH`. ✗ a bare path
+- a boss message marked `[on <computer>]` = the boss is on another computer through remote control: paths on this computer do not open there ⇒ files reach the boss only through the chat (links as above, `--attach`); ✗ asking the boss to open a path, a folder or a local URL
 - MUST `quattro guide worktree` before changing code · `quattro guide board` {{board_guide}}
 - long task → `quattro read` now and then

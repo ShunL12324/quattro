@@ -913,7 +913,7 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
             ch.name().to_uppercase()
         )
     } else {
-        "at the desktop app (the boss's latest message here came from the app)".to_string()
+        "at the desktop app (the boss's latest message here came from the app; see ## Boss when that is another computer)".to_string()
     };
     Some(format!(
         "## IM\n- this group is on {} ({reachable}{budget}; plain text{})\n- boss: {boss}\n",
