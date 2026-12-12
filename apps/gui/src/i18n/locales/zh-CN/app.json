@@ -8,7 +8,9 @@
       "body": "一个群对应一个项目。负责人会按需要自己招人。"
     },
     "draining": "正在切换到新版本的后台：成员做完手上这一轮后，由新后台接着处理。",
-    "drainingShort": "正在切换到新版后台…"
+    "drainingShort": "正在切换到新版后台…",
+    "bootHelp": "请退出 Quattro 后重新打开。如果仍然无法启动，请查看日志。",
+    "bootDetail": "错误详情"
   },
   "titlebar": {
     "minimize": "最小化",
