@@ -280,9 +280,7 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--surface-raised);
-  box-shadow:
-    0 0 0 1px var(--edge),
-    0 2px 4px #00000009;
+  box-shadow: 0 0 0 1px var(--edge);
 }
 
 /* a group on a paired computer that cannot be reached */
