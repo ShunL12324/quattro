@@ -96,6 +96,28 @@ describe("notices", () => {
     expect(noticeDetail(noticeOf({ text: "", meta: { code: "reloaded", params: { member: "vic" } } }))).toBeNull();
   });
 
+  it("quotes a notice in a card's detail as the chat says it", async () => {
+    const { relatedText } = await import("../features/tasks/stage");
+    const { previewText } = await import("../lib/format");
+    const meta = { code: "card_ready", params: { done: 162, card: 168, title: "Settings", member: "otto" } };
+    const m = {
+      id: 1,
+      group_id: 1,
+      sender: "system",
+      kind: "system" as const,
+      text: "#162 is done: raw",
+      mentions: [],
+      reply_to: null,
+      attachments: [],
+      meta,
+      created_at: "",
+    };
+    expect(relatedText(m)).toBe(noticeText(m));
+    expect(relatedText(m)).not.toContain("raw");
+    const chat = { ...m, kind: "chat" as const, sender: "lead", meta: null, text: "start #card-168" };
+    expect(relatedText(chat)).toBe(previewText(chat));
+  });
+
   it("shows an unknown notice as written", () => {
     expect(noticeText({ text: "something new", meta: { code: "later_code", params: {} } })).toBe("something new");
   });
