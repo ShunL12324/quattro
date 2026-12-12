@@ -177,8 +177,9 @@ pub struct Wake<'a> {
     pub team: &'a [Member],
     /// Routed and recent messages, oldest first, with "addressed to me" flags.
     pub messages: &'a [(Message, bool)],
-    /// Unseen messages left out of `messages`.
+    /// Unseen messages left out of `messages`, all older than `omitted_before`.
     pub omitted: i64,
+    pub omitted_before: i64,
     pub my_cards: &'a [Card],
     /// The group's cards (what `my_cards` wait on, their parents).
     pub cards: &'a [Card],
@@ -198,10 +199,9 @@ pub fn wake(w: &Wake) -> String {
         s.push('\n');
     }
     if w.omitted > 0 {
-        let first = w.messages.first().map(|(m, _)| m.id).unwrap_or(0);
         s.push_str(&format!(
-            "({} older unseen messages are not shown; `quattro read --before {first}` shows them.)\n",
-            w.omitted
+            "({} older unseen messages are not shown; `quattro read --before {}` shows them.)\n",
+            w.omitted, w.omitted_before
         ));
     }
     if let Some(im) = &w.im {
@@ -294,6 +294,7 @@ mod tests {
                 team: std::slice::from_ref(&m),
                 messages: &[(msg.clone(), true)],
                 omitted: 0,
+                omitted_before: 0,
                 my_cards: &[],
                 cards: &[],
                 im: None,

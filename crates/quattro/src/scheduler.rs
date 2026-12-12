@@ -225,9 +225,9 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let reload = db.take_reload(m.id)?;
 
     // Routed messages always; recent unrouted chat as context, capped.
-    let ambient: Vec<Message> =
-        db.messages(m.group_id, m.cursor, None, AMBIENT_LIMIT)?.into_iter().filter(|x| x.sender != m.name).collect();
-    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - ambient.len() as i64).max(0);
+    let ambient = db.unseen(m.group_id, m.cursor, &m.name, AMBIENT_LIMIT, usize::MAX)?;
+    // unseen messages left out are all older than the window (routed ones older still are shown)
+    let window = ambient.first().map_or(0, |x| x.id);
     let mut messages: Vec<(Message, bool)> = pending.into_iter().map(|x| (x, true)).collect();
     for x in ambient {
         if !messages.iter().any(|(y, _)| y.id == x.id) {
@@ -235,6 +235,8 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         }
     }
     messages.sort_by_key(|(x, _)| x.id);
+    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && x.sender != m.name).count() as i64;
+    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - shown).max(0);
 
     let team = db.members(m.group_id)?;
     let cards = db.cards(m.group_id)?;
@@ -254,6 +256,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         team: &team,
         messages: &messages,
         omitted,
+        omitted_before: window,
         my_cards: &my_cards,
         cards: &cards,
         im,
@@ -531,6 +534,36 @@ mod tests {
         s.add(vec!["/home/q/members/3/scratch/note.md".into()], cwd, scratch);
         assert_eq!(s.steps, 5, "every step counts, an edit of a scratch file too");
         assert_eq!(s.files, ["/work/app/a.rs", "/work/app/src/b.rs"], "once each, scratch left out");
+    }
+
+    /// A wake shows the routed message however old, the newest unrouted chat from others, and
+    /// says how many unseen messages are left out and from where `quattro read --before` finds them.
+    #[tokio::test]
+    async fn a_wake_counts_and_points_at_what_it_leaves_out() {
+        let home = std::env::temp_dir().join(format!("quattro-wake-window-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            (g.clone(), db.create_member(g.id, "kai", false, &claude).unwrap())
+        };
+        let x = MessageExtra::default();
+        let routed = app.post(g.id, BOSS, "@kai the old one", &x).unwrap();
+        let chat: Vec<Message> = (0..40).map(|i| app.post(g.id, "lead", &format!("note {i}"), &x).unwrap()).collect();
+        for i in 0..5 {
+            app.post(g.id, "kai", &format!("mine {i}"), &x).unwrap();
+        }
+        let kai = app.db().member(kai.id).unwrap();
+        let turn = prepare(&app, &kai).unwrap().expect("a turn");
+        assert!(turn.prompt.contains(&format!("#{} ", routed.id)), "the routed message is shown");
+        assert!(turn.prompt.contains("note 39") && turn.prompt.contains("note 10") && !turn.prompt.contains("note 9\n"));
+        let hint = format!("(10 older unseen messages are not shown; `quattro read --before {}` shows them.)", chat[10].id);
+        assert!(turn.prompt.contains(&hint), "{}", turn.prompt);
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[tokio::test]
