@@ -8,7 +8,7 @@ import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
 import { Api, connect, errorText, groupRef } from "../lib/api";
-import { actions, ChatGroup, useStore } from "../lib/store";
+import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
@@ -152,8 +152,6 @@ export default function App() {
   );
 }
 
-const CACHED_VIEWS = 4;
-
 /** Retain recently visited views on this computer across switches. Activity disconnects hidden views' effects. */
 function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentType<{ groupId: number }> }) {
   const [recent, setRecent] = useState([groupId]);
@@ -161,10 +159,11 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
     setRecent([groupId, ...recent.filter((id) => id !== groupId)].slice(0, CACHED_VIEWS));
   }
   const groups = useStore((s) => s.groups);
-  const prepared = useStore((s) => s.preparedChat);
-  const views = prepared === null || recent.includes(prepared) ? recent : [...recent, prepared];
+  const prepared = useStore((s) => s.preparedChats);
+  const views = [...new Set([...recent, ...prepared])];
   return views
     .filter((id) => groupRef(id).host === groupRef(groupId).host && groups.some((g) => g.id === id))
+    .slice(0, CACHED_VIEWS)
     .sort((a, b) => a - b)
     .map((id) => (
       <Activity key={id} mode={id === groupId ? "visible" : "hidden"}>

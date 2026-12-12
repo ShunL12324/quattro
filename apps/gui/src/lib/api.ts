@@ -27,6 +27,8 @@ export interface Group {
   created_at: string;
   /** Only in the list response: newest message id, and how many messages wait on the boss. */
   last_message_id?: number;
+  /** This daemon can return messages and decisions with the group detail. */
+  conversation_snapshot?: boolean;
   /** newest message mentioning @boss (rail "@" badge while unread) */
   last_mention_id?: number;
   waiting?: number;
@@ -623,10 +625,21 @@ export class Api {
   fileUrl = (id: number, path: string) => this.url(this.g(id, `/file?${new URLSearchParams({ path, raw: "1" })}`));
   tree = (id: number, path = "") => this.gcall<TreeEntry[]>("GET", id, `/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
-  group = async (id: number) => {
-    const d = await this.gcall<{ group: Group; members: Member[]; cards: Card[] }>("GET", id, "");
-    const { host } = groupRef(id);
-    return host === null ? d : { ...d, group: remoteGroup(d.group, host) };
+  conversation = async (id: number, combined: boolean) => {
+    type Detail = { group: Group; members: Member[]; cards: Card[]; messages?: Message[]; asks?: Message[] };
+    const parseDetail = async () => {
+      const result = await this.gcall<Detail>("GET", id, combined ? "?conversation=true" : "");
+      const { host } = groupRef(id);
+      return host === null ? result : { ...result, group: remoteGroup(result.group, host) };
+    };
+    const detail = parseDetail();
+    if (combined) {
+      const result = await detail;
+      if (result.messages && result.asks) return { ...result, messages: result.messages, asks: result.asks };
+      // A paired daemon may have changed version since its groups were listed.
+    }
+    const [result, messages, asks] = await Promise.all([detail, this.messages(id), this.asks(id)]);
+    return { ...result, messages, asks };
   };
   createGroup = (name: string, cwd: string, lead: MemberConfig) =>
     this.call<Group>("POST", "/api/groups", { name, cwd, lead });
