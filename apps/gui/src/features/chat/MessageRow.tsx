@@ -38,7 +38,7 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
     }
   };
   return (
-    <span className="msg-acts" role="toolbar" aria-label={t("message.actions")}>
+    <span className="actions" role="toolbar" aria-label={t("message.actions")}>
       <button
         type="button"
         className="tool mini"
@@ -257,7 +257,7 @@ export const MessageRow = memo(function MessageRow({
         <div className="message-in">
           {quote}
           {m.text && (
-            <div className="msg-text bubble">
+            <div className="text bubble">
               <MarkdownBody text={m.text} names={names} cards={cards} />
             </div>
           )}
@@ -290,7 +290,7 @@ export const MessageRow = memo(function MessageRow({
           <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
         )}
         <div className="message-in">
-          <div className="msg-by">
+          <div className="by">
             <b>{from ? from.lead : m.sender}</b>
             {!from && role && <small className="clip">{role}</small>}
             <RelayFrom m={m} groupId={groupId} />
@@ -311,7 +311,7 @@ export const MessageRow = memo(function MessageRow({
             />
           ) : (
             m.text && (
-              <div className="msg-text">
+              <div className="text">
                 <MarkdownBody text={m.text} names={names} cards={cards} />
               </div>
             )
