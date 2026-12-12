@@ -365,11 +365,17 @@ impl MemberArgs {
 
 // ---------------------------------------------------------------- client
 
-/// Whether something takes connections at a local URL (`http://127.0.0.1:PORT`).
-fn answers(url: &str) -> bool {
-    let addr = url.trim_start_matches("http://").trim_end_matches('/');
-    addr.parse::<std::net::SocketAddr>()
-        .is_ok_and(|a| std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(500)).is_ok())
+/// Whether a quattro daemon answers at a local URL (its open `/api/health`, asked without the
+/// token, which goes only to a daemon).
+fn daemon_at(url: &str) -> bool {
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(2))).build().into();
+    agent
+        .get(format!("{url}/api/health"))
+        .call()
+        .ok()
+        .and_then(|mut r| r.body_mut().read_json::<Value>().ok())
+        .is_some_and(|h| h["ok"] == true)
 }
 
 struct Client {
@@ -386,10 +392,10 @@ impl Client {
         let published = || crate::home().ok().and_then(|h| crate::address::published(&h));
         let base = match std::env::var("QUATTRO_URL") {
             // a session started before the daemon moved (a new one could not have the port):
-            // where the daemon of its home is now
-            Ok(url) => match published().filter(|_| !answers(&url)) {
-                Some(port) => format!("http://127.0.0.1:{port}"),
-                None => url,
+            // where the daemon of its home is now, when that differs and a daemon answers there
+            Ok(url) => match published().map(|p| format!("http://127.0.0.1:{p}")) {
+                Some(now) if now != url.trim_end_matches('/') && daemon_at(&now) => now,
+                _ => url,
             },
             Err(_) => {
                 let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).or_else(published);
