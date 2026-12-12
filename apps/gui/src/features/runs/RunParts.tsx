@@ -199,13 +199,13 @@ export function NowLine({ action, now = false }: { action: Action | null; now?: 
   }, [key]);
   if (!action)
     return (
-      <span ref={ref} className="action grow">
+      <span ref={ref} className="action fill">
         <span className="clip">{t("run.preparing")}</span>
       </span>
     );
   const verb = t(now ? `run.now.${action.kind}` : `run.action.${action.kind}`);
   return (
-    <span ref={ref} className="action grow" title={`${t(`run.action.${action.kind}`)} ${action.target}`.trim()}>
+    <span ref={ref} className="action fill" title={`${t(`run.action.${action.kind}`)} ${action.target}`.trim()}>
       <Icon name={ACTION_ICON[action.kind]} size={14} />
       <span className="clip">{`${verb} ${subject(action, true)}`.trim()}</span>
     </span>
@@ -276,7 +276,7 @@ export function Progress({
               <span className="seq">{seq}</span>
               <Icon name={ACTION_ICON[a.kind]} size={14} />
               {t(`run.action.${a.kind}`)}
-              <span className="clip grow">{subject(a, false)}</span>
+              <span className="clip fill">{subject(a, false)}</span>
             </div>
           ))}
         </section>
@@ -285,7 +285,7 @@ export function Progress({
         <>
           <button type="button" className="run-stats" aria-expanded={details} onClick={toggle}>
             <ModelLabel m={m} />
-            <span className="grow" />
+            <span className="fill" />
             {amountLabel}
             <Icon name="chevron-right" size={14} />
           </button>

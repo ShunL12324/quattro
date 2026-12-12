@@ -52,7 +52,7 @@ export function MemberList({
         <div className="section-caption">
           <h3>{t("list.title")}</h3>
           <small>{t("list.count", { count: members.length })}</small>
-          <small className="grow">
+          <small className="fill">
             {[
               working > 0 && t("list.working", { count: working }),
               waiting > 0 && t("list.waiting", { count: waiting }),
@@ -148,7 +148,7 @@ function MemberRow({
   const identity = m.is_lead ? (
     <small>{t("common:role.lead")}</small>
   ) : m.status === "idle" && !waiting && role ? (
-    <small className="idle-role clip grow">{role}</small>
+    <small className="idle-role clip fill">{role}</small>
   ) : null;
   return (
     <article
@@ -211,7 +211,7 @@ function MemberRow({
                   <Icon name="terminal" size={14} />
                   {t("live.log")}
                 </button>
-                <span className="grow" />
+                <span className="fill" />
                 <button type="button" className="btn mini" disabled={busy} onClick={() => void act("stop")}>
                   <Icon name="stop" size={14} />
                   {t("live.stop")}

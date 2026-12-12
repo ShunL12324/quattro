@@ -16,7 +16,7 @@ src/
   ui/                 primitives: Seg, Select, Dialog, Confirm, Field, Label, Key
   lib/                api client + types, store, text formatting
   design/             React bindings for the drawn assets (icons, avatars, marks), motion primitives (motion.ts)
-  styles/             app CSS on top of the design tokens (legacy-tokens, base, controls, identity, gauge,
+  styles/             app CSS on top of the design kit (base, controls, identity, gauge,
                       overlays, focus) and index.css, which imports every stylesheet in cascade order
 ```
 

@@ -115,7 +115,7 @@ export function Diff({ text }: { text: string }) {
           <span className="lines" ref={count} />
           {t("lines", { count: lines })}
         </small>
-        <span className="grow" />
+        <span className="fill" />
         {mode === "compare" && hasBoth && (
           <button type="button" className="btn mini ghost" aria-pressed={split} onClick={toggleSplit}>
             <Icon name="panel" size={14} />

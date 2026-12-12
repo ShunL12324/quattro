@@ -6,12 +6,6 @@
   padding: 0 0 var(--md);
 }
 
-/* title, then 整理 · 新建资料 · add a file, close together at the end */
-.library-head {
-  gap: var(--xs);
-  padding-right: 0;
-}
-
 .doc-folder > summary {
   display: flex;
   align-items: center;
@@ -95,12 +89,10 @@
 }
 
 .document > :first-child {
-  justify-self: center;
   color: var(--text-4);
 }
 
 .document > :not(:first-child) {
-  grid-column: 2;
   min-width: 0;
 }
 
@@ -221,7 +213,6 @@
 .organizer {
   display: flex;
   flex-direction: column;
-  gap: var(--md);
   padding: var(--sm) calc(var(--panel-pad) + var(--row-pad)) var(--md);
 }
 
@@ -264,12 +255,6 @@
   transition:
     background-color var(--fade),
     outline-color var(--fade);
-}
-
-.organizer.dragging .collection {
-  outline-style: solid;
-  outline-color: var(--text-2);
-  background: var(--surface-press);
 }
 
 .collection-name {
@@ -341,14 +326,6 @@
   display: flex;
   align-items: center;
   gap: var(--tight);
-  position: relative;
-  isolation: isolate;
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.batch-head.active {
-  color: var(--text-1);
 }
 
 .batch-count {
@@ -359,10 +336,6 @@
   transition:
     opacity var(--step),
     background-color var(--step);
-}
-
-.batch-head .btn:not(:disabled) {
-  background: var(--surface-press);
 }
 
 .batch-list {
@@ -381,18 +354,7 @@
   z-index: 2;
 }
 
-.paper-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: var(--r-row);
-  background: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
-}
-
 .candidate {
-  position: absolute;
-  top: 0;
-  color: var(--text-2);
   background: transparent;
   transition:
     background var(--fade),
@@ -406,11 +368,6 @@
   background: var(--surface-hover);
 }
 
-.candidate[aria-pressed="true"] {
-  background: var(--inset);
-  color: var(--text-1);
-}
-
 .candidate small {
   font: var(--meta);
   font-variant-numeric: var(--numbers);
@@ -418,20 +375,7 @@
 }
 
 .tick {
-  display: grid;
   flex: none;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: transparent;
-  transition: background var(--fade);
-}
-
-[aria-pressed="true"] .tick {
-  color: var(--surface-panel);
-  background: var(--text-1);
 }
 
 /* picked neighbours join into one block */
@@ -449,25 +393,10 @@
   height: 0;
 }
 
-.packed .candidate {
-  opacity: 0;
-  scale: 0.95;
-  translate: 0 -6px;
-  transition-delay: 0ms;
-  pointer-events: none;
-}
-
 .batch-undo {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--sm);
-  padding: 0 var(--sm) 0 var(--md);
-  border-radius: var(--r-row);
-  background: var(--text-1);
-  color: var(--surface-panel);
   font: var(--control);
   animation: undo-in var(--step) var(--ease) 65ms backwards;
 }
@@ -480,26 +409,8 @@
   }
 }
 
-.batch-undo .btn.ghost {
-  color: var(--text-1);
-  background: var(--surface-panel);
-}
-
-.batch-undo .btn.ghost:hover {
-  background: var(--inset);
-}
-
 .paper-flight {
-  position: fixed;
   z-index: var(--z-toast);
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 34px;
-  border-radius: 8px;
-  background: var(--surface-float);
-  box-shadow: var(--lift);
-  pointer-events: none;
 }
 
 .organizer-hint {

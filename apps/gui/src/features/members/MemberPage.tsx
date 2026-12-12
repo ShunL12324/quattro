@@ -425,7 +425,7 @@ function RunRow({ run, open, onToggle }: { run: Run; open: boolean; onToggle: ()
     >
       <Icon name={RUN_ICON[run.status]} size={16} />
       <b className="run-when">{runWhen(run.started_at)}</b>
-      <b className="clip grow">
+      <b className="clip fill">
         {t("chat:run.steps", { count: run.steps })}
         {timed && (
           <>

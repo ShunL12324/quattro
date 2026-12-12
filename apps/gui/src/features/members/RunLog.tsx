@@ -37,7 +37,7 @@ export function RunLog({
   return (
     <div className="runlog">
       <div className="runlog-bar">
-        <span className="grow">{t("runLog.steps", { count: steps.filter((s) => TOOL_STEPS.has(s.kind)).length })}</span>
+        <span className="fill">{t("runLog.steps", { count: steps.filter((s) => TOOL_STEPS.has(s.kind)).length })}</span>
         {earlier && (
           <button type="button" className="btn mini ghost" disabled={earlier.busy} onClick={earlier.load}>
             <Icon name="clock" size={14} />

@@ -140,7 +140,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   return (
     <div className="library">
       <div className="section-title library-head">
-        <small className="grow">{docs?.length ? t("count", { count: docs.length }) : ""}</small>
+        <small className="fill">{docs?.length ? t("count", { count: docs.length }) : ""}</small>
         {!!docs?.length && (
           <button type="button" className="btn mini ghost" onClick={() => setOrganizing(true)}>
             <Icon name="tasks" size={14} />
@@ -183,7 +183,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
             <details key={folder} className="doc-folder" open>
               <summary>
                 <Icon name="folder" />
-                <span className="clip grow">{folder}</span>
+                <span className="clip fill">{folder}</span>
                 <Icon name="chevron-right" size={14} />
               </summary>
               <div className="doc-list">{folders.get(folder)!.map(row)}</div>
@@ -418,7 +418,7 @@ function Versions({ groupId, name, onClose }: { groupId: number; name: string; o
         <div className="doc-versions">
           {versions.map((v) => (
             <div key={v.id} className="doc-version">
-              <span className="grow" title={fullTime(v.saved_at)}>
+              <span className="fill" title={fullTime(v.saved_at)}>
                 {timeAgo(v.saved_at) ?? v.saved_at}
                 <small> · {fileSize(v.size)}</small>
               </span>
