@@ -1,12 +1,16 @@
 //! What a member between turns waits on, so the team does not read "idle" while it waits on a
 //! build, a wake-up or another card. Nothing is asked of the member: the daemon already knows.
 //!
-//! Sources, the first that applies wins:
-//! 1. an open wake-up of its own (the newest): `quattro wake --when | --at | --in`;
-//! 2. a card of its own that waits on another card (`--after`): one in `doing` first, else one in
-//!    `todo` when it has no other card it could start;
-//! 3. a process it started that still runs (crate::leftovers, ones marked "keep" aside): the newest
-//!    of those not started by another of them (`cargo build`, not each `rustc` under it).
+//! Sources, the first that applies wins (`kind`):
+//! 1. `wakeup`: an open wake-up of its own (the newest): `quattro wake --when | --at | --in`;
+//! 2. `boss`: a card of its own flagged `needs` (a decision of the boss's), else a decision it asked
+//!    (`quattro ask`) that is still open;
+//! 3. `card`: a card of its own that waits on another card (`--after`): one in `doing` first, else
+//!    one in `todo` when it has no other card it could start;
+//! 4. `review`: a card of its own in `doing` it handed back: its last message names the card and
+//!    mentions the lead (since that message);
+//! 5. `process`: a process it started that still runs (crate::leftovers, ones marked "keep" aside):
+//!    the newest of those not started by another of them (`cargo build`, not each `rustc` under it).
 //!
 //! Worked out for a group's idle members when a turn ends, when wake-ups or cards change, at start,
 //! and when a process waited on ends (looked up by pid every [`WATCH_EVERY`]); kept on the member
@@ -21,28 +25,92 @@ use chrono::{Local, TimeZone};
 
 use crate::app::App;
 use crate::leftovers::{Found, Proc};
-use crate::model::{Card, Member, Waiting};
+use crate::model::{Card, Member, Message, Waiting};
 use crate::wakeups::Wakeup;
 
 /// How often the processes members wait on are looked up.
 const WATCH_EVERY: Duration = Duration::from_secs(10);
 
-/// What `member` waits on now. `old` is what it waited on before: the same card wait keeps its
-/// `since`.
-pub fn compute(
-    member: &Member,
-    wakeups: &[Wakeup],
-    cards: &[Card],
-    procs: &[Found],
-    old: Option<&Waiting>,
-    now: &str,
-) -> Option<Waiting> {
-    let mut w =
-        from_wakeups(member, wakeups).or_else(|| from_cards(member, cards, now)).or_else(|| from_processes(procs))?;
+/// What the group has that members may wait on.
+#[derive(Default)]
+pub struct Known<'a> {
+    pub wakeups: &'a [Wakeup],
+    pub cards: &'a [Card],
+    /// Decisions still open (store::open_asks).
+    pub asks: &'a [Message],
+    /// The lead's name.
+    pub lead: &'a str,
+}
+
+/// What one member has: the processes it left running, and its last message.
+#[derive(Default)]
+pub struct Theirs<'a> {
+    pub procs: &'a [Found],
+    pub last_said: Option<&'a Message>,
+}
+
+/// What `member` waits on now. `old` is what it waited on before: the same wait keeps its `since`.
+pub fn compute(member: &Member, k: &Known, t: &Theirs, old: Option<&Waiting>, now: &str) -> Option<Waiting> {
+    let mut w = from_wakeups(member, k.wakeups)
+        .or_else(|| from_boss(member, k, now))
+        .or_else(|| from_cards(member, k.cards, now))
+        .or_else(|| from_review(member, k, t.last_said))
+        .or_else(|| from_processes(t.procs))?;
     if let Some(o) = old.filter(|o| o.same(&w)) {
         w.since = o.since.clone();
     }
     Some(w)
+}
+
+/// Its own cards of work not done (a parent is the sum of its subtasks).
+fn own_cards<'a>(member: &Member, cards: &'a [Card]) -> Vec<&'a Card> {
+    cards
+        .iter()
+        .filter(|c| c.assignee.as_deref() == Some(&member.name) && c.status != "done" && c.children.is_empty())
+        .collect()
+}
+
+fn on_card(kind: &str, card: &Card, since: &str) -> Waiting {
+    Waiting {
+        kind: kind.into(),
+        what: card.title.clone(),
+        since: since.to_string(),
+        until: None,
+        wakeup: None,
+        card: Some(card.id),
+        pid: None,
+    }
+}
+
+fn from_boss(member: &Member, k: &Known, now: &str) -> Option<Waiting> {
+    if let Some(c) = own_cards(member, k.cards).into_iter().find(|c| c.flags.iter().any(|f| f == "needs")) {
+        return Some(on_card("boss", c, now));
+    }
+    let ask = k.asks.iter().rfind(|a| a.sender == member.name)?;
+    let question = ask.ask.as_ref().map_or(ask.text.as_str(), |a| a.prompt.as_str());
+    Some(Waiting {
+        kind: "boss".into(),
+        what: crate::engine::one_line(question, 200),
+        since: ask.created_at.clone(),
+        until: None,
+        wakeup: None,
+        card: None,
+        pid: None,
+    })
+}
+
+fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Option<Waiting> {
+    let said = last_said.filter(|m| !member.is_lead && m.mentions.iter().any(|n| n == k.lead))?;
+    let card = own_cards(member, k.cards)
+        .into_iter()
+        .find(|c| c.status == "doing" && c.waiting_on.is_empty() && names_card(&said.text, c.id))?;
+    Some(on_card("review", card, &said.created_at))
+}
+
+/// `#card-12` in a text (not `#card-123`).
+fn names_card(text: &str, id: i64) -> bool {
+    let tag = format!("#card-{id}");
+    text.match_indices(&tag).any(|(i, _)| !text[i + tag.len()..].starts_with(|c: char| c.is_ascii_digit()))
 }
 
 fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
@@ -59,11 +127,7 @@ fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
 }
 
 fn from_cards(member: &Member, cards: &[Card], now: &str) -> Option<Waiting> {
-    // its own cards of work (a parent is the sum of its subtasks)
-    let mine: Vec<&Card> = cards
-        .iter()
-        .filter(|c| c.assignee.as_deref() == Some(&member.name) && c.status != "done" && c.children.is_empty())
-        .collect();
+    let mine = own_cards(member, cards);
     let blocked = |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty()).copied();
     let free_todo = mine.iter().any(|c| c.status == "todo" && c.waiting_on.is_empty());
     let card = blocked("doing").or_else(|| if free_todo { None } else { blocked("todo") })?;
@@ -115,6 +179,11 @@ pub fn describe(w: &Waiting) -> String {
             format!("wake-up #{}: {what}{at}", w.wakeup.unwrap_or_default())
         }
         "card" => format!("#card-{} {what}", w.card.unwrap_or_default()),
+        "review" => format!("lead's review of #card-{} {what}", w.card.unwrap_or_default()),
+        "boss" => match w.card {
+            Some(c) => format!("the boss's decision on #card-{c} {what}"),
+            None => format!("the boss's answer: {what}"),
+        },
         _ => match w.pid {
             Some(pid) => format!("{what} (pid {pid})"),
             None => what,
@@ -150,10 +219,14 @@ pub fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>) -> R
         let db = app.db();
         (db.members(group_id)?, db.wakeups(Some(group_id))?, db.cards(group_id)?)
     };
+    let asks = app.db().open_asks(group_id)?;
+    let lead = members.iter().find(|m| m.is_lead).map_or("", |m| m.name.as_str());
+    let known = Known { wakeups: &wakeups, cards: &cards, asks: &asks, lead };
     let now = crate::model::now();
     for m in members.iter().filter(|m| m.status == "idle") {
-        let mine = procs.get(&m.name).map_or(&[][..], Vec::as_slice);
-        let w = compute(m, &wakeups, &cards, mine, m.waiting.as_ref(), &now);
+        let last_said = app.db().last_message_from(group_id, &m.name)?;
+        let theirs = Theirs { procs: procs.get(&m.name).map_or(&[][..], Vec::as_slice), last_said: last_said.as_ref() };
+        let w = compute(m, &known, &theirs, m.waiting.as_ref(), &now);
         let changed = app.db().set_waiting(m.id, w.as_ref())?;
         if let Some(m) = changed {
             app.emit_member(&m);
@@ -318,6 +391,91 @@ mod tests {
 
     const NOW: &str = "2026-12-12T21:00:00.000+08:00";
 
+    /// [`compute`] with wake-ups, cards and processes only.
+    fn wait(
+        m: &Member,
+        wakeups: &[Wakeup],
+        cards: &[Card],
+        procs: &[Found],
+        old: Option<&Waiting>,
+        now: &str,
+    ) -> Option<Waiting> {
+        let k = Known { wakeups, cards, asks: &[], lead: "lead" };
+        compute(m, &k, &Theirs { procs, last_said: None }, old, now)
+    }
+
+    fn said(sender: &str, text: &str, kind: &str) -> Message {
+        Message {
+            id: 1,
+            group_id: 1,
+            sender: sender.into(),
+            text: text.into(),
+            mentions: crate::model::parse_mentions(text),
+            kind: kind.into(),
+            reply_to: None,
+            attachments: vec![],
+            meta: None,
+            created_at: "2026-12-12T20:50:00.000+08:00".into(),
+            run_id: None,
+            ask: None,
+            answer: None,
+        }
+    }
+
+    /// Handed back: a card in progress with nothing to wait on, named in its last message to the
+    /// lead; since that message. Anything said after (or a card that waits) ends it.
+    #[test]
+    fn a_card_handed_back_waits_for_the_lead() {
+        let kai = member(7, "kai");
+        let cards = [card(12, "Daemon: waiting", "kai", "doing", &[]), card(13, "Next", "kai", "todo", &[])];
+        let k = Known { cards: &cards, lead: "lead", ..Default::default() };
+        let back = said("kai", "@lead #card-12 is ready for review: branch q/12-x.", "chat");
+        let w = compute(&kai, &k, &Theirs { last_said: Some(&back), ..Default::default() }, None, NOW).unwrap();
+        assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("review", Some(12), "Daemon: waiting"));
+        assert_eq!(w.since, back.created_at);
+        assert_eq!(describe(&w), "lead's review of #card-12 Daemon: waiting");
+        let not = |text: &str| {
+            let m = said("kai", text, "chat");
+            compute(&kai, &k, &Theirs { last_said: Some(&m), ..Default::default() }, None, NOW)
+        };
+        assert_eq!(not("#card-12 is ready (no one told)"), None);
+        assert_eq!(not("@lead #card-123 is ready"), None, "another card");
+        assert_eq!(not("@lead #card-13 is ready"), None, "not in progress");
+        assert_eq!(compute(&kai, &k, &Theirs::default(), None, NOW), None, "nothing said");
+        // the lead hands nothing back to itself
+        let lead = Member { is_lead: true, ..member(1, "lead") };
+        let lead_cards = [card(14, "Lead's", "lead", "doing", &[])];
+        let own = said("lead", "@lead #card-14 done", "chat");
+        let k = Known { cards: &lead_cards, lead: "lead", ..Default::default() };
+        assert_eq!(compute(&lead, &k, &Theirs { last_said: Some(&own), ..Default::default() }, None, NOW), None);
+    }
+
+    /// The boss: a card of its own flagged `needs` first, else a decision it asked that is still
+    /// open (its question, since it was asked). A wake-up still comes first; this before the rest.
+    #[test]
+    fn a_decision_of_the_boss() {
+        let lead = Member { is_lead: true, ..member(1, "lead") };
+        let mut needs = card(20, "Pick a layout", "lead", "doing", &[]);
+        needs.flags = vec!["needs".into()];
+        let mut ask = said("lead", "Which option?", "ask");
+        ask.ask = Some(crate::model::Ask { prompt: "Do 1-3 now?\nmore".into(), options: vec![], recommended: None });
+        let asks = [ask.clone()];
+        let busy = [card(21, "Waits", "lead", "doing", &[22]), needs.clone()];
+        let k = Known { cards: &busy, asks: &asks, lead: "lead", ..Default::default() };
+        let w = compute(&lead, &k, &Theirs::default(), None, NOW).unwrap();
+        assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("boss", Some(20), "Pick a layout"));
+        assert_eq!(describe(&w), "the boss's decision on #card-20 Pick a layout");
+        let k = Known { asks: &asks, lead: "lead", ..Default::default() };
+        let w = compute(&lead, &k, &Theirs::default(), None, NOW).unwrap();
+        assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("boss", None, "Do 1-3 now?"));
+        assert_eq!(w.since, ask.created_at);
+        assert_eq!(describe(&w), "the boss's answer: Do 1-3 now?");
+        assert_eq!(compute(&member(7, "kai"), &k, &Theirs::default(), None, NOW), None, "someone else's question");
+        let ws = [wakeup(1, 1, "Release build", None)];
+        let k = Known { wakeups: &ws, asks: &asks, lead: "lead", ..Default::default() };
+        assert_eq!(compute(&lead, &k, &Theirs::default(), None, NOW).unwrap().kind, "wakeup");
+    }
+
     /// A wake-up: the newest of its own, with its note, since it was set and (a time) until when.
     #[test]
     fn a_wakeup_is_waited_on_first() {
@@ -328,14 +486,14 @@ mod tests {
             wakeup(3, 8, "otto's", None),
         ];
         let cards = [card(10, "mine", "kai", "doing", &[11]), card(11, "theirs", "otto", "doing", &[])];
-        let w = compute(&kai, &ws, &cards, &[found(5, 100, "cargo build")], None, NOW).unwrap();
+        let w = wait(&kai, &ws, &cards, &[found(5, 100, "cargo build")], None, NOW).unwrap();
         assert_eq!((w.kind.as_str(), w.what.as_str(), w.wakeup), ("wakeup", "check the deploy", Some(2)));
         assert_eq!(w.since, ws[1].created_at);
         assert_eq!(w.until.as_deref(), Some("2026-12-12T21:30:00+08:00"));
         assert_eq!(describe(&w), "wake-up #2: check the deploy (at 21:30)");
-        let w = compute(&kai, &ws[..1], &[], &[], None, NOW).unwrap();
+        let w = wait(&kai, &ws[..1], &[], &[], None, NOW).unwrap();
         assert_eq!((w.what.as_str(), w.until), ("Release build", None));
-        assert_eq!(compute(&member(9, "rex"), &ws, &[], &[], None, NOW), None, "no one else's");
+        assert_eq!(wait(&member(9, "rex"), &ws, &[], &[], None, NOW), None, "no one else's");
     }
 
     /// A card of its own that waits on another: one in progress first; one not started only when
@@ -345,24 +503,24 @@ mod tests {
         let kai = member(7, "kai");
         let other = card(11, "Daemon: waiting status", "otto", "doing", &[]);
         let todo = card(12, "App: waiting", "kai", "todo", &[11]);
-        let w = compute(&kai, &[], &[other.clone(), todo.clone()], &[], None, NOW).unwrap();
+        let w = wait(&kai, &[], &[other.clone(), todo.clone()], &[], None, NOW).unwrap();
         assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("card", Some(11), "Daemon: waiting status"));
         assert_eq!(describe(&w), "#card-11 Daemon: waiting status");
         assert_eq!(w.since, NOW);
         let later = "2026-12-12T21:05:00.000+08:00";
-        assert_eq!(compute(&kai, &[], &[other.clone(), todo.clone()], &[], Some(&w), later).unwrap().since, NOW);
+        assert_eq!(wait(&kai, &[], &[other.clone(), todo.clone()], &[], Some(&w), later).unwrap().since, NOW);
 
         // a card it could start: not waiting (on a card)
         let free = card(13, "free", "kai", "todo", &[]);
-        assert_eq!(compute(&kai, &[], &[other.clone(), todo.clone(), free.clone()], &[], None, NOW), None);
+        assert_eq!(wait(&kai, &[], &[other.clone(), todo.clone(), free.clone()], &[], None, NOW), None);
         // … unless the one in progress waits
         let doing = card(14, "in progress", "kai", "doing", &[12]);
-        let w = compute(&kai, &[], &[other, todo, free, doing], &[], None, NOW).unwrap();
+        let w = wait(&kai, &[], &[other, todo, free, doing], &[], None, NOW).unwrap();
         assert_eq!(w.card, Some(12));
         // done cards and others' cards do not count
         let done = card(15, "old", "kai", "done", &[16]);
         let otto = card(17, "otto's", "otto", "doing", &[18]);
-        assert_eq!(compute(&kai, &[], &[done, otto], &[], None, NOW), None);
+        assert_eq!(wait(&kai, &[], &[done, otto], &[], None, NOW), None);
     }
 
     /// A process: the newest it left running, since it started.
@@ -370,11 +528,11 @@ mod tests {
     fn a_process_still_running() {
         let kai = member(7, "kai");
         let procs = [found(5, 1_765_540_000, "node vite.js"), found(9, 1_765_541_000, "cargo build")];
-        let w = compute(&kai, &[], &[], &procs, None, NOW).unwrap();
+        let w = wait(&kai, &[], &[], &procs, None, NOW).unwrap();
         assert_eq!((w.kind.as_str(), w.what.as_str(), w.pid), ("process", "cargo build", Some(9)));
         assert_eq!(chrono::DateTime::parse_from_rfc3339(&w.since).unwrap().timestamp(), 1_765_541_000);
         assert_eq!(describe(&w), "cargo build (pid 9)");
-        assert_eq!(compute(&kai, &[], &[], &[], None, NOW), None, "nothing: idle");
+        assert_eq!(wait(&kai, &[], &[], &[], None, NOW), None, "nothing: idle");
     }
 
     /// The processes waited on: the top of what a tool started (not each child), any age, kept
