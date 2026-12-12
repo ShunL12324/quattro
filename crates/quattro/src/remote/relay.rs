@@ -506,20 +506,21 @@ mod tests {
         let states: Vec<&str> = v["to"].as_array().unwrap().iter().map(|t| t["state"].as_str().unwrap()).collect();
         assert_eq!(states, ["delivered", "failed", "failed"]);
 
-        let db = app.db();
-        let got = db.pending(b_lead.id).unwrap();
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].sender, "lead@app");
-        assert_eq!(got[0].meta.as_ref().unwrap()["from"]["group"], "app");
-        assert!(std::path::Path::new(&got[0].attachments[0]).starts_with(crate::attachments::dir(&b_dir)));
-        // the other group's members are not woken, even when named
-        assert!(db.pending(b_kai.id).unwrap().is_empty());
-        // the copy here: where it went, and it routes its own mentions as usual
-        let copy = db.message(a.id, v["id"].as_i64().unwrap()).unwrap();
-        assert_eq!(copy.meta.as_ref().unwrap()["to"][0]["address"], "web");
-        let a_kai = db.members(a.id).unwrap().into_iter().find(|m| m.name == "kai").unwrap();
-        assert_eq!(db.pending(a_kai.id).unwrap().len(), 1);
-        drop(db);
+        {
+            let db = app.db();
+            let got = db.pending(b_lead.id).unwrap();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].sender, "lead@app");
+            assert_eq!(got[0].meta.as_ref().unwrap()["from"]["group"], "app");
+            assert!(Path::new(&got[0].attachments[0]).starts_with(crate::attachments::dir(&b_dir)));
+            // the other group's members are not woken, even when named
+            assert!(db.pending(b_kai.id).unwrap().is_empty());
+            // the copy here: where it went, and it routes its own mentions as usual
+            let copy = db.message(a.id, v["id"].as_i64().unwrap()).unwrap();
+            assert_eq!(copy.meta.as_ref().unwrap()["to"][0]["address"], "web");
+            let a_kai = db.members(a.id).unwrap().into_iter().find(|m| m.name == "kai").unwrap();
+            assert_eq!(db.pending(a_kai.id).unwrap().len(), 1);
+        }
         // only the lead writes to other groups
         let member = Out { by: "kai".into(), text: "hi".into(), attachments: vec![], to: vec!["web".into()] };
         assert!(send(&app, a, member).await.is_err());
