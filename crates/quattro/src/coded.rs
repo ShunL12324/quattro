@@ -104,6 +104,14 @@ impl Notice {
         }
     }
 
+    pub fn card_assigned(card: i64, title: &str, member: &str) -> Self {
+        Self {
+            code: "card_assigned",
+            params: json!({ "card": card, "title": title, "member": member }),
+            text: format!("@{member} #card-{card} {title}"),
+        }
+    }
+
     /// A card is done, and `card` waited only on it: its assignee (`member`) can start; without
     /// one, the lead is told.
     pub fn card_ready(done: i64, card: i64, title: &str, member: Option<&str>) -> Self {

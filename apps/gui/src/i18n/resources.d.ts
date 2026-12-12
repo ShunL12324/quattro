@@ -374,6 +374,7 @@ export interface Resources {
     };
   };
   "notices": {
+    "card_assigned": "@{{member}} #card-{{card}} {{title}}";
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
