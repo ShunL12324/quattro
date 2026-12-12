@@ -72,6 +72,7 @@ struct Pending {
 /// The paired computer a request comes from (a request extension once its token is checked).
 #[derive(Clone)]
 pub struct FromDevice {
+    pub id: i64,
     pub name: String,
 }
 
@@ -104,7 +105,7 @@ impl Runtime {
 }
 
 impl Remote {
-    fn device_online(&self, id: i64) -> bool {
+    pub(super) fn device_online(&self, id: i64) -> bool {
         self.host_rt().conns.get(&id).is_some_and(|c| c.values().any(|t| !t.is_cancelled()))
     }
 }
@@ -547,6 +548,7 @@ pub fn revoke(app: &App, id: i64) -> Result<()> {
     if !found {
         bail!("no such device");
     }
+    app.db().relay_forget(id)?;
     if let Some(conns) = app.remote.host_rt().conns.remove(&id) {
         conns.values().for_each(CancellationToken::cancel);
     }
@@ -590,7 +592,7 @@ async fn require_device(
         changed(&app);
     }
     let mut req = req;
-    req.extensions_mut().insert(FromDevice { name });
+    req.extensions_mut().insert(FromDevice { id: device, name });
     match as_boss(req).await {
         Ok(req) => next.run(req).await,
         Err(resp) => resp,
@@ -632,6 +634,9 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/groups/{g}/runs"),
     ("GET", "/api/groups/{g}/guide/{topic}"),
     ("GET", "/api/runs/{id}/log"),
+    // a guest group's lead writes to a group here; a held message for the guest is taken
+    ("POST", "/api/groups/{g}/relay"),
+    ("POST", "/api/relay/{id}/ack"),
 ];
 
 /// What a group edit from a paired computer may change (not its folder, not its IM channel).

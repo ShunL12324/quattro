@@ -18,6 +18,7 @@ mod bonjour;
 pub mod code;
 pub mod guest;
 pub mod host;
+pub mod relay;
 pub mod tls;
 
 use std::net::IpAddr;
