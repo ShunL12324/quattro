@@ -30,11 +30,11 @@
      ${i(isDir ? "folder" : k.endsWith("svg") ? "image" : "file")}<span class="clip fill">${k}</span>${isDir ? i("chevron-right", 14) : ""}</button>`;
       })
       .join("");
-    return `<div class="path-line line">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div>
+    return `<div class="folder-head spread"><div class="path-line line" aria-label="工作目录">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div><small><span class="quantity">${items.length}</span> 项</small></div>
     <div class="file-items stack">${rows || '<small class="panel-note">空文件夹</small>'}</div>`;
   }
   function browser() {
-    return `<div class="browser stack" data-path="quattro"><div class="spread section-title"><h3>工作目录</h3><small><span class="quantity">5</span> 项</small></div><div class="folder-view">${folder()}</div></div>`;
+    return `<div class="browser stack" data-path="quattro"><div class="folder-view">${folder()}</div></div>`;
   }
   function navigate(b) {
     const host = b.closest(".browser");
@@ -43,12 +43,15 @@
     const direction = path.length > host.dataset.path.length ? 1 : -1;
     host.dataset.path = path;
     const dest = $(".folder-view", host);
+    const previousCount = $(".quantity", dest).textContent;
     const prev = $(".path-line", dest);
     const current = prev.getBoundingClientRect();
     dest.innerHTML = folder(path);
     const bar = $(".path-line", dest);
     const keys = path.split("/");
-    roll($(".quantity", host), tree[keys.at(-1)].length);
+    const count = $(".quantity", host);
+    count.textContent = previousCount;
+    roll(count, tree[keys.at(-1)].length);
     animate(bar, [{ width: current.width + "px" }, { width: bar.offsetWidth + "px" }], "step", "ease");
     if (keys.length > 1) arrive(bar.lastElementChild, 12 * direction, 0);
     Q.cascade(all(".file-items > *", host), 55);
