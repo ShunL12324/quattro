@@ -72,7 +72,34 @@ button:not(:disabled):active,
   padding: 0 var(--md);
 }
 .btn {
-  background: var(--surface-hover);
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.btn.ghost,
+.btn.primary {
+  box-shadow: none;
+}
+button:not(:disabled):active {
+  scale: 0.975;
+}
+button {
+  transition-property: background-color, color, translate, scale, box-shadow;
+  transition-timing-function: var(--ease);
+}
+@supports (interpolate-size: allow-keywords) {
+  details {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size var(--shift) var(--flow),
+      content-visibility var(--shift) allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+  }
 }
 .tool {
   padding: 0;
@@ -127,7 +154,7 @@ button:not(:disabled):active,
 }
 .pill.count {
   background: var(--signal-fill);
-  color: #20190f;
+  color: #191919;
 }
 .tag.bad {
   color: var(--danger);
@@ -140,11 +167,11 @@ button:not(:disabled):active,
   gap: 2px;
   padding: 3px;
   border-radius: var(--r-row);
-  background: var(--surface-sunken);
+  background: var(--inset);
 }
 .seg button {
   height: var(--compact);
-  border-radius: 9px;
+  border-radius: 11px;
   padding: 0 8px;
   flex: 1;
   color: var(--text-3);
@@ -153,7 +180,8 @@ button:not(:disabled):active,
 }
 .seg button[aria-pressed="true"] {
   color: var(--text-1);
-  background: var(--surface-raised);
+  background: var(--surface-float);
+  box-shadow: 0 1px 3px #0001;
   font-weight: 600;
 }
 .btn.hover {
@@ -224,7 +252,7 @@ summary .ic-chevron-right {
   height: var(--size);
   border-radius: 32%;
   flex: none;
-  background: var(--surface-hover);
+  background: transparent;
   overflow: hidden;
 }
 .av.is-small .felt-fine {
@@ -239,4 +267,55 @@ summary .ic-chevron-right {
 }
 .brand {
   gap: 10px;
+}
+.ic-stage-done .draw {
+  stroke: var(--surface-panel);
+  stroke-width: 2.25;
+}
+.btn[data-status] {
+  overflow: hidden;
+  pointer-events: none;
+}
+.btn[data-status="busy"] {
+  background: var(--surface-panel);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.btn[data-status="busy"] .ic-stage-active {
+  animation: turn 840ms linear infinite;
+}
+.btn[data-status="busy"] span {
+  color: transparent;
+  background: linear-gradient(105deg, var(--text-3) 28%, var(--text-1) 48%, var(--text-3) 66%) 100% 0 / 300% 100% text;
+  animation: sweep 0.86s var(--flow) both;
+}
+.btn[data-status="success"] {
+  background: transparent;
+  color: var(--ok);
+  box-shadow: none;
+}
+@keyframes turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes sweep {
+  to {
+    background-position: 0 0;
+  }
+}
+.parcel {
+  position: fixed;
+  z-index: var(--z-toast);
+  border-radius: 14px;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow: var(--lift);
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  background: var(--inset);
+}
+.parcel .av {
+  max-width: 20%;
 }

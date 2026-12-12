@@ -34,7 +34,7 @@
     [node.getAttribute("d"), to, node.getAttribute("d")].map(d => ({ d: `path('${d}')` })), opts);
 
   const motions = {
-    steps: [nudge(".ln", 0, -2, {step: 45})],
+    steps: [gesture(".ln", [rest, translate(1.5,-1.2), rest], {step:42,duration:265})],
     tokens: [nudge(".reed", 1, -1.4, {step: 45})],
     wake: [rock(".mv", 30, center), nudge(".ln", 0, -1.5, {step: 45})],
     process: [press(".mv", 1.1, .45, center, {once: true})],
@@ -64,7 +64,10 @@
     "stage-queued": [rock(".mv", -38, center, { once: true })],
     "stage-active": [gesture(".spin", [rest, rotate(360)], { duration: 415, ease: gentle })],
     "stage-review": [gesture(".lamp", [rest, translate(-1.7, 0), translate(1.7, 0), rest], { duration: 350 })],
-    "stage-done": [trace(".draw", .92, { duration: 280 })],
+    "stage-done": [
+      gesture(".stamp",[rest,scale(.82),scale(1.06),rest],{duration:315}),
+      track(".draw",[{strokeDasharray:"1 2",strokeDashoffset:"1"},{strokeDasharray:"1 2",strokeDashoffset:"0"}],{duration:310,ease:snappy})
+    ],
     "stage-blocked": [track(".draw", [
       { strokeDashoffset: "0", transform: rest },
       { strokeDashoffset: ".67", transform: translate(1, -1) },
@@ -83,7 +86,7 @@
     search: [nudge(".mv", 1.7, 1.7)],
     plus: [press(".mv", 1, .47, center, { once: true })],
     close: [rock(".pa", 13, center), rock(".pb", -13, center)],
-    check: [trace(".draw", .99, { duration: 320, ease: detent })],
+    check: [track(".draw",[{strokeDasharray:"1 2",strokeDashoffset:"1"},{strokeDasharray:"1 2",strokeDashoffset:"0"}],{duration:290,ease:snappy})],
     "chevron-down": [gesture(".mv", [rest, "translateY(1.5px) scaleY(.78)", rest], { origin: "12px 13px" })],
     "chevron-right": [nudge(".mv", 2.2, 0, { duration: 270 })],
     "arrow-right": [press(".shaft", 1.14, 1, "4.7px 12px"), nudge(".mv", 2, 0)],
@@ -130,8 +133,14 @@
 
   // Gestures: lengthened to a readable minimum and eased as ONE continuous curve
   // (out-and-back keyframes share a smooth in-out; single sweeps keep a spring).
-  const SMOOTH = "cubic-bezier(.37, 0, .2, 1)";
-  const MIN_MS = 240, STRETCH = 1;
+  const SMOOTH = gentle;
+  const MIN_MS = parseFloat(token("--step","260ms"));
+  Q.iconTiming = name => {
+    const recipe=motions[name]||motions[QIcons.ICONS[name].anim];
+    const holds=recipe.some(item=>item.pose&&!item.once&&!item.step);
+    return holds ? "停留 "+MIN_MS+" ms　回位 "+parseFloat(token("--fade","160ms"))+" ms"
+      : "单笔最长 "+Math.max(MIN_MS,...recipe.map(item=>item.duration))+" ms";
+  };
   const running = new Map();           // svg -> Set<Animation> (gestures in flight)
   function cancel(svg) {
     const group = running.get(svg);
@@ -144,7 +153,7 @@
     .map(transform => ({ transform, transformOrigin: item.origin, transformBox: item.box }));
 
   // Interrupt from the displayed matrix. Release always restores the authored SVG.
-  const HOLD_IN = 240, HOLD_OUT = 160;
+  const HOLD_IN = MIN_MS, HOLD_OUT = parseFloat(token("--fade","160ms"));
   const poseState = new Map();
   function holdTo(node, item, target, duration, delay) {
     const from = getComputedStyle(node).transform;
@@ -185,7 +194,7 @@
         const frames = item.pose ? poseFrames(item) : typeof item.frames === "function" ? item.frames(node) : item.frames;
         const sweep = frames.length === 2;
         const animation = node.animate(frames.map(frame => ({ ...frame, easing: sweep ? item.ease : SMOOTH })), {
-          duration: Math.max(MIN_MS, item.duration * STRETCH), delay: item.delay * STRETCH + item.step * STRETCH * index,
+          duration: Math.max(MIN_MS, item.duration), delay: item.delay + item.step * index,
         });
         group.add(animation);
         animation.onfinish = animation.oncancel = () => {

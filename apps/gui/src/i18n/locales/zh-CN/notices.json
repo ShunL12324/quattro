@@ -1,4 +1,5 @@
 {
+  "relay_failed": "未能接收来自 {{computer}} 上 {{group}} 群的消息：{{reason}}。消息仍在队列中，会重试。",
   "card_assigned": "@{{member}} #card-{{card}} {{title}}",
   "member_joined": "{{by}} 把 {{member}}（{{setup}}）加入了群：{{role}}",
   "member_joined_plain": "{{by}} 把 {{member}}（{{setup}}）加入了群",

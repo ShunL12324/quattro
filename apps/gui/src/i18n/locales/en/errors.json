@@ -1,4 +1,6 @@
 {
+  "library_too_large": "Library files can be up to 64 MiB. Send larger files as attachments.",
+  "message_too_large": "Message exceeds 2 MiB. Send the content as an attachment.",
   "group_name_empty": "The group needs a name.",
   "message_empty": "The message is empty.",
   "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.",
@@ -16,6 +18,7 @@
   "file_not_found": "No such file or folder.",
   "is_folder": "That is a folder.",
   "attachment_not_found": "The attachment is gone.",
+  "upload_connection": "The upload connection was interrupted.",
   "daemon_bin_missing": "The Quattro background service was not found next to the app.",
   "daemon_start_failed": "The background service did not start: {{detail}}",
   "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log.",

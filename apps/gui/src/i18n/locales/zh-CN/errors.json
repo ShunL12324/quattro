@@ -1,4 +1,6 @@
 {
+  "library_too_large": "资料库文件上限为 64 MiB。更大的文件请作为附件发送。",
+  "message_too_large": "消息超过 2 MiB，请将内容作为附件发送。",
   "group_name_empty": "群需要一个名字。",
   "message_empty": "消息是空的。",
   "member_name_invalid": "“{{name}}”不能当成员名：只能用小写字母、数字、- 或 _，并以字母开头。",
@@ -16,6 +18,7 @@
   "file_not_found": "没有这个文件或文件夹。",
   "is_folder": "这是一个文件夹。",
   "attachment_not_found": "附件已经不在了。",
+  "upload_connection": "上传连接中断了。",
   "daemon_bin_missing": "没在应用旁边找到 Quattro 后台程序。",
   "daemon_start_failed": "后台没能启动：{{detail}}",
   "daemon_timeout": "后台没在端口 {{port}} 上启动，详情见 ~/.quattro/daemon.log。",

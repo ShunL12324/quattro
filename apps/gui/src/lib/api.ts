@@ -382,7 +382,8 @@ export interface FilePreview {
 
 export class Api {
   constructor(
-    readonly base: string,
+    /** Changes when a daemon that took over listens on another port (see `relocate`). */
+    public base: string,
     private token: string | null,
   ) {}
 
@@ -404,6 +405,7 @@ export class Api {
     if (res.status === 401 && (await this.renewToken())) res = await send();
     const text = await res.text();
     if (!res.ok) throw ApiError.from(text);
+    if (res.headers.get("content-type")?.startsWith("text/plain")) return text as T;
     try {
       return JSON.parse(text) as T;
     } catch {
@@ -417,6 +419,18 @@ export class Api {
     const fresh = await currentToken().catch(() => null);
     if (!fresh || fresh === this.token) return false;
     this.token = fresh;
+    return true;
+  }
+
+  /** After a lost connection: where the daemon is now (a daemon that took over may have had to
+   * take another port); true when that moved. */
+  private async relocate(): Promise<boolean> {
+    if (!inTauri) return false;
+    const { invoke } = await import("@tauri-apps/api/core");
+    const d = await invoke<Daemon>("daemon_address").catch(() => null);
+    if (!d || d.url === this.base) return false;
+    this.base = d.url;
+    this.token = d.token;
     return true;
   }
 
@@ -496,14 +510,34 @@ export class Api {
   };
   post = (id: number, text: string, extra: { reply_to?: number | null; attachments?: string[] } = {}) =>
     this.gcall<Message>("POST", id, "/messages", { text, ...extra });
-  upload = (id: number, file: File) =>
-    this.gcall<{ path: string; size: number }>(
-      "POST",
-      id,
-      `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`,
-      undefined,
-      file,
-    );
+  async upload(id: number, file: File, progress: (percent: number) => void, signal: AbortSignal) {
+    const path = this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`);
+    const send = () =>
+      new Promise<XMLHttpRequest>((resolve, reject) => {
+        signal.throwIfAborted();
+        const xhr = new XMLHttpRequest();
+        const abort = () => xhr.abort();
+        xhr.open("POST", this.base + path);
+        if (this.token) xhr.setRequestHeader("authorization", `Bearer ${this.token}`);
+        xhr.setRequestHeader("content-type", "application/octet-stream");
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && e.total) progress(Math.floor((100 * e.loaded) / e.total));
+        };
+        xhr.onload = () => resolve(xhr);
+        xhr.onerror = () => reject(new ApiError("upload_connection", {}, "The upload connection was interrupted."));
+        xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+        xhr.onloadend = () => signal.removeEventListener("abort", abort);
+        signal.addEventListener("abort", abort);
+        xhr.send(file);
+      });
+    let res = await send();
+    if (res.status === 401 && (await this.renewToken())) {
+      progress(0);
+      res = await send();
+    }
+    if (res.status < 200 || res.status >= 300) throw ApiError.from(res.responseText || `HTTP ${res.status}`);
+    return JSON.parse(res.responseText) as { path: string; size: number };
+  }
 
   recruit = (id: number, name: string, cfg: MemberConfig) =>
     this.gcall<Member>("POST", id, "/members", { name, by: "boss", ...cfg });
@@ -524,6 +558,12 @@ export class Api {
   /** The last `lines` lines of a run's log (runs are numbered per computer: the group says which). */
   runLog = (groupId: number, runId: number, lines = 400) =>
     this.call<string>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}`);
+  /** Raw appended bytes decoded as UTF-8, or a bounded text tail from an older daemon. */
+  runLogTail = (groupId: number, runId: number, after: number, lines = 400) =>
+    this.call<{ text: string; before: number; end: number } | string>(
+      "GET",
+      `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}&after=${after}`,
+    );
   models = (engine: Engine, refresh = false, host: number | null = null) =>
     this.call<ModelInfo[]>("GET", `${this.root(host)}/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 
@@ -535,6 +575,9 @@ export class Api {
   libraryRawUrl = (id: number, name: string) =>
     this.url(this.g(id, `/library/doc?${new URLSearchParams({ name, raw: "1" })}`));
   libraryWrite = (id: number, name: string, body: Blob | null, opts: { mode: "put" | "add"; summary?: string }) => {
+    if (body && body.size > 64 * 1024 * 1024) {
+      return Promise.reject(new ApiError("library_too_large", {}, "Library files can be up to 64 MiB."));
+    }
     const q = new URLSearchParams({ name, mode: opts.mode });
     if (opts.summary !== undefined) q.set("summary", opts.summary);
     // no body: only the summary changes
@@ -571,9 +614,18 @@ export class Api {
       es.onopen = () => onState(true);
       es.onerror = () => {
         onState(false);
-        // a lost connection is retried by EventSource itself; a refusal (such as a 401 from a
-        // daemon that took over with a token) closes it for good, so open it again, token renewed
-        if (es?.readyState !== EventSource.CLOSED) return;
+        // a lost connection is retried by EventSource itself, unless the daemon is now elsewhere;
+        // a refusal (such as a 401 from a daemon that took over with a token) closes it for good,
+        // so open it again, token renewed
+        if (es?.readyState !== EventSource.CLOSED) {
+          const lost = es;
+          void this.relocate().then((moved) => {
+            if (!moved || closed || es !== lost) return;
+            lost?.close();
+            open();
+          });
+          return;
+        }
         es = null;
         retry = setTimeout(() => {
           if (!closed) void this.renewToken().finally(() => !closed && open());

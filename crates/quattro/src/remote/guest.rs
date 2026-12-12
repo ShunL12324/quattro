@@ -20,9 +20,12 @@ use crate::app::App;
 use crate::auth::refuse;
 use crate::model::{Event, now};
 
+pub(crate) const EVENT_LINE_LIMIT: usize = 16 << 20;
+
 #[derive(Default)]
 pub struct Runtime {
     hosts: HashMap<i64, Live>,
+    pub(super) receiving: std::collections::HashSet<String>,
 }
 
 /// A host as the app sees it (`GET /api/remote/hosts`).
@@ -45,7 +48,7 @@ struct Live {
 }
 
 impl Remote {
-    fn entry(&self, id: i64) -> Option<HostEntry> {
+    pub(super) fn entry(&self, id: i64) -> Option<HostEntry> {
         self.saved().hosts.iter().find(|h| h.id == id).cloned()
     }
 }
@@ -325,7 +328,7 @@ async fn events(
     client: &reqwest::Client,
     cancel: &CancellationToken,
 ) -> Result<(), Down> {
-    let req = client.get(format!("https://{}/api/events", h.address)).bearer_auth(&h.token).send();
+    let req = client.get(format!("https://{}/api/events?relay_refs=1", h.address)).bearer_auth(&h.token).send();
     let mut res = tokio::select! {
         _ = cancel.cancelled() => return Ok(()),
         r = tokio::time::timeout(Duration::from_secs(8), req) => match r {
@@ -351,19 +354,23 @@ async fn events(
             c = tokio::time::timeout(Duration::from_secs(40), res.chunk()) => c,
         };
         let Ok(Ok(Some(bytes))) = chunk else { return Err(Down::Gone) };
-        buf.extend_from_slice(&bytes);
-        if buf.len() > 1 << 20 {
-            return Err(Down::Gone); // a line that never ends: not an event stream
-        }
-        while let Some(end) = buf.iter().position(|&b| b == b'\n') {
-            let line: Vec<u8> = buf.drain(..=end).collect();
+        // Check each wire line independently, including its envelope and JSON escaping.
+        for part in bytes.split_inclusive(|b| *b == b'\n') {
+            if buf.len() + part.len() > EVENT_LINE_LIMIT {
+                return Err(Down::Gone);
+            }
+            buf.extend_from_slice(part);
+            if !part.ends_with(b"\n") {
+                continue;
+            }
+            let line = std::mem::take(&mut buf);
             let line = String::from_utf8_lossy(&line);
             if let Some(data) = line.trim_end().strip_prefix("data:")
                 && let Ok(event) = serde_json::from_str::<Value>(data.trim_start())
             {
                 if event["kind"] == "relay" {
                     // a message from a group there for a group here (crate::remote::relay)
-                    tokio::spawn(super::relay::take(app.clone(), h.clone(), client.clone(), event));
+                    super::relay::receive(app.clone(), h.clone(), client.clone(), event, cancel.clone());
                 } else {
                     app.emit(Event::Relayed { host: h.id, event });
                 }
@@ -414,32 +421,84 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
     if !query.is_empty() {
         url = format!("{url}?{}", query.join("&"));
     }
-    let Ok(bytes) = axum::body::to_bytes(body, 64 << 20).await else {
-        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
-    };
-    let ct = parts.headers.get(header::CONTENT_TYPE).cloned();
-    // the host takes few new connections from one address at once: a burst of requests (the app
-    // loading a group) may be turned away before anything was sent, so try again a little later
-    let mut tries = 0;
-    let res = loop {
-        let mut req = client.request(parts.method.clone(), &url).bearer_auth(&h.token).body(bytes.clone());
-        if let Some(ct) = &ct {
-            req = req.header(header::CONTENT_TYPE, ct.clone());
+    let request = || {
+        let req = client.request(parts.method.clone(), &url).bearer_auth(&h.token);
+        match parts.headers.get(header::CONTENT_TYPE) {
+            Some(ct) => req.header(header::CONTENT_TYPE, ct),
+            None => req,
         }
-        // Limit the wait for headers; downloads and event streams can run for longer.
-        match tokio::time::timeout(Duration::from_secs(120), req.send()).await {
-            Ok(Ok(r)) => break r,
-            Ok(Err(e)) if e.is_connect() && tries < 4 => {
-                tries += 1;
-                tokio::time::sleep(Duration::from_millis(100 << tries)).await;
+    };
+    let group_post = rest
+        .strip_prefix("groups/")
+        .and_then(|s| s.split_once('/'))
+        .filter(|_| parts.method == axum::http::Method::POST)
+        .map(|(_, tail)| tail);
+    let upload = matches!(group_post, Some("attachments" | "library/doc"));
+    // (the host turns away connections over its quotas without a word: it may be busy)
+    let offline = || {
+        refuse(
+            StatusCode::BAD_GATEWAY,
+            "remote_offline",
+            "the other computer cannot be reached right now (it may be off, or busy); try again in a moment",
+        )
+    };
+    let res = if upload {
+        // Uploads may run longer than the ordinary header timeout. Backpressure from the host
+        // reaches the webview, and a consumed stream cannot be replayed.
+        use axum::body::HttpBody;
+        use futures_util::StreamExt;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let library = group_post == Some("library/doc");
+        let too_large = || crate::api::ApiError::from(crate::library::too_large()).into_response();
+        if library && body.size_hint().lower() > crate::library::MAX_WRITE {
+            crate::api::discard_rejected_body(body.into_data_stream()).await;
+            return too_large();
+        }
+        let exceeded = Arc::new(AtomicBool::new(false));
+        let stream = futures_util::stream::try_unfold(
+            (body.into_data_stream(), 0u64, exceeded.clone()),
+            move |(mut incoming, size, exceeded)| async move {
+                let Some(chunk) = incoming.next().await.transpose()? else { return Ok(None) };
+                let size = size + chunk.len() as u64;
+                if library && size > crate::library::MAX_WRITE {
+                    crate::api::discard_rejected_body(incoming).await;
+                    exceeded.store(true, Ordering::Relaxed);
+                    return Err(axum::Error::new(crate::library::too_large()));
+                }
+                Ok(Some((chunk, (incoming, size, exceeded))))
+            },
+        );
+        let mut req = request().body(reqwest::Body::wrap_stream(stream));
+        if let Some(len) = parts.headers.get(header::CONTENT_LENGTH) {
+            req = req.header(header::CONTENT_LENGTH, len);
+        }
+        let res = req.send().await;
+        if exceeded.load(Ordering::Relaxed) {
+            return too_large();
+        }
+        match res {
+            Ok(r) => r,
+            Err(_) => return offline(),
+        }
+    } else {
+        let message = group_post == Some("messages");
+        let limit = if message { crate::api::MESSAGE_LIMIT } else { 64 << 20 };
+        let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
+            if message {
+                return crate::api::message_too_large();
             }
-            // (the host turns away connections over its quotas without a word: it may be busy)
-            _ => {
-                return refuse(
-                    StatusCode::BAD_GATEWAY,
-                    "remote_offline",
-                    "the other computer cannot be reached right now (it may be off, or busy); try again in a moment",
-                );
+            return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
+        };
+        // The host may turn away a burst of connections before a request was sent.
+        let mut tries = 0;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(120), request().body(bytes.clone()).send()).await {
+                Ok(Ok(r)) => break r,
+                Ok(Err(e)) if e.is_connect() && tries < 4 => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(100 << tries)).await;
+                }
+                _ => return offline(),
             }
         }
     };
