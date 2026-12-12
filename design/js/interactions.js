@@ -52,44 +52,7 @@
     const el = $(".toast", app);
     setTimeout(() => el.remove(), 2000);
   }
-  function select(button) {
-    const seg = button.closest(".seg");
-    if (!seg) return;
-    const old = $("[aria-pressed=true]", seg);
-    if (old === button) return;
-    // Finish a previous slide before measuring a rapid keyboard change.
-    seg.slide?.finish();
-    const dx = old.offsetLeft - button.offsetLeft;
-    old.setAttribute("aria-pressed", "false");
-    button.setAttribute("aria-pressed", "true");
-    // Move only the backing, never the glyph or label.
-    if (!Q.reduced()) {
-      const bg = document.createElement("span");
-      bg.style.cssText = `position:absolute;inset:3px auto 3px ${button.offsetLeft}px;width:${button.offsetWidth}px;background:var(--surface-float);border-radius:11px;z-index:-1;`;
-      seg.append(bg);
-      button.style.background = "transparent";
-      const run = animate(
-        bg,
-        [
-          { transform: `translateX(${dx}px)`, width: old.offsetWidth + "px" },
-          { transform: `translateX(${dx * 0.18}px) scaleX(1.1)` },
-          { transform: "none" },
-        ],
-        "step",
-        "ease",
-      );
-      seg.slide = run;
-      run.onfinish = () => {
-        if (seg.slide === run) seg.slide = null;
-        bg.remove();
-        button.style.background = "";
-      };
-    }
-  }
-  function dismiss(app) {
-    $(".shade", app)?.remove();
-    all(".canvas,.rail,.chrome", app).forEach((el) => (el.inert = false));
-  }
+  const { select, dismiss } = Q;
   const end = (app) => {
     const history = $(".history", app);
     if (history) history.scrollTop = history.scrollHeight;
@@ -97,18 +60,26 @@
   function show(app, key, id) {
     if (!app || !$(".panel", app)) return;
     dismiss(app);
+    const seg = $(".panel .seg", app);
+    const active = $("[aria-pressed=true]", seg);
+    const next = $('[data-key="' + Q.panelKey(key) + '"]', seg);
+    const body = $(".panel-content", app);
+    const back = app.classList.contains("wide") && !Q.wide(key);
+    const direction = back || (!Q.wide(key) && active.offsetLeft > next.offsetLeft) ? -1 : 1;
+    app.panelPositions ??= {};
+    if (!app.classList.contains("wide")) app.panelPositions[active.dataset.key] = body.scrollTop;
     app.classList.toggle("wide", Q.wide(key));
     app.classList.remove("collapsed");
     $(".panel", app).inert = false;
-    select($(`.panel .seg [data-key="${Q.panelKey(key)}"]`, app));
-    const body = $(".panel-content", app);
-    body.innerHTML = Q.panelContent(key, id, app.finishedTasks);
-    body.scrollTop = 0;
-    body.refreshEdges?.();
-    animate(body, [
-      { opacity: 0, transform: "translateX(10px)" },
-      { opacity: 1, transform: "none" },
-    ]);
+    select(next);
+    Q.swap(body, Q.panelContent(key, id, app.finishedTasks), direction, app.panelPositions[key] || 0);
+    if (key === "group" && app.classList.contains("paused")) {
+      const switcher = $("[data-act=pauseGroup]", body);
+      switcher.setAttribute("aria-checked", false);
+      switcher.click();
+    }
+    if (key === "board" && !$(".dial circle:not(.earned)", body)) Q.celebrate($(".board", body));
+    if (back) next.focus({ preventScroll: true });
     if (Q.wide(key)) $("button", body)?.focus({ preventScroll: true });
   }
   function inputState(box) {
@@ -143,6 +114,8 @@
     const decision = $(".decision.open", app || box);
     if (decision && $(".replying", box)?.dataset.ask === "true") answer(decision, text);
     const stream = app && $(".stream", app);
+    const previous = stream?.lastElementChild,
+      top = previous?.getBoundingClientRect().top;
     if (stream) {
       stream.insertAdjacentHTML("beforeend", Q.message("boss", esc(text), "刚刚", file ? Q.sheet() : ""));
       animate(
@@ -158,6 +131,11 @@
     box.replaceWith(document.createRange().createContextualFragment(Q.composer()));
     if (app) {
       end(app);
+      if (previous) {
+        const dy = Math.min(160, top - previous.getBoundingClientRect().top);
+        animate(stream, [{ translate: "0 " + dy + "px" }, { translate: "none" }], "shift", "flow");
+        Q.arrive($(".receipt", stream.lastElementChild), 0, 4, 210);
+      }
       $(".composer textarea", app)?.focus({ preventScroll: true });
     }
   }
@@ -179,6 +157,7 @@
       const picker = $(".picker");
       if (picker) picker.remove();
       else if (app && $(".shade", app)) dismiss(app);
+      else if (app && Q.closeProfile(app)) return;
       else if (app?.classList.contains("wide")) show(app, $(".seg [aria-pressed=true]", app).dataset.key);
       else if (app) $(".member.open .member-summary", app)?.click();
     }
@@ -234,7 +213,7 @@
       case "motion":
         root.dataset.motion = Q.reduced() ? "full" : "reduce";
         if (Q.reduced()) Q.finishMotion();
-        all('[role="switch"][data-act=motion]').forEach((el)=>el.setAttribute("aria-checked",Q.reduced()));
+        all('[role="switch"][data-act=motion]').forEach((el) => el.setAttribute("aria-checked", Q.reduced()));
         Q.toolbar?.();
         break;
       case "theme":
@@ -258,12 +237,15 @@
         member.outerHTML = Q.member(member.dataset.name, "busy");
         break;
       case "profile":
+        if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, b);
         go("member", $(".group-head h2", app || document)?.textContent, member?.dataset.name);
         break;
       case "chat":
+        if (app && Q.closeProfile(app)) return;
         go("chat", $(".group-head h2", app || document)?.textContent);
         break;
       case "group":
+        if (b.classList.contains("selected") && $(".conversation", app)) return Q.closeProfile(app);
         go("chat", b.title);
         break;
       case "remoteGroup":
@@ -280,15 +262,21 @@
         $(".panel", app).inert = app.classList.toggle("collapsed");
         break;
       case "back":
+        if (!app) return;
         show(app, Q.panelKey($(".panel .seg [aria-pressed=true]", app).dataset.key));
         break;
       case "tab":
+        if (b.getAttribute("aria-pressed") === "true" && !app?.classList.contains("wide")) break;
         show(app, key);
         break;
-      case "complete":
-        Q.complete(b);
+      case "complete": {
+        const verify = $("[data-act=verifyTask]", b.closest(".task-card"));
+        if (verify) verify.click();
+        else Q.complete(b);
         break;
+      }
       case "task":
+      case "organize":
       case "libraryDoc":
       case "diff":
       case "preview":
@@ -305,6 +293,7 @@
       case "choose": {
         const d = b.closest(".decision");
         all("[data-choice]", d).forEach((x) => x.setAttribute("aria-pressed", x === b));
+        animate($(".choice-letter", b), [{ scale: ".72" }, { scale: "1.12" }, { scale: "1" }]);
         $("[data-act=answer]", d).disabled = false;
         break;
       }
@@ -319,15 +308,20 @@
           "afterbegin",
           `<span class="replying line meta" data-name="${name}" data-ask="${!!b.closest(".decision")}">回复 ${name}${tool("close", "取消回复", "remove", "mini")}</span>`,
         );
+        Q.arrive($(".replying", box), 0, 8);
         area.focus();
         break;
       }
       case "attach":
-        if (!$(".file-chip", box)) $(".staged", box).insertAdjacentHTML("beforeend", Q.fileChip());
+        if (!$(".file-chip", box)) {
+          const staged = $(".staged", box);
+          Q.morph(staged, () => staged.insertAdjacentHTML("beforeend", Q.fileChip()));
+          Q.arrive($(".file-chip", box), -10, 6);
+        }
         inputState(box);
         break;
       case "remove":
-        b.parentElement.remove();
+        Q.morph($(".staged", box), () => b.parentElement.remove());
         inputState(box);
         break;
       case "at":
@@ -350,11 +344,26 @@
       case "send":
         send(box, app);
         break;
-      case "copy":
-        navigator.clipboard.writeText($(".text", member).innerText).then(
-          () => toast(app, "已复制"),
-          () => toast(app, "未能访问剪贴板"),
-        );
+      case "verifyTask":
+        if (!b.dataset.status && !b.closest(".board").hasAttribute("aria-busy")) {
+          const board = b.closest(".board");
+          board.inert = true;
+          Q.verify(b, "正在验证", "验证通过").then(async () => {
+            await Q.delay(320);
+            if (!b.isConnected) return;
+            const row = b.closest(".task-card");
+            Q.morph(row, () => b.parentElement.remove());
+            board.inert = false;
+            Q.complete($(".task-state", row));
+          });
+        }
+        break;
+      case "toChat":
+        if (app) {
+          if (app.clientWidth < 965) $("[data-act=panel]", app)?.click();
+          area.focus({ preventScroll: true });
+          Q.arrive(box, 0, 5);
+        }
         break;
       default:
         if (app) toast(app, "设计预览 · 不会更改本机数据");
