@@ -8,6 +8,14 @@
   }
 }
 
+/* design/css/base.css: a layer arriving into place */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 @keyframes q-fade {
   from {
     opacity: 0;

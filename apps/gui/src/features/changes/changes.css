@@ -1,174 +1,132 @@
-/* Changes sheet: turns and repositories, then a diff. */
-.changes-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--weight-semibold);
-}
-
-.changes-sub {
-  font-size: var(--text-xs);
-}
-
-.changes-sec {
-  display: grid;
-  gap: 2px;
-}
-
-.changes-sec h3 {
+/* The 改动 tab (design/js/pages/detail.js changes, inspect.js diff): each repository as a section of
+ * rows (its uncommitted files, its unmerged commits, its recent commits); a diff as a code snippet. */
+.changes {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 4px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  flex-direction: column;
+  gap: var(--list-gap);
+  padding: 0 var(--panel-pad) var(--md);
 }
 
 .changes-root {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.changes-kind {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-medium);
-  color: var(--text-3);
-  background: var(--surface-hover);
-}
-
-.changes-file {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: start;
-  color: var(--text-2);
-  background: none;
-  cursor: pointer;
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
+  flex-direction: column;
+  gap: var(--list-gap);
 }
 
-.changes-file:hover {
-  color: var(--text-1);
-  background: var(--surface-hover);
+.changes-root + .changes-root {
+  margin-top: var(--sm);
+  padding-top: var(--sm);
+  border-top: 1px solid var(--line-faint);
 }
 
-.changes-path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.chg {
-  flex: none;
-  min-width: 34px;
-  padding: 0 2px;
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-medium);
-  text-align: center;
+.changes-root > .section-title > svg {
   color: var(--text-3);
 }
 
-.chg--A {
-  color: var(--ok);
-}
-
-.chg--D,
-.chg--U {
-  color: var(--danger);
-}
-
-.changes-recent summary {
-  padding: 6px 8px;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-  cursor: pointer;
-}
-
-.diff {
-  margin: 0;
-  padding: 10px 0;
-  border-radius: var(--radius-md);
-  overflow: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
-  background: var(--surface-sunken);
-}
-
-.diff-line {
+.changes-note {
   display: block;
-  padding: 0 12px;
-  white-space: pre-wrap;
+  padding: 0 var(--row-pad) var(--xs);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
   overflow-wrap: anywhere;
 }
 
-.diff-line--add {
-  background: var(--ok-soft);
+/* a change in words; only a deletion or a conflict asks for attention */
+.chg--D,
+.chg--U {
+  color: var(--danger) !important;
 }
 
-.diff-line--del {
-  background: var(--danger-soft);
+/* ------------------------------------------------------------------ the diff */
+.snippet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md);
+  min-width: 0;
 }
 
-.diff-line--hunk {
-  color: var(--text-3);
-}
-
-.diff-line--meta {
-  color: var(--text-4);
-}
-
-.diff-empty {
-  padding: 14px;
-  color: var(--text-3);
-}
-
-.changes-label {
-  padding: 2px 8px;
-  font-size: var(--text-2xs);
-  color: var(--text-4);
-}
-
-/* every row says it opens its diff (quiet until the row is hovered or focused) */
-.changes-go {
-  display: inline-flex;
-  flex: none;
+.snippet-bar {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  font-size: var(--text-2xs);
+  min-height: var(--compact);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
   color: var(--text-4);
-  transition: color var(--dur-fast);
 }
 
-.changes-go svg {
-  transition: transform var(--dur-fast) var(--ease-standard);
+.diff {
+  display: grid;
+  gap: var(--row-pad);
+  margin: 0;
+  padding: var(--sm);
+  border-radius: var(--r-row);
+  background: var(--surface-sunken);
+  font: var(--code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: clip;
 }
 
-.changes-file:hover .changes-go,
-.changes-file:focus-visible .changes-go {
+.diff > span {
+  display: block;
+  min-width: 0;
+  padding: var(--tight);
+  border-radius: 6px;
   color: var(--text-2);
 }
 
-.changes-file:hover .changes-go svg,
-.changes-file:focus-visible .changes-go svg {
-  transform: translateX(2px);
+.diff.split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.diff.split > :not(.diff-del, .diff-add) {
+  grid-column: 1 / -1;
+}
+
+.diff.split > .diff-del {
+  grid-column: 1;
+}
+
+.diff.split > .diff-add {
+  grid-column: 2;
+}
+
+.diff:not(.single) > .diff-del {
+  background: var(--danger-soft);
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
+.diff:not(.single) > .diff-add {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+  color: var(--ok);
+}
+
+.diff > .diff-ctx {
+  color: var(--text-3);
+}
+
+/* where a hunk starts (the function git names), then the file it belongs to */
+.diff > .diff-hunk {
+  padding-block: 0;
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.diff > .diff-file {
+  padding-block: var(--xs) 0;
+  font: var(--code);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.diff > .diff-file:not(:first-child) {
+  margin-top: var(--sm);
+}
+
+.diff-empty {
+  padding: var(--md);
+  font: var(--meta);
+  color: var(--text-4);
 }

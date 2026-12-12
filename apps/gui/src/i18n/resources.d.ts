@@ -114,12 +114,10 @@ export interface Resources {
     };
   };
   "changes": {
-    "note": "Files the team changed in this folder (read-only)";
     "loading": "Loading…";
-    "back": "Back to changes";
+    "back": "Changes";
     "readFailed": "(Couldn't load: {{error}})";
     "allCommitted": "All changes in the files are committed to git";
-    "uncommittedLabel": "Not committed (in the files, not yet in git history)";
     "uncommittedSub": "{{repo}} · not committed";
     "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
     "commitCount_one": "{{count}} commit";
@@ -133,7 +131,6 @@ export interface Resources {
     "rootsHidden_one": "{{count}} more repository or worktree is not listed here.";
     "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.";
     "recentCommits": "Recent git commits";
-    "viewDiff": "Diff";
     "noDiff": "No differences";
     "kind": {
       "repo": "Git repo";
@@ -162,6 +159,17 @@ export interface Resources {
         "short": "Con";
         "full": "Conflict";
       };
+    };
+    "fileCount_one": "{{count}} file";
+    "fileCount_other": "{{count}} files";
+    "lines_one": " line";
+    "lines_other": " lines";
+    "split": "Side by side";
+    "join": "Inline";
+    "mode": {
+      "compare": "Diff";
+      "before": "Before";
+      "after": "After";
     };
   };
   "chat": {
@@ -325,16 +333,21 @@ export interface Resources {
     "emptyFolder": "Empty folder";
     "emptyRoot": "This folder is empty";
     "treeLabel": "Project files";
-    "back": "Back to files";
+    "back": "Files";
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
     "download": "Download and open";
+    "title": "Working folder";
+    "items_one": " item";
+    "items_other": " items";
+    "pathLabel": "Current folder";
+    "ancestors": "Parent folders";
   };
   "library": {
     "loading": "Loading…";
     "empty": "Nothing in the library yet. Decisions, rules and notes the team keeps beyond one task go here.";
     "new": "New document";
     "addFile": "Add a file";
-    "back": "Back to the library";
+    "back": "Library";
     "changed": "changed {{when}}";
     "changedBy": "{{by}} · {{when}}";
     "edit": "Edit";
@@ -355,6 +368,12 @@ export interface Resources {
     "summary": "Summary";
     "summaryHint": "One line on what it holds";
     "body": "Text (Markdown)";
+    "title": "Library";
+    "more": "More actions";
+    "moreTitle": "Document actions";
+    "remove": "Delete document";
+    "versionsTitle": "Versions";
+    "editTitle": "Edit document";
   };
   "members": {
     "page": {
