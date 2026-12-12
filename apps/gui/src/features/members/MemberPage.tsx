@@ -47,24 +47,42 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       active = false;
     };
   }, [api, groupId, name, m?.status, runSeq]);
+  const openRunStatus = runs.find((run) => run.id === openRun)?.status;
   useEffect(() => {
     if (openRun === null) return;
     let active = true;
-    api.runLog(groupId, openRun).then(
-      (text) => {
-        if (active) setLog({ run: openRun, text });
-      },
-      (e) => {
-        if (active) {
-          setOpenRun(null);
-          actions.fail(String((e as Error).message));
-        }
-      },
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    let end = 0;
+    let tail = "";
+    const refresh = () =>
+      api.runLogTail(groupId, openRun, end).then(
+        (page) => {
+          if (active) {
+            if (typeof page === "string") {
+              tail = page;
+            } else if (page.end !== end || page.text) {
+              const text = page.before === end ? tail + page.text : page.text;
+              const lines = text.split("\n");
+              tail = lines.slice(text.endsWith("\n") ? -401 : -400).join("\n");
+              end = page.end;
+            }
+            setLog({ run: openRun, text: tail });
+            if (openRunStatus === "running") timer = setTimeout(refresh, 5000);
+          }
+        },
+        (e) => {
+          if (active) {
+            setOpenRun(null);
+            actions.fail(String((e as Error).message));
+          }
+        },
+      );
+    void refresh();
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [api, groupId, openRun, m?.status, m?.activity, runSeq]);
+  }, [api, groupId, openRun, openRunStatus]);
   const toggleLog = (id: number) => {
     setOpenRun((cur) => (cur === id ? null : id));
   };

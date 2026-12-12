@@ -277,6 +277,8 @@ export interface Resources {
     };
   };
   "errors": {
+    "library_too_large": "Library files can be up to 64 MiB. Send larger files as attachments.";
+    "message_too_large": "Message exceeds 2 MiB. Send the content as an attachment.";
     "group_name_empty": "The group needs a name.";
     "message_empty": "The message is empty.";
     "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.";
@@ -300,7 +302,7 @@ export interface Resources {
     "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log.";
     "card_parent_derived": "A parent card moves with its subtasks; it can't be moved by hand.";
     "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
-    "remote_offline": "That computer cannot be reached right now.";
+    "remote_offline": "That computer cannot be reached right now (it may be off, or busy). Try again in a moment.";
     "remote_forbidden": "That can only be done on the computer itself.";
     "revoked": "That computer has removed this one.";
     "library_bad_name": "\"{{name}}\" is not a valid library name: use a relative path like rules/taste.md";
@@ -336,6 +338,7 @@ export interface Resources {
     "removeTitle": "Remove {{name}}?";
     "removeBody": "It leaves the library. Its versions are kept, so it can be restored.";
     "noPreview": "This file is not text, so it isn't shown here. Open it to see it.";
+    "tooLarge": "This file is too large to show here. Open it to see it.";
     "newTitle": "New document";
     "save": "Save";
     "name": "Name";
@@ -417,6 +420,7 @@ export interface Resources {
     };
   };
   "notices": {
+    "relay_failed": "Could not receive the message from {{group}} on {{computer}}: {{reason}}. It remains queued for retry.";
     "card_assigned": "@{{member}} #card-{{card}} {{title}}";
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";

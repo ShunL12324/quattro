@@ -1,6 +1,6 @@
 // Shows a file in the system's file manager (desktop app only); opens a file that is not on this
 // computer (a paired computer's, through the local daemon).
-import { ApiError, errorText, inTauri } from "./api";
+import { ApiError, inTauri } from "./api";
 import { actions } from "./store";
 
 /**
@@ -14,13 +14,12 @@ export async function openDownload(url: string, name: string) {
     return;
   }
   try {
-    const res = await fetch(url);
-    if (!res.ok) throw ApiError.from(await res.text());
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const source = new URL(url);
+    source.searchParams.delete("token");
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("open_download", bytes, { headers: { "x-name": encodeURIComponent(name) } });
+    await invoke("open_download", { resource: source.pathname + source.search, name });
   } catch (e) {
-    actions.fail(errorText(e));
+    actions.fail(ApiError.from(String(e)).message);
   }
 }
 

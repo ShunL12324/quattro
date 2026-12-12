@@ -19,10 +19,10 @@ mod text;
 pub mod wechat;
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -36,7 +36,8 @@ use crate::app::App;
 use crate::model::{BOSS, Event, Group, Message};
 use crate::store::{ChannelState, MessageExtra};
 
-/// A message the boss wrote while no group was chosen is kept this long for the next `/N`.
+/// Messages the boss writes while no group is chosen are kept this long for the next `/N` (all of
+/// them, in order; older ones are not sent, and the boss is told which).
 const STASH_FOR: Duration = Duration::from_secs(10 * 60);
 /// The ids of the boss's latest messages kept to skip a repeated delivery.
 const RECENT: usize = 64;
@@ -47,7 +48,7 @@ const MAX_MEDIA: usize = 2;
 pub struct Hub {
     channels: Vec<Arc<dyn Channel>>,
     logins: Mutex<HashMap<&'static str, Login>>,
-    stash: Mutex<HashMap<&'static str, (Instant, Inbound)>>,
+    stash: Mutex<HashMap<&'static str, Vec<(SystemTime, Inbound)>>>,
     pollers: Mutex<HashMap<&'static str, CancellationToken>>,
     /// One push at a time per daemon (the budget is counted in order).
     send_lock: tokio::sync::Mutex<()>,
@@ -458,7 +459,7 @@ async fn receive(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
         return Ok(());
     }
     let Some(group) = focused(app, id)? else {
-        lock(&app.im.stash).insert(ch_id_static(ch), (Instant::now(), m));
+        lock(&app.im.stash).entry(ch_id_static(ch)).or_default().push((SystemTime::now(), m));
         return say(app, ch, &format!("{}\n\n{}", words.no_current(), list_text(app, id, words)?)).await;
     };
     deliver(app, ch, &group, &text, &m, words).await?;
@@ -552,6 +553,15 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, g: &Group, text: &str, m: &In
     Ok(())
 }
 
+/// A message's start, to tell the boss which one is meant.
+fn preview(m: &Inbound, w: Words) -> String {
+    let text = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return w.media_only();
+    }
+    if text.chars().count() > 20 { text.chars().take(20).collect::<String>() + "…" } else { text }
+}
+
 fn label(g: &Group) -> String {
     format!("#{} {}", g.id, g.name)
 }
@@ -581,15 +591,30 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
         };
         let Some(g) = find_group(app, key)? else { return say(app, ch, &w.no_such_group(key)).await };
         focus(app, id, g.id)?;
-        let stashed = lock(&app.im.stash).remove(id).filter(|(at, _)| at.elapsed() < STASH_FOR);
+        // what was written before a group was chosen goes first, in order; too old, the boss is told
+        let held = lock(&app.im.stash).remove(id).unwrap_or_default();
+        let (fresh, stale): (Vec<_>, Vec<_>) =
+            held.into_iter().partition(|(at, _)| at.elapsed().unwrap_or_default() < STASH_FOR);
+        let sent_any = !fresh.is_empty() || !text.is_empty();
+        for (_, held) in fresh {
+            deliver(app, ch, &g, held.text.trim(), &held, w).await?;
+        }
         if !text.is_empty() {
-            return deliver(app, ch, &g, text, m, w).await;
+            deliver(app, ch, &g, text, m, w).await?;
         }
-        if let Some((_, held)) = stashed {
-            let text = held.text.trim().to_string();
-            return deliver(app, ch, &g, &text, &held, w).await;
-        }
-        return say(app, ch, &format!("{}\n{}", w.switched(&label(&g)), group_status(app, &g, ch, w)?)).await;
+        let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
+        let note = (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60));
+        return match (sent_any, note) {
+            (true, None) => Ok(()),
+            (true, Some(note)) => say(app, ch, &note).await,
+            (false, note) => {
+                let mut reply = format!("{}\n{}", w.switched(&label(&g)), group_status(app, &g, ch, w)?);
+                if let Some(note) = note {
+                    reply = format!("{note}\n\n{reply}");
+                }
+                say(app, ch, &reply).await
+            }
+        };
     }
     match verb.as_str() {
         "list" | "ls" | "l" | "g" | "群" => say(app, ch, &list_text(app, id, w)?).await,
@@ -715,7 +740,7 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
     }
     let w = Words::new(&st.lang);
     let text = compose(app, &g, message, ch.as_ref(), &st, w)?;
-    let sent = send_with_media(app, ch.as_ref(), &g, message, text).await?;
+    let sent = send_with_media(app, ch.as_ref(), &g, std::slice::from_ref(message), text).await?;
     if !sent {
         app.db().outbox_add(&cid, group_id, message.id)?;
     }
@@ -747,17 +772,33 @@ fn compose(app: &App, g: &Group, m: &Message, ch: &dyn Channel, st: &ChannelStat
     Ok(out)
 }
 
-/// Sends the text, then up to two of the message's images or files while the budget allows.
-/// False when the channel refused the text (the push is held).
-async fn send_with_media(app: &App, ch: &dyn Channel, g: &Group, m: &Message, text: String) -> Result<bool> {
+/// Sends the text, then up to two of the messages' images or files while the budget allows; the
+/// text says how many are not sent. False when the channel refused the text (the push is held).
+async fn send_with_media(app: &App, ch: &dyn Channel, g: &Group, ms: &[Message], mut text: String) -> Result<bool> {
     let cid = ch.id();
     let _guard = app.im.send_lock.lock().await;
     app.im.sending.fetch_add(1, Ordering::SeqCst);
     let result = async {
+        // looked at again under the lock: a push that went out meanwhile may have used the last one
         let st = app.db().channel_state(cid)?;
+        if !can_push(&st, ch) {
+            return Ok(false);
+        }
         let (Some(auth), Some(token)) = (auth_of(&st), st.reply_token.clone()) else { return Ok(false) };
         let mut sent = 0;
         let mut refused = false;
+        // a push is kept back for the boss's next message (see `compose`), the text takes one
+        let room = ch.caps().pushes_per_inbound.map(|b| (i64::from(b) - st.sent - 2).max(0) as usize);
+        let mut files: Vec<PathBuf> = vec![];
+        for p in ms.iter().flat_map(|m| media_of(g, m)) {
+            if !files.contains(&p) {
+                files.push(p);
+            }
+        }
+        let (media, left) = media_to_send(files, ch.caps().max_file_bytes, room);
+        if left > 0 {
+            text.push_str(&format!("\n{}", Words::new(&st.lang).files_not_sent(left)));
+        }
         let outcome = ch.send(&auth, &token, Outbound::Text(text)).await;
         match outcome {
             Ok(()) => sent += 1,
@@ -767,15 +808,8 @@ async fn send_with_media(app: &App, ch: &dyn Channel, g: &Group, m: &Message, te
             }
         }
         if !refused {
-            let budget = ch.caps().pushes_per_inbound.map(i64::from);
-            for path in media_of(g, m).into_iter().take(MAX_MEDIA) {
-                if budget.is_some_and(|b| st.sent + sent + 1 >= b) {
-                    break;
-                }
+            for path in media {
                 let Ok(bytes) = std::fs::read(&path) else { continue };
-                if bytes.len() as u64 > ch.caps().max_file_bytes {
-                    continue;
-                }
                 let name = crate::attachments::display_name(&path);
                 let item = if is_image(&name) { Outbound::Image { bytes } } else { Outbound::File { name, bytes } };
                 match ch.send(&auth, &token, item).await {
@@ -817,10 +851,20 @@ fn is_image(name: &str) -> bool {
     matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp")
 }
 
+/// Which of a push's files go with it: those the channel takes (by size), up to [`MAX_MEDIA`] and
+/// the pushes left (`room`); and how many do not.
+fn media_to_send(files: Vec<PathBuf>, max_bytes: u64, room: Option<usize>) -> (Vec<PathBuf>, usize) {
+    let total = files.len();
+    let fit = |p: &PathBuf| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= max_bytes);
+    let send: Vec<PathBuf> = files.into_iter().filter(fit).take(MAX_MEDIA.min(room.unwrap_or(MAX_MEDIA))).collect();
+    let left = total - send.len();
+    (send, left)
+}
+
 /// The files a message carries: its attachments, and the attachments its text links to.
-fn media_of(g: &Group, m: &Message) -> Vec<std::path::PathBuf> {
+fn media_of(g: &Group, m: &Message) -> Vec<PathBuf> {
     let cwd = Path::new(&g.cwd);
-    let mut out: Vec<std::path::PathBuf> = m.attachments.iter().map(std::path::PathBuf::from).collect();
+    let mut out: Vec<PathBuf> = m.attachments.iter().map(PathBuf::from).collect();
     for name in crate::attachments::linked_names(&m.text) {
         if let Ok(p) = crate::attachments::named(cwd, &name)
             && !out.contains(&p)
@@ -835,23 +879,31 @@ fn media_of(g: &Group, m: &Message) -> Vec<std::path::PathBuf> {
 /// push per group. Returns how many messages were held.
 async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
     let cid = ch.id();
-    let held = app.db().outbox_take(cid)?;
+    // (a held push leaves the outbox once it went out, or is no longer to send: one the channel
+    // refuses again, or a failure on the way, keeps it and every one after it for next time)
+    let held = app.db().outbox(cid)?;
     if held.is_empty() {
         return Ok(0);
     }
     let n = held.len();
     let w = Words::new(&app.db().channel_state(cid)?.lang);
-    let mut by_group: Vec<(i64, Vec<Message>)> = vec![];
-    for (gid, mid) in held {
-        let Ok(m) = app.db().message(gid, mid) else { continue };
+    let mut by_group: Vec<(i64, Vec<(i64, Message)>)> = vec![];
+    let mut gone = vec![];
+    for (entry, gid, mid) in held {
+        let Ok(m) = app.db().message(gid, mid) else {
+            gone.push(entry);
+            continue;
+        };
         if m.kind == "ask" && !app.db().open_asks(gid)?.iter().any(|a| a.id == m.id) {
+            gone.push(entry); // answered meanwhile
             continue;
         }
         match by_group.iter_mut().find(|(g, _)| *g == gid) {
-            Some((_, list)) => list.push(m),
-            None => by_group.push((gid, vec![m])),
+            Some((_, list)) => list.push((entry, m)),
+            None => by_group.push((gid, vec![(entry, m)])),
         }
     }
+    app.db().outbox_remove(&gone)?;
     for (i, (gid, list)) in by_group.into_iter().enumerate() {
         let g = app.db().group(gid)?;
         let st = app.db().channel_state(cid)?;
@@ -859,17 +911,15 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         if i == 0 {
             parts.push(w.held(n));
         }
-        for m in &list {
+        for (_, m) in &list {
             parts.push(compose(app, &g, m, ch, &st, w)?);
         }
-        let last = list.last().cloned().expect("a group with messages");
-        if !send_with_media(app, ch, &g, &last, parts.join("\n\n")).await? {
-            // refused again: back in the outbox
-            for m in &list {
-                app.db().outbox_add(cid, gid, m.id)?;
-            }
-            break;
+        let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
+        // each message is cut to one push already; together they can be longer
+        if !send_with_media(app, ch, &g, &msgs, text::capped(parts.join("\n\n"), w)).await? {
+            break; // refused again: this group's and the rest stay held
         }
+        app.db().outbox_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     emit_status(app);
     Ok(n)
@@ -927,5 +977,168 @@ pub async fn settle(app: &App, wait: Duration) {
     let until = Instant::now() + wait;
     while app.im.sending.load(Ordering::SeqCst) > 0 && Instant::now() < until {
         tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Config;
+    use crate::store::{MessageExtra, Store};
+    use futures_util::future::BoxFuture;
+
+    /// A channel that takes every push except those for one group (its window closed for it).
+    struct Fake {
+        refuse: &'static str,
+        sent: Mutex<Vec<String>>,
+    }
+
+    impl Channel for Fake {
+        fn id(&self) -> &'static str {
+            "wechat"
+        }
+        fn name(&self) -> &'static str {
+            "Fake"
+        }
+        fn caps(&self) -> channel::Caps {
+            channel::Caps {
+                plain_text: true,
+                max_text: 4000,
+                pushes_per_inbound: None,
+                reply_window: None,
+                max_file_bytes: 10,
+            }
+        }
+        fn login(
+            &self,
+            _: mpsc::UnboundedSender<LoginStep>,
+            _: mpsc::UnboundedReceiver<String>,
+        ) -> BoxFuture<'_, Result<Auth>> {
+            unimplemented!()
+        }
+        fn poll<'a>(&'a self, _: &'a Auth, _: &'a str) -> BoxFuture<'a, Result<channel::Batch, PollError>> {
+            unimplemented!()
+        }
+        fn send<'a>(&'a self, _: &'a Auth, _: &'a str, item: Outbound) -> BoxFuture<'a, Result<(), SendError>> {
+            Box::pin(async move {
+                let Outbound::Text(t) = item else { return Ok(()) };
+                if t.contains(self.refuse) {
+                    return Err(SendError::WindowClosed);
+                }
+                self.sent.lock().unwrap().push(t);
+                Ok(())
+            })
+        }
+        fn fetch<'a>(&'a self, _: &'a Auth, _: &'a channel::MediaRef) -> BoxFuture<'a, Result<Vec<u8>>> {
+            unimplemented!()
+        }
+    }
+
+    /// Held pushes leave the outbox only once sent: a group refused again keeps its own and every
+    /// group's after it, and an answered decision is dropped.
+    #[tokio::test]
+    async fn held_pushes_stay_held_until_sent() {
+        let home = std::env::temp_dir().join(format!("quattro-im-flush-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let cwd = home.to_string_lossy().into_owned();
+        {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            db.save_channel_state(&st).unwrap();
+            for name in ["alpha", "bravo", "charlie"] {
+                let g = db.create_group(name, &cwd).unwrap();
+                let m = db.insert_message(
+                    g.id,
+                    "lead",
+                    &format!("news from {name}"),
+                    &[],
+                    "chat",
+                    &MessageExtra::default(),
+                );
+                db.outbox_add("wechat", g.id, m.unwrap().id).unwrap();
+            }
+        }
+        let ch = Fake { refuse: "bravo", sent: Default::default() };
+        assert_eq!(flush(&app, &ch).await.unwrap(), 3);
+        let sent = ch.sent.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].contains("news from alpha"));
+        let held: Vec<i64> = app.db().outbox("wechat").unwrap().into_iter().map(|(_, g, _)| g).collect();
+        assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// The files that go with a push: those the channel takes, at most two and the pushes left;
+    /// the rest are counted (and said in the text).
+    #[test]
+    fn files_too_many_or_too_large_are_counted() {
+        let dir = std::env::temp_dir().join(format!("quattro-im-media-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, len: usize| {
+            let p = dir.join(name);
+            std::fs::write(&p, vec![b'x'; len]).unwrap();
+            p
+        };
+        let (big, a, b, c) = (file("big", 11), file("a", 3), file("b", 3), file("c", 3));
+        let gone = dir.join("gone");
+        let (send, left) = media_to_send(vec![big.clone(), a.clone(), gone.clone(), b.clone(), c.clone()], 10, None);
+        assert_eq!((send, left), (vec![a.clone(), b.clone()], 3));
+        assert_eq!(media_to_send(vec![a.clone(), b.clone()], 10, Some(1)), (vec![a.clone()], 1));
+        assert_eq!(media_to_send(vec![a.clone()], 10, Some(0)), (vec![], 1));
+        assert!(Words::new("zh-CN").files_not_sent(3).contains("3 个文件"));
+        assert_eq!(Words::new("en").files_not_sent(1), "1 more file was not sent here; see it in the Quattro app.");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Messages written before a group is chosen all go to it, in order, before the text sent with
+    /// `/N`; one kept too long is not sent, and the boss is told which.
+    #[tokio::test]
+    async fn messages_before_a_group_is_chosen_all_go_or_are_named() {
+        let home = std::env::temp_dir().join(format!("quattro-im-stash-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let cwd = home.to_string_lossy().into_owned();
+        let g = {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.lang = "en".into();
+            db.save_channel_state(&st).unwrap();
+            db.create_group("other", &cwd).unwrap();
+            db.create_group("work", &cwd).unwrap()
+        };
+        let ch = Fake { refuse: "never", sent: Default::default() };
+        let inbound = |id: &str, text: &str| Inbound {
+            id: id.into(),
+            from: "boss".into(),
+            text: text.into(),
+            voice: false,
+            voice_without_text: false,
+            media: vec![],
+            reply_token: None,
+            echo: false,
+        };
+        receive(&app, &ch, inbound("1", "first thing")).await.unwrap();
+        receive(&app, &ch, inbound("2", "second thing")).await.unwrap();
+        let long_ago = SystemTime::now() - STASH_FOR - Duration::from_secs(60);
+        lock(&app.im.stash)
+            .get_mut("wechat")
+            .unwrap()
+            .insert(0, (long_ago, inbound("0", "an old request from before lunch")));
+        receive(&app, &ch, inbound("3", &format!("/{} and this", g.id))).await.unwrap();
+        let posted: Vec<String> = app.db().messages(g.id, 0, None, 10).unwrap().into_iter().map(|m| m.text).collect();
+        assert_eq!(posted, ["first thing", "second thing", "and this"]);
+        let sent = ch.sent.lock().unwrap().clone();
+        let last = sent.last().unwrap();
+        assert!(last.contains("1 message") && last.contains("“an old request from …”"), "{last}");
+        std::fs::remove_dir_all(&home).ok();
     }
 }

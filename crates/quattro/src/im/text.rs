@@ -137,9 +137,29 @@ impl Words {
 
     pub fn no_current(&self) -> String {
         self.pick(
-            "还没选群：发 /list 看看有哪些，/编号 选一个，刚才的消息会补发过去。",
-            "No group chosen: /list shows them, /N picks one, and your message goes there.",
+            "还没选群：发 /list 看看有哪些，/编号 选一个，10 分钟内选好，刚才的消息会补发过去。",
+            "No group chosen: /list shows them, /N picks one; pick within 10 minutes and your messages go there.",
         )
+    }
+
+    /// Messages written with no group chosen, held too long to be sent now.
+    pub fn stash_expired(&self, previews: &[String], minutes: u64) -> String {
+        let n = previews.len();
+        if self.zh {
+            let list: Vec<String> = previews.iter().map(|p| format!("「{p}」")).collect();
+            format!("没选群时发的 {n} 条消息等了超过 {minutes} 分钟，没有发出，需要的话请重发：{}", list.join(" "))
+        } else {
+            let list: Vec<String> = previews.iter().map(|p| format!("“{p}”")).collect();
+            let what = if n == 1 { "1 message".to_string() } else { format!("{n} messages") };
+            format!(
+                "{what} written with no group chosen waited over {minutes} minutes and not sent; resend if needed: {}",
+                list.join(" ")
+            )
+        }
+    }
+
+    pub fn media_only(&self) -> String {
+        self.pick("[图片或文件]", "[image or file]")
     }
 
     pub fn voice_without_text(&self) -> String {
@@ -147,6 +167,15 @@ impl Words {
             "这条语音没有转出文字，打字发给我吧。",
             "That voice message came without a transcript; please type it.",
         )
+    }
+
+    /// Files of a push that did not go with it (too many, too large, or no pushes left).
+    pub fn files_not_sent(&self, n: usize) -> String {
+        match (self.zh, n) {
+            (true, n) => format!("另有 {n} 个文件没有发到这里，请在 Quattro 应用里查看。"),
+            (false, 1) => "1 more file was not sent here; see it in the Quattro app.".into(),
+            (false, n) => format!("{n} more files were not sent here; see them in the Quattro app."),
+        }
     }
 
     pub fn attach_failed(&self, err: &str) -> String {
@@ -223,11 +252,16 @@ pub fn plain(md: &str, w: Words) -> String {
             out.push(EMPHASIS.replace_all(line, "").into_owned());
         }
     }
-    let mut text = out.join("\n").trim().to_string();
+    capped(out.join("\n").trim().to_string(), w)
+}
+
+/// Text cut to one push, saying so.
+pub fn capped(text: String, w: Words) -> String {
     if text.chars().count() > MAX_PUSH {
-        text = text.chars().take(MAX_PUSH - 40).collect::<String>() + "\n" + &w.cut();
+        text.chars().take(MAX_PUSH - 40).collect::<String>() + "\n" + &w.cut()
+    } else {
+        text
     }
-    text
 }
 
 #[cfg(test)]

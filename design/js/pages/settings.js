@@ -38,7 +38,7 @@
           "通知与连接",
           row("待你决定时通知", toggle("通知")),
           row("远程控制", btn("管理", "remote", "link", "mini")),
-          row("聊天应用", btn("连接", "pair", "plus", "mini"), "微信与飞书"),
+          row("聊天应用", btn("连接", "channel", "plus", "mini"), "微信与飞书"),
         ) +
         panel(
           "本机引擎",
@@ -55,13 +55,13 @@
       panel(
         "这台电脑",
         row("允许其他电脑连接", toggle("允许连接"), "工作室 · Windows"),
-        row("已授权的设备", btn("添加设备", "pair", "plus", "mini")),
+        row("已授权的设备", btn("生成连接码", "invite", "plus", "mini")),
         row("Shun 的 MacBook", btn("撤销授权", "revoke", "", "mini destructive"), "上次访问 · 今天 14:21"),
       ) +
         panel(
           "其他电脑",
           row("Shun 的 MacBook", btn("查看群", "remoteGroup", "arrow-right", "mini"), "2 个可访问的群"),
-          row("办公室 Mac mini", btn("重试", "reconnect", "retry", "mini"), "暂时离线"),
+          Q.devicePicker(),
         ) +
         `<div class="spread">${btn("设置", "settings", "reply", "ghost")}${btn("连接其他电脑", "pair", "link", "primary")}</div>`,
     ],
@@ -112,14 +112,18 @@
         '<textarea class="field" placeholder="Markdown 正文"></textarea>' +
         footer("保存"),
     ],
-    pair: () => ["连接其他电脑", field("设备地址") + field("配对码") + footer("连接")],
+    invite: () => ["允许其他电脑连接", Q.invite() + btn("返回远程控制", "remote", "reply", "ghost")],
+    pair: () => ["连接其他电脑", Q.pairing() + btn("返回远程控制", "remote", "reply", "ghost")],
     log: () => [
       "运行日志",
       `<pre>14:17:06  read   attachments.ts\n14:18:42  test   pnpm test library\n14:19:03  edit   LibraryTab.tsx</pre>`,
     ],
   };
   function modal(app, key) {
-    $(".shade", app)?.remove();
+    const old = $(".shade:not(.leaving) .sheet-dialog", app);
+    const start = old?.getBoundingClientRect().height;
+    if (!old) app.launcher = document.activeElement;
+    Q.all(".shade", app).forEach((s) => s.remove());
     const [title, body] = dialogs[key](app);
     app.insertAdjacentHTML(
       "beforeend",
@@ -129,7 +133,14 @@
     $(".canvas", app).inert = true;
     $(".rail", app).inert = true;
     $(".chrome", app).inert = true;
-    ($("input", app) || $(".shade button", app))?.focus({ preventScroll: true });
+    const dialog = $(".sheet-dialog", app);
+    if (old) {
+      dialog.parentElement.style.animation = dialog.style.animation = "none";
+      Q.animate(dialog, [{ height: start + "px" }, { height: dialog.offsetHeight + "px" }], "shift", "flow");
+      Q.arrive($("h2", dialog), 12, 0);
+    }
+    Q.cascade(Q.all(":scope > .stack > *", dialog), 50);
+    ($("input", dialog) || $("button", dialog))?.focus({ preventScroll: true });
   }
   Object.assign(Q, { modal, dialogs });
 })();

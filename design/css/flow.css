@@ -1,0 +1,141 @@
+.outgoing,
+.leaving {
+  pointer-events: none !important;
+}
+.outgoing * {
+  animation: none !important;
+  transition: none !important;
+}
+.seg .thumb {
+  position: absolute;
+  transform-origin: 0 50%;
+  z-index: -1;
+  border-radius: 11px;
+  background: var(--surface-float);
+  box-shadow: 0 1px 3px #0001;
+}
+.seg:has(.thumb) [aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+.seg button {
+  transition-property: color, scale;
+}
+.rail-content {
+  isolation: isolate;
+}
+.group-row.selected,
+.group-row.selected:hover {
+  position: relative;
+  background: transparent;
+  box-shadow: none;
+}
+.group-row.selected::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--surface-raised);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 2px 4px #00000009;
+  border-radius: inherit;
+}
+.canvas:not(.single) > .profile {
+  grid-area: 2/1/3/-1;
+  position: relative;
+  z-index: 2;
+}
+.canvas.inspecting .panel,
+.canvas.inspecting [data-act="panel"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.canvas.inspecting .group-head {
+  grid-area: 1/1/2/-1;
+}
+.canvas.inspecting .group-head > *:not(.fill) {
+  position: relative;
+  z-index: 1;
+}
+.canvas.inspecting .conversation {
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+.canvas:not(.single) .conversation {
+  grid-area: 2/1/3/2;
+}
+.work-list {
+  overflow: clip;
+}
+.source-stack {
+  display: flex;
+  pointer-events: none;
+  flex: none;
+}
+.source-stack > span {
+  display: grid;
+  place-items: center;
+  margin-right: -5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface-float);
+  box-shadow: 0 0 0 2px var(--surface-main);
+  color: var(--text-2);
+}
+.source-stack > span:last-child {
+  margin-right: 0;
+}
+.source-stack svg {
+  width: 13px;
+  height: 13px;
+}
+.member {
+  transition: background-color 300ms cubic-bezier(0.4, 0, 0.4, 1);
+}
+.member-body {
+  opacity: 0;
+  translate: 0 -8px;
+  transition:
+    opacity var(--step) cubic-bezier(0.56, 0, 0.48, 1),
+    translate var(--step) var(--flow);
+}
+.member.open .member-body {
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity var(--step) var(--ease) 60ms,
+    translate var(--step) var(--flow) 50ms;
+}
+@supports (interpolate-size: allow-keywords) {
+  details:not(.moving *)::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size var(--shift) var(--flow),
+      opacity var(--fade),
+      content-visibility var(--shift) allow-discrete;
+  }
+  details[open]:not(.moving *)::details-content {
+    block-size: auto;
+    opacity: 1;
+    transition-delay: 0ms, 65ms, 0ms;
+  }
+  details[open] > :not(summary) {
+    animation: none;
+  }
+  [data-motion="reduce"] details::details-content {
+    transition: none !important;
+  }
+}
+@media (max-width: 760px) {
+  .collapsed .panel {
+    display: flex;
+  }
+  .canvas:not(.single) > .profile {
+    grid-column: 1;
+  }
+}
