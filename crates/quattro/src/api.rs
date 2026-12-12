@@ -445,6 +445,7 @@ async fn library_write(
     let g = group(&app, &key)?;
     use axum::body::HttpBody;
     if body.size_hint().lower() > crate::library::MAX_WRITE {
+        discard_rejected_body(body.into_data_stream()).await;
         return Err(crate::library::too_large().into());
     }
     let mode = crate::library::Mode::parse(&q.mode)?;
@@ -656,7 +657,14 @@ pub(crate) async fn save_upload(
     }
 }
 
-pub(crate) async fn stage_body(
+// Finish a rejected HTTP/1 upload so closing a connection with unread bytes does not
+// reset it before the client receives the error. Bound the wait for an unfinished sender.
+pub(crate) async fn discard_rejected_body(mut stream: axum::body::BodyDataStream) {
+    let _ =
+        tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(_)) = stream.next().await {} }).await;
+}
+
+async fn stage_body(
     dir: &std::path::Path,
     body: axum::body::Body,
     limit: Option<u64>,
@@ -673,6 +681,9 @@ pub(crate) async fn stage_body(
         let chunk = chunk.context("receiving file")?;
         size += chunk.len() as u64;
         if limit.is_some_and(|n| size > n) {
+            drop(file);
+            drop(temp);
+            discard_rejected_body(stream).await;
             return Err(crate::library::too_large());
         }
         file.write_all(&chunk).await.context("saving file")?;

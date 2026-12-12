@@ -32,6 +32,9 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-os = "2"
 
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
 # macOS title bar (src/mac_titlebar.rs): the native window buttons placed in the app's header
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
