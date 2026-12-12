@@ -12,7 +12,7 @@
     return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" title="${name}">
       <span class="group-icon">${i(icon, 20)}</span>
       <span class="clip fill">${name}</span>
-      ${!selected && badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
+      ${badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
     </button>`;
   }
   const rail = (active, empty) => `<aside class="rail stack">
@@ -65,7 +65,7 @@
   const wide = (key) => ["task", "preview", "diff", "libraryDoc", "organize"].includes(key);
   function panel(page) {
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
-      <div class="team-surface">${members(page === "expanded")}</div>${page === "decision" ? pin() : ""}
+      <div class="team-surface">${members(page === "expanded")}</div>
       <div class="work-list">${tabs(panelKey(page))}
       <div class="panel-content">${panelContent(page)}</div></div></aside>`;
   }
@@ -81,7 +81,7 @@
       <span class="group-icon">${i(glyph, 20)}</span>
       <div class="heading-copy line"><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}</div>
       ${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}
-      <span class="fill"></span>${profile ? "" : tool("panel", "切换侧栏", "panel")}
+      <span class="fill"></span>${page === "decision" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel")}
     </div></header>`;
     return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}">
       ${chrome()}${rail(group, empty)}<div class="canvas ${profile || empty ? "single" : ""}">

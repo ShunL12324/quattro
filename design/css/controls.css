@@ -181,7 +181,16 @@ button {
   color: var(--text-1);
   background: var(--surface-float);
   box-shadow: 0 1px 3px #0001;
-  font-weight: 600;
+}
+/* Paint emphasis without changing the advance widths of mixed-script labels. */
+.seg button[aria-pressed="true"],
+#guide nav a[aria-current],
+.group-row.selected .clip {
+  -webkit-text-stroke: 0.28px;
+}
+:is(.seg button, .group-row):not(:disabled):active {
+  translate: none;
+  scale: none;
 }
 .btn.hover {
   background: var(--surface-press);
@@ -276,6 +285,27 @@ summary .ic-chevron-right {
 .btn[data-status] {
   overflow: hidden;
   pointer-events: none;
+}
+/* Reserve the longest state label, a 16px icon and the control's normal gap. */
+.btn:is([data-act="copyCode"], [data-act="copySample"], [data-act="reconnect"], [data-act="devices"],
+        [data-act="verifyTask"], [data-act="updates"], [data-act="download"], [data-act="answer"]) {
+  --label-space: 3em;
+  --side: var(--sm);
+  width: calc(2 * var(--side) + var(--lg) + var(--tight) + var(--label-space));
+}
+.btn[data-act="verifyTask"] {
+  --label-space: 4em;
+}
+.btn[data-act="updates"] {
+  --label-space: 5em;
+}
+.btn[data-act="answer"] {
+  --label-space: 6em;
+  --side: var(--control-pad);
+}
+.btn[data-act="download"] {
+  --label-space: 10em;
+  --side: var(--control-pad);
 }
 .btn[data-status="busy"] {
   background: var(--surface-panel);

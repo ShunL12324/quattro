@@ -37,7 +37,7 @@
     </div>`;
   }
   const pin = () =>
-    `<button hidden class="pin line" data-act="question">${i("beacon", 16)}<span class="clip fill">待你决定 · 同名附件怎么处理？</span>${i("arrow-right", 14)}</button>`;
+    `<button hidden class="pin line" data-act="question" aria-label="待你决定 · 同名附件怎么处理？" title="待你决定 · 同名附件怎么处理？">${i("beacon", 16)}<span class="clip">待你决定<span class="pin-subject"> · 同名附件怎么处理？</span></span>${i("arrow-right", 14)}</button>`;
   const system = (text, icon = "library") => `<div class="notice center">${i(icon, 14)}${text}</div>`;
   const conversations = {
     海报与插画: ["海报的窄版也导出一份。", "窄版的标题已经改成两行，头像留白也调整好了。"],

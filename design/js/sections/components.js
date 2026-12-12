@@ -115,7 +115,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "基础控件",
-      "同一行只有一种高度。悬停提高一档底色，按下落 1 px，键盘焦点为 2 px 外框。不可操作时禁用，输入出错保留上下文。",
+      "同一行只有一种高度。普通按钮按下时下移 1 px，页签和群列表只移动选中底色。切换文字、图标和加载状态时，周围的控件留在原位。键盘焦点使用 2 px 外框。",
       sample(
         "34 px · 默认、悬停、按下、焦点、禁用",
         `<div class="line wrap">${["", "hover", "pressed", "focused", ""].map((c, j) => btn("新建", "sample", "plus", c, j === 4 ? "disabled" : "")).join("")}${btn("保存", "sample", "check", "primary")}</div>`,

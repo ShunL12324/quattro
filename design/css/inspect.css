@@ -44,6 +44,18 @@
   padding-top: var(--sm);
   gap: var(--list-gap);
 }
+.snippet .seg + .spread {
+  min-height: var(--compact);
+}
+.chart .amount,
+.chart .step-total {
+  display: inline-block;
+  min-width: 8.25ch;
+  text-align: right;
+}
+.chart .step-total {
+  min-width: 4ch;
+}
 .snippet pre {
   display: grid;
   gap: var(--row-pad);
