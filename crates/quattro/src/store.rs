@@ -148,6 +148,25 @@ CREATE TABLE IF NOT EXISTS relay_out (
     payload TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+-- A member's wake-up (crate::wakeups): at a time (due_at), or when a command it runs now and then
+-- succeeds (cmd: JSON list, run in cwd every `every` seconds). Removed when it fires or is cancelled.
+CREATE TABLE IF NOT EXISTS wakeups (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    member TEXT NOT NULL,
+    note TEXT NOT NULL,
+    due_at TEXT,
+    cmd TEXT,
+    cwd TEXT,
+    every INTEGER NOT NULL DEFAULT 60,
+    card INTEGER,
+    created_at TEXT NOT NULL,
+    checks INTEGER NOT NULL DEFAULT 0,
+    last_at TEXT,
+    last_code INTEGER,
+    last_out TEXT
+);
 -- Groups on paired guest computers that wrote to a group here: they can be answered.
 CREATE TABLE IF NOT EXISTS relay_peers (
     device_id INTEGER NOT NULL,
@@ -846,6 +865,58 @@ impl Store {
         )?;
         let id = self.conn.last_insert_rowid();
         Ok(self.conn.query_row("SELECT * FROM messages WHERE id = ?", [id], message_row)?)
+    }
+
+    // ------------------------------------------------------------ wake-ups (crate::wakeups)
+
+    pub fn add_wakeup(&self, w: &crate::wakeups::New) -> Result<crate::wakeups::Wakeup> {
+        self.conn.execute(
+            "INSERT INTO wakeups (group_id, member_id, member, note, due_at, cmd, cwd, every, card, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                w.group_id,
+                w.member_id,
+                w.member,
+                w.note,
+                w.due_at,
+                w.cmd.as_ref().map(|c| serde_json::to_string(c).unwrap_or_default()),
+                w.cwd,
+                w.every,
+                w.card,
+                now()
+            ],
+        )?;
+        self.wakeup(self.conn.last_insert_rowid())
+    }
+
+    pub fn wakeup(&self, id: i64) -> Result<crate::wakeups::Wakeup> {
+        Ok(self.conn.query_row("SELECT * FROM wakeups WHERE id = ?", [id], crate::wakeups::row)?)
+    }
+
+    /// A group's wake-ups (`None`: every group's), oldest first.
+    pub fn wakeups(&self, group_id: Option<i64>) -> Result<Vec<crate::wakeups::Wakeup>> {
+        let mut st = self.conn.prepare("SELECT * FROM wakeups WHERE ?1 IS NULL OR group_id = ?1 ORDER BY id")?;
+        let rows = st.query_map([group_id], crate::wakeups::row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn delete_wakeup(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM wakeups WHERE id = ?", [id])? > 0)
+    }
+
+    pub fn delete_wakeups_of(&self, member_id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM wakeups WHERE member_id = ?", [member_id])?;
+        Ok(())
+    }
+
+    /// A condition's check ended: when, its exit code (`None`: it did not run or was stopped), and
+    /// the tail of its output.
+    pub fn checked(&self, id: i64, code: Option<i32>, out: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE wakeups SET checks = checks + 1, last_at = ?, last_code = ?, last_out = ? WHERE id = ?",
+            params![now(), code, out, id],
+        )?;
+        Ok(())
     }
 
     // ------------------------------------------------------------ cross-group messages (crate::relay)

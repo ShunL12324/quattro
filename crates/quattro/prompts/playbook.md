@@ -13,6 +13,7 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 - on wake you receive the chat messages you have not seen
 - output that others see = ONLY `quattro say`. final answer + thinking are invisible to everyone
 - ⇒ anything someone must know → `quattro say`
+- waiting for a time or an outside condition (a build, a deploy, another computer) → `quattro wake`, then end your turn · ✗ sleep or poll in your own turn · waiting for another card → `--after` on your card (it already wakes you)
 
 ## SPEAK
 - the boss wrote to you (mentioned you, replied to your message, or — as lead — wrote without `@`) ⇒ ALWAYS answer in the chat, even if only one short line. silence reads as "not received"
@@ -52,6 +53,9 @@ quattro read [--before ID] # new messages; older history
 quattro team               # members, roles, current activity
 quattro board              # task board; quattro card … edits it
 quattro ask --file PATH    # lead only: a decision for the boss (→ the boss's open decisions)
+quattro wake --in 20m | --at 14:30 "note"     # be woken later (the note is what you read then)
+quattro wake --when [--every 2m] "note" -- PROGRAM ARGS   # … when it exits 0 (runs as given, no shell: `bash -c "…"`)
+quattro wake [--cancel ID] # your wake-ups; cancel one
 quattro guide board|worktree|collab{{lead_topics}}
 quattro reload [NAME]      # you set up a new MCP server | skill for your engine → reload, then end your turn: you are woken with it, conversation kept · NAME (lead only): that member reloads at its next turn
 ```
