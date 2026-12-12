@@ -1,0 +1,4 @@
+# sccache (if the PC uses it as rustc-wrapper) strips this checkout's root from its cache keys,
+# so every worktree reuses the same cache entries, including C code built by build scripts.
+[env]
+SCCACHE_BASEDIRS = { value = "", relative = true }
