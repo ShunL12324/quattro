@@ -1,6 +1,7 @@
-/* Focus: one ring for every control, as in design/css/controls.css. Last, so it shows over any
- * state background; the outline follows each control's own corners. */
-:focus-visible {
+/* Focus: one ring for every control, as in design/css/controls.css; the outline follows each
+ * control's own corners. Zero specificity, so a surface that draws its own focus (the composer,
+ * a message reached by a link) keeps it. */
+:where(:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
