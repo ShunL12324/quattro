@@ -107,7 +107,7 @@ function render(md: string, cards: Card[]): ReactNode {
               title={i18n.t("chat:markdown.openLibrary", { name })}
               onClick={() => actions.openLibrary(name)}
             >
-              <Icon name="pin" size={13} />
+              <Icon name="library" size={13} />
               {children}
             </button>
           );

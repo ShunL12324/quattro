@@ -50,7 +50,7 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
             title={t("message.saveToLibrary")}
             onClick={() => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e)))}
           >
-            <Icon name="pin" size={16} />
+            <Icon name="library" size={16} />
           </button>
         )}
         {/* when it was said: with the actions, for every message (the boss's too) */}

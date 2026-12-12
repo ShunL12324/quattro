@@ -14,5 +14,7 @@
   "library_added": "{{by}} 在群资料里添加了 {{name}}：{{summary}}",
   "library_updated": "{{by}} 更新了群资料 {{name}}：{{summary}}",
   "library_removed": "{{by}} 从群资料里删除了 {{name}}",
-  "library_restored": "{{by}} 把群资料 {{name}} 恢复到了之前的版本"
+  "library_restored": "{{by}} 把群资料 {{name}} 恢复到了之前的版本",
+  "library_added_file": "{{by}} 在群资料里添加了 {{name}}",
+  "library_updated_file": "{{by}} 更新了群资料 {{name}}"
 }
