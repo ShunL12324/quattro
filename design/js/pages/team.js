@@ -27,7 +27,7 @@
   const usage = run => `<div class="usage stack">
     ${run.tokens ? `<div class="spread"><b>本轮用量</b><span>${fmt(sum(run.tokens))} tokens</span></div>
       <div class="parts">${run.tokens.map((n,j)=>!n?"":`<span>${["新输入","缓存读","缓存写","输出"][j]}<b>${fmt(n)}</b></span>`).join("")}</div>`:""}
-    ${run.context ? `<div class="line">上下文 <span class="fill">${run.context[1]?`<span class="context-bar" style="--percent:${context(run.context)}"></span>`:""}</span>${fmt(run.context[0])}${run.context[1]?` / ${fmt(run.context[1])}`:" 已用"}</div>`:""}
+    ${run.context ? `<div class="line">上下文 <span class="fill">${run.context[1]?`<span class="context-bar" style="--percent:${context(run.context)}"></span>`:""}</span>${fmt(run.context[0])}${run.context[1]?` / ${fmt(run.context[1])}`:""}</div>`:""}
     ${run.files.length ? `<div class="line"><span>改动 ${run.files.length} 个文件</span><span class="clip fill" title="${run.files.join(" · ")}">${run.files.join(" · ")}</span></div>`:""}
     <b>最近步骤</b>
     ${run.recent.map((a,j)=>`<div class="line"><span class="seq">${run.steps-run.recent.length+j+1}</span>${activity(a)}</div>`).join("")}
@@ -37,7 +37,7 @@
     const special={
       error:`<span class="line alert">${i("warning",14)}连接中断</span>`,
       stopped:"已停止", wake:`${i("wake",15)}16:30 叫醒`, process:`${i("process",15)}1 个程序`,
-      busy:"正在准备", idle:"",
+      needs:`<span class="line attention">${i("beacon",15)}待你决定</span>`, busy:"正在准备", idle:"",
     };
     return `<article class="member ${live||busy?"working":""} ${open?"open":""}" data-name="${name}">
       <button class="member-summary" data-act="${live?"expand":"profile"}" ${live?`aria-expanded="${open}"`:""} title="${name} · ${role} · ${team[name][3]}">
@@ -51,7 +51,7 @@
       ${live?`<div class="unfold" ${open?"":"inert"}><div><div class="member-body stack">
         <div class="spread">${engine(name)}${btn("成员详情","profile","arrow-right","mini")}</div>
         ${usage(run)}
-        <div class="spread">${btn("停止本轮","stop","stop","mini")}${btn("查看日志","profile","terminal","mini")}</div>
+        <div class="spread">${btn("停止本轮","stop","stop","mini")}${btn("查看日志","log","terminal","mini")}</div>
       </div></div></div>`:""}
       ${status==="error"?btn("重试","retry","retry","mini"):""}
     </article>`;

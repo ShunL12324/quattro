@@ -14,7 +14,8 @@
 .canvas { border-top-left-radius:var(--r-block); background:var(--surface-main); display:grid; grid-template-columns:minmax(0,1fr) var(--panel-w); grid-template-rows:auto minmax(0,1fr); transition:grid-template-columns var(--shift) var(--flow); overflow:hidden }
 .wide .canvas { --panel-w:clamp(420px,40vw,600px) }
 .collapsed .canvas { --panel-w:0px }
-.collapsed .panel { visibility:hidden }
+.collapsed .panel { visibility:hidden; min-width:304px }
+.group-row { font-size:14px }
 .canvas.single { grid-template-columns:minmax(0,1fr) }
 .group-head { grid-column:1/-1; padding:0 var(--lg) 0 var(--xl); height:52px; border-bottom:1px solid var(--line); gap:10px }
 .toast { position:absolute; bottom:24px; left:50%; translate:-50% 0; z-index:var(--z-toast); background:var(--text-1); color:var(--surface-base); padding:9px 16px; border-radius:var(--r-row); animation:arrive var(--step) var(--ease) }
@@ -29,6 +30,7 @@
   .rail .group-row,.rail > .spread { justify-content:center }
   .rail .group-icon { background:none }
   .wide .canvas { --panel-w:min(380px,48vw) }
+  .wide.collapsed .canvas { --panel-w:0px }
 }
 @media(max-width:930px) { .desktop { --rail-w:56px } }
 @media(max-width:720px) {

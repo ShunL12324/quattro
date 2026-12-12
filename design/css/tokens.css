@@ -53,6 +53,16 @@
   --veil: #19203154;
 }
 :root {
+  /* Aliases for the independent design/explore studies. */
+  --surface-canvas: var(--surface-main);
+  --surface-frame: var(--surface-base);
+  --dur-base: var(--step);
+  --dur-fast: var(--fade);
+  --ease-enter: var(--ease);
+  --weight-medium: 500;
+  --text-sm: 13px;
+  --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
+  --scrim: var(--veil);
   --font-sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Microsoft YaHei UI", monospace;
   --text-xs: 12px;

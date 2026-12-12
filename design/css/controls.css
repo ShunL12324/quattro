@@ -24,6 +24,8 @@ button:not(:disabled):active,.btn:active,.pressed { background-color:var(--surfa
 .seg { position:relative; isolation:isolate; display:flex; align-items:center; gap:2px; padding:3px; border-radius:var(--r-row); background:var(--surface-sunken) }
 .seg button { height:var(--compact); border-radius:9px; padding:0 8px; flex:1; color:var(--text-3); font-size:12px; gap:4px }
 .seg button[aria-pressed=true] { color:var(--text-1); background:var(--surface-raised); font-weight:600 }
+.btn.hover { background:var(--surface-press) }
+.btn.pressed { background:var(--line-strong); translate:0 1px }
 .toggle { height:22px; width:36px; flex:none; background:var(--line-strong); border-radius:22px; padding:3px }
 .toggle::before { content:""; display:block; width:16px; height:16px; border-radius:50%; background:var(--surface-raised); transition:transform var(--step) var(--settle) }
 .toggle[aria-checked=true] { background:var(--text-1) }

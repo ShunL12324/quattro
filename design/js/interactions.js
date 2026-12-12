@@ -7,6 +7,35 @@
       el.textContent=Q.duration(Number(el.dataset.seconds)+Math.floor((Date.now()-now)/1000));
     });
   },1000);
+  // End the first view at the open row. If room is scarce, scroll the team,
+  // keeping the five tabs reachable. Measure final heights, even mid-transition.
+  function fitMember(member) {
+    const list=member.closest(".team-list");
+    if(!list) return;
+    const panel=list.closest(".panel");
+    const rows=all(".member",list);
+    const limit=Math.max(200,Math.floor(panel.clientHeight*.6));
+    const before=rows.slice(0,rows.indexOf(member));
+    const stride=row=>$(".member-summary",row).offsetHeight+(row.classList.contains("working")?4:0);
+    const header=$(".section-title",list).offsetHeight+6;
+    const offset=header+before.reduce((s,row)=>s+stride(row),0);
+    const height=stride(member)+$(".member-body",member).offsetHeight+4;
+    let start=0;
+    if(offset+height>limit) {
+      start=offset;
+      for(const row of before.reverse()) {
+        if(offset-start+stride(row)+height>limit) break;
+        start-=stride(row);
+      }
+    }
+    list.style.setProperty("--team-cap",Math.min(limit,offset-start+height)+"px");
+    const align=()=>list.scrollTo({top:start,behavior:Q.reduced()?"instant":"smooth"});
+    align();
+    if(!Q.reduced())member.querySelector(".unfold").addEventListener("transitionend",()=>{
+      if(member.classList.contains("open"))align();
+    },{once:true});
+  }
+  addEventListener("resize",()=>all(".team-list .open").forEach(fitMember));
   function toast(app,text) {
     if(!app) return;
     $(".toast",app)?.remove();
@@ -105,6 +134,7 @@
       if(picker)picker.remove();
       else if(app&&$(".shade",app))dismiss(app);
       else if(app?.classList.contains("wide"))show(app,$(".seg [aria-pressed=true]",app).dataset.key);
+      else if(app)$(".member.open .member-summary",app)?.click();
     }
     if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.target.matches(".composer textarea")) {
       e.preventDefault();
@@ -122,7 +152,7 @@
     const box=b.closest(".composer")||(app&&$(".composer",app)), area=box&&$("textarea",box);
     const member=b.closest("[data-name]");
     const go=(page,group,name)=>app?Q.mount(app.parentElement,page,group,name):Q.jump?.(page);
-    if(app&&Object.hasOwn(Q.dialogs,act))return Q.modal(app,act);
+    if(Object.hasOwn(Q.dialogs,act))return app?Q.modal(app,act):go(act==="art"?"libraryDoc":act==="log"?"member":act);
     switch(act) {
       case "select":select(b);break;
       case "toggle":b.setAttribute("aria-checked",b.getAttribute("aria-checked")!=="true");break;
@@ -137,14 +167,14 @@
         b.setAttribute("aria-expanded",open);
         $(".unfold",member).inert=!open;
         if(open&&app) {
-          const list=$(".team-list",app);
-          list.scrollTo({top:member.offsetTop-list.offsetTop-6,behavior:Q.reduced()?"instant":"smooth"});
+          all(".team-list .open",app).filter(row=>row!==member).forEach(row=>$(".member-summary",row).click());
+          fitMember(member);
         }
         break;
       }
       case "retry":member.outerHTML=Q.member(member.dataset.name,"busy");break;
-      case "profile":go("member",undefined,member?.dataset.name);break;
-      case "chat":go("chat");break;
+      case "profile":go("member",$(".group-head h2",app||document)?.textContent,member?.dataset.name);break;
+      case "chat":go("chat",$(".group-head h2",app||document)?.textContent);break;
       case "group":go("chat",b.title);break;
       case "remoteGroup":go("chat",Q.groups[4][0]);break;
       case "dismiss":dismiss(app);break;
@@ -179,5 +209,5 @@
       default:if(app)toast(app,"设计预览 · 不会更改本机数据");
     }
   });
-  Object.assign(Q,{show,answer,toast,select});
+  Object.assign(Q,{show,answer,toast,select,fitMember});
 })();

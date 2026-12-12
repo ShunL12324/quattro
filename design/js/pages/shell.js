@@ -8,7 +8,7 @@
     return `<button class="group-row line ${selected?"selected":""}" data-act="group" title="${name}">
       <span class="group-icon">${i(icon,17)}</span>
       <span class="clip fill">${name}</span>
-      ${badge?`<span class="pill ${badge.includes("决定")?"count":""}">${badge}</span>`:""}
+      ${!selected && badge ? (badge.includes("决定")?`<span class="pill need">${i("beacon",14)}${badge}</span>`:`<span class="pill">${badge}</span>`):""}
     </button>`;
   }
   const rail = (active,empty) => `<aside class="rail stack">
@@ -28,13 +28,13 @@
   };
   function panelContent(page,id) {
     if (page==="task") return Q.taskDetail(id);
-    return Q.content?.(page) || board(page==="board");
+    return Q.content(page,id) || board(page==="board");
   }
   const panelKey = page => ({diff:"changes",preview:"files",libraryDoc:"library"})[page] ||
     (["changes","files","library","group"].includes(page)?page:"board");
   const wide = key=>["task","preview","diff","libraryDoc"].includes(key);
   function panel(page) {
-    return `<aside class="panel">
+    return `<aside class="panel" ${page==="collapsed"?"inert":""}>
       ${members(page==="expanded")}${page==="decision"?pin():""}
       ${tabs(panelKey(page))}
       <div class="panel-content">${panelContent(page)}</div></aside>`;
@@ -68,7 +68,7 @@
       history.addEventListener("scroll",update);
       update();
     }
-    if(key==="expanded") $(".member.open",app).scrollIntoView({block:"nearest"});
+    if(key==="expanded") Q.fitMember($(".member.open",app));
     if(["new","settings","remote","palette","recruit"].includes(key)) Q.modal(app,key);
     return app;
   }

@@ -6,13 +6,13 @@ Q.sections.components = el => {
   el.innerHTML=head("组件与状态","这里的控件与桌面预览共用实现。展开成员、选一条回复或按 Tab 查看焦点。切换章节可复位示例。")+
     part("成员行","空闲 42 px，工作时 59 px。第一行固定步数、本轮 token 与用时，名字保留左端。第二行给动作和目标。点按展开最近步骤、文件和用量明细。",
       pair(side("常态与工作中",member("lead")+member("mira","live")+member("kai","live")+member("iris","live")+member("otto","process")),
-        side("准备、停止、失败与定时叫醒",member("mira","busy")+member("kai","stopped")+member("otto","error")+member("iris","wake")+member("mira","live",false,run))))+
+        side("准备、停止、失败与定时叫醒",member("lead","needs")+member("mira","busy")+member("kai","stopped")+member("otto","error")+member("iris","wake")+member("mira","live",false,run))))+
     part("任务卡","先给两行标题，再放负责人、依赖和进度。子任务共用一个内层底。待决定属于负责人发出的请求，受阻只说明任务状态。悬停看完整标题，点开查看正文。",
       pair(side("待开始 · 进行中 · 已完成",`<div class="stack">${[cards[0],cards[1],cards[4]].map(card).join("")}</div>`),
         side("受阻 · 待你决定 · 长标题",`<div class="stack">${card(cards[3])}${card([111,"同名附件的处理方式","lead",1,"待你决定"])}${card([112,"在离线电脑恢复连接之后重新读取本机、远端与资料库的文件修改时间，并提示用户选择需要保留的内容","otto",0])}</div>`)))+
     part("侧栏群行","40 px 行高。选中靠底色，未读用数字，提及用 @。只有待决定用琥珀，远端群按电脑分组。群名截尾，悬停看全名。",
       pair(side("本机",groups.slice(0,3).map((g,j)=>groupRow(g,j===0)).join("")),side("远程与待决定",`<div class="line meta">${i("link",14)}Shun 的 MacBook</div>${groupRow(groups[4])}${groupRow(["周会资料与版本发布记录","folder","1 待决定"])}`)))+
-    part("消息与步骤","头像 32 px，正文 15/25。回复摘要与运行步骤各自占一行。时间和操作随悬停或焦点出现，最后一条自己发的消息保留已读。点击步骤查看动作。",
+    part("消息与步骤","头像 32 px，正文 15/25。回复摘要与运行步骤各自占一行。时间和操作随悬停或焦点出现，最后一条自己发的消息保留已读。阶梯表示运行步骤，进行中亮度轮换，完成后静止。点击步骤查看动作。",
       sample("回复、代码、附件与已读",`<div class="stack">${message("iris",`已整理到 ${ref()}，原文件名是 <code>四季布偶.svg</code>。`,"14:17",sheet())}${Q.system("mira 将附件存入群资料")}${message("boss","@mira 验证一下旧版本。")}${message("mira","正在检查两个版本的内容。","14:28",steps())}</div>`))+
     part("输入框","20 px 外角，8 px 内缩。附件和回复在上方，工具行高度 32 px。输入 @ 可筛选成员，Enter 发送，Shift + Enter 换行。示例只操作本页。",
       ["empty","typing","multi","attached","mention","sending","disabled","error"].map((key,j)=>sample(["空白","输入中","多行","有附件","提及菜单","发送中","连接中断","发送失败 · 保留草稿"][j],composer(key))).join(""))+
