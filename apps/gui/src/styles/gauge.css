@@ -1,6 +1,5 @@
 /* Gauges, app side: the kit (design/css/gauge.css) draws the work dot, flags and stage pips.
- * Here: tracks without pips, the plain stage label, and the work dot's breathing (the kit's
- * keyframes for it live in design/css/tasks.css, which the app does not load yet).
+ * Here: tracks without pips and the plain stage label.
  * These refinements sit in the design layer, so the kit's own variants (.btn.mini, .primary, …)
  * still win by specificity. */
 @layer design {
@@ -8,10 +7,6 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sm);
-  }
-
-  .work-dot {
-    animation-name: q-breathe;
   }
 
   .stage {

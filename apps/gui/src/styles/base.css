@@ -16,13 +16,6 @@
   }
 }
 
-@keyframes q-breathe {
-  50% {
-    opacity: 0.35;
-    transform: scale(0.8);
-  }
-}
-
 @keyframes q-caret {
   50% {
     opacity: 0;
