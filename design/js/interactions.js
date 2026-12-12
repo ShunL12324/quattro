@@ -4,7 +4,7 @@
   setInterval(() => {
     if (document.hidden) return;
     all(".working [data-seconds], .steps:has(.rhythm) [data-seconds], .profile [data-seconds]").forEach((el) => {
-      Q.roll(el,Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000)));
+      Q.roll(el, Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000)));
     });
   }, 1000);
   // End the first view at the open row. If room is scarce, scroll the team,
@@ -19,21 +19,20 @@
     const stride = (row) => $(".member-summary", row).offsetHeight;
     const header = $(".section-title", list).offsetHeight + 14;
     const offset = header + before.reduce((s, row) => s + stride(row), 0);
-    const height = stride(member) + $(".member-body", member).offsetHeight + 10;
+    const height = stride(member) + $(".member-body", member).offsetHeight;
+    // Keep the controls clear of both fades, with space for the tabs and a task below.
+    const cap = Math.max(limit, Math.min(height + 34, panel.clientHeight - 196));
     let start = 0;
-    if (offset + height > limit) {
+    if (offset + height + 6 > cap) {
       start = offset;
       for (const row of before.reverse()) {
-        if (offset - start + stride(row) + height > limit) break;
+        if (offset - start + stride(row) + height + 34 > cap) break;
         start -= stride(row);
       }
     }
     // Keep the top item clear of the scroll fade, including at compact heights.
-    if(start>0){
-      if(offset-start+height+28>limit) start=offset;
-      start-=28;
-    }
-    list.style.setProperty("--team-cap", Math.min(limit, offset - start + height - 10) + "px");
+    if (start > 0) start -= Math.max(0, Math.min(28, cap - height - 6));
+    list.style.setProperty("--team-cap", Math.min(cap, offset - start + height + 6) + "px");
     const align = () => list.scrollTo({ top: start, behavior: Q.reduced() ? "instant" : "smooth" });
     align();
     if (!Q.reduced())
@@ -58,6 +57,8 @@
     if (!seg) return;
     const old = $("[aria-pressed=true]", seg);
     if (old === button) return;
+    // Finish a previous slide before measuring a rapid keyboard change.
+    seg.slide?.finish();
     const dx = old.offsetLeft - button.offsetLeft;
     old.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-pressed", "true");
@@ -77,7 +78,9 @@
         "step",
         "ease",
       );
+      seg.slide = run;
       run.onfinish = () => {
+        if (seg.slide === run) seg.slide = null;
         bg.remove();
         button.style.background = "";
       };
@@ -99,7 +102,7 @@
     $(".panel", app).inert = false;
     select($(`.panel .seg [data-key="${Q.panelKey(key)}"]`, app));
     const body = $(".panel-content", app);
-    body.innerHTML = Q.panelContent(key, id,app.finishedTasks);
+    body.innerHTML = Q.panelContent(key, id, app.finishedTasks);
     body.scrollTop = 0;
     body.refreshEdges?.();
     animate(body, [
@@ -230,7 +233,7 @@
         break;
       case "motion":
         root.dataset.motion = Q.reduced() ? "full" : "reduce";
-        if(Q.reduced()) Q.finishMotion();
+        if (Q.reduced()) Q.finishMotion();
         b.setAttribute("aria-checked", Q.reduced());
         Q.toolbar?.();
         break;
@@ -302,7 +305,7 @@
       case "choose": {
         const d = b.closest(".decision");
         all("[data-choice]", d).forEach((x) => x.setAttribute("aria-pressed", x === b));
-        $("[data-act=answer]",d).disabled=false;
+        $("[data-act=answer]", d).disabled = false;
         break;
       }
       case "answer":
@@ -338,7 +341,7 @@
         inputState(box);
         break;
       case "save":
-        if(app) Q.storeFile(app, $(".sheet",member));
+        if (app) Q.storeFile(app, $(".sheet", member));
         else go("library");
         break;
       case "updates":

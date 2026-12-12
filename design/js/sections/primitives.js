@@ -40,18 +40,24 @@ Q.sections.primitives = (el) => {
     </div></div>`,
     )
     .join("");
-  function ramp(name,values){
-    return `<div><h3>${name}</h3><div class="ramp">${values.map(hex=>{
-      const n=parseInt(hex.slice(1,3),16)/255;
-      const L=Math.pow((n+.055)/1.055,.8)*100;
-      return `<span style="background:${hex};color:${L>60?"#191919":"#ffffff"}">${hex.toUpperCase()}<br>L ${L.toFixed(1)}</span>`;
-    }).join("")}</div></div>`;
+  function ramp(name, values) {
+    return `<div><h3>${name}</h3><div class="ramp">${values
+      .map((hex) => {
+        const n = parseInt(hex.slice(1, 3), 16) / 255;
+        const L = Math.pow((n + 0.055) / 1.055, 0.8) * 100;
+        return `<span style="background:${hex};color:${L > 60 ? "#191919" : "#ffffff"}">${hex.toUpperCase()}<br>L ${L.toFixed(1)}</span>`;
+      })
+      .join("")}</div></div>`;
   }
-  const field=theme=>{
-    const node=document.createElement("div");
-    node.dataset.theme=theme;
+  const field = (theme) => {
+    const node = document.createElement("div");
+    node.dataset.theme = theme;
     el.append(node);
-    const shades=[1,2,3,4].map(j=>getComputedStyle(node).getPropertyValue("--text-"+j).trim());
+    const shades = [1, 2, 3, 4].map((j) =>
+      getComputedStyle(node)
+        .getPropertyValue("--text-" + j)
+        .trim(),
+    );
     node.remove();
     return shades;
   };
@@ -65,8 +71,11 @@ Q.sections.primitives = (el) => {
       "沿用现有标志、颜色和字标。三段圆弧留出开口，第四笔沿 45° 伸出。窗口标志用 20 px，小尺寸作光学校正。",
       `<div class="pair">${["graphite", "paper"].map((t) => `<div data-theme="${t}" class="plate center">${QLogo.mark({ size: 68 })}${QWordmark.wordmark({ height: 23 })}</div>`).join("")}</div>`,
     ) +
-    part("中性灰阶","文字按 OKLCH 明度分四级，标出百分比。深色每级相差约 8，浅色约 9.5。R、G、B 三通道相等，色度为零，没有色相。",
-      `<div class="plate stack ramps">${ramp("深色文字",field("graphite"))}${ramp("浅色文字",field("paper"))}</div>`)+
+    part(
+      "中性灰阶",
+      "文字按 OKLCH 明度分四级，标出百分比。深色每级相差约 8，浅色约 9.5。R、G、B 三通道相等，色度为零，没有色相。",
+      `<div class="plate stack ramps">${ramp("深色文字", field("graphite"))}${ramp("浅色文字", field("paper"))}</div>`,
+    ) +
     part(
       "色彩与层次",
       "窗口、对话区、侧面板和控件依次分出色阶。纸白的浮层靠细边和遮罩与白卡分离。悬停与按下使用半透明叠色。指向色样可查看变量名。",
@@ -101,8 +110,11 @@ Q.sections.primitives = (el) => {
       "内圆角等于外圆角减去内缩。成员区 24 减 10 得 14，附件 18 减 5 得 13。浮层由一圈细边、近影和漫射阴影叠成。",
       sample("内外轮廓", grouping("r-inline r-button r-row r-card r-block r-modal", "corner")),
     ) +
-    part("表面和投影","窗口衬底、对话区和右侧面板用明度分层。只有浮起的附件、菜单和输入框需要投影。",
-      `<div class="plate stack"><div class="elevation center"><span>窗口</span><span>对话区</span><span>浮起的附件</span></div><code>${token("lift")}</code></div>`)+
+    part(
+      "表面和投影",
+      "窗口衬底、对话区和右侧面板用明度分层。只有浮起的附件、菜单和输入框需要投影。",
+      `<div class="plate stack"><div class="elevation center"><span>窗口</span><span>对话区</span><span>浮起的附件</span></div><code>${token("lift")}</code></div>`,
+    ) +
     part(
       "遮挡顺序",
       "正文与吸顶工具先排，菜单在其上。对话框拦截底层操作，结果提示最后出现。禁用透明度 " +

@@ -35,6 +35,7 @@
     answered: "已经答复",
     mention: "提及成员",
     attached: "附件草稿",
+    path: "粘贴文件路径",
     changes: "改动",
     diff: "查看差异",
     files: "文件",
@@ -51,8 +52,8 @@
     collapsed: "收起侧栏",
   };
   function panelContent(page, id, finished) {
-    if (page === "task") return Q.taskDetail(id,finished);
-    return Q.content(page, id) || board(page === "board",finished);
+    if (page === "task") return Q.taskDetail(id, finished);
+    return Q.content(page, id) || board(page === "board", finished);
   }
   const panelKey = (page) =>
     ({ diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
@@ -94,11 +95,12 @@
     if (history) {
       history.scrollTop = history.scrollHeight;
       // Follow the latest reply across panel-width changes, unless reading history.
-      let follow = true, previous=history.scrollTop;
-      history.addEventListener("scroll",()=>{
-        if(history.scrollHeight-history.clientHeight-history.scrollTop<4) follow=true;
-        else if(history.scrollTop<previous) follow=false;
-        previous=history.scrollTop;
+      let follow = true,
+        previous = history.scrollTop;
+      history.addEventListener("scroll", () => {
+        if (history.scrollHeight - history.clientHeight - history.scrollTop < 4) follow = true;
+        else if (history.scrollTop < previous) follow = false;
+        previous = history.scrollTop;
       });
       const observer = new ResizeObserver(() => {
         if (!history.isConnected) {
@@ -110,22 +112,25 @@
       observer.observe(history);
       observer.observe($(".stream", history));
     }
-    const fades=new ResizeObserver(()=>{
-      if(!app.isConnected) return fades.disconnect();
-      for(const list of Q.all(".team-list,.panel-content",app)) setEdges(list);
+    const fades = new ResizeObserver(() => {
+      if (!app.isConnected) return fades.disconnect();
+      for (const list of Q.all(".team-list,.panel-content", app)) setEdges(list);
     });
-    function setEdges(list){
-      list.classList.toggle("scrolled",list.scrollTop>1);
-      list.classList.toggle("more",list.scrollTop+list.clientHeight<list.scrollHeight-1);
+    function setEdges(list) {
+      list.classList.toggle("scrolled", list.scrollTop > 1);
+      list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
     }
-    for(const list of Q.all(".team-list,.panel-content",app)){
-      list.addEventListener("scroll",()=>setEdges(list));
+    for (const list of Q.all(".team-list,.panel-content", app)) {
+      list.addEventListener("scroll", () => setEdges(list));
       fades.observe(list);
-      if(list.firstElementChild) fades.observe(list.firstElementChild);
-      list.refreshEdges=()=>{
-        if(list.firstElementChild) fades.observe(list.firstElementChild);
+      let observed;
+      list.refreshEdges = () => {
+        if (observed) fades.unobserve(observed);
+        observed = list.firstElementChild;
+        if (observed) fades.observe(observed);
         setEdges(list);
       };
+      list.refreshEdges();
     }
     const pin = $(".pin", app);
     if (pin) {
