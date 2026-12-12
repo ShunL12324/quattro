@@ -19,6 +19,7 @@ chat = talk · board = the truth the boss reads ⇒ keep it current
 - a parent is never moved by hand: any subtask started → `doing`, all done → `done` (the lead is told to check)
 - `--after A,B` = this card waits on #A and #B (no loops). while one is unfinished it shows `waits on #card-A` and cannot move to `doing`
 - the last card it waits on goes `done` → its assignee is woken ("you can start"); no assignee → the lead
+- creating a ready card with `--to NAME` posts the title and assigned card number and wakes NAME. With unfinished dependencies the handoff waits until the card is ready. No separate `say` is needed.
 - `quattro board` lists subtasks under their parent; `quattro card show ID` lists parent, subtasks, what it waits on and what waits on it
 
 ## HANDING BACK   the card stays `doing` until the lead accepts it

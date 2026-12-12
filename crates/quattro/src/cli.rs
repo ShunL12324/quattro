@@ -138,7 +138,7 @@ pub enum CardCmd {
     /// Add a card
     Add {
         title: String,
-        /// Assignee
+        /// Assignee, notified with the new card number when work can start
         #[arg(long)]
         to: Option<String>,
         #[arg(long, default_value = "")]

@@ -57,10 +57,15 @@ fn worktree(dir: &Path, reference: &str) -> Result<Option<PathBuf>> {
     Ok(found)
 }
 
-fn clean(dir: &Path) -> Result<()> {
+fn clean(dir: &Path, include_untracked: bool) -> Result<()> {
     let state = Repository::open(dir)?.state();
     ensure!(state == RepositoryState::Clean, "finish the current Git operation ({state:?}) in {}", dir.display());
-    let files = git(dir, &["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"])?;
+    let flags = if include_untracked {
+        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"]
+    } else {
+        ["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=untracked"]
+    };
+    let files = git(dir, &flags)?;
     ensure!(files.is_empty(), "uncommitted files in {}:\n{files}", dir.display());
     Ok(())
 }
@@ -71,7 +76,7 @@ fn contains(repo: &Repository, tip: Oid) -> Result<bool> {
 }
 
 fn integrate(repo: &Repository, dir: &Path, tip: Oid) -> Result<()> {
-    clean(dir)?;
+    clean(dir, false)?;
     let result = git(
         dir,
         &["-c", "merge.autoStash=false", "merge", "--no-edit", "--ff", "--no-overwrite-ignore", &tip.to_string()],
@@ -124,7 +129,7 @@ fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oi
                 tree.display()
             );
             drop(attached);
-            clean(&tree)?;
+            clean(&tree, true)?;
         }
         let original = tree.display().to_string();
         #[cfg(windows)]
@@ -181,7 +186,7 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
         );
     }
     if !done && let Some(tree) = worktree(dir, &reference)? {
-        clean(&tree).context("checking source worktree")?;
+        clean(&tree, true).context("checking source worktree")?;
     }
     if !included {
         integrate(&repo, dir, tip).with_context(|| format!("merging {branch} into {target}"))?;
@@ -288,14 +293,34 @@ mod tests {
         commit(&tree, "source");
         commit(p.dir(), "target");
         let head = git(p.dir(), &["rev-parse", "HEAD"]).unwrap();
-        let other = p.dir().join("pending.txt");
-        std::fs::write(&other, "mine").unwrap();
-        assert!(format!("{:#}", p.merge().unwrap_err()).contains("pending.txt"));
-        std::fs::remove_file(other).unwrap();
+        std::fs::write(p.dir().join("file.txt"), "mine").unwrap();
+        assert!(format!("{:#}", p.merge().unwrap_err()).contains("uncommitted files"));
+        git(p.dir(), &["restore", "file.txt"]).unwrap();
         let error = format!("{:#}", p.merge().unwrap_err());
         assert!(error.contains("rolled back") && error.contains("file.txt"), "{error}");
         assert_eq!(git(p.dir(), &["rev-parse", "HEAD"]).unwrap(), head);
-        assert!(clean(p.dir()).is_ok() && tree.is_dir() && !p.done());
+        assert!(clean(p.dir(), true).is_ok() && tree.is_dir() && !p.done());
+    }
+
+    #[test]
+    fn untracked_main_files_only_block_a_merge_if_they_would_be_overwritten() {
+        let p = Project::new("untracked");
+        p.init();
+        let tree = p.tree();
+        std::fs::write(tree.join("new.txt"), "delivered").unwrap();
+        git(&tree, &["add", "new.txt"]).unwrap();
+        git(&tree, &["commit", "-qm", "deliver file"]).unwrap();
+        let incoming = p.dir().join("new.txt");
+        let unrelated = p.dir().join("local.txt");
+        std::fs::write(&incoming, "mine").unwrap();
+        std::fs::write(&unrelated, "keep").unwrap();
+        assert!(format!("{:#}", p.merge().unwrap_err()).contains("new.txt"));
+        assert_eq!(std::fs::read_to_string(&incoming).unwrap(), "mine");
+        assert!(!p.done());
+        std::fs::remove_file(&incoming).unwrap();
+        p.merge().unwrap();
+        assert_eq!(std::fs::read_to_string(incoming).unwrap(), "delivered");
+        assert_eq!(std::fs::read_to_string(unrelated).unwrap(), "keep");
     }
 
     #[test]

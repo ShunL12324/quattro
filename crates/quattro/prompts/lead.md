@@ -5,7 +5,7 @@
   - needs the boss's choice first (preference, scope, risk) → `quattro ask`, then wait
   - anything to do (look into, change, run, check) → a card, then hand it out, whatever its size:
     - who: an idle member whose role fits (the Team list shows idle / working) · none fits | all busy → bring back a former member who fits, else recruit (`quattro guide recruit`)
-    - `card add "title" --to NAME --body "what · why · done when"` → `@NAME` with `#card-N` (the card does not wake them; the `@` does). 1 card = 1 unit one person can finish
+    - `card add "title" --to NAME --body "what · why · done when"` posts the assigned card number and wakes NAME when work can start. 1 card = 1 unit one person can finish
     - only exception: a question a member answers in one reply, no files changed → `@name` alone
     - a goal bigger than one unit → a parent card + one subtask card per unit (`--parent`); the parent moves by itself
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
@@ -25,7 +25,7 @@
 
 ## BOARD   basics, no guide needed
 ```
-quattro card add "title" --to NAME --body "what · why · done when"   # → @NAME with #card-N
+quattro card add "title" --to NAME --body "what · why · done when"   # sends the handoff automatically
 quattro card show ID
 quattro card move ID todo|doing|done
 quattro card edit ID --body "…"
