@@ -19,5 +19,10 @@
   "leftovers_on_done": "#card-{{card}} is done, but {{member}} still has: {{items}}. They should be stopped or cleared, or kept with a reason.",
   "leftovers_on_dismiss": "{{member}} left these behind: {{items}}. The lead sees to them.",
   "library_added_file": "{{by}} added {{name}} to the group library",
-  "library_updated_file": "{{by}} updated {{name}} in the group library"
+  "library_updated_file": "{{by}} updated {{name}} in the group library",
+  "wake_time": "{{member}}'s wake-up #{{id}}: {{note}} (set {{set}} for {{due}})",
+  "wake_time_late": "{{member}}'s wake-up #{{id}}: {{note}} (due {{due}}, fired {{fired}}: quattro was not running)",
+  "wake_condition_one": "{{member}}'s wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} check)",
+  "wake_condition_other": "{{member}}'s wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} checks)",
+  "wake_failed": "{{member}}'s wake-up #{{id}} can no longer be checked: {{note}} ({{why}})"
 }
