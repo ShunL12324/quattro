@@ -3,28 +3,22 @@
 .library {
   display: flex;
   flex-direction: column;
-  gap: var(--list-gap);
-  padding: 0 var(--panel-pad) var(--md);
+  padding: 0 0 var(--md);
 }
 
-.library-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-1);
-}
-
-.library > .section-title {
-  padding-right: var(--xs);
+/* title, then 整理 · 新建资料 · add a file, close together at the end */
+.library-head {
+  gap: var(--xs);
+  padding-right: 0;
 }
 
 .doc-folder > summary {
   display: flex;
   align-items: center;
   gap: var(--sm);
-  min-height: 34px;
+  min-height: var(--panel-row);
   padding: var(--tight) var(--row-pad);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   font: var(--item);
   color: var(--text-2);
   list-style: none;
@@ -40,8 +34,16 @@
   background: var(--surface-hover);
 }
 
-.doc-folder > summary > svg {
-  color: var(--text-3);
+.doc-folder > summary > :is(svg, .svgbox) {
+  flex: none;
+  color: var(--text-4);
+}
+
+.doc-folder > summary .clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .doc-folder > summary .ic-chevron-right {
@@ -59,7 +61,6 @@
 .doc-list {
   display: flex;
   flex-direction: column;
-  gap: var(--list-gap);
   padding-left: var(--section);
 }
 
@@ -70,11 +71,11 @@
 /* a document: its mark, then name, summary and who changed it, stacked */
 .document {
   display: grid;
-  grid-template-columns: var(--section) minmax(0, 1fr);
+  grid-template-columns: var(--lg) minmax(0, 1fr);
   align-items: center;
-  gap: var(--xs) var(--sm);
+  gap: var(--hair) var(--sm);
   width: 100%;
-  padding: var(--row-pad);
+  padding: var(--sm) var(--row-pad);
   border: 0;
   border-radius: var(--r-row);
   text-align: start;
@@ -88,9 +89,14 @@
   background: var(--inset);
 }
 
+/* a picture keeps a thumbnail wide enough to read */
+.document:has(> .doc-thumb) {
+  grid-template-columns: var(--section) minmax(0, 1fr);
+}
+
 .document > :first-child {
   justify-self: center;
-  color: var(--text-3);
+  color: var(--text-4);
 }
 
 .document > :not(:first-child) {
@@ -111,7 +117,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--item);
-  color: var(--text-1);
+  color: var(--text-2);
 }
 
 .doc-summary {

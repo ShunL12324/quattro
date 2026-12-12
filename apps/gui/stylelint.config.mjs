@@ -17,12 +17,4 @@ export default {
     "value-keyword-case": null,
     "import-notation": null,
   },
-  overrides: [
-    {
-      // The side panel and the members list are being redrawn from stella's review (#card-215,
-      // #card-216); they join the rule when that lands. Remove this override then.
-      files: ["src/features/panel/panel.css", "src/features/members/members.css"],
-      rules: { "quattro/design-tokens": null },
-    },
-  ],
 };

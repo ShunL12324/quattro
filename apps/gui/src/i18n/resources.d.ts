@@ -263,6 +263,16 @@ export interface Resources {
         "think": "Think";
         "tool": "Use";
       };
+      "now": {
+        "read": "Reading";
+        "search": "Searching";
+        "edit": "Editing";
+        "write": "Writing";
+        "run": "Running";
+        "web": "Opening";
+        "think": "Thinking";
+        "tool": "Using";
+      };
       "stepUnit_one": "step";
       "stepUnit_other": "steps";
       "tokenUnit": "tokens";
@@ -284,6 +294,7 @@ export interface Resources {
         "files_one": "{{count}} file changed";
         "files_other": "{{count}} files changed";
         "recent": "Latest steps";
+        "changed": "Files changed";
       };
     };
     "decision": {
@@ -624,6 +635,7 @@ export interface Resources {
   };
   "panel": {
     "tabs": {
+      "label": "Group panel";
       "tasks": "Tasks";
       "changes": "Changes";
       "files": "Files";
