@@ -212,6 +212,14 @@ impl App {
         self.emit(Event::Member { group_id: m.group_id, member: m.clone() });
     }
 
+    /// Works out again what the group's idle members wait on (crate::waiting): after a turn ends,
+    /// a wake-up or a card changes.
+    pub fn waiting_changed(&self, group_id: i64) {
+        if let Some(app) = self.me.upgrade() {
+            crate::waiting::refresh(&app, group_id);
+        }
+    }
+
     pub fn runs_dir(&self) -> PathBuf {
         self.cfg.home.join("runs")
     }
@@ -802,6 +810,7 @@ impl App {
             return Ok(m);
         }
         let m = self.db().set_status(m.id, "idle", "")?;
+        self.waiting_changed(group_id);
         self.emit_member(&m);
         self.wake.notify_one();
         Ok(m)
@@ -1117,6 +1126,7 @@ impl App {
                 self.notify(group_id, notice, &[who.unwrap_or(&lead)]);
             }
         }
+        self.waiting_changed(group_id);
         Ok(card)
     }
 }
@@ -1217,6 +1227,7 @@ mod tests {
             action: None,
             cursor: 0,
             created_at: String::new(),
+            waiting: None,
         }
     }
 

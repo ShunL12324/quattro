@@ -32,6 +32,9 @@ use crate::model::{BOSS, Group};
 
 /// Checks run at most this often unless asked otherwise.
 pub const EVERY: i64 = 60;
+const SHORT_MINUTES: i64 = 5;
+const STREAK_LIMIT: i64 = 3;
+const STREAK_WINDOW_MINUTES: i64 = 30;
 /// How long one check may run (apart from how often checks run: a build takes minutes).
 const CHECK_FOR: Duration = Duration::from_secs(10 * 60);
 /// Checks stopped this many times in a row end the wake-up.
@@ -123,6 +126,11 @@ fn parse(t: &str) -> Option<DateTime<Local>> {
     DateTime::parse_from_rfc3339(t).ok().map(|d| d.with_timezone(&Local))
 }
 
+fn short_timer(set: DateTime<Local>, due: DateTime<Local>) -> bool {
+    // The stored creation time has millisecond precision.
+    due.timestamp_millis() - set.timestamp_millis() <= SHORT_MINUTES * 60_000
+}
+
 fn hm(t: &str) -> String {
     parse(t).map(|d| d.format("%H:%M").to_string()).unwrap_or_else(|| t.to_string())
 }
@@ -160,6 +168,7 @@ fn tick(app: &Arc<App>) -> Result<()> {
                         &hm(&w.created_at),
                         &hm(&w.due_at.clone().unwrap_or_default()),
                         late.then(|| now.format("%H:%M").to_string()),
+                        parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
                     ),
                 );
             }
@@ -233,7 +242,10 @@ fn fire(app: &App, w: &Wakeup, notice: Notice) {
     // (not in the match itself: the lock would be held while the notice posts)
     let deleted = app.db().delete_wakeup(w.id);
     match deleted {
-        Ok(true) => app.notify(w.group_id, notice, &[&w.member]),
+        Ok(true) => {
+            app.notify(w.group_id, notice, &[&w.member]);
+            app.waiting_changed(w.group_id);
+        }
         Ok(false) => {} // fired or cancelled meanwhile
         Err(e) => eprintln!("quattro: wake-up #{}: {e:#}", w.id),
     }
@@ -376,7 +388,21 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
     match (b.due_at.as_deref(), b.cmd.is_empty()) {
         (Some(due), true) => {
             let Some(at) = parse(due) else { bail!("not a time: {due}") };
-            let w = app.db().add_wakeup(&new(Some(at.to_rfc3339()), None, None))?;
+            let now = Local::now();
+            let db = app.db();
+            if short_timer(now, at) {
+                let since = now - chrono::Duration::minutes(STREAK_WINDOW_MINUTES);
+                if db.recent_short_wakes(&m, &since.to_rfc3339(), STREAK_LIMIT)? == STREAK_LIMIT {
+                    bail!(
+                        "short wake-up refused: {STREAK_LIMIT} consecutive timers of {SHORT_MINUTES} minutes or less \
+                         fired in the past {STREAK_WINDOW_MINUTES} minutes without a post from you or the boss. \
+                         Use quattro wake --when \"note\" -- <command that exits 0 when the job is done>"
+                    );
+                }
+            }
+            let w = db.add_wakeup(&new(Some(at.to_rfc3339()), None, None))?;
+            drop(db);
+            app.waiting_changed(group.id);
             Ok(json!({ "wakeup": w }))
         }
         (None, false) => {
@@ -385,6 +411,7 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
                 bail!("the folder {cwd} does not exist");
             }
             let w = app.db().add_wakeup(&new(None, Some(b.cmd.clone()), Some(cwd.clone())))?;
+            app.waiting_changed(group.id);
             // the first check right away, in the background: the caller does not wait on a slow
             // one (met: the member is woken; a program that does not start: woken with why)
             if running(|r| r.insert(w.id)) {
@@ -404,12 +431,72 @@ pub fn cancel(app: &App, group: &Group, id: i64, by: &str) -> Result<()> {
         bail!("wake-up #{id} is not yours to cancel");
     }
     app.db().delete_wakeup(id)?;
+    app.waiting_changed(group.id);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn repeated_short_timers_are_refused_until_the_streak_breaks() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let group = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
+        let config = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let member = app.db().create_member(group.id, "otto", true, &config).unwrap();
+        app.db().create_member(group.id, "kai", false, &config).unwrap();
+        let timer = |member: &str, minutes| Create {
+            member: member.into(),
+            note: "check the build".into(),
+            due_at: Some((Local::now() + chrono::Duration::minutes(minutes)).to_rfc3339()),
+            cmd: vec![],
+            cwd: None,
+            every: None,
+            card: None,
+        };
+
+        for reset_by in [member.name.as_str(), BOSS] {
+            for _ in 0..STREAK_LIMIT {
+                create(&app, &group, timer("otto", 0)).await.unwrap();
+                tick(&app).unwrap();
+            }
+            app.post(group.id, "kai", "my build finished", &Default::default()).unwrap();
+            let err = create(&app, &group, timer("otto", SHORT_MINUTES)).await.unwrap_err();
+            assert!(err.to_string().contains("quattro wake --when"), "{err}");
+            assert!(app.db().wakeups(Some(group.id)).unwrap().is_empty());
+
+            for req in [timer("kai", 1), timer("otto", SHORT_MINUTES + 1)] {
+                let added = create(&app, &group, req).await.unwrap();
+                cancel(&app, &group, added["wakeup"]["id"].as_i64().unwrap(), BOSS).unwrap();
+            }
+            // Pending or cancelled reminders do not change the streak.
+            assert!(create(&app, &group, timer("otto", 1)).await.is_err());
+            let later = Local::now() + chrono::Duration::seconds(1);
+            assert_eq!(app.db().recent_short_wakes(&member, &later.to_rfc3339(), STREAK_LIMIT).unwrap(), 0);
+            app.post(group.id, reset_by, "the build status changed", &Default::default()).unwrap();
+        }
+        for _ in 0..STREAK_LIMIT {
+            create(&app, &group, timer("otto", 0)).await.unwrap();
+            tick(&app).unwrap();
+        }
+        let cond = Create {
+            due_at: None,
+            cmd: vec!["quattro".into(), "--version".into()],
+            cwd: Some(home.path().to_string_lossy().into_owned()),
+            ..timer("otto", 0)
+        };
+        let added = create(&app, &group, cond).await.unwrap();
+        let w = app.db().wakeup(added["wakeup"]["id"].as_i64().unwrap()).unwrap();
+        settle(&app, &w, w.cmd.as_ref().unwrap(), Ok((Some(0), String::new())));
+        create(&app, &group, timer("otto", 1)).await.unwrap();
+    }
 
     /// A time that has passed fires once, as a notice that wakes only that member; a dismissed
     /// member's wake-ups go with it.
