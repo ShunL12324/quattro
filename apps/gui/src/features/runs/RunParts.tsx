@@ -2,7 +2,7 @@
 // team.js: metrics(), activity(), usage()): counters whose digits roll, the action line (replaced in
 // place when it changes), the unfolded usage and the model a member runs on. Data: ./format.
 
-import { type CSSProperties, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../../design";
@@ -10,7 +10,17 @@ import { arrive, reveal, roll } from "../../design/motion";
 import { type Action, ENGINES, type Member, type Run } from "../../lib/api";
 import { fileName } from "../../lib/format";
 import { useModels } from "../members/models";
-import { amount, brief, contextShown, exact, tokenSum, useDuration, useRunSeconds } from "./format";
+import {
+  amount,
+  brief,
+  contextShown,
+  exact,
+  sameAction,
+  subject,
+  tokenSum,
+  useDuration,
+  useRunSeconds,
+} from "./format";
 
 /** The icon of each kind of step. */
 const ACTION_ICON: Record<Action["kind"], string> = {
@@ -139,18 +149,7 @@ export function Usage({ run, recent }: { run: Run; recent: Action[] | null }) {
           </div>
         </>
       )}
-      {ctx && (
-        <div className="usage-line">
-          <span>{t("run.usage.context")}</span>
-          <span className="usage-fill">
-            {ctx.size ? (
-              <span className="context-bar" style={{ "--percent": contextShown(ctx) } as CSSProperties} />
-            ) : null}
-          </span>
-          {exact(ctx.used)}
-          {ctx.size ? ` / ${exact(ctx.size)}` : ""}
-        </div>
-      )}
+      {ctx && <ContextLine ctx={ctx} />}
       {run.files.length > 0 && (
         <div className="usage-line">
           <span>{t("run.usage.files", { count: run.files.length })}</span>
@@ -182,6 +181,154 @@ function Step({ seq, action }: { seq: number; action: Action }) {
     <div ref={ref} className="usage-line">
       <span className="seq">{seq}</span>
       <ActionLine action={action} />
+    </div>
+  );
+}
+
+/** A working member's current step in its row (design/js/pages/team.js currentActivity()): icon,
+ *  verb and what it works on, a command by its program. `now`: the unfolded card's headline, which
+ *  says it as ongoing ("正在编辑 …"). A new step replaces the line in place. */
+export function NowLine({ action, now = false }: { action: Action | null; now?: boolean }) {
+  const { t } = useTranslation("chat");
+  const ref = useRef<HTMLSpanElement>(null);
+  const key = action ? `${action.kind}\n${action.target}` : "";
+  const seen = useRef(key);
+  useLayoutEffect(() => {
+    if (seen.current !== key) reveal(ref.current);
+    seen.current = key;
+  }, [key]);
+  if (!action)
+    return (
+      <span ref={ref} className="action grow">
+        <span className="clip">{t("run.preparing")}</span>
+      </span>
+    );
+  const verb = t(now ? `run.now.${action.kind}` : `run.action.${action.kind}`);
+  return (
+    <span ref={ref} className="action grow" title={`${t(`run.action.${action.kind}`)} ${action.target}`.trim()}>
+      <Icon name={ACTION_ICON[action.kind]} size={14} />
+      <span className="clip">{`${verb} ${subject(action, true)}`.trim()}</span>
+    </span>
+  );
+}
+
+/** The unfolded member card's middle (design/js/pages/team.js progress()): the files changed, the
+ *  steps before the current one (newest first, at most three) and the model with the turn's amount,
+ *  which opens the token parts and the context. */
+export function Progress({
+  m,
+  run,
+  recent,
+  current,
+  onResize,
+}: {
+  m: Member;
+  run: Run;
+  recent: Action[] | null;
+  current: Action | null;
+  onResize: () => void;
+}) {
+  const { t } = useTranslation("chat");
+  const [details, setDetails] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const list = recent ?? [];
+  // the last step is the headline when it is the current one
+  const shown = sameAction(list[list.length - 1], current) ? list.slice(0, -1) : list;
+  const top = run.steps - (list.length - shown.length);
+  const prior = shown
+    .map((a, j) => ({ a, seq: top - (shown.length - 1 - j) }))
+    .reverse()
+    .slice(0, 3);
+  const tokens = run.tokens;
+  const ctx = run.context;
+  const amountLabel = tokens
+    ? `${amount(tokenSum(tokens))} ${t("run.tokenUnit")}`
+    : ctx
+      ? `${t("run.context")} ${contextShown(ctx)}`
+      : "";
+  const files = run.files.map(fileName).join(" · ");
+  const toggle = () => {
+    const open = !details;
+    setDetails(open);
+    requestAnimationFrame(() => {
+      onResize();
+      if (ref.current) ref.current.scrollTop = open ? ref.current.scrollHeight : 0;
+    });
+  };
+  return (
+    <div ref={ref} className="progress">
+      {files && (
+        <section className="changed">
+          <h4>
+            {t("run.usage.changed")}
+            <small>{run.files.length}</small>
+          </h4>
+          <span className="clip" title={run.files.join("\n")}>
+            {files}
+          </span>
+        </section>
+      )}
+      {prior.length > 0 && (
+        <section className="recent">
+          <h4>{t("run.usage.recent")}</h4>
+          {prior.map(({ a, seq }) => (
+            <div key={seq} className="recent-step" title={`${t(`run.action.${a.kind}`)} ${a.target}`.trim()}>
+              <span className="seq">{seq}</span>
+              <Icon name={ACTION_ICON[a.kind]} size={14} />
+              {t(`run.action.${a.kind}`)}
+              <span className="clip grow">{subject(a, false)}</span>
+            </div>
+          ))}
+        </section>
+      )}
+      {amountLabel ? (
+        <>
+          <button type="button" className="run-stats" aria-expanded={details} onClick={toggle}>
+            <ModelLabel m={m} />
+            <span className="grow" />
+            {amountLabel}
+            <Icon name="chevron-right" size={14} />
+          </button>
+          {details && (
+            <div className="usage">
+              {tokens && (
+                <>
+                  <div className="usage-head">
+                    <b>{t("run.usage.title")}</b>
+                    <span>{t("run.usage.tokens", { n: exact(tokenSum(tokens)) })}</span>
+                  </div>
+                  <div className="parts">
+                    {PARTS.filter((k) => tokens[k] > 0).map((k) => (
+                      <span key={k}>
+                        {t(`run.usage.${k}`)}
+                        <b>{exact(tokens[k])}</b>
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+              {ctx && <ContextLine ctx={ctx} />}
+            </div>
+          )}
+        </>
+      ) : (
+        <ModelLabel m={m} />
+      )}
+    </div>
+  );
+}
+
+/** How full the context is: a bar when its size is known, and the count. */
+function ContextLine({ ctx }: { ctx: NonNullable<Run["context"]> }) {
+  const { t } = useTranslation("chat");
+  return (
+    <div className="usage-line">
+      <span>{t("run.usage.context")}</span>
+      <span className="usage-fill">
+        {ctx.size ? <span className="context-bar" style={{ "--percent": contextShown(ctx) } as CSSProperties} /> : null}
+      </span>
+      {exact(ctx.used)}
+      {ctx.size ? ` / ${exact(ctx.size)}` : ""}
     </div>
   );
 }

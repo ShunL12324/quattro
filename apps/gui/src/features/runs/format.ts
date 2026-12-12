@@ -102,6 +102,30 @@ export function brief(a: Action): string {
   return (text.split(/\r?\n/).find((l) => l.trim()) ?? "").replace(/\s+/g, " ").trim();
 }
 
+/** What a step works on, for the member rows (design/js/pages/team.js subject()): a command by its
+ *  program (`compact`), or the program and its distinguishing end; a file by its name. */
+export function subject(a: Action, compact: boolean): string {
+  const text = brief(a);
+  if (a.kind !== "run") return text;
+  const exe = text.match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);
+  const program = (exe?.slice(1).find(Boolean) ?? "")
+    .split(/[\\/]/)
+    .pop()!
+    .replace(/\.exe$/i, "");
+  if (!exe || !program) return text;
+  if (compact) return program;
+  const rest = text.slice(exe[0].length).trim();
+  const tail = rest
+    .replace(/["']$/, "")
+    .split(/[\s\\/]/)
+    .pop();
+  return rest.length > 24 && tail ? `${program} … ${tail}` : `${program} ${rest}`.trim();
+}
+
+/** Whether two steps are the same one. */
+export const sameAction = (a: Action | null | undefined, b: Action | null | undefined) =>
+  !!a && !!b && a.kind === b.kind && a.target === b.target;
+
 // ---------------------------------------------------------------- a working member's turn
 
 /** A working member's running turn (kept current by run events; read once if none came yet) and its

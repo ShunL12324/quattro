@@ -16,12 +16,17 @@ export function Seg<T extends string>({
   onChange,
   fill = false,
   small = false,
+  className = "",
+  label,
 }: {
   options: SegOption<T>[];
   value: T;
   onChange: (v: T) => void;
   fill?: boolean;
   small?: boolean;
+  className?: string;
+  /** the tab list's name, when the tabs alone do not say what they switch */
+  label?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const shown = useRef(value);
@@ -60,8 +65,9 @@ export function Seg<T extends string>({
   return (
     <div
       ref={root}
-      className={`seg ${fill ? "seg--fill" : ""} ${small ? "seg--sm" : ""}`}
+      className={`seg ${fill ? "seg--fill" : ""} ${small ? "seg--sm" : ""} ${className}`}
       role="tablist"
+      aria-label={label}
       onKeyDown={(e) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>("button");
