@@ -433,7 +433,14 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
                 tries += 1;
                 tokio::time::sleep(Duration::from_millis(100 << tries)).await;
             }
-            _ => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+            // (the host turns away connections over its quotas without a word: it may be busy)
+            _ => {
+                return refuse(
+                    StatusCode::BAD_GATEWAY,
+                    "remote_offline",
+                    "the other computer cannot be reached right now (it may be off, or busy); try again in a moment",
+                );
+            }
         }
     };
     let status = res.status();
