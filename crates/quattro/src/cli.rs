@@ -94,6 +94,14 @@ pub enum Cmd {
         /// Also push it to the boss on the group's IM channel (WeChat …)
         #[arg(long)]
         im: bool,
+        /// One option (repeatable, lettered A, B, C … in order): the app shows them as buttons, and
+        /// they are added to the text for apps and channels that show only text; then the text is
+        /// just the question and what the boss needs to decide
+        #[arg(long = "option")]
+        options: Vec<String>,
+        /// The letter of the option you recommend
+        #[arg(long)]
+        recommend: Option<String>,
         text: Vec<String>,
     },
     /// Show messages you have not seen yet
@@ -754,12 +762,15 @@ pub fn run(cli: Cli) -> Result<()> {
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
-        Cmd::Ask { file, attach, im, text } => {
+        Cmd::Ask { file, attach, im, options, recommend, text } => {
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
-                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "ask": true, "im": im })),
+                Some(json!({
+                    "sender": ctx.me, "text": text, "attachments": attachments, "ask": true, "im": im,
+                    "options": options, "recommend": recommend,
+                })),
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }

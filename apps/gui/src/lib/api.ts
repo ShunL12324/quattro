@@ -45,8 +45,27 @@ export interface Member {
   session_id: string | null;
   status: "idle" | "working" | "error" | "stopped";
   activity: string;
+  /** The same as an action and its target, when the engine said which; null when idle. */
+  action?: Action | null;
   cursor: number;
   created_at: string;
+}
+
+/** One step of a member's turn: the kind (the icon and verb) and its target, whole (shorten it in
+ *  the view). `think` and `write` (the answer being written) are not steps of their own. */
+export interface Action {
+  kind: "read" | "edit" | "run" | "search" | "web" | "write" | "think" | "tool";
+  /** File, command, query or address; for `tool`, the tool's name and main argument. */
+  target: string;
+}
+
+/** A decision's options (`quattro ask --option`): show `prompt` and a button per option. */
+export interface Ask {
+  /** The question and its context as the lead wrote them (`text` adds the options, for old views). */
+  prompt: string;
+  options: { id: string; label: string }[];
+  /** The id of the option the lead recommends. */
+  recommended: string | null;
 }
 
 export interface Message {
@@ -75,6 +94,12 @@ export interface Message {
     to?: { address: string; state: RelayState; error?: string }[];
   } | null;
   created_at: string;
+  /** The sender's turn that posted it (a member's message written while it worked): `api.run`. */
+  run_id?: number | null;
+  /** A decision asked with options; null for older decisions (show their text). */
+  ask?: Ask | null;
+  /** The boss's pick when this answers a decision with options. */
+  answer?: { ask: number; choice: string } | null;
 }
 
 /** How far a message to another group got: delivered (there), sent (to a paired computer that is
@@ -102,6 +127,16 @@ export interface Card {
   waiting_on?: number[];
   /** Cards that wait on this one. */
   unblocks?: number[];
+  /** Tokens of the turns that worked on it (a parent's include its subtasks'); null when none. */
+  usage?: (Tokens & { runs: number }) | null;
+}
+
+/** Tokens as the engine reports them; `input` is new input only, cache reads and writes apart. */
+export interface Tokens {
+  input: number;
+  cache_read: number;
+  cache_write: number;
+  output: number;
 }
 
 export interface Run {
@@ -120,6 +155,15 @@ export interface Run {
   /** Files its steps changed: absolute paths with `/`, in the order first changed; the member's own
    *  scratch folder left out. */
   files: string[];
+  /** Tokens used so far; null when the engine reports none. */
+  tokens?: Tokens | null;
+  /** How full the context is; `size` when known. */
+  context?: { used: number; size: number | null } | null;
+  /** The card it worked on, when that is clear (the member's one card in progress, or the one it
+   *  started during the turn). */
+  card_id?: number | null;
+  /** Its latest steps (5 at most), newest last. */
+  recent?: Action[];
 }
 
 export interface ModelInfo {
@@ -521,8 +565,12 @@ export class Api {
     q.set("limit", String(opts.limit ?? 200));
     return this.gcall<Message[]>("GET", id, `/messages?${q}`);
   };
-  post = (id: number, text: string, extra: { reply_to?: number | null; attachments?: string[] } = {}) =>
-    this.gcall<Message>("POST", id, "/messages", { text, ...extra });
+  /** `choice`: the boss picks that option of the decision in `reply_to` (text may be empty). */
+  post = (
+    id: number,
+    text: string,
+    extra: { reply_to?: number | null; attachments?: string[]; choice?: string } = {},
+  ) => this.gcall<Message>("POST", id, "/messages", { text, ...extra });
   async upload(id: number, file: File, progress: (percent: number) => void, signal: AbortSignal) {
     const path = this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`);
     const send = () =>
@@ -566,6 +614,8 @@ export class Api {
     patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string },
   ) => this.gcall<Card>("PATCH", id, `/cards/${cardId}`, patch);
 
+  /** One run (a message's `run_id`). */
+  run = (groupId: number, runId: number) => this.call<Run>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}`);
   /** A member's runs, newest first: the latest `RUNS_PAGE`, or those before run `before`. */
   runs = (id: number, member?: string, before?: number) =>
     this.gcall<Run[]>(

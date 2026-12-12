@@ -247,6 +247,7 @@ mod tests {
             session_id: None,
             status: "idle".into(),
             activity: String::new(),
+            action: None,
             cursor: 0,
             created_at: String::new(),
         }
