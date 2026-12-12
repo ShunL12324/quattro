@@ -56,9 +56,59 @@ pub struct Member {
     pub status: String,
     /// One line about what the member is doing right now.
     pub activity: String,
+    /// The same as an action and its target, when the engine said which (the app's icon and verb).
+    #[serde(default)]
+    pub action: Option<Action>,
     /// Id of the newest message the member has seen.
     pub cursor: i64,
     pub created_at: String,
+}
+
+/// One step of a member's turn: what kind of thing it does, and to what.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Action {
+    /// read · edit · run · search · web · write · think · tool
+    pub kind: String,
+    /// The file, command, query or address, whole (the app shortens it); for `tool`, the tool's
+    /// name and its main argument.
+    pub target: String,
+}
+
+impl Action {
+    pub fn new(kind: &str, target: impl Into<String>) -> Self {
+        Self { kind: kind.into(), target: target.into() }
+    }
+
+    /// Thinking or writing its answer: not a step of its own.
+    pub fn is_step(&self) -> bool {
+        !matches!(self.kind.as_str(), "think" | "write")
+    }
+}
+
+/// A decision's options (`quattro ask --option … --recommend …`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    /// The question and its context as the lead wrote them (the message text adds the options).
+    pub prompt: String,
+    pub options: Vec<AskOption>,
+    /// The id of the option the lead recommends.
+    pub recommended: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AskOption {
+    /// A, B, C … in the order given.
+    pub id: String,
+    pub label: String,
+}
+
+/// The boss's answer to a decision with options: which one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Answer {
+    /// The decision's message id.
+    pub ask: i64,
+    /// The option's id.
+    pub choice: String,
 }
 
 /// A member who was dismissed, and can be brought back as it was (`App::rejoin`).
@@ -94,6 +144,15 @@ pub struct Message {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<serde_json::Value>,
     pub created_at: String,
+    /// The turn of its sender's that posted it (a member's message written while it worked).
+    #[serde(default)]
+    pub run_id: Option<i64>,
+    /// A decision's options, when it was asked with them.
+    #[serde(default)]
+    pub ask: Option<Ask>,
+    /// The option the boss picked, when this answers a decision with options.
+    #[serde(default)]
+    pub answer: Option<Answer>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -124,6 +183,18 @@ pub struct Card {
     /// The cards that wait on this one.
     #[serde(default)]
     pub unblocks: Vec<i64>,
+    /// Tokens of the turns that worked on it (a parent's include its subtasks'); `None` when none.
+    #[serde(default)]
+    pub usage: Option<CardUsage>,
+}
+
+/// What a card's turns used.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CardUsage {
+    #[serde(flatten)]
+    pub tokens: Usage,
+    /// How many turns.
+    pub runs: i64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -151,7 +222,17 @@ pub struct Run {
     /// How full the model's context is now, when the engine says.
     #[serde(default)]
     pub context: Option<ContextUse>,
+    /// The card it worked on, when that is clear: the member's one card in progress when the turn
+    /// started, or the card it moved to `doing` during the turn (the last one).
+    #[serde(default)]
+    pub card_id: Option<i64>,
+    /// Its latest steps, newest last ([`RECENT_STEPS`] at most).
+    #[serde(default)]
+    pub recent: Vec<Action>,
 }
+
+/// Steps a run keeps in `recent`.
+pub const RECENT_STEPS: usize = 5;
 
 /// Tokens a model used, as its engine reports them (no estimates). `input` is new input only:
 /// what was read from the prompt cache is `cache_read`, what was written to it `cache_write`.

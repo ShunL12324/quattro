@@ -30,7 +30,7 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
-use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+use super::{Activity, Outcome, TurnCtx, log, one_line, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
 
 /// A turn longer than this is stopped.
@@ -589,17 +589,22 @@ fn step(item: &Value) -> Option<Vec<String>> {
 }
 
 /// What a thread item shows the agent doing.
-fn activity(item: &Value, completed: bool) -> Option<String> {
+fn activity(item: &Value, completed: bool) -> Option<Activity> {
     match str_at(item, "/type")? {
-        "commandExecution" if !completed => Some(describe_tool("shell", Some(item))),
+        "commandExecution" if !completed => Some(Activity::tool("shell", Some(item))),
         "fileChange" if !completed => {
             let path = item.pointer("/changes/0/path").and_then(Value::as_str);
-            Some(path.map_or_else(|| "editing files".into(), |p| format!("edit: {p}")))
+            Some(path.map_or_else(
+                || Activity { line: "editing files".into(), action: crate::model::Action::new("edit", "") },
+                Activity::edit,
+            ))
         }
-        "mcpToolCall" if !completed => Some(format!("mcp: {}", str_at(item, "/tool").unwrap_or("tool"))),
-        "webSearch" if !completed => Some(describe_tool("web search", Some(item))),
-        "reasoning" if !completed => Some("thinking".into()),
-        "agentMessage" if completed => str_at(item, "/text").filter(|t| !t.trim().is_empty()).map(|t| one_line(t, 120)),
+        "mcpToolCall" if !completed => {
+            Some(Activity::tool(&format!("mcp: {}", str_at(item, "/tool").unwrap_or("tool")), None))
+        }
+        "webSearch" if !completed => Some(Activity::tool("web search", Some(item))),
+        "reasoning" if !completed => Some(Activity::thinking()),
+        "agentMessage" if completed => str_at(item, "/text").filter(|t| !t.trim().is_empty()).map(Activity::text),
         _ => None,
     }
 }
@@ -668,12 +673,13 @@ mod tests {
     #[test]
     fn what_items_show() {
         let cmd = json!({"type":"commandExecution","command":"cargo test --all\nmore"});
-        assert_eq!(activity(&cmd, false).as_deref(), Some("shell: cargo test --all"));
+        assert_eq!(activity(&cmd, false).map(|a| a.line).as_deref(), Some("shell: cargo test --all"));
+        assert_eq!(activity(&cmd, false).unwrap().action, crate::model::Action::new("run", "cargo test --all"));
         assert_eq!(activity(&cmd, true), None);
         let msg = json!({"type":"agentMessage","text":"done.\nmore"});
-        assert_eq!(activity(&msg, true).as_deref(), Some("done."));
+        assert_eq!(activity(&msg, true).map(|a| a.line).as_deref(), Some("done."));
         let edit = json!({"type":"fileChange","changes":[{"path":"src/a.rs"}]});
-        assert_eq!(activity(&edit, false).as_deref(), Some("edit: src/a.rs"));
+        assert_eq!(activity(&edit, false).map(|a| a.line).as_deref(), Some("edit: src/a.rs"));
     }
 
     #[test]

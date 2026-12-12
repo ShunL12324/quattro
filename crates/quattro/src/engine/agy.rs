@@ -19,7 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
-use super::{Outcome, TurnCtx, describe_tool, edited_files, log, one_line, parse_json, str_at};
+use super::{Activity, Outcome, TurnCtx, edited_files, log, one_line, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
 
 /// A turn longer than this is stopped.
@@ -313,7 +313,7 @@ async fn follow(
     let mut text_shown: Option<(tokio::time::Instant, String)> = None;
     // the agent has the prompt: it works on it until its first step shows
     let mut thinking = true;
-    (ctx.activity)("thinking".into());
+    (ctx.activity)(Activity::thinking());
     let deadline = tokio::time::sleep(MAX_TURN);
     tokio::pin!(deadline);
     loop {
@@ -341,7 +341,7 @@ async fn follow(
                         let name = str_at(u, "/name").or(str_at(u, "/title")).unwrap_or("tool");
                         let input = u.get("args").or(u.get("rawInput"));
                         (ctx.step)(edited_files(name, input));
-                        (ctx.activity)(describe_tool(name, input));
+                        (ctx.activity)(Activity::tool(name, input));
                         (thinking, text_shown) = (false, None);
                         text.clear();
                     }
@@ -353,7 +353,7 @@ async fn follow(
                     }
                     Some("agent_thought_chunk") if !thinking => {
                         thinking = true;
-                        (ctx.activity)("thinking".into());
+                        (ctx.activity)(Activity::thinking());
                     }
                     Some("agent_message_chunk") => {
                         if thinking {
@@ -365,7 +365,7 @@ async fn follow(
                         let due = text_shown.as_ref().is_none_or(|(at, shown)| at.elapsed() >= TEXT_EVERY && *shown != line);
                         if !line.is_empty() && due {
                             out.did_work = true;
-                            (ctx.activity)(line.clone());
+                            (ctx.activity)(Activity::text(&text));
                             text_shown = Some((tokio::time::Instant::now(), line));
                         }
                     }
@@ -386,7 +386,7 @@ async fn follow(
                 }
                 if !text.trim().is_empty() {
                     out.did_work = true;
-                    (ctx.activity)(one_line(&text, 120));
+                    (ctx.activity)(Activity::text(&text));
                 }
                 if let Ok(Ok(v)) = &r {
                     log(ctx.log, &format!("--- answer --- {v}"));

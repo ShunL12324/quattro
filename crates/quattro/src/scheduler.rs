@@ -242,6 +242,10 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let cards = db.cards(m.group_id)?;
     let my_cards: Vec<_> =
         cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
+    // the turn works on the member's one card in progress, if it has exactly one (not a parent)
+    if let [one] = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect::<Vec<_>>()[..] {
+        db.set_run_card(run.id, Some(one.id))?;
+    }
     drop(db);
 
     let scratch_dir = app.scratch_dir(member.id);
@@ -357,9 +361,23 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             ),
         ];
         let member_id = t.member.id;
-        let report = |a: String| {
-            if let Ok(m) = app.db().set_activity(member_id, &a) {
+        // the turn's latest steps (a turn followed on goes on from those it had)
+        let recent = std::sync::Mutex::new(t.run.recent.clone());
+        let report = |a: engine::Activity| {
+            if let Ok(m) = app.db().set_activity(member_id, &a.line, Some(&a.action)) {
                 app.emit_member(&m);
+            }
+            if a.action.is_step() {
+                let steps = {
+                    let mut r = recent.lock().unwrap_or_else(|e| e.into_inner());
+                    r.push(a.action);
+                    let over = r.len().saturating_sub(crate::model::RECENT_STEPS);
+                    r.drain(..over);
+                    r.clone()
+                };
+                if let Ok(run) = app.db().set_run_recent(t.run.id, &steps) {
+                    app.emit(Event::Run { group_id: t.group.id, run });
+                }
             }
         };
         // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
@@ -525,7 +543,7 @@ fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
 mod tests {
     use super::*;
     use crate::app::Config;
-    use crate::store::{MemberConfig, MessageExtra, Store};
+    use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
     #[test]
     fn steps_and_the_files_they_change() {
@@ -536,6 +554,39 @@ mod tests {
         s.add(vec!["/home/q/members/3/scratch/note.md".into()], cwd, scratch);
         assert_eq!(s.steps, 5, "every step counts, an edit of a scratch file too");
         assert_eq!(s.files, ["/work/app/a.rs", "/work/app/src/b.rs"], "once each, scratch left out");
+    }
+
+    /// A turn works on the member's one card in progress; with two, on neither (no guessing).
+    #[tokio::test]
+    async fn a_turn_works_on_the_one_card_in_progress() {
+        let home = std::env::temp_dir().join(format!("quattro-turn-card-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            db.create_member(g.id, "kai", false, &claude).unwrap();
+            g
+        };
+        let doing = |title: &str| {
+            let c = app.create_card(g.id, "lead", title, "", Some("kai"), None, &[]).unwrap();
+            app.update_card(g.id, c.id, CardPatch { status: Some("doing".into()), ..Default::default() }).unwrap();
+            c.id
+        };
+        let one = doing("one");
+        let turn = |text: &str| {
+            app.post(g.id, BOSS, text, &MessageExtra::default()).unwrap();
+            let kai = app.member(g.id, "kai").unwrap();
+            let t = prepare(&app, &kai).unwrap().expect("a turn");
+            app.db().run(t.run.id).unwrap().card_id
+        };
+        assert_eq!(turn("@kai go"), Some(one));
+        doing("two");
+        assert_eq!(turn("@kai and now"), None);
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A wake shows the routed message however old, the newest unrouted chat from others, and
