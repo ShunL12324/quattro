@@ -1,55 +1,53 @@
-// Boots the spec: renders every registered section into its <section>, then wires
-// shared behavior (nav highlight, theme/motion switches, press feedback, window fit).
 (() => {
-  const { animate, $, $$, SPRING, hydrate, fitWindows } = Q;
-
-  for (const { id, render } of Q.sections) {
-    const el = document.getElementById(id);
-    if (!el) continue;
-    try { render(el); } catch (err) { console.error(`section ${id}:`, err); }
+  const { $, i, root, query, tool, sections, mount, pages, pageName, animate } = Q;
+  if ($("#preview")) {
+    mount($("#preview"), pageName(query.get("p")));
+    return;
   }
-  hydrate();
-  for (const { id, after } of Q.sections) { try { after?.(); } catch (err) { console.error(`section ${id} (after):`, err); } }
-  hydrate(); // content created by after() hooks
-  fitWindows();
-  addEventListener("resize", fitWindows);
-  document.fonts?.ready.then(fitWindows);
 
-  // nav: brand, and a highlight that glides to the section in view
-  $("#navBrand").innerHTML = QLogo.mark({ size: 20 }) + `<span style="color:var(--text-2)">${QWordmark.wordmark({ height: 9 })}</span>`;
-  const hl = $("#navHl"), links = $$("#navList a");
-  const move = (a, spring = true) => animate(hl, { y: a.offsetTop }, spring ? SPRING.snappy : { duration: 0 });
-  move(links[0], false);
-  const io = new IntersectionObserver((es) => es.forEach((e) => {
-    if (!e.isIntersecting) return;
-    links.forEach((l) => { const on = l.getAttribute("href") === "#" + e.target.id; l.classList.toggle("on", on); if (on) move(l); });
-  }), { rootMargin: "-40% 0px -55% 0px" });
-  $$("main > section[id]").forEach((s) => io.observe(s));
-
-  $("#themeSwitch").onclick = () => {
-    const h = document.documentElement;
-    h.dataset.theme = h.dataset.theme === "graphite" ? "paper" : "graphite";
-    $("#themeName").textContent = h.dataset.theme === "graphite" ? "Graphite · 深色" : "Paper · 浅色";
-    document.dispatchEvent(new Event("themechange"));
+  const chapters = {
+    primitives: "设计原语",
+    icons: "图标与头像",
+    components: "组件",
+    motion: "动效",
+    layout: "布局与数据",
+    pages: "页面",
   };
-  $("#motionSwitch").onclick = () => {
-    const h = document.documentElement;
-    h.dataset.motion = h.dataset.motion === "full" ? "reduce" : "full";
-    $("#motionName").textContent = h.dataset.motion === "full" ? "动效 · 完整" : "动效 · 减少（预览）";
-  };
-
-  // press feedback is pure CSS (css/controls.css): a tone step + a 1px settle, no scaling
-
-  // group rails: one highlight glides between items
-  $$(".rail-list").forEach((list) => {
-    // Enters in place (no slide from the last spot), then tracks the pointer with a stiff, non-bouncing spring.
-    const h = $(".rail-hl", list);
-    let shown = false;
-    $$(".rail-item", list).forEach((it) => it.addEventListener("pointerenter", () => {
-      animate(h, { y: it.offsetTop }, shown ? SPRING.follow : { duration: 0 });
-      if (!shown) animate(h, { opacity: 1 }, { duration: 0.08 });
-      shown = true;
-    }));
-    list.addEventListener("pointerleave", () => { shown = false; animate(h, { opacity: 0 }, { duration: 0.14 }); });
-  });
+  const guide = $("#guide"),
+    chapter = $("#chapter");
+  let current, page;
+  function toolbar() {
+    const choice = `<select id="pageName" aria-label="预览页面">${Object.entries(pages)
+      .map(([k, v]) => `<option value="${k}" ${k === page ? "selected" : ""}>${v}</option>`)
+      .join("")}</select>`;
+    guide.innerHTML = `<div class="line guide-id">${QLogo.mark({ size: 24 })}<b>设计系统</b></div>
+      <nav class="line">${Object.entries(chapters)
+        .map(([key, label]) => `<a href="#${key}" ${key === current ? 'aria-current="page"' : ""}>${label}</a>`)
+        .join("")}</nav>
+      <div class="line guide-tools">${current === "pages" ? choice + `<a class="tool" target="_blank" href="${Q.sceneLink(page)}" title="打开独立窗口" aria-label="打开独立窗口">${i("external", 18)}</a>` : ""}
+      ${tool("theme", "切换深浅主题", "theme")}${tool(Q.reduced() ? "play" : "pause", Q.reduced() ? "开启动效" : "减少动效", "motion")}</div>`;
+    $("#pageName")?.addEventListener("change", (e) => jump(e.target.value));
+  }
+  function jump(key) {
+    location.hash = "pages/" + pageName(key);
+  }
+  function render() {
+    const [hash, key] = location.hash.slice(1).split("/");
+    current = Object.hasOwn(chapters, hash) ? hash : "pages";
+    page = pageName(key || page);
+    toolbar();
+    window.scrollTo(0, 0);
+    chapter.className = current === "pages" ? "showcase" : "handbook";
+    if (current === "pages") mount(chapter, page);
+    else sections[current](chapter);
+    animate(chapter, [{ opacity: 0.6 }, { opacity: 1 }], "fade");
+  }
+  const head = (title, desc) => `<header class="intro"><h1>${title}</h1><p>${desc}</p></header>`;
+  const part = (name, note, body, cls = "") =>
+    `<section class="spec-part ${cls}"><div><h2>${name}</h2><p>${note}</p></div><div class="samples">${body}</div></section>`;
+  const sample = (name, html, cls = "") =>
+    `<figure class="sample ${cls}"><figcaption>${name}</figcaption>${html}</figure>`;
+  Object.assign(Q, { toolbar, jump, head, part, sample });
+  window.addEventListener("hashchange", render);
+  render();
 })();

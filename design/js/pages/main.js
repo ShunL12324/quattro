@@ -1,69 +1,121 @@
-// Page A · group chat + side panel, interactive: answering a decision.
 (() => {
-  const { animate, $, I, M, SPRING, tile, wait, advance, setOdo, workDot } = Q;
-
-  Q.pages.main = (host) => {
-    host.innerHTML = Q.win(`<div class="shell shell--panel">${Q.rail()}<section class="canvas"><div class="chat-col"><div class="chat-scroll">${Q.chatBody(true)}</div>${Q.composerStatic(true)}</div></section>${Q.panel(true)}</div>`);
-  };
-
-  const scaleOf = (el) => { const m = getComputedStyle(el.closest(".win")).transform; return m && m !== "none" ? parseFloat(m.slice(7)) : 1; };
-  const flash = (el) => animate(el, { backgroundColor: ["var(--line)", "rgba(0,0,0,0)"] }, { duration: 1.2 });
-
-  let busy = false;
-  async function reply() {
-    if (busy) return; busy = true;
-    const ctx = $("#heroCtx"), field = $("#heroField"), send = $("#heroSend");
-    // 1. reply context opens above the field: it alone says who this goes to
-    ctx.innerHTML = `<div class="reply-ctx"><span class="grow">回复 <b>lead</b> · #14 数据库迁移<span class="q">保留一个版本，还是直接删？</span></span></div>`;
-    animate(ctx, { height: [0, $(".reply-ctx", ctx).offsetHeight + 8] }, SPRING.gentle);
-    await wait(260);
-    // 2. typing
-    field.innerHTML = `<span class="tx"></span><span class="caret"></span>`;
-    const text = "保留一个版本，下个迭代再删。";
-    for (const ch of text) { $(".tx", field).textContent += ch; await wait(28 + Math.random() * 30); }
-    send.classList.add("ready"); animate(send, { scale: [0.9, 1] }, SPRING.pop);
-    await wait(420);
-    // 3. send: press, the arrow launches, the bubble rises out of the composer
-    await animate(send, { y: 1 }, { duration: 0.04 }); animate(send, { y: 0 }, { duration: 0.16 });
-    const arrow = $(".mv", send);
-    animate(arrow, { y: [0, -16], opacity: [1, 0] }, { duration: 0.16, ease: "easeIn" }).then(() => animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop));
-    const from = field.getBoundingClientRect(), s = scaleOf(field);
-    $("#streamEnd").insertAdjacentHTML("beforebegin", `<div class="msg msg--boss" id="heroBubble"><div class="bubble"><div class="bubble-quote">${I("reply", 12)}lead · #14 数据库迁移</div>${text}</div></div>`);
-    const b = $("#heroBubble .bubble"), to = b.getBoundingClientRect();
-    animate(b, { x: [(from.left - to.left) / s, 0], y: [(from.top - to.top) / s, 0], opacity: [0, 1], scale: [0.96, 1] }, SPRING.gentle);
-    field.innerHTML = `<span class="ghost">说你要什么。不 @ 人就交给 lead。</span>`;
-    send.classList.remove("ready");
-    animate(ctx, { height: 0 }, SPRING.gentle);
-    await wait(400);
-    // 4. be2 is answering: the reserved line above the composer
-    $("#typingSlot").innerHTML = Q.typing("lead", "heroTyping");
-    animate($("#heroTyping"), { opacity: [0, 1] }, { duration: 0.1 });
-    // 5. the decision is answered in place: a check and "已答复", the plate turns neutral, then folds
-    await wait(300);
-    const card = $("#askCard");
-    card.classList.add("answered");
-    $(".needs-actions", card).innerHTML = `<span class="answered-tag">${I("check", 12)}已答复</span>`;
-    $("#needsMsg").classList.add("msg--answered");
-    await wait(600);
-    setOdo($("#askCount .odo"), 0);
-    await wait(250);
-    const wrap = $("#askWrap");
-    animate(wrap, { height: [wrap.offsetHeight, 0], opacity: [1, 0] }, SPRING.gentle);
-    await wait(380);
-    const empty = $("#askEmpty");
-    empty.style.display = "";
-    animate(empty, { opacity: [0, 1], y: [4, 0] }, SPRING.gentle);
-    // 6. the reply arrives
-    await wait(2000);
-    const ty = $("#heroTyping");
-    await animate(ty, { opacity: 0 }, { duration: 0.1 }); ty.remove();
-    $("#streamEnd").insertAdjacentHTML("beforebegin", `<div class="msg" id="heroAnswer">${tile(M.lead)}<div class="msg-main"><div class="msg-head"><span class="msg-name">lead</span><span class="msg-time">14:36</span></div><div class="msg-body">收到。<span class="mention">@be2</span> 保留 <code>users_v1</code> 一个版本，按计划写回填。</div></div></div>`);
-    animate($("#heroAnswer"), { opacity: [0, 1], y: [10, 0] }, SPRING.gentle);
+  const { av, i, tool, btn, team, esc, metrics, activity } = Q;
+  const ref = (id = 104, title = "群资料库") =>
+    btn(`#${id} ${title}`, "task", "stage-active", "ref", `data-id="${id}"`);
+  const quote = (text) => `<div class="quote line">${i("reply", 14)}<span class="clip">${text}</span></div>`;
+  function message(name, body, time = "14:26", extra = "") {
+    const own = name === "boss";
+    const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${tool("copy", "复制正文", "copy", "mini")}${extra.includes("sheet") ? tool("library", "把附件存入群资料", "save", "mini") : ""}</div>`;
+    return `<article class="message ${own ? "own" : ""}" data-name="${name}">
+      ${own ? "" : av(name, 32)}<div class="message-in">
+      ${own ? "" : `<div class="by line"><b>${name}</b><small>${team[name][1]}</small><time>${time}</time>${actions}</div>`}
+      <div class="text">${body}</div>${extra}
+      ${own ? `<div class="receipt line">${actions}<time>${time}</time>${av("lead", 16)}已读</div>` : ""}</div>
+    </article>`;
   }
-
-  Q.pages.mainWire = () => {
-    $("#heroReply").onclick = reply;
-    const go = (fn) => () => { $("#pageMain").scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(fn, 500); };
-    $("#playReply").onclick = go(reply);
-  };
+  const sheet = () => `<button class="sheet" data-act="art" aria-label="预览附件 四季布偶.svg">
+    <span class="cast">${["director", "hare", "hedgehog", "fox", "seal"].map((n) => av(n, 53)).join("")}</span>
+    <span class="line meta">${i("image", 15)}四季布偶.svg<span class="fill"></span>82 KB</span>
+  </button>`;
+  const steps = (run = Q.runs.mira, live = true) => `<details class="steps">
+    <summary class="line">${live ? `<span class="rhythm line meta">${i("steps", 16)}进行中</span>` : i("steps", 16)}
+      ${metrics(run)}<span class="meta">${run.files.length} 个文件</span>${i("chevron-right", 14)}
+    </summary>
+    <div class="stack">${run.recent.map(activity).join("")}</div></details>`;
+  const question = "同名附件存入资料库时，怎么处理？";
+  const choices = ["保留两份，自动编号", "覆盖并保留旧版本"];
+  function decision(state = "open") {
+    return `<div class="decision stack ${state}" data-state="${state}">
+    ${
+      state === "answered"
+        ? `<span class="line">${i("check", 16)}已答复 · ${choices[0]}</span>`
+        : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
+      <h3>${question}</h3><p>建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。</p>
+      <div class="choices line">${choices.map((c, j) => btn(`${j ? "B" : "A"}　${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}"`)).join("")}
+      ${btn("其他回复", "reply", "reply", "ghost")}</div>`
+    }
+    </div>`;
+  }
+  const pin = () =>
+    `<button hidden class="pin line" data-act="question">${i("beacon", 16)}<span class="clip fill">待你决定 · 同名附件怎么处理？</span>${i("arrow-right", 14)}</button>`;
+  const system = (text, icon = "library") => `<div class="notice center">${i(icon, 14)}${text}</div>`;
+  function chat(page) {
+    const ask = page === "decision",
+      answered = page === "answered";
+    return `<div class="history"><div class="stream">
+      ${system("今天 · 14:10", "clock")}
+      ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 <b>@mira</b> 和 <b>@kai</b> 分别验证。`, "14:12")}
+      ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
+      ${message("iris", "这是新版的成员头像。原图和导出尺寸说明都放在同一个文件里了。", "14:17", sheet())}
+      ${system("mira 将「四季布偶.svg」存入群资料")}
+      ${message(
+        "mira",
+        `在 MacBook 上打开了，文件大小和校验值都一致。现在点 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")} 就能在右边预览，原消息里的附件也还在。`,
+        "14:21",
+        steps(
+          {
+            ...Q.runs.mira,
+            steps: 12,
+            tokens: [6280, 63100, 6320, 860],
+            seconds: 225,
+            files: ["api.ts", "library.css"],
+            recent: [
+              ["search", "查看", "api.ts"],
+              ["edit", "编辑", "library.css"],
+              ["terminal", "运行", "pnpm test library"],
+            ],
+          },
+          false,
+        ),
+      )}
+      ${message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
+      ${message("kai", `${quote("你　再试一下恢复旧版本，确认两台电脑都能看到。")}恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
+      ${ask || answered ? message("lead", decision(answered ? "answered" : "open"), "14:28") : ""}
+    </div></div>`;
+  }
+  const picker = () =>
+    `<div class="picker stack">${Object.keys(team)
+      .map(
+        (n, j) =>
+          `<button class="line ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${n}</b><small>${team[n][1]}</small></button>`,
+      )
+      .join("")}</div>`;
+  const fileChip = () =>
+    `<span class="line file-chip">${i("image", 16)}四季布偶.svg ${tool("close", "移除附件", "remove", "mini")}</span>`;
+  function composer(state = "empty") {
+    const draft =
+      {
+        typing: "@mira 远程打开也试一下。",
+        multi: "@kai 恢复版本后再检查这两项。\n1. 原来的文件还在\n2. 两台电脑上都能看到",
+        sending: "等两边都跑完就发版。",
+        mention: "@",
+        error: "发一下最新结果。",
+      }[state] || "";
+    const off = state === "disabled",
+      pending = state === "sending",
+      attached = state === "attached";
+    return `<div class="composer ${state}">
+      <div class="staged line">${attached ? fileChip() : ""}</div>
+      <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息，输入 @ 选择成员"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
+      <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员", "at", "", off || pending ? "disabled" : "")}
+      <span class="fill"></span><span class="target line meta clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + (draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
+      ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "primary" : "", off || pending || (!draft && !attached) ? "disabled" : "")}</div>
+      ${state === "mention" ? picker() : ""}
+    </div>`;
+  }
+  Object.assign(Q, {
+    ref,
+    message,
+    sheet,
+    steps,
+    decision,
+    pin,
+    question,
+    choices,
+    system,
+    chat,
+    picker,
+    fileChip,
+    composer,
+  });
 })();

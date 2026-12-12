@@ -1,58 +1,75 @@
-/* Composer: reply context, recipients, mirror-highlighted textarea, send. */
-
-.composer-wrap { padding: 0 28px 20px; }
-.typing-slot { height: 28px; display: flex; align-items: flex-end; padding-bottom: 4px; }
-.composer { position: relative; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-1); transition: box-shadow var(--dur-base); }
-.composer.focus { box-shadow: inset 0 0 0 1px var(--line-strong); }
-.composer.error { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 60%, transparent); }
-.reply-ctx-wrap { overflow: hidden; height: 0; }
-.reply-ctx { display: flex; align-items: center; gap: 10px; margin: 8px 8px 0; padding: 7px 7px 7px 12px; border-radius: 10px; font-size: var(--text-xs); color: var(--text-2); background: var(--signal-soft); }
-.reply-ctx .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.reply-ctx b { color: var(--text-1); font-weight: var(--weight-medium); }
-.reply-ctx .q { color: var(--text-3); margin-left: 6px; }
-
-.recipients { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; min-height: 38px; }
-.to-label { font-size: var(--text-xs); color: var(--text-4); margin-right: 4px; }
-/* recipient chip: radius 7 around an avatar of radius 5 inset by 2 — concentric */
-.rcp { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 9px 0 3px; border-radius: 9px; font-size: var(--text-xs); line-height: 1; color: var(--text-1); background: var(--surface-sunken); }
-.rcp .av { --s: 18px; border-radius: 6px; }
-.rcp .av .eng, .rcp .av .baton { display: none; }
-.rcp--default { color: var(--text-3); }
-.rcp-x { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: -5px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-4); cursor: pointer; }
-.rcp-x:hover { background: var(--line); color: var(--text-1); }
-.rcp--default .rcp-x { display: none; }
-
-.composer-edit { position: relative; }
-.composer-mirror, .composer-textarea { display: block; width: 100%; margin: 0; padding: 8px 16px 4px; min-height: 56px; border: 0; font: inherit; font-size: 14px; line-height: 22px; white-space: pre-wrap; word-break: break-word; }
-.composer-mirror { position: absolute; inset: 0; color: transparent; pointer-events: none; overflow: hidden; }
-.composer-mirror .tok-at, .composer-mirror .tok-task { border-radius: 4px; background: var(--line); box-shadow: 0 0 0 1.5px var(--line); }
-.composer-textarea { position: relative; background: transparent; color: var(--text-1); outline: 0; resize: none; caret-color: var(--text-1); }
-.composer-textarea::placeholder { color: var(--text-4); }
-.composer-field { padding: 8px 16px 4px; min-height: 56px; font-size: 14px; line-height: 22px; }
-.composer-field .ghost { color: var(--text-4); }
-.composer-field .caret { display: inline-block; width: 1.5px; height: 17px; background: var(--text-1); vertical-align: -3px; animation: q-caret 1.1s steps(1) infinite; }
-.composer-foot { display: flex; align-items: center; gap: 2px; padding: 6px 8px 8px; }
-.err-msg { padding-right: 10px; font-size: var(--text-xs); color: var(--danger); }
-.err-msg:empty { display: none; }
-.send { width: 34px; height: 34px; border-radius: 10px; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; color: var(--text-4); background: var(--surface-sunken); transition: background var(--dur-base), color var(--dur-base); }
-.send.ready { color: var(--text-inverse); background: var(--text-1); }
-.send.retry { color: var(--danger); }
-.composer-notice { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 9px 12px; border-radius: var(--radius-md); font-size: var(--text-sm); background: var(--signal-soft); }
-
-/* attachments: chips above the footer; a solid drop target while dragging */
-.attachments { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 10px 2px; }
-.attachments:empty { display: none; }
-.att { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 6px; border-radius: 12px; font-size: var(--text-xs); color: var(--text-1); background: var(--surface-sunken); }
-.att-thumb { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; color: var(--text-3); background: var(--surface-hover); }
-.att-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.att-size { color: var(--text-4); }
-.att-x { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-4); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
-.att:hover .att-x { opacity: 1; }
-.att-x:hover { background: var(--line); color: var(--text-1); }
-.bubble-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.bubble-files .att-x { display: none; }
-.drop-hint { position: absolute; inset: 0; z-index: 4; display: none; align-items: center; justify-content: center; gap: 8px; border-radius: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-1); background: var(--surface-hover); box-shadow: inset 0 0 0 1.5px var(--line-strong); pointer-events: none; }
-.composer.drop .drop-hint { display: flex; }
-
-.send { width: var(--h-ctl); height: var(--h-ctl); }
-.att-thumb { border-radius: 6px; }
+.dock {
+  padding: 6px 0 20px;
+}
+.composer {
+  background: var(--surface-raised);
+  border-radius: var(--r-block);
+  position: relative;
+  padding: 8px;
+  transition: outline-color var(--fade);
+  outline: 1px solid var(--line-faint);
+}
+.composer:focus-within {
+  outline-color: var(--line-strong);
+}
+.composer.error {
+  outline-color: var(--danger);
+}
+.composer.error .target {
+  color: var(--danger);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 170px;
+  field-sizing: content;
+  resize: none;
+  font: var(--reading);
+  padding: 4px 8px 8px;
+  outline: none;
+}
+.composer textarea::placeholder {
+  color: var(--text-4);
+}
+.composer .tools {
+  gap: 3px;
+}
+.composer .target {
+  margin-right: 8px;
+}
+.composer .tool {
+  border-radius: var(--r-row);
+}
+.composer .tools .tool:last-child:disabled {
+  background: var(--surface-press);
+}
+.composer.sending .target {
+  animation: blink 1.4s infinite;
+}
+.staged:not(:empty) {
+  padding: 4px 6px;
+  flex-wrap: wrap;
+}
+.file-chip {
+  padding: 3px 3px 3px 10px;
+  background: var(--surface-hover);
+  border-radius: var(--r-row);
+  font: var(--control);
+}
+.picker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  background: var(--surface-float);
+  outline: 1px solid var(--line);
+  padding: 6px;
+  width: min(270px, 100%);
+  border-radius: var(--r-card);
+  gap: 2px;
+  z-index: var(--z-menu);
+  animation: arrive var(--fade) var(--ease);
+}
+.picker button {
+  padding: 6px 8px;
+}

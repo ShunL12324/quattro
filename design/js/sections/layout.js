@@ -1,47 +1,73 @@
-// 09 · Layout: window chrome, main grid, collapsed rail, sub-page layouts
-Q.section("layout", (el) => {
-  el.innerHTML = `
-    <div class="sec-head"><span class="label num"><i>09</i>布局</span><div><h2>布局</h2>
-      <p>窗框是最暗的一层，群列表直接放在窗框上；对话和右侧面板是一整块嵌进去的面板（只有左上角圆角），从左到右每块亮一小级（#181818 → #1F1F1F → #252525）。顶上留一行标题栏：左边是标志，接着是当前群名（放在一个小容器里，不显示路径）和“对话 / 看板”切换，右边是侧栏开关和窗口按钮。侧栏用开关或 Ctrl / ⌘ + \ 收起、展开：这一列宽度平滑收到 0，里面的内容先淡出；收起时如果有事等你决定，开关上会出现一个琥珀计数，收起不会藏掉需要你的事。没有系统标题栏。</p></div></div>
-
-    <div class="sub"><h3>窗体与标题栏</h3><span class="label">Windows 自绘按钮 · macOS 原生红绿灯</span></div>
-    <div class="grid g2">
-      <div><div class="win-fit" id="tbWin"></div><p class="note" style="margin-top:12px"><b>Windows</b>：<span class="mono">decorations: false</span> + 自绘按钮，点击区保持 46px 宽（贴靠布局挂在最大化键上），悬停时在里面浮出一块 10px 圆角的胶囊，关闭键是圆角红底；最大化按钮上覆盖 <span class="mono">tauri-plugin-snap-layout</span> 的原生热区，保留 Win11 贴靠布局；<span class="mono">shadow: true</span> 拿回圆角与阴影；背景 Mica。</p></div>
-      <div><div class="win-fit" id="tbMac"></div><p class="note" style="margin-top:12px"><b>macOS</b>：<span class="mono">titleBarStyle: "Overlay"</span> + <span class="mono">hiddenTitle</span>；红绿灯用 <span class="mono">trafficLightPosition</span> 对齐到 44px 标题栏中线，左侧让出 88px；背景 <span class="mono">sidebar</span> 材质。</p></div>
-    </div>
-
-    <div class="sub"><h3>主布局</h3><span class="label">标题栏 44 · 群列表 224 · 画布弹性 · 任务面板 328</span></div>
-    <div class="grid g2">
-      <div class="diagram" style="grid-template-columns:120px 1fr 160px;grid-template-rows:28px 1fr">
-        <div style="grid-column:1/-1">标题栏 · 只是拖拽区 + 窗口按钮</div>
-        <div>群列表<br/>可折叠到 56</div>
-        <div class="dz" style="grid-template-rows:34px 1fr 64px"><div class="z">群头 · 对话 / 看板</div><div class="z">对话流 ≤ 860</div><div class="z">Composer</div></div>
-        <div class="dz" style="grid-template-rows:auto auto 1fr"><div class="z z--signal">需要你</div><div class="z">推进中</div><div class="z">今天完成 · 折叠</div></div>
-      </div>
-      <div class="note stack-notes">
-        <p><b>宽度自适应</b>：≥ 1280 三栏全开；1024–1280 群列表折叠成 56px；&lt; 1024 任务面板收成标题栏右侧按钮，从右侧滑出。</p>
-        <p><b>对话 / 看板</b>是同一个群的两种视图；切到看板时任务面板隐藏。</p>
-        <p><b>子页面</b>（团队、设置）占据画布 + 面板的位置，左侧换成子导航；群列表不动。</p>
-        <p><b>任务详情</b>从任务行以共享元素展开成 560px 的抽屉；它身后的整个窗口（群列表、对话、面板）一起均匀变暗。</p>
-      </div>
-    </div>
-
-    <div class="sub"><h3>群列表折叠态</h3><span class="label">56px</span></div>
-    <div class="grid g2">
-      <div class="cell mat-frame" style="display:flex;gap:28px;align-items:flex-start">
-        <div class="rail-mini"><div class="mini-tile on">QU${Q.unread(0, 1)}</div><div class="mini-tile">CW${Q.unread(3)}</div><div class="mini-tile">VT</div><div class="mini-tile">CP${Q.unread(12)}</div><div class="mini-tile">DI</div></div>
-        <div class="note stack-notes"><p>每个群收成 32px 的字母方块，角上只放一个计数，和普通聊天软件一样：</p><p><b>灰色计数</b>：未读消息数，群名同时加粗。<br/><b style="color:var(--signal)">琥珀计数</b>：有几件事在等你决定（优先于未读）。</p><p>“有人在干活”“任务受阻”不在群列表里显示——进群就能看到，受阻需要你时会变成一件待你决定的事。</p><p>悬停显示群名提示；展开用 gentle 弹簧，文字在宽度过半后淡入。</p></div>
-      </div>
-    </div>
-
-    <div class="sub"><h3>子页面布局</h3></div>
-    <div class="grid g3">
-      <div><div class="diagram" style="grid-template-columns:1fr 150px;height:200px"><div>整窗均匀变暗</div><div class="z z--signal">任务详情抽屉<br/>标题 + 大仪表<br/>事实<br/>进展 / 变更 / 消息</div></div><p class="annot" style="margin-top:8px">任务详情 · 抽屉</p></div>
-      <div><div class="diagram" style="grid-template-columns:90px 1fr;height:200px"><div>子导航<br/>成员列表</div><div class="dz" style="grid-template-rows:60px 1fr"><div class="z">成员头部 · 配置</div><div class="z">运行记录 · 日志</div></div></div><p class="annot" style="margin-top:8px">团队 · 成员详情</p></div>
-      <div><div class="diagram" style="grid-template-columns:90px 1fr;height:200px"><div>设置导航</div><div class="dz" style="grid-template-rows:auto auto auto 1fr"><div class="z">标题（细字重）</div><div class="z">设置组</div><div class="z">设置组</div><div></div></div></div><p class="annot" style="margin-top:8px">设置 · 左导航 + 分组卡片</p></div>
-    </div>`;
-}, () => {
-  const strip = `<div class="shell" style="height:96px"><div></div><div class="canvas"></div></div>`;
-  Q.$("#tbWin").innerHTML = Q.win(strip, { height: 140 });
-  Q.$("#tbMac").innerHTML = Q.win(strip, { height: 140, platform: "mac" });
-});
+Q.sections.layout = (el) => {
+  const { head, part, sample, btn, i } = Q;
+  const table = (headers, rows) =>
+    `<div class="plate"><table><thead><tr>${headers.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((text) => `<td>${text}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const model = (
+    width,
+    left,
+    right,
+  ) => `<div class="layout-model" style="--left:${(left / width) * 100}%;--right:${(right / width) * 100}%">
+    <div class="line">${Q.brand()}<span class="fill"></span>${width} × ${width === 1440 ? 900 : 720}</div>
+    <span>群<br>${left}</span><div><b>对话　${width - left - right}</b><span>输入框</span></div>
+    <div>成员<span>任务等　${right}</span></div></div>`;
+  el.innerHTML =
+    head("布局与数据", "保留群列表、对话、右侧面板的阅读顺序。下图展示列宽，页面章节提供各个窗口的交互预览。") +
+    part(
+      "桌面窗口",
+      "标题栏 44 px，群标题 52 px，左列 200 至 232 px。聊天正文上限 760 px。面板 304 至 344 px，打开详情时让到 420 至 600 px。成员与任务区分别滚动。",
+      sample("标准窗口", model(1440, 232, 344)) + sample("窄窗口", model(1024, 200, 304)),
+    ) +
+    part(
+      "信息先后",
+      "固定字段可扫读；悬停、展开和详情负责解释。长名称截尾，命令保留开头与末尾，标题最多显示两行。数字使用十进制 k 和 M，详情展示原值。",
+      table(
+        ["位置", "先读", "同时可见", "进一步查看"],
+        [
+          ["成员行", "名字、当前动作", "步数、用量、用时", "展开看改动、最近步骤与缓存拆分，详情看模型与累计"],
+          ["任务卡", "标题、例外状态", "负责人、进度、编号", "子任务与依赖，点击查看完整正文"],
+          ["消息", "发言者、正文", "回复、附件、运行摘要", "悬停看时间和操作，展开看步骤"],
+          ["输入框", "草稿、附件", "发送对象、失败提示", "@ 筛选成员，回复可取消"],
+          ["决定", "问题和建议", "影响与选项", "确认后回显答复，滚出视野后可由面板跳回"],
+          ["群行", "群名与当前群", "未读、提及或待决定", "查看完整群名，远端群按电脑分组"],
+          ["改动与文件", "仓库与路径", "变更计数或类型", "进入差异或预览，远端文件下载到本机"],
+          ["资料", "文件名和摘要", "作者与更新时间", "点击浏览，查看或恢复历史版本"],
+          ["设置与远程", "开关与授权对象", "例外原因", "配对、撤销与重试"],
+        ],
+      ),
+    ) +
+    part(
+      "已有数据",
+      "预览使用本地示例，未连接后台。计时来自开始时间，本轮用量为四项之和。未上报的值不显示。只有已知上限时才显示百分比。",
+      table(
+        ["来源", "界面使用方式"],
+        [
+          [
+            "run",
+            "started_at、ended_at、steps、files 与实时事件。当前动作取 member.activity，最近几步从运行日志读取。",
+          ],
+          ["run.tokens", "input + cache_read + cache_write + output。输入仅含新输入，缓存读写分列。"],
+          ["run.context", "used 与可选的 size。Claude 不显示比例，agy 没有 token 数时只显示上下文。"],
+          ["member.usage", "turn 为工作中的本轮。today 与 total 从成员接口取得，实时更新以运行事件为准。"],
+          ["wakeups / leftovers", "从叫醒和程序登记接口按成员聚合。有记录才显示图标和下次时间或程序数。"],
+        ],
+      ),
+    ) +
+    part(
+      "接入前的缺口",
+      "右侧成员行已可用现有字段实现。以下位置需要补充数据才能保持准确。",
+      table(
+        ["预览能力", "缺少的数据", "未补齐时"],
+        [
+          ["消息下的步骤", "消息与运行的稳定关联，如 run_id", "只在成员行和运行详情展示，不按时间猜测。"],
+          ["决定的选项按钮", "选项、建议项与选项标识的结构化字段", "保留原文与回复入口，不解析自然语言。"],
+          ["每项任务的用量", "运行与任务的明确归属", "只显示成员、进度和依赖，不把整轮用量写到任务上。"],
+          ["动作的语义", "稳定的动作类型和目标字段", "已识别的工具拆成动作和目标，其余保留原文。"],
+        ],
+      ),
+    ) +
+    part(
+      "预览范围",
+      "输入、选项与切换仅用于演示。预览不发送消息，不启动程序，不写入资料，不执行设备授权。窗口按钮和系统操作保留视觉反馈。",
+      btn("打开工作中的群聊", "chat", "chat", "primary"),
+    );
+};

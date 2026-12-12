@@ -1,81 +1,135 @@
-// Page E · settings for this group (shown in the macOS window)
 (() => {
-  const ENGINES = [["claude", "Claude Code"], ["codex", "Codex"], ["agy", "Antigravity"]];
-  const EFFORT_CN = { minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高" };
-  // Shape mirrors what each CLI reports (claude list_models, codex app-server model/list,
-  // agy acp session configOptions): id, label, description, default flag, efforts.
-  const MODELS = {
-    claude: { source: "claude · list_models", items: [
-      { id: "fable", label: "Fable 5.2", desc: "最强，适合难题；较慢", efforts: ["low", "medium", "high", "xhigh", "max"], effort: "high" },
-      { id: "opus", label: "Opus 5.5", desc: "复杂任务与长上下文", efforts: ["low", "medium", "high", "xhigh", "max"], effort: "high" },
-      { id: "sonnet", label: "Sonnet 5.5", desc: "均衡，日常首选", isDefault: true, efforts: ["low", "medium", "high", "xhigh", "max"], effort: "high" },
-      { id: "haiku", label: "Haiku 5.5", desc: "最快，适合简单的活", efforts: ["low", "medium", "high"], effort: "medium" },
-    ] },
-    codex: { source: "codex · model/list", items: [
-      { id: "gpt-6.2-sol", label: "gpt-6.2-sol", desc: "旗舰", isDefault: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], effort: "medium" },
-      { id: "gpt-6.2-astra", label: "gpt-6.2-astra", desc: "擅长设计与审美", efforts: ["low", "medium", "high", "xhigh"], effort: "high" },
-      { id: "gpt-6.2-terra", label: "gpt-6.2-terra", desc: "均衡", efforts: ["low", "medium", "high"], effort: "medium" },
-      { id: "gpt-6.2-luna", label: "gpt-6.2-luna", desc: "轻快", efforts: ["minimal", "low", "medium"], effort: "low" },
-    ] },
-    agy: { source: "agy · acp 会话选项", items: [
-      { id: "gemini-4-carbon", label: "Gemini 4 Carbon", desc: "旗舰", isDefault: true, efforts: ["low", "medium", "high"], effort: "high" },
-      { id: "gemini-4-flash", label: "Gemini 4 Flash", desc: "快", efforts: ["low", "medium", "high"], effort: "medium" },
-    ] },
+  const { $, i, av, tool, btn, toggle, row, seg, sheet, root } = Q;
+  const field = (title, value = "") => `<label class="stack">${title}<input class="field" value="${value}"></label>`;
+  const engines = [
+    ["claude", "Claude Code"],
+    ["codex", "Codex"],
+    ["agy", "Antigravity"],
+  ];
+  const engineSelect = () =>
+    seg(
+      engines.map(([k, n]) => [k, QEngines.engineMark(k, { size: 15 }) + n]),
+      "codex",
+    );
+  const footer = (title, action = "confirm") =>
+    `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn(title, action, "", "primary")}</div>`;
+  const panel = (title, ...rows) => `<section class="block stack"><h3>${title}</h3>${rows.join("")}</section>`;
+  const dialogs = {
+    settings: () => [
+      "设置",
+      panel("Quattro", row("版本 0.1.19", btn("检查更新", "updates", "retry", "mini"))) +
+        panel(
+          "外观",
+          row(
+            "主题",
+            seg(
+              [
+                ["graphite", "深色"],
+                ["paper", "浅色"],
+              ],
+              root.dataset.theme,
+              "theme",
+            ),
+          ),
+          row("减少动态效果", toggle("减少动态效果", Q.reduced()).replace('data-act="toggle"', 'data-act="motion"')),
+          row("语言", '<select aria-label="语言"><option>简体中文</option><option>English</option></select>'),
+        ) +
+        panel(
+          "通知与连接",
+          row("待你决定时通知", toggle("通知")),
+          row("远程控制", btn("管理", "remote", "link", "mini")),
+          row("聊天应用", btn("连接", "pair", "plus", "mini"), "微信与飞书"),
+        ) +
+        panel(
+          "本机引擎",
+          ...engines.map(([k, n]) =>
+            row(
+              `<span class="line">${QEngines.engineMark(k, { size: 16 })}${n}</span>`,
+              btn("配置", "edit", "dial", "mini"),
+            ),
+          ),
+        ),
+    ],
+    remote: () => [
+      "远程控制",
+      panel(
+        "这台电脑",
+        row("允许其他电脑连接", toggle("允许连接"), "工作室 · Windows"),
+        row("已授权的设备", btn("添加设备", "pair", "plus", "mini")),
+        row("Shun 的 MacBook", btn("撤销授权", "revoke", "", "mini destructive"), "上次访问 · 今天 14:21"),
+      ) +
+        panel(
+          "其他电脑",
+          row("Shun 的 MacBook", btn("查看群", "remoteGroup", "arrow-right", "mini"), "2 个可访问的群"),
+          row("办公室 Mac mini", btn("重试", "reconnect", "retry", "mini"), "暂时离线"),
+        ) +
+        `<div class="spread">${btn("设置", "settings", "reply", "ghost")}${btn("连接其他电脑", "pair", "link", "primary")}</div>`,
+    ],
+    palette: () => [
+      "搜索",
+      `<input class="field" placeholder="搜索群、成员、消息和任务" aria-label="搜索" data-filter>
+      <div class="stack">${[
+        ["quartet", "Quattro", "群", "chat"],
+        ["person", "mira", "成员", "profile"],
+        ["tasks", "#104 群资料库支持浏览、编辑和恢复版本", "任务", "task"],
+        ["library", "四季布偶.svg", "资料", "libraryDoc"],
+        ["dial", "远程控制", "设置", "remote"],
+      ]
+        .map(
+          ([ic, text, kind, act]) =>
+            `<button class="line palette-entry" data-act="${act}">${i(ic)}${text}<small>${kind}</small></button>`,
+        )
+        .join("")}<small hidden>没有匹配的结果</small></div>`,
+    ],
+    new: () => [
+      "新建群",
+      field("群名", "设计团队") +
+        field("工作目录", "C:/Projects/design") +
+        panel("负责人", engineSelect(), field("工作说明", "协调成员，整理交付内容")) +
+        footer("创建群"),
+    ],
+    recruit: () => [
+      "添加成员",
+      `<div class="line">${av("tapir", 56)}<div class="fill">${field("名字", "rex")}</div></div>${field("职责", "自动化测试")}${engineSelect()}${row("模型", '<select aria-label="模型"><option>引擎默认</option><option>GPT-6.3 Astra</option></select>')}${footer("添加")}`,
+    ],
+    art: () => ["四季布偶.svg", sheet()],
+    stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
+    docMenu: () => ["资料操作", btn("删除资料", "deleteDoc", "trash", "destructive")],
+    deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
+    editDoc: (app) => [
+      "编辑资料",
+      `<textarea class="field edit-doc">${Q.esc($(".detail .block", app).innerText)}</textarea>` + footer("保存"),
+    ],
+    versions: () => [
+      "版本记录",
+      row("今天 14:19 · mira", "当前版本") + row("今天 14:17 · iris", btn("恢复", "restore", "retry", "mini")),
+    ],
+    restore: () => ["恢复这个版本？", "将用选中的内容新增一个版本，原有记录不会丢失。" + footer("恢复")],
+    createDoc: () => [
+      "新建资料",
+      field("文件名", "协作约定.md") +
+        field("摘要") +
+        '<textarea class="field" placeholder="Markdown 正文"></textarea>' +
+        footer("保存"),
+    ],
+    pair: () => ["连接其他电脑", field("设备地址") + field("配对码") + footer("连接")],
+    log: () => [
+      "运行日志",
+      `<pre>14:17:06  read   attachments.ts\n14:18:42  test   pnpm test library\n14:19:03  edit   LibraryTab.tsx</pre>`,
+    ],
   };
-  const items = (eng) => MODELS[eng].items.map((m) => ({ ...m, tag: m.isDefault ? "默认" : "" }));
-  const defaultModel = (eng) => MODELS[eng].items.find((m) => m.isDefault) || MODELS[eng].items[0];
-
-  Q.pages.settings = (host) => {
-    const { I, E } = Q;
-    const row = (k, d, v, top = false) => `<div class="set-row" ${top ? 'style="align-items:start"' : ""}><div><div class="k">${k}</div>${d ? `<div class="d">${d}</div>` : ""}</div><div class="v">${v}</div></div>`;
-    host.innerHTML = Q.win(`<div class="shell">${Q.rail("quattro", "mac")}<section class="canvas canvas--page"><div class="page">
-      <nav class="subnav"><span class="label">应用</span><a>${I("dial", 16)}通用</a><a>${I("theme", 16)}外观</a><a>${I("bell", 16)}通知</a><a>${I("terminal", 16)}引擎</a><span class="label" style="margin-top:12px">本群 · quattro</span><a class="on">${I("chat", 16)}群设置</a><a>${I("baton", 16)}负责人</a></nav>
-      <div class="page-body"><div class="page-title"><h2>群设置</h2></div>
-        <div class="set-group">
-          ${row("群名", "", `<input class="input" value="quattro" />`)}
-          ${row("主要工作目录", "成员默认在这里开始；不是硬限制", `<div class="input-row"><input class="input input--mono" value="~/orca/projects/quattro" /><button class="btn btn--icon">${I("folder", 16)}</button></div>`)}
-          ${row("成员间接力上限", "你不发言时，成员最多互相唤醒多少次", `<input class="input input--num" value="30" />`)}
-          ${row("完成时通知", "", `<button class="switch" data-switch="1"><span class="knob"></span></button>`)}
-        </div>
-        <div class="set-group"><div class="set-group-title"><span class="label">负责人</span></div>
-          ${row("引擎", "切换会开始新会话", `<div class="seg" data-seg id="setEngine"><span class="thumb"></span>${ENGINES.map(([id, n], i) => `<button class="${i === 0 ? "on" : ""}" data-e="${id}">${E(id, { mode: i === 0 ? "color" : "mono" })}${n}</button>`).join("")}</div>`)}
-          ${row("模型", "列表由引擎自己报告", `<div id="setModel"></div>`)}
-          ${row("推理强度", "越高越慢，也越仔细", `<div id="setEffort" style="width:100%"></div>`)}
-          ${row("自定义提示", "每一轮都附加到负责人的系统提示后面", `<textarea class="textarea">合并前必须跑完 cargo test 和 pnpm build。\n前端任务优先交给 fe。</textarea>`, true)}
-        </div></div></div></section></div>`, { platform: "mac", group: { name: "设置", mark: "⚙" } });
-  };
-
-  /** Engine → model list → effort options, all live. */
-  Q.pages.settingsWire = () => {
-    const { $, $$, E, I, animate, SPRING, wait } = Q;
-    let eng = "claude";
-    const foot = (e) => `<span>${E(e, { size: 12 })}来自 ${MODELS[e].source}</span><span class="grow"></span><button class="icon-btn icon-btn--sm select-refresh" title="重新读取">${I("retry", 14)}</button>`;
-    const paintEffort = (model, value = model.effort) => {
-      const host = $("#setEffort");
-      host.innerHTML = `<div class="seg seg--fill" data-seg><span class="thumb"></span>${model.efforts.map((v) => `<button class="${v === value ? "on" : ""}">${EFFORT_CN[v]}</button>`).join("")}</div>`;
-      Q.initSeg($(".seg", host));
-    };
-    const model = Q.select($("#setModel"), {
-      items: items(eng), value: defaultModel(eng).id, foot: foot(eng),
-      onChange: (id) => paintEffort(MODELS[eng].items.find((m) => m.id === id)),
-    });
-    paintEffort(defaultModel(eng));
-    // refresh in the list footer: re-read from the engine (spinner while it runs)
-    $("#setModel").addEventListener("mousedown", async (e) => {
-      if (!e.target.closest(".select-refresh")) return;
-      e.preventDefault(); model.loading(true); await wait(700); model.loading(false);
-    });
-    // switching engine: the list is re-read from that engine, then the default is picked
-    $$("#setEngine button").forEach((b) => b.addEventListener("click", async () => {
-      if (b.dataset.e === eng) return;
-      eng = b.dataset.e;
-      $$("#setEngine button").forEach((x) => (x.firstElementChild.outerHTML = E(x.dataset.e, { mode: x === b ? "color" : "mono" })));
-      model.loading(true);
-      await wait(260);
-      model.loading(false);
-      model.set(items(eng), defaultModel(eng).id, foot(eng));
-      animate($("#setModel .select-value"), { opacity: [0, 1], x: [-4, 0] }, SPRING.snappy);
-      paintEffort(defaultModel(eng));
-    }));
-  };
+  function modal(app, key) {
+    $(".shade", app)?.remove();
+    const [title, body] = dialogs[key](app);
+    app.insertAdjacentHTML(
+      "beforeend",
+      `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog">
+      <div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div><div class="stack">${body}</div></div></div>`,
+    );
+    $(".canvas", app).inert = true;
+    $(".rail", app).inert = true;
+    $(".chrome", app).inert = true;
+    ($("input", app) || $(".shade button", app))?.focus({ preventScroll: true });
+  }
+  Object.assign(Q, { modal, dialogs });
 })();
