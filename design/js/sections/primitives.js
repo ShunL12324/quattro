@@ -83,7 +83,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "中英文排版",
-      "中文优先苹方和微软雅黑，西文跟随系统。时间、计数和日志按等宽数字排。仅路径、代码用等宽字体。标题与正文靠字重和行高区分。",
+      "Windows 使用 Segoe UI 和微软雅黑，macOS 使用系统字体和苹方。路径与代码使用等宽字体，macOS 优先使用 SF Mono 或 Menlo。时间和计数使用等宽数字。",
       `<div class="plate">${Object.entries({
         title: "群资料库",
         heading: "恢复旧版本",

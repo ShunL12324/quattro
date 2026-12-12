@@ -3,6 +3,7 @@ Q.sceneLink = (key) =>
   "page.html?" +
   new URLSearchParams({
     p: Q.pageName(key),
-    theme: Q.root.dataset.theme,
+    theme: Q.prefs.theme,
+    locale: Q.prefs.locale,
     motion: Q.root.dataset.motion,
   });
