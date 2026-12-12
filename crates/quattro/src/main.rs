@@ -8,6 +8,7 @@ mod coded;
 mod engine;
 mod files;
 mod im;
+mod library;
 mod merge;
 mod model;
 mod models;

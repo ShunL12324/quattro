@@ -115,6 +115,11 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/diff"), get(group_diff))
         .route(&format!("{g}/tree"), get(group_tree))
         .route(&format!("{g}/file"), get(group_file))
+        .route(&format!("{g}/library"), get(library_index))
+        .route(&format!("{g}/library/doc"), get(library_doc).post(library_write).delete(library_remove))
+        .route(&format!("{g}/library/versions"), get(library_versions))
+        .route(&format!("{g}/library/restore"), post(library_restore))
+        .route(&format!("{g}/library/search"), get(library_search))
         .route(&format!("{g}/members"), get(list_members).post(recruit))
         .route(&format!("{g}/former"), get(list_former))
         .route(&format!("{g}/former/{{id}}/rejoin"), post(rejoin))
@@ -330,6 +335,105 @@ async fn group_file(
         return Ok(crate::served::file(&path).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)?.into_response())
+}
+
+// ---------------------------------------------------------------- library
+
+#[derive(Deserialize)]
+struct LibraryQuery {
+    #[serde(default)]
+    name: String,
+    /// Who asks or changes it (a member, or the boss when left out)
+    by: Option<String>,
+    /// `/library/doc`: `raw=1` sends the file's bytes as stored
+    raw: Option<String>,
+    /// A write: `add` (new name only), `update` (existing only) or `put` (either; the default)
+    #[serde(default)]
+    mode: String,
+    /// A write: the Markdown document's one-line summary (kept when left out)
+    summary: Option<String>,
+    /// A write: `keep=1` keeps the body (a new summary only); the request body is ignored
+    keep: Option<String>,
+    /// A restore: the version's id (`/library/versions`)
+    #[serde(default)]
+    version: String,
+    /// A search: the words
+    #[serde(default)]
+    q: String,
+}
+
+fn yes(v: &Option<String>) -> bool {
+    matches!(v.as_deref(), Some("1" | "true"))
+}
+
+/// The library's documents, one entry each. A member listing it has looked (its next wake-up lists
+/// what changed after this).
+async fn library_index(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    // (the lookup's lock ends before library_looked takes it again)
+    let member = q.by.as_deref().filter(|b| *b != BOSS).and_then(|by| app.db().member_by_name(g.id, by).ok());
+    if let Some(m) = member {
+        app.library_looked(m.id);
+    }
+    let root = app.library_dir(g.id);
+    ok(tokio::task::spawn_blocking(move || crate::library::index(&root)).await??)
+}
+
+/// A document with its body (`text: null` when not text or too large), or with `raw=1` its bytes.
+async fn library_doc(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LibraryQuery>,
+) -> Result<Response, ApiError> {
+    let g = group(&app, &key)?;
+    let root = app.library_dir(g.id);
+    if yes(&q.raw) {
+        let path = crate::library::path(&root, &q.name)?;
+        return Ok(crate::served::file(&path).await?);
+    }
+    Ok(ok(tokio::task::spawn_blocking(move || crate::library::read(&root, &q.name)).await??)?.into_response())
+}
+
+/// Writes a document: the request body is the file (for Markdown, the text below its header).
+async fn library_write(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LibraryQuery>,
+    body: axum::body::Bytes,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    let mode = crate::library::Mode::parse(&q.mode)?;
+    let body = if yes(&q.keep) { None } else { Some(body.to_vec()) };
+    let by = q.by.unwrap_or_else(|| BOSS.into());
+    let doc = tokio::task::spawn_blocking(move || {
+        app.library_write(g.id, &q.name, body.as_deref(), q.summary.as_deref(), &by, mode)
+    })
+    .await??;
+    ok(doc)
+}
+
+async fn library_remove(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = q.by.unwrap_or_else(|| BOSS.into());
+    ok(tokio::task::spawn_blocking(move || app.library_remove(g.id, &q.name, &by)).await??)
+}
+
+async fn library_versions(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let root = app.library_dir(g.id);
+    ok(tokio::task::spawn_blocking(move || crate::library::versions(&root, &q.name)).await??)
+}
+
+async fn library_restore(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = q.by.unwrap_or_else(|| BOSS.into());
+    ok(tokio::task::spawn_blocking(move || app.library_restore(g.id, &q.name, &q.version, &by)).await??)
+}
+
+async fn library_search(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let root = app.library_dir(g.id);
+    ok(tokio::task::spawn_blocking(move || crate::library::search(&root, &q.q)).await??)
 }
 
 #[derive(Deserialize)]
