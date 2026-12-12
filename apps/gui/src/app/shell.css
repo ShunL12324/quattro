@@ -72,50 +72,55 @@
   height: 100%;
 }
 
-/* a new release (app/Update.tsx) or a slow version switch: a quiet pill left of the window buttons */
+/* a new release (app/Update.tsx) or a slow version switch: a neutral pill left of the window buttons
+ * (amber is kept for decisions); downloading and restarting take the same place */
 .tb-update {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--sm);
+  min-width: 10em;
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   height: var(--section);
   margin-right: var(--row-pad);
-  padding: 0 var(--md) 0 var(--row-pad);
+  padding: 0 var(--md);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--signal-soft);
-  box-shadow: inset 0 0 0 1px var(--signal-line);
-  color: var(--text-1);
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
   font: var(--meta);
+  font-variant-numeric: var(--numbers);
   white-space: nowrap;
-  transition: background-color var(--fade) var(--ease);
+  transition:
+    background-color var(--fade) var(--ease),
+    color var(--fade) var(--ease);
 }
 
 .tb-update:hover {
-  background: var(--signal-soft);
+  background: var(--surface-press);
   color: var(--text-1);
 }
 
 .tb-update--busy {
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--text-2);
-  font-variant-numeric: var(--numbers);
 }
 
+/* the update's dot holds still, here and beside 设置 in the rail */
 .tb-update-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--signal);
-  animation: shell-blink 2.4s var(--ease) infinite;
+  background: var(--text-2);
 }
 
-/* a slow version switch (TitleBar.tsx): the busy pill with a neutral dot */
+/* a slow version switch (TitleBar.tsx): the busy pill, its dot breathing while members finish */
 .tb-switch .tb-update-dot {
   background: var(--text-3);
+  animation: shell-blink 2.4s var(--ease) infinite;
 }
 
 /* window buttons (Windows/Linux): design tools, a little narrower; close turns its glyph red */
@@ -297,6 +302,11 @@
   color: var(--text-3);
 }
 
+/* the group's first two characters stand in for the folder in the narrow rail */
+.group-short {
+  display: none;
+}
+
 .selected .group-icon,
 .group-head .group-icon {
   color: var(--text-1);
@@ -349,7 +359,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--signal);
+  background: var(--text-2);
 }
 
 /* ------------------------------------------------------------------ workspace: conversation card + panel */
@@ -481,8 +491,7 @@
 }
 
 .heading-in:has(.pin) .heading-copy {
-  flex: none;
-  max-width: 50%;
+  flex: 0 1 auto;
 }
 
 .group-head h2 {
@@ -530,6 +539,59 @@
   color: var(--signal);
 }
 
+/* several decisions: 待你决定 and their count, kept whole; the count in tabular digits */
+.pin.multiple {
+  flex: none;
+  white-space: nowrap;
+}
+
+.pin.multiple b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* the list of waiting questions under the pin, oldest first (GroupHeader.tsx places it) */
+.decision-list {
+  position: fixed;
+  inset: auto;
+  width: min(344px, 100vw - var(--xl));
+  margin: 0;
+  padding: var(--tight);
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-card);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  color: var(--text-1);
+}
+
+.decision-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--md);
+  width: 100%;
+  min-height: var(--row);
+  padding: var(--sm) var(--row-pad);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: inherit;
+  font: var(--control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.decision-list button:is(:hover, :focus-visible) {
+  outline: 0;
+  background: var(--surface-hover);
+}
+
+.decision-list time {
+  flex: none;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+}
+
 @container (max-width: 610px) {
   .heading-in {
     --chat-inset: var(--lg);
@@ -542,9 +604,10 @@
   }
 }
 
+/* the narrowest header keeps the beacon (and the count, with its chevron, for several) */
 @container (max-width: 398px) {
   .pin > .clip,
-  .pin > .svgbox:last-child {
+  .pin:not(.multiple) > .svgbox:last-child {
     display: none;
   }
 }
@@ -676,10 +739,39 @@
   .rail .grow,
   .rail .pill,
   .rail small,
+  .rail .group-icon,
   .rail-foot .btn > .clip,
   .rail-label.host-label > .clip,
   .rail-label .away-state {
     display: none;
+  }
+
+  .rail .group-short {
+    display: block;
+    font: var(--control);
+    white-space: nowrap;
+  }
+
+  .group-row,
+  .rail-foot .btn {
+    position: relative;
+    padding-inline: 0;
+  }
+
+  /* a decision waiting in another group: an amber dot on its row; the update's dot on 设置 */
+  .group-row:not(.selected):has(.pill.need)::after,
+  .rail-foot-dot {
+    position: absolute;
+    top: var(--xs);
+    right: var(--xs);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  .group-row:not(.selected):has(.pill.need)::after {
+    content: "";
+    background: var(--signal);
   }
 
   .rail-label {

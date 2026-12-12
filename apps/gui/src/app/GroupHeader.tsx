@@ -1,13 +1,13 @@
 // The current group's header, the top of the conversation card (design/js/pages/shell.js `head`): its
 // mark, name and what it is (a group chat here, or which paired computer it lives on), the 待你决定 pin
-// while a decision waits out of view, and the side-panel toggle.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// (one decision out of view, or the count of several with their list), and the side-panel toggle.
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { arrive, reduced } from "../design/motion";
 import type { Message } from "../lib/api";
-import { plain } from "../lib/format";
+import { hhmm, plain } from "../lib/format";
 import { actions, EMPTY, useStore } from "../lib/store";
 import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
@@ -79,19 +79,48 @@ function PanelToggle() {
 /** The conversation's scroller (features/chat/ChatView.tsx). */
 const scroller = () => document.querySelector<HTMLElement>(".chat-scroll");
 
+/** A decision's question as one plain line (the first line of its prompt). */
+function subjectOf(ask: Message) {
+  const source = ask.ask?.prompt ?? ask.text;
+  return plain(source.split("\n").find((line) => line.trim()) ?? source);
+}
+
+/** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */
+async function jumpTo(groupId: number, id: number) {
+  await actions.loadThrough(groupId, id);
+  // two frames for the older pages to render; focus stops the chat keeping to its bottom
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`m${id}`);
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center", behavior: reduced() ? "instant" : "smooth" });
+      target.classList.remove("flash");
+      void target.offsetWidth; // restart the animation
+      target.classList.add("flash");
+    }),
+  );
+}
+
 /**
- * 待你决定 beside the title: the oldest decision waiting on the boss, shown while its message is out of
- * the conversation's view (scrolled away, or older than what is loaded). Clicking loads the chat back to
- * it if needed, then brings it to the middle.
+ * 待你决定 beside the title. One decision: shown while its message is out of the conversation's view
+ * (scrolled away, or older than what is loaded); clicking jumps to it. Two or more: always shown with
+ * their count, and clicking lists each question's first line, oldest first; picking one jumps to it.
  */
 function DecisionPin({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["app", "common"]);
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
-  const ask = asks[0];
+  const waiting = useMemo(() => [...asks].sort((a, b) => a.id - b.id), [asks]);
+  const ask = waiting[0];
+  const many = waiting.length > 1;
   const [inView, setInView] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const pin = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
 
   useEffect(() => {
-    if (!ask) return;
+    if (!ask || many) return;
     const update = () => {
       const box = scroller()?.getBoundingClientRect();
       const r = document.getElementById(`m${ask.id}`)?.getBoundingClientRect();
@@ -107,36 +136,80 @@ function DecisionPin({ groupId }: { groupId: number }) {
       window.removeEventListener("resize", update);
       cancelAnimationFrame(later);
     };
-  }, [ask]);
+  }, [ask, many]);
 
-  if (!ask || inView) return null;
-  // the question's first line, as plain text
-  const source = ask.ask?.prompt ?? ask.text;
-  const subject = plain(source.split("\n").find((line) => line.trim()) ?? source);
-  const label = `${t("common:flag.needs")} · ${subject}`;
-  const jump = async () => {
-    await actions.loadThrough(groupId, ask.id);
-    // two frames for the older pages to render; focus stops the chat keeping to its bottom
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const target = document.getElementById(`m${ask.id}`);
-        if (!target) return;
-        target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: "center", behavior: reduced() ? "instant" : "smooth" });
-        target.classList.remove("flash");
-        void target.offsetWidth; // restart the animation
-        target.classList.add("flash");
-      }),
+  // the list hangs below the pin, its right edge on the pin's, as tall as the window leaves room for
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!listOpen || !el || !pin.current) return;
+    const place = () => {
+      const r = pin.current!.getBoundingClientRect();
+      el.style.top = `${r.bottom + 6}px`;
+      el.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+      el.style.maxHeight = `${Math.max(70, window.innerHeight - r.bottom - 20)}px`;
+    };
+    place();
+    arrive(el, 0, -6);
+    el.querySelector("button")?.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [listOpen]);
+
+  if (!ask || (!many && inView)) return null;
+  const needs = t("common:flag.needs");
+  if (!many) {
+    const subject = subjectOf(ask);
+    const label = `${needs} · ${subject}`;
+    return (
+      <button className="pin" title={label} aria-label={label} onClick={() => void jumpTo(groupId, ask.id)}>
+        <Icon name="beacon" size={16} />
+        <span className="clip">
+          {needs}
+          <span className="pin-subject"> · {subject}</span>
+        </span>
+        <Icon name="arrow-right" size={14} />
+      </button>
     );
-  };
+  }
+  const label = t("header.decisions", { count: waiting.length });
   return (
-    <button className="pin" title={label} aria-label={label} onClick={() => void jump()}>
-      <Icon name="beacon" size={16} />
-      <span className="clip">
-        {t("common:flag.needs")}
-        <span className="pin-subject"> · {subject}</span>
-      </span>
-      <Icon name="arrow-right" size={14} />
-    </button>
+    <>
+      <button
+        ref={pin}
+        className="pin multiple"
+        title={label}
+        aria-label={label}
+        aria-expanded={listOpen}
+        popoverTarget={listId}
+      >
+        <Icon name="beacon" size={16} />
+        <span className="clip">{needs}</span>
+        <b>{waiting.length}</b>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      <div
+        ref={list}
+        id={listId}
+        popover="auto"
+        className="decision-list"
+        role="group"
+        aria-label={t("header.decisionList")}
+        onToggle={(e) => setListOpen(e.newState === "open")}
+      >
+        {waiting.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => {
+              list.current?.hidePopover();
+              void jumpTo(groupId, m.id);
+            }}
+          >
+            <span className="clip grow">{subjectOf(m)}</span>
+            <time dateTime={m.created_at}>{hhmm(m.created_at)}</time>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

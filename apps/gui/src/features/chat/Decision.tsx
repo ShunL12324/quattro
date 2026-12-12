@@ -1,7 +1,8 @@
 // A decision the lead asks the boss for (design/js/pages/main.js decision(), choreography.js respond()):
 // the question, its options A/B… with the recommended one marked, 其他回复 (the composer's reply mode)
-// and 确认答复. Once answered it folds into one line in place, the question kept behind it. A decision
-// without options (`ask` null, older ones) shows its whole text and a reply entry.
+// and 确认答复. Once answered it folds into one line in place (the answer cut to fit); expanding it shows
+// the question, its options and the whole answer. A decision without options (`ask` null, older ones)
+// shows its whole text and a reply entry, and once answered only what is known: no options are guessed.
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,6 +28,7 @@ export function Decision({
   groupId,
   waiting,
   choice,
+  reply,
   names,
   cards,
 }: {
@@ -36,6 +38,8 @@ export function Decision({
   waiting: boolean;
   /** The option the boss picked (a later message's `answer`), when known. */
   choice?: string;
+  /** The boss's answer in words (their reply to it), when not an option. */
+  reply?: string;
   names: Set<string>;
   cards: Card[];
 }) {
@@ -74,28 +78,52 @@ export function Decision({
   });
 
   if (answered) {
-    const label = ask?.options.find((o) => o.id === choice)?.label;
+    const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
+    const [question, context] = ask ? split(ask.prompt) : ["", ""];
     const line = (
       <span className="decision-done">
         <Icon name="check" size={16} />
-        <span className="clip">{label ? t("decision.answeredWith", { choice: label }) : t("decision.answered")}</span>
+        <span className="clip">
+          {answer ? t("decision.answeredWith", { choice: plain(answer) }) : t("decision.answered")}
+        </span>
       </span>
     );
-    // the question stays one click away
+    // the question, its options and the whole answer stay one click away
     return (
       <details className="decision answered" ref={card}>
         <summary>
           {line}
           <Icon name="chevron-right" size={14} />
         </summary>
-        <div className="decision-body">
-          <MarkdownBody text={ask?.prompt ?? m.text} names={names} cards={cards} />
+        <div className="decision-body answer-body">
+          {ask ? (
+            <>
+              <h3>{plain(question, true)}</h3>
+              {context && <MarkdownBody text={context} names={names} cards={cards} />}
+              <ol className="answer-options" type="A">
+                {ask.options.map((o) => (
+                  <li key={o.id}>
+                    {o.label}
+                    {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <MarkdownBody text={m.text} names={names} cards={cards} />
+          )}
+          {answer && (
+            <div className="answer-given">
+              <small>{t("decision.yourAnswer")}</small>
+              <MarkdownBody text={answer} names={names} cards={cards} />
+            </div>
+          )}
         </div>
       </details>
     );
   }
 
-  const reply = () => actions.reply(groupId, m.id);
+  const replyInComposer = () => actions.reply(groupId, m.id);
   const confirm = async () => {
     if (!api || !picked || busy) return;
     setBusy(true);
@@ -138,7 +166,7 @@ export function Decision({
             ))}
           </div>
           <div className="decision-foot" inert={busy}>
-            <button type="button" className="btn ghost" onClick={reply}>
+            <button type="button" className="btn ghost" onClick={replyInComposer}>
               <Icon name="reply" size={16} />
               {t("decision.otherReply")}
             </button>
@@ -154,7 +182,7 @@ export function Decision({
             <MarkdownBody text={m.text} names={names} cards={cards} />
           </div>
           <div className="decision-foot">
-            <button type="button" className="btn" onClick={reply}>
+            <button type="button" className="btn" onClick={replyInComposer}>
               <Icon name="reply" size={16} />
               {t("decision.reply")}
             </button>

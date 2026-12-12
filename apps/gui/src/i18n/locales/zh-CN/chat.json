@@ -111,6 +111,7 @@
     "sending": "正在提交答复",
     "reply": "回复",
     "answered": "已答复",
-    "answeredWith": "已答复 · {{choice}}"
+    "answeredWith": "已答复 · {{choice}}",
+    "yourAnswer": "你的答复"
   }
 }

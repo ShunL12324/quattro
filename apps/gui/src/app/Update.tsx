@@ -1,4 +1,5 @@
-// The title bar's 新版本 button: shown while a newer release waits (or downloads, or restarts).
+// The title bar's 新版本 button: shown while a newer release waits; downloading and restarting say so in
+// its place (the rail's dot beside 设置 is gone by then).
 import { useTranslation } from "react-i18next";
 
 import { installUpdate, useUpdate } from "../lib/updater";
@@ -8,7 +9,7 @@ export function UpdateButton() {
   const state = useUpdate();
   if (state.kind === "downloading" || state.kind === "restarting")
     return (
-      <span className="tb-update tb-update--busy">
+      <span className="tb-update tb-update--busy" role="status">
         {state.kind === "restarting"
           ? t("update.restarting")
           : state.percent === null

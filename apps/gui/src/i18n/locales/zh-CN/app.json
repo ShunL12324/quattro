@@ -20,7 +20,9 @@
   },
   "header": {
     "togglePanel": "收起 / 展开侧栏（{{keys}}）",
-    "subtitle": "群聊"
+    "subtitle": "群聊",
+    "decisions": "待你决定 · {{count}} 条",
+    "decisionList": "待你决定的问题"
   },
   "rail": {
     "search": "搜索",
@@ -30,6 +32,7 @@
     "unread_other": "{{count}} 条未读",
     "mentioned": "有人 @ 你",
     "decide": "决定",
+    "decideCount": "决定 {{count}}",
     "settings": "设置",
     "settingsKeys": "设置（{{keys}}）",
     "theme": "切换主题",
