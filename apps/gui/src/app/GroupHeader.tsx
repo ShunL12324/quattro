@@ -8,7 +8,7 @@ import { Icon } from "../design";
 import { arrive, reduced } from "../design/motion";
 import type { Message } from "../lib/api";
 import { chatMessageId, focusChatMessage } from "../lib/focus";
-import { hhmm, plain } from "../lib/format";
+import { askPrompt, hhmm, plain } from "../lib/format";
 import { actions, EMPTY, useStore } from "../lib/store";
 import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
@@ -83,7 +83,7 @@ const scroller = (groupId: number) =>
 
 /** A decision's question as one plain line (the first line of its prompt). */
 function subjectOf(ask: Message) {
-  const source = ask.ask?.prompt ?? ask.text;
+  const source = askPrompt(ask);
   return plain(source.split("\n").find((line) => line.trim()) ?? source);
 }
 

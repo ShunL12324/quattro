@@ -8,7 +8,7 @@ import { Avatar, Icon } from "../../design";
 import { arrive } from "../../design/motion";
 import { type Card, errorText, type Message } from "../../lib/api";
 import { chatMessageId, focusChatMessage } from "../../lib/focus";
-import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
+import { askPrompt, dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeOf, noticeText } from "../../lib/notice";
@@ -29,7 +29,7 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(m.ask?.prompt ?? m.text);
+      await navigator.clipboard.writeText(askPrompt(m));
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 1200);
