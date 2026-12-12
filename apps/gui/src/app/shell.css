@@ -150,7 +150,7 @@
 .rail {
   display: flex;
   flex-direction: column;
-  gap: var(--sm);
+  gap: var(--xs);
   min-height: 0;
   min-width: 0;
   padding: 0 var(--gutter) var(--gutter);
@@ -167,20 +167,26 @@
   padding-inline: var(--rail-pad);
 }
 
-.rail-search > .svgbox svg,
-.rail-label > .svgbox svg,
-.rail-foot .btn > .svgbox svg {
-  width: var(--xl);
+/* search, the groups and settings share one 16 px icon column */
+.rail-search > .svgbox,
+.group-icon,
+.rail-foot .btn > .svgbox {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--lg);
 }
 
 .rail-search {
   flex: none;
-  height: 38px;
+  height: var(--panel-row);
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-button);
   background: var(--surface-hover);
+  box-shadow: inset 0 0 0 var(--stroke) var(--line-faint);
   color: var(--text-3);
   font: var(--control);
+  font-weight: 400;
   text-align: left;
   cursor: pointer;
 }
@@ -189,11 +195,14 @@
   color: var(--text-1);
 }
 
+/* the shortcut as a key cap */
 .rail-search small {
   flex: none;
+  padding-inline: var(--tight);
+  border-radius: var(--r-inline);
+  box-shadow: inset 0 0 0 var(--stroke) var(--line);
   font: var(--meta);
   color: var(--text-4);
-  letter-spacing: 0.03em;
 }
 
 /* groups scroll; room for the focus ring inside the scroll area */
@@ -208,8 +217,8 @@
 }
 
 .rail-label {
-  margin: var(--xl) 0 var(--tight);
-  min-height: 28px;
+  margin: var(--md) 0 var(--xs);
+  min-height: var(--compact);
   padding-right: var(--xs);
   color: var(--text-4);
   font: var(--meta);
@@ -219,7 +228,7 @@
 .host-label {
   display: flex;
   align-items: center;
-  gap: var(--xs);
+  gap: var(--tight);
   min-width: 0;
 }
 
@@ -238,21 +247,18 @@
 .group-row {
   position: relative;
   width: 100%;
-  height: var(--row);
+  height: var(--rail-row);
   margin: var(--hair) 0;
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-button);
   background: transparent;
   color: var(--text-2);
-  font: var(--control);
-  font-size: 14px;
+  font: var(--item);
   text-align: left;
   cursor: pointer;
   transition:
     background-color var(--touch),
-    color var(--touch),
-    translate var(--fade) var(--ease),
-    scale var(--fade) var(--ease);
+    color var(--touch);
 }
 
 .group-row:hover {
@@ -260,17 +266,29 @@
   color: var(--text-1);
 }
 
+/* a row does not move when pressed; only its surface darkens */
 .group-row:not(:disabled):active {
   background: var(--surface-press);
-  translate: 0 1px;
-  scale: 0.975;
 }
 
-/* the selection's surface is a layer of its own, so a group switch can slide it (Rail.tsx) */
+/* the open group: its own surface, a short mark at its left edge and its name in bold; a hovered
+ * group only gets the hover tint. The surface is a layer of its own, so a group switch can slide
+ * it (Rail.tsx). */
 .group-row.selected,
 .group-row.selected:hover {
   background: transparent;
   color: var(--text-1);
+  font-weight: 600;
+}
+
+.group-row.selected::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  width: calc(var(--hair) + var(--stroke));
+  height: var(--lg);
+  border-radius: var(--radius-pill);
+  background: currentcolor;
 }
 
 .group-row.selected::before {
@@ -280,9 +298,6 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--surface-raised);
-  box-shadow:
-    0 0 0 1px var(--edge),
-    0 2px 4px #00000009;
 }
 
 /* a group on a paired computer that cannot be reached */
@@ -291,10 +306,7 @@
 }
 
 .group-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  color: var(--text-3);
+  color: var(--text-4);
 }
 
 /* the group's first two characters stand in for the folder in the narrow rail */
@@ -332,21 +344,26 @@
 }
 
 .group-row.selected .pill {
-  visibility: hidden;
+  display: none;
 }
 
 /* the foot: app settings (a dot while an update waits) and the theme switch */
+
+/* the foot: set apart from the groups by a rule */
 .rail-foot {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--sm);
+  padding-top: var(--sm);
+  border-top: var(--stroke) solid var(--line);
 }
 
 .rail-foot .btn {
   min-width: 0;
   justify-content: flex-start;
+  font-weight: 400;
 }
 
 .rail-foot-dot {
@@ -733,6 +750,7 @@
     white-space: nowrap;
   }
 
+  .rail-search,
   .group-row,
   .rail-foot .btn {
     position: relative;

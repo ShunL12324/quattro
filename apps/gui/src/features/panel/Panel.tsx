@@ -1,10 +1,9 @@
 // Side panel, as design/ composes it: two cards. The members on top (MemberList.tsx); below, five
 // tabs — 任务, 改动, 文件, 资料, 群设置 — each scrolling on its own. Decisions waiting on the boss
 // are not here: the pin beside the group title and the card in the conversation hold them.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Member } from "../../lib/api";
 import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib/store";
@@ -17,14 +16,8 @@ import { TasksTab } from "../tasks/TasksTab";
 import { GroupSettings } from "./GroupSettings";
 import { MemberList } from "./MemberList";
 
-/** The tabs; each is named by `panel:tabs.<value>`. */
-const TABS: { value: PanelTab; icon: string }[] = [
-  { value: "tasks", icon: "tasks" },
-  { value: "changes", icon: "branch" },
-  { value: "files", icon: "folder" },
-  { value: "library", icon: "library" },
-  { value: "settings", icon: "dial" },
-];
+/** The tabs, by their words alone (`panel:tabs.<value>`); the open one is underlined. */
+const TABS: PanelTab[] = ["tasks", "changes", "files", "library", "settings"];
 
 export function Panel({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["panel", "common"]);
@@ -35,30 +28,48 @@ export function Panel({ groupId }: { groupId: number }) {
   const tab = selected === "changes" && !hasChanges ? "tasks" : selected;
   const changesSeq = useStore((s) => s.changesSeq);
   const [adding, setAdding] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  // the tab's edges fade only where there is more to scroll to
+  const edges = () => {
+    const el = body.current;
+    if (!el) return;
+    el.classList.toggle("scrolled", el.scrollTop > 1);
+    el.classList.toggle("more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+  };
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const watch = new ResizeObserver(edges);
+    const parts = () => {
+      for (const part of el.children) watch.observe(part);
+    };
+    watch.observe(el);
+    parts();
+    // a tab swaps its content (the board and a card's detail): watch the new one too
+    const swaps = new MutationObserver(parts);
+    swaps.observe(el, { childList: true });
+    return () => {
+      watch.disconnect();
+      swaps.disconnect();
+    };
+  }, [tab, groupId]);
   return (
     <aside className="panel">
       <section className="team-surface">
         <MemberList groupId={groupId} members={members} forms={forms} onAdd={() => setAdding(true)} />
       </section>
       <section className="work-list">
-        <div className="panel-tabs">
-          <Seg
-            fill
-            small
-            value={tab}
-            onChange={(v) => actions.showTab(v)}
-            options={TABS.filter((tab) => tab.value !== "changes" || hasChanges).map((tab) => ({
-              value: tab.value,
-              label: (
-                <>
-                  <Icon name={tab.icon} size={14} />
-                  <span className="panel-tab-label">{t(`tabs.${tab.value}`)}</span>
-                </>
-              ),
-            }))}
-          />
-        </div>
-        <div className="panel-tab" role="tabpanel" aria-label={t(`tabs.${tab}`)}>
+        <Seg
+          className="panel-tabs"
+          label={t("tabs.label")}
+          value={tab}
+          onChange={(v) => actions.showTab(v)}
+          options={TABS.filter((v) => v !== "changes" || hasChanges).map((v) => ({
+            value: v,
+            label: <span className="panel-tab-label">{t(`tabs.${v}`)}</span>,
+          }))}
+        />
+        <div ref={body} className="panel-tab" role="tabpanel" aria-label={t(`tabs.${tab}`)} onScroll={edges}>
           {tab === "tasks" && <TasksTab groupId={groupId} />}
           {tab === "changes" && <ChangesTab key={`${groupId}:${changesSeq}`} groupId={groupId} />}
           {tab === "files" && <FilesTab groupId={groupId} />}

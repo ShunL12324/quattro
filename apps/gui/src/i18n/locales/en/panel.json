@@ -1,5 +1,6 @@
 {
   "tabs": {
+    "label": "Group panel",
     "tasks": "Tasks",
     "changes": "Changes",
     "files": "Files",

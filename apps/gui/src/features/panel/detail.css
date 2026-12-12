@@ -54,9 +54,23 @@
   display: flex;
   align-items: center;
   gap: var(--sm);
-  min-height: 40px;
+  min-height: var(--panel-head);
   padding: 0 var(--row-pad);
   color: var(--text-3);
+}
+
+/* every tab's title: one size and weight (design --panel-title) */
+.section-title h3 {
+  margin: 0;
+  font: var(--panel-title);
+  color: var(--text-1);
+}
+
+.section-title h3.clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .section-title b {

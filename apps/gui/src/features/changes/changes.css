@@ -3,29 +3,76 @@
 .changes {
   display: flex;
   flex-direction: column;
-  gap: var(--list-gap);
-  padding: 0 var(--panel-pad) var(--md);
+  padding: 0 0 var(--md);
 }
 
 .changes-root {
   display: flex;
   flex-direction: column;
-  gap: var(--list-gap);
 }
 
 .changes-root + .changes-root {
   margin-top: var(--sm);
   padding-top: var(--sm);
-  border-top: 1px solid var(--line-faint);
+  border-top: var(--stroke) solid var(--line);
 }
 
-.changes-root > .section-title > svg {
+.changes-root .section-title small {
+  flex: none;
+}
+
+/* the branch, then how many files are not committed (design/css/pages.css .branch-name) */
+.branch-name,
+.panel-note {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  padding-inline: var(--row-pad);
+  font: var(--meta);
   color: var(--text-3);
+}
+
+.branch-name {
+  margin-bottom: var(--xs);
+}
+
+.branch-name .clip {
+  font: var(--item);
+  color: var(--text-2);
+}
+
+.branch-name small {
+  flex: none;
+  font-variant-numeric: var(--numbers);
+}
+
+:is(.branch-name, .panel-note) > .svgbox {
+  flex: none;
+  color: var(--text-4);
+}
+
+.panel-note {
+  padding-block: var(--sm);
+}
+
+/* the recent commits under their own label, set apart by a rule */
+.changes-root h4 {
+  margin: var(--sm) var(--row-pad) 0;
+  padding-block: var(--md) var(--xs);
+  border-top: var(--stroke) solid var(--line);
+  font: var(--panel-label);
+  color: var(--text-3);
+}
+
+.changes-root .file small {
+  flex: none;
+  font-variant-numeric: var(--numbers);
+  white-space: pre;
 }
 
 .changes-note {
   display: block;
-  padding: 0 var(--row-pad) var(--xs);
+  padding: var(--sm) var(--row-pad) var(--xs);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   color: var(--text-4);
