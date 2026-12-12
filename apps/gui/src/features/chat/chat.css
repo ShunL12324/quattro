@@ -834,3 +834,84 @@ code.c {
   background: var(--line-faint);
   white-space: nowrap;
 }
+
+/* messages between groups (Relay.tsx): another group's lead, where it came from, where it went */
+.relay-av {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  color: var(--text-2);
+  background: var(--surface-sunken);
+  box-shadow: var(--well-shadow);
+}
+
+.relay-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+  background: var(--line-faint);
+  white-space: nowrap;
+}
+
+.relay-name {
+  color: var(--text-2);
+}
+
+.relay-name--link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.relay-name--link:hover {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.relay-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+}
+
+.relay-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.relay-target--delivered svg,
+.relay-target--sent svg {
+  color: var(--ok);
+}
+
+.relay-target--failed,
+.relay-target--failed svg {
+  color: var(--danger);
+}
+
+.relay-why {
+  color: var(--text-4);
+}
+
+.relay-target--failed .relay-why {
+  color: inherit;
+}

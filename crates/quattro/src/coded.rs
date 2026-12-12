@@ -164,6 +164,19 @@ impl Notice {
         }
     }
 
+    /// A library document was `added`, `updated`, `removed` or `restored` (code `library_<action>`).
+    pub fn library_changed(by: &str, action: &str, name: &str, summary: &str) -> Self {
+        let params = json!({ "by": by, "name": name, "summary": summary });
+        let what = if summary.is_empty() { String::new() } else { format!(": {summary}") };
+        let text = format!("{by} {action} the library document {name}{what}");
+        match action {
+            "added" => Self { code: "library_added", params, text },
+            "updated" => Self { code: "library_updated", params, text },
+            "removed" => Self { code: "library_removed", params, text },
+            _ => Self { code: "library_restored", params, text },
+        }
+    }
+
     /// Every subtask of a card is done, so the card is too: the lead checks the result.
     pub fn card_children_done(card: i64, title: &str, lead: &str) -> Self {
         Self {
