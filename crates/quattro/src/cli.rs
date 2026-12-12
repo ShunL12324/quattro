@@ -365,6 +365,13 @@ impl MemberArgs {
 
 // ---------------------------------------------------------------- client
 
+/// Whether something takes connections at a local URL (`http://127.0.0.1:PORT`).
+fn answers(url: &str) -> bool {
+    let addr = url.trim_start_matches("http://").trim_end_matches('/');
+    addr.parse::<std::net::SocketAddr>()
+        .is_ok_and(|a| std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(500)).is_ok())
+}
+
 struct Client {
     base: String,
     agent: ureq::Agent,
@@ -376,14 +383,19 @@ impl Client {
     fn new() -> Self {
         // members are given the address; else the port asked for, the one the daemon wrote
         // (it may not have had the usual one: crate::address), the usual one
-        let base = std::env::var("QUATTRO_URL").unwrap_or_else(|_| {
-            let port = std::env::var("QUATTRO_PORT")
-                .ok()
-                .and_then(|p| p.parse().ok())
-                .or_else(|| crate::home().ok().and_then(|h| crate::address::published(&h)))
-                .unwrap_or(DEFAULT_PORT);
-            format!("http://127.0.0.1:{port}")
-        });
+        let published = || crate::home().ok().and_then(|h| crate::address::published(&h));
+        let base = match std::env::var("QUATTRO_URL") {
+            // a session started before the daemon moved (a new one could not have the port):
+            // where the daemon of its home is now
+            Ok(url) => match published().filter(|_| !answers(&url)) {
+                Some(port) => format!("http://127.0.0.1:{port}"),
+                None => url,
+            },
+            Err(_) => {
+                let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).or_else(published);
+                format!("http://127.0.0.1:{}", port.unwrap_or(DEFAULT_PORT))
+            }
+        };
         let agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
         let token = std::env::var(crate::auth::ENV)
             .ok()
