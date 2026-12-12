@@ -287,6 +287,10 @@ async fn group_diff(State(app): AppState, Path(key): Path<String>, Query(q): Que
 struct PathQuery {
     #[serde(default)]
     path: String,
+    /// `/file`: `raw=1` sends the file's bytes, as they are (to download or open), instead of a
+    /// text preview
+    #[serde(default)]
+    raw: Option<String>,
 }
 
 /// One folder of the group's directory (the side panel's file tree opens one level at a time).
@@ -296,11 +300,21 @@ async fn group_tree(State(app): AppState, Path(key): Path<String>, Query(q): Que
     ok(tokio::task::spawn_blocking(move || crate::files::list(&dir, &q.path)).await??)
 }
 
-/// A file of the group's directory, for preview (`text: null` when it is too large or not text).
-async fn group_file(State(app): AppState, Path(key): Path<String>, Query(q): Query<PathQuery>) -> ApiResult {
+/// A file of the group's directory: for preview (`text: null` when it is too large or not text),
+/// or with `raw=1` its bytes (crate::served).
+async fn group_file(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<PathQuery>,
+) -> Result<Response, ApiError> {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)
+    if matches!(q.raw.as_deref(), Some("1" | "true")) {
+        let (path, bytes) =
+            tokio::task::spawn_blocking(move || crate::files::bytes(&dir, &q.path, crate::files::MAX_RAW)).await??;
+        return Ok(crate::served::file(&path, bytes));
+    }
+    Ok(ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)?.into_response())
 }
 
 #[derive(Deserialize)]
@@ -421,7 +435,6 @@ async fn attachment(
     Path(key): Path<String>,
     Query(q): Query<AttachmentQuery>,
 ) -> Result<Response, ApiError> {
-    use axum::response::IntoResponse;
     let g = group(&app, &key)?;
     let cwd = std::path::Path::new(&g.cwd);
     let path = match (q.name, q.path) {
@@ -438,19 +451,7 @@ async fn attachment(
         (None, None) => return Err(anyhow::anyhow!("name or path").into()),
     };
     let bytes = tokio::fs::read(&path).await?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mime = match ext.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "bmp" => "image/bmp",
-        "svg" => "image/svg+xml",
-        "pdf" => "application/pdf",
-        "txt" | "md" | "log" | "json" | "csv" => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    };
-    Ok(([(axum::http::header::CONTENT_TYPE, mime)], bytes).into_response())
+    Ok(crate::served::file(&path, bytes))
 }
 
 #[derive(Deserialize)]
