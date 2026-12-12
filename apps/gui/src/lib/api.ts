@@ -380,7 +380,8 @@ export interface FilePreview {
 
 export class Api {
   constructor(
-    readonly base: string,
+    /** Changes when a daemon that took over listens on another port (see `relocate`). */
+    public base: string,
     private token: string | null,
   ) {}
 
@@ -415,6 +416,18 @@ export class Api {
     const fresh = await currentToken().catch(() => null);
     if (!fresh || fresh === this.token) return false;
     this.token = fresh;
+    return true;
+  }
+
+  /** After a lost connection: where the daemon is now (a daemon that took over may have had to
+   * take another port); true when that moved. */
+  private async relocate(): Promise<boolean> {
+    if (!inTauri) return false;
+    const { invoke } = await import("@tauri-apps/api/core");
+    const d = await invoke<Daemon>("daemon_address").catch(() => null);
+    if (!d || d.url === this.base) return false;
+    this.base = d.url;
+    this.token = d.token;
     return true;
   }
 
@@ -569,9 +582,18 @@ export class Api {
       es.onopen = () => onState(true);
       es.onerror = () => {
         onState(false);
-        // a lost connection is retried by EventSource itself; a refusal (such as a 401 from a
-        // daemon that took over with a token) closes it for good, so open it again, token renewed
-        if (es?.readyState !== EventSource.CLOSED) return;
+        // a lost connection is retried by EventSource itself, unless the daemon is now elsewhere;
+        // a refusal (such as a 401 from a daemon that took over with a token) closes it for good,
+        // so open it again, token renewed
+        if (es?.readyState !== EventSource.CLOSED) {
+          const lost = es;
+          void this.relocate().then((moved) => {
+            if (!moved || closed || es !== lost) return;
+            lost?.close();
+            open();
+          });
+          return;
+        }
         es = null;
         retry = setTimeout(() => {
           if (!closed) void this.renewToken().finally(() => !closed && open());
