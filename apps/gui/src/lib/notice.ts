@@ -17,6 +17,7 @@ interface NoticeParams {
   chain_paused: { count: number };
   turn_failed: { member: string; error: string };
   card_ready: { done: number; card: number; title: string; member: string | null };
+  card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
 }
@@ -59,6 +60,10 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
       member
         ? i18n.t("notices:card_ready", { done, card, title, member })
         : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
+  },
+  card_assigned: {
+    icon: "baton",
+    text: ({ card, title, member }) => i18n.t("notices:card_assigned", { card, title, member }),
   },
   card_children_done: {
     icon: "check",
