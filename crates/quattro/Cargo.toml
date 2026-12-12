@@ -44,5 +44,8 @@ ureq = { version = "3.5.2", default-features = false, features = ["json"] }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target."cfg(windows)".dependencies]
+win32job = "2.1.0"
+
 [lints]
 workspace = true

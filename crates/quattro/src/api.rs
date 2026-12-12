@@ -143,6 +143,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/remote/nearby", get(remote_nearby))
         .route("/api/r/{host}/{*rest}", axum::routing::any(crate::remote::guest::proxy))
         .route("/api/reach", get(relay_reach))
+        .route(&format!("{g}/wakeups"), get(list_wakeups).post(create_wakeup))
+        .route(&format!("{g}/wakeups/{{id}}"), axum::routing::delete(cancel_wakeup))
         .route(&format!("{g}/relay-out"), post(relay_out))
         .route(&format!("{g}/relay"), post(crate::remote::relay::from_device))
         .route("/api/relay/{id}/ack", post(crate::remote::relay::ack))
@@ -912,4 +914,35 @@ async fn relay_out(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     ok(crate::remote::relay::send(&app, g, b).await?)
+}
+
+// ---------------------------------------------------------------- wake-ups (crate::wakeups)
+
+async fn list_wakeups(State(app): AppState, Path(key): Path<String>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.db().wakeups(Some(g.id))?)
+}
+
+async fn create_wakeup(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Json(b): Json<crate::wakeups::Create>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(crate::wakeups::create(&app, &g, b).await?)
+}
+
+#[derive(Deserialize)]
+struct ByQuery {
+    by: Option<String>,
+}
+
+async fn cancel_wakeup(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Query(q): Query<ByQuery>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    crate::wakeups::cancel(&app, &g, id, q.by.as_deref().unwrap_or(BOSS))?;
+    ok(json!({ "ok": true }))
 }
