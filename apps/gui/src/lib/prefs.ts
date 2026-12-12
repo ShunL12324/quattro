@@ -3,6 +3,7 @@
 // the language through i18n.
 import { useSyncExternalStore } from "react";
 
+import { finishMotion } from "../design/motion";
 import { type LocalePref, setLocalePref } from "../i18n";
 
 export type ThemePref = "dark" | "paper" | "system";
@@ -50,6 +51,8 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   prefs = { ...prefs, [key]: value };
   localStorage.setItem(KEY, JSON.stringify(prefs));
   apply();
+  // switching to reduced motion lands everything that is moving at its end state
+  if (key === "motion" && value === "reduce") finishMotion();
   if (key === "locale") void setLocalePref(value as LocalePref);
   listeners.forEach((l) => l());
 }
