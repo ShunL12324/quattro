@@ -399,3 +399,9 @@
 .win-btns button:hover::before { background: var(--surface-hover); }
 .win-btns button.close:hover { color: #fff; }
 .win-btns button.close:hover::before { background: #d4493f; }
+
+/* units inside a duration step back: 12 分 41 秒 */
+.clock small, .mx b small, .mrun .fact .v[data-clock] small { font-size: 0.86em; font-weight: var(--weight-regular); color: var(--text-3); margin: 0 2px 0 1px; }
+.clock small:last-child, .mx b small:last-child, .mrun .fact .v[data-clock] small:last-child { margin-right: 0; }
+.mrun .files .fchip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mrun .files .fchip--more { flex: none; }

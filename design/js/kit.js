@@ -16,8 +16,14 @@
   // ------------------------------------------------------------------ formatting
   /** 812 · 9.4k · 41.2k · 1.31M: three significant figures at most. */
   const tok = (n) => (n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : n < 1e5 ? 1 : 0)}k` : `${(n / 1e6).toFixed(2)}M`);
-  /** 0:42 · 12:41 · 1:02:13 */
-  const clock = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; const p = (n) => String(n).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; };
+  /** A duration, never a time of day: figures carry the weight, units step back.
+   *  Running: 42 秒 · 12 分 41 秒 · 1 时 02 分. Finished (live = false): 42 秒 · 12 分 · 1 时 02 分. */
+  const clock = (s, live = true) => {
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60, u = (t) => `<small>${t}</small>`;
+    if (h) return `${h}${u("时")}${String(m).padStart(2, "0")}${u("分")}`;
+    if (m) return live ? `${m}${u("分")}${String(x).padStart(2, "0")}${u("秒")}` : `${m}${u("分")}`;
+    return `${x}${u("秒")}`;
+  };
   const mx = (v, unit, cls = "") => `<span class="mx ${cls}"><b>${v}</b>${unit}</span>`;
 
   // ------------------------------------------------------------------ portrait + arc
@@ -108,7 +114,7 @@
   const cref = (id, title, ic = "stage-active") => `<span class="cref">${I(ic, 12)}<span class="cid">#${id}</span><span class="ct">${title}</span></span>`;
   const mention = (n, me = false) => `<span class="mention ${me ? "mention--me" : ""}">@${n}</span>`;
   /** The footprint of the turn that ended with this message. */
-  const foot = (r, open = false) => `<div class="foot ${open ? "is-open" : ""}">${I("terminal", 12)}<span class="mxs">${mx(r.steps, "步")}${mx(tok(r.tokens), "token")}${r.files ? mx(r.files, "个文件") : ""}${mx(clock(r.secs), "")}</span><span class="chev">${I("chevron-right", 12)}</span></div>${open ? `<div class="foot-steps"><ol class="steps">${r.recent.map(([k, o, t]) => `<li>${step(k, o)}<span class="t">${t}</span></li>`).join("")}</ol></div>` : ""}`;
+  const foot = (r, open = false) => `<div class="foot ${open ? "is-open" : ""}">${I("terminal", 12)}<span class="mxs">${mx(r.steps, "步")}${mx(tok(r.tokens), "token")}${r.files ? mx(r.files, "个文件") : ""}${mx(clock(r.secs, false), "")}</span><span class="chev">${I("chevron-right", 12)}</span></div>${open ? `<div class="foot-steps"><ol class="steps">${r.recent.map(([k, o, t]) => `<li>${step(k, o)}<span class="t">${t}</span></li>`).join("")}</ol></div>` : ""}`;
   const msg = (who, html, { time = "", same = false, run = null, runOpen = false } = {}) =>
     `<div class="m ${same ? "same" : ""}">${pv(T[who] || who, 32)}<div class="mb"><div class="head"><span class="nm">${who}</span><span class="tm">${time}</span></div><div class="body">${html}</div>${run ? foot(run, runOpen) : ""}</div></div>`;
   const boss = (html, readers = []) => `<div class="m m--boss"><div class="bubble">${html}</div>${readers.length ? `<div class="rd"><span class="stack">${readers.map((n) => pv(T[n], 16)).join("")}</span>已读</div>` : ""}</div>`;
@@ -153,7 +159,7 @@
   }
   /** Ticks every [data-clock] inside root once a second. */
   function tickClocks(root = document) {
-    setInterval(() => $$("[data-clock]", root).forEach((el) => { const s = +el.dataset.clock + 1; el.dataset.clock = s; el.textContent = clock(s); }), 1000);
+    setInterval(() => $$("[data-clock]", root).forEach((el) => { const s = +el.dataset.clock + 1; el.dataset.clock = s; el.innerHTML = clock(s); }), 1000);
   }
 
   // ------------------------------------------------------------------ app frame
