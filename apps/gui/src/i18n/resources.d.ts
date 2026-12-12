@@ -323,9 +323,14 @@ export interface Resources {
     "emptyFolder": "Empty folder";
     "emptyRoot": "This folder is empty";
     "treeLabel": "Project files";
-    "back": "Back to files";
+    "back": "Files";
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
     "download": "Download and open";
+    "title": "Working folder";
+    "items_one": " item";
+    "items_other": " items";
+    "pathLabel": "Current folder";
+    "ancestors": "Parent folders";
   };
   "library": {
     "loading": "Loading…";

@@ -1,0 +1,50 @@
+/* A detail inside a side-panel tab (Detail.tsx; design/css/pages.css .detail): the way back and
+ * its tools, a title, a quiet line, the body, the actions. */
+.pdetail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md);
+  min-width: 0;
+  padding: var(--sm) var(--row-pad) var(--md);
+  color: var(--text-2);
+}
+
+.pdetail-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--xs);
+  min-height: var(--compact);
+}
+
+.pdetail-back {
+  margin-left: calc(-1 * var(--sm));
+}
+
+.pdetail-title {
+  margin: 0;
+  font: var(--heading);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.pdetail-sub {
+  margin-top: calc(-1 * var(--sm));
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+  overflow-wrap: anywhere;
+}
+
+.pdetail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md);
+  min-width: 0;
+}
+
+.pdetail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sm);
+}
