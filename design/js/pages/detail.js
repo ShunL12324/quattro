@@ -62,7 +62,6 @@
   }
   function groupSettings() {
     return `<div class="stack listing group-settings">
-      <div class="line section-title"><h3>群设置</h3></div>
       <div class="stack group-fields">
         <label class="stack">群名<input class="input" name="name" required></label>
         <div class="stack">
@@ -134,11 +133,13 @@
   }
   function changeList(clean) {
     return `<div class="stack listing change-list">
-      <div class="section-title line"><h3 class="clip fill" title="C:\\Projects\\quattro">quattro</h3><small>git 仓库</small></div>
-      <div class="branch-name line meta">${i("branch", 16)}<span class="clip fill">${clean ? "master" : "q/104-library-tab"}</span>${clean ? "" : "<small>3 个文件</small>"}</div>
+      <div class="branch-name line meta">
+        <span class="repo clip" title="C:\\Projects\\quattro">quattro</span>${i("branch", 14)}
+        <span class="clip fill">${clean ? "master" : "q/104-library-tab"}</span>${clean ? "" : "<small>3 个文件</small>"}
+      </div>
       ${clean ? `<div class="panel-note line">${i("check", 16)}文件里的改动都已提交到 git</div>`
         : file("LibraryTab.tsx", "file", "diff", "+54  −8") + file("library.css", "file", "diff", "+32  −2") + file("zh-CN.json", "file", "diff", "+18")}
-      <h4>最近的 git 提交</h4>
+      <h4>最近提交</h4>
       ${file("支持浏览群资料", "branch", "diff", "a42f3c9")}${file("添加版本记录", "branch", "diff", "c8df972")}
     </div>`;
   }
@@ -146,7 +147,7 @@
     ({
       organize: () => Q.organizer(library),
       library: () => `<div class="stack listing">
-      <div class="line section-title library-head"><h3 class="fill">群资料</h3>${btn("整理", "organize", "tasks", "mini ghost")}${btn("新建资料", "createDoc", "plus", "mini")}${tool("attach", "添加文件", "upload", "mini")}</div>
+      <div class="line section-title library-head"><small class="fill">${(library || Q.library()).docs.filter((doc) => doc.path).length} 项</small>${btn("整理", "organize", "tasks", "mini ghost")}${btn("新建资料", "createDoc", "plus", "mini")}${tool("attach", "添加文件", "upload", "mini")}</div>
       ${listing(library)}
     </div>`,
       libraryDoc: () => article(id, library),

@@ -1,12 +1,18 @@
 .browser {
   gap: 0;
 }
+.folder-head {
+  min-height: var(--panel-row);
+  margin-inline: var(--row-pad);
+}
+.folder-head small {
+  flex: none;
+}
 .path-line {
   width: fit-content;
-  max-width: calc(100% - 2 * var(--row-pad));
+  min-width: 0;
   border-radius: var(--r-inline);
   gap: var(--hair);
-  margin-inline: var(--row-pad);
   position: relative;
   z-index: 2;
 }
@@ -19,7 +25,7 @@
   margin-left: calc(-1 * var(--tight));
 }
 .path-line .btn:last-child {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .ancestors {
   position: relative;

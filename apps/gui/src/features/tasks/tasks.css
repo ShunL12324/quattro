@@ -486,7 +486,7 @@
 }
 
 .task-usage b {
-  font-size: 14px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--text-1);
 }

@@ -78,8 +78,7 @@
   color: var(--text-3);
   gap: var(--sm);
 }
-.section-title h3,
-.board-head h3 {
+.section-title h3 {
   margin: 0;
   font: var(--panel-title);
   color: var(--text-1);
@@ -153,7 +152,6 @@
 }
 .member-summary b.clip {
   font: var(--item);
-  font-weight: 500;
 }
 .member[data-status="idle"]:not(.waiting) b.clip {
   color: var(--text-2);
@@ -168,7 +166,7 @@
 .member-summary .action,
 .waiting-for {
   gap: var(--xs);
-  font: var(--meta);
+  font: var(--item);
   color: var(--text-3);
 }
 .waiting-for {
@@ -223,7 +221,7 @@
   white-space: nowrap;
 }
 .metrics b {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-2);
 }
 .metrics [data-steps] {
@@ -390,8 +388,7 @@
 }
 .parts b {
   display: block;
-  font-size: 14px;
-  line-height: 22px;
+  font: var(--item);
 }
 .context-bar {
   display: block;
@@ -419,8 +416,6 @@
   position: relative;
   padding: 0 var(--hair);
   height: var(--panel-row);
-  font: var(--control);
-  font-weight: 400;
   color: var(--text-4);
   border-radius: var(--r-inline);
 }
@@ -457,19 +452,17 @@
   }
 }
 .board-head {
-  padding-inline: var(--row-pad);
-  min-height: var(--panel-head);
-  gap: var(--sm);
-}
-.board-head > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--sm);
+  margin-left: auto;
+  white-space: nowrap;
+  gap: var(--tight);
 }
 .board-head .dial {
-  width: var(--section);
-  height: var(--section);
+  width: var(--lg);
+  height: var(--lg);
+}
+.board > .board-head {
+  margin: 0 var(--row-pad);
+  min-height: var(--panel-row);
 }
 .dial {
   width: 38px;
@@ -494,8 +487,7 @@
   gap: var(--xs);
 }
 .task-sec h4 {
-  font: var(--meta);
-  font-weight: 600;
+  font: var(--panel-label);
   color: var(--text-3);
 }
 .task-link,
@@ -577,9 +569,7 @@
 .stage .count {
   color: var(--text-4);
   font: var(--meta);
-}
-.stage .section-title .ic-chevron-right {
-  margin-left: auto;
+  margin-right: auto;
 }
 .stage > .stack {
   gap: 0;

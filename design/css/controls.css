@@ -107,7 +107,7 @@ button {
 .btn.mini,
 .tool.mini {
   height: var(--compact);
-  font-size: 12px;
+  font: var(--control);
   border-radius: 8px;
 }
 .tool.mini {
@@ -172,17 +172,14 @@ button {
   padding: 0 var(--sm);
   flex: 1;
   color: var(--text-3);
-  font-size: 12px;
+  font: var(--control);
   gap: var(--xs);
 }
 .seg button[aria-pressed="true"] {
   color: var(--text-1);
   background: var(--surface-float);
   box-shadow: 0 1px 3px #0001;
-}
-/* Paint emphasis without changing the advance widths of mixed-script labels. */
-.seg button[aria-pressed="true"] {
-  -webkit-text-stroke: 0.28px;
+  font-weight: 600;
 }
 :is(.seg button, .group-row):not(:disabled):active {
   translate: none;
@@ -336,7 +333,8 @@ summary .ic-chevron-right {
   display: inline-grid;
   place-items: center;
   border-radius: var(--r-inline);
-  font-size: var(--text-xs);
+  /* Key legends align with the fixed 12px grid of the drawn shortcut glyphs. */
+  font-size: 12px;
   line-height: 1;
   color: var(--text-3);
   background: var(--surface-raised);

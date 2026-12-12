@@ -43,9 +43,7 @@
   margin-bottom: var(--xs);
 }
 .by b {
-  font-size: 15px;
-  line-height: var(--section);
-  font-weight: 500;
+  font: var(--emphasis);
   letter-spacing: -0.01em;
 }
 .by time {
@@ -89,7 +87,7 @@
   gap: var(--xs);
   padding: 0 var(--sm);
   border-radius: 8px;
-  /* Match the center of the 24px chip to the 26px CJK line box. */
+  /* Match the center of the 24px chip to the 24px CJK line box. */
   vertical-align: calc(-1 * var(--hair));
   background: var(--inset);
   color: var(--text-1);
@@ -309,12 +307,11 @@
   overflow: hidden;
 }
 .decision h3 {
-  font: var(--heading);
+  font: var(--emphasis);
 }
 .decision p {
-  font: var(--control);
+  font: var(--reading);
   color: var(--text-3);
-  line-height: 1.8;
 }
 .decision .attention {
   font: var(--control);

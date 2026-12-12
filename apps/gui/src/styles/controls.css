@@ -70,7 +70,7 @@
 .btn.mini {
   height: var(--compact);
   padding: 0 var(--sm);
-  font-size: 12px;
+  font-size: var(--text-sm);
   gap: var(--tight);
   border-radius: 8px;
 }
@@ -161,7 +161,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--xs);
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1;
   color: var(--text-3);
   cursor: pointer;
@@ -276,7 +276,7 @@
 .textarea {
   height: auto;
   min-height: 88px;
-  line-height: 1.9;
+  line-height: var(--line-reading);
   resize: none;
 }
 
