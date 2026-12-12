@@ -24,13 +24,12 @@ const messages = ruleMessages(ruleName, {
 const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, "..", "src");
 const designCss = join(here, "..", "..", "..", "design", "css");
-// The design's component stylesheets (those page.html draws the app with), not the handbook's chrome.
-const DESIGN_SHEETS = [
-  ...["base", "controls", "window", "tasks", "chat", "composer", "pages", "flow", "organize"],
-  ...["identity", "gauge"],
-];
-
+// The design's component stylesheets: everything design/css/kit.css imports, except the tokens.
 const read = (path) => readFileSync(path, "utf8");
+const DESIGN_SHEETS = [...read(join(designCss, "kit.css")).matchAll(/@import\s+"\.\/([\w-]+)\.css"/g)]
+  .map((m) => m[1])
+  .filter((s) => s !== "tokens");
+
 const definedIn = (text) => [...text.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
 const declsIn = (text) => [...text.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:\s*([^;{}]+)/g)].map((m) => [m[1], m[2]]);
 

@@ -103,7 +103,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
       {!remote && (
         <div className="pset-end">
           <button
-            className="btn btn--ghost btn--danger pset-delete"
+            className="btn ghost destructive pset-delete"
             onClick={async () => {
               if (
                 !(await confirmAction({

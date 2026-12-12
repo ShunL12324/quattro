@@ -69,10 +69,10 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       foot={
         <>
-          <button className="btn btn--ghost" onClick={onClose}>
+          <button className="btn ghost" onClick={onClose}>
             {t("common:action.cancel")}
           </button>
-          <button className="btn btn--primary" disabled={!cwd.trim() || busy} aria-busy={busy} onClick={create}>
+          <button className="btn primary" disabled={!cwd.trim() || busy} aria-busy={busy} onClick={create}>
             {t("newGroup.create")}
           </button>
         </>

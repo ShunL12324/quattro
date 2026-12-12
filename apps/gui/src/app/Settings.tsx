@@ -49,13 +49,13 @@ function UpdateRows({ version }: { version: string | null }) {
         {state.kind === "ready" || (state.kind === "failed" && state.update) ? (
           <button
             type="button"
-            className="btn btn--sm btn--primary"
+            className="btn mini primary"
             onClick={() => void installUpdate(state.kind === "ready" ? state.update : state.update!)}
           >
             {t("update.install")}
           </button>
         ) : (
-          <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void checkForUpdate()}>
+          <button type="button" className="btn mini" disabled={busy} onClick={() => void checkForUpdate()}>
             <Icon name="retry" size={14} />
             {t("update.check")}
           </button>
@@ -96,7 +96,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
     return (
       <div className="aset-im">
         <Row title={name}>
-          <button type="button" className="btn btn--sm btn--ghost" onClick={() => void run(() => api!.imCancel(ch.id))}>
+          <button type="button" className="btn mini ghost" onClick={() => void run(() => api!.imCancel(ch.id))}>
             {t("common:action.cancel")}
           </button>
         </Row>
@@ -132,7 +132,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
                   aria-label={t("im.codePrompt")}
                   onChange={(e) => setCode(e.target.value)}
                 />
-                <button type="submit" className="btn btn--sm" disabled={busy || !code.trim()}>
+                <button type="submit" className="btn mini" disabled={busy || !code.trim()}>
                   {t("im.submitCode")}
                 </button>
               </form>
@@ -157,7 +157,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
       >
         <button
           type="button"
-          className="btn btn--sm btn--primary"
+          className="btn mini primary"
           disabled={busy}
           onClick={() => void run(() => api!.imLogin(ch.id))}
         >
@@ -176,12 +176,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   return (
     <div className="aset-im">
       <Row title={name} help={status}>
-        <button
-          type="button"
-          className="btn btn--sm"
-          disabled={busy}
-          onClick={() => void run(() => api!.imLogout(ch.id))}
-        >
+        <button type="button" className="btn mini" disabled={busy} onClick={() => void run(() => api!.imLogout(ch.id))}>
           {t("im.logout")}
         </button>
       </Row>
@@ -272,7 +267,7 @@ export function Settings() {
         <div className="aset-view" ref={body}>
           <RemoteView />
           <div className="aset-back">
-            <button type="button" className="btn btn--ghost" onClick={() => setView("main")}>
+            <button type="button" className="btn ghost" onClick={() => setView("main")}>
               <Icon name="reply" size={16} />
               {t("title")}
             </button>
@@ -349,7 +344,7 @@ export function Settings() {
               host?.enabled ? t("connections.remoteOn", { count: host.devices.length }) : t("connections.remoteOff")
             }
           >
-            <button type="button" className="btn btn--sm" onClick={() => setView("remote")}>
+            <button type="button" className="btn mini" onClick={() => setView("remote")}>
               <Icon name="link" size={14} />
               {t("connections.manage")}
             </button>

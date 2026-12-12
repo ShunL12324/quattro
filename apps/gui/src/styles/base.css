@@ -1,14 +1,8 @@
-/* Element defaults, text utilities, focus, scrollbars, shared keyframes. */
+/* Base, app side: the kit (design/css/base.css, controls.css) sets the reset, type defaults,
+ * tabular figures, the reduced-motion switch, .reel and .mono. Here: the app window, its body
+ * type, scroll gutters, app keyframes and text utilities. */
 
 /* ------------------------------------------------------------------ keyframes (CSS loops only) */
-
-/* design/css/base.css: a layer arriving into place */
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
 
 @keyframes q-fade {
   from {
@@ -61,14 +55,6 @@
   }
 }
 
-/* Base: reset, type helpers, flat materials. Foundation rules follow design/css/base.css:
- * tabular figures everywhere, thin scrollbars that reserve their room, and the reduced-motion switch. */
-* {
-  box-sizing: border-box;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-
 html {
   background: var(--surface-frame);
   scroll-behavior: smooth;
@@ -87,25 +73,6 @@ body {
     color var(--fade);
 }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
-}
-
-/* No layout shift: every number keeps its width (counts, timers, tokens), including where a font
- * shorthand would reset the inherited variant. */
-body,
-button,
-input,
-select,
-textarea,
-code {
-  font-feature-settings: "tnum" 1;
-}
-
 /* No layout shift: scroll areas keep the scrollbar's room whether or not it is showing. */
 .chat-scroll,
 .panel-tab,
@@ -117,53 +84,6 @@ code {
 .dialog-body,
 .menu-list {
   scrollbar-gutter: stable;
-}
-
-/* The app's motion setting (<html data-motion>, full by default whatever the OS says). */
-[data-motion="reduce"] *,
-[data-motion="reduce"] *::before,
-[data-motion="reduce"] *::after {
-  transition: none !important;
-  animation: none !important;
-  scroll-behavior: auto !important;
-}
-
-/* A rolling digit (design/motion.ts roll()): the old digit leaves upward as the new one enters. */
-.reel {
-  display: inline-grid;
-  width: 1ch;
-  position: relative;
-  vertical-align: bottom;
-  overflow: hidden;
-  height: 1lh;
-  line-height: inherit;
-}
-
-.reel span {
-  grid-area: 1/1;
-  min-width: 1ch;
-  text-align: center;
-  font-variant-numeric: var(--numbers);
-}
-
-.reel span:first-child {
-  translate: 0 -100%;
-}
-
-::selection {
-  background: var(--line-strong);
-  color: var(--text-1);
-}
-
-a {
-  color: inherit;
-}
-
-.mono {
-  font-family: var(--font-mono);
-  /* stylelint-disable-next-line quattro/design-tokens -- inline mono in panel text; its size is #card-215's */
-  font-size: 0.86em;
-  letter-spacing: -0.01em;
 }
 
 .t4 {
@@ -194,12 +114,6 @@ a {
   stroke: none;
 }
 
-/* the done mark's check is cut out of its disc, everywhere it appears (design/css/controls.css) */
-.ic-stage-done .draw {
-  stroke: var(--surface-panel);
-  stroke-width: 2.25;
-}
-
 /* App-level layout on top of the shared design CSS (design/css/*). The spec's window
  * mockups are fixed 1280×800; here the same structure fills the real window. */
 html,
@@ -208,10 +122,6 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
-}
-
-.svgbox {
-  display: contents;
 }
 
 button.taskref {

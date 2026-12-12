@@ -119,13 +119,13 @@ function Viewer() {
           </span>
           {count > 1 && (
             <span className="viewer-nav">
-              <button className="icon-btn viewer-prev" aria-label={t("viewer.previous")} onClick={() => go(-1)}>
+              <button className="tool viewer-prev" aria-label={t("viewer.previous")} onClick={() => go(-1)}>
                 <Icon name="chevron-right" size={16} />
               </button>
               <span className="viewer-count">
                 {index + 1} / {count}
               </span>
-              <button className="icon-btn" aria-label={t("viewer.next")} onClick={() => go(1)}>
+              <button className="tool" aria-label={t("viewer.next")} onClick={() => go(1)}>
                 <Icon name="chevron-right" size={16} />
               </button>
             </span>
@@ -140,12 +140,12 @@ function Viewer() {
             {Math.round(scale * 100)}%
           </button>
           {item.open && (
-            <button className="icon-btn" title={t("viewer.openExternal")} onClick={item.open}>
+            <button className="tool" title={t("viewer.openExternal")} onClick={item.open}>
               <Icon name="external" size={16} />
             </button>
           )}
           <button
-            className="icon-btn"
+            className="tool"
             aria-label={t("common:action.close")}
             title={t("common:action.close")}
             onClick={() => actions.viewImages(null)}

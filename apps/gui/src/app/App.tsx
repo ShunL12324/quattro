@@ -109,7 +109,7 @@ export default function App() {
                     <LogoMark size={54} />
                     <h1>{t("shell.firstGroup.title")}</h1>
                     <p className="dim">{t("shell.firstGroup.body")}</p>
-                    <button className="btn btn--primary" onClick={() => actions.newGroup(true)}>
+                    <button className="btn primary" onClick={() => actions.newGroup(true)}>
                       <Icon name="plus" size={16} />
                       {t("newGroup.title")}
                     </button>
@@ -134,11 +134,7 @@ export default function App() {
         <div ref={toastRef} className="failure" role="alert">
           <Icon name="warning" size={16} />
           <span className="failure-text">{error}</span>
-          <button
-            className="icon-btn icon-btn--sm"
-            aria-label={t("common:action.close")}
-            onClick={() => actions.fail(null)}
-          >
+          <button className="tool mini" aria-label={t("common:action.close")} onClick={() => actions.fail(null)}>
             <Icon name="close" size={12} />
           </button>
         </div>
