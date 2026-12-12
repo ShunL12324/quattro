@@ -205,11 +205,6 @@
   background: var(--text-1);
   animation: breathe 2.4s ease-in-out infinite;
 }
-@keyframes breathe {
-  50% {
-    scale: 0.72;
-  }
-}
 .metrics {
   display: flex;
   align-items: center;
