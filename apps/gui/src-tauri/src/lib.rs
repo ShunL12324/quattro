@@ -201,6 +201,67 @@ async fn ensure_daemon() -> Result<Daemon, String> {
     ))
 }
 
+/// A file of a paired computer's group (remote control), fetched by the UI through the local
+/// daemon: saved to this computer's Downloads folder (never over a file there) and opened with the
+/// system's app. The body is the file, the `x-name` header its name (URI-encoded). Returns where
+/// it was saved.
+#[tauri::command]
+fn open_download(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    use tauri::Manager;
+    use tauri_plugin_opener::OpenerExt;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("no file in the request".into());
+    };
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(uri_decode).unwrap_or_default();
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = free_path(&dir, &safe_name(&name));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let shown = path.to_string_lossy().into_owned();
+    app.opener().open_path(&shown, None::<&str>).map_err(|e| e.to_string())?;
+    Ok(shown)
+}
+
+/// `%XX` sequences decoded (encodeURIComponent's output); bad ones are kept as they are.
+fn uri_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2]))
+        {
+            out.push((h * 16 + l) as u8);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// A file name that is only a name (no folders) and valid on every system.
+fn safe_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
+    let clean = clean.trim().trim_matches('.').to_string();
+    if clean.is_empty() { "download".into() } else { clean }
+}
+
+/// `dir/name`, or `dir/stem (2).ext` and so on when that is taken.
+fn free_path(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let p = Path::new(name);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+    let ext = p.extension().and_then(|e| e.to_str()).map(|e| format!(".{e}")).unwrap_or_default();
+    (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).expect("a free name")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -227,6 +288,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ensure_daemon,
             daemon_token,
+            open_download,
             #[cfg(target_os = "macos")]
             mac_titlebar::titlebar_inset
         ])
