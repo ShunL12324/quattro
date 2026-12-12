@@ -649,6 +649,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("DELETE", "/api/groups/{g}/wakeups/{id}"),
     // a guest group's lead writes to a group here; a held message for the guest is taken
     ("POST", "/api/groups/{g}/relay"),
+    ("GET", "/api/relay/{id}"),
     ("POST", "/api/relay/{id}/ack"),
 ];
 
@@ -688,8 +689,11 @@ async fn as_boss(req: Request) -> Result<Request, Response> {
     if route == "/api/groups/{g}/attachments" || route == "/api/groups/{g}/library/doc" {
         return Ok(Request::from_parts(parts, body));
     }
-    let Ok(Ok(bytes)) = tokio::time::timeout(BODY_FOR, axum::body::to_bytes(body, 2 << 20)).await else {
-        return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large or too slow"));
+    let bytes = match tokio::time::timeout(BODY_FOR, axum::body::to_bytes(body, crate::api::MESSAGE_LIMIT)).await {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(_)) if route == "/api/groups/{g}/messages" => return Err(crate::api::message_too_large()),
+        Ok(Err(_)) => return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large")),
+        Err(_) => return Err(refuse(StatusCode::REQUEST_TIMEOUT, "timeout", "request timed out")),
     };
     let bytes = match serde_json::from_slice::<Value>(&bytes) {
         Ok(Value::Object(mut m)) => {
@@ -720,26 +724,47 @@ fn no() -> Response {
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn large_upload_streams_through_paired_proxy() {
+    struct Pair {
+        _home: tempfile::TempDir,
+        host: Arc<App>,
+        guest: Arc<App>,
+        base: String,
+        cancel: CancellationToken,
+    }
+
+    impl Drop for Pair {
+        fn drop(&mut self) {
+            self.cancel.cancel();
+        }
+    }
+
+    async fn paired() -> Pair {
         use super::super::{HostEntry, guest};
         use crate::app::Config;
         use crate::store::Store;
-        use tokio::io::AsyncReadExt;
 
         let home = tempfile::tempdir().unwrap();
-        let cfg = Config {
-            home: home.path().into(),
-            port: 0,
-            max_running: 1,
-            bin: Default::default(),
-            token: "local".into(),
+        let make = |name: &str| {
+            let root = home.path().join(name);
+            std::fs::create_dir_all(&root).unwrap();
+            let cfg =
+                Config { home: root.clone(), port: 0, max_running: 1, bin: Default::default(), token: "local".into() };
+            let app = App::new(cfg, Store::open(&root.join("db")).unwrap());
+            let g = app.db().create_group("g", root.to_str().unwrap()).unwrap();
+            app.db()
+                .create_member(
+                    g.id,
+                    "lead",
+                    true,
+                    &crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() },
+                )
+                .unwrap();
+            app
         };
-        let app = App::new(cfg, Store::memory());
-        app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
+        let (host, guest) = (make("host"), make("guest"));
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let id = Identity::load_or_create(&home.path().join("remote")).unwrap();
-        app.remote.saved().devices.push(Device {
+        host.remote.saved().devices.push(Device {
             id: 1,
             name: "guest".into(),
             os: "test".into(),
@@ -747,7 +772,7 @@ mod tests {
             paired_at: now(),
             last_seen: None,
         });
-        app.remote.saved().hosts.push(HostEntry {
+        guest.remote.saved().hosts.push(HostEntry {
             id: 1,
             name: "host".into(),
             address: listener.local_addr().unwrap().to_string(),
@@ -755,12 +780,27 @@ mod tests {
             token: "paired".into(),
         });
         let cancel = CancellationToken::new();
-        tokio::spawn(serve(app.clone(), listener, id.server_config().unwrap().into(), cancel.clone()));
-        guest::start_all(&app);
-        let guest_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        let url =
-            format!("http://{}/api/r/1/groups/g/attachments?name=large.mp4", guest_listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(guest_listener, crate::api::router(app)).await });
+        tokio::spawn(serve(host.clone(), listener, id.server_config().unwrap().into(), cancel.clone()));
+        guest::start_all(&guest);
+        let local = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let base = format!("http://{}/api", local.local_addr().unwrap());
+        let app = crate::api::router(guest.clone());
+        tokio::spawn(async move { axum::serve(local, app).await });
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while !guest::links(&guest).iter().any(|(_, _, online)| *online) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        Pair { _home: home, host, guest, base, cancel }
+    }
+
+    #[tokio::test]
+    async fn large_upload_streams_through_paired_proxy() {
+        use tokio::io::AsyncReadExt;
+        let pair = paired().await;
+        let url = format!("{}/r/1/groups/g/attachments?name=large.mp4", pair.base);
 
         // Exceed both the old 2 MiB handler limit and the old 64 MiB proxy limit.
         const CHUNK: usize = 1 << 20;
@@ -784,7 +824,110 @@ mod tests {
             assert!(chunk.iter().all(|b| *b == i));
         }
         assert_eq!(file.read(&mut chunk).await.unwrap(), 0);
-        cancel.cancel();
+    }
+
+    #[tokio::test]
+    async fn paired_library_limit_and_json_errors() {
+        let pair = paired().await;
+        let client = reqwest::Client::new();
+        let base = format!("{}/r/1/groups/g", pair.base);
+        let url = format!("{base}/library/doc?name=manual.pdf");
+        let chunks = |count| {
+            reqwest::Body::wrap_stream(futures_util::stream::iter(
+                (0..count).map(|i| Ok::<_, std::io::Error>(vec![i; 1 << 20])),
+            ))
+        };
+        let send = |url: String, body| client.post(url).bearer_auth("local").body(body).send();
+        assert_eq!(send(url.clone(), chunks(64)).await.unwrap().status(), StatusCode::OK);
+        let res = send(url.clone(), chunks(65)).await.unwrap();
+        assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(res.json::<Value>().await.unwrap()["code"], "library_too_large");
+        let root = pair.host.library_dir(1);
+        assert_eq!(root.join("manual.pdf").metadata().unwrap().len(), 64 << 20);
+        assert!(crate::library::versions(&root, "manual.pdf").unwrap().is_empty());
+        for base in [base, format!("{}/groups/g", pair.base)] {
+            let r = client
+                .post(format!("{base}/messages"))
+                .bearer_auth("local")
+                .json(&json!({"text":"x".repeat(2<<20)}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
+            assert_eq!(r.json::<Value>().await.unwrap()["code"], "message_too_large");
+        }
+    }
+
+    #[tokio::test]
+    async fn relay_roundtrip_retries_failed_files_and_acks_replays_once() {
+        use crate::remote::relay;
+        let pair = paired().await;
+        let (guest, host) = (&pair.guest, &pair.host);
+        let group = guest.db().find_group("g").unwrap();
+        let dir = crate::attachments::dir(std::path::Path::new(&group.cwd));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("20260101-000000000-large.mp4");
+        use std::io::{Seek, Write};
+        const LENGTH: u64 = 65 << 20;
+        let mut f = std::fs::File::create(&path).unwrap();
+        f.seek(std::io::SeekFrom::Start(LENGTH - 4)).unwrap();
+        f.write_all(b"tail").unwrap();
+        drop(f);
+        let out =
+            serde_json::from_value(json!({"by":"lead","to":["g@host"],"text":"file","attachments":[path]})).unwrap();
+        let result = relay::send(guest, group, out).await.unwrap();
+        assert_eq!(result["to"][0]["state"], "delivered", "{result}");
+        let remote = host.db().messages(1, 0, None, 10).unwrap().pop().unwrap();
+        let source = std::path::Path::new(&remote.attachments[0]);
+        assert_eq!(source.metadata().unwrap().len(), LENGTH);
+        let missing = source.with_file_name("retry.mp4");
+        let text = "x".repeat((1 << 20) + 100);
+        let item = json!({"from_group":"g","to_group":"g","lead":"lead","text":text,"attachments":["retry.mp4"]});
+        let id = host.db().relay_hold(1, &item).unwrap();
+        let emit = || host.emit(Event::Relay { device: 1, id, item: item.clone() });
+        emit();
+        let wait_for = |failure: bool| async move {
+            tokio::time::timeout(Duration::from_secs(30), async {
+                loop {
+                    let found = if failure {
+                        guest
+                            .db()
+                            .messages(1, 0, None, 10)
+                            .unwrap()
+                            .iter()
+                            .any(|m| m.meta.as_ref().is_some_and(|m| m["code"] == "relay_failed"))
+                    } else {
+                        host.db().relay_held(1).unwrap().is_empty()
+                    };
+                    if found {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+            })
+            .await
+            .unwrap()
+        };
+        wait_for(true).await;
+        std::fs::rename(source, &missing).unwrap();
+        wait_for(false).await;
+        // Simulate the host offering the same delivery after an ACK was lost.
+        emit();
+        let receipt =
+            format!("{}:{id}:{}", guest.remote.saved().hosts[0].fingerprint, super::super::hash(&item.to_string()));
+        let reopened = crate::store::Store::open(&guest.cfg.home.join("db")).unwrap();
+        assert!(reopened.relay_received(&receipt).unwrap());
+        let received: Vec<_> =
+            reopened.messages(1, 0, None, 10).unwrap().into_iter().filter(|m| m.sender == "lead@g").collect();
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0].text.len(), text.len());
+        let mut copy = std::fs::File::open(&received[0].attachments[0]).unwrap();
+        assert_eq!(copy.metadata().unwrap().len(), LENGTH);
+        copy.seek(std::io::SeekFrom::End(-4)).unwrap();
+        let mut marker = [0; 4];
+        std::io::Read::read_exact(&mut copy, &mut marker).unwrap();
+        assert_eq!(&marker, b"tail");
+        assert!(host.db().relay_hold(1, &item).unwrap() > id);
     }
 
     /// The device router on a local port, with one paired device: what it may do, and that it is

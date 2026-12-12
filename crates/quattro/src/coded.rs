@@ -41,6 +41,16 @@ impl Notice {
         json!({ "code": self.code, "params": self.params })
     }
 
+    pub fn relay_failed(group: &str, computer: &str, reason: &str) -> Self {
+        Self {
+            code: "relay_failed",
+            params: json!({ "group": group, "computer": computer, "reason": reason }),
+            text: format!(
+                "Could not receive the message from {group} on {computer}: {reason}. It remains queued for retry."
+            ),
+        }
+    }
+
     pub fn member_joined(by: &str, member: &str, engine: &str, model: Option<&str>, role: &str) -> Self {
         let setup = model.map_or_else(|| engine.to_string(), |m| format!("{engine} · {m}"));
         let text = if role.is_empty() {

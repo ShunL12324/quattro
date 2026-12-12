@@ -555,6 +555,12 @@ export class Api {
   /** The last `lines` lines of a run's log (runs are numbered per computer: the group says which). */
   runLog = (groupId: number, runId: number, lines = 400) =>
     this.call<string>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}`);
+  /** Raw appended bytes decoded as UTF-8, or a bounded text tail from an older daemon. */
+  runLogTail = (groupId: number, runId: number, after: number, lines = 400) =>
+    this.call<{ text: string; before: number; end: number } | string>(
+      "GET",
+      `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}&after=${after}`,
+    );
   models = (engine: Engine, refresh = false, host: number | null = null) =>
     this.call<ModelInfo[]>("GET", `${this.root(host)}/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 
@@ -566,6 +572,9 @@ export class Api {
   libraryRawUrl = (id: number, name: string) =>
     this.url(this.g(id, `/library/doc?${new URLSearchParams({ name, raw: "1" })}`));
   libraryWrite = (id: number, name: string, body: Blob | null, opts: { mode: "put" | "add"; summary?: string }) => {
+    if (body && body.size > 64 * 1024 * 1024) {
+      return Promise.reject(new ApiError("library_too_large", {}, "Library files can be up to 64 MiB."));
+    }
     const q = new URLSearchParams({ name, mode: opts.mode });
     if (opts.summary !== undefined) q.set("summary", opts.summary);
     // no body: only the summary changes

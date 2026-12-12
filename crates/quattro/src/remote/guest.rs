@@ -20,9 +20,12 @@ use crate::app::App;
 use crate::auth::refuse;
 use crate::model::{Event, now};
 
+pub(crate) const EVENT_LINE_LIMIT: usize = 16 << 20;
+
 #[derive(Default)]
 pub struct Runtime {
     hosts: HashMap<i64, Live>,
+    pub(super) receiving: std::collections::HashSet<String>,
 }
 
 /// A host as the app sees it (`GET /api/remote/hosts`).
@@ -45,7 +48,7 @@ struct Live {
 }
 
 impl Remote {
-    fn entry(&self, id: i64) -> Option<HostEntry> {
+    pub(super) fn entry(&self, id: i64) -> Option<HostEntry> {
         self.saved().hosts.iter().find(|h| h.id == id).cloned()
     }
 }
@@ -325,7 +328,7 @@ async fn events(
     client: &reqwest::Client,
     cancel: &CancellationToken,
 ) -> Result<(), Down> {
-    let req = client.get(format!("https://{}/api/events", h.address)).bearer_auth(&h.token).send();
+    let req = client.get(format!("https://{}/api/events?relay_refs=1", h.address)).bearer_auth(&h.token).send();
     let mut res = tokio::select! {
         _ = cancel.cancelled() => return Ok(()),
         r = tokio::time::timeout(Duration::from_secs(8), req) => match r {
@@ -351,19 +354,23 @@ async fn events(
             c = tokio::time::timeout(Duration::from_secs(40), res.chunk()) => c,
         };
         let Ok(Ok(Some(bytes))) = chunk else { return Err(Down::Gone) };
-        buf.extend_from_slice(&bytes);
-        if buf.len() > 1 << 20 {
-            return Err(Down::Gone); // a line that never ends: not an event stream
-        }
-        while let Some(end) = buf.iter().position(|&b| b == b'\n') {
-            let line: Vec<u8> = buf.drain(..=end).collect();
+        // Check each wire line independently, including its envelope and JSON escaping.
+        for part in bytes.split_inclusive(|b| *b == b'\n') {
+            if buf.len() + part.len() > EVENT_LINE_LIMIT {
+                return Err(Down::Gone);
+            }
+            buf.extend_from_slice(part);
+            if !part.ends_with(b"\n") {
+                continue;
+            }
+            let line = std::mem::take(&mut buf);
             let line = String::from_utf8_lossy(&line);
             if let Some(data) = line.trim_end().strip_prefix("data:")
                 && let Ok(event) = serde_json::from_str::<Value>(data.trim_start())
             {
                 if event["kind"] == "relay" {
                     // a message from a group there for a group here (crate::remote::relay)
-                    tokio::spawn(super::relay::take(app.clone(), h.clone(), client.clone(), event));
+                    super::relay::receive(app.clone(), h.clone(), client.clone(), event, cancel.clone());
                 } else {
                     app.emit(Event::Relayed { host: h.id, event });
                 }
@@ -421,22 +428,56 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
             None => req,
         }
     };
-    let upload = parts.method == axum::http::Method::POST
-        && rest.strip_prefix("groups/").and_then(|s| s.split_once('/')).is_some_and(|(_, tail)| tail == "attachments");
+    let group_post = rest
+        .strip_prefix("groups/")
+        .and_then(|s| s.split_once('/'))
+        .filter(|_| parts.method == axum::http::Method::POST)
+        .map(|(_, tail)| tail);
+    let upload = matches!(group_post, Some("attachments" | "library/doc"));
     let offline = || refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached");
     let res = if upload {
         // Uploads may run longer than the ordinary header timeout. Backpressure from the host
         // reaches the webview, and a consumed stream cannot be replayed.
-        let mut req = request().body(reqwest::Body::wrap_stream(body.into_data_stream()));
+        use axum::body::HttpBody;
+        use futures_util::StreamExt;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let library = group_post == Some("library/doc");
+        let too_large = || crate::api::ApiError::from(crate::library::too_large()).into_response();
+        if library && body.size_hint().lower() > crate::library::MAX_WRITE {
+            return too_large();
+        }
+        let exceeded = Arc::new(AtomicBool::new(false));
+        let flag = exceeded.clone();
+        let mut size = 0;
+        let stream = body.into_data_stream().map(move |c| {
+            let chunk = c?;
+            size += chunk.len() as u64;
+            if library && size > crate::library::MAX_WRITE {
+                flag.store(true, Ordering::Relaxed);
+                Err(axum::Error::new(crate::library::too_large()))
+            } else {
+                Ok(chunk)
+            }
+        });
+        let mut req = request().body(reqwest::Body::wrap_stream(stream));
         if let Some(len) = parts.headers.get(header::CONTENT_LENGTH) {
             req = req.header(header::CONTENT_LENGTH, len);
         }
-        match req.send().await {
+        let res = req.send().await;
+        if exceeded.load(Ordering::Relaxed) {
+            return too_large();
+        }
+        match res {
             Ok(r) => r,
             Err(_) => return offline(),
         }
     } else {
-        let Ok(bytes) = axum::body::to_bytes(body, 64 << 20).await else {
+        let message = group_post == Some("messages");
+        let limit = if message { crate::api::MESSAGE_LIMIT } else { 64 << 20 };
+        let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
+            if message {
+                return crate::api::message_too_large();
+            }
             return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
         };
         // The host may turn away a burst of connections before a request was sent.
