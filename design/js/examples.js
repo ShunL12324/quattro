@@ -137,7 +137,7 @@
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      Q.toast(b.closest(".desktop"), "无法复制，请手动选择文字");
+      Q.failure(b.closest(".desktop"), "无法复制，请手动选择文字");
       return;
     }
     if (!b.isConnected) return;

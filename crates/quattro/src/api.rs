@@ -155,6 +155,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/cards/{{id}}/merge"), post(merge_card))
         .route(&format!("{g}/runs"), get(list_runs))
         .route(&format!("{g}/guide/{{topic}}"), get(guide))
+        .route("/api/runs/{id}", get(show_run))
         .route("/api/runs/{id}/log", get(run_log))
         .route("/api/remote/host", get(remote_host).patch(remote_host_patch))
         .route("/api/remote/host/invite", post(remote_invite))
@@ -923,6 +924,11 @@ struct Tail {
     before: Option<u64>,
     after: Option<u64>,
     page: Option<String>,
+}
+
+/// One turn: its summary (what a message's `run_id` points at).
+async fn show_run(State(app): AppState, Path(id): Path<i64>) -> ApiResult {
+    ok(app.db().run(id)?)
 }
 
 async fn run_log(State(app): AppState, Path(id): Path<i64>, Query(q): Query<Tail>) -> ApiResult<Response> {

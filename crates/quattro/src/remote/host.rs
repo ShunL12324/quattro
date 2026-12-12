@@ -643,6 +643,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("PATCH", "/api/groups/{g}/cards/{id}"),
     ("GET", "/api/groups/{g}/runs"),
     ("GET", "/api/groups/{g}/guide/{topic}"),
+    ("GET", "/api/runs/{id}"),
     ("GET", "/api/runs/{id}/log"),
     // members' wake-ups: seen and cancelled (setting one runs a command here: members only)
     ("GET", "/api/groups/{g}/wakeups"),

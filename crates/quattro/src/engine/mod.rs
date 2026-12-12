@@ -53,8 +53,8 @@ pub struct TurnCtx<'a> {
     /// Events the engine reports about this turn as they happen (Claude Code hooks: the JSON each
     /// hook posts to the daemon), for engines that report them (`reports_turns`).
     pub hooks: Option<&'a mut mpsc::UnboundedReceiver<Value>>,
-    /// Reports what the agent is doing now (one line).
-    pub activity: &'a (dyn Fn(String) + Send + Sync),
+    /// Reports what the agent is doing now (one line, and as an action).
+    pub activity: &'a (dyn Fn(Activity) + Send + Sync),
     /// Reports a step the agent took (a tool call) with the files it changes (an edit; paths as
     /// the agent gives them, none for other tools).
     pub step: &'a (dyn Fn(Vec<String>) + Send + Sync),
@@ -163,9 +163,73 @@ pub fn one_line(s: &str, max: usize) -> String {
     }
 }
 
-/// Describes a tool call from its name and input, e.g. "Bash: cargo test".
-pub(crate) fn describe_tool(name: &str, input: Option<&Value>) -> String {
-    // engines name the same argument differently (file_path, Path, AbsolutePath, CommandLine, …)
+/// What the agent is doing now: the member's one line (`activity`, as older apps show it) and the
+/// same as an action and its target.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Activity {
+    pub line: String,
+    pub action: crate::model::Action,
+}
+
+impl Activity {
+    /// A tool call, from its name and input.
+    pub fn tool(name: &str, input: Option<&Value>) -> Self {
+        Self { line: describe_tool(name, input), action: action_of(name, input) }
+    }
+
+    pub fn thinking() -> Self {
+        Self { line: "thinking".into(), action: crate::model::Action::new("think", "") }
+    }
+
+    /// Text the agent is writing (its answer).
+    pub fn text(text: &str) -> Self {
+        Self { line: one_line(text, 120), action: crate::model::Action::new("write", one_line(text, usize::MAX)) }
+    }
+
+    /// An edit of a file the engine names apart from a tool call (Codex's file changes).
+    pub fn edit(path: &str) -> Self {
+        Self { line: format!("edit: {path}"), action: crate::model::Action::new("edit", path) }
+    }
+}
+
+/// A tool call as an action: what kind of tool, and its main argument whole. Tools the engines
+/// name differently for the same thing (Bash, shell, run_command …) are one kind; any other is
+/// `tool`, with its name.
+pub(crate) fn action_of(name: &str, input: Option<&Value>) -> crate::model::Action {
+    let n = name.to_ascii_lowercase().replace(['_', '-', ' '], "");
+    let kind = match n.as_str() {
+        "bash" | "shell" | "powershell" | "runcommand" | "runterminalcommand" | "commandexecution" | "terminal"
+        | "exec" => "run",
+        "read" | "readfile" | "view" | "viewfile" | "notebookread" | "cat" | "ls" | "listdir" | "listdirectory" => {
+            "read"
+        }
+        "edit"
+        | "write"
+        | "multiedit"
+        | "notebookedit"
+        | "editfile"
+        | "writefile"
+        | "writetofile"
+        | "replacefilecontent"
+        | "multireplacefilecontent"
+        | "applypatch"
+        | "create"
+        | "strreplace" => "edit",
+        "grep" | "glob" | "search" | "find" | "findbyname" | "grepsearch" | "codebasesearch" | "filesearch" => "search",
+        "webfetch" | "websearch" | "fetch" | "readurl" | "readurlcontent" | "searchweb" | "browser" => "web",
+        _ => "tool",
+    };
+    let detail = tool_detail(input).map(|d| one_line(d, usize::MAX));
+    let target = match (kind, detail) {
+        ("tool", Some(d)) => format!("{name}: {d}"),
+        ("tool", None) => name.to_string(),
+        (_, d) => d.unwrap_or_default(),
+    };
+    crate::model::Action::new(kind, target)
+}
+
+/// A tool call's main argument (engines name it differently: file_path, Path, CommandLine …).
+fn tool_detail(input: Option<&Value>) -> Option<&str> {
     const KEYS: [&str; 12] = [
         "command",
         "commandline",
@@ -180,14 +244,18 @@ pub(crate) fn describe_tool(name: &str, input: Option<&Value>) -> String {
         "query",
         "description",
     ];
-    let detail = input.and_then(Value::as_object).and_then(|o| {
+    input.and_then(Value::as_object).and_then(|o| {
         KEYS.iter().find_map(|k| {
             o.iter()
                 .find(|(key, _)| key.replace(['_', '-'], "").eq_ignore_ascii_case(&k.replace('_', "")))
                 .and_then(|(_, v)| v.as_str())
         })
-    });
-    match detail {
+    })
+}
+
+/// Describes a tool call from its name and input, e.g. "Bash: cargo test".
+pub(crate) fn describe_tool(name: &str, input: Option<&Value>) -> String {
+    match tool_detail(input) {
         Some(d) => format!("{name}: {}", one_line(d, 100)),
         None => name.to_string(),
     }
@@ -231,6 +299,29 @@ pub(crate) fn log(path: &Path, line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Action;
+
+    /// The engines' tools as actions: one kind for the same thing however an engine names it, the
+    /// target whole; an unknown tool keeps its name.
+    #[test]
+    fn tools_are_actions_whatever_the_engine_calls_them() {
+        let a = |name: &str, input: Value| action_of(name, Some(&input));
+        let long = format!("cargo test {}", "x".repeat(200));
+        assert_eq!(a("Bash", serde_json::json!({ "command": long })), Action::new("run", long.clone()));
+        assert_eq!(a("run_command", serde_json::json!({ "CommandLine": "git status" })).kind, "run");
+        assert_eq!(a("shell", serde_json::json!({ "command": "ls" })).kind, "run");
+        assert_eq!(a("Read", serde_json::json!({ "file_path": "a.rs" })), Action::new("read", "a.rs"));
+        assert_eq!(a("view_file", serde_json::json!({ "AbsolutePath": "/p/a.js" })), Action::new("read", "/p/a.js"));
+        assert_eq!(a("Edit", serde_json::json!({ "file_path": "a.rs" })), Action::new("edit", "a.rs"));
+        assert_eq!(a("write_to_file", serde_json::json!({ "TargetFile": "b.ts" })), Action::new("edit", "b.ts"));
+        assert_eq!(a("Grep", serde_json::json!({ "pattern": "fn main" })), Action::new("search", "fn main"));
+        assert_eq!(a("WebFetch", serde_json::json!({ "url": "https://x.dev" })), Action::new("web", "https://x.dev"));
+        assert_eq!(a("web search", serde_json::json!({ "query": "rust" })), Action::new("web", "rust"));
+        assert_eq!(a("mcp__phone__tap", serde_json::json!({})), Action::new("tool", "mcp__phone__tap"));
+        assert_eq!(a("Task", serde_json::json!({ "description": "audit" })), Action::new("tool", "Task: audit"));
+        assert!(!Activity::thinking().action.is_step() && !Activity::text("done.").action.is_step());
+        assert_eq!(Activity::text("line one\nline two").action, Action::new("write", "line one"));
+    }
 
     #[test]
     fn tool_arguments_whatever_their_name() {
