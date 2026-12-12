@@ -35,6 +35,7 @@ export interface Resources {
     };
     "header": {
       "togglePanel": "Show / hide the side panel ({{keys}})";
+      "subtitle": "Group chat";
     };
     "rail": {
       "search": "Search";
@@ -45,8 +46,10 @@ export interface Resources {
       "unread_one": "{{count}} unread";
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
+      "decide": "Decide";
       "settings": "Settings";
       "settingsKeys": "Settings ({{keys}})";
+      "theme": "Switch theme";
       "updateReady": "Update {{version}} is ready";
       "hostRevoked": "Removed";
       "hostState": {
@@ -165,13 +168,13 @@ export interface Resources {
   "chat": {
     "empty": "Say what you need — the lead takes it from there.";
     "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.";
+    "dayTime": "{{day}} · {{time}}";
     "message": {
       "actions": "Message actions";
       "reply": "Reply";
       "copy": "Copy";
       "copied": "Copied";
       "copyFailed": "Couldn't copy";
-      "decided": "Decided";
       "via": "via {{channel}}";
       "viaVoice": "{{channel}} voice";
       "pushedTo": "Sent to {{channel}}";
@@ -196,7 +199,6 @@ export interface Resources {
       "busy": "busy";
       "pastedImage": "pasted-image.png";
       "notDelivered": "Not delivered";
-      "notDeliveredWith": "Not delivered: {{error}}";
       "replyingTo": "Replying to";
       "cancelReply": "Cancel reply";
       "uploadFailed": "Upload failed: {{error}}";
@@ -208,12 +210,17 @@ export interface Resources {
       "dropHint": "Drop to attach";
       "menuMention": "Mention a member · wakes them up";
       "menuCard": "Reference a task";
-      "keySelect": "Select";
-      "keyConfirm": "Confirm";
       "viewImage": "View {{name}}";
+      "label": "Message";
+      "everyoneShort": "everyone";
+      "sending": "Sending";
+      "failed": "Not sent";
+      "offline": "Reconnecting…";
+      "to": "To {{names}}";
     };
     "file": {
       "open": "{{name}} · click to open";
+      "save": "Save to the group library";
     };
     "markdown": {
       "openTask": "Open task #{{id}} {{title}}";
@@ -226,6 +233,57 @@ export interface Resources {
       "sent": "Sent to that computer";
       "held": "Waits until {{computer}} is back";
       "failed": "Not delivered: {{error}}";
+    };
+    "run": {
+      "tokensTitle": "{{n}} tokens this turn";
+      "context": "context";
+      "hm": "{{h}}h {{m}}m";
+      "ms": "{{m}}m {{s}}s";
+      "s": "{{s}}s";
+      "action": {
+        "read": "Read";
+        "search": "Search";
+        "edit": "Edit";
+        "write": "Write";
+        "run": "Run";
+        "web": "Open";
+        "think": "Think";
+        "tool": "Use";
+      };
+      "stepUnit_one": "step";
+      "stepUnit_other": "steps";
+      "tokenUnit": "tokens";
+      "live": "Working";
+      "files_one": "{{count}} file";
+      "files_other": "{{count}} files";
+      "recent": "Show the latest steps";
+      "preparing": "Getting ready";
+      "steps_one": "{{count}} step";
+      "steps_other": "{{count}} steps";
+      "usage": {
+        "title": "This turn";
+        "tokens": "{{n}} tokens";
+        "input": "New input";
+        "cache_read": "Cache read";
+        "cache_write": "Cache write";
+        "output": "Output";
+        "context": "Context";
+        "files_one": "{{count}} file changed";
+        "files_other": "{{count}} files changed";
+        "recent": "Latest steps";
+      };
+    };
+    "decision": {
+      "label": "A decision waiting on you";
+      "waiting": "Your call";
+      "options": "Options";
+      "recommended": "Suggested";
+      "otherReply": "Other reply";
+      "confirm": "Confirm answer";
+      "sending": "Sending your answer";
+      "reply": "Reply";
+      "answered": "Answered";
+      "answeredWith": "Answered · {{choice}}";
     };
   };
   "common": {
@@ -355,6 +413,21 @@ export interface Resources {
     "body": "Text (Markdown)";
   };
   "members": {
+    "list": {
+      "title": "Members";
+      "working_one": "{{count}} working";
+      "working_other": "{{count}} working";
+      "count_one": "{{count}} member";
+      "count_other": "{{count}} members";
+      "add": "Add a member yourself (the lead usually recruits as needed)";
+      "error": "Last turn failed";
+      "stopped": "Stopped";
+    };
+    "live": {
+      "profile": "Member details";
+      "stop": "Stop turn";
+      "log": "View log";
+    };
     "page": {
       "back": "Back to chat";
       "gone": "This member has left the group; its runs are below.";
@@ -363,14 +436,20 @@ export interface Resources {
       "errored": "The last turn failed; you can retry it";
       "stopped": "Stopped";
       "session": "Session";
-      "sessionHelp": "Stop this turn, retry a failed one, or start over with a clean context";
-      "stop": "Stop";
+      "sessionHelp": "Clear the context and start a new session";
       "newSession": "New session";
       "newSessionDone": "New session started";
       "dismiss": "Dismiss";
       "dismissTitle": "Dismiss {{name}}?";
       "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
       "olderRuns": "Older runs";
+      "current": "Current turn";
+      "runLog": "Run log";
+      "settings": "Member settings";
+      "role": "Role";
+      "noRole": "Not set";
+      "edit": "Edit";
+      "viewLog": "View log";
     };
     "run": {
       "status": {
@@ -471,38 +550,6 @@ export interface Resources {
       "files": "Files";
       "library": "Library";
       "settings": "Settings";
-    };
-    "members": {
-      "title": "Members";
-      "count_one": "{{count}} member";
-      "count_other": "{{count}} members";
-      "working_one": "{{count}} working";
-      "working_other": "{{count}} working";
-      "errorDot": "The last turn failed; open to see why";
-      "addTitle": "Add a member yourself (the lead usually recruits as needed)";
-      "state": {
-        "idle": "Idle";
-        "error": "Last turn failed";
-      };
-    };
-    "live": {
-      "forM": "{{m}}m {{s}}s so far";
-      "forH": "{{h}}h {{m}}m so far";
-      "forS": "{{s}}s so far";
-      "steps_one": "{{count}} step";
-      "steps_other": "{{count}} steps";
-      "files_one": "{{count}} file changed";
-      "files_other": "{{count}} files changed";
-      "full": "Full record";
-      "shortH": "{{h}}h {{m}}m";
-      "shortM": "{{m}} min";
-      "shortS": "{{s}}s";
-      "said": "Posted to the chat";
-    };
-    "needs": {
-      "jump": "Jump to it in the chat";
-      "reply": "Reply to {{name}}";
-      "hint": "or just answer in a message";
     };
     "settings": {
       "name": "Group name";

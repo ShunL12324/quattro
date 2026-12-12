@@ -17,7 +17,8 @@
     "close": "Close window"
   },
   "header": {
-    "togglePanel": "Show / hide the side panel ({{keys}})"
+    "togglePanel": "Show / hide the side panel ({{keys}})",
+    "subtitle": "Group chat"
   },
   "rail": {
     "search": "Search",
@@ -28,8 +29,10 @@
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
     "mentioned": "Someone @-mentioned you",
+    "decide": "Decide",
     "settings": "Settings",
     "settingsKeys": "Settings ({{keys}})",
+    "theme": "Switch theme",
     "updateReady": "Update {{version}} is ready",
     "hostRevoked": "Removed",
     "hostState": {

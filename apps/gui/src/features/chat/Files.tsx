@@ -1,11 +1,13 @@
-// Attachments under a message (the boss's uploads and what members post with `--attach`): images as
-// previews that open in the built-in viewer, other files as chips that open with the system's app
-// (in a browser: a new tab).
+// Attachments under a message (the boss's uploads and what members post with `--attach`), as design's
+// sheet (design/js/pages/main.js sheet(), .attachment): an image as a preview card that opens in the
+// built-in viewer, with 存入群资料 on hover; other files as chips that open with the system's app (in a
+// browser: a new tab).
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { inTauri, isRemote } from "../../lib/api";
+import { errorText, inTauri, isRemote } from "../../lib/api";
 import { fileName } from "../../lib/format";
+import { saveToLibrary } from "../../lib/library";
 import { openDownload } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
 
@@ -28,31 +30,59 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
   const images = paths.filter(isImage);
   const others = paths.filter((p) => !isImage(p));
   return (
-    <div className="bubble-files">
+    <div className="msg-files">
       {images.map((p, i) => (
-        <button
-          type="button"
-          className="att-img"
-          key={p}
-          title={t("file.open", { name: fileName(p) })}
-          onClick={() =>
-            actions.viewImages(
-              images.map((q) => ({ src: api.attachmentUrl(groupId, q), name: fileName(q), open: () => void open(q) })),
-              i,
-            )
-          }
-        >
-          <img key={epoch} src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
-        </button>
+        <div className="attachment" key={p}>
+          <button
+            type="button"
+            className="sheet"
+            title={t("file.open", { name: fileName(p) })}
+            onClick={() =>
+              actions.viewImages(
+                images.map((q) => ({
+                  src: api.attachmentUrl(groupId, q),
+                  name: fileName(q),
+                  open: () => void open(q),
+                })),
+                i,
+              )
+            }
+          >
+            <span className="sheet-preview">
+              <img key={epoch} src={api.attachmentUrl(groupId, p)} alt={fileName(p)} loading="lazy" />
+            </span>
+            <span className="sheet-meta">
+              <Icon name="image" size={16} />
+              <span className="sheet-name">{fileName(p)}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="tool mini save-file"
+            title={t("file.save")}
+            aria-label={t("file.save")}
+            onClick={() => void saveToLibrary(api, groupId, [p]).catch((e) => actions.fail(errorText(e)))}
+          >
+            <Icon name="library" size={15} />
+          </button>
+        </div>
       ))}
-      {others.map((p) => (
-        <button type="button" className="att" key={p} title={t("file.open", { name: p })} onClick={() => open(p)}>
-          <span className="att-thumb">
-            <Icon name="file" size={14} />
-          </span>
-          <span className="att-name">{fileName(p)}</span>
-        </button>
-      ))}
+      {others.length > 0 && (
+        <div className="msg-file-row">
+          {others.map((p) => (
+            <button
+              type="button"
+              className="btn ref"
+              key={p}
+              title={t("file.open", { name: p })}
+              onClick={() => open(p)}
+            >
+              <Icon name="file" size={14} />
+              <span className="ref-txt">{fileName(p)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

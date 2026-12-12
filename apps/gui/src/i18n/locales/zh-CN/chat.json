@@ -1,13 +1,13 @@
 {
   "empty": "说一句你要什么，负责人会接手。",
   "paused": "成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。",
+  "dayTime": "{{day}} · {{time}}",
   "message": {
     "actions": "消息操作",
     "reply": "回复这条",
     "copy": "复制",
     "copied": "已复制",
     "copyFailed": "复制失败",
-    "decided": "已决定",
     "via": "来自{{channel}}",
     "viaVoice": "{{channel}}语音",
     "pushedTo": "已推{{channel}}",
@@ -31,7 +31,6 @@
     "busy": "忙",
     "pastedImage": "粘贴的图片.png",
     "notDelivered": "没有送达",
-    "notDeliveredWith": "没有送达：{{error}}",
     "replyingTo": "回复",
     "cancelReply": "取消回复",
     "uploadFailed": "上传失败：{{error}}",
@@ -43,12 +42,17 @@
     "dropHint": "松开即可附加",
     "menuMention": "提到成员 · 会叫醒对方",
     "menuCard": "引用任务",
-    "keySelect": "选择",
-    "keyConfirm": "确认",
-    "viewImage": "查看 {{name}}"
+    "viewImage": "查看 {{name}}",
+    "label": "消息",
+    "everyoneShort": "全体成员",
+    "sending": "发送中",
+    "failed": "发送失败",
+    "offline": "正在重新连接…",
+    "to": "发给 {{names}}"
   },
   "file": {
-    "open": "{{name}} · 点击打开"
+    "open": "{{name}} · 点击打开",
+    "save": "存入群资料"
   },
   "markdown": {
     "openTask": "查看任务 #{{id}} {{title}}",
@@ -61,5 +65,52 @@
     "sent": "已发到那台电脑",
     "held": "等 {{computer}} 上线后送达",
     "failed": "没送到：{{error}}"
+  },
+  "run": {
+    "tokensTitle": "本轮共 {{n}} tokens",
+    "context": "上下文",
+    "hm": "{{h}}时 {{m}}分",
+    "ms": "{{m}}分 {{s}}秒",
+    "s": "{{s}}秒",
+    "action": {
+      "read": "查看",
+      "search": "搜索",
+      "edit": "编辑",
+      "write": "写",
+      "run": "运行",
+      "web": "打开",
+      "think": "思考",
+      "tool": "使用"
+    },
+    "stepUnit_other": "步",
+    "tokenUnit": "tokens",
+    "live": "进行中",
+    "files_other": "{{count}} 个文件",
+    "recent": "查看最近步骤",
+    "preparing": "正在准备",
+    "steps_other": "{{count}} 步",
+    "usage": {
+      "title": "本轮用量",
+      "tokens": "{{n}} tokens",
+      "input": "新输入",
+      "cache_read": "缓存读",
+      "cache_write": "缓存写",
+      "output": "输出",
+      "context": "上下文",
+      "files_other": "改动 {{count}} 个文件",
+      "recent": "最近步骤"
+    }
+  },
+  "decision": {
+    "label": "待你决定的事",
+    "waiting": "待你决定",
+    "options": "选项",
+    "recommended": "建议",
+    "otherReply": "其他回复",
+    "confirm": "确认答复",
+    "sending": "正在提交答复",
+    "reply": "回复",
+    "answered": "已答复",
+    "answeredWith": "已答复 · {{choice}}"
   }
 }

@@ -120,7 +120,7 @@ const NOTICES: {
   // a member's own wake-up (`quattro wake`): its note is written for itself (paths, numbers), so the
   // line says only who is back and on which card; the note, and when or why it fired, on demand
   wake_time: {
-    icon: "clock",
+    icon: "wake",
     text: ({ member, note }) => {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_back_card", { member, card }) : i18n.t("notices:wake_back", { member });
@@ -131,7 +131,7 @@ const NOTICES: {
         : i18n.t("notices:wake_time", { member, id, note, set, due }),
   },
   wake_condition: {
-    icon: "check",
+    icon: "wake",
     text: ({ member, note }) => {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_met_card", { member, card }) : i18n.t("notices:wake_met", { member });

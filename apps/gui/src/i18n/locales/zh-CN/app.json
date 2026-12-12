@@ -17,7 +17,8 @@
     "close": "关闭窗口"
   },
   "header": {
-    "togglePanel": "收起 / 展开侧栏（{{keys}}）"
+    "togglePanel": "收起 / 展开侧栏（{{keys}}）",
+    "subtitle": "群聊"
   },
   "rail": {
     "search": "搜索",
@@ -26,8 +27,10 @@
     "waiting_other": "{{count}} 件待你决定",
     "unread_other": "{{count}} 条未读",
     "mentioned": "有人 @ 你",
+    "decide": "决定",
     "settings": "设置",
     "settingsKeys": "设置（{{keys}}）",
+    "theme": "切换主题",
     "updateReady": "有新版本 {{version}}",
     "hostRevoked": "已被移除",
     "hostState": {

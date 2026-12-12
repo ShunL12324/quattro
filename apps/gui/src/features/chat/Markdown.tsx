@@ -88,11 +88,13 @@ function render(md: string, cards: Card[]): ReactNode {
         ) : (
           <button
             type="button"
-            className="att-img att-img--inline"
+            className="sheet att-img"
             title={i18n.t("chat:file.open", { name: alt || src })}
             onClick={() => actions.viewImages([{ src, name: alt || src }])}
           >
-            <img src={src} alt={alt} loading="lazy" />
+            <span className="sheet-preview">
+              <img src={src} alt={alt} loading="lazy" />
+            </span>
           </button>
         ),
       a: ({ href = "", children }: { href?: string; children?: ReactNode }) => {
@@ -103,12 +105,12 @@ function render(md: string, cards: Card[]): ReactNode {
           return (
             <button
               type="button"
-              className="att-inline"
+              className="btn ref att-inline"
               title={i18n.t("chat:markdown.openLibrary", { name })}
               onClick={() => actions.openLibrary(name)}
             >
-              <Icon name="library" size={13} />
-              {children}
+              <Icon name="library" size={14} />
+              <span className="ref-txt">{children}</span>
             </button>
           );
         }
@@ -121,15 +123,15 @@ function render(md: string, cards: Card[]): ReactNode {
           return c ? (
             <button
               type="button"
-              className="taskref"
+              className="btn ref taskref"
               title={i18n.t("chat:markdown.openTask", { id: c.id, title: c.title })}
               onClick={() => actions.openCard(c.id)}
             >
               <Icon
                 name={c.status === "done" ? "stage-done" : c.status === "doing" ? "stage-active" : "stage-queued"}
-                size={12}
+                size={14}
               />
-              <span className="taskref-txt">
+              <span className="ref-txt">
                 #{c.id} {c.title}
               </span>
             </button>

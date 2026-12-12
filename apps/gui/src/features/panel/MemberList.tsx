@@ -1,111 +1,16 @@
-// The members, one row each: portrait, name, role, and whether it is working. A working member is a
-// card that unfolds into its running turn: the current step, how long it has run, how many steps,
-// the files it changed (the daemon counts them on the run) and its last few actions (the tail of the
-// turn's log).
-import { useEffect, useMemo, useRef, useState } from "react";
+// The members, one row each (design/js/pages/team.js members()): portrait, name, and role or what is
+// unusual. A working member's row reads its current action and the turn's counters, and unfolds (one
+// at a time) into the turn's usage, latest steps and its controls.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, BusyBadge, Icon } from "../../design";
+import { Avatar, Icon } from "../../design";
+import { reduced } from "../../design/motion";
 import { type Member } from "../../lib/api";
-import { activityLabel, fileName, roleLabel, toolKind } from "../../lib/format";
-import { readableRun, type RunStep } from "../../lib/runlog";
-import { actions, liveKey, useStore } from "../../lib/store";
-
-/** Log lines read from the end of a running turn's log when unfolded (each is one engine event). */
-const TAIL = 80;
-/** At most one log read per this many ms while the activity changes. */
-const EVERY_MS = 1500;
-/** Last actions shown in an unfolded card. */
-const SHOWN = 5;
-/** Changed files named before "+N". */
-const FILES_SHOWN = 4;
-
-const STEP_ICON: Partial<Record<RunStep["kind"], string>> = {
-  cmd: "terminal",
-  edit: "edit",
-  read: "search",
-  say: "send",
-  text: "chat",
-  error: "warning",
-};
-
-/** Seconds since an ISO time, re-rendered every second while mounted. */
-function useElapsed(iso: string | undefined): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!iso) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [iso]);
-  if (!iso) return null;
-  const t = new Date(iso).getTime();
-  return isNaN(t) ? null : Math.max(0, Math.floor((now - t) / 1000));
-}
-
-/** A step said briefly, for one narrow line: a command without its tool's name or a leading
- *  `cd <dir> &&` (or git's `-C <dir>`), a file by its name; other states as activityLabel says them. */
-function brief(step: string): string {
-  const m = step.trim().match(/^([\w .-]+?):\s*([\s\S]*)$/);
-  if (!m) return activityLabel(step);
-  const [, tool, arg] = m;
-  const kind = toolKind(tool);
-  if (kind === "run") {
-    const cmd = arg.replace(/^(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*)+/, "").trim();
-    // `git -C <dir> …` says the same as `git …` here
-    const said = cmd.replace(/^git\s+-C\s+(?:"[^"]*"|'[^']*'|\S+)/, "git");
-    return (said.split(/\r?\n/).find((l) => l.trim()) ?? said).replace(/\s+/g, " ");
-  }
-  if ((kind === "edit" || kind === "read") && arg) return fileName(arg);
-  return activityLabel(step);
-}
-
-/** Hours, minutes and seconds of a span. */
-const hms = (secs: number) => ({ h: Math.floor(secs / 3600), m: Math.floor((secs % 3600) / 60), s: secs % 60 });
-
-/** A working member's running turn (kept current by run events; read once if none came yet) and,
- *  when `detailed`, the steps at the tail of its log (re-read as its activity changes). */
-function useLiveRun(groupId: number, member: string, activity: string, detailed: boolean) {
-  const api = useStore((s) => s.api)!;
-  const run = useStore((s) => s.liveRuns[liveKey(groupId, member)]);
-  const [steps, setSteps] = useState<RunStep[] | null>(null);
-  const last = useRef(0);
-  const runId = run?.id;
-  useEffect(() => {
-    if (runId !== undefined) return;
-    let live = true;
-    api.runs(groupId, member).then(
-      (runs) => {
-        const running = runs.find((r) => r.status === "running");
-        if (live && running) actions.liveRun(running);
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, groupId, member, runId]);
-  useEffect(() => {
-    if (runId === undefined || !detailed) return;
-    let live = true;
-    const timer = setTimeout(
-      async () => {
-        last.current = Date.now();
-        try {
-          const log = await api.runLog(groupId, runId, TAIL);
-          if (live) setSteps(readableRun(log));
-        } catch {
-          // the turn just ended: the row goes with it
-        }
-      },
-      Math.max(0, last.current + EVERY_MS - Date.now()),
-    );
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [api, groupId, runId, activity, detailed]);
-  return { run, steps };
-}
+import { roleLabel } from "../../lib/format";
+import { actions, useStore } from "../../lib/store";
+import { currentAction, useLiveRun } from "../runs/format";
+import { ActionLine, ModelLabel, RunMetrics, Usage } from "../runs/RunParts";
 
 export function MemberList({
   groupId,
@@ -118,72 +23,52 @@ export function MemberList({
   forms: Record<string, string>;
   onAdd: () => void;
 }) {
-  const { t } = useTranslation("panel");
-  const [open, setOpen] = useState<Set<string>>(() => new Set());
-  const toggle = (name: string) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (!next.delete(name)) next.add(name);
-      return next;
-    });
+  const { t } = useTranslation("members");
+  const [open, setOpen] = useState<string | null>(null);
+  const list = useRef<HTMLElement>(null);
   const working = members.filter((m) => m.status === "working").length;
+  // the scroll fades: at the top once scrolled, at the bottom while there is more
+  const edges = () => {
+    const el = list.current;
+    if (!el) return;
+    el.classList.toggle("scrolled", el.scrollTop > 1);
+    el.classList.toggle("more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+  };
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const watch = new ResizeObserver(edges);
+    watch.observe(el);
+    for (const row of el.children) watch.observe(row);
+    return () => watch.disconnect();
+  }, [members, open]);
   return (
-    <section className="mlist" aria-label={t("members.title")}>
-      <div className="panel-head">
-        <Icon name="team" size={16} />
-        <h2>{t("members.title")}</h2>
-        <span className="panel-count">
-          {t("members.count", { count: members.length })}
-          {working > 0 && ` · ${t("members.working", { count: working })}`}
-        </span>
-        <span className="grow" />
-        <button className="icon-btn ml-add" title={t("members.addTitle")} onClick={onAdd}>
-          <Icon name="plus" size={16} />
+    <section ref={list} className="team-list" aria-label={t("list.title")} onScroll={edges}>
+      <div className="section-title">
+        <div className="section-caption">
+          <h3>{t("list.title")}</h3>
+          <small className="grow">{working > 0 && t("list.working", { count: working })}</small>
+          <small>{t("list.count", { count: members.length })}</small>
+        </div>
+        <button className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
+          <Icon name="plus" size={15} />
         </button>
       </div>
-      <div className="ml-rows">
-        {members.map((m) =>
-          m.status === "working" ? (
-            <WorkingRow
-              key={m.id}
-              groupId={groupId}
-              m={m}
-              form={forms[m.name]}
-              open={open.has(m.name)}
-              onToggle={() => toggle(m.name)}
-            />
-          ) : (
-            <button key={m.id} className="ml-row" onClick={() => actions.setView("member", m.name)}>
-              <Avatar form={forms[m.name]} size="md" />
-              <span className="ml-who">
-                <span className="ml-name">{m.name}</span>
-                <span className="ml-role">{roleLabel(m)}</span>
-              </span>
-              {m.status === "error" ? (
-                <span className="ml-state ml-state--err">
-                  <span className="err-dot" />
-                  {t("members.state.error")}
-                </span>
-              ) : (
-                <span className="ml-state">{t("members.state.idle")}</span>
-              )}
-            </button>
-          ),
-        )}
-      </div>
+      {members.map((m) => (
+        <MemberRow
+          key={m.id}
+          groupId={groupId}
+          m={m}
+          form={forms[m.name]}
+          open={open === m.name}
+          onToggle={() => setOpen((cur) => (cur === m.name ? null : m.name))}
+        />
+      ))}
     </section>
   );
 }
 
-/** How long a turn has run: "已 2 分 13 秒" in full; short, the largest unit or two ("2 分", "1 小时 2 分"). */
-function Took({ secs, short = false }: { secs: number; short?: boolean }) {
-  const { t } = useTranslation("panel");
-  const { h, m, s } = hms(secs);
-  if (!short) return h ? t("live.forH", { h, m }) : m ? t("live.forM", { m, s }) : t("live.forS", { s });
-  return h ? t("live.shortH", { h, m }) : m ? t("live.shortM", { m }) : t("live.shortS", { s });
-}
-
-function WorkingRow({
+function MemberRow({
   groupId,
   m,
   form,
@@ -196,105 +81,158 @@ function WorkingRow({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { run, steps } = useLiveRun(groupId, m.name, m.activity, open);
-  const secs = useElapsed(run?.started_at);
+  const { t } = useTranslation(["members", "common", "chat"]);
+  const api = useStore((s) => s.api)!;
+  const working = m.status === "working";
+  const { run, recent } = useLiveRun(groupId, m, open);
+  // a working member whose turn is known unfolds; any other row opens the member's page
+  const live = working && run !== undefined;
+  const shown = live && open;
+  const row = useRef<HTMLElement>(null);
+  const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!shown || !el) return;
+    fit(el);
+    const refit = () => fit(el);
+    addEventListener("resize", refit);
+    return () => removeEventListener("resize", refit);
+  }, [shown]);
+  const act = async (a: "stop" | "retry") => {
+    setBusy(true);
+    try {
+      await api.memberAction(groupId, m.name, a);
+    } catch (e) {
+      actions.fail(String((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const role = roleLabel(m);
+  const special =
+    m.status === "error" ? (
+      <span className="alert">
+        <Icon name="warning" size={14} />
+        {t("list.error")}
+      </span>
+    ) : m.status === "stopped" ? (
+      t("list.stopped")
+    ) : working ? (
+      t("chat:run.preparing")
+    ) : null;
   return (
-    <div className={`ml-card ${open ? "is-open" : ""}`}>
-      <button type="button" className="ml-row ml-row--work" aria-expanded={open} onClick={onToggle}>
-        <span className="ml-av">
-          <Avatar form={form} size="md" typing />
-          <BusyBadge />
+    <article ref={row} className={`member ${working ? "working" : ""} ${shown ? "open" : ""}`}>
+      <button
+        type="button"
+        className="member-summary"
+        title={[m.name, role].filter(Boolean).join(" · ")}
+        aria-expanded={live ? shown : undefined}
+        onClick={live ? onToggle : () => actions.setView("member", m.name)}
+      >
+        <span className="portrait">
+          <Avatar form={form} size="md" />
         </span>
-        <span className="ml-who">
-          <span className="ml-line">
-            <span className="ml-name">{m.name}</span>
-            <span className="ml-role">{roleLabel(m)}</span>
+        <span className="member-text">
+          <span className="member-line">
+            <b className="clip">{m.name}</b>
+            {live ? (
+              <RunMetrics run={run} />
+            ) : (
+              <>
+                <span className="clip dim grow">{role}</span>
+                {special && <span className="meta">{special}</span>}
+              </>
+            )}
           </span>
-          <span className="ml-step" title={m.activity || undefined}>
-            {brief(m.activity)}
-          </span>
-        </span>
-        <span className="ml-state ml-state--work">{secs !== null && <Took secs={secs} short />}</span>
-        <span className="ml-chev">
-          <Icon name="chevron-down" size={14} />
+          {live && (
+            <span className="member-line">
+              <ActionLine action={currentAction(m)} live />
+              <span className="fold">
+                <Icon name="chevron-down" size={14} />
+              </span>
+            </span>
+          )}
         </span>
       </button>
-      {open && <LiveBody m={m} secs={secs} count={run?.steps} files={run?.files ?? []} steps={steps} />}
-    </div>
+      {live && (
+        <div className="unfold" inert={!shown}>
+          <div>
+            <div className="member-body">
+              <div className="spread">
+                <ModelLabel m={m} />
+                <button type="button" className="btn mini" onClick={() => actions.setView("member", m.name)}>
+                  <Icon name="arrow-right" size={14} />
+                  {t("live.profile")}
+                </button>
+              </div>
+              <Usage run={run} recent={recent} />
+              <div className="spread">
+                <button type="button" className="btn mini" disabled={busy} onClick={() => void act("stop")}>
+                  <Icon name="stop" size={14} />
+                  {t("live.stop")}
+                </button>
+                <button type="button" className="btn mini" onClick={() => actions.showMemberLog(m.name)}>
+                  <Icon name="terminal" size={14} />
+                  {t("live.log")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {m.status === "error" && (
+        <button type="button" className="btn mini" disabled={busy} onClick={() => void act("retry")}>
+          <Icon name="retry" size={14} />
+          {t("common:action.retry")}
+        </button>
+      )}
+    </article>
   );
 }
 
-function LiveBody({
-  m,
-  secs,
-  count,
-  files,
-  steps,
-}: {
-  m: Member;
-  secs: number | null;
-  /** Steps so far, as the daemon counts them (unknown until the run is read). */
-  count: number | undefined;
-  files: string[];
-  steps: RunStep[] | null;
-}) {
-  const { t } = useTranslation("panel");
-  const recent = useMemo(() => (steps ?? []).filter((s) => s.kind in STEP_ICON).slice(-SHOWN), [steps]);
-  return (
-    <div className="ml-live">
-      <div className="ml-facts">
-        {secs !== null && (
-          <span className="ml-fact">
-            <Icon name="clock" size={13} />
-            <Took secs={secs} />
-          </span>
-        )}
-        {count !== undefined && (
-          <>
-            <span className="ml-fact">
-              <Icon name="stages" size={13} />
-              {t("live.steps", { count })}
-            </span>
-            <span className="ml-fact">
-              <Icon name="edit" size={13} />
-              {t("live.files", { count: files.length })}
-            </span>
-          </>
-        )}
-      </div>
-      {files.length > 0 && (
-        <div className="ml-files">
-          {files.slice(-FILES_SHOWN).map((f) => (
-            <span key={f} className="ml-file" title={f}>
-              {fileName(f)}
-            </span>
-          ))}
-          {files.length > FILES_SHOWN && <span className="ml-file ml-file--more">+{files.length - FILES_SHOWN}</span>}
-        </div>
-      )}
-      <ol className="ml-steps">
-        {(recent.length ? recent : [{ kind: "cmd", title: m.activity } as RunStep]).map((s, i, list) => (
-          <li
-            key={`${i}:${s.title}`}
-            className={`ml-act ml-act--${s.kind} ${s.failed ? "is-failed" : ""} ${i === list.length - 1 ? "is-now" : ""}`}
-          >
-            <Icon name={i === list.length - 1 ? "stage-active" : (STEP_ICON[s.kind] ?? "more")} size={13} />
-            <span className="ml-act-txt" title={s.title}>
-              {s.kind === "say"
-                ? t("live.said")
-                : s.kind === "text" || s.kind === "error"
-                  ? (s.title.split(/\r?\n/).find((l) => l.trim()) ?? "")
-                  : s.path
-                    ? fileName(s.path)
-                    : brief(s.title)}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <button type="button" className="ml-more" onClick={() => actions.setView("member", m.name)}>
-        {t("live.full")}
-        <Icon name="arrow-right" size={13} />
-      </button>
-    </div>
-  );
+/** Ends the first view at the open row (design/js/interactions.js fitMember): when room is scarce the
+ *  team surface may grow (`--team-cap`, keeping the tabs and a task below reachable) and the list
+ *  scrolls with the unfolding card so it ends in view, its top clear of the scroll fade. */
+function fit(member: HTMLElement) {
+  const list = member.closest<HTMLElement>(".team-list");
+  const panel = list?.closest<HTMLElement>(".panel");
+  const title = list?.querySelector<HTMLElement>(".section-title");
+  const fold = member.querySelector<HTMLElement>(".unfold");
+  const body = member.querySelector<HTMLElement>(".member-body");
+  if (!list || !panel || !title || !fold || !body) return;
+  const rows = [...list.querySelectorAll<HTMLElement>(".member")];
+  const stride = (row: HTMLElement) => row.querySelector<HTMLElement>(".member-summary")?.offsetHeight ?? 0;
+  const before = rows.slice(0, rows.indexOf(member));
+  const style = getComputedStyle(list);
+  const inset = parseFloat(style.paddingBlockStart) || 0;
+  const fade = parseFloat(style.getPropertyValue("--team-fade")) || 0;
+  const header = title.offsetHeight + (parseFloat(getComputedStyle(title).marginBottom) || 0) + inset;
+  const offset = header + before.reduce((s, row) => s + stride(row), 0);
+  const bodyHeight = body.offsetHeight;
+  const height = stride(member) + bodyHeight;
+  // keep the controls clear of both fades, with room for the tabs and a task below
+  const limit = Math.max(200, Math.floor(panel.clientHeight * 0.6));
+  const cap = Math.max(limit, Math.min(height + fade + inset, panel.clientHeight - 180));
+  let start = 0;
+  if (offset + height + inset > cap) {
+    start = offset;
+    for (const row of before.reverse()) {
+      if (offset - start + stride(row) + height + fade + inset > cap) break;
+      start -= stride(row);
+    }
+  }
+  // the top item stays clear of the scroll fade, at compact heights too
+  if (start > 0) start -= Math.max(0, Math.min(fade, cap - height - inset));
+  list.parentElement?.style.setProperty("--team-cap", `${Math.min(cap, offset - start + height + inset)}px`);
+  // scroll with the expanding grid (an early scrollTo would clamp to the collapsed list's range)
+  const from = list.scrollTop;
+  const initial = fold.offsetHeight;
+  const align = () => {
+    if (!member.isConnected || !member.classList.contains("open")) return;
+    const moving = !reduced() && fold.getAnimations().length > 0;
+    const progress = moving && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
+    list.scrollTop = from + (start - from) * progress;
+    if (moving) requestAnimationFrame(align);
+  };
+  align();
 }

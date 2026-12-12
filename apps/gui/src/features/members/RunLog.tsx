@@ -33,13 +33,15 @@ export function RunLog({
   return (
     <div className="runlog">
       <div className="runlog-bar">
-        <span className="grow t3">{t("runLog.steps", { count: steps.length })}</span>
+        <span className="grow">{t("runLog.steps", { count: steps.length })}</span>
         {earlier && (
-          <button type="button" className="btn btn--sm btn--ghost" disabled={earlier.busy} onClick={earlier.load}>
+          <button type="button" className="btn mini ghost" disabled={earlier.busy} onClick={earlier.load}>
+            <Icon name="clock" size={14} />
             {t("runLog.earlier", { count: 400 })}
           </button>
         )}
-        <button type="button" className="btn btn--sm btn--ghost" onClick={() => setRaw((v) => !v)}>
+        <button type="button" className="btn mini ghost" onClick={() => setRaw((v) => !v)}>
+          <Icon name={raw ? "steps" : "terminal"} size={14} />
           {raw ? t("runLog.showSteps") : t("runLog.showRaw")}
         </button>
       </div>

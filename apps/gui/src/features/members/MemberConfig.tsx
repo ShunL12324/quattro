@@ -1,5 +1,4 @@
 // A member's engine · model · effort · instructions as setting rows.
-
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,24 +6,26 @@ import { type Engine, type Member } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { Field } from "../../ui/Field";
 import { EffortPicker, EnginePicker, ModelPicker } from "./setup";
+/** A setting (design/css/pages.css .row-setting): its name and help on the left, the control on the
+ *  right; `wide` puts the control below, full width (a text area). */
 export function SettingRow({
   k,
   d,
   children,
-  top = false,
+  wide = false,
 }: {
   k: string;
   d?: string;
   children: ReactNode;
-  top?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <div className="set-row" style={top ? { alignItems: "start" } : undefined}>
-      <div>
-        <div className="k">{k}</div>
-        {d && <div className="d">{d}</div>}
+    <div className={`row-setting ${wide ? "wide" : ""}`}>
+      <div className="row-text">
+        {k}
+        {d && <small>{d}</small>}
       </div>
-      <div className="v">{children}</div>
+      <div className="row-value">{children}</div>
     </div>
   );
 }
@@ -61,7 +62,7 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
           onChange={(effort) => void save({ effort: effort ?? "" })}
         />
       </SettingRow>
-      <SettingRow k={t("config.instructions")} d={t("config.instructionsHelp")} top>
+      <SettingRow k={t("config.instructions")} d={t("config.instructionsHelp")} wide>
         <Field
           area
           value={m.instructions}
