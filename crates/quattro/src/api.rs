@@ -232,14 +232,24 @@ fn live(rx: tokio::sync::broadcast::Receiver<Event>) -> impl Stream<Item = Event
 
 // ---------------------------------------------------------------- groups
 
+#[derive(Default, Deserialize)]
+struct GroupListQuery {
+    #[serde(default)]
+    unread_limit: i64,
+}
+
 /// Groups plus what the rail needs: the newest message id (for unread) and how many
 /// messages wait on the boss.
-async fn list_groups(State(app): AppState) -> ApiResult {
+async fn list_groups(State(app): AppState, Query(q): Query<GroupListQuery>) -> ApiResult {
     let db = app.db();
     let mut out = vec![];
     for g in db.groups()? {
         let mut v = serde_json::to_value(&g)?;
         v["last_message_id"] = json!(db.max_message_id(g.id)?);
+        if q.unread_limit > 0 {
+            v["unread_ids"] = json!(db.unread_ids(g.id, q.unread_limit.min(100))?);
+        }
+        v["conversation_snapshot"] = json!(true);
         v["waiting"] = json!(db.boss_waiting(g.id)?);
         v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
         out.push(v);
@@ -259,10 +269,39 @@ async fn create_group(State(app): AppState, Json(b): Json<NewGroup>) -> ApiResul
     ok(app.create_group(&b.name, &b.cwd, b.lead)?)
 }
 
-async fn show_group(State(app): AppState, Path(key): Path<String>) -> ApiResult {
-    let g = group(&app, &key)?;
+#[derive(Default, Deserialize)]
+struct GroupQuery {
+    #[serde(default)]
+    conversation: bool,
+}
+
+#[derive(serde::Serialize)]
+struct GroupDetail {
+    group: Group,
+    members: Vec<Member>,
+    cards: Vec<crate::model::Card>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    messages: Option<Vec<crate::model::Message>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    asks: Option<Vec<crate::model::Message>>,
+}
+
+/// A conversation opens from one coherent read. Serialize its owned rows after releasing the database.
+async fn show_group(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<GroupQuery>,
+) -> ApiResult<Json<GroupDetail>> {
     let db = app.db();
-    ok(json!({ "group": g, "members": db.members(g.id)?, "cards": db.cards(g.id)? }))
+    let group = db.find_group(&key)?;
+    let id = group.id;
+    Ok(Json(GroupDetail {
+        group,
+        members: db.members(id)?,
+        cards: db.cards(id)?,
+        messages: if q.conversation { Some(db.messages(id, 0, None, 200)?) } else { None },
+        asks: if q.conversation { Some(db.open_asks(id)?) } else { None },
+    }))
 }
 
 #[derive(Deserialize)]

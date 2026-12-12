@@ -111,6 +111,7 @@ fn loopback_host(req: &Request) -> bool {
 pub fn cors() -> CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| allowed_origin(origin.as_bytes())))
+        .max_age(std::time::Duration::from_secs(2 * 60 * 60))
         .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
 }
@@ -217,6 +218,7 @@ mod tests {
         };
         let app_origin = preflight("http://tauri.localhost").send().await.unwrap();
         assert_eq!(app_origin.headers().get("access-control-allow-origin").unwrap(), "http://tauri.localhost");
+        assert_eq!(app_origin.headers().get("access-control-max-age").unwrap(), "7200");
         let page = preflight("https://evil.example").send().await.unwrap();
         assert!(page.headers().get("access-control-allow-origin").is_none());
         std::fs::remove_dir_all(&home).ok();

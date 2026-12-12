@@ -2,7 +2,16 @@
 // error (#card-181): reads wait for it and ask again; a change is reported in the app's language.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Api, ApiError, errorText, REVIVE_AFTER_MS, REVIVE_EVERY_MS, shouldRevive, unreachable } from "./api";
+import {
+  Api,
+  ApiError,
+  errorText,
+  remoteKey,
+  REVIVE_AFTER_MS,
+  REVIVE_EVERY_MS,
+  shouldRevive,
+  unreachable,
+} from "./api";
 
 const ok = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -57,5 +66,29 @@ describe("a daemon that stays gone", () => {
     const asked = lost + REVIVE_AFTER_MS;
     expect(shouldRevive(lost, asked, asked + REVIVE_EVERY_MS - 1)).toBe(false);
     expect(shouldRevive(lost, asked, asked + REVIVE_EVERY_MS)).toBe(true);
+  });
+});
+
+describe("opening a conversation on a paired computer", () => {
+  it.each(["combined", "legacy", "downgraded"])("relates all rows to the same group with %s reads", async (mode) => {
+    const detail = { group: { id: 3 }, members: [{ group_id: 3 }], cards: [] };
+    const messages = [{ id: 17, group_id: 3 }];
+    const asks = [{ id: 12, group_id: 3 }];
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes("/messages?")) return ok(messages);
+      if (url.endsWith("/asks")) return ok(asks);
+      return ok(mode === "combined" ? { ...detail, messages, asks } : detail);
+    });
+    vi.stubGlobal("fetch", fetch);
+    const key = remoteKey(2, 3);
+    const data = await new Api("http://127.0.0.1:1", "t").conversation(key, mode !== "legacy");
+    expect(data.group).toMatchObject({ id: key, host: 2 });
+    expect(data.messages).toEqual([{ id: 17, group_id: key }]);
+    expect(data.asks).toEqual([{ id: 12, group_id: key }]);
+    expect(data.members).toEqual([{ group_id: key }]);
+    expect(fetch).toHaveBeenCalledTimes(mode === "combined" ? 1 : 3);
+    expect(fetch.mock.calls[0][0]).toBe(
+      "http://127.0.0.1:1/api/r/2/groups/3" + (mode === "legacy" ? "" : "?conversation=true"),
+    );
   });
 });
