@@ -130,24 +130,25 @@ export function ChangesTab({ groupId }: { groupId: number }) {
   const dirty = roots.filter((r) => r.files.length || r.ahead.length);
   return (
     <div className="changes">
-      {!dirty.length && (
-        <div className="panel-quiet">
-          <Icon name="check" size={14} />
-          {t("allCommitted")}
-        </div>
-      )}
-      {roots.map((r) => (
+      {roots.map((r, i) => (
         <section className="changes-root" key={r.path}>
           <div className="section-title" title={r.path}>
-            <Icon name="branch" />
-            <b>{r.name}</b>
-            <span className="grow" />
+            <h3 className="clip grow">{r.name}</h3>
             <small>{t(`kind.${r.kind}`)}</small>
           </div>
           {(r.branch || r.files.length > 0) && (
-            <small className="changes-note">
-              {[r.branch, r.files.length ? t("fileCount", { count: r.files.length }) : ""].filter(Boolean).join(" · ")}
-            </small>
+            <div className="branch-name">
+              <Icon name="branch" size={16} />
+              <span className="clip grow">{r.branch}</span>
+              {r.files.length > 0 && <small>{t("fileCount", { count: r.files.length })}</small>}
+            </div>
+          )}
+          {/* said once, under the first repository, when every one is clean */}
+          {!dirty.length && i === 0 && (
+            <div className="panel-note">
+              <Icon name="check" size={16} />
+              {t("allCommitted")}
+            </div>
           )}
           {r.files.map((f) => (
             <button
@@ -188,9 +189,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           )}
           {r.recent.length > 0 && (
             <>
-              <div className="section-title">
-                <b>{t("recentCommits")}</b>
-              </div>
+              <h4>{t("recentCommits")}</h4>
               {r.recent.map((c) => (
                 <button
                   key={c.sha}

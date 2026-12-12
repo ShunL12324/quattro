@@ -8,12 +8,12 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { errorText, type Member, type Waiting } from "../../lib/api";
+import { errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { roleLabel, timeAgo } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { useNow } from "../chat/runs";
-import { currentAction, useLiveRun } from "../runs/format";
-import { ActionLine, ModelLabel, RunMetrics, Usage } from "../runs/RunParts";
+import { currentAction, useDuration, useLiveRun, useRunSeconds } from "../runs/format";
+import { NowLine, Progress, Roll } from "../runs/RunParts";
 
 export function MemberList({
   groupId,
@@ -51,6 +51,7 @@ export function MemberList({
       <div className="section-title">
         <div className="section-caption">
           <h3>{t("list.title")}</h3>
+          <small>{t("list.count", { count: members.length })}</small>
           <small className="grow">
             {[
               working > 0 && t("list.working", { count: working }),
@@ -59,7 +60,6 @@ export function MemberList({
               .filter(Boolean)
               .join(" · ")}
           </small>
-          <small>{t("list.count", { count: members.length })}</small>
         </div>
         <button className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
           <Icon name="plus" size={15} />
@@ -106,9 +106,20 @@ function MemberRow({
     const el = row.current;
     if (!shown || !el) return;
     fit(el);
-    const refit = () => fit(el);
-    addEventListener("resize", refit);
-    return () => removeEventListener("resize", refit);
+    // the card is fitted again when the window, the panel or the card's content changes size
+    let frame = 0;
+    const refit = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fit(el, false));
+    };
+    const watch = new ResizeObserver(refit);
+    const panel = el.closest(".panel");
+    if (panel) watch.observe(panel);
+    for (const part of el.querySelectorAll(".progress > *")) watch.observe(part);
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
   }, [shown]);
   const act = async (a: "stop" | "retry") => {
     setBusy(true);
@@ -121,6 +132,7 @@ function MemberRow({
     }
   };
   const role = roleLabel(m);
+  const current = currentAction(m);
   const special =
     m.status === "error" ? (
       <span className="alert">
@@ -129,18 +141,26 @@ function MemberRow({
       </span>
     ) : m.status === "stopped" ? (
       t("list.stopped")
-    ) : working ? (
+    ) : working && !live ? (
       t("chat:run.preparing")
     ) : null;
+  // the lead always says so; an idle member's role shows on hover and focus
+  const identity = m.is_lead ? (
+    <small>{t("common:role.lead")}</small>
+  ) : m.status === "idle" && !waiting && role ? (
+    <small className="idle-role clip grow">{role}</small>
+  ) : null;
   return (
     <article
       ref={row}
       className={`member ${working ? "working" : ""} ${waiting ? "waiting" : ""} ${shown ? "open" : ""}`}
+      data-status={live ? "live" : m.status}
     >
       <button
         type="button"
         className="member-summary"
         title={[m.name, role, waiting && waitingText(waiting)].filter(Boolean).join(" · ")}
+        aria-description={role || undefined}
         aria-expanded={live ? shown : undefined}
         onClick={live ? onToggle : () => actions.setView("member", m.name)}
       >
@@ -150,24 +170,25 @@ function MemberRow({
         <span className="member-text">
           <span className="member-line">
             <b className="clip">{m.name}</b>
+            {identity}
+            {live && shown && <small>{t("chat:run.steps", { count: run.steps })}</small>}
             {live ? (
-              <RunMetrics run={run} />
+              <RunTime run={run} />
             ) : waiting ? (
-              <WaitingFor w={waiting} />
+              <WaitedTime w={waiting} />
             ) : (
-              <>
-                <span className="clip dim grow">{role}</span>
-                {special && <span className="meta">{special}</span>}
-              </>
+              special && <span className="meta">{special}</span>
             )}
           </span>
-          {live && (
+          {live ? (
             <span className="member-line">
-              <ActionLine action={currentAction(m)} live />
+              <NowLine action={current} now={shown} />
               <span className="fold">
                 <Icon name="chevron-down" size={14} />
               </span>
             </span>
+          ) : (
+            waiting && <WaitingFor w={waiting} />
           )}
         </span>
       </button>
@@ -175,22 +196,25 @@ function MemberRow({
         <div className="unfold" inert={!shown}>
           <div>
             <div className="member-body">
-              <div className="spread">
-                <ModelLabel m={m} />
-                <button type="button" className="btn mini" onClick={() => actions.setView("member", m.name)}>
-                  <Icon name="arrow-right" size={14} />
+              <Progress
+                m={m}
+                run={run}
+                recent={recent}
+                current={current}
+                onResize={() => row.current && fit(row.current)}
+              />
+              <div className="member-tools">
+                <button type="button" className="btn mini ghost" onClick={() => actions.setView("member", m.name)}>
                   {t("live.profile")}
                 </button>
-              </div>
-              <Usage run={run} recent={recent} />
-              <div className="spread">
+                <button type="button" className="btn mini ghost" onClick={() => actions.showMemberLog(m.name)}>
+                  <Icon name="terminal" size={14} />
+                  {t("live.log")}
+                </button>
+                <span className="grow" />
                 <button type="button" className="btn mini" disabled={busy} onClick={() => void act("stop")}>
                   <Icon name="stop" size={14} />
                   {t("live.stop")}
-                </button>
-                <button type="button" className="btn mini" onClick={() => actions.showMemberLog(m.name)}>
-                  <Icon name="terminal" size={14} />
-                  {t("live.log")}
                 </button>
               </div>
             </div>
@@ -227,35 +251,40 @@ function waitingText(w: Waiting) {
   return w.what ? i18n.t("members:waiting.other", { what: w.what }) : i18n.t("members:waiting.wakeup");
 }
 
-/** The waiting line: what it waits for, and since when (a time wake-up: when it fires). */
+/** The waiting line: what it waits for, with the kind's icon. */
 function WaitingFor({ w }: { w: Waiting }) {
+  return (
+    <span className={`waiting-for ${w.kind === "boss" ? "is-boss" : ""}`}>
+      <Icon name={WAIT_ICON[w.kind] ?? "clock"} size={14} />
+      <span className="clip">{waitingText(w)}</span>
+    </span>
+  );
+}
+
+/** Since when a member waits (a time wake-up: when it fires), on its first line. */
+function WaitedTime({ w }: { w: Waiting }) {
   useNow(true, 15_000);
   const when = w.until ? timeAgo(w.until) : timeAgo(w.since);
-  return (
-    <>
-      <span className="waiting-for grow">
-        <Icon name={WAIT_ICON[w.kind] ?? "clock"} size={14} />
-        <span className="clip">{waitingText(w)}</span>
-      </span>
-      {when && (
-        <time className="meta" dateTime={w.until ?? w.since}>
-          {when}
-        </time>
-      )}
-    </>
-  );
+  return when ? <time dateTime={w.until ?? w.since}>{when}</time> : null;
+}
+
+/** How long a working member's turn has run; it ticks. */
+function RunTime({ run }: { run: Run }) {
+  const duration = useDuration();
+  return <Roll as="time" value={duration(useRunSeconds(run))} />;
 }
 
 /** Ends the first view at the open row (design/js/interactions.js fitMember): when room is scarce the
  *  team surface may grow (`--team-cap`, keeping the tabs and a task below reachable) and the list
  *  scrolls with the unfolding card so it ends in view, its top clear of the scroll fade. */
-function fit(member: HTMLElement) {
+function fit(member: HTMLElement, follow = true) {
   const list = member.closest<HTMLElement>(".team-list");
   const panel = list?.closest<HTMLElement>(".panel");
   const title = list?.querySelector<HTMLElement>(".section-title");
   const fold = member.querySelector<HTMLElement>(".unfold");
   const body = member.querySelector<HTMLElement>(".member-body");
-  if (!list || !panel || !title || !fold || !body) return;
+  const progress = member.querySelector<HTMLElement>(".progress");
+  if (!list || !panel || !title || !fold || !body || !progress) return;
   const rows = [...list.querySelectorAll<HTMLElement>(".member")];
   const stride = (row: HTMLElement) => row.querySelector<HTMLElement>(".member-summary")?.offsetHeight ?? 0;
   const before = rows.slice(0, rows.indexOf(member));
@@ -264,6 +293,9 @@ function fit(member: HTMLElement) {
   const fade = parseFloat(style.getPropertyValue("--team-fade")) || 0;
   const header = title.offsetHeight + (parseFloat(getComputedStyle(title).marginBottom) || 0) + inset;
   const offset = header + before.reduce((s, row) => s + stride(row), 0);
+  // only the middle scrolls when room is scarce: the headline, the controls and all four corners stay
+  const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
+  progress.style.maxHeight = `${Math.max(80, panel.clientHeight - 180 - fixed - fade - inset)}px`;
   const bodyHeight = body.offsetHeight;
   const height = stride(member) + bodyHeight;
   // keep the controls clear of both fades, with room for the tabs and a task below
@@ -280,6 +312,10 @@ function fit(member: HTMLElement) {
   // the top item stays clear of the scroll fade, at compact heights too
   if (start > 0) start -= Math.max(0, Math.min(fade, cap - height - inset));
   list.parentElement?.style.setProperty("--team-cap", `${Math.min(cap, offset - start + height + inset)}px`);
+  if (!follow) {
+    list.scrollTop = start;
+    return;
+  }
   // scroll with the expanding grid (an early scrollTo would clamp to the collapsed list's range)
   const from = list.scrollTop;
   const initial = fold.offsetHeight;

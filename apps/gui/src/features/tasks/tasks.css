@@ -15,25 +15,39 @@
 
 /* ------------------------------------------------------------------ board head and ring */
 
+/* the title, how many are done and the ring on one line (design .board-head) */
 .board-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--md);
-  padding: var(--row-pad) var(--row-pad) var(--md);
+  gap: var(--sm);
+  min-height: var(--panel-head);
+  padding-inline: var(--row-pad);
+}
+
+.board-head .board-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sm);
+  min-width: 0;
 }
 
 .board-head h3 {
+  margin: 0;
   font: var(--panel-title);
   color: var(--text-1);
 }
 
 .board-head small {
-  display: block;
-  margin-top: var(--hair);
   font: var(--meta);
   color: var(--text-3);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: var(--numbers);
+}
+
+.board-head .dial {
+  width: var(--section);
+  height: var(--section);
 }
 
 .dial {
@@ -64,29 +78,36 @@
   padding: var(--hair) 0;
 }
 
-.board-stage + .board-stage {
-  border-top: 1px solid var(--line);
+/* stages are divided by a rule that keeps to the text edge */
+.board-stage + .board-stage::before {
+  content: "";
+  display: block;
+  height: var(--stroke);
+  margin-inline: var(--row-pad);
+  background: var(--line);
 }
 
 .board-stage-title {
   display: flex;
   align-items: center;
-  gap: var(--sm);
+  gap: var(--tight);
   width: 100%;
-  min-height: 34px;
+  min-height: var(--regular);
   padding: 0 var(--row-pad);
   border-radius: var(--r-row);
-  font: var(--meta);
+  font: var(--panel-label);
   color: var(--text-3);
   text-align: left;
 }
 
 .board-stage-title b {
-  font-weight: 500;
+  font: inherit;
 }
 
 .board-stage-title .board-count {
-  font-variant-numeric: tabular-nums;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
 }
 
 .board-stage-title svg:last-child {
@@ -106,11 +127,13 @@
 
 .task-more {
   align-self: start;
+  min-height: var(--compact);
   margin: var(--xs) var(--row-pad);
   padding: var(--xs) var(--sm);
   border-radius: var(--r-button);
-  font: var(--meta);
-  color: var(--text-2);
+  font: var(--control);
+  font-weight: 400;
+  color: var(--text-3);
 }
 
 .task-more span {
@@ -124,10 +147,10 @@
 /* ------------------------------------------------------------------ a card */
 
 .task-card {
-  --task-pad: var(--sm);
+  --task-pad: var(--tight);
 
   display: grid;
-  grid-template-columns: var(--task-indent) minmax(0, 1fr);
+  grid-template-columns: calc(var(--row-pad) + var(--section)) minmax(0, 1fr);
   align-items: start;
   border-radius: var(--r-row);
   transition: background var(--fade);
@@ -143,7 +166,7 @@
   place-items: center;
   width: var(--compact);
   height: var(--compact);
-  margin: calc(var(--task-pad) - var(--xs)) 0 0 var(--tight);
+  margin: calc(var(--task-pad) - var(--xs)) 0 0 calc(var(--row-pad) - var(--tight));
   border-radius: 50%;
   color: var(--text-3);
 }
@@ -173,17 +196,13 @@
 
 .task-title {
   font: var(--item);
-  color: var(--text-1);
+  color: var(--text-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
   transition: color var(--step);
-}
-
-[data-theme="graphite"] .task-card:not(.done) .task-title {
-  color: var(--text-2);
 }
 
 .done .task-title {
@@ -321,31 +340,8 @@
 }
 
 @media (max-height: 820px) {
-  .board-head {
-    padding-block: var(--tight);
-  }
-
-  .board-head .board-title {
-    display: flex;
-    align-items: baseline;
-    gap: var(--sm);
-  }
-
-  .board-head small {
-    margin-top: 0;
-  }
-
-  .board-head .dial {
-    width: 30px;
-    height: 30px;
-  }
-
   .board-stage-title {
-    min-height: 28px;
-  }
-
-  .task-card {
-    --task-pad: var(--tight);
+    min-height: var(--compact);
   }
 }
 
