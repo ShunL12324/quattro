@@ -120,7 +120,9 @@ pub async fn run(app: Arc<App>) {
 
 fn tick(app: &Arc<App>) -> Result<()> {
     let now = Local::now();
-    for w in app.db().wakeups(None)? {
+    // the list first: the database is locked again for each one that fires
+    let all = app.db().wakeups(None)?;
+    for w in all {
         if let Some(due) = w.due_at.as_deref().and_then(parse) {
             if due <= now {
                 // more than a minute late: no daemon ran when it was due
