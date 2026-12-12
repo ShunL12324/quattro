@@ -55,7 +55,7 @@ export function useNear(ref: RefObject<Element | null>, enabled: boolean) {
     const el = ref.current;
     if (!enabled || near || !el) return;
     const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), {
-      root: el.closest(".chat-scroll"),
+      root: el.closest(".history"),
       rootMargin: "100% 0px",
     });
     io.observe(el);

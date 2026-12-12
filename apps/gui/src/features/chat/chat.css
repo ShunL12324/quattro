@@ -1,11 +1,14 @@
-/* The conversation (design/css/chat.css): the stream in the centred column, a member's message with its
+/* The conversation, app side. The kit (design/css/chat.css, in the design layer) draws the column,
+ * messages, bubbles, receipts, notices, steps, decisions and sheets; class names follow it
+ * (.conversation > .history > .stream, .message > .message-in > .by + .text, .actions). Here: what the
+ * app adds on top of the kit for: the stream in the centred column, a member's message with its
  * head line, the boss's bubble and receipt line, notices, a turn's steps, decisions, attachments.
  * The markdown rules at the end also serve task bodies and library documents (.md). */
 
 /* ------------------------------------------------------------------ column, stream */
 
 /* the stream above, the dock with the composer below it (design .conversation) */
-.chat-col {
+.conversation {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
@@ -16,33 +19,25 @@
 }
 
 /* design .history: it fades out under the group header and into the dock */
-.chat-scroll {
+.history {
   display: flex;
   flex-direction: column-reverse;
-  min-height: 0;
   overflow: hidden auto;
-  overscroll-behavior: contain;
-  mask-image: linear-gradient(transparent, #000 44px, #000 calc(100% - 8px), transparent);
-  scrollbar-width: none;
 }
 
 /* the group header, the messages and the composer share one centred column */
-.chat,
+.stream,
 .dock {
   width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
   margin-inline: auto;
 }
 
-.chat {
-  display: flex;
+.stream {
   flex: none;
-  flex-direction: column;
-  gap: var(--section);
   min-height: 100%;
-  padding: var(--section) 0 var(--lg);
 }
 
-.chat-col .clip {
+.conversation .clip {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -59,24 +54,19 @@
 
 /* rows out of view are not laid out or painted (a long conversation opens and scrolls as fast as a
  * short one); rows whose cards cast a shadow past their edge are always painted */
-.chat > .message:not(:has(.decision, .sheet)),
-.chat > :is(.notice, .wake-note) {
+.stream > .message:not(:has(.decision, .sheet)),
+.stream > :is(.notice, .wake-note) {
   content-visibility: auto;
   contain-intrinsic-size: auto 96px;
 }
 
-.chat > :is(.notice, .wake-note) {
+.stream > :is(.notice, .wake-note) {
   contain-intrinsic-size: auto 18px;
 }
 
 /* ------------------------------------------------------------------ messages */
 
 .message {
-  position: relative;
-  display: flex;
-  align-items: start;
-  gap: var(--md);
-  min-width: 0;
   border-radius: var(--r-row);
   outline: 0;
 }
@@ -85,41 +75,24 @@
   --s: 36px;
 }
 
-.message-in {
-  flex: 1;
-  min-width: 0;
-}
-
 /* name, role, time and actions on one line */
-.msg-by {
+.by {
   display: flex;
-  align-items: baseline;
   gap: var(--sm);
-  height: var(--section);
   min-width: 0;
-  margin-bottom: var(--xs);
-  font: var(--item);
 }
 
-.msg-by b {
+.by b {
   flex: none;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  line-height: var(--section);
-  letter-spacing: -0.01em;
   color: var(--text-1);
 }
 
-.msg-by small {
+.by small {
   font: var(--meta);
   color: var(--text-4);
 }
 
-.msg-by time {
-  margin-left: var(--hair);
-}
-
-.msg-by :is(.msg-acts, .im-tag, .relay-tag) {
+.by :is(.actions, .im-tag, .relay-tag) {
   align-self: center;
 }
 
@@ -130,36 +103,13 @@
   font-variant-numeric: var(--numbers);
 }
 
-/* time and actions while the message is hovered or focused */
-.message time:not(.metrics time),
-.msg-acts {
-  opacity: 0;
-  transition: opacity var(--fade);
-}
-
-.message:is(:hover, :focus-within) :is(.msg-acts, time) {
-  opacity: 1;
-}
-
-.msg-acts {
+.actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--hair);
 }
 
-.msg-acts .tool.mini {
-  height: var(--section);
-}
-
-.msg-acts .tool.done {
+.actions .tool.done {
   color: var(--ok);
-}
-
-.msg-text {
-  font: var(--reading);
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
 }
 
 /* a message reached from elsewhere (a quote, the pin, the side panel) lights up once */
@@ -191,8 +141,6 @@
   border: 0;
   border-radius: var(--r-inline);
   background: none;
-  font: var(--control);
-  color: var(--text-4);
   text-align: left;
   cursor: pointer;
 }
@@ -204,58 +152,31 @@
 
 /* ------------------------------------------------------------------ the boss */
 
-.message.own {
-  justify-content: flex-end;
-}
-
-.own .message-in {
-  flex: none;
-  max-width: 86%;
-}
-
 .own .quote {
   margin: 0 calc(-1 * var(--xs)) var(--tight) auto;
-}
-
-.own .msg-text {
-  padding: var(--md) var(--lg);
-  border-radius: 22px 22px 8px;
-  background: var(--surface-raised);
-  color: var(--text-1);
-  box-shadow: 0 0 0 1px var(--edge);
 }
 
 /* actions, time, who has read it */
 .receipt {
   display: flex;
   align-items: center;
-  justify-content: end;
-  gap: var(--xs);
-  height: var(--section);
-  margin-top: var(--xs);
-  font: var(--meta);
-  color: var(--text-4);
-}
-
-.receipt time {
-  margin-right: var(--tight);
 }
 
 /* an earlier boss message keeps its line in the gap below it (inside its own box, so a row out of
  * view does not clip it), without the readers: those show under the latest one */
-.chat > .own:has(~ .own) {
+.stream > .own:has(~ .own) {
   padding-bottom: var(--section);
   margin-bottom: calc(-1 * var(--section));
 }
 
-.chat > .own:has(~ .own) .receipt {
+.stream > .own:has(~ .own) .receipt {
   position: absolute;
   right: 0;
   bottom: 0;
   margin: 0;
 }
 
-.chat > .own:has(~ .own) .read-mark {
+.stream > .own:has(~ .own) .read-mark {
   display: none;
 }
 
@@ -309,9 +230,6 @@
   justify-content: center;
   gap: var(--xs) var(--tight);
   min-width: 0;
-  font: var(--meta);
-  color: var(--text-4);
-  text-align: center;
   overflow-wrap: anywhere;
   outline: 0;
 }
@@ -338,18 +256,11 @@
 
 /* a wake-up: one line, its note folded away */
 .wake-note {
-  font: var(--meta);
-  color: var(--text-4);
-  text-align: center;
   outline: 0;
 }
 
 .wake-note summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--tight);
   max-width: 100%;
-  padding: var(--xs) var(--sm);
   border-radius: var(--r-button);
   cursor: pointer;
 }
@@ -361,8 +272,6 @@
 
 .wake-note p {
   margin: 0;
-  padding: var(--tight) 0 0;
-  color: var(--text-3);
   overflow-wrap: anywhere;
 }
 
@@ -374,32 +283,32 @@
 
 /* ------------------------------------------------------------------ folds (steps, wake-ups, answers) */
 
-.chat-col details > summary {
+.conversation details > summary {
   list-style: none;
 }
 
-.chat-col details > summary::-webkit-details-marker {
+.conversation details > summary::-webkit-details-marker {
   display: none;
 }
 
-.chat-col summary .ic-chevron-right {
+.conversation summary .ic-chevron-right {
   transition: rotate var(--step) var(--ease);
 }
 
-.chat-col details[open] > summary .ic-chevron-right {
+.conversation details[open] > summary .ic-chevron-right {
   rotate: 90deg;
 }
 
-.chat-col details[open] > :not(summary) {
-  animation: chat-arrive var(--step) var(--ease);
+.conversation details[open] > :not(summary) {
+  animation: arrive var(--step) var(--ease);
 }
 
 @supports (interpolate-size: allow-keywords) {
-  .chat-col details {
+  .conversation details {
     interpolate-size: allow-keywords;
   }
 
-  .chat-col details::details-content {
+  .conversation details::details-content {
     block-size: 0;
     overflow: clip;
     transition:
@@ -407,26 +316,12 @@
       content-visibility var(--shift) allow-discrete;
   }
 
-  .chat-col details[open]::details-content {
+  .conversation details[open]::details-content {
     block-size: auto;
   }
 }
 
-@keyframes chat-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
 /* ------------------------------------------------------------------ a turn's steps */
-
-.steps {
-  width: fit-content;
-  max-width: 100%;
-  margin-top: var(--sm);
-  color: var(--text-4);
-}
 
 .steps-head {
   display: flex;
@@ -448,14 +343,6 @@ summary.steps-head {
 summary.steps-head:hover {
   background: var(--surface-hover);
   color: var(--text-1);
-}
-
-.steps .metrics {
-  gap: var(--sm);
-}
-
-.steps .metrics b {
-  color: var(--text-3);
 }
 
 /* a finished turn reads as one line of figures: no room kept for digits that no longer change */
@@ -480,10 +367,6 @@ summary.steps-head:hover {
   color: var(--text-4);
 }
 
-.steps .metrics > span::after {
-  margin-left: var(--sm);
-}
-
 .steps-list {
   display: flex;
   flex-direction: column;
@@ -498,31 +381,6 @@ summary.steps-head:hover {
 .rhythm {
   display: inline-flex;
   align-items: center;
-  gap: var(--tight);
-}
-
-.rhythm .ln {
-  animation: rhythm 2.4s var(--flow) infinite;
-}
-
-.rhythm .ln:nth-child(2) {
-  animation-delay: 0.16s;
-}
-
-.rhythm .ln:nth-child(3) {
-  animation-delay: 0.32s;
-}
-
-@keyframes rhythm {
-  0%,
-  50%,
-  100% {
-    opacity: 1;
-  }
-
-  24% {
-    opacity: 0.28;
-  }
 }
 
 /* ------------------------------------------------------------------ decisions */
@@ -530,28 +388,17 @@ summary.steps-head:hover {
 .decision {
   display: flex;
   flex-direction: column;
-  gap: var(--md);
-  max-width: 544px;
-  margin-top: var(--sm);
-  padding: var(--xl);
-  border-radius: var(--r-block);
-  background: var(--surface-panel);
-  box-shadow: var(--lift);
-  overflow: hidden;
 }
 
 .decision .attention {
   display: flex;
   align-items: center;
   gap: var(--sm);
-  font: var(--control);
-  font-weight: 600;
   color: var(--signal);
 }
 
 .decision h3 {
   margin: 0;
-  font: var(--heading);
   color: var(--text-1);
 }
 
@@ -571,7 +418,6 @@ summary.steps-head:hover {
   display: flex;
   flex-direction: column;
   gap: var(--sm);
-  margin-top: var(--xs);
 }
 
 .choices .choice {
@@ -597,10 +443,6 @@ summary.steps-head:hover {
 
 .choice-letter {
   flex: none;
-  width: var(--lg);
-  font: var(--meta);
-  color: var(--text-4);
-  text-align: center;
 }
 
 .choice-label {
@@ -609,7 +451,6 @@ summary.steps-head:hover {
 
 .choices small {
   flex: none;
-  margin-left: auto;
   font: var(--meta);
   color: var(--text-4);
 }
@@ -637,12 +478,6 @@ summary.steps-head:hover {
 /* answered: one line in place, the question behind it */
 .decision.answered {
   display: block;
-  padding: var(--md) var(--lg);
-  border-radius: var(--r-card);
-  background: var(--inset);
-  box-shadow: none;
-  font: var(--control);
-  color: var(--text-3);
 }
 
 .decision.answered > summary {
@@ -713,6 +548,11 @@ summary.steps-head:hover {
   justify-content: flex-end;
 }
 
+/* the row already keeps the kit's distance from the text; its sheets add none of their own */
+.msg-files .sheet {
+  margin-top: 0;
+}
+
 .msg-file-row {
   display: flex;
   flex-wrap: wrap;
@@ -724,34 +564,15 @@ summary.steps-head:hover {
   justify-content: flex-end;
 }
 
-/* design's sheet: a preview card that opens the image */
-.attachment {
-  position: relative;
-  width: min(364px, 100%);
-}
-
 .sheet {
-  position: relative;
-  display: block;
-  width: min(364px, 100%);
-  padding: var(--tight);
   border: 0;
-  border-radius: var(--r-card);
-  background: var(--surface-panel);
-  box-shadow: var(--lift);
   font: inherit;
   color: inherit;
-  text-align: left;
   cursor: zoom-in;
-  isolation: isolate;
-}
-
-.attachment .sheet {
-  width: 100%;
 }
 
 /* an image a message shows where it stands in its text */
-:is(.msg-text, .md, .decision-body) .sheet {
+:is(.text, .md, .decision-body) .sheet {
   margin: var(--sm) 0;
 }
 
@@ -803,22 +624,10 @@ summary.steps-head:hover {
 
 /* 存入群资料 on the card while it is hovered */
 .save-file {
-  position: absolute;
-  top: var(--md);
-  right: var(--md);
-  background: var(--surface-float);
-  box-shadow: var(--lift);
-  opacity: 0;
-  translate: 0 4px;
   transition:
     opacity var(--fade),
     translate var(--step) var(--ease),
     background-color var(--touch);
-}
-
-.attachment:is(:hover, :focus-within) .save-file {
-  opacity: 1;
-  translate: none;
 }
 
 .save-file:hover {
@@ -855,7 +664,7 @@ summary.steps-head:hover {
 }
 
 /* focus rings on the conversation's own controls */
-:is(.quote, .sheet, .chat-col .tool):focus-visible {
+:is(.quote, .sheet, .conversation .tool):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
@@ -949,12 +758,12 @@ summary.steps-head:hover {
 /* ------------------------------------------------------------------ narrow column */
 
 @container (max-width: 610px) {
-  .chat,
+  .stream,
   .dock {
     --chat-inset: var(--lg);
   }
 
-  .chat {
+  .stream {
     gap: var(--xl);
   }
 
@@ -981,7 +790,7 @@ summary.steps-head:hover {
 
 /* ------------------------------------------------------------------ markdown (messages, tasks, library) */
 
-:is(.msg-text, .md, .decision-body) {
+:is(.text, .md, .decision-body) {
   /* CJK: a little space between Chinese and Latin/numbers where the author left none, no
    * punctuation at a line start, proportional figures in running text */
   text-autospace: normal;
@@ -998,52 +807,52 @@ summary.steps-head:hover {
 }
 
 /* none of the browser's own margins; the gaps between blocks are set just below */
-:is(.msg-text, .md, .decision-body) :is(p, ul, ol, pre, blockquote) {
+:is(.text, .md, .decision-body) :is(p, ul, ol, pre, blockquote) {
   margin: 0;
 }
 
 /* a single line break in a message is a line break (the parser keeps it as a newline in the text) */
-:is(.msg-text, .md, .decision-body, .needs-text) :is(p, li, td, th) {
+:is(.text, .md, .decision-body, .needs-text) :is(p, li, td, th) {
   white-space: pre-line;
 }
 
 /* blocks: paragraphs and blocks 10px apart, list items 4px, so a report's structure shows */
-:is(.msg-text, .md, .decision-body) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
+:is(.text, .md, .decision-body) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
   margin-top: var(--row-pad);
 }
 
-:is(.msg-text, .md, .decision-body) li + li {
+:is(.text, .md, .decision-body) li + li {
   margin-top: var(--xs);
 }
 
 /* a paragraph that is only bold text acts as a section title: more room above than below */
-:is(.msg-text, .md, .decision-body) > .md-title:not(:first-child) {
+:is(.text, .md, .decision-body) > .md-title:not(:first-child) {
   margin-top: var(--lg);
 }
 
-:is(.msg-text, .md, .decision-body) > .md-title + * {
+:is(.text, .md, .decision-body) > .md-title + * {
   margin-top: var(--tight);
 }
 
-:is(.msg-text, .md, .decision-body) > :first-child {
+:is(.text, .md, .decision-body) > :first-child {
   margin-top: 0;
 }
 
-:is(.msg-text, .md, .decision-body) :is(ul, ol) {
+:is(.text, .md, .decision-body) :is(ul, ol) {
   padding-left: var(--xl);
 }
 
-:is(.msg-text, .md, .decision-body) li::marker {
+:is(.text, .md, .decision-body) li::marker {
   color: var(--text-4);
 }
 
-:is(.msg-text, .md, .decision-body) :is(strong, b) {
+:is(.text, .md, .decision-body) :is(strong, b) {
   font-weight: 600;
   color: var(--text-1);
 }
 
 /* inline code: a quiet chip that keeps its shape when it wraps (design base.css code) */
-:is(.msg-text, .md, .decision-body) code {
+:is(.text, .md, .decision-body) code {
   padding: var(--stroke) var(--tight);
   border-radius: var(--r-inline);
   background: var(--surface-hover);
@@ -1052,7 +861,7 @@ summary.steps-head:hover {
   box-decoration-break: clone;
 }
 
-:is(.msg-text, .md, .decision-body) pre {
+:is(.text, .md, .decision-body) pre {
   max-width: 100%;
   padding: var(--md);
   border-radius: var(--r-row);
@@ -1063,17 +872,17 @@ summary.steps-head:hover {
   font-variant-numeric: var(--numbers);
 }
 
-:is(.msg-text, .md, .decision-body) pre code {
+:is(.text, .md, .decision-body) pre code {
   padding: 0;
   background: none;
 }
 
-:is(.msg-text, .md, .decision-body) :is(h1, h2, h3) {
+:is(.text, .md, .decision-body) :is(h1, h2, h3) {
   margin: var(--lg) 0 var(--tight);
   font: var(--heading);
 }
 
-:is(.msg-text, .md, .decision-body) :is(h4, h5, h6) {
+:is(.text, .md, .decision-body) :is(h4, h5, h6) {
   margin: var(--md) 0 var(--xs);
   font: var(--item);
   font-weight: 600;
@@ -1103,32 +912,32 @@ summary.steps-head:hover {
   color: var(--text-3);
 }
 
-:is(.msg-text, .md, .decision-body) blockquote {
+:is(.text, .md, .decision-body) blockquote {
   padding-left: var(--md);
   border-left: 2px solid var(--line);
   color: var(--text-3);
 }
 
-:is(.msg-text, .md, .decision-body) hr {
+:is(.text, .md, .decision-body) hr {
   margin: var(--row-pad) 0;
   border: 0;
   border-top: 1px solid var(--line-faint);
 }
 
-:is(.msg-text, .md, .decision-body) a {
+:is(.text, .md, .decision-body) a {
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
-:is(.msg-text, .md, .decision-body) li input[type="checkbox"] {
+:is(.text, .md, .decision-body) li input[type="checkbox"] {
   margin: 0 var(--tight) 0 0;
   vertical-align: -1px;
   accent-color: var(--text-2);
 }
 
-:is(.msg-text, .md, .decision-body) ul:has(input[type="checkbox"]) {
+:is(.text, .md, .decision-body) ul:has(input[type="checkbox"]) {
   padding-left: var(--hair);
   list-style: none;
 }
