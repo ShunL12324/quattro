@@ -431,10 +431,13 @@ export interface Resources {
   };
   "library": {
     "loading": "Loading…";
-    "empty": "Nothing in the library yet. Decisions, rules and notes the team keeps beyond one task go here.";
+    "emptyTitle": "No documents yet";
+    "emptyNote": "Keep the group's notes and files here.";
+    "listLabel_one": "{{count}} document";
+    "listLabel_other": "{{count}} documents";
+    "organizeTitle_one": "Organize the library ({{count}} document)";
+    "organizeTitle_other": "Organize the library ({{count}} documents)";
     "new": "New document";
-    "count_one": "{{count}} document";
-    "count_other": "{{count}} documents";
     "addFile": "Add a file";
     "back": "Library";
     "changed": "changed {{when}}";
