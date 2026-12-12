@@ -258,6 +258,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         cards: &cards,
         im,
         boss_on: boss_device(app, group.id),
+        library: app.library_for_wake(&member),
     });
     let mut turn = begin(app, member, group, run, system, prompt, None, 0);
     turn.reload = reload;

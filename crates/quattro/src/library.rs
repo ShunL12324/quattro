@@ -1,0 +1,550 @@
+//! A group's library: named documents the boss and every member keep for the group (decisions,
+//! rules, taste, machine notes, reference files). Plain files under
+//! `<home>/groups/<group id>/library/`; a name is the path inside it (`rules/taste.md`).
+//!
+//! A Markdown document starts with a short header the library keeps up to date:
+//!
+//! ```text
+//! ---
+//! summary: one line on what it holds
+//! by: who changed it last
+//! ---
+//! ```
+//!
+//! A document without one (a file the boss dropped in) is summed up by its first line. Every
+//! change keeps the previous file under `.versions/<name>/<stamp>`, so nothing is lost.
+
+use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::coded::coded;
+
+/// A text document's body is returned up to this size (larger ones: `raw`).
+const MAX_TEXT: u64 = 512 * 1024;
+/// Where earlier versions are kept, inside the library.
+const VERSIONS: &str = ".versions";
+
+/// The library folder of a group.
+pub fn dir(home: &Path, group_id: i64) -> PathBuf {
+    home.join("groups").join(group_id.to_string()).join("library")
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Doc {
+    /// The path inside the library, with `/`.
+    pub name: String,
+    pub summary: String,
+    /// Who changed it last (the header's `by`), when known.
+    pub by: Option<String>,
+    /// Last change, as the file's modification time (RFC 3339, local time).
+    pub updated_at: String,
+    /// Milliseconds since the epoch of `updated_at` (what "changed since" compares).
+    #[serde(skip, default)]
+    pub updated_ms: i64,
+    pub size: u64,
+}
+
+#[derive(Serialize)]
+pub struct Read {
+    #[serde(flatten)]
+    pub doc: Doc,
+    /// The file on disk (members may read it with their own tools).
+    pub path: String,
+    /// The body (header left out); `None` when the file is not text or too large.
+    pub text: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Version {
+    /// Pass it to restore.
+    pub id: String,
+    pub saved_at: String,
+    pub size: u64,
+}
+
+#[derive(Serialize)]
+pub struct Hit {
+    pub doc: Doc,
+    /// The lines that mention it, with their line numbers (1-based, in the body).
+    pub lines: Vec<(usize, String)>,
+}
+
+/// How a write treats a name already in use.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    /// A new document: refused if the name is taken (so nobody overwrites a doc they did not know of).
+    Add,
+    /// A change to an existing one: refused if there is none.
+    Update,
+    /// Either (the app's editor saving).
+    Put,
+}
+
+impl Mode {
+    pub fn parse(s: &str) -> Result<Self> {
+        match s {
+            "add" => Ok(Self::Add),
+            "update" => Ok(Self::Update),
+            "put" | "" => Ok(Self::Put),
+            other => anyhow::bail!("unknown mode {other:?} (add, update, put)"),
+        }
+    }
+}
+
+/// What a change did, for the chat notice.
+#[derive(Debug, PartialEq)]
+pub enum Change {
+    Added,
+    Updated,
+    /// The same bytes as stored: nothing written.
+    Same,
+}
+
+fn bad_name(name: &str) -> anyhow::Error {
+    coded(
+        "library_bad_name",
+        json!({ "name": name }),
+        format!("{name:?} is not a library name: a relative path like rules/taste.md (no `..`, no leading dots)"),
+    )
+}
+
+fn not_found(name: &str) -> anyhow::Error {
+    coded(
+        "library_not_found",
+        json!({ "name": name }),
+        format!("no library document {name:?} (`quattro lib` lists them)"),
+    )
+}
+
+/// A name as written by people (`rules/taste`, `\rules\taste.md`) made the stored one
+/// (`rules/taste.md`): relative, plain segments only, `.md` when it has no extension.
+pub fn normalize(name: &str) -> Result<String> {
+    let t = name.trim().replace('\\', "/");
+    let t = t.trim_matches('/');
+    let segments: Vec<&str> = t.split('/').filter(|s| !s.is_empty()).collect();
+    let ok = !segments.is_empty()
+        && segments.iter().all(|s| {
+            !s.starts_with('.')
+                && !s.ends_with([' ', '.'])
+                && !s.chars().any(|c| c.is_control() || "<>:\"|?*".contains(c))
+        });
+    if !ok {
+        return Err(bad_name(name));
+    }
+    let mut out = segments.join("/");
+    if !segments.last().is_some_and(|s| s.contains('.')) {
+        out.push_str(".md");
+    }
+    Ok(out)
+}
+
+/// The file of a stored name (checked again: nothing reaches outside the library).
+fn file(root: &Path, name: &str) -> Result<PathBuf> {
+    let name = normalize(name)?;
+    let rel = Path::new(&name);
+    if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return Err(bad_name(&name));
+    }
+    Ok(root.join(rel))
+}
+
+fn is_markdown(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".md")
+}
+
+/// A Markdown file's header (`key: value` lines between `---` lines) and body.
+fn split(text: &str) -> (Vec<(String, String)>, &str) {
+    let Some(rest) = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n")) else {
+        return (vec![], text);
+    };
+    let mut fields = vec![];
+    let mut at = 0;
+    for line in rest.split_inclusive('\n') {
+        at += line.len();
+        let l = line.trim_end();
+        if l == "---" {
+            return (fields, &rest[at..]);
+        }
+        match l.split_once(':') {
+            Some((k, v)) => fields.push((k.trim().to_string(), v.trim().to_string())),
+            // not a header after all
+            None => return (vec![], text),
+        }
+    }
+    (vec![], text)
+}
+
+fn field<'a>(fields: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    fields.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty())
+}
+
+/// The first line with words in it, without Markdown heading marks.
+fn first_line(body: &str) -> String {
+    body.lines().map(|l| l.trim().trim_start_matches('#').trim()).find(|l| !l.is_empty()).unwrap_or("").to_string()
+}
+
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn modified(meta: &std::fs::Metadata) -> (String, i64) {
+    let t = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    let local: chrono::DateTime<chrono::Local> = t.into();
+    (local.to_rfc3339_opts(chrono::SecondsFormat::Secs, false), local.timestamp_millis())
+}
+
+/// A document's entry, from its file.
+fn doc(root: &Path, path: &Path) -> Result<Doc> {
+    let meta = std::fs::metadata(path)?;
+    let name = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+    let (updated_at, updated_ms) = modified(&meta);
+    let text =
+        if meta.len() <= MAX_TEXT { std::fs::read(path).ok().and_then(|b| String::from_utf8(b).ok()) } else { None };
+    let (summary, by) = match &text {
+        Some(t) if is_markdown(&name) => {
+            let (fields, body) = split(t);
+            let summary = field(&fields, "summary").map(String::from).unwrap_or_else(|| first_line(body));
+            (summary, field(&fields, "by").map(String::from))
+        }
+        Some(t) if !t.contains('\0') => (first_line(t), None),
+        _ => (String::new(), None),
+    };
+    Ok(Doc { name, summary: one_line(&summary), by, updated_at, updated_ms, size: meta.len() })
+}
+
+/// Every document, by name (the versions folder and hidden files left out).
+pub fn index(root: &Path) -> Result<Vec<Doc>> {
+    let mut out = vec![];
+    if root.is_dir() {
+        walk(root, root, &mut out)?;
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+fn walk(root: &Path, dir: &Path, out: &mut Vec<Doc>) -> Result<()> {
+    for e in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))?.flatten() {
+        if e.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = e.file_type() else { continue };
+        if kind.is_dir() {
+            walk(root, &e.path(), out)?;
+        } else if kind.is_file() {
+            out.push(doc(root, &e.path())?);
+        }
+    }
+    Ok(())
+}
+
+/// A document with its body.
+pub fn read(root: &Path, name: &str) -> Result<Read> {
+    let path = file(root, name)?;
+    if !path.is_file() {
+        return Err(not_found(name));
+    }
+    let d = doc(root, &path)?;
+    let text = (d.size <= MAX_TEXT)
+        .then(|| std::fs::read(&path).ok().and_then(|b| String::from_utf8(b).ok()))
+        .flatten()
+        .filter(|t| !t.contains('\0'))
+        .map(|t| if is_markdown(&d.name) { split(&t).1.to_string() } else { t });
+    Ok(Read { doc: d, path: path.to_string_lossy().replace('\\', "/"), text })
+}
+
+/// A document's bytes as stored (header included), for downloads.
+pub fn bytes(root: &Path, name: &str) -> Result<(PathBuf, Vec<u8>)> {
+    let path = file(root, name)?;
+    let bytes = std::fs::read(&path).map_err(|_| not_found(name))?;
+    Ok((path, bytes))
+}
+
+/// The folder a document's earlier versions are kept in.
+fn versions_dir(root: &Path, name: &str) -> PathBuf {
+    root.join(VERSIONS).join(name)
+}
+
+/// Keeps the current file of `name` as a version (moved when `take`, else copied).
+fn keep(root: &Path, name: &str, path: &Path, take: bool) -> Result<()> {
+    let dir = versions_dir(root, name);
+    std::fs::create_dir_all(&dir)?;
+    let ext = Path::new(name).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut to = dir.join(format!("{}{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
+    // two changes in the same millisecond
+    let mut n = 1;
+    while to.exists() {
+        to = dir.join(format!("{}-{n}{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
+        n += 1;
+    }
+    if take {
+        std::fs::rename(path, &to)?;
+    } else {
+        std::fs::copy(path, &to)?;
+    }
+    Ok(())
+}
+
+/// Writes a document. For Markdown, `body` is the text below the header and the header is
+/// written from `summary` (kept from the current file when `None`) and `by`; `body: None` keeps
+/// the current body (a new summary only). Other files are stored as given.
+pub fn write(
+    root: &Path,
+    name: &str,
+    body: Option<&[u8]>,
+    summary: Option<&str>,
+    by: &str,
+    mode: Mode,
+) -> Result<(Doc, Change)> {
+    let name = normalize(name)?;
+    let path = file(root, &name)?;
+    let exists = path.is_file();
+    match mode {
+        Mode::Add if exists => {
+            return Err(coded(
+                "library_exists",
+                json!({ "name": name }),
+                format!("{name} is already in the library: read it, then `quattro lib update` it"),
+            ));
+        }
+        Mode::Update if !exists => return Err(not_found(&name)),
+        _ => {}
+    }
+    if path.is_dir() {
+        return Err(bad_name(&name));
+    }
+    let current = if exists { Some(std::fs::read(&path)?) } else { None };
+    let bytes = if is_markdown(&name) {
+        let current = current.as_deref().map(String::from_utf8_lossy).map(|t| t.into_owned());
+        let (fields, old_body) = current.as_deref().map(split).unwrap_or_default();
+        let body = match body {
+            Some(b) => std::str::from_utf8(b).context("a Markdown document must be UTF-8 text")?.to_string(),
+            None => old_body.to_string(),
+        };
+        let summary = summary.map(one_line).filter(|s| !s.is_empty());
+        let summary = summary.or_else(|| field(&fields, "summary").map(String::from));
+        let Some(summary) = summary else {
+            return Err(coded(
+                "library_summary_missing",
+                json!({ "name": name }),
+                "a library document needs a summary: one line on what it holds (--summary)",
+            ));
+        };
+        // the header's other fields (written by hand) stay as they were
+        let mut head = format!("---\nsummary: {summary}\nby: {by}\n");
+        for (k, v) in fields.iter().filter(|(k, _)| k != "summary" && k != "by") {
+            head.push_str(&format!("{k}: {v}\n"));
+        }
+        head.push_str("---\n");
+        let body = body.trim_start_matches(['\r', '\n']);
+        format!("{head}{body}").into_bytes()
+    } else {
+        match body {
+            Some(b) => b.to_vec(),
+            None => return Err(anyhow::anyhow!("{name}: only a Markdown document has a summary to change")),
+        }
+    };
+    if current.as_deref() == Some(bytes.as_slice()) {
+        return Ok((doc(root, &path)?, Change::Same));
+    }
+    if exists {
+        keep(root, &name, &path, false)?;
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // written beside it, then moved in: a reader never sees half a document
+    let tmp = path.with_file_name(format!(".{}.tmp", path.file_name().unwrap_or_default().to_string_lossy()));
+    std::fs::write(&tmp, &bytes)?;
+    std::fs::rename(&tmp, &path)?;
+    Ok((doc(root, &path)?, if exists { Change::Updated } else { Change::Added }))
+}
+
+/// Removes a document; it stays restorable among its versions.
+pub fn remove(root: &Path, name: &str) -> Result<Doc> {
+    let name = normalize(name)?;
+    let path = file(root, &name)?;
+    if !path.is_file() {
+        return Err(not_found(&name));
+    }
+    let d = doc(root, &path)?;
+    keep(root, &name, &path, true)?;
+    // folders left empty go too
+    let mut dir = path.parent().map(Path::to_path_buf);
+    while let Some(d) = dir.filter(|d| d != root) {
+        if std::fs::remove_dir(&d).is_err() {
+            break;
+        }
+        dir = d.parent().map(Path::to_path_buf);
+    }
+    Ok(d)
+}
+
+/// A document's earlier versions, newest first.
+pub fn versions(root: &Path, name: &str) -> Result<Vec<Version>> {
+    let name = normalize(name)?;
+    let dir = versions_dir(root, &name);
+    let mut out: Vec<Version> = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries
+            .flatten()
+            .filter_map(|e| {
+                let meta = e.metadata().ok().filter(|m| m.is_file())?;
+                Some(Version {
+                    id: e.file_name().to_string_lossy().into_owned(),
+                    saved_at: modified(&meta).0,
+                    size: meta.len(),
+                })
+            })
+            .collect(),
+        Err(_) => vec![],
+    };
+    out.sort_by(|a, b| b.id.cmp(&a.id));
+    Ok(out)
+}
+
+/// Puts an earlier version back (the current one, if any, is kept as a version first).
+pub fn restore(root: &Path, name: &str, version: &str, by: &str) -> Result<(Doc, Change)> {
+    let name = normalize(name)?;
+    if version.is_empty() || version.contains(['/', '\\']) || version.starts_with('.') {
+        return Err(anyhow::anyhow!("not a version of {name}"));
+    }
+    let from = versions_dir(root, &name).join(version);
+    let bytes = std::fs::read(&from).with_context(|| format!("no version {version} of {name}"))?;
+    if is_markdown(&name) {
+        // the header names who put it back
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let (fields, body) = split(&text);
+        let summary = field(&fields, "summary").map(String::from).unwrap_or_else(|| first_line(body));
+        let summary = if summary.is_empty() { name.clone() } else { summary };
+        write(root, &name, Some(body.as_bytes()), Some(&summary), by, Mode::Put)
+    } else {
+        write(root, &name, Some(&bytes), None, by, Mode::Put)
+    }
+}
+
+/// Documents that mention all of `words` (any case), in their name, summary or text.
+pub fn search(root: &Path, words: &str) -> Result<Vec<Hit>> {
+    let words: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        anyhow::bail!("search for what?");
+    }
+    let mut out = vec![];
+    for d in index(root)? {
+        let text = read(root, &d.name)?.text.unwrap_or_default();
+        let all = format!("{}\n{}\n{text}", d.name, d.summary).to_lowercase();
+        if !words.iter().all(|w| all.contains(w.as_str())) {
+            continue;
+        }
+        let lines = text
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| {
+                let l = l.to_lowercase();
+                words.iter().any(|w| l.contains(w.as_str()))
+            })
+            .map(|(i, l)| (i + 1, l.trim().to_string()))
+            .collect();
+        out.push(Hit { doc: d, lines });
+    }
+    Ok(out)
+}
+
+/// One line per document: `- name: summary (by, 12-11 11:40)`.
+pub fn format_doc(d: &Doc) -> String {
+    let when = d.updated_at.get(5..16).unwrap_or("").replace('T', " ");
+    let who = d.by.as_deref().map(|b| format!("{b}, ")).unwrap_or_default();
+    let summary = if d.summary.is_empty() { String::new() } else { format!(": {}", d.summary) };
+    format!("- {}{summary} ({who}{when})", d.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn root(tag: &str) -> PathBuf {
+        let r = std::env::temp_dir().join(format!("quattro-library-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        r
+    }
+
+    #[test]
+    fn names_stay_inside_the_library() {
+        assert_eq!(normalize("rules/taste").unwrap(), "rules/taste.md");
+        assert_eq!(normalize(" \\machines\\mac.md ").unwrap(), "machines/mac.md");
+        assert_eq!(normalize("shots/ui.png").unwrap(), "shots/ui.png");
+        for bad in ["", "/", "../x", "a/../b", ".versions/x", "a/.hidden", "C:/x", "a/b.", "x?"] {
+            assert!(normalize(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn documents_keep_their_summary_and_every_version() {
+        let r = root("docs");
+        let (d, c) =
+            write(&r, "rules/taste", Some("Soft, flat.\n".as_bytes()), Some("the boss's taste"), "lead", Mode::Add)
+                .unwrap();
+        assert_eq!(
+            (d.name.as_str(), d.summary.as_str(), d.by.as_deref(), c),
+            ("rules/taste.md", "the boss's taste", Some("lead"), Change::Added)
+        );
+        // a second add of the same name is refused; a summary is needed for a new doc
+        assert!(write(&r, "rules/taste.md", Some(b"x"), Some("s"), "otto", Mode::Add).is_err());
+        assert!(write(&r, "rules/other", Some(b"x"), None, "otto", Mode::Add).is_err());
+        assert!(write(&r, "rules/none", Some(b"x"), Some("s"), "otto", Mode::Update).is_err());
+
+        // a new body keeps the summary; a new summary keeps the body
+        let (d, c) =
+            write(&r, "rules/taste", Some("Soft, flat, cool.\n".as_bytes()), None, "otto", Mode::Update).unwrap();
+        assert_eq!((d.summary.as_str(), d.by.as_deref(), c), ("the boss's taste", Some("otto"), Change::Updated));
+        write(&r, "rules/taste", None, Some("taste:\nno side bars"), "mira", Mode::Update).unwrap();
+        let got = read(&r, "rules/taste").unwrap();
+        assert_eq!(got.text.as_deref(), Some("Soft, flat, cool.\n"));
+        assert_eq!(got.doc.summary, "taste: no side bars");
+        assert_eq!(versions(&r, "rules/taste").unwrap().len(), 2);
+
+        // the first version comes back, the one it replaces is kept
+        let first = versions(&r, "rules/taste").unwrap().pop().unwrap().id;
+        let (d, _) = restore(&r, "rules/taste", &first, "boss").unwrap();
+        assert_eq!((d.summary.as_str(), d.by.as_deref()), ("the boss's taste", Some("boss")));
+        assert_eq!(read(&r, "rules/taste").unwrap().text.as_deref(), Some("Soft, flat.\n"));
+        assert_eq!(versions(&r, "rules/taste").unwrap().len(), 3);
+
+        // removed: gone from the index (with its empty folder), still among the versions
+        remove(&r, "rules/taste").unwrap();
+        assert!(index(&r).unwrap().is_empty());
+        assert!(!r.join("rules").exists());
+        assert_eq!(versions(&r, "rules/taste").unwrap().len(), 4);
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn files_dropped_in_by_hand_are_listed_and_found() {
+        let r = root("hand");
+        std::fs::create_dir_all(r.join("machines")).unwrap();
+        std::fs::create_dir_all(r.join(".versions")).unwrap();
+        std::fs::write(r.join("machines/mac.md"), "# Reaching the Mac\n\nssh over the LAN, port 22\n").unwrap();
+        std::fs::write(r.join("notes.txt"), "first line\nSSH keys live elsewhere\n").unwrap();
+        std::fs::write(r.join("shot.png"), [0u8, 159, 146, 150]).unwrap();
+        std::fs::write(r.join(".hidden"), "x").unwrap();
+        let names: Vec<String> = index(&r).unwrap().into_iter().map(|d| format!("{}={}", d.name, d.summary)).collect();
+        assert_eq!(names, ["machines/mac.md=Reaching the Mac", "notes.txt=first line", "shot.png="]);
+        assert_eq!(read(&r, "shot.png").unwrap().text, None);
+
+        let hits = search(&r, "ssh").unwrap();
+        let found: Vec<(&str, Vec<usize>)> =
+            hits.iter().map(|h| (h.doc.name.as_str(), h.lines.iter().map(|l| l.0).collect())).collect();
+        assert_eq!(found, [("machines/mac.md", vec![3]), ("notes.txt", vec![2])]);
+        assert_eq!(search(&r, "ssh port").unwrap().len(), 1);
+
+        // a header written by hand keeps its other fields
+        write(&r, "machines/mac", Some(b"ssh mac\n"), Some("the Mac"), "kai", Mode::Put).unwrap();
+        std::fs::write(r.join("machines/mac.md"), "---\nsummary: the Mac\ntags: infra\n---\nssh mac\n").unwrap();
+        write(&r, "machines/mac", Some(b"ssh mac -p 2222\n"), None, "kai", Mode::Update).unwrap();
+        let stored = std::fs::read_to_string(r.join("machines/mac.md")).unwrap();
+        assert_eq!(stored, "---\nsummary: the Mac\nby: kai\ntags: infra\n---\nssh mac -p 2222\n");
+        let _ = std::fs::remove_dir_all(r);
+    }
+}
