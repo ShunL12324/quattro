@@ -19,7 +19,7 @@ mod text;
 pub mod wechat;
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -715,7 +715,7 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
     }
     let w = Words::new(&st.lang);
     let text = compose(app, &g, message, ch.as_ref(), &st, w)?;
-    let sent = send_with_media(app, ch.as_ref(), &g, message, text).await?;
+    let sent = send_with_media(app, ch.as_ref(), &g, std::slice::from_ref(message), text).await?;
     if !sent {
         app.db().outbox_add(&cid, group_id, message.id)?;
     }
@@ -747,17 +747,33 @@ fn compose(app: &App, g: &Group, m: &Message, ch: &dyn Channel, st: &ChannelStat
     Ok(out)
 }
 
-/// Sends the text, then up to two of the message's images or files while the budget allows.
-/// False when the channel refused the text (the push is held).
-async fn send_with_media(app: &App, ch: &dyn Channel, g: &Group, m: &Message, text: String) -> Result<bool> {
+/// Sends the text, then up to two of the messages' images or files while the budget allows; the
+/// text says how many are not sent. False when the channel refused the text (the push is held).
+async fn send_with_media(app: &App, ch: &dyn Channel, g: &Group, ms: &[Message], mut text: String) -> Result<bool> {
     let cid = ch.id();
     let _guard = app.im.send_lock.lock().await;
     app.im.sending.fetch_add(1, Ordering::SeqCst);
     let result = async {
+        // looked at again under the lock: a push that went out meanwhile may have used the last one
         let st = app.db().channel_state(cid)?;
+        if !can_push(&st, ch) {
+            return Ok(false);
+        }
         let (Some(auth), Some(token)) = (auth_of(&st), st.reply_token.clone()) else { return Ok(false) };
         let mut sent = 0;
         let mut refused = false;
+        // a push is kept back for the boss's next message (see `compose`), the text takes one
+        let room = ch.caps().pushes_per_inbound.map(|b| (i64::from(b) - st.sent - 2).max(0) as usize);
+        let mut files: Vec<PathBuf> = vec![];
+        for p in ms.iter().flat_map(|m| media_of(g, m)) {
+            if !files.contains(&p) {
+                files.push(p);
+            }
+        }
+        let (media, left) = media_to_send(files, ch.caps().max_file_bytes, room);
+        if left > 0 {
+            text.push_str(&format!("\n{}", Words::new(&st.lang).files_not_sent(left)));
+        }
         let outcome = ch.send(&auth, &token, Outbound::Text(text)).await;
         match outcome {
             Ok(()) => sent += 1,
@@ -767,15 +783,8 @@ async fn send_with_media(app: &App, ch: &dyn Channel, g: &Group, m: &Message, te
             }
         }
         if !refused {
-            let budget = ch.caps().pushes_per_inbound.map(i64::from);
-            for path in media_of(g, m).into_iter().take(MAX_MEDIA) {
-                if budget.is_some_and(|b| st.sent + sent + 1 >= b) {
-                    break;
-                }
+            for path in media {
                 let Ok(bytes) = std::fs::read(&path) else { continue };
-                if bytes.len() as u64 > ch.caps().max_file_bytes {
-                    continue;
-                }
                 let name = crate::attachments::display_name(&path);
                 let item = if is_image(&name) { Outbound::Image { bytes } } else { Outbound::File { name, bytes } };
                 match ch.send(&auth, &token, item).await {
@@ -817,10 +826,21 @@ fn is_image(name: &str) -> bool {
     matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp")
 }
 
+/// Which of a push's files go with it: those the channel takes (by size), up to [`MAX_MEDIA`] and
+/// the pushes left (`room`); and how many do not.
+fn media_to_send(files: Vec<PathBuf>, max_bytes: u64, room: Option<usize>) -> (Vec<PathBuf>, usize) {
+    let total = files.len();
+    let fit = |p: &PathBuf| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= max_bytes);
+    let send: Vec<PathBuf> =
+        files.into_iter().filter(fit).take(MAX_MEDIA.min(room.unwrap_or(MAX_MEDIA))).collect();
+    let left = total - send.len();
+    (send, left)
+}
+
 /// The files a message carries: its attachments, and the attachments its text links to.
-fn media_of(g: &Group, m: &Message) -> Vec<std::path::PathBuf> {
+fn media_of(g: &Group, m: &Message) -> Vec<PathBuf> {
     let cwd = Path::new(&g.cwd);
-    let mut out: Vec<std::path::PathBuf> = m.attachments.iter().map(std::path::PathBuf::from).collect();
+    let mut out: Vec<PathBuf> = m.attachments.iter().map(PathBuf::from).collect();
     for name in crate::attachments::linked_names(&m.text) {
         if let Ok(p) = crate::attachments::named(cwd, &name)
             && !out.contains(&p)
@@ -870,10 +890,9 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         for (_, m) in &list {
             parts.push(compose(app, &g, m, ch, &st, w)?);
         }
-        let last = list.last().map(|(_, m)| m.clone()).expect("a group with messages");
-        if !send_with_media(app, ch, &g, &last, parts.join("
-
-")).await? {
+        let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
+        // each message is cut to one push already; together they can be longer
+        if !send_with_media(app, ch, &g, &msgs, text::capped(parts.join("\n\n"), w)).await? {
             break; // refused again: this group's and the rest stay held
         }
         app.db().outbox_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
@@ -1021,5 +1040,27 @@ mod tests {
         let held: Vec<i64> = app.db().outbox("fake").unwrap().into_iter().map(|(_, g, _)| g).collect();
         assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
         std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// The files that go with a push: those the channel takes, at most two and the pushes left;
+    /// the rest are counted (and said in the text).
+    #[test]
+    fn files_too_many_or_too_large_are_counted() {
+        let dir = std::env::temp_dir().join(format!("quattro-im-media-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, len: usize| {
+            let p = dir.join(name);
+            std::fs::write(&p, vec![b'x'; len]).unwrap();
+            p
+        };
+        let (big, a, b, c) = (file("big", 11), file("a", 3), file("b", 3), file("c", 3));
+        let gone = dir.join("gone");
+        let (send, left) = media_to_send(vec![big.clone(), a.clone(), gone.clone(), b.clone(), c.clone()], 10, None);
+        assert_eq!((send, left), (vec![a.clone(), b.clone()], 3));
+        assert_eq!(media_to_send(vec![a.clone(), b.clone()], 10, Some(1)), (vec![a.clone()], 1));
+        assert_eq!(media_to_send(vec![a.clone()], 10, Some(0)), (vec![], 1));
+        assert!(Words::new("zh-CN").files_not_sent(3).contains("3 个文件"));
+        assert_eq!(Words::new("en").files_not_sent(1), "1 more file was not sent here; see it in the Quattro app.");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

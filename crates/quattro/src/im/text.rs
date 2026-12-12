@@ -149,6 +149,15 @@ impl Words {
         )
     }
 
+    /// Files of a push that did not go with it (too many, too large, or no pushes left).
+    pub fn files_not_sent(&self, n: usize) -> String {
+        match (self.zh, n) {
+            (true, n) => format!("另有 {n} 个文件没有发到这里，请在 Quattro 应用里查看。"),
+            (false, 1) => "1 more file was not sent here; see it in the Quattro app.".into(),
+            (false, n) => format!("{n} more files were not sent here; see them in the Quattro app."),
+        }
+    }
+
     pub fn attach_failed(&self, err: &str) -> String {
         if self.zh { format!("附件没能保存：{err}") } else { format!("Couldn't keep the attachment: {err}") }
     }
@@ -223,11 +232,16 @@ pub fn plain(md: &str, w: Words) -> String {
             out.push(EMPHASIS.replace_all(line, "").into_owned());
         }
     }
-    let mut text = out.join("\n").trim().to_string();
+    capped(out.join("\n").trim().to_string(), w)
+}
+
+/// Text cut to one push, saying so.
+pub fn capped(text: String, w: Words) -> String {
     if text.chars().count() > MAX_PUSH {
-        text = text.chars().take(MAX_PUSH - 40).collect::<String>() + "\n" + &w.cut();
+        text.chars().take(MAX_PUSH - 40).collect::<String>() + "\n" + &w.cut()
+    } else {
+        text
     }
-    text
 }
 
 #[cfg(test)]
