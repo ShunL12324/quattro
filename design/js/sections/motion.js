@@ -8,7 +8,7 @@ Q.sections.motion = (el) => {
       "14:21",
       Q.steps(Q.runs.mira, false),
     );
-  const tab = () => Q.tabs("board") + '<div class="destination">' + Q.card(Q.cards[1]) + "</div>";
+  const tab = () => '<div class="work-list">' + Q.tabs("board") + '<div class="destination">' + Q.card(Q.cards[1]) + "</div></div>";
   const attachment = () => `<div class="handoff">${Q.sheet()}<span class="doc-preview">${Q.av("fox", 24)}</span></div>`;
   const scenes = [
     frame("多选、移除与撤销", "勾选三行，移除后在原处撤销。也可以先选目标，再把资料拖到上方的文件夹。", "batch", Q.organizer, [
@@ -102,7 +102,7 @@ Q.sections.motion = (el) => {
     ),
     frame(
       "成员工作中",
-      "名字固定，只翻动变化的数字。来自同一轮的步数、用量、当前动作同时更新。",
+      "姓名和时间留在原位。新动作替换第二行，展开后可查看同一轮的步骤与用量。",
       "counter",
       () => member("kai", "live"),
       [[520, Q.updateRun]],
@@ -136,7 +136,7 @@ Q.sections.motion = (el) => {
         },
       ],
     ]),
-    frame("切换页签", "底色移向选择项，图形和字不动。内容沿切换方向交接。", "tabs", tab, [
+    frame("切换页签", "下划线移向选择项，文字位置固定。内容沿切换方向交接。", "tabs", tab, [
       [
         420,
         (s) => {

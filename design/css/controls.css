@@ -184,8 +184,7 @@ button {
 }
 /* Paint emphasis without changing the advance widths of mixed-script labels. */
 .seg button[aria-pressed="true"],
-#guide nav a[aria-current],
-.group-row.selected .clip {
+#guide nav a[aria-current] {
   -webkit-text-stroke: 0.28px;
 }
 :is(.seg button, .group-row):not(:disabled):active {

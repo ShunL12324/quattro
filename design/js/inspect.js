@@ -31,10 +31,10 @@
       })
       .join("");
     return `<div class="path-line line">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div>
-    <div class="file-items stack">${rows || "<small>空文件夹</small>"}</div>`;
+    <div class="file-items stack">${rows || '<small class="panel-note">空文件夹</small>'}</div>`;
   }
   function browser() {
-    return `<div class="browser stack" data-path="quattro"><div class="spread section-title"><b>工作目录</b><small><span class="quantity">5</span> 项</small></div><div class="folder-view">${folder()}</div></div>`;
+    return `<div class="browser stack" data-path="quattro"><div class="spread section-title"><h3>工作目录</h3><small><span class="quantity">5</span> 项</small></div><div class="folder-view">${folder()}</div></div>`;
   }
   function navigate(b) {
     const host = b.closest(".browser");

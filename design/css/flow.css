@@ -24,21 +24,12 @@
 .rail-content {
   isolation: isolate;
 }
-.group-row.selected,
-.group-row.selected:hover {
-  position: relative;
-  background: transparent;
-  box-shadow: none;
-}
 .group-row.selected::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: var(--surface-raised);
-  box-shadow:
-    0 0 0 1px var(--edge),
-    0 2px 4px #00000009;
   border-radius: inherit;
 }
 .canvas:not(.single) > .profile {

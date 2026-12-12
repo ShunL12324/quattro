@@ -79,6 +79,8 @@
   --meta: 400 12px/18px var(--font-sans);
   --control: 500 13px/20px var(--font-sans);
   --item: 400 14px/20px var(--font-sans);
+  --panel-title: 600 16px/24px var(--font-sans);
+  --panel-label: 500 12px/18px var(--font-sans);
   --reading: 400 15px/26px var(--font-sans);
   --heading: 600 18px/26px var(--font-sans);
   --title: 600 24px/32px var(--font-sans);
@@ -97,6 +99,12 @@
   --section: 24px;
   --margin: 32px;
   --panel-pad: var(--row-pad);
+  --panel-inset: calc(var(--lg) - var(--panel-pad));
+  --panel-head: 40px;
+  --panel-row: 36px;
+  --member-size: 28px;
+  --member-active: 52px;
+  --rail-row: 38px;
   --dialog-pad: var(--section);
   --control-pad: var(--md);
   --rail-pad: var(--md);

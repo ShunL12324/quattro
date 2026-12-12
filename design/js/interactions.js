@@ -17,6 +17,9 @@
     const rows = all(".member", list);
     const limit = Math.max(200, Math.floor(panel.clientHeight * 0.6));
     const before = rows.slice(0, rows.indexOf(member));
+    // Limit the middle, keeping the current action, controls and all four corners visible.
+    const progress = $(".progress", member);
+    const body = $(".member-body", member);
     const stride = (row) => $(".member-summary", row).offsetHeight;
     const title = $(".section-title", list);
     const style = getComputedStyle(list);
@@ -24,7 +27,10 @@
     const fade = parseFloat(style.getPropertyValue("--team-fade"));
     const header = title.offsetHeight + parseFloat(getComputedStyle(title).marginBottom) + inset;
     const offset = header + before.reduce((s, row) => s + stride(row), 0);
-    const bodyHeight = $(".member-body", member).offsetHeight;
+    const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
+    const room = panel.clientHeight - 180 - fixed - fade - inset;
+    progress.style.maxHeight = Math.max(80, room) + "px";
+    const bodyHeight = body.offsetHeight;
     const height = stride(member) + bodyHeight;
     // Keep the controls clear of both fades, with space for the tabs and a task below.
     const cap = Math.max(limit, Math.min(height + fade + inset, panel.clientHeight - 180));
@@ -288,6 +294,15 @@
             .forEach((row) => $(".member-summary", row).click());
           fitMember(member);
         }
+        break;
+      }
+      case "usage": {
+        const expanded = b.getAttribute("aria-expanded") !== "true";
+        b.setAttribute("aria-expanded", expanded);
+        b.nextElementSibling.hidden = !expanded;
+        if (app) fitMember(member);
+        const progress = b.closest(".progress");
+        progress.scrollTop = expanded ? progress.scrollHeight : 0;
         break;
       }
       case "retry":
