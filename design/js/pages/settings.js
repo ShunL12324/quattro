@@ -158,6 +158,11 @@
     ],
     art: () => ["四季布偶.svg", sheet()],
     stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
+    deleteGroup: (app) => [
+      `删除群「${Q.esc($(".group-head h2", app).textContent)}」？`,
+      "成员、消息和看板会一起删除。工作目录里的文件不受影响。" +
+        `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("删除", "confirm", "", "destructive")}</div>`,
+    ],
     removeMember: (app) => [
       `将 ${$(".profile-in", app).dataset.name} 移出群？`,
       "正在进行的工作会停止，聊天记录会保留。名下任务需要由负责人重新分派。" +

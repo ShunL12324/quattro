@@ -9,9 +9,22 @@
     ["轻舟工作室", "12"],
   ];
   const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const shortName = (name) => Array.from(graphemes.segment(name), (x) => x.segment).slice(0, 2).join("");
+  function refreshGroupNames(app) {
+    for (const row of Q.all(".rail .group-row", app)) {
+      const name = app.groupPrefs.get(row.dataset.group)?.name;
+      if (!name) continue;
+      const badge = $(".pill", row)?.textContent;
+      const here = row.dataset.group === app.groupKey;
+      row.title = $(".clip", row).textContent = name;
+      $(".group-short", row).textContent = shortName(name);
+      row.setAttribute("aria-label", name + (!here && badge ? " · " + badge : ""));
+      if (here) $(".group-head h2", app).textContent = name;
+    }
+  }
   function groupRow([name, badge], selected = false) {
-    const short = Array.from(graphemes.segment(name), (x) => x.segment).slice(0, 2).join("");
-    return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" title="${name}" aria-label="${name}${!selected && badge ? " · " + badge : ""}">
+    const short = shortName(name);
+    return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" data-group="${name}" title="${name}" aria-label="${name}${!selected && badge ? " · " + badge : ""}">
       <span class="group-icon">${i("folder", 20)}</span>
       <span class="group-short" aria-hidden="true">${short}</span>
       <span class="clip fill">${name}</span>
@@ -60,6 +73,7 @@
     finish: "最后一项任务",
     libraryDoc: "资料详情",
     group: "群设置",
+    groupRemote: "群设置 · 远程电脑",
     settings: "应用设置",
     update: "有新版本",
     remote: "远程控制",
@@ -81,7 +95,7 @@
     return Q.content(page, id, library) || board(page === "board", finished);
   }
   const panelKey = (page) =>
-    ({ organize: "library", operationError: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
+    ({ groupRemote: "group", organize: "library", operationError: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
     (["changes", "files", "library", "group"].includes(page) ? page : "board");
   const wide = (key) => ["task", "preview", "diff", "libraryDoc", "organize"].includes(key);
   function panel(page) {
@@ -96,7 +110,7 @@
       empty = ["empty", "loading", "bootFailed"].includes(page),
       offline = page === "offline",
       profile = ["member", "memberError", "memberStopped"].includes(page);
-    group ??= offline || page === "preview" ? groups[5][0] : groups[0][0];
+    group ??= offline || page === "preview" || page === "groupRemote" ? groups[5][0] : groups[0][0];
     const remote = groups.slice(4).some((g) => g[0] === group);
     const waiting = inbox ? (inbox.page === "decisionQueue" ? 2 : 1) - inbox.answers.size : 0;
     const head = `<header class="group-head"><div class="heading-in line">
@@ -127,7 +141,7 @@
     const draft = $(".composer textarea", container);
     if (group && old && draft) {
       container.drafts ??= new Map();
-      container.drafts.set($(".group-head h2", old).textContent, draft.value);
+      container.drafts.set(old.groupKey, draft.value);
     }
     // Changing groups doesn't reconnect the computer that owns a remote group.
     if (key === "chat" && group && ["offline", "reconnecting", "update"].includes(old?.dataset.page)) key = old.dataset.page;
@@ -137,6 +151,10 @@
     const app = $(".desktop", container),
       history = $(".history", app);
     app.inbox = inbox;
+    app.groupKey = $(".group-row.selected", app)?.dataset.group;
+    app.groupPrefs = group && old ? old.groupPrefs : new Map();
+    refreshGroupNames(app);
+    Q.bindGroup(app);
     if (forgotten) app.setAttribute("data-forgotten", "");
     if (error) app.append(error);
     if (key === "finish") app.finishedTasks = Q.lastSet();
@@ -196,5 +214,5 @@
     if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     return app;
   }
-  Object.assign(Q, { groups, groupRow, pages, panelContent, panelKey, pageName, wide, mount });
+  Object.assign(Q, { groups, groupRow, refreshGroupNames, pages, panelContent, panelKey, pageName, wide, mount });
 })();
