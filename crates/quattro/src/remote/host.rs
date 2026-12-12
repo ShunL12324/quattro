@@ -69,6 +69,12 @@ struct Pending {
     decide: Option<oneshot::Sender<bool>>,
 }
 
+/// The paired computer a request comes from (a request extension once its token is checked).
+#[derive(Clone)]
+pub struct FromDevice {
+    pub name: String,
+}
+
 /// One TLS connection from the LAN (a request extension on the host's remote router).
 #[derive(Clone)]
 pub struct Conn {
@@ -564,7 +570,8 @@ async fn require_device(
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or("");
     let hashed = super::hash(token);
-    let Some(device) = app.remote.saved().devices.iter().find(|d| d.token_hash == hashed).map(|d| d.id) else {
+    let found = app.remote.saved().devices.iter().find(|d| d.token_hash == hashed).map(|d| (d.id, d.name.clone()));
+    let Some((device, name)) = found else {
         return closing(refuse(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
@@ -582,6 +589,8 @@ async fn require_device(
     if first {
         changed(&app);
     }
+    let mut req = req;
+    req.extensions_mut().insert(FromDevice { name });
     match as_boss(req).await {
         Ok(req) => next.run(req).await,
         Err(resp) => resp,
@@ -776,6 +785,8 @@ mod tests {
             .await;
             assert_eq!(s, 200, "{ct}");
             assert_eq!(m["sender"], "boss", "{ct}");
+            // members are told the boss wrote from that computer
+            assert_eq!(m["meta"]["device"], "pc", "{ct}");
         }
         // ... and whatever the query says (`b%79` is `by`)
         assert_eq!(send(c.delete(format!("{base}/api/groups/g2/members/kai?b%79=lead"))).await.0, 200);

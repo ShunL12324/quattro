@@ -257,10 +257,17 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         my_cards: &my_cards,
         cards: &cards,
         im,
+        boss_on: boss_device(app, group.id),
     });
     let mut turn = begin(app, member, group, run, system, prompt, None, 0);
     turn.reload = reload;
     Ok(Some(turn))
+}
+
+/// The paired computer the boss's latest message in the group came from (remote control).
+fn boss_device(app: &App, group_id: i64) -> Option<String> {
+    let m = app.db().last_boss_message(group_id).ok()??;
+    m.meta.as_ref()?.get("device")?.as_str().map(String::from)
 }
 
 /// Registers a turn as running (its handle: stop, live input, hook reports, handoff) and tells
