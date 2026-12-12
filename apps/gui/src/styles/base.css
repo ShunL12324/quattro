@@ -78,9 +78,10 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Unported screens inherit the item role (400 14/20); the design's own components set their role. */
 body {
   margin: 0;
-  font: var(--control);
+  font: var(--item);
   font-variant-numeric: var(--numbers);
   color: var(--text-1);
   background: var(--surface-frame);
