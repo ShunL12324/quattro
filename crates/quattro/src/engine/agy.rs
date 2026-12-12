@@ -20,6 +20,7 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 use super::{Outcome, TurnCtx, describe_tool, edited_files, log, one_line, parse_json, str_at};
+use crate::model::{ContextUse, Usage};
 
 /// A turn longer than this is stopped.
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
@@ -344,6 +345,12 @@ async fn follow(
                         (thinking, text_shown) = (false, None);
                         text.clear();
                     }
+                    // how full the context is (agy reports no token counts)
+                    Some("usage_update") => {
+                        if let Some(used) = u["used"].as_i64() {
+                            (ctx.usage)(Usage::default(), Some(ContextUse { used, size: u["size"].as_i64() }));
+                        }
+                    }
                     Some("agent_thought_chunk") if !thinking => {
                         thinking = true;
                         (ctx.activity)("thinking".into());
@@ -380,6 +387,9 @@ async fn follow(
                 if !text.trim().is_empty() {
                     out.did_work = true;
                     (ctx.activity)(one_line(&text, 120));
+                }
+                if let Ok(Ok(v)) = &r {
+                    log(ctx.log, &format!("--- answer --- {v}"));
                 }
                 match r {
                     Ok(Ok(v)) => match str_at(&v, "/stopReason") {

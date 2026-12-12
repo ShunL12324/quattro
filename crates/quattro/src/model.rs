@@ -145,6 +145,56 @@ pub struct Run {
     /// Files its steps changed (edits; not the member's scratch folder), first change first.
     #[serde(default)]
     pub files: Vec<String>,
+    /// Tokens the model used so far, as the engine reports them; `None` when it reports none.
+    #[serde(default)]
+    pub tokens: Option<Usage>,
+    /// How full the model's context is now, when the engine says.
+    #[serde(default)]
+    pub context: Option<ContextUse>,
+}
+
+/// Tokens a model used, as its engine reports them (no estimates). `input` is new input only:
+/// what was read from the prompt cache is `cache_read`, what was written to it `cache_write`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub input: i64,
+    pub cache_read: i64,
+    pub cache_write: i64,
+    pub output: i64,
+}
+
+impl Usage {
+    pub fn total(&self) -> i64 {
+        self.input + self.cache_read + self.cache_write + self.output
+    }
+
+    pub fn add(&mut self, o: &Usage) {
+        self.input += o.input;
+        self.cache_read += o.cache_read;
+        self.cache_write += o.cache_write;
+        self.output += o.output;
+    }
+
+    /// What `self` has beyond `before`, field by field (a total reported again, grown).
+    pub fn since(&self, before: &Usage) -> Usage {
+        Usage {
+            input: (self.input - before.input).max(0),
+            cache_read: (self.cache_read - before.cache_read).max(0),
+            cache_write: (self.cache_write - before.cache_write).max(0),
+            output: (self.output - before.output).max(0),
+        }
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.total() == 0
+    }
+}
+
+/// The model's context: tokens in it now, and its size when the engine says.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContextUse {
+    pub used: i64,
+    pub size: Option<i64>,
 }
 
 /// Live update pushed to the GUI over server-sent events.
