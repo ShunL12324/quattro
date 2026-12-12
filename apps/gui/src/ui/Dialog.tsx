@@ -1,4 +1,5 @@
-// Modal dialogs on the native <dialog> element.
+// Modal dialogs on the native <dialog> element, shaped like design/'s sheet dialog (design/css/pages.css
+// .shade, .sheet-dialog): a veil, a lifted sheet, its title, a scrolling body and an optional foot.
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -45,7 +46,7 @@ export function Dialog({
   onClose,
   children,
   foot,
-  width = 480,
+  width,
 }: {
   title: string;
   onClose: () => void;
@@ -56,7 +57,7 @@ export function Dialog({
   const { t } = useTranslation();
   return (
     <DialogLayer title={title} onClose={onClose}>
-      <div className="dialog pop-in" style={{ width }}>
+      <div className="dialog" style={width ? { width } : undefined}>
         <div className="dialog-head">
           <h4>{title}</h4>
           <button className="icon-btn" aria-label={t("action.close")} onClick={onClose}>

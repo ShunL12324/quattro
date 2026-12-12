@@ -1,12 +1,9 @@
-// Segmented control with a liquid two-spring thumb.
-import { animate } from "motion";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+// Segmented control (design/css/controls.css .seg, design/js/flow.js select()): the selected
+// segment paints its own plate; on a change a temporary plate travels from the old segment to the
+// new one (a FLIP of position and width), then gives way to the selected segment's own plate.
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 
-// The thumb's two edges are separate springs: the edge in the direction of travel
-// leads (stiff), the other follows (soft) — a liquid slide with no bounce.
-const LEAD = { type: "spring", stiffness: 620, damping: 44 } as const;
-
-const TRAIL = { type: "spring", stiffness: 260, damping: 30 } as const;
+import { animate } from "../design/motion";
 
 export interface SegOption<T extends string> {
   value: T;
@@ -27,94 +24,38 @@ export function Seg<T extends string>({
   small?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const thumb = useRef<HTMLSpanElement>(null);
-  const edges = useRef({ l: 0, r: 0 });
-  const target = useRef({ l: 0, r: 0 });
-  const runs = useRef<{ stop: () => void }[]>([]);
+  const shown = useRef(value);
 
-  const valueRef = useRef(value);
   useLayoutEffect(() => {
-    valueRef.current = value;
-  });
-  const place = (spring: boolean) => {
-    const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(valueRef.current)}"]`);
-    if (thumb.current) thumb.current.style.opacity = btn ? "" : "0";
-    if (!btn || !thumb.current) return;
-    const l2 = btn.offsetLeft,
-      r2 = l2 + btn.offsetWidth;
-    target.current = { l: l2, r: r2 };
-    const paint = () => {
-      thumb.current!.style.transform = `translateX(${edges.current.l - 3}px)`;
-      thumb.current!.style.width = `${edges.current.r - edges.current.l}px`;
-      // until the thumb has a size, the selected button draws its own background (CSS)
-      root.current?.toggleAttribute("data-placed", edges.current.r > edges.current.l);
-    };
-    runs.current.forEach((r) => r.stop());
-    runs.current = [];
-    const e = edges.current;
-    if (!spring || !(e.r > e.l)) {
-      e.l = l2;
-      e.r = r2;
-      return paint();
-    }
-    const right = l2 > e.l;
-    runs.current = [
-      animate(e.l, l2, {
-        ...(right ? TRAIL : LEAD),
-        onUpdate: (v) => {
-          e.l = v;
-          paint();
-        },
-      }),
-      animate(e.r, r2, {
-        ...(right ? LEAD : TRAIL),
-        onUpdate: (v) => {
-          e.r = v;
-          paint();
-        },
-      }),
-    ];
-  };
-  const first = useRef(true);
-  const prevValue = useRef(value);
-  useLayoutEffect(() => {
-    if (first.current) {
-      first.current = false;
-      prevValue.current = value;
-      place(false);
-      return;
-    }
-    if (prevValue.current !== value) {
-      prevValue.current = value;
-      place(true);
-      return;
-    }
-    const btn = root.current?.querySelector<HTMLButtonElement>(`button[data-v="${CSS.escape(value)}"]`);
-    if (btn && (btn.offsetLeft !== target.current.l || btn.offsetLeft + btn.offsetWidth !== target.current.r)) {
-      place(false);
-    }
-  });
-  useLayoutEffect(
-    () => () => {
-      runs.current.forEach((run) => run.stop());
-    },
-    [],
-  );
-  // Re-measure only on real size changes (fonts loading, window resizing). Attached once:
-  // a fresh observer fires immediately, which would snap the thumb mid-spring.
-  useEffect(() => {
-    let last = "";
-    const ro = new ResizeObserver(([entry]) => {
-      const size = `${Math.round(entry.contentRect.width)}x${Math.round(entry.contentRect.height)}`;
-      // a control first measured while hidden (inside a dialog that is not shown yet) has a
-      // zero-width thumb: place it the moment it gets a real size
-      const unplaced = edges.current.r <= edges.current.l && entry.contentRect.width > 0;
-      if (unplaced || (last && size !== last)) place(false);
-      last = size;
-    });
-    if (root.current) ro.observe(root.current);
-    return () => ro.disconnect();
-  }, []);
+    const seg = root.current;
+    const before = shown.current;
+    shown.current = value;
+    if (!seg || before === value) return;
+    const pick = (v: string) => seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
+    const btn = pick(value);
+    // from a plate still on its way, else from the segment selected before
+    const moving = seg.querySelector<HTMLElement>(":scope > .thumb");
+    const first = (moving ?? pick(before))?.getBoundingClientRect();
+    seg.querySelectorAll(":scope > .thumb").forEach((t) => t.remove());
+    if (!btn || !first?.width || !btn.offsetWidth) return;
+    const end = btn.getBoundingClientRect();
+    const bounds = seg.getBoundingClientRect();
+    const plate = document.createElement("span");
+    plate.className = "thumb";
+    plate.style.cssText = `left:${end.left - bounds.left}px;top:${end.top - bounds.top}px;width:${end.width}px;height:${end.height}px`;
+    seg.append(plate);
+    const run = animate(
+      plate,
+      [
+        { transform: `translate(${first.x - end.x}px,${first.y - end.y}px) scale(${first.width / end.width},1)` },
+        { transform: "none" },
+      ],
+      320,
+      "ease",
+    );
+    if (!run) return plate.remove();
+    run.onfinish = run.oncancel = () => plate.remove();
+  }, [value]);
 
   return (
     <div
@@ -136,12 +77,12 @@ export function Seg<T extends string>({
         if (options[i].value !== value) onChange(options[i].value);
       }}
     >
-      <span className="thumb" ref={thumb} />
       {options.map((o) => (
         <button
           key={o.value}
           data-v={o.value}
           className={o.value === value ? "on" : ""}
+          aria-pressed={o.value === value}
           role="tab"
           tabIndex={o.value === value ? 0 : -1}
           aria-selected={o.value === value}
