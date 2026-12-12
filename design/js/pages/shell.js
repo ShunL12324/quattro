@@ -121,9 +121,9 @@
       <span class="group-icon">${i("folder", 20)}</span>
       <div class="heading-copy line"><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}</div>
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
-      <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel")}
+      <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel", "panel-toggle")}
     </div></header>`;
-    return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
+    return `<div class="desktop ${page === "reconnecting" ? "reconnecting" : ""} ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
       ${chrome(page)}${rail(group, empty, offline, waiting, page === "update")}<div class="canvas ${profile || empty ? "single" : ""}">
       ${empty ? "" : head}
       ${

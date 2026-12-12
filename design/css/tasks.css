@@ -551,7 +551,7 @@
 .task-facts dd {
   margin: 0;
 }
-.task-actions [data-act="taskStatus"] {
+.task-actions .task-status {
   min-width: calc(4em + 16px + var(--sm) + 2 * var(--control-pad));
 }
 .stage {
@@ -640,12 +640,12 @@
   margin: calc(var(--task-pad) - var(--xs)) 0 0 calc(var(--row-pad) - var(--tight));
   border-radius: 50%;
 }
-.task-state[data-act="complete"]:hover,
+button.task-state:not(:disabled):hover,
 .done .task-state,
 .subtasks .ic-stage-done {
   color: var(--ok);
 }
-.task-state[data-act="complete"]:hover {
+button.task-state:not(:disabled):hover {
   box-shadow: 0 0 0 2px var(--edge);
 }
 .task-state .ic-check {

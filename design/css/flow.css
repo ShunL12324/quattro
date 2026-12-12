@@ -38,7 +38,7 @@
   z-index: 2;
 }
 .canvas.inspecting .panel,
-.canvas.inspecting [data-act="panel"] {
+.canvas.inspecting .panel-toggle {
   opacity: 0;
   pointer-events: none;
 }

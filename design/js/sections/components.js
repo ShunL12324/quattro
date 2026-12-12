@@ -162,7 +162,7 @@ Q.sections.components = (el) => {
         ) +
         sample(
           "输入、分段选择与开关",
-          `<div class="line wrap"><input class="field" placeholder="输入名称"><input class="field" value="已存在的名字" aria-invalid="true">${Q.seg(
+          `<div class="line wrap"><input class="input" placeholder="输入名称"><input class="input" value="已存在的名字" aria-invalid="true">${Q.seg(
             [
               ["a", "本机"],
               ["b", "远端"],
