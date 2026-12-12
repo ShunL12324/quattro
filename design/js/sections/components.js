@@ -132,7 +132,7 @@ Q.sections.components = (el) => {
               ["b", "远端"],
             ],
             "a",
-          )}${toggle("通知")}${toggle("暂停", false)}</div>`,
+          )}${toggle("允许连接")}${toggle("暂停", false)}</div>`,
         ),
     );
 };

@@ -64,5 +64,5 @@ Q.section("identity", (el) => {
   seg.insertAdjacentHTML("beforeend", ENG.map(([id, n], i) => `<button class="${i === 0 ? "on" : ""}" data-e="${id}">${E(id, { mode: i === 0 ? "color" : "mono" })}${n}</button>`).join(""));
   $$("button", seg).forEach((b) => b.addEventListener("click", () => $$("button", seg).forEach((x) => (x.firstElementChild.outerHTML = E(x.dataset.e, { mode: x === b ? "color" : "mono" })))));
   delete seg.dataset.ready; Q.initSeg(seg);
-  $("#engineChips").innerHTML = [["codex", "Codex · gpt-6.2-sol"], ["claude", "Claude Code · opus-5.5"], ["agy", "Antigravity · gemini-4-carbon"]].map(([e, t]) => `<span class="chip">${E(e, { size: 13 })}${t}</span>`).join("") + `<button class="btn">${I("dial", 16)}配置</button>`;
+  $("#engineChips").innerHTML = [["codex", "Codex · gpt-6.2-sol"], ["claude", "Claude Code · opus-5.5"], ["agy", "Antigravity · gemini-4-carbon"]].map(([e, t]) => `<span class="chip">${E(e, { size: 13 })}${t}</span>`).join("") + `<button class="btn">${I("dial", 16)}设置</button>`;
 });
