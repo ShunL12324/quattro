@@ -298,7 +298,9 @@
       <div class="line">${av(owner, 24)}${owner}<span class="fill"></span>${i("stage-" + stages[stage][0], 16)}${stages[stage][1]} ${flag || ""}</div>
       ${
         children
-          ? `<p>从群里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p><h3>子任务 · ${stage === 2 ? 3 : 2} / 3</h3>${children.map(card).join("")}`
+          ? `<p>从群里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>
+            <h3>子任务 · ${stage === 2 ? 3 : 2} / 3</h3>
+            <div class="detail-tasks">${children.map(card).join("")}</div>`
           : `<p>${flag === "受阻" ? "等待旧群数据的访问权限。" : "由 " + owner + " 负责，完成后在群内回报验证结果。"}</p>`
       }
       ${btn("在对话中引用", "cite", "hash", "", `data-id="${num}"`)}

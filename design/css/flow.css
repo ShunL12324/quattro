@@ -54,7 +54,7 @@
 .canvas.inspecting .group-head {
   grid-area: 1/1/2/-1;
 }
-.canvas.inspecting .group-head > *:not(.fill) {
+.canvas.inspecting .heading-in {
   position: relative;
   z-index: 1;
 }
@@ -76,7 +76,7 @@
 .source-stack > span {
   display: grid;
   place-items: center;
-  margin-right: -5px;
+  margin-right: calc(-1 * var(--xs));
   width: 20px;
   height: 20px;
   border-radius: 50%;
