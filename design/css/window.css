@@ -149,15 +149,6 @@
   color: var(--text-1);
   font-weight: 600;
 }
-.group-row.selected::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  height: var(--lg);
-  width: calc(var(--hair) + var(--stroke));
-  border-radius: var(--radius-pill);
-  background: currentColor;
-}
 .rail > .spread {
   padding-top: var(--sm);
   border-top: var(--stroke) solid var(--line);

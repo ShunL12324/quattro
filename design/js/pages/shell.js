@@ -51,6 +51,7 @@
     chat: "工作中的群聊",
     story: "连续演示",
     expanded: "展开成员",
+    expandedNine: "展开成员 · 9 人",
     member: "成员详情",
     memberError: "成员 · 上一轮出错",
     memberStopped: "成员 · 已停止",
@@ -110,7 +111,7 @@
       : library ? panelContent("library", undefined, undefined, library)
       : panelContent(page === "operationError" ? "library" : page);
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
-      <div class="team-surface">${members(page === "expanded")}</div>
+      <div class="team-surface">${members(page)}</div>
       <div class="work-list">${tabs(panelKey(page))}
       <div class="panel-content">${content}</div></div></aside>`;
   }
@@ -226,7 +227,8 @@
     Q.bindDecisions(app);
     if (key === "chat") Q.enter(app, previous);
     if (key === "story") Q.story(app);
-    if (key === "expanded") Q.fitMember($(".member.open", app));
+    const openMember = $(".member.open", app);
+    if (openMember) Q.fitMember(openMember);
     if (key === "task") Q.related(app);
     if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     return app;

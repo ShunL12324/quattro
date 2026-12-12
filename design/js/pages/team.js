@@ -2,6 +2,19 @@
   const { i, tool, btn, team, av, engine, esc } = Q;
   // The four counters are disjoint, including the cached input.
   const runs = {
+    stella: {
+      seconds: 135,
+      steps: 5,
+      tokens: [9610, 1137210, 0, 3180],
+      context: [41120, 128000],
+      files: ["team.js", "tasks.css"],
+      recent: [
+        ["search", "查看", "tasks.css"],
+        ["edit", "编辑", "team.js"],
+        ["terminal", "运行", "pnpm lint"],
+        ["terminal", "运行", "python check.py"],
+      ],
+    },
     mira: {
       seconds: 524,
       steps: 26,
@@ -158,21 +171,29 @@
       ${status === "error" ? btn("重试", "retry", "retry", "mini") : ""}
     </article>`;
   }
-  function members(open) {
+  function roster(page) {
     const rows = [
       ["lead", "idle"],
-      ["mira", "live", { open }],
+      ["mira", "live", { open: page === "expanded" }],
       ["kai", "live"],
       ["iris", "idle", { waiting: waits.wakeup }],
       ["otto", "idle", { waiting: waits.process }],
     ];
+    if (page === "expandedNine") rows.push(
+      ["rex", "idle", { waiting: waits.card }],
+      ["vic", "idle"],
+      ["stella", "live", { open: true }],
+      ["tess", "idle"],
+    );
+    return rows;
+  }
+  function members(page) {
+    const rows = roster(page);
     const working = rows.filter(([, status]) => status === "live" || status === "busy").length;
     const waiting = rows.filter(([, status, data]) => status === "idle" && data?.waiting).length;
     const summary = [working && `${working} 人工作中`, waiting && `${waiting} 人等待中`].filter(Boolean).join(" · ");
-    return `<div class="team-list">
-      <div class="line section-title"><div class="line section-caption"><h3>成员</h3><small class="team-total">${rows.length} 人</small><small class="fill">${summary}</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
-      ${rows.map((row) => member(...row)).join("")}
-    </div>`;
+    return `<div class="line section-title"><div class="line section-caption"><h3>成员</h3><small class="team-total">${rows.length} 人</small><small class="fill">${summary}</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
+      <div class="team-list">${rows.map((row) => member(...row)).join("")}</div>`;
   }
-  Object.assign(Q, { runs, waits, amount, duration, metrics, usage, progress, activity, currentActivity, member, members });
+  Object.assign(Q, { runs, waits, amount, duration, metrics, usage, progress, activity, currentActivity, member, members, roster });
 })();

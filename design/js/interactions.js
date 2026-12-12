@@ -8,43 +8,47 @@
       Q.roll(el, Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000)));
     });
   }, 1000);
-  // End the first view at the open row. If room is scarce, scroll the team,
-  // keeping the five tabs reachable. Measure final heights, even mid-transition.
+  // Reserve space for the fixed title, a neighbouring row and the task tabs.
+  // Only the middle of the card scrolls when the details exceed the available height.
   function fitMember(member) {
     const list = member.closest(".team-list");
     if (!list) return;
     const panel = list.closest(".panel");
     const rows = all(".member", list);
-    const limit = Math.max(200, Math.floor(panel.clientHeight * 0.6));
-    const before = rows.slice(0, rows.indexOf(member));
-    // Limit the middle, keeping the current action, controls and all four corners visible.
-    const progress = $(".progress", member);
-    const body = $(".member-body", member);
-    const stride = (row) => $(".member-summary", row).offsetHeight;
-    const title = $(".section-title", list);
+    const surface = list.parentElement;
+    const title = $(".section-title", surface);
+    const header = title.offsetHeight + parseFloat(getComputedStyle(title).marginTop);
     const style = getComputedStyle(list);
     const inset = parseFloat(style.paddingBlockStart);
+    const bottom = parseFloat(style.paddingBlockEnd);
     const fade = parseFloat(style.getPropertyValue("--team-fade"));
-    const header = title.offsetHeight + parseFloat(getComputedStyle(title).marginBottom) + inset;
-    const offset = header + before.reduce((s, row) => s + stride(row), 0);
+    const stride = (row) => $(".member-summary", row).offsetHeight;
+    const before = rows.slice(0, rows.indexOf(member));
+    const offset = inset + before.reduce((s, row) => s + stride(row), 0);
+    const neighbour = before.at(-1) || rows[1];
+    const reserve = neighbour ? stride(neighbour) : 0;
+    // The list usually uses at most 60% of the column. Leave at least 180px for the work area.
+    const limit = Math.floor(panel.clientHeight * 0.6);
+    const available = panel.clientHeight - 180 - header;
+    const progress = $(".progress", member);
+    const body = $(".member-body", member);
     const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-    const room = panel.clientHeight - 180 - fixed - fade - inset;
-    progress.style.maxHeight = Math.max(80, room) + "px";
+    progress.style.maxHeight = Math.max(80, available - fixed - reserve - fade - bottom) + "px";
     const bodyHeight = body.offsetHeight;
     const height = stride(member) + bodyHeight;
-    // Keep the controls clear of both fades, with space for the tabs and a task below.
-    const cap = Math.max(limit, Math.min(height + fade + inset, panel.clientHeight - 180));
+    const cap = Math.min(available, Math.max(limit - header, height + reserve + fade + bottom));
     let start = 0;
-    if (offset + height + inset > cap) {
+    if (offset + height + bottom > cap) {
       start = offset;
       for (const row of before.reverse()) {
-        if (offset - start + stride(row) + height + fade + inset > cap) break;
+        if (offset - start + stride(row) + height + fade + bottom > cap) break;
         start -= stride(row);
       }
+      start = Math.max(0, start - fade);
     }
-    // Keep the top item clear of the scroll fade, including at compact heights.
-    if (start > 0) start -= Math.max(0, Math.min(fade, cap - height - inset));
-    list.parentElement.style.setProperty("--team-cap", Math.min(cap, offset - start + height + inset) + "px");
+    const next = before.length ? 0 : reserve;
+    const visible = Math.min(cap, offset - start + height + next + bottom);
+    surface.style.setProperty("--team-cap", header + visible + "px");
     // Scroll with the expanding grid. An early scrollTo would clamp to the
     // collapsed list's range and require a second slide after the reveal.
     cancelAnimationFrame(list.fitFrame);
@@ -53,10 +57,13 @@
     const initial = fold.offsetHeight;
     function align() {
       if (!member.isConnected || !member.classList.contains("open")) return;
-      const moving = !Q.reduced() && fold.getAnimations().some((a) => a.transitionProperty === "grid-template-rows");
-      const progress = moving && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
-      list.scrollTop = from + (start - from) * progress;
-      if (moving) list.fitFrame = requestAnimationFrame(align);
+      const folding = !Q.reduced() && fold.getAnimations().some((a) => a.transitionProperty === "grid-template-rows");
+      const fraction = folding && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
+      list.scrollTop = from + (start - from) * fraction;
+      // Closing usage can shrink the surface after the fold stops, changing the scroll limit.
+      const resizing = !Q.reduced() && surface.getAnimations().some((a) => a.transitionProperty === "max-height");
+      if (folding || resizing) list.fitFrame = requestAnimationFrame(align);
+      else list.refreshEdges?.();
     }
     align();
   }
@@ -120,8 +127,9 @@
     const valid = value || $(".file-chip", box);
     send.disabled = !valid;
     send.classList.toggle("primary", !!valid);
+    const roster = Q.roster(box.closest(".desktop")?.dataset.page);
     const targets = [
-      ...new Set([...value.matchAll(/@(\w+)/g)].map((m) => m[1]).filter((n) => Object.hasOwn(Q.team, n))),
+      ...new Set([...value.matchAll(/@(\w+)/g)].map((m) => m[1]).filter((n) => roster.some(([name]) => name === n))),
     ];
     const reply = $(".replying", box);
     if (reply && reply.dataset.name !== "boss" && !targets.includes(reply.dataset.name))
@@ -130,7 +138,7 @@
     $(".picker", box)?.remove();
     const match = value.match(/@([a-z]*)$/i);
     if (match && area.value === value) {
-      box.insertAdjacentHTML("beforeend", Q.picker());
+      box.insertAdjacentHTML("beforeend", Q.picker(roster));
       all(".picker button", box).forEach((el) => (el.hidden = !el.dataset.name.startsWith(match[1])));
       if (!$(".picker button:not([hidden])", box)) $(".picker", box).remove();
       else $(".picker button:not([hidden])", box).classList.add("hover");
