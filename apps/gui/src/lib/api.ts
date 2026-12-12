@@ -704,11 +704,11 @@ export class Api {
   /** One run (a message's `run_id`). */
   run = (groupId: number, runId: number) => this.call<Run>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}`);
   /** A member's runs, newest first: the latest `RUNS_PAGE`, or those before run `before`. */
-  runs = (id: number, member?: string, before?: number) =>
+  runs = (id: number, member?: string, before?: number, limit = RUNS_PAGE) =>
     this.gcall<Run[]>(
       "GET",
       id,
-      `/runs?limit=${RUNS_PAGE}${member ? `&member=${encodeURIComponent(member)}` : ""}${before ? `&before=${before}` : ""}`,
+      `/runs?limit=${limit}${member ? `&member=${encodeURIComponent(member)}` : ""}${before ? `&before=${before}` : ""}`,
     );
   /** The lines of a run's log that end where `before` starts (a byte offset): "earlier output". */
   runLogBefore = (groupId: number, runId: number, before: number, lines = 400) =>
