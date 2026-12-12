@@ -10,7 +10,10 @@ export type Easing = "ease" | "settle" | "flow";
 const root = () => document.documentElement;
 
 /** The current value of a design token (`token("step")` → "260ms"). */
-export const token = (name: string) => getComputedStyle(root()).getPropertyValue("--" + name).trim();
+export const token = (name: string) =>
+  getComputedStyle(root())
+    .getPropertyValue("--" + name)
+    .trim();
 
 /** Whether the app's motion setting is "reduce". */
 export const reduced = () => root().dataset.motion === "reduce";
@@ -68,7 +71,7 @@ export function cascade(els: Iterable<Element>, lag = 0) {
   [...els].forEach((el, i) => arrive(el, 0, 9, lag + Math.min(i, 6) * 32));
 }
 
-const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
  * Changes a number in place: only the digits that change roll (up), aligned from the right so a carry
