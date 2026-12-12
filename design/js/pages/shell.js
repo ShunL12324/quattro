@@ -15,14 +15,17 @@
       ${badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
     </button>`;
   }
-  const rail = (active, empty) => `<aside class="rail stack">
+  const hostLabel = (offline) =>
+    `${i("link", 14)}<span class="clip">Shun 的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
+  const rail = (active, empty, offline) => `<aside class="rail stack">
     <button class="search line" data-act="palette">${i("search", 17)}<span class="fill">搜索</span><small>Ctrl K</small></button>
     <div class="rail-content fill">
       <div class="spread rail-label">群 ${tool("plus", "新建群", "new", "mini")}</div>
-      ${empty ? "" : groups.map((g, j) => (j === 4 ? `<div class="line rail-label">${i("link", 14)}Shun 的 MacBook</div>` : "") + groupRow(g, g[0] === active)).join("")}
+      ${empty ? "" : groups.map((g, j) => (j === 4 ? `<div class="line rail-label host-label" title="Shun 的 MacBook">${hostLabel(offline)}</div>` : "") + groupRow(g, g[0] === active)).join("")}
     </div>
     <div class="spread">${Q.btn("设置", "settings", "dial", "ghost")}${tool("theme", "切换主题", "theme")}</div></aside>`;
-  const chrome = () => `<div class="chrome line">${brand()}<span class="fill"></span>
+  const chrome = (page) => `<div class="chrome line">${brand()}<span class="fill"></span>
+    ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">与后台的连接断了，正在重连…</span></div>` : ""}
     ${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window")).join("")}</div>`;
   const pages = {
     chat: "工作中的群聊",
@@ -52,6 +55,11 @@
     recruit: "添加成员",
     new: "新建群",
     empty: "首次使用",
+    loading: "读取群列表",
+    bootFailed: "后台启动失败",
+    reconnecting: "后台重连中",
+    offline: "已配对电脑离线",
+    operationError: "操作失败提示",
     collapsed: "收起侧栏",
   };
   function panelContent(page, id, finished) {
@@ -60,35 +68,36 @@
     return Q.content(page, id) || board(page === "board", finished);
   }
   const panelKey = (page) =>
-    ({ organize: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
+    ({ organize: "library", operationError: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
     (["changes", "files", "library", "group"].includes(page) ? page : "board");
   const wide = (key) => ["task", "preview", "diff", "libraryDoc", "organize"].includes(key);
   function panel(page) {
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
       <div class="team-surface">${members(page === "expanded")}</div>
       <div class="work-list">${tabs(panelKey(page))}
-      <div class="panel-content">${panelContent(page)}</div></div></aside>`;
+      <div class="panel-content">${panelContent(page === "operationError" ? "library" : page)}</div></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
-  function shell(key, group = "Quattro", name = "mira") {
+  function shell(key, group, name = "mira") {
     const page = pageName(key),
-      empty = page === "empty",
+      empty = ["empty", "loading", "bootFailed"].includes(page),
+      offline = page === "offline",
       profile = page === "member";
-    const remote = page === "preview" || groups.slice(4).some((g) => g[0] === group);
-    if (page === "preview") group = groups[5][0];
+    group ??= offline || page === "preview" ? groups[5][0] : groups[0][0];
+    const remote = groups.slice(4).some((g) => g[0] === group);
     const glyph = groups.find((g) => g[0] === group)?.[1] || "folder";
     const head = `<header class="group-head"><div class="heading-in line">
       <span class="group-icon">${i(glyph, 20)}</span>
       <div class="heading-copy line"><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}</div>
-      ${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}
+      ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
       <span class="fill"></span>${page === "decision" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel")}
     </div></header>`;
-    return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}">
-      ${chrome()}${rail(group, empty)}<div class="canvas ${profile || empty ? "single" : ""}">
+    return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
+      ${chrome(page)}${rail(group, empty, offline)}<div class="canvas ${profile || empty ? "single" : ""}">
       ${empty ? "" : head}
       ${
         empty
-          ? Q.empty()
+          ? Q.empty(page)
           : profile
             ? Q.profile(name)
             : `<div class="conversation">
@@ -100,15 +109,23 @@
   function mount(container, key, group, name) {
     const previous = $(".group-row.selected", container)?.getBoundingClientRect();
     const old = $(".desktop", container);
+    const forgotten = group && old?.hasAttribute("data-forgotten");
+    const error = group && old && $(".failure", old);
     const draft = $(".composer textarea", container);
     if (group && old && draft) {
       container.drafts ??= new Map();
       container.drafts.set($(".group-head h2", old).textContent, draft.value);
     }
+    // Changing groups doesn't reconnect the computer that owns a remote group.
+    if (key === "chat" && group && ["offline", "reconnecting"].includes(old?.dataset.page)) key = old.dataset.page;
     container.innerHTML = shell(key, group, name);
     const app = $(".desktop", container),
       history = $(".history", app);
+    if (forgotten) app.setAttribute("data-forgotten", "");
+    if (error) app.append(error);
     if (key === "finish") app.finishedTasks = Q.lastSet();
+    if (key === "operationError") Q.failure(app, "资料库文件上限为 64 MiB。请缩小文件后再试。");
+    if (key === "reconnecting") Q.iconMotion($(".connection-status svg", app), true);
     if (history) {
       if (group && container.drafts?.has(group)) {
         const box = $(".composer textarea", app);
