@@ -271,13 +271,17 @@ function TaskBody({
                 type="button"
                 className="sheet-msg"
                 onClick={async () => {
-                  // one from before the chat's loaded pages: load back to it first
-                  await actions.loadThrough(card.group_id, m.id).catch(() => undefined);
-                  requestAnimationFrame(() => {
+                  const go = (behavior: ScrollBehavior) => {
                     const target = document.getElementById(`m${m.id}`);
                     target?.focus({ preventScroll: true });
-                    target?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  });
+                    target?.scrollIntoView({ behavior, block: "center" });
+                  };
+                  if (document.getElementById(`m${m.id}`)) return go("smooth");
+                  // one from before the chat's loaded pages: load back to it first, then jump
+                  // once the new rows are laid out (a smooth scroll would be pulled back to the
+                  // bottom the chat keeps to while they land)
+                  await actions.loadThrough(card.group_id, m.id).catch(() => undefined);
+                  requestAnimationFrame(() => requestAnimationFrame(() => go("instant")));
                 }}
               >
                 <b>{m.sender}</b>

@@ -275,6 +275,9 @@ export interface MemberConfig {
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
+/** How many runs a member page lists at a time. */
+export const RUNS_PAGE = 20;
+
 /** An error's text, in the language in use (keep the error, call this when rendering). */
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e ?? ""));
 
@@ -561,8 +564,19 @@ export class Api {
     patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string },
   ) => this.gcall<Card>("PATCH", id, `/cards/${cardId}`, patch);
 
-  runs = (id: number, member?: string) =>
-    this.gcall<Run[]>("GET", id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`);
+  /** A member's runs, newest first: the latest `RUNS_PAGE`, or those before run `before`. */
+  runs = (id: number, member?: string, before?: number) =>
+    this.gcall<Run[]>(
+      "GET",
+      id,
+      `/runs?limit=${RUNS_PAGE}${member ? `&member=${encodeURIComponent(member)}` : ""}${before ? `&before=${before}` : ""}`,
+    );
+  /** The lines of a run's log that end where `before` starts (a byte offset): "earlier output". */
+  runLogBefore = (groupId: number, runId: number, before: number, lines = 400) =>
+    this.call<{ text: string; before: number; end: number }>(
+      "GET",
+      `${this.root(groupRef(groupId).host)}/runs/${runId}/log?page=1&lines=${lines}&before=${before}`,
+    );
   /** The last `lines` lines of a run's log (runs are numbered per computer: the group says which). */
   runLog = (groupId: number, runId: number, lines = 400) =>
     this.call<string>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}`);

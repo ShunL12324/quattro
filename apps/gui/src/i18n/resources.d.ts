@@ -369,6 +369,7 @@ export interface Resources {
       "dismiss": "Dismiss";
       "dismissTitle": "Dismiss {{name}}?";
       "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
+      "olderRuns": "Older runs";
     };
     "run": {
       "status": {
@@ -408,6 +409,8 @@ export interface Resources {
       "showRaw": "Raw log";
       "output": "Output";
       "outputFailed": "Output (failed)";
+      "earlier_one": "Show {{count}} earlier line";
+      "earlier_other": "Show {{count}} earlier lines";
     };
     "setup": {
       "notInstalled": "not installed";
