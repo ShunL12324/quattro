@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Member, type Message } from "../../lib/api";
-import { focusComposer } from "../../lib/focus";
+import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
 import { fullTime, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { MarkdownBody } from "../chat/Markdown";
@@ -211,17 +211,9 @@ function Related({ card, messages }: { card: Card; messages: Message[] }) {
               key={m.id}
               type="button"
               className="task-msg"
-              onClick={async () => {
-                const go = (behavior: ScrollBehavior) => {
-                  const target = document.getElementById(`m${m.id}`);
-                  target?.focus({ preventScroll: true });
-                  target?.scrollIntoView({ behavior, block: "center" });
-                };
-                if (document.getElementById(`m${m.id}`)) return go("smooth");
-                // one from before the chat's loaded pages: load back to it first, then jump once
-                // the new rows are laid out
-                await actions.loadThrough(card.group_id, m.id).catch(() => undefined);
-                requestAnimationFrame(() => requestAnimationFrame(() => go("instant")));
+              onClick={() => {
+                const mounted = document.getElementById(chatMessageId(card.group_id, m.id));
+                void focusChatMessage(card.group_id, m.id, mounted ? "smooth" : "instant");
               }}
             >
               <span className="task-msg-head">
