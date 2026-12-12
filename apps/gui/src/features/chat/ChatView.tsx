@@ -22,7 +22,9 @@ export function ChatViews({ groupId }: { groupId: number }) {
     setRecent([groupId, ...recent.filter((id) => id !== groupId)].slice(0, CACHED_VIEWS));
   }
   const groups = useStore((s) => s.groups);
-  return recent
+  const prepared = useStore((s) => s.preparedChat);
+  const views = prepared === null || recent.includes(prepared) ? recent : [...recent, prepared];
+  return views
     .filter((id) => groups.some((g) => g.id === id))
     .sort((a, b) => a - b)
     .map((id) => (
@@ -108,8 +110,6 @@ function ChatView({ groupId }: { groupId: number }) {
   const anchor = useRef<{ el: Element; top: number } | null>(null);
 
   const scroller = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
   useLayoutEffect(() => {
@@ -118,22 +118,6 @@ function ChatView({ groupId }: { groupId: number }) {
     if (saved?.el.isConnected && scroller.current)
       scroller.current.scrollTop += saved.el.getBoundingClientRect().top - saved.top;
   }, [first]);
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el && messages.length && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, working.length, groupId]);
-  useEffect(() => {
-    const el = scroller.current;
-    const inner = content.current;
-    if (!el || !inner) return;
-    // the stream grows (a message, a turn's summary) or the scroller shrinks (the dock grows)
-    const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    });
-    ro.observe(inner);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [groupId]);
   useEffect(() => {
     const el = scroller.current;
     const row = first === undefined ? null : document.getElementById(chatMessageId(groupId, first));
@@ -176,19 +160,12 @@ function ChatView({ groupId }: { groupId: number }) {
       <div
         className="chat-scroll"
         ref={scroller}
-        // a jump to a message (a quote, a task's related message) focuses its row first: the chat
-        // stops keeping to the bottom, which would pull it back while rows load and lay out
-        onFocus={(e) => {
-          if (/^g-?\d+-m\d+$/.test(e.target.id)) stick.current = false;
-        }}
         onScroll={(e) => {
-          const el = e.currentTarget;
-          if (!el.clientHeight) return;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-          if (!stick.current && firstId === null && first !== undefined) setFirstId(first);
+          // The bottom is zero in a reverse scroller. Keep the reader's rows when they move up.
+          if (e.currentTarget.scrollTop < 0 && firstId === null && first !== undefined) setFirstId(first);
         }}
       >
-        <div className="chat" ref={content}>
+        <div className="chat">
           {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
           {shown.slice(start).map((m, i) => (
             <MessageRow

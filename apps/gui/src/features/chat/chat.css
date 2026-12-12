@@ -17,6 +17,8 @@
 
 /* design .history: it fades out under the group header and into the dock */
 .chat-scroll {
+  display: flex;
+  flex-direction: column-reverse;
   min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
@@ -33,6 +35,7 @@
 
 .chat {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--section);
   min-height: 100%;

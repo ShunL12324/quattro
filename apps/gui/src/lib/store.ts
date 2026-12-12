@@ -70,6 +70,8 @@ export interface State {
   /** Groups whose initial detail + message history have finished loading. */
   loaded: Record<number, boolean>;
   chatJump: { groupId: number; id: number } | null;
+  /** One likely next conversation prepared offscreen. */
+  preparedChat: number | null;
   /** The message the composer is replying to, per group. */
   replyTo: Record<number, number | null>;
   /** What the composer holds but has not sent, per group: kept while the boss looks elsewhere
@@ -185,6 +187,7 @@ let state: State = {
   cards: {},
   loaded: {},
   chatJump: null,
+  preparedChat: null,
   replyTo: {},
   drafts: {},
   seen: loadSeen(),
@@ -451,6 +454,7 @@ export const actions = {
     groupReads.delete(api);
     const groups = [...own, ...remote.flat()];
     set({ hosts });
+    const firstLoad = !state.groupsLoaded;
     const current = state.active;
     const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
     set({ groups, groupsLoaded: true });
@@ -458,16 +462,33 @@ export const actions = {
     if (active === null) set({ active: null, openCard: null, view: "chat" });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
+
+    // Once the initial view is ready, use idle time for the local conversation with the newest activity.
+    if (firstLoad) {
+      const next = own
+        .filter((g) => g.id !== active && g.last_message_id)
+        .sort((a, b) => b.last_message_id! - a.last_message_id!)[0];
+      if (next) {
+        const prepare = () => {
+          if (state.api === api && state.active === active && state.preparedChat === null && !document.hidden)
+            actions.prepareGroup(next.id);
+        };
+        if (typeof requestIdleCallback === "function") requestIdleCallback(prepare);
+        else setTimeout(prepare, 0);
+      }
+    }
   },
 
   prepareGroup(id: number) {
-    if (state.api && state.active !== id && !state.loaded[id] && state.connected !== false)
-      void loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
+    if (!state.api || state.active === id || state.loaded[id] || state.connected === false) return;
+    set({ preparedChat: id });
+    void loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
   },
 
   async select(id: number) {
     set({
       active: id,
+      preparedChat: null,
       chatJump: null,
       openCard: null,
       taskDetail: null,
