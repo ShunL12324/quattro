@@ -135,6 +135,10 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/remote/hosts/{id}", axum::routing::delete(remote_forget))
         .route("/api/remote/nearby", get(remote_nearby))
         .route("/api/r/{host}/{*rest}", axum::routing::any(crate::remote::guest::proxy))
+        .route("/api/reach", get(relay_reach))
+        .route(&format!("{g}/relay-out"), post(relay_out))
+        .route(&format!("{g}/relay"), post(crate::remote::relay::from_device))
+        .route("/api/relay/{id}/ack", post(crate::remote::relay::ack))
 }
 
 fn group(app: &App, key: &str) -> anyhow::Result<Group> {
@@ -144,10 +148,21 @@ fn group(app: &App, key: &str) -> anyhow::Result<Group> {
 async fn events(
     State(app): AppState,
     remote: Option<axum::Extension<crate::remote::host::Conn>>,
+    device: Option<axum::Extension<crate::remote::host::FromDevice>>,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let remote = remote.is_some();
-    let stream = BroadcastStream::new(app.subscribe()).filter_map(move |e| {
+    let device = device.map(|axum::Extension(d)| d.id);
+    // subscribed first: a message held meanwhile comes twice at worst (the guest takes it once)
+    let live = BroadcastStream::new(app.subscribe());
+    let held = device.map(|d| crate::remote::relay::held(&app, d)).unwrap_or_default();
+    let stream = tokio_stream::iter(held.into_iter().map(Ok)).chain(live).filter_map(move |e| {
         let e = e.ok()?;
+        // a message for a paired guest computer goes out on that computer's stream only
+        if let Event::Relay { device: to, .. } = &e
+            && device != Some(*to)
+        {
+            return None;
+        }
         // a paired computer sees the groups, not this computer's IM and remote-control settings
         if remote
             && matches!(
@@ -724,4 +739,19 @@ async fn remote_forget(State(app): AppState, Path(id): Path<i64>) -> ApiResult {
 
 async fn remote_nearby(State(app): AppState) -> Json<Value> {
     Json(json!(crate::remote::guest::nearby(&app).await))
+}
+
+// ---------------------------------------------------------------- leads across groups (crate::remote::relay)
+
+async fn relay_reach(State(app): AppState) -> ApiResult {
+    ok(crate::remote::relay::reach(&app).await?)
+}
+
+async fn relay_out(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Json(b): Json<crate::remote::relay::Out>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(crate::remote::relay::send(&app, g, b).await?)
 }

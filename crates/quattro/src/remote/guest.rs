@@ -50,6 +50,21 @@ impl Remote {
     }
 }
 
+/// Every paired host: its entry, a client that talks only to it, and whether it is online now.
+pub(super) fn links(app: &App) -> Vec<(HostEntry, Option<reqwest::Client>, bool)> {
+    let hosts = app.remote.saved().hosts.clone();
+    let rt = app.remote.guest_rt();
+    hosts
+        .into_iter()
+        .map(|h| {
+            let live = rt.hosts.get(&h.id);
+            let client = live.and_then(|l| l.client.clone());
+            let online = live.is_some_and(|l| l.view.state == "online");
+            (h, client, online)
+        })
+        .collect()
+}
+
 pub fn list(app: &App) -> Value {
     let mut v: Vec<View> = app.remote.guest_rt().hosts.values().map(|l| l.view.clone()).collect();
     v.sort_by_key(|h| h.id);
@@ -304,7 +319,12 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
 }
 
 /// The host's event stream, each event passed on as `remote_event`. Ok when cancelled.
-async fn events(app: &App, h: &HostEntry, client: &reqwest::Client, cancel: &CancellationToken) -> Result<(), Down> {
+async fn events(
+    app: &Arc<App>,
+    h: &HostEntry,
+    client: &reqwest::Client,
+    cancel: &CancellationToken,
+) -> Result<(), Down> {
     let req = client.get(format!("https://{}/api/events", h.address)).bearer_auth(&h.token).send();
     let mut res = tokio::select! {
         _ = cancel.cancelled() => return Ok(()),
@@ -341,7 +361,12 @@ async fn events(app: &App, h: &HostEntry, client: &reqwest::Client, cancel: &Can
             if let Some(data) = line.trim_end().strip_prefix("data:")
                 && let Ok(event) = serde_json::from_str::<Value>(data.trim_start())
             {
-                app.emit(Event::Relayed { host: h.id, event });
+                if event["kind"] == "relay" {
+                    // a message from a group there for a group here (crate::remote::relay)
+                    tokio::spawn(super::relay::take(app.clone(), h.clone(), client.clone(), event));
+                } else {
+                    app.emit(Event::Relayed { host: h.id, event });
+                }
             }
         }
     }

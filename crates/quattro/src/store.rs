@@ -140,6 +140,22 @@ CREATE TABLE IF NOT EXISTS runs (
     -- follow the turn on); cleared when the successor takes it
     handoff TEXT
 );
+-- Messages from a group here to a group on a paired guest computer (crate::relay): the guest picks
+-- them up over its event stream and acknowledges each; held while it is away.
+CREATE TABLE IF NOT EXISTS relay_out (
+    id INTEGER PRIMARY KEY,
+    device_id INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+-- Groups on paired guest computers that wrote to a group here: they can be answered.
+CREATE TABLE IF NOT EXISTS relay_peers (
+    device_id INTEGER NOT NULL,
+    group_name TEXT NOT NULL,
+    lead TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    PRIMARY KEY (device_id, group_name)
+);
 "#;
 
 const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, cursor, created_at";
@@ -830,6 +846,59 @@ impl Store {
         )?;
         let id = self.conn.last_insert_rowid();
         Ok(self.conn.query_row("SELECT * FROM messages WHERE id = ?", [id], message_row)?)
+    }
+
+    // ------------------------------------------------------------ cross-group messages (crate::relay)
+
+    /// Holds a message for a paired guest computer until it acknowledges it; returns its id.
+    pub fn relay_hold(&self, device_id: i64, payload: &serde_json::Value) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO relay_out (device_id, payload, created_at) VALUES (?, ?, ?)",
+            params![device_id, payload.to_string(), now()],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// The messages held for a guest computer, oldest first: (id, payload).
+    pub fn relay_held(&self, device_id: i64) -> Result<Vec<(i64, serde_json::Value)>> {
+        let mut st = self.conn.prepare("SELECT id, payload FROM relay_out WHERE device_id = ? ORDER BY id")?;
+        let rows = st.query_map([device_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = vec![];
+        for r in rows {
+            let (id, p) = r?;
+            out.push((id, serde_json::from_str(&p).unwrap_or_default()));
+        }
+        Ok(out)
+    }
+
+    /// The guest computer has it: no longer held.
+    pub fn relay_delivered(&self, device_id: i64, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM relay_out WHERE id = ? AND device_id = ?", params![id, device_id])?;
+        Ok(())
+    }
+
+    /// A guest group wrote here: it can be answered (`quattro groups` lists it).
+    pub fn relay_peer(&self, device_id: i64, group_name: &str, lead: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO relay_peers (device_id, group_name, lead, last_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (device_id, group_name) DO UPDATE SET lead = excluded.lead, last_at = excluded.last_at",
+            params![device_id, group_name, lead, now()],
+        )?;
+        Ok(())
+    }
+
+    /// (device id, group name, lead) of every guest group that wrote here.
+    pub fn relay_peers(&self) -> Result<Vec<(i64, String, String)>> {
+        let mut st = self.conn.prepare("SELECT device_id, group_name, lead FROM relay_peers ORDER BY last_at DESC")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A guest computer was removed: nothing is held for it or answered to it any more.
+    pub fn relay_forget(&self, device_id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM relay_out WHERE device_id = ?", [device_id])?;
+        self.conn.execute("DELETE FROM relay_peers WHERE device_id = ?", [device_id])?;
+        Ok(())
     }
 
     pub fn message(&self, group_id: i64, id: i64) -> Result<Message> {
