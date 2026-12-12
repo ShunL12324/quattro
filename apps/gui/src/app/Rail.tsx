@@ -74,8 +74,8 @@ export function Rail() {
     const from = list.current.querySelector<HTMLElement>(`[data-group="${before}"]`);
     const to = list.current.querySelector<HTMLElement>(`[data-group="${active}"]`);
     if (!from || !to) return;
-    const d = from.getBoundingClientRect().y - to.getBoundingClientRect().y;
-    const run = animate(to, [{ translate: `0 ${d}px` }, { translate: "none" }], "shift", "ease");
+    const above = from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const run = animate(to, [{ translate: above ? "0 -100%" : "0 100%" }, { translate: "none" }], "fade", "ease");
     if (run) (run.effect as KeyframeEffect).pseudoElement = "::before";
   }, [active]);
 
