@@ -22,7 +22,9 @@
     "unreadBy": "{{names}} haven't read it"
   },
   "notice": {
-    "log": "View log"
+    "log": "View log",
+    "more": "Show the full note",
+    "less": "Hide the note"
   },
   "composer": {
     "placeholder": "Say what you need — without @, it goes to the lead.",

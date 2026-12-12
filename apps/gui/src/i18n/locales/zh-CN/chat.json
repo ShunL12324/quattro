@@ -21,7 +21,9 @@
     "unreadBy": "{{names}} 未读"
   },
   "notice": {
-    "log": "看日志"
+    "log": "看日志",
+    "more": "显示完整备注",
+    "less": "收起备注"
   },
   "composer": {
     "placeholder": "说你要什么。不 @ 人就交给负责人。",

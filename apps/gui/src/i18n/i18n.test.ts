@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/plugin-os", () => ({
 
 const { default: i18n, initI18n, matchLocale, setLocalePref } = await import("./index");
 const { ApiError } = await import("../lib/api");
-const { noticeOf, noticeText } = await import("../lib/notice");
+const { noticeDetail, noticeOf, noticeText } = await import("../lib/notice");
 
 beforeAll(() => initI18n("en"));
 afterAll(() => vi.restoreAllMocks());
@@ -84,6 +84,16 @@ describe("notices", () => {
       meta: null,
     });
     expect(n?.code).toBe("turn_failed");
+  });
+
+  it("says a wake-up in one line and keeps its note for the detail", () => {
+    const note = "#card-138: take sample 2 with C:/tmp/memsample.ps1 -> s2.json, then verdict to @lead";
+    const wake = { code: "wake_time", params: { member: "vic", id: 1, note, set: "15:04", due: "15:09", late: null } };
+    expect(noticeText({ text: "", meta: wake })).toBe("vic is back on #card-138 as planned");
+    expect(noticeDetail(noticeOf({ text: "", meta: wake }))).toContain(note);
+    const plain = { ...wake, params: { ...wake.params, note: "check the build" } };
+    expect(noticeText({ text: "", meta: plain })).toBe("vic is back as planned");
+    expect(noticeDetail(noticeOf({ text: "", meta: { code: "reloaded", params: { member: "vic" } } }))).toBeNull();
   });
 
   it("shows an unknown notice as written", () => {
