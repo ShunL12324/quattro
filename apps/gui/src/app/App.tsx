@@ -93,7 +93,7 @@ export default function App() {
               <div className="empty">
                 <LogoMark size={48} />
                 <h3>{t("shell.bootFailed")}</h3>
-                <p className="t3">{boot}</p>
+                <p className="t3 boot-why">{boot}</p>
               </div>
             ) : !groupsLoaded ? (
               <div className="empty" role="status">

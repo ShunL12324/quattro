@@ -361,6 +361,13 @@
   position: relative;
 }
 
+/* why the app could not start: it can end with the daemon log's last lines, kept as lines */
+.boot-why {
+  max-width: 640px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .empty > .fill {
   position: absolute;
 }
