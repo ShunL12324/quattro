@@ -299,6 +299,7 @@ export interface Resources {
     "treeLabel": "Project files";
     "back": "Back to files";
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
+    "download": "Download and open";
   };
   "members": {
     "page": {
