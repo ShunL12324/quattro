@@ -9,7 +9,8 @@
    - Floating UI: .menu > .menu-list > .menu-item, .select > .select-trigger + .select-pop.
      .kbd wraps a shortcut. .chip is a control-height plate, .pill is a compact badge.
    - .av uses --s for its size and .big at 40px and up. .track > .pips is the stage gauge.
-   - .line, .stack, .spread are flex containers. .fill is a flexible child, .clip truncates.
+   - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
+     Use .cover for an absolute layer spanning its positioned container.
    - .message > .message-in > .text is the message body. .md is detail prose.
    - .desktop contains .rail and .canvas. .panel contains .team-surface and .work-list.
      .team-list > .member > .member-summary + .unfold, .work-list > .seg + .panel-content.

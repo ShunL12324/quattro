@@ -110,6 +110,10 @@ svg {
   flex: 1;
   min-width: 0;
 }
+.cover {
+  position: absolute;
+  inset: 0;
+}
 .clip {
   min-width: 0;
   overflow: hidden;
