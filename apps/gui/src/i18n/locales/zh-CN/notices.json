@@ -18,5 +18,9 @@
   "leftovers_on_done": "#card-{{card}} 已完成，但 {{member}} 还留着：{{items}}。需要关掉或清理，或者说明为什么留着。",
   "leftovers_on_dismiss": "{{member}} 离开时留下了：{{items}}。负责人会处理。",
   "library_added_file": "{{by}} 在群资料里添加了 {{name}}",
-  "library_updated_file": "{{by}} 更新了群资料 {{name}}"
+  "library_updated_file": "{{by}} 更新了群资料 {{name}}",
+  "wake_time": "{{member}} 的叫醒 #{{id}}：{{note}}（{{set}} 设的 {{due}}）",
+  "wake_time_late": "{{member}} 的叫醒 #{{id}}：{{note}}（本该 {{due}}，quattro 当时没在运行，{{fired}} 补上）",
+  "wake_condition_other": "{{member}} 的叫醒 #{{id}}：{{note}}（{{at}} 条件成立，检查了 {{count}} 次）",
+  "wake_failed": "{{member}} 的叫醒 #{{id}} 没法再检查了：{{note}}（{{why}}）"
 }
