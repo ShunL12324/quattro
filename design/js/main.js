@@ -24,11 +24,12 @@
       <nav class="line">${Object.entries(chapters)
         .map(([key, label]) => `<a href="#${key}" ${key === current ? 'aria-current="page"' : ""}>${label}</a>`)
         .join("")}</nav>
-      <div class="line guide-tools">${current === "pages" ? choice + `<a class="tool" target="_blank" href="${Q.sceneLink(page)}" title="打开独立窗口" aria-label="打开独立窗口">${i("external", 18)}</a>` : ""}
+      <div class="line guide-tools">${current === "pages" ? Q.btn(page === "story" ? "重播" : "演示", "tour", page === "story" ? "retry" : "play", "primary mini") + choice + `<a class="tool" target="_blank" href="${Q.sceneLink(page)}" title="打开独立窗口" aria-label="打开独立窗口">${i("external", 18)}</a>` : ""}
       ${tool("theme", "切换深浅主题", "theme")}${tool(Q.reduced() ? "play" : "pause", Q.reduced() ? "开启动效" : "减少动效", "motion")}</div>`;
     $("#pageName")?.addEventListener("change", (e) => jump(e.target.value));
   }
   function jump(key) {
+    if (location.hash === "#pages/" + key) return render();
     location.hash = "pages/" + pageName(key);
   }
   function render() {
@@ -42,7 +43,8 @@
     else sections[current](chapter);
     animate(chapter, [{ opacity: 0.6 }, { opacity: 1 }], "fade");
   }
-  const head = (title, desc) => `<header class="intro"><h1>${title}</h1><p>${desc}</p></header>`;
+  const head = (title, desc) =>
+    `<header class="intro"><div class="eyebrow">QUATTRO　 /　 0${Object.keys(chapters).indexOf(current) + 1}</div><h1>${title}</h1><p>${desc}</p></header>`;
   const part = (name, note, body, cls = "") =>
     `<section class="spec-part ${cls}"><div><h2>${name}</h2><p>${note}</p></div><div class="samples">${body}</div></section>`;
   const sample = (name, html, cls = "") =>

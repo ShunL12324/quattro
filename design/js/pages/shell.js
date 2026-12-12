@@ -10,7 +10,7 @@
   ];
   function groupRow([name, icon, badge], selected = false) {
     return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" title="${name}">
-      <span class="group-icon">${i(icon, 17)}</span>
+      <span class="group-icon">${i(icon, 20)}</span>
       <span class="clip fill">${name}</span>
       ${!selected && badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
     </button>`;
@@ -26,6 +26,7 @@
     ${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window")).join("")}</div>`;
   const pages = {
     chat: "工作中的群聊",
+    story: "连续演示",
     expanded: "展开成员",
     member: "成员详情",
     board: "任务看板",
@@ -34,6 +35,7 @@
     answered: "已经答复",
     mention: "提及成员",
     attached: "附件草稿",
+    path: "粘贴文件路径",
     changes: "改动",
     diff: "查看差异",
     files: "文件",
@@ -49,9 +51,9 @@
     empty: "首次使用",
     collapsed: "收起侧栏",
   };
-  function panelContent(page, id) {
-    if (page === "task") return Q.taskDetail(id);
-    return Q.content(page, id) || board(page === "board");
+  function panelContent(page, id, finished) {
+    if (page === "task") return Q.taskDetail(id, finished);
+    return Q.content(page, id) || board(page === "board", finished);
   }
   const panelKey = (page) =>
     ({ diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
@@ -60,8 +62,8 @@
   function panel(page) {
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
       ${members(page === "expanded")}${page === "decision" ? pin() : ""}
-      ${tabs(panelKey(page))}
-      <div class="panel-content">${panelContent(page)}</div></aside>`;
+      <div class="work-list">${tabs(panelKey(page))}
+      <div class="panel-content">${panelContent(page)}</div></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
   function shell(key, group = "Quattro", name = "mira") {
@@ -71,7 +73,7 @@
     const remote = page === "preview" || groups.slice(4).some((g) => g[0] === group);
     if (page === "preview") group = groups[5][0];
     const glyph = groups.find((g) => g[0] === group)?.[1] || "folder";
-    const head = `<header class="group-head line"><span class="group-icon">${i(glyph, 17)}</span><h2 class="clip">${group}</h2>${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}<span class="fill"></span>${profile ? "" : tool("panel", "切换侧栏", "panel")}</header>`;
+    const head = `<header class="group-head line"><span class="group-icon">${i(glyph, 20)}</span><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}<span class="fill"></span>${profile ? "" : tool("panel", "切换侧栏", "panel")}</header>`;
     return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}">
       ${chrome()}${rail(group, empty)}<div class="canvas ${profile || empty ? "single" : ""}">
       ${empty ? "" : head}
@@ -93,9 +95,12 @@
     if (history) {
       history.scrollTop = history.scrollHeight;
       // Follow the latest reply across panel-width changes, unless reading history.
-      let follow = true;
+      let follow = true,
+        previous = history.scrollTop;
       history.addEventListener("scroll", () => {
-        follow = history.scrollHeight - history.clientHeight - history.scrollTop < 4;
+        if (history.scrollHeight - history.clientHeight - history.scrollTop < 4) follow = true;
+        else if (history.scrollTop < previous) follow = false;
+        previous = history.scrollTop;
       });
       const observer = new ResizeObserver(() => {
         if (!history.isConnected) {
@@ -106,6 +111,26 @@
       });
       observer.observe(history);
       observer.observe($(".stream", history));
+    }
+    const fades = new ResizeObserver(() => {
+      if (!app.isConnected) return fades.disconnect();
+      for (const list of Q.all(".team-list,.panel-content", app)) setEdges(list);
+    });
+    function setEdges(list) {
+      list.classList.toggle("scrolled", list.scrollTop > 1);
+      list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+    }
+    for (const list of Q.all(".team-list,.panel-content", app)) {
+      list.addEventListener("scroll", () => setEdges(list));
+      fades.observe(list);
+      let observed;
+      list.refreshEdges = () => {
+        if (observed) fades.unobserve(observed);
+        observed = list.firstElementChild;
+        if (observed) fades.observe(observed);
+        setEdges(list);
+      };
+      list.refreshEdges();
     }
     const pin = $(".pin", app);
     if (pin) {
@@ -118,6 +143,7 @@
       history.addEventListener("scroll", update);
       update();
     }
+    if (key === "story") Q.story(app);
     if (key === "expanded") Q.fitMember($(".member.open", app));
     if (["new", "settings", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     return app;

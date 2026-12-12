@@ -1,206 +1,149 @@
-/* Use the desktop renderers on a short timeline. Each replay owns its stage. */
 Q.sections.motion = (el) => {
-  const { $, all, head, part, btn, member, animate, message, composer, steps, decision, card, i } = Q;
-  const memberRun = {
-    ...Q.runs.mira,
-    steps: 25,
-    tokens: [14320, 158610, 8670, 4260],
-    recent: [["search", "查看", "attachments.ts"]],
-  };
-  const live = '<div class="typing-avs line dim">' + Q.av("kai", 32) + "kai 正在输入…</div>";
-  const task = card([105, "附件一键存入群资料", "mira", 1]);
-  const lead = (icon, text) => `<div class="line section-title">${i(icon)}${text}</div>`;
+  const { $, all, i, token, head, part, member, btn, animate } = Q;
+  const frame = (label, description, layout, initial, steps) => ({ label, description, layout, initial, steps });
+  const source = () =>
+    Q.message(
+      "mira",
+      `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}。文件校验值一致，原来的附件也还在。`,
+      "14:21",
+      Q.steps(Q.runs.mira, false),
+    );
+  const tab = () => Q.tabs("board") + '<div class="destination">' + Q.card(Q.cards[1]) + "</div>";
+  const attachment = () => `<div class="handoff">${Q.sheet()}<span class="doc-preview">${Q.av("fox", 28)}</span></div>`;
   const scenes = [
-    [
-      "成员开始工作",
-      "名字和头像固定。动作落位后再显示数字，下一步只更新发生变化的部分。结束后回到一行。",
-      () => member("mira"),
-      [
-        [
-          150,
-          (s) => {
-            s.innerHTML = member("mira", "live", false, memberRun);
-            animate($(".action", s), [
-              { opacity: 0, translate: "0 -4px" },
-              { opacity: 1, translate: "none" },
-            ]);
-            animate($(".metrics", s), [{ opacity: 0 }, { opacity: 1 }], "step", "ease", 45);
-          },
-        ],
-        [
-          1250,
-          (s) => {
-            s.innerHTML = member("mira", "live");
-            all(".action,.metrics b", s).forEach((item, j) =>
-              animate(
-                item,
-                [
-                  { opacity: 0, translate: "0 4px" },
-                  { opacity: 1, translate: "none" },
-                ],
-                "step",
-                "ease",
-                j * 45,
-              ),
-            );
-          },
-        ],
-        [
-          2800,
-          (s) => {
-            s.innerHTML = member("mira");
-            animate($(".dim", s), [{ opacity: 0 }, { opacity: 1 }]);
-          },
-        ],
-      ],
-    ],
-    [
-      "发送消息",
-      "箭头向上，气泡从输入框上方落位。回执晚 45 ms 进入。",
-      () => composer("typing"),
-      [
-        [150, (s) => Q.iconMotion($(".ic-send", s), true)],
-        [
-          320,
-          (s) => {
-            s.innerHTML = message("boss", "@mira 远程打开也试一下。", "刚刚") + composer();
-            animate(
-              $(".text", s),
-              [
-                { opacity: 0, transform: "translateY(10px)" },
-                { opacity: 1, transform: "none" },
-              ],
-              "step",
-              "settle",
-            );
-            animate($(".receipt", s), [{ opacity: 0 }, { opacity: 1 }], "fade", "ease", 45);
-          },
-        ],
-      ],
-    ],
-    [
-      "消息到达",
-      "正在输入的头像留在原位，正文先出现，步骤稍后跟上。看历史时保持阅读位置。",
-      () => '<div class="line dim">' + Q.av("kai", 32) + "kai</div>",
-      [
-        [100, (s) => (s.innerHTML = live)],
-        [
-          1150,
-          (s) => {
-            s.innerHTML = message("kai", "恢复后两台电脑都收到了新版本。", "14:29", steps(Q.runs.kai, false));
-            animate($(".message-in", s), [
-              { opacity: 0, translate: "0 5px" },
-              { opacity: 1, translate: "none" },
-            ]);
-            animate($(".steps", s), [{ opacity: 0 }, { opacity: 1 }], "fade", "ease", 45);
-          },
-        ],
-      ],
-    ],
-    [
+    frame(
       "任务完成",
-      "卡片沿两组之间的真实距离移动。位置稳定后，阶段图标再写出对勾。",
-      () => lead("stage-active", "进行中") + task + lead("stage-done", "已完成"),
+      "点最后一项的圆环。确认勾选后，行收拢，勾飞入右上角的新一段。进度和两个分组的计数在落点一起更新。",
+      "tasks",
+      () => Q.board(),
+      [[400, (s) => $(".subtasks [data-act=complete]", s)?.click()]],
+    ),
+    frame(
+      "提交答复",
+      "从可选到选中，确认按钮在原位变成提交状态。成功后等 300 ms，再将整张卡收成一行答复。",
+      "question",
+      () => Q.decision(),
       [
+        [410, (s) => $("[data-choice]", s)?.click()],
+        [1220, (s) => $("[data-act=answer]", s)?.click()],
+      ],
+    ),
+    frame(
+      "消息到达",
+      "发言者先出现，按词组逐段显现正文。引用占据最终宽度，步骤最后出现。回看历史时不改变阅读位置。",
+      "reply",
+      source,
+      [[0, (s) => Q.streamText($(".message", s))]],
+    ),
+    frame(
+      "附件存入资料",
+      "保留原附件。缩略图走过两个位置的实际距离，缩小到资料行的图标，再落下确认标记。",
+      "attachment",
+      attachment,
+      [
+        [320, (s) => Q.carry($(".cast", s), $(".doc-preview", s))],
         [
-          400,
+          860,
           (s) => {
-            const y = $(".task-card", s).getBoundingClientRect().top;
-            s.innerHTML =
-              lead("stage-active", "进行中") +
-              lead("stage-done", "已完成") +
-              card([105, "附件一键存入群资料", "mira", 2]);
-            const item = $(".task-card", s),
-              dy = y - item.getBoundingClientRect().top;
-            animate(item, [{ translate: `0 ${dy}px` }, { translate: "none" }], "shift", "flow");
-            animate(
-              all(".section-title", s)[1],
-              [{ translate: `0 ${item.offsetHeight}px` }, { translate: "none" }],
-              "shift",
-              "flow",
-            );
+            const box = $(".doc-preview", s);
+            box.innerHTML = i("check", 18);
+            box.classList.add("ok");
+            Q.iconMotion($("svg", box), true);
           },
         ],
-        [740, (s) => Q.iconMotion($(".task-card .ic-stage-done", s), true)],
       ],
-    ],
-    [
-      "打开成员详情",
-      "在原行下展开，周围内容让位。再次点按可中途反转。",
+    ),
+    frame(
+      "成员工作中",
+      "名字固定，只翻动变化的数字。来自同一轮的步数、用量、当前动作同时更新。",
+      "counter",
+      () => member("kai", "live"),
+      [[520, Q.updateRun]],
+    ),
+    frame(
+      "展开与收起",
+      "概要行固定，下面的成员让出位置。再次点按可以从当前高度反向收起。",
+      "expand",
       () => member("mira", "live") + member("kai"),
       [
-        [200, (s) => $(".member-summary", s).click()],
-        [2400, (s) => $(".member-summary", s).click()],
+        [220, (s) => $(".member-summary", s).click()],
+        [2480, (s) => $(".member-summary", s).click()],
       ],
-    ],
-    [
-      "发起与答复",
-      "问题进入时先出现说明。选择后出现确认按钮，确认后保留答案，移除提示色。",
-      () => decision(),
+    ),
+    frame("发送消息", "箭头向上，消息从输入框上方落位。回执跟在气泡后出现。", "compose", () => Q.composer("typing"), [
+      [160, (s) => Q.iconMotion($(".ic-send", s), true)],
       [
-        [
-          80,
-          (s) =>
-            animate($(".decision", s), [
-              { opacity: 0, translate: "0 8px" },
+        340,
+        (s) => {
+          s.innerHTML = Q.message("boss", "@mira 远程打开也试一下。", "刚刚") + Q.composer();
+          animate(
+            $(".text", s),
+            [
+              { opacity: 0, translate: "0 10px" },
               { opacity: 1, translate: "none" },
-            ]),
-        ],
-        [900, (s) => $("[data-choice]", s).click()],
-        [2050, (s) => $("[data-act=answer]", s)?.click()],
+            ],
+            "step",
+            "settle",
+          );
+          animate($(".receipt", s), [{ opacity: 0 }, { opacity: 1 }], "fade", "ease", parseFloat(token("beat")));
+        },
       ],
-    ],
-    [
-      "切换页签",
-      "选中底色先滑动，内容从右侧 10 px 处进入。快速跨过多个页签时保持文字与图形对齐。",
-      () => Q.tabs("board") + '<div class="destination">' + task + "</div>",
+    ]),
+    frame("切换页签", "底色移向选择项，图形和字不动。内容从侧面进入 10 px。", "tabs", tab, [
       [
-        [
-          500,
-          (s) => {
-            Q.select($("[data-key=library]", s));
-            const body = $(".destination", s);
-            body.innerHTML = Q.content("library");
-            animate(body, [
-              { opacity: 0, translate: "10px 0" },
-              { opacity: 1, translate: "none" },
-            ]);
-          },
-        ],
+        420,
+        (s) => {
+          Q.select($("[data-key=library]", s));
+          const body = $(".destination", s);
+          body.innerHTML = Q.content("library");
+          animate(body, [
+            { opacity: 0, translate: "10px 0" },
+            { opacity: 1, translate: "none" },
+          ]);
+        },
       ],
-    ],
+    ]),
   ];
   el.innerHTML =
-    head("动效", "短动作跟手，长动作说明去向。逐项播放，或直接操作示例。右上角可以减少动效，保留全部状态变化。") +
+    head("动效", "动作从触发处开始，结束在结果出现的地方。右上角可以减少动效，保留相同的操作和结果。") +
     part(
-      "时间与曲线",
-      "悬停和按压在 100 ms 内反馈。切换主题只变色。位移动画使用 ease，面板和折叠使用 flow，开关和气泡使用 settle。图标的各笔可错开，单次动作约 240 至 410 ms。",
-      `<div class="plate stack">${["touch", "fade", "step", "shift", "beat", "ease", "flow", "settle"].map((key, j) => `<div class="spread"><span>${["触碰", "淡入淡出", "操作", "布局调整", "跟随间隔", "到位", "开合", "轻回弹"][j]}</span><code>${key}　${Q.token(key)}</code></div>`).join("")}</div>`,
+      "连续演示",
+      "在工作中的群聊里，从存入附件走到答复决定。点按或滚动可以接管演示。",
+      `<div>${btn("播放完整过程", "tour", "play", "primary")}</div>`,
     ) +
     scenes
-      .map(([name, desc, initial], j) =>
+      .map(({ label, description, initial, layout }, j) =>
         part(
-          name,
-          desc,
-          `<div class="plate scene">
-      <div class="spread"><small>${j + 1} / ${scenes.length}</small>${btn("播放", "replay", "play")}</div>
-      <div class="demo demo-${j}">${initial()}</div></div>`,
+          label,
+          description,
+          `
+      <div class="scene">
+        <div class="spread"><small>0${j + 1}　/　0${scenes.length}</small>${btn("播放", "replay", "play")}</div>
+        <div class="demo demo-${layout}"><div>${initial()}</div></div>
+      </div>`,
         ),
       )
-      .join("");
-  all(".scene", el).forEach((figure, j) => {
-    const button = $("[data-act=replay]", figure);
+      .join("") +
+    part(
+      "时间与曲线",
+      "手势与轻触快速响应。开合用 flow，位移用 ease，开关和气泡用 settle。跨面板飞行 520 ms，图标的各笔依次跟随。",
+      `<div class="plate stack">${["touch", "fade", "step", "shift", "beat", "ease", "flow", "settle"].map((key, j) => `<div class="spread"><b>${["触碰", "淡入淡出", "操作", "布局调整", "跟随间隔", "到位", "开合", "轻回弹"][j]}</b><code>${key}　${token(key)}</code></div>`).join("")}</div>`,
+    );
+  all(".scene", el).forEach((stage, j) => {
+    const button = $("[data-act=replay]", stage);
+    const { initial, steps } = scenes[j];
     button.onclick = () => {
-      const stage = $(".demo", figure),
-        [, , initial, timeline] = scenes[j];
       const host = document.createElement("div");
       host.innerHTML = initial();
-      stage.replaceChildren(host);
-      button.innerHTML = i("retry") + "重新播放";
-      for (const [at, frame] of timeline)
-        setTimeout(() => {
-          if (host.isConnected) frame(host);
-        }, at);
+      $(".demo", stage).replaceChildren(host);
+      button.innerHTML = i("retry") + "重播";
+      for (const [time, run] of steps)
+        setTimeout(
+          () => {
+            if (host.isConnected) run(host);
+          },
+          Q.reduced() ? 0 : time,
+        );
     };
   });
 };
