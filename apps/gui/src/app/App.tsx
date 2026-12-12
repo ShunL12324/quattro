@@ -63,11 +63,6 @@ export default function App() {
       window.removeEventListener("drop", blockFileNav);
     };
   }, []);
-  useEffect(() => {
-    if (!error) return;
-    const t = setTimeout(() => actions.fail(null), 5000);
-    return () => clearTimeout(t);
-  }, [error]);
   const hasApi = !!api;
   useLayoutEffect(() => {
     if (connected === false) iconMotion(bannerRef.current?.querySelector("svg.ic-link"), true);
@@ -127,6 +122,7 @@ export default function App() {
           )}
         </div>
       </MachineContext.Provider>
+      {/* a failure stays until it is closed (or the next one replaces it): it is there to be read */}
       {error && (
         <div ref={toastRef} className="toast toast--float" role="alert">
           <Icon name="warning" size={16} />

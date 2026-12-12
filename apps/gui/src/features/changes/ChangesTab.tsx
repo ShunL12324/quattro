@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type Commit, errorText, inTauri, isRemote } from "../../lib/api";
+import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { EMPTY, groupChanges, useStore } from "../../lib/store";
@@ -36,6 +36,18 @@ function Badge({ status }: { status: string }) {
       {name ? t(`status.${name}.short`) : status}
     </span>
   );
+}
+
+/** An older daemon lists at most 30 commits ahead and no total: 30 may then mean more. */
+const AHEAD_LISTED = 30;
+
+/** A root's commits not yet in its base, counted ("30+" when an older daemon gives no total). */
+function aheadCount(r: ChangeRoot, key: "ahead" | "commitCount") {
+  const base = r.base ?? "";
+  if (r.ahead_total !== undefined) return i18n.t(`changes:${key}`, { count: r.ahead_total, base });
+  return r.ahead.length >= AHEAD_LISTED
+    ? i18n.t(`changes:${key}`, { count: r.ahead.length, base, context: "more" })
+    : i18n.t(`changes:${key}`, { count: r.ahead.length, base });
 }
 
 export function ChangesTab({ groupId }: { groupId: number }) {
@@ -107,6 +119,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           </div>
         </section>
       )}
+      {!!changes?.hidden && <p className="ptab-note">{t("rootsHidden", { count: changes.hidden })}</p>}
       {roots.map((r) => (
         <section className="changes-sec" key={r.path}>
           <h3 title={r.path}>
@@ -139,13 +152,13 @@ export function ChangesTab({ groupId }: { groupId: number }) {
               onClick={() =>
                 show({
                   title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
-                  sub: () => i18n.t("changes:commitCount", { count: r.ahead.length }),
+                  sub: () => aheadCount(r, "commitCount"),
                   load: async () => (await api.diff(groupId, r.path, "ahead")).text,
                 })
               }
             >
               <Icon name="branch" size={14} />
-              <span className="changes-path">{t("ahead", { count: r.ahead.length, base: r.base ?? "" })}</span>
+              <span className="changes-path">{aheadCount(r, "ahead")}</span>
               <Go />
             </button>
           )}
