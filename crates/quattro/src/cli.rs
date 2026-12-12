@@ -622,6 +622,27 @@ fn message_parts(
 }
 
 /// Who the caller is and which group it acts in.
+/// The environment variable that shows the CLI runs inside an AI agent's session (Claude Code,
+/// Codex, Antigravity), if one does.
+fn agent_session() -> Option<String> {
+    std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).find(|k| {
+        k == "CLAUDECODE" || k.starts_with("CODEX_") || k.starts_with("AGY_") || k.starts_with("ANTIGRAVITY_")
+    })
+}
+
+/// Who the CLI acts as: `$QUATTRO_MEMBER`, else the boss. An agent's session never becomes the
+/// boss by accident: members are given their name, so one without it (a session that lost its
+/// environment) is refused unless `QUATTRO_MEMBER=boss` asks for the boss on purpose.
+fn identity(member: Option<String>, agent: Option<String>) -> Result<String> {
+    match (member.filter(|m| !m.is_empty()), agent) {
+        (Some(m), _) => Ok(m),
+        (None, None) => Ok(BOSS.into()),
+        (None, Some(var)) => bail!(
+            "QUATTRO_MEMBER is not set, and this runs in an agent's session ({var} is set): not acting as the boss.              Members get QUATTRO_MEMBER from Quattro; set QUATTRO_MEMBER=<your name>, or QUATTRO_MEMBER=boss to act as the boss on purpose"
+        ),
+    }
+}
+
 struct Ctx {
     client: Client,
     me: String,
@@ -631,7 +652,7 @@ struct Ctx {
 impl Ctx {
     fn new(group: Option<String>) -> Result<Self> {
         let client = Client::new();
-        let me = std::env::var("QUATTRO_MEMBER").unwrap_or_else(|_| BOSS.into());
+        let me = identity(std::env::var("QUATTRO_MEMBER").ok(), agent_session())?;
         let group = match group.or_else(|| std::env::var("QUATTRO_GROUP").ok()) {
             Some(g) => g,
             None => {
@@ -1249,7 +1270,22 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
 
 #[cfg(test)]
 mod tests {
-    use super::{check_text, duration, given_or_moved, team_usage, wildcard};
+    use super::{BOSS, check_text, duration, given_or_moved, identity, team_usage, wildcard};
+
+    #[test]
+    fn an_agent_session_never_acts_as_the_boss_by_accident() {
+        let some = |s: &str| Some(s.to_string());
+        // a member is who its environment says
+        assert_eq!(identity(some("kai"), some("CLAUDECODE")).unwrap(), "kai");
+        // a person's terminal without a member name: the boss
+        assert_eq!(identity(None, None).unwrap(), BOSS);
+        // an agent's session that lost its name: refused, naming why
+        let e = identity(None, some("CLAUDECODE")).unwrap_err().to_string();
+        assert!(e.contains("CLAUDECODE") && e.contains("QUATTRO_MEMBER=boss"));
+        assert!(identity(some(""), some("CODEX_THREAD_ID")).is_err());
+        // asked for on purpose
+        assert_eq!(identity(some("boss"), some("CLAUDECODE")).unwrap(), BOSS);
+    }
 
     #[test]
     fn a_moved_daemon_is_followed_only_when_the_given_one_is_gone() {
