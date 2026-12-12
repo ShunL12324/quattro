@@ -1158,6 +1158,26 @@ impl Store {
         Ok(st.query_map(params![group_id, after, before, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The newest messages after `after` not sent by `except`, oldest first: at most `limit`, and
+    /// within about `max_bytes` of text (the newest one always).
+    pub fn unseen(&self, group_id: i64, after: i64, except: &str, limit: i64, max_bytes: usize) -> Result<Vec<Message>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT * FROM messages WHERE group_id = ? AND id > ? AND sender != ? ORDER BY id DESC LIMIT ?")?;
+        let mut out = vec![];
+        let mut bytes = 0;
+        for m in st.query_map(params![group_id, after, except, limit], message_row)? {
+            let m = m?;
+            bytes += m.text.len();
+            if bytes > max_bytes && !out.is_empty() {
+                break;
+            }
+            out.push(m);
+        }
+        out.reverse();
+        Ok(out)
+    }
+
     /// Number of messages after `after`, not sent by `except`.
     pub fn count_unseen(&self, group_id: i64, after: i64, except: &str) -> Result<i64> {
         Ok(self.conn.query_row(
