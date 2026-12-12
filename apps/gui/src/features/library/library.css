@@ -1,154 +1,66 @@
-/* The 资料 tab (LibraryTab.tsx; design/css/pages.css .listing, .document, .detail .block): documents
- * by folder, a document with its actions, and the writing / versions dialogs. */
-.library {
-  display: flex;
-  flex-direction: column;
-  padding: 0 0 var(--md);
+/* The 资料 tab (LibraryTab.tsx). The list, its folders, the empty state and the reader are drawn by
+ * the kit (design/css/pages.css .library-list, .library-folder, .document, .library-empty,
+ * .doc-reader); what follows is only what the app's markup adds: icon boxes, the picture thumbnail
+ * and the reader in the panel's own detail frame. */
+
+/* an icon renders in a display: contents box, so its svg is the row's grid item */
+.library-list .document > .svgbox > svg {
+  justify-self: center;
+  margin-top: var(--hair);
+  color: var(--text-4);
 }
 
-.doc-folder > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  min-height: var(--panel-row);
-  padding: var(--tight) var(--row-pad);
-  border-radius: var(--r-row);
-  font: var(--item);
-  color: var(--text-2);
-  list-style: none;
-  cursor: pointer;
-  transition: background-color var(--touch);
+.library-folder > summary > .svgbox > svg {
+  color: var(--text-4);
 }
 
-.doc-folder > summary::-webkit-details-marker {
+.library-folder > summary::-webkit-details-marker {
   display: none;
 }
 
-.doc-folder > summary:hover {
-  background: var(--surface-hover);
-}
-
-.doc-folder > summary > :is(svg, .svgbox) {
-  flex: none;
-  color: var(--text-4);
-}
-
-.doc-folder > summary .clip {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.doc-folder > summary .ic-chevron-right {
+.library-folder > summary > .svgbox:last-child > svg {
   transition: rotate var(--step) var(--ease);
 }
 
-.doc-folder[open] > summary .ic-chevron-right {
+.library-folder[open] > summary > .svgbox:last-child > svg {
   rotate: 90deg;
 }
 
-.doc-folder[open] > .doc-list {
-  animation: arrive var(--step) var(--ease);
-}
-
-.doc-list {
-  display: flex;
-  flex-direction: column;
-  padding-left: var(--section);
-}
-
-.doc-list--root {
-  padding-left: 0;
-}
-
-/* a document: its mark, then name, summary and who changed it, stacked */
-.document {
-  display: grid;
-  grid-template-columns: var(--lg) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--hair) var(--sm);
-  width: 100%;
-  padding: var(--sm) var(--row-pad);
-  border: 0;
-  border-radius: var(--r-row);
-  text-align: start;
-  color: var(--text-2);
-  background: transparent;
-  cursor: pointer;
-  transition: background-color var(--touch);
-}
-
-.document:hover {
-  background: var(--inset);
-}
-
-/* a picture keeps a thumbnail wide enough to read */
-.document:has(> .doc-thumb) {
-  grid-template-columns: var(--section) minmax(0, 1fr);
-}
-
-.document > :first-child {
-  color: var(--text-4);
-}
-
-.document > :not(:first-child) {
-  min-width: 0;
-}
-
-.doc-thumb {
-  width: var(--section);
-  height: var(--section);
+/* a picture's own thumbnail in the icon's place */
+.library-list .doc-preview {
+  justify-self: center;
+  overflow: hidden;
   border-radius: var(--r-inline);
-  object-fit: cover;
   background: var(--surface-sunken);
 }
 
-.doc-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--item);
-  color: var(--text-2);
+.doc-preview > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.doc-summary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--control);
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.doc-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--tight);
-  min-width: 0;
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
+.library-empty > .svgbox > svg {
+  margin-bottom: var(--sm);
   color: var(--text-4);
 }
 
-.doc-meta .av {
-  --s: 18px;
+/* the reader: the path as the title, who changed it, when and the size under it, then a rule */
+.pdetail.doc-reader .pdetail-title {
+  font: var(--emphasis);
 }
 
-.doc-sub {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--xs);
+.pdetail.doc-reader .pdetail-sub {
+  padding-bottom: var(--md);
+  border-bottom: var(--stroke) solid var(--line);
 }
 
-/* the document itself, on an inset block */
-.doc-block {
-  padding: var(--lg);
-  border-radius: var(--r-block);
-  background: var(--inset);
+.doc-text {
+  font: var(--reading);
   color: var(--text-2);
   overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .doc-image {

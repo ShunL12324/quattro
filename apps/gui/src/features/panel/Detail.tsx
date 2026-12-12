@@ -14,6 +14,7 @@ export function Detail({
   sub,
   tools,
   actions,
+  className = "",
   children,
 }: {
   /** Where going back returns to, e.g. "改动". */
@@ -25,6 +26,8 @@ export function Detail({
   tools?: ReactNode;
   /** The detail's actions, in a row under the body (open, versions, download). */
   actions?: ReactNode;
+  /** A variant of the frame (the library's reader: `doc-reader`). */
+  className?: string;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -45,7 +48,7 @@ export function Detail({
     return () => window.removeEventListener("keydown", esc);
   }, [onBack]);
   return (
-    <div className="pdetail" ref={root}>
+    <div className={`pdetail ${className}`} ref={root}>
       <div className="pdetail-bar">
         <button ref={backRef} type="button" className="btn mini ghost pdetail-back" onClick={onBack}>
           <Icon name="reply" size={14} />
