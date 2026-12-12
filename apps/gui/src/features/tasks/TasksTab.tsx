@@ -15,7 +15,16 @@ export function TasksTab({ groupId }: { groupId: number }) {
   if (card) return <TaskDetail key={card.id} card={card} />;
   return (
     <div className="ptab-body task-tab">
-      {cards.length ? <Board groupId={groupId} cards={cards} /> : <p className="ptab-note">{t("note")}</p>}
+      {cards.length ? (
+        <Board groupId={groupId} cards={cards} />
+      ) : (
+        <>
+          <div className="section-title">
+            <h3>{t("progressTitle")}</h3>
+          </div>
+          <p className="panel-note">{t("note")}</p>
+        </>
+      )}
     </div>
   );
 }

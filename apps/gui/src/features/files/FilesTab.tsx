@@ -117,8 +117,7 @@ function Browser({
   return (
     <div className="browser" ref={host}>
       <div className="section-title">
-        <b>{t("title")}</b>
-        <span className="grow" />
+        <h3 className="grow">{t("title")}</h3>
         {list && (
           <small>
             <span className="quantity" ref={count} />

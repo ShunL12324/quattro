@@ -289,8 +289,11 @@
   color: var(--text-2);
 }
 
+/* the icon centred on the step's first line */
 .runlog-step > .svgbox {
-  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  height: 1lh;
   color: var(--text-4);
 }
 
@@ -373,7 +376,7 @@
 }
 
 .effort-pick--dense .seg button {
-  padding: 0 5px;
+  padding: 0 var(--xs);
   font-size: var(--text-xs);
 }
 
