@@ -4,8 +4,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use anyhow::{Context, Result, bail, ensure};
+use crate::coded::coded;
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::{file, normalize, version_path, versions_dir};
 
@@ -41,6 +43,14 @@ struct Rename {
     to: PathBuf,
 }
 
+fn label(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")
+}
+
+fn destination_exists(name: &str) -> anyhow::Error {
+    coded("library_destination_exists", json!({ "name": name }), format!("destination already exists: {name}"))
+}
+
 fn checked_path(root: &Path, path: &Path) -> Result<()> {
     path.strip_prefix(root)?;
     for current in path.ancestors().take_while(|p| p.starts_with(root)) {
@@ -53,19 +63,32 @@ fn checked_path(root: &Path, path: &Path) -> Result<()> {
         let link = std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0;
         #[cfg(not(windows))]
         let link = meta.is_symlink();
-        ensure!(!link, "library path contains a link: {}", current.display());
+        if link {
+            let name = label(root, current);
+            return Err(coded(
+                "library_batch_link",
+                json!({ "name": name }),
+                format!("library path contains a link: {name}"),
+            ));
+        }
     }
     Ok(())
 }
 
-fn revision(path: &Path, expected: Option<&str>) -> Result<String> {
-    let meta = fs::metadata(path)?;
-    ensure!(meta.is_file(), "not a document: {}", path.display());
+fn revision(path: &Path, name: &str, expected: Option<&str>) -> Result<String> {
+    let meta = fs::metadata(path).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => super::not_found(name),
+        _ => e.into(),
+    })?;
+    ensure!(meta.is_file(), coded("library_not_document", json!({ "name": name }), format!("not a document: {name}")));
     let stamp = |time: std::io::Result<std::time::SystemTime>| {
         time.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|t| t.as_nanos()).unwrap_or(0)
     };
     let key = format!("{}-{}-{}", meta.len(), stamp(meta.modified()), stamp(meta.created()));
-    ensure!(expected.is_none_or(|e| e == key), "document changed since this operation: {}", path.display());
+    ensure!(
+        expected.is_none_or(|e| e == key),
+        coded("library_batch_stale", json!({ "name": name }), format!("document changed since this operation: {name}"))
+    );
     Ok(key)
 }
 
@@ -122,22 +145,34 @@ fn history_files(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
-    ensure!(!batch.ops.is_empty(), "no documents selected");
+    ensure!(!batch.ops.is_empty(), coded("library_selection_empty", json!({}), "no documents selected"));
     let mut renames = Vec::new();
     let mut undo = Vec::new();
     for op in batch.ops {
         match op {
             Op::Move { from, to, expected } => {
                 let (from, to) = (normalize(&from)?, normalize(&to)?);
-                ensure!(from != to, "document already has that name: {to}");
+                ensure!(
+                    from != to,
+                    coded("library_same_name", json!({ "name": to }), format!("document already has that name: {to}"))
+                );
                 let (src, dst) = (file(root, &from)?, file(root, &to)?);
                 checked_path(root, &src)?;
-                let key = revision(&src, expected.as_deref())?;
+                let key = revision(&src, &from, expected.as_deref())?;
+                checked_path(root, &dst)?;
+                ensure!(!dst.try_exists()? || case_only_rename(&src, &dst), destination_exists(&to));
                 let (old, new) = (versions_dir(root, &from), versions_dir(root, &to));
                 checked_path(root, &old)?;
                 checked_path(root, &new)?;
                 if !case_only_rename(&old, &new) {
-                    ensure!(history_files(&new)?.is_empty(), "the name already has version history: {to}");
+                    ensure!(
+                        history_files(&new)?.is_empty(),
+                        coded(
+                            "library_history_exists",
+                            json!({ "name": to }),
+                            format!("the name already has version history: {to}")
+                        )
+                    );
                     for src in history_files(&old)? {
                         let dst = new.join(src.file_name().context("missing version name")?);
                         renames.push(Rename { from: src, to: dst });
@@ -150,7 +185,7 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
                 let name = normalize(&name)?;
                 let src = file(root, &name)?;
                 checked_path(root, &src)?;
-                revision(&src, expected.as_deref())?;
+                revision(&src, &name, expected.as_deref())?;
                 checked_path(root, &versions_dir(root, &name))?;
                 let archived = version_path(root, &name);
                 let version = archived.file_name().context("missing version name")?.to_string_lossy().into_owned();
@@ -164,11 +199,19 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
                         && !version.starts_with('.')
                         && !version.contains(['/', '\\', ':'])
                         && Path::new(&version).file_name() == Some(version.as_ref()),
-                    "invalid version name"
+                    coded("library_invalid_version", json!({ "name": name }), format!("invalid version for {name}"))
                 );
                 let archived = versions_dir(root, &name).join(version);
                 checked_path(root, &archived)?;
-                let key = revision(&archived, None)?;
+                ensure!(
+                    archived.try_exists()?,
+                    coded(
+                        "library_version_missing",
+                        json!({ "name": name }),
+                        format!("the saved version of {name} is missing")
+                    )
+                );
+                let key = revision(&archived, &name, None)?;
                 renames.push(Rename { from: archived, to: file(root, &name)? });
                 undo.push(Op::Remove { name, expected: Some(key) });
             }
@@ -179,22 +222,29 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     for r in &renames {
         checked_path(root, &r.from)?;
         checked_path(root, &r.to)?;
-        ensure!(r.from.is_file(), "missing document or version: {}", r.from.strip_prefix(root)?.display());
-        ensure!(sources.insert(&r.from) && targets.insert(&r.to), "duplicate source or destination in selection");
+        ensure!(r.from.is_file(), super::not_found(&label(root, &r.from)));
         ensure!(
-            !r.to.try_exists()? || case_only_rename(&r.from, &r.to),
-            "destination already exists: {}",
-            r.to.strip_prefix(root)?.display()
+            sources.insert(&r.from) && targets.insert(&r.to),
+            coded("library_selection_duplicate", json!({}), "duplicate source or destination in selection")
         );
+        ensure!(!r.to.try_exists()? || case_only_rename(&r.from, &r.to), destination_exists(&label(root, &r.to)));
     }
     for (i, r) in renames.iter().enumerate() {
         let dest = r.to.parent().context("missing destination directory")?;
         if let Err(e) = fs::create_dir_all(dest).map_err(anyhow::Error::from).and_then(|_| rename(&r.from, &r.to)) {
             for prior in renames[..i].iter().rev() {
-                rename(&prior.to, &prior.from)
-                    .with_context(|| format!("rolling back {} after {e}", prior.from.display()))?;
+                rename(&prior.to, &prior.from).map_err(|rollback| {
+                    coded(
+                        "library_rollback_failed",
+                        json!({}),
+                        format!("could not roll back {}: {rollback:#}; original error: {e:#}", prior.from.display()),
+                    )
+                })?;
             }
-            bail!("moving {}: {e}", r.from.display());
+            if e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == ErrorKind::AlreadyExists) {
+                return Err(destination_exists(&label(root, &r.to)));
+            }
+            return Err(e.context(format!("moving {}", r.from.display())));
         }
     }
     for r in &renames {
