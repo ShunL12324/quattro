@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-use super::{Outcome, TurnCtx, describe_tool, edited_files, log, one_line, parse_json, str_at};
+use super::{Activity, Outcome, TurnCtx, edited_files, log, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
 
 /// How often the session's status and transcript are read while a turn runs.
@@ -622,7 +622,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                         seen.working = true;
                         idle_since = None;
                         // the model works on it now (until its first step shows)
-                        (ctx.activity)("thinking".into());
+                        (ctx.activity)(Activity::thinking());
                         continue;
                     }
                     // background tasks still running: the session goes on; the status file tells
@@ -759,7 +759,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
                 (ctx.activity)(a);
             } else if thinks(&v) {
                 seen.working = true;
-                (ctx.activity)("thinking".into());
+                (ctx.activity)(Activity::thinking());
             }
             if let Some((more, context)) = count_usage(&mut seen.usage, &v) {
                 (ctx.usage)(more, Some(context));
@@ -807,14 +807,14 @@ fn read_new(path: &Path, offset: &mut u64) -> Vec<String> {
 }
 
 /// What an assistant transcript entry shows the agent doing.
-fn activity(v: &Value) -> Option<String> {
+fn activity(v: &Value) -> Option<Activity> {
     if str_at(v, "/type") != Some("assistant") {
         return None;
     }
     let content = v.pointer("/message/content")?.as_array()?;
     content.iter().rev().find_map(|b| match str_at(b, "/type") {
-        Some("tool_use") => Some(describe_tool(str_at(b, "/name").unwrap_or("tool"), b.get("input"))),
-        Some("text") => str_at(b, "/text").filter(|t| !t.trim().is_empty()).map(|t| one_line(t, 120)),
+        Some("tool_use") => Some(Activity::tool(str_at(b, "/name").unwrap_or("tool"), b.get("input"))),
+        Some("text") => str_at(b, "/text").filter(|t| !t.trim().is_empty()).map(Activity::text),
         _ => None,
     })
 }
@@ -943,9 +943,10 @@ mod tests {
     #[test]
     fn what_the_transcript_shows() {
         let tool = json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cargo test\nmore"}}]}});
-        assert_eq!(activity(&tool).as_deref(), Some("Bash: cargo test"));
+        assert_eq!(activity(&tool).map(|a| a.line).as_deref(), Some("Bash: cargo test"));
+        assert_eq!(activity(&tool).unwrap().action, crate::model::Action::new("run", "cargo test"));
         let text = json!({"type":"assistant","message":{"content":[{"type":"text","text":"done.\nmore"}]}});
-        assert_eq!(activity(&text).as_deref(), Some("done."));
+        assert_eq!(activity(&text).map(|a| a.line).as_deref(), Some("done."));
         assert_eq!(activity(&json!({"type":"user","message":{"content":"hi"}})), None);
         // a prompt taken, a thinking block: thinking; a tool result is not
         assert!(thinks(&json!({"type":"user","message":{"content":"hi"}})));
