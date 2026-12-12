@@ -1,6 +1,12 @@
 .panel { background:var(--surface-panel); min-width:0; min-height:0; display:flex; flex-direction:column; padding:0 var(--md); overflow:hidden; container-type:inline-size }
 .team-list { overflow:auto; flex:none; max-height:max(318px,45%); padding:6px 0 4px; scrollbar-width:none }
-.team-list:has(.open) { max-height:60% }
+.team-list:has(.open) { max-height:var(--team-cap,60%) }
+.team-list { scrollbar-width:thin; scrollbar-gutter:auto; transition:max-height var(--shift) var(--flow) }
+.team-list:has(.open) { scrollbar-width:none }
+.team-list .member { scroll-margin:5px }
+.panel .member-summary:focus-visible { outline-offset:-2px }
+.member-body .btn.mini { background:var(--surface-hover); border-radius:8px }
+.member-body .btn.mini:hover { background:var(--surface-press) }
 .section-title { min-height:38px; padding:0 6px; color:var(--text-3) }
 .member { display:flex; flex-wrap:wrap; align-items:center; border-radius:var(--r-card); transition:background var(--fade) }
 .member.working { background:var(--surface-raised); margin:var(--xs) 0 }

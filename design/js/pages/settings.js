@@ -9,7 +9,7 @@
     settings:()=>["设置",
       panel("Quattro",row("版本 0.1.19",btn("检查更新","updates","retry","mini")))+
       panel("外观",row("主题",seg([["graphite","深色"],["paper","浅色"]],root.dataset.theme,"theme")),
-        row("减少动态效果",toggle("减少动态效果",Q.reduced()).replace('"toggle"','"motion"')),
+        row("减少动态效果",toggle("减少动态效果",Q.reduced()).replace('data-act="toggle"','data-act="motion"')),
         row("语言",'<select aria-label="语言"><option>简体中文</option><option>English</option></select>'))+
       panel("通知与连接",row("待你决定时通知",toggle("通知")),row("远程控制",btn("管理","remote","link","mini")),
         row("聊天应用",btn("连接","pair","plus","mini"),"微信与飞书"))+

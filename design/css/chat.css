@@ -1,6 +1,7 @@
 .conversation { display:grid; min-height:0; min-width:0; grid-template-rows:1fr auto; background:var(--surface-main) }
 .history { min-height:0; overflow:auto; scrollbar-gutter:stable both-edges; overscroll-behavior:contain }
 .stream,.dock { width:min(calc(100% - 40px),var(--measure)); margin:auto }
+.history { mask-image:linear-gradient(transparent,#000 14px) }
 .stream { display:flex; flex-direction:column; gap:20px; padding-block:24px 16px }
 .message { display:flex; align-items:flex-start; gap:12px; position:relative; min-width:0 }
 .message-in { min-width:0; flex:1 }
@@ -37,11 +38,11 @@
 .steps summary { padding-inline:3px }
 .steps .metrics span::after { content:"·"; margin-left:9px; color:var(--text-4) }
 .steps > .stack { background:var(--surface-hover); padding:10px; border-radius:var(--r-row); margin-top:4px }
-.rhythm { display:inline-flex; gap:3px; align-items:center; justify-content:center; height:16px; width:16px }
-.rhythm i { width:2px; height:9px; border-radius:2px; background:currentColor; animation:pulse 1.8s var(--flow) infinite }
-.rhythm i:nth-child(2) { height:13px; animation-delay:.14s }
-.rhythm i:nth-child(3) { height:6px; animation-delay:.28s }
-@keyframes pulse { 0%,55%,100% { scale:1 1 } 25% { scale:1 .48 } }
+.rhythm { gap:5px }
+.rhythm .ln { animation:pulse 2.4s var(--flow) infinite }
+.rhythm .ln:nth-child(2) { animation-delay:.16s }
+.rhythm .ln:nth-child(3) { animation-delay:.32s }
+@keyframes pulse { 0%,50%,100% { opacity:1 } 24% { opacity:.35 } }
 .quote { font:var(--control); color:var(--text-4); margin:4px 0 6px }
 .decision { background:var(--surface-raised); border-radius:var(--r-block); padding:16px; gap:6px }
 .decision h3 { font:var(--heading) }

@@ -17,7 +17,7 @@
     <span class="line meta">${i("image",15)}四季布偶.svg<span class="fill"></span>82 KB</span>
   </button>`;
   const steps = (run=Q.runs.mira,live=true) => `<details class="steps">
-    <summary class="line">${live?`<span class="rhythm" aria-label="工作中"><i></i><i></i><i></i></span>`:i("steps",16)}
+    <summary class="line">${live?`<span class="rhythm line meta">${i("steps",16)}进行中</span>`:i("steps",16)}
       ${metrics(run)}<span class="meta">${run.files.length} 个文件</span>${i("chevron-right",14)}
     </summary>
     <div class="stack">${run.recent.map(activity).join("")}</div></details>`;
@@ -43,7 +43,7 @@
       ${message("iris","这是新版的成员头像。原图和导出尺寸说明都放在同一个文件里了。","14:17",sheet())}
       ${system("mira 将「四季布偶.svg」存入群资料")}
       ${message("mira",`在 MacBook 上打开了，文件大小和校验值都一致。现在点 ${btn("四季布偶.svg","libraryDoc","library","ref")} 就能在右边预览，原消息里的附件也还在。`,"14:21",
-       steps({...Q.runs.mira,steps:12,tokens:[6280,69420,0,860],seconds:225,files:["api.ts","library.css"],recent:[["search","查看","api.ts"],["edit","编辑","library.css"],["terminal","运行","pnpm test library"]]},false))}
+       steps({...Q.runs.mira,steps:12,tokens:[6280,63100,6320,860],seconds:225,files:["api.ts","library.css"],recent:[["search","查看","api.ts"],["edit","编辑","library.css"],["terminal","运行","pnpm test library"]]},false))}
       ${message("boss",`<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`,"14:23")}
       ${message("kai",`${quote("你　再试一下恢复旧版本，确认两台电脑都能看到。")}恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`,"14:25",steps(Q.runs.kai))}
       ${ask||answered?message("lead",decision(answered?"answered":"open"),"14:28"):""}
@@ -58,7 +58,7 @@
       <div class="staged line">${attached?fileChip():""}</div>
       <textarea rows="1" aria-label="消息" placeholder="${off?"正在重新连接…":"发消息，输入 @ 选择成员"}" ${off||pending?"disabled":""}>${esc(draft)}</textarea>
       <div class="line tools">${tool("attach","添加附件","attach","",off||pending?"disabled":"")}${tool("at","提及成员","at","",off||pending?"disabled":"")}
-      <span class="fill"></span><span class="target line meta clip">${pending?"发送中":state==="error"?"发送失败":draft?"发给 "+(draft.match(/@(\w+)/)?.[1]||"lead"):""}</span>
+      <span class="fill"></span><span class="target line meta clip">${pending?"发送中":state==="error"?"发送失败":state==="mention"?"":draft?"发给 "+(draft.match(/@(\w+)/)?.[1]||"lead"):""}</span>
       ${tool(state==="error"?"retry":"send",state==="error"?"重试":"发送","send",draft||attached?"primary":"",off||pending||!draft&&!attached?"disabled":"")}</div>
       ${state==="mention"?picker():""}
     </div>`;

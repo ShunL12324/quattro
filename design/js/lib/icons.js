@@ -67,7 +67,7 @@
       "arrow-right": glyph(part(path("M4.7 12H19"), "shaft") + part(path("M13.3 6.4 18.1 11Q19.2 12 18.1 13L13.3 17.6")), "arrow-right"),
       more: glyph([5.9, 12, 18.1].map(x => disc(x, 12, 1.7, "hop")).join(""), "more"),
       retry: glyph(part(path("M19.4 13.5A7.5 7.5 0 1 1 17.6 7.1L19.2 8.9M19.3 4.4V8Q19.3 9.3 18 9.3H14.4")), "retry"),
-      stop: glyph(part(solid("M6.4 10Q6.4 6.4 10 6.4H14Q17.6 6.4 17.6 10V14Q17.6 17.6 14 17.6H10Q6.4 17.6 6.4 14Z")), "stop"),
+      stop: glyph(part(`<rect x="5" y="5" width="14" height="14" rx="3.5"/>`), "stop"),
       pause: glyph(["M8.8 6.4V17.6", "M15.2 6.4V17.6"].map(d => path(d, 'class="hop" stroke-width="3.25"')).join(""), "pause"),
       play: glyph(part(solid("M7.1 7.4C7.1 5.45 8.45 4.95 10 5.85L18.5 10.7Q20.9 12 18.5 13.3L10 18.15C8.45 19.05 7.1 18.55 7.1 16.6Z")), "play"),
       edit: glyph(part(path("M5.1 14.5 14.5 5.1A3.05 3.05 0 0 1 18.9 9.5L9.5 18.9 4.3 19.7ZM12.9 6.8 17.2 11.1")), "edit"),
