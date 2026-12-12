@@ -291,12 +291,15 @@ fn inline(ctx: &TurnCtx, text: &str) -> Result<String> {
 }
 
 /// Starts the member's session with the prompt; returns the full session id.
-async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
+/// What a member's session runs with: its name, permission mode, model, settings (the member's
+/// environment, hooks) and rules. Given when it starts, and again when a session whose Claude
+/// Code job was removed (a member dismissed, then brought back) is woken: `--resume` alone then
+/// starts it with Claude Code's defaults (no member environment, no rules, permission prompts on).
+fn session_flags(ctx: &TurnCtx<'_>) -> Result<Vec<String>> {
     let (settings, _) = write_settings(ctx)?;
     let system = ctx.home.join("members").join(ctx.member.id.to_string()).join("system.md");
     std::fs::write(&system, ctx.system)?;
     let mut args: Vec<String> = vec![
-        "--bg".into(),
         "--name".into(),
         format!("quattro · {} · {}", ctx.group_name, ctx.member.name),
         "--permission-mode".into(),
@@ -310,6 +313,12 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     }
     args.extend(["--settings".into(), settings.to_string_lossy().into_owned()]);
     args.extend(["--append-system-prompt-file".into(), system.to_string_lossy().into_owned()]);
+    Ok(args)
+}
+
+async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
+    let mut args: Vec<String> = vec!["--bg".into()];
+    args.extend(session_flags(ctx)?);
     args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
     let out = claude(ctx.cwd, &args).await?;
@@ -468,11 +477,29 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     Ok(out)
 }
 
+/// Whether Claude Code still keeps the session's background job (`<config>/jobs/<short id>/`): a
+/// stopped one (a parked member) restarts with the flags it was started with.
+fn has_job(session: &str) -> bool {
+    let state = config_dir().join("jobs").join(short_id(session)).join("state.json");
+    std::fs::read_to_string(state)
+        .ok()
+        .and_then(|t| parse_json(&t))
+        .is_some_and(|v| str_at(&v, "/sessionId") == Some(session))
+}
+
 /// Wakes a session that is not live with a message. Right after the session was stopped (the
 /// boss stopped the member, then wrote to it), the new process can go down with the old one:
 /// when the session does not come up, it is woken once more.
+///
+/// A session that still has its job is resumed as it is: flags given then start a copy of it
+/// under a new id instead. One without (`claude rm`: a member dismissed, then brought back) gets
+/// the member's flags again.
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
-    let args = ["--bg".into(), "--resume".into(), session.to_string(), "--".into(), inline(ctx, text)?];
+    let mut args: Vec<String> = vec!["--bg".into(), "--resume".into(), session.to_string()];
+    if !has_job(session) {
+        args.extend(session_flags(ctx)?);
+    }
+    args.extend(["--".into(), inline(ctx, text)?]);
     for attempt in 1..=2 {
         log(ctx.log, "--- claude --bg --resume ---");
         let out = claude(ctx.cwd, &args).await?;
