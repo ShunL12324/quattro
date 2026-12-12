@@ -443,13 +443,21 @@ fn wildcard(pattern: &str, name: &str) -> bool {
     p[i..].iter().all(|c| *c == '*')
 }
 
-/// The message's text: from --file, the words given, or stdin. With attachments and nothing else,
-/// the message is just the files (stdin is not waited on).
-fn message_text(file: Option<PathBuf>, text: Vec<String>, has_files: bool) -> Result<String> {
-    if has_files && file.is_none() && text.is_empty() {
-        return Ok(String::new());
-    }
-    text_arg(file, text)
+/// Resolve all inline files before uploading attachments or posting to any destination.
+fn message_parts(
+    ctx: &Ctx,
+    file: Option<PathBuf>,
+    words: Vec<String>,
+    attach: &[PathBuf],
+) -> Result<(String, Vec<String>)> {
+    let files = expand(attach)?;
+    let text = if !files.is_empty() && file.is_none() && words.is_empty() {
+        String::new() // attachment-only message: do not wait on stdin
+    } else {
+        let text = text_arg(file, words)?;
+        crate::attachments::caller_links(&text, std::path::Path::new("."))?
+    };
+    Ok((text, upload(ctx, &files)?))
 }
 
 /// Who the caller is and which group it acts in.
@@ -541,8 +549,7 @@ pub fn run(cli: Cli) -> Result<()> {
             if im {
                 bail!("--im and --to go in separate messages");
             }
-            let attachments = upload(&ctx, &expand(&attach)?)?;
-            let text = message_text(file, text, !attachments.is_empty())?;
+            let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/relay-out"),
@@ -556,8 +563,7 @@ pub fn run(cli: Cli) -> Result<()> {
             }
         }
         Cmd::Say { file, attach, im, to: _, text } => {
-            let attachments = upload(&ctx, &expand(&attach)?)?;
-            let text = message_text(file, text, !attachments.is_empty())?;
+            let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
@@ -566,8 +572,7 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
         Cmd::Ask { file, attach, im, text } => {
-            let attachments = upload(&ctx, &expand(&attach)?)?;
-            let text = message_text(file, text, !attachments.is_empty())?;
+            let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
