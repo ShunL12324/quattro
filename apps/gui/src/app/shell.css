@@ -579,6 +579,12 @@
       display: none;
     }
 
+    /* a paired computer's heading keeps its link icon (the kit hides every child but an svg, and
+     * the app's icons sit in a display: contents box) */
+    .rail .rail-label:not(.spread) > .svgbox {
+      display: contents;
+    }
+
     .rail .group-short {
       display: block;
       font: var(--control);

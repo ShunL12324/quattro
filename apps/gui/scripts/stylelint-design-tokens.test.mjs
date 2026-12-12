@@ -44,6 +44,17 @@ describe("quattro/design-tokens", { timeout: 30000 }, () => {
     ]);
   });
 
+  it("keeps type on the scale: two weights, the --text-* sizes", async () => {
+    expect(
+      await problems(".a { font-weight: 400; font-size: 14px; } .b { font-weight: 600; font-size: 12px; }"),
+    ).toEqual([]);
+    expect(await problems(".a { font-weight: 500; font-size: 13px; } .b { font-size: 15px; }")).toEqual([
+      "500",
+      "13px",
+      "15px",
+    ]);
+  });
+
   it("rejects legacy aliases and custom properties nobody defines", async () => {
     expect(await problems(".a { line-height: var(--lh-xs); color: var(--nope); }")).toEqual(["--lh-xs", "--nope"]);
   });

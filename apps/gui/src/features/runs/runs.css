@@ -17,10 +17,6 @@
   font-variant-numeric: var(--numbers);
 }
 
-.metrics b {
-  font-weight: 500;
-}
-
 /* steps, amount and time keep their columns while the digits change */
 .metrics > span:first-child b {
   display: inline-block;
