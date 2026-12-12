@@ -69,7 +69,10 @@
     diff: "查看差异",
     files: "文件",
     preview: "远程文件预览",
-    library: "群资料",
+    library: "群资料 · 文件夹",
+    libraryFlat: "群资料 · 两份文档",
+    libraryEmpty: "群资料 · 暂无资料",
+    libraryText: "群资料 · 阅读文档",
     organize: "整理群资料",
     pair: "连接其他电脑",
     finish: "最后一项任务",
@@ -99,17 +102,20 @@
     return Q.content(page, id, library) || board(page === "board", finished);
   }
   const panelKey = (page) =>
-    ({ groupRemote: "group", organize: "library", operationError: "library", diff: "changes", changesClean: "changes", preview: "files", libraryDoc: "library" })[page] ||
+    ({ libraryFlat: "library", libraryEmpty: "library", libraryText: "library", groupRemote: "group", organize: "library", operationError: "library", diff: "changes", changesClean: "changes", preview: "files", libraryDoc: "library" })[page] ||
     (["changes", "files", "library", "group"].includes(page) ? page : "board");
-  const wide = (key) => ["task", "preview", "diff", "libraryDoc", "organize"].includes(key);
-  function panel(page) {
+  const wide = (key) => ["task", "preview", "diff", "libraryDoc", "libraryText", "organize"].includes(key);
+  function panel(page, library) {
+    const content = page === "libraryText" ? panelContent("libraryDoc", "协作约定.md")
+      : library ? panelContent("library", undefined, undefined, library)
+      : panelContent(page === "operationError" ? "library" : page);
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
       <div class="team-surface">${members(page === "expanded")}</div>
       <div class="work-list">${tabs(panelKey(page))}
-      <div class="panel-content">${panelContent(page === "operationError" ? "library" : page)}</div></div></aside>`;
+      <div class="panel-content">${content}</div></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
-  function shell(key, group, name = "mira", inbox) {
+  function shell(key, group, name = "mira", inbox, library) {
     const page = pageName(key),
       empty = ["empty", "loading", "bootFailed"].includes(page),
       offline = page === "offline",
@@ -133,7 +139,7 @@
             ? Q.profile(name, page)
             : `<div class="conversation">
         ${chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div>
-      </div>${panel(page)}`
+      </div>${panel(page, library)}`
       }</div>
     </div>`;
   }
@@ -151,9 +157,16 @@
     if (key === "chat" && group && ["offline", "reconnecting", "update"].includes(old?.dataset.page)) key = old.dataset.page;
     const inbox = group ? old?.inbox : ["decision", "decisionQueue"].includes(key) ? { page: key, answers: new Map() } : null;
     if (key === "chat" && group === groups[0][0] && inbox) key = inbox.page;
-    container.innerHTML = shell(key, group, name, inbox);
+    let library;
+    if (key === "libraryFlat" || key === "libraryEmpty") {
+      library = Q.library();
+      library.docs = key === "libraryEmpty" ? [] : library.docs.filter((d) => ["协作约定.md", "尺寸说明.md"].includes(d.id));
+      for (const item of library.docs) item.path = item.id;
+    }
+    container.innerHTML = shell(key, group, name, inbox, library);
     const app = $(".desktop", container),
       history = $(".history", app);
+    if (library) app.library = library;
     app.inbox = inbox;
     app.groupKey = $(".group-row.selected", app)?.dataset.group;
     app.groupPrefs = group && old ? old.groupPrefs : new Map();

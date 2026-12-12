@@ -334,8 +334,7 @@
       return;
     }
     const title = $(".panel-content [data-doc] h2", app);
-    title.textContent = basename(path);
-    title.title = path;
+    title.textContent = path;
     Q.dismiss(app);
     Q.toast(app, "资料路径已更新");
   });

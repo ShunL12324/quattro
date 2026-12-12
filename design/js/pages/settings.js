@@ -172,7 +172,7 @@
     deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
     editDoc: (app) => [
       "编辑资料",
-      `<textarea class="input edit-doc">${Q.esc($(".detail .block", app).innerText)}</textarea>` + footer("保存"),
+      `<textarea class="input edit-doc">${Q.esc($(".doc-text", app).innerText)}</textarea>` + footer("保存"),
     ],
     versions: () => [
       "版本记录",
