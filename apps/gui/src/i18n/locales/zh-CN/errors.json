@@ -16,6 +16,7 @@
   "file_not_found": "没有这个文件或文件夹。",
   "is_folder": "这是一个文件夹。",
   "attachment_not_found": "附件已经不在了。",
+  "upload_connection": "上传连接中断了。",
   "daemon_bin_missing": "没在应用旁边找到 Quattro 后台程序。",
   "daemon_start_failed": "后台没能启动：{{detail}}",
   "daemon_timeout": "后台没在端口 {{port}} 上启动，详情见 ~/.quattro/daemon.log。",
