@@ -494,8 +494,9 @@
   }
 }
 
-/* a value that cannot be changed here (a paired computer's folder) */
+/* a value that cannot be changed here (a paired computer's folder): read-only, selectable to copy */
 .pset-static {
+  user-select: text;
   font: var(--code);
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -508,4 +509,36 @@
 
 .pset .row-setting > .aset-select {
   width: 160px;
+}
+
+/* the group settings' title, rows and hints share the panel content's left edge; a row here is a
+ * label and a short control, without the settings dialog's dividers */
+.pset > .section-title {
+  padding: 0;
+}
+
+.pset > .section-title h3 {
+  margin: 0;
+  font: var(--item);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.pset .row-setting {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+/* deleting the group is a danger text button whose text starts on the shared left edge */
+.pset .pset-delete {
+  padding-inline: 0;
+  height: auto;
+  background: none;
+}
+
+.pset .pset-delete:hover {
+  background: none;
+  text-decoration: underline;
 }
