@@ -211,6 +211,12 @@ a {
   stroke: none;
 }
 
+/* the done mark's check is cut out of its disc, everywhere it appears (design/css/controls.css) */
+.ic-stage-done .draw {
+  stroke: var(--surface-panel);
+  stroke-width: 2.25;
+}
+
 /* label: sentence case, normal tracking, optional index */
 .label {
   font-size: var(--text-xs);

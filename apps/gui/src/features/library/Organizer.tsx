@@ -2,7 +2,7 @@
 // target row) or remove them, all at once. The target row only chooses where things go: the last
 // folder moved into, else the library's top level; a new folder is named inline and made by the first
 // move into it. Each batch folds its rows into an undo bar; 撤销 posts the batch's undo back.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -46,6 +46,11 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   const host = useRef<HTMLDivElement>(null);
   const selCount = useRef<HTMLElement>(null);
   const folderCount = useRef<HTMLSpanElement>(null);
+  // like a detail, organizing widens the side panel while it is open
+  useEffect(() => {
+    actions.setPanelWide(true);
+    return () => actions.setPanelWide(false);
+  }, []);
 
   const packed = new Set(batches.flatMap((b) => b.names));
   const chosen = entries.filter((d) => picked.has(d.name) && !packed.has(d.name)).map((d) => d.name);
