@@ -35,8 +35,10 @@ const POLL: Duration = Duration::from_millis(600);
 const SETTLE: Duration = Duration::from_millis(1500);
 /// A session that is gone this long after the message, with no sign of having taken it, is woken.
 const REWAKE: Duration = Duration::from_secs(15);
-/// A session that shows no sign of taking the message within this long has failed the turn.
-const NO_START: Duration = Duration::from_secs(120);
+/// A session that shows no sign of taking the message within this long has failed the turn (a
+/// resume can be slow: MCP servers starting, a long conversation loading). It is stopped first,
+/// so it does not take the message later with nobody following it (and again on a retry).
+const NO_START: Duration = Duration::from_secs(5 * 60);
 /// A turn longer than this is stopped.
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// Longer prompts go to a file (Windows limits a command line to 32 K characters).
@@ -634,7 +636,11 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     }
                 }
                 if !seen.working && started.elapsed() > NO_START {
-                    out.error = Some("the Claude Code session did not take the message".into());
+                    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+                    out.error = Some(format!(
+                        "the Claude Code session did not take the message within {} minutes, so it was stopped",
+                        NO_START.as_secs() / 60
+                    ));
                     return out;
                 }
                 if started.elapsed() > MAX_TURN {
