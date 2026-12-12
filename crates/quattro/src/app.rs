@@ -335,6 +335,45 @@ impl App {
         Ok(msg)
     }
 
+    /// A message from another group's lead (crate::remote::relay), `from` = `{group, lead,
+    /// computer}` (computer: null when it is this one). It is posted as `lead@<group>` (a name no
+    /// member can have), wakes this group's lead only, and counts against the chain budget like
+    /// any message from an agent.
+    pub fn relay_in(
+        &self,
+        group_id: i64,
+        from: serde_json::Value,
+        text: &str,
+        attachments: Vec<String>,
+    ) -> Result<Message> {
+        let text = text.trim();
+        if text.is_empty() && attachments.is_empty() {
+            return Err(coded("message_empty", json!({}), "empty message"));
+        }
+        let sender = format!("lead@{}", from["group"].as_str().unwrap_or("?"));
+        let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
+        let (msg, lead, revived) = {
+            let db = self.db();
+            let members = db.members(group_id)?;
+            let Some(lead) = members.iter().find(|m| m.is_lead) else { bail!("that group has no lead") };
+            let msg = db.insert_message(group_id, &sender, text, std::slice::from_ref(&lead.name), "chat", &extra)?;
+            db.route(lead.id, msg.id)?;
+            let revived = if lead.status == "error" || lead.status == "stopped" {
+                Some(db.set_status(lead.id, "idle", "")?)
+            } else {
+                None
+            };
+            (msg, lead.id, revived)
+        };
+        self.emit(Event::Message { group_id, message: msg.clone() });
+        self.deliver_live(group_id, &[lead]);
+        if let Some(m) = &revived {
+            self.emit_member(m);
+        }
+        self.wake.notify_one();
+        Ok(msg)
+    }
+
     /// Hands routed messages to members whose running turn takes input, so they see them now
     /// rather than next turn: claimed by that run (settled with it) and marked read. A turn that
     /// has just ended refuses them, and they stay pending for the next one.

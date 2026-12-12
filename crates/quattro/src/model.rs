@@ -191,6 +191,13 @@ pub enum Event {
     RemoteHosts {
         hosts: serde_json::Value,
     },
+    /// A message from a group here for a group on a paired guest computer (crate::relay); only
+    /// that computer's event stream carries it.
+    Relay {
+        device: i64,
+        id: i64,
+        item: serde_json::Value,
+    },
     /// An event of a paired computer, as it sent it.
     #[serde(rename = "remote_event")]
     Relayed {

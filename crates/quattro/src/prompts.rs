@@ -78,6 +78,19 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     let via = m.meta.as_ref().and_then(|v| v["via"].as_str()).map(|c| format!("[via {c}] ")).unwrap_or_default();
     // … or on another computer, through remote control
     let on = m.meta.as_ref().and_then(|v| v["device"].as_str()).map(|d| format!("[on {d}] ")).unwrap_or_default();
+    // between groups (crate::remote::relay): where it came from, or where this copy went
+    let from = m.meta.as_ref().and_then(|v| v.get("from")).map(|f| {
+        let place = f["computer"].as_str().map(|c| format!(" on {c}")).unwrap_or_default();
+        format!("[from group {}{place}] ", f["group"].as_str().unwrap_or("?"))
+    });
+    let to = m.meta.as_ref().and_then(|v| v["to"].as_array()).map(|t| {
+        let each: Vec<String> = t
+            .iter()
+            .map(|x| format!("{} ({})", x["address"].as_str().unwrap_or("?"), x["state"].as_str().unwrap_or("?")))
+            .collect();
+        format!("[sent to {}] ", each.join(", "))
+    });
+    let on = format!("{on}{}{}", from.unwrap_or_default(), to.unwrap_or_default());
     let text = m.text.trim().replace('\n', "\n      ");
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
     let files = if m.attachments.is_empty() {
@@ -272,6 +285,34 @@ mod tests {
 - on PC-1, through remote control"
         ));
         assert!(!woken(None).contains("## Boss"));
+    }
+
+    #[test]
+    fn between_groups() {
+        let msg = |meta: serde_json::Value| -> Message {
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "group_id": 1, "sender": "lead@app", "text": "hi", "mentions": [], "kind": "chat",
+                "reply_to": null, "attachments": [], "meta": meta, "created_at": "2026-12-12T12:00:00"
+            }))
+            .unwrap()
+        };
+        let line = format_message(
+            &msg(serde_json::json!({ "from": { "group": "app", "lead": "lead", "computer": "Mac" } })),
+            true,
+        );
+        assert!(line.contains("lead@app: [from group app on Mac] hi"), "{line}");
+        let line = format_message(
+            &msg(serde_json::json!({ "from": { "group": "app", "lead": "lead", "computer": null } })),
+            true,
+        );
+        assert!(line.contains("[from group app] hi"), "{line}");
+        let line = format_message(
+            &msg(
+                serde_json::json!({ "to": [{ "address": "web", "state": "delivered" }, { "address": "x@pc", "state": "held" }] }),
+            ),
+            false,
+        );
+        assert!(line.contains("[sent to web (delivered), x@pc (held)] hi"), "{line}");
     }
 
     #[test]
