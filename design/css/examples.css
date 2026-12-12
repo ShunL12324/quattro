@@ -1,11 +1,11 @@
 .pairing {
-  gap: 18px;
-  padding: 8px 0;
+  gap: var(--lg);
+  padding: var(--sm) 0;
 }
 .code-entry {
   position: relative;
   display: block;
-  padding-block: 3px;
+  padding-block: var(--xs);
 }
 .code-entry input {
   position: absolute;
@@ -20,7 +20,7 @@
 .cells {
   display: flex;
   align-items: center;
-  gap: clamp(2px, 0.35vw, 6px);
+  gap: var(--xs);
   position: relative;
   border-radius: 14px;
 }
@@ -39,7 +39,7 @@
     background var(--fade);
 }
 .cell:nth-child(4n + 5) {
-  margin-left: 6px;
+  margin-left: var(--tight);
 }
 .pairing:not([data-result]) .code-entry:focus-within .current::after {
   content: "";
@@ -72,12 +72,12 @@
 }
 .pair-result {
   align-items: center;
-  gap: 8px;
+  gap: var(--sm);
   text-align: center;
 }
 .pair-result > span,
 .joined-code {
-  padding: 8px 16px;
+  padding: var(--sm) var(--lg);
   border-radius: var(--radius-pill);
   color: var(--surface-main);
   background: var(--ok);
@@ -92,7 +92,7 @@
 .invite {
   border-radius: var(--r-card);
   background: var(--inset);
-  padding: 14px 16px;
+  padding: var(--md) var(--lg);
   transition: padding var(--step);
 }
 .invite code {
@@ -101,7 +101,7 @@
   white-space: nowrap;
 }
 .invite.masked {
-  padding-block: 6px;
+  padding-block: var(--tight);
 }
 [data-copied="true"] {
   color: var(--ok);
@@ -133,19 +133,19 @@
 
 .verify-task {
   grid-column: 2;
-  gap: 5px;
-  padding: 3px 8px 10px 0;
+  gap: var(--tight);
+  padding: 0 var(--row-pad) var(--task-pad) 0;
 }
 .verify-task small {
   font: var(--meta);
 }
 .report-next {
-  padding-inline: 10px;
+  padding-inline: var(--row-pad);
   overflow: clip;
   min-width: 0;
 }
 .report-next .btn {
-  margin-bottom: 10px;
+  margin-bottom: var(--row-pad);
   width: 100%;
 }
 .verify-task .btn[data-status] {
@@ -162,18 +162,18 @@
 .device-main,
 .device-grid button {
   background: var(--surface-hover);
-  padding: 12px 14px;
-  gap: 10px;
+  padding: var(--md) var(--md);
+  gap: var(--row-pad);
 }
 .device-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: var(--sm);
 }
 .device-grid button {
   align-items: start;
   text-align: left;
 }
 .device-grid .stack {
-  gap: 6px;
+  gap: var(--tight);
 }

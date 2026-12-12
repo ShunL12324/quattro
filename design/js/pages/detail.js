@@ -5,9 +5,9 @@
   const file = (name, icon = "file", action = "preview", meta = "") =>
     `<button class="line file" data-id="${name}" data-act="${action}">${i(icon)}<span class="clip fill">${name}</span><small>${meta}</small></button>`;
   const folder = (name, kids = "") =>
-    `<details ${kids ? "open" : ""}><summary class="line">${i("chevron-right", 14)}${i("folder")}${name}</summary><div class="stack listing">${kids || "<small>空文件夹</small>"}</div></details>`;
-  const doc = (name, info, by, time) => `<button class="stack document" data-id="${name}" data-act="libraryDoc">
-    <span class="line">${name.endsWith("svg") ? `<span class="doc-preview">${Q.av("fox", 28)}</span>` : i("file")}<b class="clip">${name}</b></span>
+    `<details ${kids ? "open" : ""}><summary class="line">${i("chevron-right", 16)}${i("folder")}${name}</summary><div class="stack listing">${kids || "<small>空文件夹</small>"}</div></details>`;
+  const doc = (name, info, by, time) => `<button class="document" data-id="${name}" data-act="libraryDoc">
+    ${name.endsWith("svg") ? `<span class="doc-preview">${Q.av("fox", 24)}</span>` : i("file", 18)}<b class="clip">${name}</b>
     <span class="clip dim">${info}</span>
     <span class="line meta">${av(by, 18)}${by} · ${time}</span></button>`;
   const back = (title) => btn(title, "back", "reply", "mini ghost");

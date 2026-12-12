@@ -60,7 +60,7 @@ button:not(:disabled):active,
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: 6px;
+  gap: var(--tight);
   vertical-align: middle;
   white-space: nowrap;
   border-radius: var(--r-button);
@@ -69,7 +69,7 @@ button:not(:disabled):active,
 .btn,
 .tool {
   height: var(--regular);
-  padding: 0 var(--md);
+  padding: 0 var(--control-pad);
 }
 .btn {
   background: var(--inset);
@@ -135,16 +135,15 @@ button {
 .tag,
 .pill {
   background: var(--surface-hover);
-  padding: 0 7px;
-  height: 21px;
+  padding: 0 var(--sm);
+  height: var(--xl);
   font: var(--meta);
   color: var(--text-2);
   border-radius: 7px;
-  gap: 4px;
+  gap: var(--xs);
 }
 .pill {
   border-radius: var(--radius-pill);
-  height: 19px;
   font-weight: 600;
 }
 .pill.need,
@@ -164,19 +163,19 @@ button {
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--hair);
+  padding: var(--xs);
   border-radius: var(--r-row);
   background: var(--inset);
 }
 .seg button {
   height: var(--compact);
   border-radius: 11px;
-  padding: 0 8px;
+  padding: 0 var(--sm);
   flex: 1;
   color: var(--text-3);
   font-size: 12px;
-  gap: 4px;
+  gap: var(--xs);
 }
 .seg button[aria-pressed="true"] {
   color: var(--text-1);
@@ -192,12 +191,14 @@ button {
   translate: 0 1px;
 }
 .toggle {
-  height: 22px;
+  height: var(--section);
   width: 36px;
   flex: none;
   background: var(--line-strong);
   border-radius: 22px;
-  padding: 3px;
+  display: grid;
+  align-items: center;
+  padding-inline: var(--xs);
 }
 .toggle::before {
   content: "";
@@ -212,7 +213,7 @@ button {
   background: var(--text-1);
 }
 .toggle[aria-checked="true"]::before {
-  transform: translateX(14px);
+  transform: translateX(var(--md));
 }
 .toggle:not(:disabled):hover {
   background-color: var(--text-3);
@@ -223,7 +224,7 @@ button {
 .field,
 select {
   border-radius: var(--r-button);
-  padding: 6px 10px;
+  padding: var(--tight) var(--control-pad);
   background: var(--surface-hover);
   height: var(--regular);
 }
@@ -266,7 +267,7 @@ summary .ic-chevron-right {
   height: 100%;
 }
 .brand {
-  gap: 10px;
+  gap: var(--row-pad);
 }
 .ic-stage-done .draw {
   stroke: var(--surface-panel);

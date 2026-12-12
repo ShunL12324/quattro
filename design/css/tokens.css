@@ -83,14 +83,25 @@
   --title: 600 24px/32px var(--font-sans);
   --code: 400 12px/18px var(--font-mono);
   --numbers: tabular-nums lining-nums;
+  /* Spacing follows the four-pixel grid, with half steps for dense rows. */
+  --stroke: 1px;
   --hair: 2px;
   --xs: 4px;
+  --tight: 6px;
   --sm: 8px;
+  --row-pad: 10px;
   --md: 12px;
   --lg: 16px;
   --xl: 20px;
   --section: 24px;
   --margin: 32px;
+  --panel-pad: var(--row-pad);
+  --dialog-pad: var(--section);
+  --control-pad: var(--md);
+  --rail-pad: var(--md);
+  --chat-inset: var(--section);
+  --list-gap: var(--xs);
+  --task-indent: calc(var(--row-pad) + var(--xl) + var(--sm));
   --r-inline: 6px;
   --r-button: 11px;
   --r-row: 14px;
@@ -105,7 +116,7 @@
   --rail-w: clamp(176px, 16vw, 240px);
   --panel-w: clamp(330px, 27vw, 396px);
   --measure: 716px;
-  --gutter: 12px;
+  --gutter: var(--md);
   --lift: 0 0 0 1px var(--edge), var(--shadow);
   --disabled: 0.42;
   --z-body: 0;

@@ -12,21 +12,23 @@
   mask-image: linear-gradient(transparent, #000 44px, #000 calc(100% - 8px), transparent);
   scrollbar-width: none;
 }
+/* The group title, messages and input use the same centered column. */
+.heading-in,
 .stream,
 .dock {
-  width: min(calc(100% - 56px), var(--measure));
-  margin: auto;
+  width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
+  margin-inline: auto;
 }
 .stream {
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  padding: 24px 0 20px;
+  gap: var(--section);
+  padding: var(--section) 0 var(--lg);
 }
 .message {
   display: flex;
   align-items: start;
-  gap: 12px;
+  gap: var(--md);
   position: relative;
   min-width: 0;
 }
@@ -35,17 +37,23 @@
   flex: 1;
 }
 .by {
-  height: 22px;
+  height: var(--section);
+  align-items: baseline;
   font: var(--item);
-  margin-bottom: 4px;
+  margin-bottom: var(--xs);
 }
 .by b {
   font-size: 15px;
+  line-height: var(--section);
   font-weight: 500;
   letter-spacing: -0.01em;
 }
 .by time {
-  margin-left: 2px;
+  margin-left: var(--hair);
+}
+.by .actions,
+.by .source-stack {
+  align-self: center;
 }
 .message time:not(.metrics time),
 .actions {
@@ -56,11 +64,14 @@
   opacity: 1;
 }
 .actions {
-  gap: 0;
+  gap: var(--hair);
+}
+.actions .tool.mini {
+  height: var(--section);
 }
 .stream .own:has(~ .own) .receipt {
   position: absolute;
-  bottom: -22px;
+  bottom: calc(-1 * var(--section));
   right: 0;
 }
 .stream .own:has(~ .own) .receipt :is(.av, .seen) {
@@ -70,14 +81,16 @@
   font: var(--reading);
   color: var(--text-2);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .text .ref {
   font: var(--control);
   height: 24px;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--xs);
+  padding: 0 var(--sm);
   border-radius: 8px;
-  vertical-align: 1px;
+  /* Match the center of the 24px chip to the 26px CJK line box. */
+  vertical-align: calc(-1 * var(--hair));
   background: var(--inset);
   color: var(--text-1);
 }
@@ -92,7 +105,7 @@
   background: var(--surface-raised);
   border-radius: 22px 22px 8px 22px;
   color: var(--text-1);
-  padding: 11px 18px;
+  padding: var(--md) var(--lg);
   white-space: pre-wrap;
   box-shadow: 0 0 0 1px var(--edge);
 }
@@ -100,15 +113,15 @@
   display: none;
 }
 .receipt {
-  height: 20px;
-  margin-top: 4px;
+  height: var(--section);
+  margin-top: var(--xs);
   justify-content: end;
   font: var(--meta);
-  gap: 4px;
+  gap: var(--xs);
   color: var(--text-4);
 }
 .receipt time {
-  margin-right: 6px;
+  margin-right: var(--tight);
 }
 .notice {
   font: var(--meta);
@@ -118,12 +131,12 @@
 .sheet {
   position: relative;
   text-align: left;
-  margin-top: 14px;
+  margin-top: var(--md);
   background: var(--surface-panel);
   border-radius: var(--r-card);
   box-shadow: var(--lift);
   display: block;
-  padding: 5px;
+  padding: var(--tight);
   width: min(364px, 100%);
   isolation: isolate;
 }
@@ -131,8 +144,8 @@
   background: var(--surface-panel);
 }
 .sheet > .meta {
-  padding: 10px 10px 6px;
-  gap: 7px;
+  padding: var(--row-pad) var(--tight) var(--xs);
+  gap: var(--sm);
 }
 .sheet .filename {
   font: var(--control);
@@ -146,7 +159,7 @@
   border-radius: 13px;
   overflow: hidden;
   height: 108px;
-  padding: 6px;
+  padding: var(--tight);
   background-color: var(--inset);
   background-image: radial-gradient(var(--line) 0.85px, transparent 0.95px);
   background-size: 12px 12px;
@@ -182,8 +195,8 @@
 }
 .save-file {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: var(--md);
+  right: var(--md);
   background: var(--surface-float);
   box-shadow: var(--lift);
   opacity: 0;
@@ -206,13 +219,13 @@
 }
 .wake-note summary {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--tight);
   align-items: center;
-  padding: 3px 8px;
+  padding: var(--xs) var(--sm);
 }
 .wake-note p {
   color: var(--text-3);
-  padding: 6px 0 0;
+  padding: var(--tight) 0 0;
 }
 .attachment:is(:hover, :focus-within) .save-file {
   opacity: 1;
@@ -222,7 +235,7 @@
   background: var(--surface-raised);
 }
 .steps {
-  margin-top: 8px;
+  margin-top: var(--sm);
   color: var(--text-4);
   width: fit-content;
   max-width: 100%;
@@ -231,16 +244,16 @@
   width: fit-content;
   min-height: 26px;
   flex-wrap: wrap;
-  gap: 0 8px;
-  padding-inline: 4px;
-  margin-left: -4px;
+  gap: 0 var(--sm);
+  padding-inline: var(--xs);
+  margin-left: calc(-1 * var(--xs));
 }
 .steps .metrics > span:nth-child(2),
 .steps .metrics time {
   min-width: 0;
 }
 .steps .metrics {
-  gap: 10px;
+  gap: var(--sm);
 }
 .steps .metrics b {
   color: var(--text-3);
@@ -251,16 +264,16 @@
   color: var(--text-4);
 }
 .steps .metrics > span::after {
-  margin-left: 9px;
+  margin-left: var(--sm);
 }
 .steps > .stack {
   background: var(--surface-hover);
-  padding: 12px;
+  padding: var(--md);
   border-radius: var(--r-row);
-  margin-top: 4px;
+  margin-top: var(--xs);
 }
 .rhythm {
-  gap: 5px;
+  gap: var(--tight);
 }
 .rhythm .ln {
   animation: pulse 2.4s var(--flow) infinite;
@@ -284,15 +297,15 @@
 .quote {
   font: var(--control);
   color: var(--text-4);
-  margin: 4px 0 6px;
+  margin: var(--xs) 0 var(--tight);
 }
 .decision {
   background: var(--surface-panel);
   box-shadow: var(--lift);
   border-radius: var(--r-block);
-  padding: 20px;
-  gap: 9px;
-  margin-top: 10px;
+  padding: var(--xl);
+  gap: var(--md);
+  margin-top: var(--sm);
   max-width: 544px;
   overflow: hidden;
 }
@@ -312,16 +325,19 @@
   font: var(--control);
   color: var(--text-3);
   background: var(--inset);
-  padding: 12px 16px;
+  padding: var(--md) var(--lg);
   border-radius: var(--r-card);
   box-shadow: none;
 }
 .choices {
-  margin-top: 4px;
+  margin-top: var(--xs);
   font: var(--control);
 }
 .choices .btn[data-choice] {
-  height: 42px;
+  min-height: var(--row);
+  height: auto;
+  padding-block: var(--sm);
+  gap: var(--sm);
   justify-content: start;
   background: transparent;
   border-radius: 12px;
@@ -338,7 +354,8 @@
 .choice-letter {
   font: var(--meta);
   color: var(--text-4);
-  width: 20px;
+  width: var(--lg);
+  text-align: center;
 }
 .choices .btn:disabled {
   background: transparent;
@@ -353,32 +370,33 @@
 .pin {
   color: var(--signal);
   background: var(--surface-panel);
-  padding: 10px 14px;
+  padding: var(--row-pad) var(--md);
   border-radius: var(--r-card);
   text-align: left;
   flex: none;
 }
 @container (max-width:610px) {
-  .conversation .stream,
-  .conversation .dock {
-    width: calc(100% - 32px);
+  .heading-in,
+  .stream,
+  .dock {
+    --chat-inset: var(--lg);
   }
   .stream {
-    gap: 20px;
+    gap: var(--xl);
   }
   .message {
-    gap: 8px;
+    gap: var(--sm);
   }
   .decision {
-    padding: 14px;
+    padding: var(--lg);
   }
   .steps summary {
-    gap: 2px 5px;
+    gap: var(--hair) var(--tight);
   }
   .steps .metrics {
-    gap: 6px;
+    gap: var(--tight);
   }
   .steps .metrics > span::after {
-    margin-left: 6px;
+    margin-left: var(--tight);
   }
 }
