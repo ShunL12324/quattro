@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon, LogoMark } from "../design";
 import { iconMotion } from "../design/helpers";
-import { ChatView } from "../features/chat/ChatView";
+import { ChatViews } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
@@ -117,7 +117,7 @@ export default function App() {
                 ) : active === null ? null : view === "member" && focusMember ? (
                   <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
                 ) : (
-                  <ChatView key={active} groupId={active} />
+                  <ChatViews groupId={active} />
                 )}
               </section>
             </div>
