@@ -1,201 +1,153 @@
-/* Identity: avatars, engine marks. */
-
-/* Identity: drawn avatars, engine marks, the working dot, flags. */
-
-/* The clipped tile leaves the felt silhouette visible on either surface. */
-.av {
-  --s: 28px;
-
-  position: relative;
-  flex: none;
-  display: block;
-  width: var(--s);
-  height: var(--s);
-  border-radius: calc(var(--s) * 0.32);
-  overflow: hidden;
-  user-select: none;
-  background: transparent;
-}
-
-.av > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit !important;
-}
-
-.av--sm {
-  --s: 20px;
-}
-
-.av--lg {
-  --s: 40px;
-}
-
-.av--xl {
-  --s: 56px;
-}
-
-.av--2xl {
-  --s: 88px;
-}
-
-.av:not(.av--lg, .av--xl, .av--2xl) .felt-fine {
-  display: none;
-}
-
-/* engine mark: official logo, shown in the member info row (not on the avatar) */
-.eng-mark {
-  display: block;
-  flex: none;
-}
-
-@media (max-width: 1140px) {
-  .av-set {
-    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
-  }
-}
-
-.typing-avs {
-  display: inline-flex;
-}
-
-.typing-avs:empty {
-  display: none;
-}
-
-.typing-avs .av {
-  --s: 18px;
-
-  box-shadow: 0 0 0 2px var(--surface-canvas);
-}
-
-.typing-avs .av + .av {
-  margin-left: calc(-1 * var(--xs));
-}
-
-.typing-avs,
-.typing .q4 {
-  flex: none;
-}
-
-/* working: a small yellow disc on the avatar's top-right corner with an alarm clock in it.
- * Small (13px), so the portrait stays in view. The cutout ring is the panel colour, so it reads as sitting on the corner.
- * Motion: the minute hand sweeps round; every few seconds the clock gives a short ring-shake. */
-.ml-av {
-  position: relative;
-  display: block;
-}
-
-.busy-badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  display: grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--signal-fill);
-  box-shadow: 0 0 0 1.5px var(--surface-panel);
-  animation: busy-in var(--dur-base) var(--ease-enter);
-}
-
-/* the clock drawn small inside the disc, with room around it */
-.busy-badge svg {
-  display: block;
-  width: 10px;
-  height: 10px;
-  overflow: visible;
-}
-
-/* on a working member's card the cutout ring is the card's colour */
-.ml-card .busy-badge {
-  box-shadow: 0 0 0 1.5px var(--surface-raised);
-}
-
-.busy-clock {
-  transform-box: view-box;
-  transform-origin: 9px 10px;
-  animation: busy-ring 3.2s var(--ease) infinite;
-}
-
-.busy-bell {
-  fill: #191919;
-}
-
-.busy-face,
-.busy-hour,
-.busy-min {
-  fill: none;
-  stroke: #191919;
-  stroke-linecap: round;
-  stroke-width: 2.2; /* drawn on 18 units, shown at 10px: heavier so the lines stay crisp */
-}
-
-.busy-min {
-  transform-box: view-box;
-  transform-origin: 9px 9.9px;
-  animation: busy-sweep 3.2s linear infinite;
-}
-
-@keyframes busy-in {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-}
-
-@keyframes busy-sweep {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* a short ring: a few quick shakes that settle, then a rest */
-@keyframes busy-ring {
-  0%,
-  28%,
-  100% {
-    transform: rotate(0);
+/* Identity, app side: the kit (design/css/base.css, identity.css) draws .av, engine marks and the
+ * typing stack. Here: the app's portrait sizes, the anchor for the busy badge, and the badge itself.
+ * These refinements sit in the design layer, so the kit's own variants (.btn.mini, .primary, …)
+ * still win by specificity. */
+@layer design {
+  .av {
+    position: relative;
+    user-select: none;
   }
 
-  4% {
-    transform: rotate(-11deg);
+  .av > svg {
+    display: block;
+    border-radius: inherit !important;
   }
 
-  8% {
-    transform: rotate(10deg);
+  /* portrait sizes (Avatar size=…); 40px and up also carry the kit's .big for the fine felt detail */
+  .av--sm {
+    --s: 20px;
   }
 
-  12% {
-    transform: rotate(-9deg);
+  .av--lg {
+    --s: 40px;
   }
 
-  16% {
-    transform: rotate(7deg);
+  .av--xl {
+    --s: 56px;
   }
 
-  20% {
-    transform: rotate(-4deg);
+  .av--2xl {
+    --s: 88px;
   }
 
-  24% {
-    transform: rotate(2deg);
+  /* working: a small yellow disc on the avatar's top-right corner with an alarm clock in it.
+   * Small (13px), so the portrait stays in view. The cutout ring is the panel colour, so it reads as sitting on the corner.
+   * Motion: the minute hand sweeps round; every few seconds the clock gives a short ring-shake. */
+  .ml-av {
+    position: relative;
+    display: block;
   }
-}
 
-/* still motion: the clock at rest, hands at 12 and 3 */
-:root[data-motion="reduce"] :is(.busy-badge, .busy-clock, .busy-min) {
-  animation: none;
-}
+  .busy-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--signal-fill);
+    box-shadow: 0 0 0 1.5px var(--surface-panel);
+    animation: busy-in var(--dur-base) var(--ease-enter);
+  }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) :is(.busy-badge, .busy-clock, .busy-min) {
+  /* the clock drawn small inside the disc, with room around it */
+  .busy-badge svg {
+    display: block;
+    width: 10px;
+    height: 10px;
+    overflow: visible;
+  }
+
+  /* on a working member's card the cutout ring is the card's colour */
+  .ml-card .busy-badge {
+    box-shadow: 0 0 0 1.5px var(--surface-raised);
+  }
+
+  .busy-clock {
+    transform-box: view-box;
+    transform-origin: 9px 10px;
+    animation: busy-ring 3.2s var(--ease) infinite;
+  }
+
+  .busy-bell {
+    fill: #191919;
+  }
+
+  .busy-face,
+  .busy-hour,
+  .busy-min {
+    fill: none;
+    stroke: #191919;
+    stroke-linecap: round;
+    stroke-width: 2.2; /* drawn on 18 units, shown at 10px: heavier so the lines stay crisp */
+  }
+
+  .busy-min {
+    transform-box: view-box;
+    transform-origin: 9px 9.9px;
+    animation: busy-sweep 3.2s linear infinite;
+  }
+
+  @keyframes busy-in {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+
+  @keyframes busy-sweep {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* a short ring: a few quick shakes that settle, then a rest */
+  @keyframes busy-ring {
+    0%,
+    28%,
+    100% {
+      transform: rotate(0);
+    }
+
+    4% {
+      transform: rotate(-11deg);
+    }
+
+    8% {
+      transform: rotate(10deg);
+    }
+
+    12% {
+      transform: rotate(-9deg);
+    }
+
+    16% {
+      transform: rotate(7deg);
+    }
+
+    20% {
+      transform: rotate(-4deg);
+    }
+
+    24% {
+      transform: rotate(2deg);
+    }
+  }
+
+  /* still motion: the clock at rest, hands at 12 and 3 */
+  :root[data-motion="reduce"] :is(.busy-badge, .busy-clock, .busy-min) {
     animation: none;
   }
-}
 
-.ml-card:not(.is-open):has(.ml-row--work:hover) .busy-badge {
-  box-shadow: 0 0 0 1.5px var(--surface-hover);
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion="full"]) :is(.busy-badge, .busy-clock, .busy-min) {
+      animation: none;
+    }
+  }
+
+  .ml-card:not(.is-open):has(.ml-row--work:hover) .busy-badge {
+    box-shadow: 0 0 0 1.5px var(--surface-hover);
+  }
 }

@@ -60,7 +60,7 @@ export function Seg<T extends string>({
   return (
     <div
       ref={root}
-      className={`seg ${fill ? "seg--fill" : ""} ${small ? "seg--sm" : ""}`}
+      className={`seg ${fill ? "" : "fit"} ${small ? "mini" : ""}`}
       role="tablist"
       onKeyDown={(e) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;

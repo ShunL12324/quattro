@@ -1,7 +1,14 @@
-/* Every stylesheet, in cascade order: the design system first (its tokens read in place from the
- * repo's design/ folder), then the shell and features (a later file may refine an earlier one).
+/* Every stylesheet, in cascade order. First the design system's shared components, read in place
+ * from the repo's design/ folder into the `design` layer (the app's refinements of them join that
+ * layer in controls/identity/gauge.css). Then the app's own screens, unlayered, so they always win.
+ * The rest of design/css/kit.css (window, chat, tasks, panel) comes in as each screen moves to it
+ * (#card-223 to #card-225); then this list starts with `@import "@design/css/kit.css" layer(design)`.
  * Imported once by main.tsx. */
-@import "@design/css/tokens.css";
+@import "@design/css/tokens.css" layer(design);
+@import "@design/css/base.css" layer(design);
+@import "@design/css/controls.css" layer(design);
+@import "@design/css/identity.css" layer(design);
+@import "@design/css/gauge.css" layer(design);
 @import "./legacy-tokens.css";
 @import "./base.css";
 @import "./controls.css";
@@ -19,4 +26,3 @@
 @import "../features/changes/changes.css";
 @import "../features/library/library.css";
 @import "../features/members/members.css";
-@import "./focus.css";

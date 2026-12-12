@@ -35,12 +35,12 @@
 }
 
 /* the close button is a round, filled tool (design/css/pages.css .sheet-dialog > .spread .tool) */
-.dialog-head .icon-btn {
+.dialog-head .tool {
   border-radius: 50%;
   background: var(--surface-hover);
 }
 
-.dialog-head .icon-btn:hover {
+.dialog-head .tool:hover {
   background: var(--surface-press);
 }
 
@@ -208,7 +208,7 @@
   user-select: text;
 }
 
-.failure .icon-btn {
+.failure .tool {
   margin: calc(-1 * var(--xs));
 }
 
@@ -359,6 +359,7 @@
 .aset-link {
   font: var(--meta);
   color: var(--text-3);
+  text-decoration: underline;
 }
 
 .aset-link:hover {

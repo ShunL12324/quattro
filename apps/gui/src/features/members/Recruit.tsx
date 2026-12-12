@@ -51,10 +51,10 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       onClose={onClose}
       foot={
         <>
-          <button className="btn btn--ghost" onClick={onClose}>
+          <button className="btn ghost" onClick={onClose}>
             {t("common:action.cancel")}
           </button>
-          <button className="btn btn--primary" disabled={!nameOk || busy} aria-busy={busy} onClick={add}>
+          <button className="btn primary" disabled={!nameOk || busy} aria-busy={busy} onClick={add}>
             {t("recruit.add")}
           </button>
         </>

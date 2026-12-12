@@ -60,7 +60,7 @@ export function Dialog({
       <div className="dialog" style={width ? { width } : undefined}>
         <div className="dialog-head">
           <h4>{title}</h4>
-          <button className="icon-btn" aria-label={t("action.close")} onClick={onClose}>
+          <button className="tool" aria-label={t("action.close")} onClick={onClose}>
             <Icon name="close" size={18} />
           </button>
         </div>

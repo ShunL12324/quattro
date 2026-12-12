@@ -61,7 +61,7 @@ function HostPart() {
           >
             <button
               type="button"
-              className="btn btn--sm"
+              className="btn mini"
               disabled={busy}
               onClick={() => void run(() => api.remoteInvite())}
             >
@@ -86,7 +86,7 @@ function HostPart() {
               <div className="remote-actions">
                 <button
                   type="button"
-                  className="btn btn--sm btn--ghost"
+                  className="btn mini ghost"
                   disabled={busy}
                   onClick={() => void run(() => api.remoteDecide(r.id, false))}
                 >
@@ -94,7 +94,7 @@ function HostPart() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn--sm btn--primary"
+                  className="btn mini primary"
                   disabled={busy}
                   onClick={() => void run(() => api.remoteDecide(r.id, true))}
                 >
@@ -121,7 +121,7 @@ function HostPart() {
               </span>
               <button
                 type="button"
-                className="btn btn--sm btn--ghost"
+                className="btn mini ghost"
                 disabled={busy}
                 onClick={async () => {
                   if (
@@ -194,7 +194,7 @@ function GuestPart() {
               <span className={`remote-item-meta ${h.state === "failed" ? "t-danger" : ""}`}>{hostStatus(t, h)}</span>
               <button
                 type="button"
-                className="btn btn--sm btn--ghost"
+                className="btn mini ghost"
                 disabled={busy}
                 onClick={() => void run(() => api.remoteForget(h.id))}
               >
@@ -251,7 +251,7 @@ function GuestPart() {
             spellCheck={false}
             onChange={(e) => setAddress(e.target.value)}
           />
-          <button type="submit" className="btn btn--sm btn--primary" disabled={busy || !codeOk}>
+          <button type="submit" className="btn mini primary" disabled={busy || !codeOk}>
             {t("remote.guest.join")}
           </button>
         </div>
@@ -305,10 +305,10 @@ export function RemoteRequests() {
       onClose={() => void decide(false)}
       foot={
         <>
-          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => void decide(false)}>
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => void decide(false)}>
             {t("remote.deny")}
           </button>
-          <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void decide(true)}>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void decide(true)}>
             {t("remote.allow")}
           </button>
         </>

@@ -33,7 +33,7 @@ export function Wordmark({ height = 9 }: { height?: number }) {
 
 // ------------------------------------------------------------------ avatars
 
-const SIZES = { sm: "av--sm", md: "", lg: "av--lg", xl: "av--xl", xxl: "av--2xl" } as const;
+const SIZES = { sm: "av--sm", md: "", lg: "av--lg big", xl: "av--xl big", xxl: "av--2xl big" } as const;
 export function Avatar({
   form,
   seed,

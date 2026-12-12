@@ -21,7 +21,8 @@ src/
 ```
 
 The design system lives in the repo's `design/` folder and is the source of the interface. The app
-reads it in place through the Vite alias `@design` (never copied): `design/css/tokens.css`,
+reads it in place through the Vite alias `@design` (never copied): the shared component CSS from
+`design/css/kit.css` (in the `design` cascade layer; see `src/styles/index.css`),
 `design/js/lib/*.js` (icons, avatars, engine marks, logo) and `design/js/icon-motion.js`. Only those
 files; design/'s page and demo scripts are not part of the app.
 

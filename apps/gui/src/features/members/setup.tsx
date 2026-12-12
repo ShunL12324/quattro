@@ -112,7 +112,7 @@ export function ModelPicker({
           <span className="grow" />
           <button
             type="button"
-            className="icon-btn icon-btn--sm"
+            className="tool mini"
             title={t("setup.reload")}
             onMouseDown={(e) => e.preventDefault()}
             onClick={refresh}
