@@ -1317,6 +1317,14 @@ impl Store {
             .query_row("SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?", [group_id], |r| r.get(0))?)
     }
 
+    /// Other senders' IDs within the latest page. Each desktop applies its own read marker.
+    pub fn unread_ids(&self, group_id: i64, limit: i64) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT id FROM (SELECT id, sender FROM messages WHERE group_id = ? ORDER BY id DESC LIMIT ?) WHERE sender != 'boss'",
+        )?;
+        Ok(st.query_map(params![group_id, limit], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Messages oldest first. `before` pages backwards; `limit` keeps the newest.
     pub fn messages(&self, group_id: i64, after: i64, before: Option<i64>, limit: i64) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
@@ -1977,6 +1985,28 @@ mod tests {
         s.finish_run(run.id, "ok", None).unwrap();
         s.set_handoff(run.id, &serde_json::json!({})).unwrap();
         assert!(s.take_handoffs().unwrap().is_empty());
+    }
+
+    #[test]
+    fn rail_unread_matches_the_filtered_message_page() {
+        let (s, g, _) = setup();
+        let mut marker = 0;
+        for sender in ["lead", "boss", "lead", "other", "boss", "lead"] {
+            let msg = s.insert_message(g.id, sender, "hello", &[], "chat", &Default::default()).unwrap();
+            if marker == 0 {
+                marker = msg.id;
+            }
+        }
+        for seen in [0, marker, marker + 3, i64::MAX] {
+            for limit in [1, 3, 8] {
+                let recent = s.unread_ids(g.id, limit).unwrap();
+                let page = s.messages(g.id, seen, None, limit).unwrap();
+                assert_eq!(
+                    recent.iter().filter(|&&id| id > seen).count(),
+                    page.iter().filter(|m| m.sender != "boss").count()
+                );
+            }
+        }
     }
 
     #[test]

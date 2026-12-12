@@ -21,6 +21,7 @@ import {
 import { followAppLanguage, syncImLang } from "./im";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
+export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
 export const ChatGroup = createContext<number | null>(null);
 
@@ -70,8 +71,8 @@ export interface State {
   /** Groups whose initial detail + message history have finished loading. */
   loaded: Record<number, boolean>;
   chatJump: { groupId: number; id: number } | null;
-  /** One likely next conversation prepared offscreen. */
-  preparedChat: number | null;
+  /** Local conversations prepared during idle time or on rail focus. */
+  preparedChats: number[];
   /** The message the composer is replying to, per group. */
   replyTo: Record<number, number | null>;
   /** What the composer holds but has not sent, per group: kept while the boss looks elsewhere
@@ -187,7 +188,7 @@ let state: State = {
   cards: {},
   loaded: {},
   chatJump: null,
-  preparedChat: null,
+  preparedChats: [],
   replyTo: {},
   drafts: {},
   seen: loadSeen(),
@@ -251,6 +252,7 @@ async function countUnread(api: Api, groups: Group[]) {
     groups.map(async (g) => {
       const seen = from[g.id] ?? 0;
       if ((g.last_message_id ?? 0) <= seen) return [g.id, 0] as const;
+      if (g.unread_ids) return [g.id, g.unread_ids.filter((id) => id > seen).length] as const;
       const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => []);
       return [g.id, list.filter((m) => m.sender !== "boss").length] as const;
     }),
@@ -353,7 +355,9 @@ async function loadGroup(id: number, prepare = false) {
 
 async function readGroup(api: Api, id: number) {
   const reads = groupReads.get(api);
-  const [detail, messages, asks] = await Promise.all([api.group(id), api.messages(id), api.asks(id)]);
+  const combined = !!state.groups.find((g) => g.id === id)?.conversation_snapshot;
+  const detail = await api.conversation(id, combined);
+  const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
     const merged = joinPage(s.messages[id], messages);
@@ -440,13 +444,13 @@ export const actions = {
   async reload() {
     const api = state.api;
     if (!api) return;
-    const [own, hosts] = await Promise.all([api.groups(), api.remoteHosts().catch(() => state.hosts)]);
+    const [own, hosts] = await Promise.all([api.groups(null, UNREAD_CAP), api.remoteHosts().catch(() => state.hosts)]);
     if (api !== state.api) return;
     // a paired computer's groups: fresh while it is online, else the ones already shown
     const remote = await Promise.all(
       hosts.map((h) =>
         h.state === "online"
-          ? api.groups(h.id).catch(() => state.groups.filter((g) => g.host === h.id))
+          ? api.groups(h.id, UNREAD_CAP).catch(() => state.groups.filter((g) => g.host === h.id))
           : state.groups.filter((g) => g.host === h.id),
       ),
     );
@@ -463,32 +467,40 @@ export const actions = {
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
 
-    // Once the initial view is ready, use idle time for the local conversation with the newest activity.
+    // Fill spare view slots one local conversation at a time after the initial paint.
     if (firstLoad) {
-      const next = own
+      const candidates = own
         .filter((g) => g.id !== active && g.last_message_id)
-        .sort((a, b) => b.last_message_id! - a.last_message_id!)[0];
-      if (next) {
+        .sort((a, b) => b.last_message_id! - a.last_message_id!)
+        .slice(0, CACHED_VIEWS - 1);
+      const prepareNext = () => {
+        const next = candidates.shift();
+        if (!next || state.api !== api || state.connected === false || document.hidden) return;
         const prepare = () => {
-          if (state.api === api && state.active === active && state.preparedChat === null && !document.hidden)
-            actions.prepareGroup(next.id);
+          if (state.api !== api || state.connected === false || document.hidden) return;
+          if (state.groups.some((g) => g.id === next.id)) void actions.prepareGroup(next.id).then(prepareNext);
+          else prepareNext();
         };
-        if (typeof requestIdleCallback === "function") requestIdleCallback(prepare);
+        if (typeof requestIdleCallback === "function") requestIdleCallback(prepare, { timeout: 150 });
         else setTimeout(prepare, 0);
-      }
+      };
+      prepareNext();
     }
   },
 
-  prepareGroup(id: number) {
+  async prepareGroup(id: number) {
     if (!state.api || state.active === id || state.loaded[id] || state.connected === false) return;
-    set({ preparedChat: id });
-    void loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
+    const api = state.api;
+    await loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
+    // Mount a hidden view once it has data. A click during the read has already mounted it.
+    if (state.api === api && state.loaded[id] && state.active !== id && !state.preparedChats.includes(id))
+      set({ preparedChats: [id, ...state.preparedChats].slice(0, CACHED_VIEWS - 1) });
   },
 
   async select(id: number) {
     set({
       active: id,
-      preparedChat: null,
+      preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
       chatJump: null,
       openCard: null,
       taskDetail: null,
