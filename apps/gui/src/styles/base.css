@@ -1,12 +1,6 @@
 /* Element defaults, text utilities, focus, scrollbars, shared keyframes. */
 
 /* ------------------------------------------------------------------ keyframes (CSS loops only) */
-@keyframes q-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--rise));
-  }
-}
 
 /* design/css/base.css: a layer arriving into place */
 @keyframes arrive {
@@ -32,12 +26,6 @@
   50% {
     opacity: 0.35;
     transform: scale(0.8);
-  }
-}
-
-@keyframes q-draw {
-  from {
-    stroke-dashoffset: var(--len, 100);
   }
 }
 
@@ -120,9 +108,7 @@ code {
 
 /* No layout shift: scroll areas keep the scrollbar's room whether or not it is showing. */
 .chat-scroll,
-.app .page,
 .panel-tab,
-.sheet-body,
 .runlog-steps,
 .log,
 .diff,
@@ -175,12 +161,9 @@ a {
 
 .mono {
   font-family: var(--font-mono);
+  /* stylelint-disable-next-line quattro/design-tokens -- inline mono in panel text; its size is #card-215's */
   font-size: 0.86em;
   letter-spacing: -0.01em;
-}
-
-.t3 {
-  color: var(--text-3);
 }
 
 .t4 {
@@ -217,37 +200,6 @@ a {
   stroke-width: 2.25;
 }
 
-/* label: sentence case, normal tracking, optional index */
-.label {
-  font-size: var(--text-xs);
-  line-height: var(--lh-xs);
-  font-weight: var(--weight-medium);
-  color: var(--text-3);
-  display: inline-flex;
-  gap: 8px;
-  align-items: baseline;
-}
-
-.label i {
-  font-style: normal;
-  font-weight: var(--weight-regular);
-  color: var(--text-4);
-}
-
-/* ------------------------------------------------------------------ flat materials */
-
-/* frame: the darkest layer */
-.mat-frame {
-  position: relative;
-  background-color: var(--surface-frame);
-}
-
-/* children are positioned (absolute descendants anchor here) */
-.mat-frame > * {
-  position: relative;
-  z-index: 1;
-}
-
 /* App-level layout on top of the shared design CSS (design/css/*). The spec's window
  * mockups are fixed 1280×800; here the same structure fills the real window. */
 html,
@@ -265,17 +217,6 @@ body,
 button.taskref {
   border: 0;
   text-align: start;
-}
-
-.slide-in {
-  animation: sheet-in var(--shift) var(--ease);
-}
-
-@keyframes sheet-in {
-  from {
-    transform: translateX(24px);
-    opacity: 0;
-  }
 }
 
 .pop-in {

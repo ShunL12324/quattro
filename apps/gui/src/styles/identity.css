@@ -76,7 +76,7 @@
 }
 
 .typing-avs .av + .av {
-  margin-left: -4px;
+  margin-left: calc(-1 * var(--xs));
 }
 
 .typing-avs,
@@ -122,18 +122,18 @@
 .busy-clock {
   transform-box: view-box;
   transform-origin: 9px 10px;
-  animation: busy-ring 3.2s var(--ease-standard) infinite;
+  animation: busy-ring 3.2s var(--ease) infinite;
 }
 
 .busy-bell {
-  fill: var(--on-signal);
+  fill: #191919;
 }
 
 .busy-face,
 .busy-hour,
 .busy-min {
   fill: none;
-  stroke: var(--on-signal);
+  stroke: #191919;
   stroke-linecap: round;
   stroke-width: 2.2; /* drawn on 18 units, shown at 10px: heavier so the lines stay crisp */
 }
