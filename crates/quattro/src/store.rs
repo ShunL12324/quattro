@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::coded::coded;
 
-use crate::model::{Card, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
+use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
 pub struct Store {
     conn: Connection,
@@ -79,7 +79,9 @@ CREATE TABLE IF NOT EXISTS members (
     -- wake it for that turn once its current one ends (it asked for itself): 2
     reload INTEGER NOT NULL DEFAULT 0,
     -- when it last looked at the group's library (ms since the epoch): its wake-up lists what changed since
-    library_seen INTEGER
+    library_seen INTEGER,
+    -- what it is doing now (JSON model::Action), next to `activity`'s line
+    action TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS members_name ON members(group_id, name) WHERE removed = 0;
 CREATE TABLE IF NOT EXISTS messages (
@@ -93,7 +95,12 @@ CREATE TABLE IF NOT EXISTS messages (
     attachments TEXT NOT NULL DEFAULT '[]',
     -- a system notice's code and values (JSON), see crate::coded::Notice
     meta TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    -- the turn of its sender's that posted it
+    run_id INTEGER,
+    -- a decision's options (JSON model::AskOptions), and an answer's choice (JSON model::Answer)
+    ask TEXT,
+    answer TEXT
 );
 CREATE INDEX IF NOT EXISTS messages_group ON messages(group_id, id);
 -- Messages routed to a member. A row is pending until a run claims it,
@@ -159,7 +166,11 @@ CREATE TABLE IF NOT EXISTS runs (
     -- tokens the model used (JSON model::Usage) and how full its context is (model::ContextUse), as
     -- the engine reports them; NULL when it reports none
     tokens TEXT,
-    context TEXT
+    context TEXT,
+    -- the card the turn worked on, when that is clear (store::Store::set_run_card)
+    card_id INTEGER,
+    -- its latest steps (JSON list of model::Action), newest last
+    recent TEXT NOT NULL DEFAULT '[]'
 );
 -- Messages from a group here to a group on a paired guest computer (crate::relay): the guest picks
 -- them up over its event stream and acknowledges each; held while it is away.
@@ -200,7 +211,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 );
 "#;
 
-const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, cursor, created_at";
+const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at";
 
 fn group_row(r: &Row) -> rusqlite::Result<Group> {
     Ok(Group {
@@ -229,6 +240,7 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
         session_id: r.get("session_id")?,
         status: r.get("status")?,
         activity: r.get("activity")?,
+        action: r.get::<_, Option<String>>("action")?.and_then(|a| serde_json::from_str(&a).ok()),
         cursor: r.get("cursor")?,
         created_at: r.get("created_at")?,
     })
@@ -247,6 +259,9 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         attachments: serde_json::from_str(&r.get::<_, String>("attachments")?).unwrap_or_default(),
         meta: r.get::<_, Option<String>>("meta")?.and_then(|m| serde_json::from_str(&m).ok()),
         created_at: r.get("created_at")?,
+        run_id: r.get("run_id")?,
+        ask: r.get::<_, Option<String>>("ask")?.and_then(|a| serde_json::from_str(&a).ok()),
+        answer: r.get::<_, Option<String>>("answer")?.and_then(|a| serde_json::from_str(&a).ok()),
     })
 }
 
@@ -268,6 +283,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         after: vec![],
         waiting_on: vec![],
         unblocks: vec![],
+        usage: None,
     })
 }
 
@@ -287,6 +303,8 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
         files: serde_json::from_str(&r.get::<_, String>("files")?).unwrap_or_default(),
         tokens: r.get::<_, Option<String>>("tokens")?.and_then(|t| serde_json::from_str(&t).ok()),
         context: r.get::<_, Option<String>>("context")?.and_then(|t| serde_json::from_str(&t).ok()),
+        card_id: r.get("card_id")?,
+        recent: serde_json::from_str(&r.get::<_, String>("recent")?).unwrap_or_default(),
     })
 }
 
@@ -358,6 +376,17 @@ fn migrate(conn: &Connection) -> Result<()> {
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
         conn.execute_batch("ALTER TABLE messages ADD COLUMN meta TEXT;")?;
+    }
+    let has_run_id = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'run_id'")?.exists([])?;
+    if !has_run_id {
+        conn.execute_batch(
+            "ALTER TABLE messages ADD COLUMN run_id INTEGER;
+             ALTER TABLE messages ADD COLUMN ask TEXT;
+             ALTER TABLE messages ADD COLUMN answer TEXT;
+             ALTER TABLE runs ADD COLUMN card_id INTEGER;
+             ALTER TABLE runs ADD COLUMN recent TEXT NOT NULL DEFAULT '[]';
+             ALTER TABLE members ADD COLUMN action TEXT;",
+        )?;
     }
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
@@ -433,6 +462,22 @@ pub struct MessageExtra {
     /// are copied in; attachments must already be the group's.
     #[serde(skip)]
     pub remote: bool,
+    /// A decision's options (`quattro ask --option`), lettered A, B, C … in this order …
+    #[serde(default)]
+    pub options: Vec<String>,
+    /// … and the letter of the one recommended.
+    #[serde(default)]
+    pub recommend: Option<String>,
+    /// The boss answers the decision in `reply_to` with this option (its letter).
+    #[serde(default)]
+    pub choice: Option<String>,
+    /// Set by the daemon (App::post): the sender's turn, the decision's options, the answer's choice.
+    #[serde(skip)]
+    pub run_id: Option<i64>,
+    #[serde(skip)]
+    pub ask_options: Option<Ask>,
+    #[serde(skip)]
+    pub answer: Option<Answer>,
 }
 
 /// Fields of a member that can be set on creation or edited later.
@@ -835,12 +880,19 @@ impl Store {
     }
 
     pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
-        self.conn.execute("UPDATE members SET status = ?, activity = ? WHERE id = ?", params![status, activity, id])?;
+        self.conn.execute(
+            "UPDATE members SET status = ?, activity = ?, action = NULL WHERE id = ?",
+            params![status, activity, id],
+        )?;
         self.member(id)
     }
 
-    pub fn set_activity(&self, id: i64, activity: &str) -> Result<Member> {
-        self.conn.execute("UPDATE members SET activity = ? WHERE id = ?", params![activity, id])?;
+    /// What the member is doing now: its line, and the same as an action.
+    pub fn set_activity(&self, id: i64, activity: &str, action: Option<&crate::model::Action>) -> Result<Member> {
+        self.conn.execute(
+            "UPDATE members SET activity = ?, action = ? WHERE id = ?",
+            params![activity, action.map(serde_json::to_string).transpose()?, id],
+        )?;
         self.member(id)
     }
 
@@ -1004,8 +1056,21 @@ impl Store {
         extra: &MessageExtra,
     ) -> Result<Message> {
         self.conn.execute(
-            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            params![group_id, sender, text, serde_json::to_string(mentions)?, kind, extra.reply_to, serde_json::to_string(&extra.attachments)?, extra.meta.as_ref().map(|m| m.to_string()), now()],
+            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                group_id,
+                sender,
+                text,
+                serde_json::to_string(mentions)?,
+                kind,
+                extra.reply_to,
+                serde_json::to_string(&extra.attachments)?,
+                extra.meta.as_ref().map(|m| m.to_string()),
+                now(),
+                extra.run_id,
+                extra.ask_options.as_ref().map(serde_json::to_string).transpose()?,
+                extra.answer.as_ref().map(serde_json::to_string).transpose()?,
+            ],
         )?;
         let id = self.conn.last_insert_rowid();
         Ok(self.conn.query_row("SELECT * FROM messages WHERE id = ?", [id], message_row)?)
@@ -1358,7 +1423,36 @@ impl Store {
             c.waiting_on = c.after.iter().copied().filter(|a| status.get(a).is_some_and(|s| s != "done")).collect();
             c.unblocks = deps.iter().filter(|(_, a)| *a == c.id).map(|(x, _)| *x).collect();
         }
+        // what the turns on each card used; a parent's adds its subtasks'
+        let mut st =
+            self.conn.prepare("SELECT card_id, tokens FROM runs WHERE group_id = ? AND card_id IS NOT NULL")?;
+        let mut own: HashMap<i64, CardUsage> = HashMap::new();
+        for row in st.query_map([group_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)))? {
+            let (card, tokens) = row?;
+            let u = own.entry(card).or_default();
+            u.runs += 1;
+            if let Some(t) = tokens.and_then(|t| serde_json::from_str::<Usage>(&t).ok()) {
+                u.tokens.add(&t);
+            }
+        }
+        for c in &mut cards {
+            let mut total = own.get(&c.id).copied();
+            for k in &c.children {
+                if let Some(u) = own.get(k) {
+                    let t = total.get_or_insert_default();
+                    t.runs += u.runs;
+                    t.tokens.add(&u.tokens);
+                }
+            }
+            c.usage = total;
+        }
         Ok(cards)
+    }
+
+    /// Records the card a running turn works on.
+    pub fn set_run_card(&self, run_id: i64, card_id: Option<i64>) -> Result<()> {
+        self.conn.execute("UPDATE runs SET card_id = ? WHERE id = ?", params![card_id, run_id])?;
+        Ok(())
     }
 
     /// The group's dependencies: (card, the card it waits on).
@@ -1572,6 +1666,12 @@ impl Store {
         self.run(id)
     }
 
+    /// A running turn's latest steps.
+    pub fn set_run_recent(&self, id: i64, recent: &[crate::model::Action]) -> Result<Run> {
+        self.conn.execute("UPDATE runs SET recent = ? WHERE id = ?", params![serde_json::to_string(recent)?, id])?;
+        self.run(id)
+    }
+
     pub fn set_run_usage(&self, id: i64, tokens: Option<&Usage>, context: Option<&ContextUse>) -> Result<Run> {
         let tokens = tokens.map(serde_json::to_string).transpose()?;
         let context = context.map(serde_json::to_string).transpose()?;
@@ -1664,6 +1764,36 @@ mod tests {
         assert!(new > 27);
         s.relay_delivered(4, 27).unwrap();
         assert_eq!(s.relay_held(4).unwrap().len(), 1);
+    }
+
+    /// A database from before the design's fields gets them, empty, and works as before.
+    #[test]
+    fn an_older_database_gets_the_design_fields() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE messages DROP COLUMN run_id; ALTER TABLE messages DROP COLUMN ask;
+             ALTER TABLE messages DROP COLUMN answer; ALTER TABLE runs DROP COLUMN card_id;
+             ALTER TABLE runs DROP COLUMN recent; ALTER TABLE members DROP COLUMN action;",
+        )
+        .unwrap();
+        conn.execute("INSERT INTO groups (name, cwd, created_at) VALUES ('g', '/tmp', '')", []).unwrap();
+        conn.execute("INSERT INTO messages (group_id, sender, text, created_at) VALUES (1, 'boss', 'hi', '')", [])
+            .unwrap();
+        migrate(&conn).unwrap();
+        let s = Store { conn };
+        let m = s.message(1, 1).unwrap();
+        assert_eq!((m.text.as_str(), m.run_id, m.ask, m.answer), ("hi", None, None, None));
+        let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let kai = s.create_member(1, "kai", false, &cfg).unwrap();
+        assert_eq!(kai.action, None);
+        let run = s.create_run(&kai, "").unwrap();
+        assert_eq!((run.card_id, run.recent.len()), (None, 0));
+        let steps = [crate::model::Action::new("run", "cargo test")];
+        assert_eq!(s.set_run_recent(run.id, &steps).unwrap().recent, steps);
+        let act = crate::model::Action::new("edit", "src/a.rs");
+        assert_eq!(s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action, Some(act));
+        assert_eq!(s.set_status(kai.id, "idle", "").unwrap().action, None, "a new status clears it");
     }
 
     #[test]

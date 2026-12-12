@@ -79,6 +79,50 @@ fn forget_session(m: &Member) {
     tokio::spawn(async move { crate::engine::forget(&m).await });
 }
 
+/// A decision's options from `quattro ask --option …`: lettered A, B, C … in order.
+fn ask_options(prompt: &str, options: &[String], recommend: Option<&str>) -> Result<crate::model::Ask> {
+    if options.len() > 26 {
+        bail!("a decision has at most 26 options");
+    }
+    let options: Vec<crate::model::AskOption> = options
+        .iter()
+        .zip('A'..='Z')
+        .map(|(label, id)| crate::model::AskOption { id: id.to_string(), label: label.trim().to_string() })
+        .collect();
+    if options.iter().any(|o| o.label.is_empty()) {
+        bail!("an option needs its text");
+    }
+    let recommended = match recommend.map(str::trim).filter(|r| !r.is_empty()) {
+        Some(r) => Some(
+            options
+                .iter()
+                .find(|o| o.id.eq_ignore_ascii_case(r))
+                .with_context(|| format!("--recommend {r}: there is no option {r}"))?
+                .id
+                .clone(),
+        ),
+        None => None,
+    };
+    Ok(crate::model::Ask { prompt: prompt.to_string(), options, recommended })
+}
+
+/// A decision as text, for apps and channels that show only the text: the prompt, then each
+/// option on its own line, the recommended one marked (in the prompt's language).
+fn ask_text(ask: &crate::model::Ask) -> String {
+    let zh = ask.prompt.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+    let mut s = ask.prompt.clone();
+    s.push('\n');
+    for o in &ask.options {
+        let mark = match (ask.recommended.as_deref() == Some(o.id.as_str()), zh) {
+            (false, _) => "",
+            (true, true) => "（建议）",
+            (true, false) => " (recommended)",
+        };
+        s.push_str(&format!("\n- {}: {}{mark}", o.id, o.label));
+    }
+    s
+}
+
 /// Who wakes for a message. Pure routing policy:
 /// - `@all` wakes every member except the sender;
 /// - `@name` wakes that member (never the sender);
@@ -279,7 +323,44 @@ impl App {
         extra: &MessageExtra,
         notify: &[&str],
     ) -> Result<Message> {
-        let text = text.trim();
+        let mut extra = extra.clone();
+        // the sender's own turn in progress, if it is a member working now (never an older turn)
+        if sender != BOSS && sender != SYSTEM {
+            let member = self.db().members(group_id)?.into_iter().find(|m| m.name == sender).map(|m| m.id);
+            let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            extra.run_id = member.and_then(|id| running.get(&id)).map(|h| h.run_id).filter(|id| *id > 0);
+        }
+        let mut text = text.trim().to_string();
+        // a decision with options: the lead's text is the prompt, the options are added for apps
+        // and channels that show only the text
+        if !extra.options.is_empty() {
+            if !extra.ask {
+                bail!("options go with a decision request (quattro ask)");
+            }
+            let ask = ask_options(&text, &extra.options, extra.recommend.as_deref())?;
+            text = ask_text(&ask);
+            extra.ask_options = Some(ask);
+        }
+        // the boss picks one of a decision's options
+        if let Some(choice) = extra.choice.as_deref() {
+            if sender != BOSS {
+                bail!("only the boss answers a decision");
+            }
+            let id = extra.reply_to.context("an answer with a choice replies to the decision")?;
+            let asked = self.db().message(group_id, id)?;
+            let ask = asked.ask.as_ref().context("that decision has no options to choose from")?;
+            let picked = ask
+                .options
+                .iter()
+                .find(|o| o.id.eq_ignore_ascii_case(choice.trim()))
+                .with_context(|| format!("decision #{id} has no option {choice:?}"))?;
+            if text.is_empty() {
+                text = format!("{}: {}", picked.id, picked.label);
+            }
+            extra.answer = Some(crate::model::Answer { ask: id, choice: picked.id.clone() });
+        }
+        let text = text.as_str();
+        let extra = &extra;
         if text.is_empty() && extra.attachments.is_empty() {
             return Err(coded("message_empty", json!({}), "empty message"));
         }
@@ -959,7 +1040,19 @@ impl App {
         if let Some(a) = patch.assignee.as_deref().filter(|a| !a.is_empty()) {
             self.member(group_id, a)?;
         }
-        self.change_cards(group_id, |db| db.update_card(group_id, id, &patch))
+        let card = self.change_cards(group_id, |db| db.update_card(group_id, id, &patch))?;
+        // started while its assignee works: that turn works on it (its tokens count for the card)
+        if patch.status.as_deref() == Some("doing")
+            && card.children.is_empty()
+            && let Some(owner) = card.assignee.as_deref()
+        {
+            let member = self.member(group_id, owner)?;
+            let run = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&member.id).map(|h| h.run_id);
+            if let Some(run) = run.filter(|r| *r > 0) {
+                self.db().set_run_card(run, Some(card.id))?;
+            }
+        }
+        Ok(card)
     }
 
     /// Changes cards, then tells the app about every card that changed with it (a parent follows
@@ -1106,6 +1199,7 @@ mod tests {
             session_id: None,
             status: "idle".into(),
             activity: String::new(),
+            action: None,
             cursor: 0,
             created_at: String::new(),
         }
@@ -1507,6 +1601,99 @@ mod tests {
         assert_eq!(told.mentions, ["lead"]);
         assert!(told.text.contains("a login item on this PC (undo: remove it in Settings)"), "{}", told.text);
         assert!(!tmp.exists(), "its temp folder goes");
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// A running turn, as the scheduler keeps it (only what posting looks at).
+    fn running(app: &App, member: &Member) -> i64 {
+        let run = app.db().create_run(member, "").unwrap();
+        let h = RunHandle {
+            stop: Arc::default(),
+            run_id: run.id,
+            lead: member.is_lead,
+            input: None,
+            hooks: None,
+            read_upto: Arc::default(),
+            handoff: Arc::default(),
+        };
+        app.running.lock().unwrap().insert(member.id, h);
+        run.id
+    }
+
+    /// A decision asked with options carries them (and the text lists them for text-only views);
+    /// the boss picks one by its letter.
+    #[test]
+    fn a_decision_with_options_is_answered_by_one() {
+        let (app, g, home) = team_app("ask-options");
+        let options = |o: &[&str], rec: Option<&str>| MessageExtra {
+            ask: true,
+            options: o.iter().map(|s| s.to_string()).collect(),
+            recommend: rec.map(String::from),
+            ..Default::default()
+        };
+        let ask = app.post(g.id, "lead", "发新版吗？", &options(&["发 v0.1.20", "先不发"], Some("a"))).unwrap();
+        let a = ask.ask.clone().unwrap();
+        assert_eq!(a.prompt, "发新版吗？");
+        assert_eq!(
+            a.options.iter().map(|o| (o.id.as_str(), o.label.as_str())).collect::<Vec<_>>(),
+            [("A", "发 v0.1.20"), ("B", "先不发")]
+        );
+        assert_eq!(a.recommended.as_deref(), Some("A"));
+        assert_eq!(ask.text, "发新版吗？\n\n- A: 发 v0.1.20（建议）\n- B: 先不发");
+        assert!(app.post(g.id, "lead", "q", &options(&["x"], Some("C"))).is_err(), "no option C");
+        assert!(
+            app.post(g.id, "lead", "q", &MessageExtra { options: vec!["x".into()], ..Default::default() }).is_err()
+        );
+        assert!(app.post(g.id, "kai", "q", &options(&["x"], None)).is_err(), "only the lead asks");
+
+        let pick = |c: &str| MessageExtra { reply_to: Some(ask.id), choice: Some(c.into()), ..Default::default() };
+        assert!(app.post(g.id, BOSS, "", &pick("c")).is_err(), "no option C");
+        assert!(app.post(g.id, "kai", "", &pick("a")).is_err(), "only the boss answers");
+        let answer = app.post(g.id, BOSS, "", &pick("b")).unwrap();
+        assert_eq!(answer.answer, Some(crate::model::Answer { ask: ask.id, choice: "B".into() }));
+        assert_eq!(answer.text, "B: 先不发");
+        assert!(app.db().open_asks(g.id).unwrap().is_empty(), "answered");
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// A member's message belongs to its turn in progress; with none running, to none (never an
+    /// older turn), and the boss's never.
+    #[test]
+    fn a_message_belongs_to_its_senders_turn_in_progress() {
+        let (app, g, home) = team_app("message-run");
+        let x = MessageExtra::default();
+        let kai = app.member(g.id, "kai").unwrap();
+        assert_eq!(app.post(g.id, "kai", "before", &x).unwrap().run_id, None);
+        let run = running(&app, &kai);
+        assert_eq!(app.post(g.id, "kai", "working", &x).unwrap().run_id, Some(run));
+        assert_eq!(app.post(g.id, BOSS, "@kai hi", &x).unwrap().run_id, None);
+        assert_eq!(app.post(g.id, "lead", "@kai ok", &x).unwrap().run_id, None, "not someone else's turn");
+        app.running.lock().unwrap().remove(&kai.id);
+        assert_eq!(app.post(g.id, "kai", "after", &x).unwrap().run_id, None);
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// A card started while its assignee works is that turn's card; a card counts the tokens of its
+    /// turns, and a parent its subtasks' too.
+    #[test]
+    fn a_card_counts_the_turns_that_worked_on_it() {
+        let (app, g, home) = team_app("card-usage");
+        let kai = app.member(g.id, "kai").unwrap();
+        let parent = app.create_card(g.id, "lead", "feature", "", Some("lead"), None, &[]).unwrap();
+        let card = app.create_card(g.id, "lead", "part", "", Some("kai"), Some(parent.id), &[]).unwrap();
+        let run = running(&app, &kai);
+        set_status(&app, &g, card.id, "doing");
+        assert_eq!(app.db().run(run).unwrap().card_id, Some(card.id));
+        let used = crate::model::Usage { input: 10, cache_read: 100, cache_write: 5, output: 20 };
+        app.db().set_run_usage(run, Some(&used), None).unwrap();
+        let other = app.db().create_run(&kai, "").unwrap();
+        app.db().set_run_card(other.id, Some(card.id)).unwrap();
+        let cards = app.db().cards(g.id).unwrap();
+        let usage = |id: i64| cards.iter().find(|c| c.id == id).unwrap().usage;
+        assert_eq!(usage(card.id), Some(crate::model::CardUsage { tokens: used, runs: 2 }));
+        assert_eq!(usage(parent.id), usage(card.id), "the parent adds its subtasks'");
+        let none = app.create_card(g.id, "lead", "untouched", "", None, None, &[]).unwrap();
+        assert_eq!(app.db().card(g.id, none.id).unwrap().usage, None);
         let _ = std::fs::remove_dir_all(home);
     }
 }
