@@ -256,9 +256,24 @@ async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
         .context("starting claude (is Claude Code installed and on PATH?)")?;
     let text = strip_ansi(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
     if !out.status.success() {
-        bail!("{}", one_line(&text, 300));
+        bail!("{}", failure(&text));
     }
     Ok(text)
+}
+
+/// What a failed `claude` command printed, its telling line first (that line is what the chat and
+/// the member's status show; Claude Code may print warnings and banners before it): the last line
+/// that says something failed, else the last line. The whole output follows for the run.
+fn failure(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let telling = |l: &&&str| {
+        let l = l.to_lowercase();
+        l.contains("error") || l.contains("fail")
+    };
+    let Some(key) = lines.iter().rev().find(telling).or(lines.last()) else {
+        return "claude failed without saying why".into();
+    };
+    if lines.len() == 1 { key.to_string() } else { format!("{key}\n{}", text.trim()) }
 }
 
 fn strip_ansi(s: &str) -> String {
@@ -314,7 +329,7 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     args.extend(["--append-system-prompt-file".into(), system.to_string_lossy().into_owned()]);
     args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
-    let out = claude(ctx.cwd, &args).await?;
+    let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
     let short =
         backgrounded(&out).with_context(|| format!("claude --bg did not start a session: {}", one_line(&out, 200)))?;
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -477,7 +492,7 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
     let args = ["--bg".into(), "--resume".into(), session.to_string(), "--".into(), inline(ctx, text)?];
     for attempt in 1..=2 {
         log(ctx.log, "--- claude --bg --resume ---");
-        let out = claude(ctx.cwd, &args).await?;
+        let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
         let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
             if live(session).is_some() {
@@ -840,6 +855,27 @@ pub async fn forget(session: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed command's telling line comes first (shown in the chat), the whole output after it.
+    #[test]
+    fn a_failure_leads_with_the_line_that_says_why() {
+        let out = "Warning: a newer version is available
+Resuming session…
+Error: session 2a5a5728 is locked
+
+";
+        let f = failure(out);
+        assert_eq!(f.lines().next(), Some("Error: session 2a5a5728 is locked"));
+        assert!(f.contains("Warning: a newer version is available"), "the whole output follows: {f}");
+        assert_eq!(failure("Warning: x
+no such session
+"), "no such session
+Warning: x
+no such session");
+        assert_eq!(failure("  only line  "), "only line");
+        assert_eq!(failure("
+"), "claude failed without saying why");
+    }
 
     #[test]
     fn tokens_are_counted_once_per_model_response() {
