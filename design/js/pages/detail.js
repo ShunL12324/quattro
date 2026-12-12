@@ -98,7 +98,16 @@
       </div>
     </div></div>`;
   }
-  const empty = () => `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>新建第一个群</h1>
-    <p class="dim">选一个工作目录，再为这个群指定负责人。</p>${btn("新建群", "new", "plus", "primary")}</div>`;
+  function empty(page) {
+    if (page === "loading")
+      return `<div class="blank stack"><div class="line dim" role="status">${i("stage-active", 16)}正在读取群列表…</div></div>`;
+    if (page === "bootFailed")
+      return `<div class="blank stack" role="alert">${QLogo.mark({ size: 48 })}<h1>没能启动后台</h1>
+        <p class="dim">请退出 Quattro 后重新打开。如果仍然无法启动，请查看日志。</p>
+        <div class="boot-reason line">${i("warning", 16)}<pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div>
+      </div>`;
+    return `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>新建第一个群</h1>
+      <p class="dim">选一个工作目录，再为这个群指定负责人。</p>${btn("新建群", "new", "plus", "primary")}</div>`;
+  }
   Object.assign(Q, { row, content, profile, empty });
 })();
