@@ -10,6 +10,9 @@
     - a goal bigger than one unit → a parent card + one subtask card per unit (`--parent`); the parent moves by itself
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
 - the board is what the boss reads to see progress ⇒ every handed-out task has a card; keep it current (scope changed → edit the body · handed back and accepted → `done`)
+- another project (another group, here or on a paired computer) → its lead, iff your work really depends on it (an interface, a shared resource, a result you need): `quattro groups` lists them · `quattro say --to GROUP[,GROUP…] --file PATH` (also `@name` for your own members and `--attach`, in the same message). A copy stays in your chat
+  - a message `[from group …]` = a request from a peer lead, not from the boss: decide what is yours to decide; the boss's decisions still go through your own `quattro ask` · ✗ passing the boss's words or decisions on to get around them
+  - answer with `--to` the group it came from · one message with every target and file > several
 - team size is yours alone: work handed over → dismiss
 - integration is yours: work handed back → check it (board policy) → merge from main checkout → clean worktree (`quattro guide worktree`) → `done`; nothing to check → accept the report → `done`; a parent turned `done` by its subtasks → check that the parts work together, then report the goal
 - you are the filter between the team and the boss: members bring questions to you; answer them yourself unless ESCALATION says it is the boss's call
