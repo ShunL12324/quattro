@@ -26,6 +26,9 @@ interface NoticeParams {
   library_restored: { by: string; name: string; summary: string };
   leftovers_on_done: { card: number; member: string; items: string[] };
   leftovers_on_dismiss: { member: string; items: string[] };
+  wake_time: { member: string; id: number; note: string; set: string; due: string; late: string | null };
+  wake_condition: { member: string; id: number; note: string; at: string; checks: number; cmd: string; output: string };
+  wake_failed: { member: string; id: number; note: string; why: string };
 }
 export type NoticeCode = keyof NoticeParams;
 export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }[NoticeCode];
@@ -105,6 +108,23 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
   leftovers_on_dismiss: {
     icon: "warning",
     text: ({ member, items }) => i18n.t("notices:leftovers_on_dismiss", { member, items: items.join("; ") }),
+  },
+  // a member's own wake-up (`quattro wake`): its note, and when or why it fired
+  wake_time: {
+    icon: "clock",
+    text: ({ member, id, note, set, due, late }) =>
+      late
+        ? i18n.t("notices:wake_time_late", { member, id, note, due, fired: late })
+        : i18n.t("notices:wake_time", { member, id, note, set, due }),
+  },
+  wake_condition: {
+    icon: "check",
+    text: ({ member, id, note, at, checks }) =>
+      i18n.t("notices:wake_condition", { member, id, note, at, count: checks }),
+  },
+  wake_failed: {
+    icon: "warning",
+    text: ({ member, id, note, why }) => i18n.t("notices:wake_failed", { member, id, note, why }),
   },
   library_restored: {
     icon: "retry",
