@@ -494,14 +494,34 @@ export class Api {
   };
   post = (id: number, text: string, extra: { reply_to?: number | null; attachments?: string[] } = {}) =>
     this.gcall<Message>("POST", id, "/messages", { text, ...extra });
-  upload = (id: number, file: File) =>
-    this.gcall<{ path: string; size: number }>(
-      "POST",
-      id,
-      `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`,
-      undefined,
-      file,
-    );
+  async upload(id: number, file: File, progress: (percent: number) => void, signal: AbortSignal) {
+    const path = this.g(id, `/attachments?name=${encodeURIComponent(file.name || "pasted.png")}`);
+    const send = () =>
+      new Promise<XMLHttpRequest>((resolve, reject) => {
+        signal.throwIfAborted();
+        const xhr = new XMLHttpRequest();
+        const abort = () => xhr.abort();
+        xhr.open("POST", this.base + path);
+        if (this.token) xhr.setRequestHeader("authorization", `Bearer ${this.token}`);
+        xhr.setRequestHeader("content-type", "application/octet-stream");
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && e.total) progress(Math.floor((100 * e.loaded) / e.total));
+        };
+        xhr.onload = () => resolve(xhr);
+        xhr.onerror = () => reject(new ApiError("upload_connection", {}, "The upload connection was interrupted."));
+        xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+        xhr.onloadend = () => signal.removeEventListener("abort", abort);
+        signal.addEventListener("abort", abort);
+        xhr.send(file);
+      });
+    let res = await send();
+    if (res.status === 401 && (await this.renewToken())) {
+      progress(0);
+      res = await send();
+    }
+    if (res.status < 200 || res.status >= 300) throw ApiError.from(res.responseText || `HTTP ${res.status}`);
+    return JSON.parse(res.responseText) as { path: string; size: number };
+  }
 
   recruit = (id: number, name: string, cfg: MemberConfig) =>
     this.gcall<Member>("POST", id, "/members", { name, by: "boss", ...cfg });

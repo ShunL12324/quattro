@@ -193,8 +193,8 @@ export interface Resources {
       "notDeliveredWith": "Not delivered: {{error}}";
       "replyingTo": "Replying to";
       "cancelReply": "Cancel reply";
-      "uploadFailed": "Upload failed";
-      "uploading": "Uploading…";
+      "uploadFailed": "Upload failed: {{error}}";
+      "uploading": "Uploading {{percent}}%";
       "remove": "Remove";
       "attach": "Attach files (or drop / paste them)";
       "mention": "Mention a member (@)";
@@ -294,6 +294,7 @@ export interface Resources {
     "file_not_found": "No such file or folder.";
     "is_folder": "That is a folder.";
     "attachment_not_found": "The attachment is gone.";
+    "upload_connection": "The upload connection was interrupted.";
     "daemon_bin_missing": "The Quattro background service was not found next to the app.";
     "daemon_start_failed": "The background service did not start: {{detail}}";
     "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log.";

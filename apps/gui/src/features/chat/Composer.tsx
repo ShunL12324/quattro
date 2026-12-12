@@ -253,18 +253,26 @@ export function Composer({
   const addFiles = (list: FileList | File[]) => {
     for (const f of Array.from(list)) {
       const id = ++nextUpload;
+      const controller = new AbortController();
       const u: Upload = {
         id,
+        cancel: () => controller.abort(),
+        progress: 0,
         name: f.name || t("composer.pastedImage"),
         size: f.size,
         image: f.type.startsWith("image/"),
         preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined,
       };
       setFiles((fs) => [...fs, u]);
-      api.upload(groupId, f).then(
-        (r) => setFiles((fs) => fs.map((x) => (x.id === id ? { ...x, path: r.path } : x))),
-        (e) => setFiles((fs) => fs.map((x) => (x.id === id ? { ...x, error: String(e.message) } : x))),
-      );
+      const update = (patch: Partial<Upload>) => {
+        if (!controller.signal.aborted) setFiles((fs) => fs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      };
+      api
+        .upload(groupId, f, (progress) => update({ progress }), controller.signal)
+        .then(
+          (r) => update({ path: r.path, cancel: undefined }),
+          (e: Error) => update({ error: e.message, cancel: undefined }),
+        );
     }
   };
 
@@ -356,7 +364,11 @@ export function Composer({
                 )}
                 <span className="att-name">{f.name}</span>
                 <span className="att-size">
-                  {f.error ? t("composer.uploadFailed") : f.path ? fileSize(f.size) : t("composer.uploading")}
+                  {f.error
+                    ? t("composer.uploadFailed", { error: f.error })
+                    : f.path
+                      ? fileSize(f.size)
+                      : t("composer.uploading", { percent: f.progress ?? 0 })}
                 </span>
                 <button
                   className="att-x"
