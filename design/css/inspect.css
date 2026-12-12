@@ -1,13 +1,14 @@
 .browser {
-  padding: 0 4px;
+  gap: var(--list-gap);
 }
 .path-line {
   width: fit-content;
   max-width: 100%;
   border-radius: 10px;
   background: var(--inset);
-  gap: 1px;
-  padding: 3px;
+  gap: var(--hair);
+  margin-inline: var(--row-pad);
+  padding: var(--xs);
   position: relative;
   z-index: 2;
 }
@@ -26,26 +27,26 @@
 }
 .ancestors > .stack {
   position: absolute;
-  top: calc(100% + 6px);
-  left: -24px;
-  padding: 6px;
+  top: calc(100% + var(--tight));
+  left: calc(-1 * var(--section));
+  padding: var(--tight);
   min-width: 120px;
   box-shadow: var(--lift);
   background: var(--surface-float);
   border-radius: var(--r-row);
-  gap: 2px;
+  gap: var(--hair);
   animation: arrive var(--step) var(--ease);
 }
 .ancestors .btn {
   justify-content: start;
 }
 .file-items {
-  padding-top: 10px;
-  gap: 3px;
+  padding-top: var(--sm);
+  gap: var(--list-gap);
 }
 .snippet pre {
   display: grid;
-  gap: 10px;
+  gap: var(--row-pad);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: clip;
@@ -56,7 +57,7 @@
 .snippet pre span {
   min-width: 0;
   display: block;
-  padding: 6px;
+  padding: var(--tight);
   border-radius: 6px;
 }
 .snippet pre.single span {
@@ -76,7 +77,7 @@
 .chart {
   --x: 100%;
   --y: 5.26%;
-  gap: 12px;
+  gap: var(--md);
 }
 .chart .seg {
   width: min(100%, 208px);
@@ -84,7 +85,7 @@
 .plot {
   position: relative;
   height: 76px;
-  margin: 12px 8px 32px;
+  margin: var(--md) var(--sm) var(--margin);
 }
 .plot :is(input, svg) {
   position: absolute;
@@ -142,7 +143,7 @@
   left: clamp(26px, var(--x), 100% - 26px);
   top: calc(100% + 6px);
   translate: -50% 0;
-  padding: 3px 6px;
+  padding: var(--xs) var(--tight);
   border-radius: var(--r-inline);
   font: var(--meta);
   background: var(--text-1);

@@ -111,7 +111,7 @@
     const off = state === "disabled",
       pending = state === "sending",
       attached = state === "attached";
-    return `<div class="composer ${state}">
+    return `<div class="composer" data-compose="${state}">
       <div class="staged line">${attached ? fileChip() : ""}</div>
       <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息，按 @ 提及成员"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
       <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员", "at", "", off || pending ? "disabled" : "")}

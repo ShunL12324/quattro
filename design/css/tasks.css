@@ -21,53 +21,68 @@
   overflow: clip;
   margin: 0;
 }
-.team-list,
+.team-surface,
 .work-list {
   background: var(--surface-panel);
   border-radius: var(--r-block);
   box-shadow: 0 0 0 1px var(--edge);
   min-width: 304px;
-  padding: 10px;
+}
+.team-list,
+.work-list {
+  padding: var(--panel-pad);
   container-type: inline-size;
   min-height: 0;
 }
+/* Fade the scrolling content and keep the rounded panel edge opaque. */
 .team-list {
+  --team-fade: var(--panel-pad);
   overflow: auto;
   scrollbar-width: none;
+  overflow-anchor: none;
+}
+.team-surface {
+  display: grid;
+  min-height: 0;
+  overflow: clip;
   flex: none;
   max-height: 60%;
   transition: max-height var(--shift) var(--flow);
 }
-.team-list:has(.open) {
+.team-surface:has(.open) {
   max-height: var(--team-cap, 60%);
 }
 .work-list {
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: 8px;
+  gap: var(--sm);
 }
 .panel-content {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0 0 4px;
+  padding: 0 0 var(--xs);
   scrollbar-width: none;
   flex: 1;
 }
 .section-title {
-  min-height: 42px;
-  padding: 0 10px;
+  min-height: 40px;
+  padding: 0 var(--row-pad);
   color: var(--text-3);
-  gap: 8px;
+  gap: var(--sm);
 }
 .team-list h3 {
   font-size: 16px;
   font-weight: 600;
 }
 .team-list .section-title {
-  padding-right: 4px;
-  margin-bottom: 4px;
+  padding-right: var(--xs);
+  margin-bottom: var(--xs);
+}
+.section-caption {
+  flex: 1;
+  align-items: baseline;
 }
 .member {
   display: flex;
@@ -82,18 +97,25 @@
 .member-summary {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 10px;
+  gap: var(--row-pad);
+  padding: var(--tight) var(--row-pad);
   border-radius: inherit;
   flex: 1;
   text-align: left;
-  min-height: 42px;
+  min-height: var(--row);
 }
 .member-summary:focus-visible {
   outline-offset: -2px;
 }
 .member-summary .stack {
-  gap: 3px;
+  gap: var(--hair);
+}
+.member-summary .stack > .line:first-child {
+  align-items: baseline;
+}
+.member-summary .meta {
+  align-self: center;
+  gap: var(--xs);
 }
 .member-summary b.clip {
   font: var(--item);
@@ -103,11 +125,8 @@
 .member-summary .dim {
   font: var(--meta);
 }
-.member-summary .meta {
-  gap: 4px;
-}
 .working .member-summary {
-  padding-block: 9px;
+  padding-block: var(--sm);
 }
 .portrait {
   position: relative;
@@ -134,7 +153,7 @@
   display: flex;
   align-items: center;
   justify-content: end;
-  gap: 12px;
+  gap: var(--md);
   flex: none;
   font: var(--meta);
   color: var(--text-4);
@@ -153,7 +172,7 @@
   min-width: 59px;
 }
 .action {
-  gap: 5px;
+  gap: var(--tight);
   color: var(--text-3);
   white-space: nowrap;
   font: var(--meta);
@@ -200,22 +219,22 @@
   grid-template-rows: 1fr;
 }
 .member-body {
-  padding: 2px 12px 12px;
+  padding: var(--xs) var(--row-pad) var(--row-pad);
 }
 .member-body > .spread {
-  gap: 3px;
+  gap: var(--sm);
 }
 .member-body .btn {
   background: var(--surface-panel);
   box-shadow: none;
 }
 .usage {
-  gap: 8px;
-  padding-block: 6px;
+  gap: var(--sm);
+  padding-block: var(--xs);
   color: var(--text-3);
   font: var(--meta);
 }
-.usage .line > span:first-child {
+.usage .line > span:first-child:not(.fill) {
   flex: none;
 }
 .usage .seq {
@@ -226,7 +245,7 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 4px;
+  gap: var(--xs);
 }
 .parts b {
   display: block;
@@ -250,8 +269,8 @@
   flex: none;
 }
 .work-list .seg button {
-  padding: 0 3px;
-  height: 30px;
+  padding: 0 var(--hair);
+  height: var(--compact);
 }
 .work-list .seg button:last-child {
   flex: 1.15;
@@ -261,11 +280,10 @@
     display: none;
   }
   .work-list .seg button {
-    gap: 2px;
-    padding: 0 1px;
+    gap: var(--hair);
   }
   .metrics {
-    gap: 7px;
+    gap: var(--sm);
   }
   .metrics time {
     min-width: 56px;
@@ -274,13 +292,12 @@
     min-width: 68px;
   }
   .member-summary {
-    padding-inline: 7px;
-    gap: 7px;
+    gap: var(--sm);
   }
 }
 @container (max-width:276px) {
   .metrics {
-    gap: 5px;
+    gap: var(--xs);
   }
   .member-summary .metrics > span:nth-child(2),
   .member-summary .metrics time {
@@ -291,8 +308,8 @@
   }
 }
 .board-head {
-  padding: 10px 10px 12px;
-  gap: 12px;
+  padding: var(--row-pad) var(--row-pad) var(--md);
+  gap: var(--md);
 }
 .board-head h3 {
   font-size: 16px;
@@ -301,7 +318,7 @@
 }
 .board-head small {
   display: block;
-  margin-top: 2px;
+  margin-top: var(--hair);
 }
 .dial {
   width: 38px;
@@ -317,7 +334,7 @@
   color: var(--ok);
 }
 .stage {
-  padding: 2px 0;
+  padding: var(--hair) 0;
 }
 .stage + .stage {
   border-top: 1px solid var(--line);
@@ -325,7 +342,7 @@
 .stage .section-title {
   min-height: 34px;
   font: var(--meta);
-  padding-inline: 10px;
+  padding-inline: var(--row-pad);
 }
 .stage .section-title b {
   color: var(--text-3);
@@ -334,12 +351,13 @@
 .stage .section-title .ic-chevron-right {
   margin-left: auto;
 }
-.stage .stack {
+.stage > .stack {
   gap: 0;
 }
 .task-card {
+  --task-pad: var(--sm);
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: var(--task-indent) minmax(0, 1fr);
   border-radius: var(--r-row);
   align-items: start;
   transition: background var(--fade);
@@ -362,15 +380,14 @@
   width: 100%;
   text-align: left;
   border-radius: inherit;
-  padding: 9px 10px 9px 4px;
-  gap: 5px;
+  padding: var(--task-pad) var(--row-pad) var(--task-pad) 0;
+  gap: var(--xs);
 }
 .task-body:not(:disabled):hover {
   background: none;
 }
 .task-body .meta {
-  gap: 5px;
-  margin-top: 3px;
+  gap: var(--tight);
 }
 .task-title {
   font: var(--item);
@@ -387,9 +404,9 @@
   display: grid;
   place-items: center;
   color: var(--text-3);
-  width: 30px;
-  height: 30px;
-  margin: 4px 0 0 2px;
+  width: var(--compact);
+  height: var(--compact);
+  margin: calc(var(--task-pad) - var(--xs)) 0 0 var(--tight);
   border-radius: 50%;
 }
 .task-state[data-act="complete"]:hover,
@@ -404,22 +421,22 @@
   background: var(--ok);
   color: var(--surface-panel);
   border-radius: 50%;
-  padding: 2px;
+  padding: var(--hair);
 }
 .subtasks {
   grid-column: 2;
-  margin: 0 4px 7px 0;
+  margin: 0 var(--row-pad) var(--sm) 0;
 }
 .subtasks button {
   width: 100%;
   text-align: left;
   color: var(--text-3);
   font: var(--meta);
-  padding: 4px;
+  padding: var(--xs) 0;
   border-radius: 8px;
 }
 .task-count {
-  margin-right: 2px;
+  margin-right: var(--hair);
 }
 .flight {
   position: fixed;
@@ -437,21 +454,20 @@
 @media (max-height: 740px) {
   .team-list .member-summary {
     min-height: 36px;
-    padding-block: 2px;
+    padding-block: var(--hair);
   }
   .team-list .working .member-summary {
-    padding-block: 6px;
+    padding-block: var(--tight);
   }
   .team-list .section-title {
     min-height: 32px;
   }
   .team-list .usage {
-    gap: 5px;
+    gap: var(--xs);
   }
 }
 .subtasks > .line {
-  gap: 3px;
-  padding-left: 3px;
+  gap: var(--sm);
 }
 .subtasks .task-state {
   margin: 0;
@@ -461,12 +477,15 @@
 }
 @media (max-height: 820px) {
   .board-head {
-    padding-block: 6px;
+    padding-block: var(--tight);
   }
   .board-head > div {
     display: flex;
-    gap: 10px;
-    align-items: center;
+    gap: var(--sm);
+    align-items: baseline;
+  }
+  .board-head small {
+    margin-top: 0;
   }
   .board-head .dial {
     width: 30px;
@@ -475,34 +494,38 @@
   .stage .section-title {
     min-height: 28px;
   }
-  .task-body {
-    padding-block: 6px;
-  }
-  .task-state {
-    margin-top: 1px;
-  }
-  .task-body .meta {
-    margin-top: 0;
+  .task-card {
+    --task-pad: var(--tight);
   }
   .work-list {
-    gap: 4px;
+    gap: var(--xs);
   }
 }
 .panel-content,
 .team-list {
   --fade-top: 0px;
   --fade-bottom: 0px;
-  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  --edge-fade: calc(var(--section) + var(--xs));
+  mask-image: linear-gradient(
+    transparent var(--clear-top, 0px),
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent calc(100% - var(--clear-bottom, 0px))
+  );
 }
-.panel-content.scrolled,
+.panel-content.scrolled {
+  --fade-top: var(--edge-fade);
+}
 .team-list.scrolled {
-  --fade-top: 28px;
+  --fade-top: var(--team-fade);
+  --clear-top: calc(var(--team-fade) - var(--hair));
 }
 .panel-content.more {
-  --fade-bottom: 24px;
+  --fade-bottom: var(--section);
 }
 .team-list.more {
-  --fade-bottom: 14px;
+  --fade-bottom: var(--panel-pad);
+  --clear-bottom: calc(var(--panel-pad) - var(--hair));
 }
 .board.moving details::details-content {
   transition: none;
