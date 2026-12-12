@@ -10,6 +10,7 @@ import { noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
+import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
 
 /** The lane under a message: its time and buttons, shown on hover / focus. */
 function Actions({ m, groupId }: { m: Message; groupId: number }) {
@@ -139,6 +140,7 @@ export const MessageRow = memo(function MessageRow({
   const notice = m.kind === "system" ? noticeOf(m) : null;
   const failedMember = notice?.code === "turn_failed" ? notice.params.member : null;
   // retry only while that member is still here and still failed (an old notice keeps just the log)
+  const from = m.meta?.from;
   const canRetry = useStore(
     (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
   );
@@ -181,6 +183,7 @@ export const MessageRow = memo(function MessageRow({
               {quote}
               {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
               <Files paths={m.attachments} groupId={groupId} />
+              <RelayTo m={m} groupId={groupId} />
             </div>
             <div className="boss-lane">
               {m.meta?.via && (
@@ -199,10 +202,16 @@ export const MessageRow = memo(function MessageRow({
         </div>
       ) : (
         <div className={`msg ${needs ? "msg--needs" : ""}`} tabIndex={-1} id={`m${m.id}`}>
-          <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
+          {/* another group's lead: that group's mark, its lead's own name, where it came from */}
+          {from ? (
+            <RelayAvatar group={from.group} />
+          ) : (
+            <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
+          )}
           <div className="msg-main">
             <div className="msg-head">
-              <span className="msg-name">{m.sender}</span>
+              <span className="msg-name">{from ? from.lead : m.sender}</span>
+              <RelayFrom m={m} groupId={groupId} />
               {needs && <Flag kind="needs" />}
               {m.meta?.im && (
                 <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>
@@ -221,6 +230,7 @@ export const MessageRow = memo(function MessageRow({
               </div>
             )}
             <Files paths={m.attachments} groupId={groupId} />
+            <RelayTo m={m} groupId={groupId} />
             <Actions m={m} groupId={groupId} />
           </div>
         </div>
