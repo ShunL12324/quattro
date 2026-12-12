@@ -12,8 +12,8 @@ window.Q = (() => {
     `<button class="btn ${cls}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 14 : 16)}${text}</button>`;
   const toggle = (label, on = true) =>
     `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="toggle"></button>`;
-  const seg = (items, current, action = "select") =>
-    `<div class="seg">${items.map(([key, name, icon]) => `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${name}</button>`).join("")}</div>`;
+  const seg = (items, current, action = "select", label = "") =>
+    `<div class="seg"${label ? ` role="group" aria-label="${esc(label)}"` : ""}>${items.map(([key, name, icon]) => `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${name}</button>`).join("")}</div>`;
   const team = {
     lead: ["director", "负责人", "claude", "Opus 5.5"],
     mira: ["hedgehog", "桌面应用", "claude", "Sonnet 5.5"],
@@ -26,7 +26,20 @@ window.Q = (() => {
   const engine = (n) => `<span class="line dim">${QEngines.engineMark(team[n][2], { size: 14 })}${team[n][3]}</span>`;
   const query = new URLSearchParams(location.search);
   const root = document.documentElement;
-  root.dataset.theme = query.get("theme") === "paper" ? "paper" : "graphite";
+  // Keep the user's choice separate from the palette currently on screen.
+  const light = matchMedia("(prefers-color-scheme: light)");
+  const prefs = {
+    theme: "graphite",
+    locale: ["zh-CN", "en"].includes(query.get("locale")) ? query.get("locale") : "system",
+  };
+  function setTheme(value) {
+    prefs.theme = ["paper", "system"].includes(value) ? value : "graphite";
+    root.dataset.theme = prefs.theme === "paper" || (prefs.theme === "system" && light.matches) ? "paper" : "graphite";
+  }
+  setTheme(query.get("theme"));
+  light.addEventListener("change", () => {
+    if (prefs.theme === "system") setTheme("system");
+  });
   // Match the desktop preference. A shared preview link may opt into reduced motion.
   root.dataset.motion = query.get("motion") === "reduce" ? "reduce" : "full";
   const reduced = () => root.dataset.motion === "reduce";
@@ -83,6 +96,8 @@ window.Q = (() => {
     engine,
     query,
     root,
+    prefs,
+    setTheme,
     reduced,
     token,
     animate,
