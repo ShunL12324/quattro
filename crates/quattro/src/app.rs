@@ -339,6 +339,12 @@ impl App {
             extra.run_id = member.and_then(|id| running.get(&id)).map(|h| h.run_id).filter(|id| *id > 0);
         }
         let mut text = text.trim().to_string();
+        // local files the text links to are kept with the group and the links pointed at the
+        // copies, before a decision's prompt is taken from it (the app renders the prompt)
+        if !extra.remote {
+            let cwd = self.db().group(group_id)?.cwd;
+            text = crate::attachments::embed(&text, std::path::Path::new(&cwd))?;
+        }
         // a decision with options: the lead's text is the prompt, the options are added for apps
         // and channels that show only the text
         if !extra.options.is_empty() {
@@ -374,14 +380,11 @@ impl App {
         }
         let (msg, woken, group, routed) = {
             let db = self.db();
-            // local files the text links to are kept with the group, the links pointed at the copies
-            let cwd = db.group(group_id)?.cwd;
-            let text = &if extra.remote {
+            // a paired computer's message names only files it already sent here
+            if extra.remote {
+                let cwd = db.group(group_id)?.cwd;
                 crate::attachments::check_own(&extra.attachments, std::path::Path::new(&cwd))?;
-                text.to_string()
-            } else {
-                crate::attachments::embed(text, std::path::Path::new(&cwd))?
-            };
+            }
             let members = db.members(group_id)?;
             if sender != BOSS && sender != SYSTEM && !members.iter().any(|m| m.name == sender) {
                 bail!("{sender:?} is not in this group");
@@ -1701,6 +1704,26 @@ mod tests {
             app.post(g.id, "lead", "q", &MessageExtra { options: vec!["x".into()], ..Default::default() }).is_err()
         );
         assert!(app.post(g.id, "kai", "q", &options(&["x"], None)).is_err(), "only the lead asks");
+
+        // a file the prompt links to is kept with the group, in the prompt as in the text
+        let shot = home.join("shot.png");
+        std::fs::write(&shot, b"png").unwrap();
+        let linked = format!(
+            "看图
+
+![对照](<{}>)",
+            shot.display()
+        );
+        let a = app.post(g.id, "lead", &linked, &options(&["好"], None)).unwrap();
+        let prompt = a.ask.clone().unwrap().prompt;
+        assert!(prompt.contains("](attachment:") && !prompt.contains("shot.png>"), "{prompt}");
+        assert!(a.text.starts_with(&prompt), "the text shows the same links");
+        let _ = app.post(
+            g.id,
+            BOSS,
+            "",
+            &MessageExtra { reply_to: Some(a.id), choice: Some("a".into()), ..Default::default() },
+        );
 
         let pick = |c: &str| MessageExtra { reply_to: Some(ask.id), choice: Some(c.into()), ..Default::default() };
         assert!(app.post(g.id, BOSS, "", &pick("c")).is_err(), "no option C");
