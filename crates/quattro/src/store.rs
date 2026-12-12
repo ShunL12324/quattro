@@ -1579,6 +1579,25 @@ mod tests {
     }
 
     #[test]
+    fn upgrading_keeps_queued_relays_and_never_reuses_an_acknowledged_id() {
+        let s = Store::memory();
+        s.conn
+            .execute_batch(
+                "DROP TABLE relay_out;
+            CREATE TABLE relay_out(id INTEGER PRIMARY KEY,device_id INTEGER,payload TEXT,created_at TEXT);
+            INSERT INTO relay_out VALUES(27,4,'{}','test');",
+            )
+            .unwrap();
+        migrate(&s.conn).unwrap();
+        assert_eq!(s.relay_held(4).unwrap(), vec![(27, serde_json::json!({}))]);
+        s.relay_delivered(4, 27).unwrap();
+        let new = s.relay_hold(4, &serde_json::json!({})).unwrap();
+        assert!(new > 27);
+        s.relay_delivered(4, 27).unwrap();
+        assert_eq!(s.relay_held(4).unwrap().len(), 1);
+    }
+
+    #[test]
     fn legacy_lead_roles_are_cleared_and_custom_ones_kept() {
         let (s, g, lead) = setup();
         let cfg = MemberConfig { engine: Some("codex".into()), ..Default::default() };

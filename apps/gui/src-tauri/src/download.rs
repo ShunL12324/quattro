@@ -8,7 +8,7 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 /// Fetch through the active local daemon. The webview never holds the file or chooses the host.
 #[tauri::command]
 pub async fn open_download(app: tauri::AppHandle, resource: String, name: String) -> Result<String, String> {
-    let daemon = super::ensure_daemon().await?;
+    let daemon = super::daemon_address();
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
     let path = save(&daemon, &resource, &name, &dir).await?;
     let shown = path.to_string_lossy().into_owned();
