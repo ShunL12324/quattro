@@ -116,6 +116,7 @@
     "sending": "Sending your answer",
     "reply": "Reply",
     "answered": "Answered",
-    "answeredWith": "Answered · {{choice}}"
+    "answeredWith": "Answered · {{choice}}",
+    "yourAnswer": "Your answer"
   }
 }

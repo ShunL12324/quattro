@@ -162,11 +162,14 @@
   width: 100%;
 }
 
-.row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--sm);
+/* 新会话 keeps its width while it says 已开启新会话 */
+.session-reset {
+  min-width: calc(6em + var(--xl) + 2 * var(--sm));
+}
+
+/* 移出群: a danger text button that stays red on hover */
+.profile .btn.ghost.destructive:hover {
+  color: var(--danger);
 }
 
 .profile-state {

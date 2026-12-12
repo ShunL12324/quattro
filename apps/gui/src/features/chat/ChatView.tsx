@@ -27,11 +27,12 @@ export function ChatView({ groupId }: { groupId: number }) {
   const working = workingMembers(members);
   const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
-  // decisions answered with an option (the answer's `choice`), and the last message of each turn
-  // (its summary goes under that one). An answer that only says the option ("B: label", as the daemon
-  // words a bare pick) shows in place on its decision, not again as a bubble.
-  const { choices, lastOfRun, shown } = useMemo(() => {
+  // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
+  // and the last message of each turn (its summary goes under that one). An answer that only says the
+  // option ("B: label", as the daemon words a bare pick) shows in place on its decision, not again as a bubble.
+  const { choices, replies, lastOfRun, shown } = useMemo(() => {
     const choices = new Map<number, string>();
+    const replies = new Map<number, string>();
     const runs = new Map<number, number>();
     const folded = new Set<number>();
     for (const m of messages) {
@@ -39,11 +40,13 @@ export function ChatView({ groupId }: { groupId: number }) {
         choices.set(m.answer.ask, m.answer.choice);
         const label = byId.get(m.answer.ask)?.ask?.options.find((o) => o.id === m.answer!.choice)?.label;
         if (label && m.text === `${m.answer.choice}: ${label}` && !m.attachments.length) folded.add(m.id);
+      } else if (m.sender === "boss" && m.reply_to && m.text && byId.get(m.reply_to)?.kind === "ask") {
+        if (!replies.has(m.reply_to)) replies.set(m.reply_to, m.text);
       }
       if (m.run_id && m.sender !== "boss" && m.kind !== "system") runs.set(m.run_id, m.id);
     }
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
-    return { choices, lastOfRun: new Set(runs.values()), shown };
+    return { choices, replies, lastOfRun: new Set(runs.values()), shown };
   }, [messages, byId]);
   // 已读 under every boss message: who it reached (as the daemon routes it, among the members there when it
   // was sent) and who has picked it up
@@ -141,6 +144,7 @@ export function ChatView({ groupId }: { groupId: number }) {
               groupId={groupId}
               waiting={waiting.has(m.id)}
               choice={choices.get(m.id)}
+              reply={replies.get(m.id)}
               quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
               readBy={receipts.get(m.id)?.read}
               unreadBy={receipts.get(m.id)?.unread}
