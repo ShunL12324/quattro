@@ -44,15 +44,17 @@
         </span>
       </button>
       ${
-        children && !done
-          ? `<div class="subtasks">${children
-              .map(([num, text, who, state]) => {
-                const mark = i("stage-" + stages[state][0], 16);
-                return `<div class="line">${finish && state === 1 ? action(mark, text) : mark}
+        finish && id === 105
+          ? `<div class="verify-task spread"><small>验证附件可用性</small>${btn("开始验证", "verifyTask", "", "mini primary")}</div>`
+          : children && !done
+            ? `<div class="subtasks">${children
+                .map(([num, text, who, state]) => {
+                  const mark = i("stage-" + stages[state][0], 16);
+                  return `<div class="line">${finish && state === 1 ? action(mark, text) : mark}
           <button class="line fill" data-act="task" data-id="${num}"><span class="clip fill">${text}</span>${av(who, 18)}</button></div>`;
-              })
-              .join("")}</div>`
-          : ""
+                })
+                .join("")}</div>`
+            : ""
       }
     </article>`;
   }
@@ -81,13 +83,63 @@
       ${[1, 0, 2]
         .map((j) => {
           const list = items.filter((c) => c[3] === j);
-          return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""}>
+          return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""} ${list.length ? "" : "hidden"}>
         <summary class="line section-title"><b>${stages[j][1]}</b><span class="count">${list.length}</span>${i("chevron-right", 14)}</summary>
         <div class="stack">${list.map((c) => card(c, true)).join("")}</div></details>`;
         })
         .join("")}</section>`;
   }
 
+  const lastSet = () => new Set(["104", "103", "109", "108"]);
+  function celebrate(board) {
+    const head = $(".board-head", board);
+    const title = $("h3", head);
+    title.textContent = "全部任务已完成";
+    Q.arrive(title);
+    const dial = $(".dial", head);
+    for (const part of all("circle", dial)) {
+      animate(
+        part,
+        [{ strokeDasharray: part.getAttribute("stroke-dasharray") }, { strokeDasharray: "60 360" }],
+        "shift",
+        "flow",
+      );
+      part.setAttribute("stroke-dasharray", "60 360");
+    }
+    dial.insertAdjacentHTML(
+      "beforeend",
+      '<path class="ok" d="M13 20l5 5 10-11" pathLength="1" stroke-dasharray="1" stroke="currentColor" fill="none"/>',
+    );
+    animate($("path", dial), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], "step", "ease", 160);
+    head.insertAdjacentHTML(
+      "afterend",
+      `<div class="report-next">${btn("回到对话", "toChat", "chat", "primary")}</div>`,
+    );
+    const next = head.nextElementSibling;
+    animate(
+      next,
+      [
+        { height: "0px", opacity: 0 },
+        { height: next.offsetHeight + "px", opacity: 1 },
+      ],
+      "shift",
+      "flow",
+    );
+    for (const stage of all(".stage:not([data-stage='2'])", board)) {
+      const finish = animate(
+        stage,
+        [
+          { height: stage.offsetHeight + "px", opacity: 1 },
+          { height: "0px", opacity: 0 },
+        ],
+        "shift",
+        "flow",
+      );
+      if (finish) finish.onfinish = () => (stage.hidden = true);
+      else stage.hidden = true;
+    }
+    $('[data-stage="2"]', board).open = true;
+  }
   async function complete(button) {
     const board = button.closest(".board");
     if (!board || board.hasAttribute("aria-busy")) return;
@@ -219,6 +271,8 @@
     await delay(460);
     row.classList.remove("landing");
     board.classList.remove("moving");
+    if (!board.isConnected) return;
+    if (!$("circle:not(.earned)", dial)) celebrate(board);
     board.removeAttribute("aria-busy");
   }
   const tabs = (key) =>
@@ -250,5 +304,5 @@
       ${btn("在对话中引用", "cite", "hash", "", `data-id="${num}"`)}
     </div>`;
   }
-  Object.assign(Q, { stages, cards, card, board, complete, tabs, taskDetail });
+  Object.assign(Q, { stages, cards, card, board, lastSet, celebrate, complete, tabs, taskDetail });
 })();
