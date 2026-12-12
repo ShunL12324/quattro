@@ -125,6 +125,19 @@
 .member-summary .dim {
   font: var(--meta);
 }
+.waiting-for {
+  align-self: center;
+  gap: var(--xs);
+  font: var(--meta);
+  color: var(--text-2);
+}
+.waiting-for svg {
+  color: var(--text-3);
+}
+.waiting .member-summary time {
+  flex: none;
+  white-space: nowrap;
+}
 .working .member-summary {
   padding-block: var(--sm);
 }
@@ -132,16 +145,23 @@
   position: relative;
   flex: none;
 }
-.working .portrait:after {
+:is(.working, .waiting) .portrait:after {
   content: "";
   position: absolute;
   bottom: 1px;
   right: -1px;
-  background: var(--text-1);
   width: 7px;
   height: 7px;
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--surface-panel);
+}
+.waiting .portrait:after {
+  box-sizing: border-box;
+  border: 1.5px solid var(--text-3);
+  background: var(--surface-panel);
+}
+.working .portrait:after {
+  background: var(--text-1);
   animation: breathe 2.4s ease-in-out infinite;
 }
 @keyframes breathe {

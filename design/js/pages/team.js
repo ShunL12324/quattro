@@ -78,22 +78,33 @@
     <b>最近步骤</b>
     ${run.recent.map((a, j) => `<div class="line"><span class="seq">${run.steps - run.recent.length + j + 1}</span>${activity(a)}</div>`).join("")}
   </div>`;
-  function member(name, status = "idle", open = false, run = runs[name]) {
+  const waits = {
+    process: { icon: "process", label: "等待：cargo build", when: "12分钟前" },
+    card: { icon: "clock", label: "等 #104：群资料库支持浏览、编辑和恢复版本", when: "5分钟前" },
+    wakeup: { icon: "wake", label: "等待：检查头像导出结果", when: "8分钟后" },
+    review: { icon: "stage-review", label: "等负责人审核 #105", when: "3分钟前" },
+    boss: { icon: "beacon", label: "待你决定 #111", when: "7分钟前" },
+  };
+  const waitingFor = ({ icon, label, when }) =>
+    `<span class="line waiting-for fill">${i(icon, 14)}<span class="clip">${esc(label)}</span></span><time class="meta">${esc(when)}</time>`;
+  function member(name, status = "idle", { open = false, run = runs[name], waiting } = {}) {
     const role = team[name][1],
       live = status === "live",
-      busy = status === "busy";
+      busy = status === "busy",
+      wait = status === "idle" && waiting;
     const special = {
       error: `<span class="line alert">${i("warning", 14)}上一轮出错</span>`,
       stopped: "已停止",
       busy: "正在准备",
       idle: "",
     };
-    return `<article class="member ${live || busy ? "working" : ""} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
-      <button class="member-summary" data-act="${live ? "expand" : "profile"}" ${live ? `aria-expanded="${open}"` : ""} title="${name} · ${role} · ${team[name][3]}">
+    const title = [name, role, team[name][3], wait?.label].filter(Boolean).join(" · ");
+    return `<article class="member ${live || busy ? "working" : wait ? "waiting" : ""} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
+      <button class="member-summary" data-act="${live ? "expand" : "profile"}" ${live ? `aria-expanded="${open}"` : ""} title="${esc(title)}">
         <span class="portrait">${av(name, 32)}</span>
         <span class="fill stack">
           <span class="line"><b class="clip">${name}</b>
-          ${live ? metrics(run) : `<span class="clip dim fill">${role}</span><span class="meta line">${special[status]}</span>`}</span>
+          ${live ? metrics(run) : wait ? waitingFor(wait) : `<span class="clip dim fill">${role}</span><span class="meta line">${special[status]}</span>`}</span>
           ${live ? `<span class="line">${activity(run.recent.at(-1))}<span class="fold">${i("chevron-down", 14)}</span></span>` : ""}
         </span>
       </button>
@@ -109,9 +120,21 @@
       ${status === "error" ? btn("重试", "retry", "retry", "mini") : ""}
     </article>`;
   }
-  const members = (open) => `<div class="team-list">
-    <div class="line section-title"><div class="line section-caption"><h3>成员</h3><small class="fill">2 人工作中</small><small>5 人</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
-    ${member("lead")}${member("mira", "live", open)}${member("kai", "live")}${member("iris")}${member("otto")}
-  </div>`;
-  Object.assign(Q, { runs, amount, duration, metrics, usage, activity, member, members });
+  function members(open) {
+    const rows = [
+      ["lead", "idle"],
+      ["mira", "live", { open }],
+      ["kai", "live"],
+      ["iris", "idle", { waiting: waits.wakeup }],
+      ["otto", "idle", { waiting: waits.process }],
+    ];
+    const working = rows.filter(([, status]) => status === "live" || status === "busy").length;
+    const waiting = rows.filter(([, status, data]) => status === "idle" && data?.waiting).length;
+    const summary = [working && `${working} 人工作中`, waiting && `${waiting} 人等待中`].filter(Boolean).join(" · ");
+    return `<div class="team-list">
+      <div class="line section-title"><div class="line section-caption"><h3>成员</h3><small class="fill">${summary}</small><small>${rows.length} 人</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
+      ${rows.map((row) => member(...row)).join("")}
+    </div>`;
+  }
+  Object.assign(Q, { runs, waits, amount, duration, metrics, usage, activity, member, members });
 })();
