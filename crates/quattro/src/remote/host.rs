@@ -1104,7 +1104,16 @@ soft, flat"
         let (s, result) =
             send(c.post(&url).json(&json!({"ops":[{"op":"move","from":"rules/taste","to":"archive/taste"}]}))).await;
         assert_eq!(s, 200, "{result}");
-        assert_eq!(send(c.post(&url).json(&result["undo"])).await.0, 200);
+        let (status, restored) = send(c.post(&url).json(&result["undo"])).await;
+        assert_eq!(status, 200);
+        let (status, result) = send(c.post(&url).json(&restored["undo"])).await;
+        assert_eq!(status, 200);
+        let second = c.post(format!("{base}/api/groups/g2/library/doc?name=rules/taste&summary=other"));
+        assert_eq!(send(second.body("new")).await.0, 200);
+        let (status, error) = send(c.post(&url).json(&result["undo"])).await;
+        assert_eq!(status, 400);
+        assert_eq!(error["code"], "library_destination_exists");
+        assert_eq!(error["params"]["name"], "rules/taste.md");
         assert_eq!(send(c.get(format!("{base}/api/groups/g2/library/doc?name=../../token&raw=1"))).await.0, 400);
         std::fs::remove_dir_all(&home).ok();
     }

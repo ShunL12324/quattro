@@ -632,18 +632,11 @@ impl App {
         by: &str,
         batch: crate::library::batch::Batch,
     ) -> Result<crate::library::batch::Batch> {
-        use crate::library::batch::{self, Op};
         self.check_writer(group_id, by)?;
         let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
-        let undo = batch::apply(&self.library_dir(group_id), batch)?;
-        for inverse in undo.ops.iter().rev() {
-            let (action, name) = match inverse {
-                Op::Move { from, to, .. } => ("updated", format!("{to} → {from}")),
-                Op::Recover { name, .. } => ("removed", name.clone()),
-                Op::Remove { name, .. } => ("restored", name.clone()),
-            };
-            self.system_message(group_id, crate::coded::Notice::library_changed(by, action, &name, ""));
-        }
+        let undo = crate::library::batch::apply(&self.library_dir(group_id), batch)
+            .map_err(crate::coded::library_batch_error)?;
+        self.system_message(group_id, crate::coded::Notice::library_batch(by, &undo));
         self.emit(Event::Library { group_id });
         Ok(undo)
     }
@@ -1474,6 +1467,36 @@ mod tests {
     }
     /// A member's wake-up lists the whole library once (new session), then only what changed since
     /// it last looked; every change is told in the chat, and only the group's own people make them.
+    #[tokio::test]
+    async fn a_library_batch_emits_one_notice_only_on_success() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let group = app.db().create_group("docs", &home.path().to_string_lossy()).unwrap().id;
+        let root = app.library_dir(group);
+        std::fs::create_dir_all(&root).unwrap();
+        for name in ["a.md", "b.md"] {
+            std::fs::write(root.join(name), name).unwrap();
+        }
+        let apply = |ops| app.library_batch(group, BOSS, serde_json::from_value(json!({"ops":ops})).unwrap());
+        let collision = apply(json!([{"op":"move","from":"a","to":"b"}])).err().unwrap();
+        let err = collision.downcast_ref::<crate::coded::Coded>().unwrap();
+        assert_eq!((err.code, &err.params), ("library_destination_exists", &json!({"name":"b.md"})));
+        apply(json!([{"op":"move","from":"a","to":"设计/a"},{"op":"move","from":"b","to":"设计/b"}])).unwrap();
+        apply(json!([{"op":"move","from":"设计/a","to":"设计/新版"}])).unwrap();
+        let undo = apply(json!([{"op":"remove","name":"设计/新版"},{"op":"remove","name":"设计/b"}])).unwrap();
+        app.library_batch(group, BOSS, undo).unwrap();
+        let rows = app.db().messages(group, 0, None, 20).unwrap();
+        let meta: Vec<_> = rows.iter().map(|m| m.meta.as_ref().unwrap()).collect();
+        assert_eq!(meta.len(), 4);
+        assert_eq!(meta[0], &json!({"code":"library_moved_to", "params":{"by":"boss","count":2,"folder":"设计"}}));
+        assert_eq!(meta[1]["code"], "library_renamed");
+        assert_eq!(meta[1]["params"]["to"], "设计/新版.md");
+        assert_eq!(meta[2]["code"], "library_batch_removed");
+        assert_eq!(meta[3]["code"], "library_batch_recovered");
+    }
+
     #[tokio::test]
     async fn the_wake_up_lists_the_library_then_what_changed() {
         use crate::library::Mode;

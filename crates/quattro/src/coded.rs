@@ -28,6 +28,19 @@ pub fn coded(code: &'static str, params: Value, message: impl Into<String>) -> a
     anyhow::Error::new(Coded { code, params, message: message.into() })
 }
 
+/// Keep validation codes intact and give filesystem failures a translatable explanation.
+pub fn library_batch_error(error: anyhow::Error) -> anyhow::Error {
+    if error.downcast_ref::<Coded>().is_some() {
+        return error;
+    }
+    let detail = format!("{error:#}");
+    if error.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied) {
+        coded("library_batch_permission", json!({}), detail)
+    } else {
+        coded("library_batch_failed", json!({}), detail)
+    }
+}
+
 /// What a system notice says happened: the code and values the app shows, the English for the agents.
 pub struct Notice {
     pub code: &'static str,
@@ -171,6 +184,53 @@ impl Notice {
             code: "card_ready",
             params: json!({ "done": done, "card": card, "title": title, "member": member }),
             text,
+        }
+    }
+
+    /// Summarize the completed operation using the normalized paths in its inverse.
+    pub fn library_batch(by: &str, undo: &crate::library::batch::Batch) -> Self {
+        use crate::library::batch::Op;
+        fn folder(name: &str) -> &str {
+            name.rsplit_once('/').map_or("", |(dir, _)| dir)
+        }
+
+        let ops = &undo.ops;
+        let count = ops.len();
+        let docs = if count == 1 { "document" } else { "documents" };
+        let params = json!({ "by": by, "count": count });
+        match ops.as_slice() {
+            [Op::Move { from: new, to: old, .. }] if folder(new) == folder(old) => Self {
+                code: "library_renamed",
+                params: json!({ "by": by, "from": old, "to": new }),
+                text: format!("{by} renamed {old} to {new}"),
+            },
+            [Op::Move { .. }, ..]
+                if ops.iter().all(|op| matches!(op, Op::Move { from, to, .. } if folder(from) == folder(to))) =>
+            {
+                Self { code: "library_batch_renamed", params, text: format!("{by} renamed {count} library {docs}") }
+            }
+            [Op::Move { from, .. }, ..] if ops.iter().all(|op| matches!(op, Op::Move { .. })) => {
+                let dest = folder(from);
+                if ops.iter().all(|op| matches!(op, Op::Move { from, .. } if folder(from) == dest)) {
+                    let target = if dest.is_empty() { "the library root" } else { dest };
+                    Self {
+                        code: "library_moved_to",
+                        params: json!({ "by": by, "count": count, "folder": dest }),
+                        text: format!("{by} moved {count} library {docs} to {target}"),
+                    }
+                } else {
+                    Self { code: "library_batch_moved", params, text: format!("{by} moved {count} library {docs}") }
+                }
+            }
+            _ if ops.iter().all(|op| matches!(op, Op::Recover { .. })) => {
+                Self { code: "library_batch_removed", params, text: format!("{by} removed {count} library {docs}") }
+            }
+            _ if ops.iter().all(|op| matches!(op, Op::Remove { .. })) => {
+                Self { code: "library_batch_recovered", params, text: format!("{by} restored {count} library {docs}") }
+            }
+            _ => {
+                Self { code: "library_batch_organized", params, text: format!("{by} organized {count} library {docs}") }
+            }
         }
     }
 

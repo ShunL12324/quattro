@@ -118,6 +118,23 @@ describe("notices", () => {
     expect(relatedText(chat)).toBe(previewText(chat));
   });
 
+  it("localizes a library collision and a batch move in both languages", async () => {
+    const name = "设计/发布.md";
+    const error = ApiError.from(
+      JSON.stringify({ code: "library_destination_exists", params: { name }, error: "destination already exists" }),
+    );
+    const move = { text: "", meta: { code: "library_moved_to", params: { by: "boss", count: 2, folder: "设计" } } };
+    expect(noticeText(move)).toBe("You moved 2 documents to 设计");
+    expect(error.message).toContain("The destination already contains “设计/发布.md”");
+    await setLocalePref("zh-CN");
+    try {
+      expect(noticeText(move)).toBe("你移动了 2 份资料到“设计”");
+      expect(error.message).toBe("目标位置已有“设计/发布.md”。请换个名称或文件夹。");
+    } finally {
+      await setLocalePref("en");
+    }
+  });
+
   it("shows an unknown notice as written", () => {
     expect(noticeText({ text: "something new", meta: { code: "later_code", params: {} } })).toBe("something new");
   });

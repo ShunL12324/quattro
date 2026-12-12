@@ -21,6 +21,13 @@ interface NoticeParams {
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
+  library_renamed: { by: string; from: string; to: string };
+  library_moved_to: { by: string; count: number; folder: string };
+  library_batch_moved: { by: string; count: number };
+  library_batch_renamed: { by: string; count: number };
+  library_batch_removed: { by: string; count: number };
+  library_batch_recovered: { by: string; count: number };
+  library_batch_organized: { by: string; count: number };
   library_added: { by: string; name: string; summary: string };
   library_updated: { by: string; name: string; summary: string };
   library_removed: { by: string; name: string; summary: string };
@@ -89,6 +96,35 @@ const NOTICES: {
   reloaded: {
     icon: "retry",
     text: ({ member }) => i18n.t("notices:reloaded", { member }),
+  },
+  library_renamed: {
+    icon: "edit",
+    text: ({ by, from, to }) => i18n.t("notices:library_renamed", { by: who(by), from, to }),
+  },
+  library_moved_to: {
+    icon: "file",
+    text: ({ by, count, folder }) =>
+      i18n.t("notices:library_moved_to", { by: who(by), count, folder: folder || i18n.t("library:topLevel") }),
+  },
+  library_batch_moved: {
+    icon: "file",
+    text: ({ by, count }) => i18n.t("notices:library_batch_moved", { by: who(by), count }),
+  },
+  library_batch_renamed: {
+    icon: "edit",
+    text: ({ by, count }) => i18n.t("notices:library_batch_renamed", { by: who(by), count }),
+  },
+  library_batch_removed: {
+    icon: "trash",
+    text: ({ by, count }) => i18n.t("notices:library_batch_removed", { by: who(by), count }),
+  },
+  library_batch_recovered: {
+    icon: "retry",
+    text: ({ by, count }) => i18n.t("notices:library_batch_recovered", { by: who(by), count }),
+  },
+  library_batch_organized: {
+    icon: "file",
+    text: ({ by, count }) => i18n.t("notices:library_batch_organized", { by: who(by), count }),
   },
   library_added: {
     icon: "file",
