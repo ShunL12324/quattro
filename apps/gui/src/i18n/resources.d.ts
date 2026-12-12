@@ -395,6 +395,8 @@ export interface Resources {
     "library_updated": "{{by}} updated {{name}} in the group library: {{summary}}";
     "library_removed": "{{by}} removed {{name}} from the group library";
     "library_restored": "{{by}} restored an earlier version of {{name}} in the group library";
+    "leftovers_on_done": "#card-{{card}} is done, but {{member}} still has: {{items}}. They should be stopped or cleared, or kept with a reason.";
+    "leftovers_on_dismiss": "{{member}} left these behind: {{items}}. The lead sees to them.";
   };
   "panel": {
     "tabs": {
