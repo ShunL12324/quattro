@@ -14,7 +14,9 @@
   "waiting": {
     "card": "Waiting on #{{card}} {{what}}",
     "other": "Waiting: {{what}}",
-    "wakeup": "Waiting to be woken"
+    "wakeup": "Waiting to be woken",
+    "review": "Waiting for lead review",
+    "boss": "Your call"
   },
   "live": {
     "profile": "Member details",
