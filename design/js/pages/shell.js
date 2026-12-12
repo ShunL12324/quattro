@@ -33,6 +33,7 @@
     expanded: "展开成员",
     member: "成员详情",
     board: "任务看板",
+    historyBoard: "任务看板 · 长列表",
     task: "任务详情",
     decision: "待你决定",
     answered: "已经答复",
@@ -62,10 +63,11 @@
     operationError: "操作失败提示",
     collapsed: "收起侧栏",
   };
-  function panelContent(page, id, finished) {
+  function panelContent(page, id, finished, library) {
     if (page === "finish") return board(true, Q.lastSet());
+    if (page === "historyBoard") return board(true, finished, id ?? 10);
     if (page === "task") return Q.taskDetail(id, finished);
-    return Q.content(page, id) || board(page === "board", finished);
+    return Q.content(page, id, library) || board(page === "board", finished);
   }
   const panelKey = (page) =>
     ({ organize: "library", operationError: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
@@ -185,6 +187,7 @@
     if (key === "chat") Q.enter(app, previous);
     if (key === "story") Q.story(app);
     if (key === "expanded") Q.fitMember($(".member.open", app));
+    if (key === "task") Q.related(app);
     if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     return app;
   }

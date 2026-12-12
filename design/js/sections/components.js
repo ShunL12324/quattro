@@ -62,6 +62,16 @@ Q.sections.components = (el) => {
       ),
     ) +
     part(
+      "任务进度",
+      "任务少时分段显示。超过 11 项后用平头留出间隙，超过 24 项后按比例画一段连续弧。",
+      sample(
+        "圆头分段 · 平头分段 · 连续弧",
+        `<div class="spread wrap">${[[6, 2], [12, 5], [24, 16], [87, 63]]
+          .map(([total, done]) => `<div class="line">${Q.ring(total, done)}<small>${done} / ${total}</small></div>`)
+          .join("")}</div>`,
+      ),
+    ) +
+    part(
       "侧栏群行",
       "44 px 行高。选中靠底色，未读用数字，提及用 @。只有待决定用琥珀，远端群按电脑分组。群名截尾，悬停看全名。",
       pair(
@@ -132,7 +142,7 @@ Q.sections.components = (el) => {
               ["b", "远端"],
             ],
             "a",
-          )}${toggle("通知")}${toggle("暂停", false)}</div>`,
+          )}${toggle("允许连接")}${toggle("暂停", false)}</div>`,
         ),
     );
 };
