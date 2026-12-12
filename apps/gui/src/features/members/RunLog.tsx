@@ -17,6 +17,10 @@ const ICON: Record<RunStep["kind"], string> = {
   input: "reply",
 };
 
+/** What counts as a step, as the run's own count does (Run.steps): each tool call, not the member's
+ *  text, its prompt or the log's other lines. */
+const TOOL_STEPS = new Set<RunStep["kind"]>(["cmd", "edit", "read", "say"]);
+
 export function RunLog({
   text,
   earlier,
@@ -33,7 +37,7 @@ export function RunLog({
   return (
     <div className="runlog">
       <div className="runlog-bar">
-        <span className="grow">{t("runLog.steps", { count: steps.length })}</span>
+        <span className="grow">{t("runLog.steps", { count: steps.filter((s) => TOOL_STEPS.has(s.kind)).length })}</span>
         {earlier && (
           <button type="button" className="btn mini ghost" disabled={earlier.busy} onClick={earlier.load}>
             <Icon name="clock" size={14} />
