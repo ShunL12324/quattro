@@ -32,7 +32,12 @@
   overflow-wrap: anywhere;
 }
 
-/* a change in words; only a deletion or a conflict asks for attention */
+/* lines added and removed, quiet; a change in words; only a deletion or a conflict asks for attention */
+.chg {
+  display: inline-flex;
+  gap: var(--tight);
+}
+
 .chg--D,
 .chg--U {
   color: var(--danger) !important;

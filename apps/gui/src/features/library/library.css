@@ -195,3 +195,309 @@
   resize: vertical;
   font: var(--code);
 }
+
+/* 资料操作: the move / rename field and its own save, apart from deleting */
+.doc-move {
+  display: flex;
+  align-items: end;
+  gap: var(--sm);
+  padding-bottom: var(--md);
+  margin-bottom: var(--md);
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.doc-move .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------ 整理 (Organizer.tsx; design/css/organize.css) */
+.organizer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md);
+  padding: var(--sm) calc(var(--panel-pad) + var(--row-pad)) var(--md);
+}
+
+.organizer-bar {
+  display: flex;
+  align-items: center;
+  min-height: var(--compact);
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.organizer-back {
+  margin-left: calc(-1 * var(--sm));
+}
+
+.collection-wrap {
+  position: relative;
+}
+
+.collection,
+.candidate {
+  display: flex;
+  align-items: center;
+  gap: var(--row-pad);
+  width: 100%;
+  height: 46px;
+  padding: 0 var(--md);
+  border: 0;
+  border-radius: var(--r-row);
+  font: var(--item);
+  text-align: start;
+  cursor: pointer;
+}
+
+.collection {
+  background: var(--surface-hover);
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+  color: var(--text-1);
+  transition:
+    background-color var(--fade),
+    outline-color var(--fade);
+}
+
+.organizer.dragging .collection {
+  outline-style: solid;
+  outline-color: var(--text-2);
+  background: var(--surface-press);
+}
+
+.collection-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-count {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-3);
+}
+
+.collection > .ic-chevron-right {
+  color: var(--text-3);
+  transition: rotate var(--step) var(--ease);
+}
+
+.collection[aria-expanded="true"] > .ic-chevron-right {
+  rotate: 90deg;
+}
+
+.collection-menu {
+  position: absolute;
+  top: calc(100% + var(--tight));
+  left: 0;
+  right: 0;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hair);
+  padding: var(--tight);
+  border-radius: var(--r-row);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  animation: arrive var(--step) var(--ease);
+}
+
+.collection-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  min-height: 32px;
+  padding: 0 var(--sm);
+  border: 0;
+  border-radius: var(--r-button);
+  font: var(--control);
+  font-weight: 400;
+  text-align: start;
+  color: var(--text-2);
+  background: none;
+  cursor: pointer;
+}
+
+.collection-item:hover,
+.collection-item[aria-checked="true"] {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+
+.collection-input {
+  margin: var(--hair);
+}
+
+.batch-head {
+  display: flex;
+  align-items: center;
+  gap: var(--tight);
+  position: relative;
+  isolation: isolate;
+  font: var(--meta);
+  color: var(--text-3);
+}
+
+.batch-head.active {
+  color: var(--text-1);
+}
+
+.batch-count {
+  font-variant-numeric: var(--numbers);
+}
+
+.batch-head .btn {
+  transition:
+    opacity var(--step),
+    background-color var(--step);
+}
+
+.batch-head .btn:not(:disabled) {
+  background: var(--surface-press);
+}
+
+.batch-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.slot {
+  position: relative;
+  height: 46px;
+  transition: height 430ms var(--flow);
+}
+
+.slot:has(.paper-layer) {
+  isolation: isolate;
+  z-index: 2;
+}
+
+.paper-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: var(--r-row);
+  background: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
+}
+
+.candidate {
+  position: absolute;
+  top: 0;
+  color: var(--text-2);
+  background: transparent;
+  transition:
+    background var(--fade),
+    border-radius var(--step),
+    opacity var(--fade) 125ms,
+    translate var(--step) var(--ease) 125ms,
+    scale var(--step) var(--ease) 125ms;
+}
+
+.candidate:hover {
+  background: var(--surface-hover);
+}
+
+.candidate[aria-pressed="true"] {
+  background: var(--inset);
+  color: var(--text-1);
+}
+
+.candidate small {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+}
+
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: transparent;
+  transition: background var(--fade);
+}
+
+[aria-pressed="true"] .tick {
+  color: var(--surface-panel);
+  background: var(--text-1);
+}
+
+/* picked neighbours join into one block */
+.slot:has(+ .slot:not(.packed) [aria-pressed="true"]) [aria-pressed="true"] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.slot:not(.packed):has([aria-pressed="true"]) + .slot [aria-pressed="true"] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.slot.packed:not(:has(.batch-undo)) {
+  height: 0;
+}
+
+.packed .candidate {
+  opacity: 0;
+  scale: 0.95;
+  translate: 0 -6px;
+  transition-delay: 0ms;
+  pointer-events: none;
+}
+
+.batch-undo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  padding: 0 var(--sm) 0 var(--md);
+  border-radius: var(--r-row);
+  background: var(--text-1);
+  color: var(--surface-panel);
+  font: var(--control);
+  animation: undo-in var(--step) var(--ease) 65ms backwards;
+}
+
+@keyframes undo-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+    translate: 0 6px;
+  }
+}
+
+.batch-undo .btn.ghost {
+  color: var(--text-1);
+  background: var(--surface-panel);
+}
+
+.batch-undo .btn.ghost:hover {
+  background: var(--inset);
+}
+
+.paper-flight {
+  position: fixed;
+  z-index: var(--z-toast);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  pointer-events: none;
+}
+
+.organizer-hint {
+  padding: var(--xs) 0;
+  font: var(--meta);
+  color: var(--text-4);
+}
