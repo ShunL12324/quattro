@@ -1,16 +1,75 @@
-.dock { padding:6px 0 20px }
-.composer { background:var(--surface-raised); border-radius:var(--r-block); position:relative; padding:8px; transition:outline-color var(--fade); outline:1px solid var(--line-faint) }
-.composer:focus-within { outline-color:var(--line-strong) }
-.composer.error { outline-color:var(--danger) }
-.composer.error .target { color:var(--danger) }
-.composer textarea { display:block; width:100%; min-height:44px; max-height:170px; field-sizing:content; resize:none; font:var(--reading); padding:4px 8px 8px; outline:none }
-.composer textarea::placeholder { color:var(--text-4) }
-.composer .tools { gap:3px }
-.composer .target { margin-right:8px }
-.composer .tool { border-radius:var(--r-row) }
-.composer .tools .tool:last-child:disabled { background:var(--surface-press) }
-.composer.sending .target { animation:blink 1.4s infinite }
-.staged:not(:empty) { padding:4px 6px; flex-wrap:wrap }
-.file-chip { padding:3px 3px 3px 10px; background:var(--surface-hover); border-radius:var(--r-row); font:var(--control) }
-.picker { position:absolute; bottom:calc(100% + 8px); left:0; background:var(--surface-float); outline:1px solid var(--line); padding:6px; width:min(270px,100%); border-radius:var(--r-card); gap:2px; z-index:var(--z-menu); animation:arrive var(--fade) var(--ease) }
-.picker button { padding:6px 8px }
+.dock {
+  padding: 6px 0 20px;
+}
+.composer {
+  background: var(--surface-raised);
+  border-radius: var(--r-block);
+  position: relative;
+  padding: 8px;
+  transition: outline-color var(--fade);
+  outline: 1px solid var(--line-faint);
+}
+.composer:focus-within {
+  outline-color: var(--line-strong);
+}
+.composer.error {
+  outline-color: var(--danger);
+}
+.composer.error .target {
+  color: var(--danger);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 170px;
+  field-sizing: content;
+  resize: none;
+  font: var(--reading);
+  padding: 4px 8px 8px;
+  outline: none;
+}
+.composer textarea::placeholder {
+  color: var(--text-4);
+}
+.composer .tools {
+  gap: 3px;
+}
+.composer .target {
+  margin-right: 8px;
+}
+.composer .tool {
+  border-radius: var(--r-row);
+}
+.composer .tools .tool:last-child:disabled {
+  background: var(--surface-press);
+}
+.composer.sending .target {
+  animation: blink 1.4s infinite;
+}
+.staged:not(:empty) {
+  padding: 4px 6px;
+  flex-wrap: wrap;
+}
+.file-chip {
+  padding: 3px 3px 3px 10px;
+  background: var(--surface-hover);
+  border-radius: var(--r-row);
+  font: var(--control);
+}
+.picker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  background: var(--surface-float);
+  outline: 1px solid var(--line);
+  padding: 6px;
+  width: min(270px, 100%);
+  border-radius: var(--r-card);
+  gap: 2px;
+  z-index: var(--z-menu);
+  animation: arrive var(--fade) var(--ease);
+}
+.picker button {
+  padding: 6px 8px;
+}

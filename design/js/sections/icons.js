@@ -1,23 +1,72 @@
-Q.sections.icons = el => {
-  const { head, part, sample, i, av }=Q;
-  const labels={messaging:"消息",tasks:"任务与阶段",work:"工作数据",team:"成员",actions:"操作",system:"系统",window:"窗口"};
-  const list=Object.entries(QIcons.ICONS);
-  const tile=(name,size=23)=>`<button class="glyph" data-replay="${name}">${i(name,size)}<small>${name}</small></button>`;
-  const groups=[...new Set(list.map(([,g])=>g.group))].map(key=>sample(labels[key]||key,`<div class="glyphs">${list.filter(([,g])=>g.group===key).map(([name])=>tile(name)).join("")}</div>`)).join("");
-  el.innerHTML=head("图标与头像","24 单位网格，圆线端与圆转角。悬停或用 Tab 聚焦，查看每个图标在控件中的动作。点击可重新演示。")+
-    part("光学尺寸","14 px 及以下描边 2.15，16 px 用 2，18 px 以上用 1.85。窗口按钮单独对齐物理像素。工具按钮的热区为 32 或 26 px。",
-      `<div class="plate spread wrap">${[14,16,18,20,24].map(s=>`<div class="stack center">${i("library",s)}${i("stage-active",s)}<small>${s} px</small></div>`).join("")}</div>`)+
-    part("笔画如何动","握住的姿态会在移出时从当前帧回位，例如回形针轻转。一次性动作自行结束，例如发送箭头穿过开口。阶梯表示一次运行的步骤，斜笔表示用量，唤醒与程序图标只随实际记录出现。",
-      `<div class="glyphs plate">${["attach","send","steps","tokens","wake","process","download","beacon"].map(n=>tile(n,36)).join("")}</div>`)+
-    part(list.length+" 枚图标","图标和动作按名称配对。图形回到原稿，状态另外通过文字、选中底和方向表达。",groups)+
-    part("四季布偶","负责人固定为林鹿。其余成员从未分配的布偶中选取，按身份保存。小于 40 px 隐藏细针脚，保留主要轮廓。悬停头像能看到表情。",
-      `<div class="plate glyphs">${QAvatars.FORM_IDS.map(n=>`<div class="glyph">${av(n,58)}<small>${QAvatars.FORMS[n].cn}</small></div>`).join("")}</div>`+
-      sample("实际尺寸",`<div class="line wrap">${[18,24,30,32,40,56,88].map(s=>av("mira",s)).join("")}</div>`))+
-    part("引擎标识","沿用三个官方图形。选择引擎时保留品牌色，成员资料里跟随文字色。",`<div class="plate stack">${[["claude","Claude Code"],["codex","Codex"],["agy","Antigravity"]].map(([id,label])=>`<div class="line type-row">${QEngines.engineMark(id,{size:24,mode:"color"})}${label}<span class="fill"></span>${QEngines.engineMark(id,{size:16})}</div>`).join("")}</div>`);
-  Q.all(".glyph[data-replay]",el).forEach(b=>b.onclick=()=>{
-    const old=b.firstElementChild;
-    old.replaceWith(old.cloneNode(true));
-    const svg=b.firstElementChild;
-    Q.iconMotion(svg,true);setTimeout(()=>Q.iconMotion(svg,false),410);
-  });
+Q.sections.icons = (el) => {
+  const { head, part, sample, i, av } = Q;
+  const labels = {
+    messaging: "消息",
+    tasks: "任务与阶段",
+    work: "工作数据",
+    team: "成员",
+    actions: "操作",
+    system: "系统",
+    window: "窗口",
+  };
+  const list = Object.entries(QIcons.ICONS);
+  const tile = (name, size = 23) =>
+    `<button class="glyph" data-replay="${name}">${i(name, size)}<small>${name}</small></button>`;
+  const groups = [...new Set(list.map(([, g]) => g.group))]
+    .map((key) =>
+      sample(
+        labels[key] || key,
+        `<div class="glyphs">${list
+          .filter(([, g]) => g.group === key)
+          .map(([name]) => tile(name))
+          .join("")}</div>`,
+      ),
+    )
+    .join("");
+  el.innerHTML =
+    head("图标与头像", "24 单位网格，圆线端与圆转角。悬停或用 Tab 聚焦，查看每个图标在控件中的动作。点击可重新演示。") +
+    part(
+      "光学尺寸",
+      "14 px 及以下描边 2.15，16 px 用 2，18 px 以上用 1.85。窗口按钮单独对齐物理像素。工具按钮的热区为 32 或 26 px。",
+      `<div class="plate spread wrap">${[14, 16, 18, 20, 24].map((s) => `<div class="stack center">${i("library", s)}${i("stage-active", s)}<small>${s} px</small></div>`).join("")}</div>`,
+    ) +
+    part(
+      "笔画如何动",
+      "握住的姿态会在移出时从当前帧回位，例如回形针轻转。一次性动作自行结束，例如发送箭头穿过开口。阶梯表示一次运行的步骤，斜笔表示用量，唤醒与程序图标只随实际记录出现。",
+      `<div class="glyphs plate">${["attach", "send", "steps", "tokens", "wake", "process", "download", "beacon"].map((n) => tile(n, 36)).join("")}</div>`,
+    ) +
+    part(list.length + " 枚图标", "图标和动作按名称配对。图形回到原稿，状态另外通过文字、选中底和方向表达。", groups) +
+    part(
+      "四季布偶",
+      "负责人固定为林鹿。其余成员从未分配的布偶中选取，按身份保存。小于 40 px 隐藏细针脚，保留主要轮廓。悬停头像能看到表情。",
+      `<div class="plate glyphs">${QAvatars.FORM_IDS.map((n) => `<div class="glyph">${av(n, 58)}<small>${QAvatars.FORMS[n].cn}</small></div>`).join("")}</div>` +
+        sample(
+          "实际尺寸",
+          `<div class="line wrap">${[18, 24, 30, 32, 40, 56, 88].map((s) => av("mira", s)).join("")}</div>`,
+        ),
+    ) +
+    part(
+      "引擎标识",
+      "沿用三个官方图形。选择引擎时保留品牌色，成员资料里跟随文字色。",
+      `<div class="plate stack">${[
+        ["claude", "Claude Code"],
+        ["codex", "Codex"],
+        ["agy", "Antigravity"],
+      ]
+        .map(
+          ([id, label]) =>
+            `<div class="line type-row">${QEngines.engineMark(id, { size: 24, mode: "color" })}${label}<span class="fill"></span>${QEngines.engineMark(id, { size: 16 })}</div>`,
+        )
+        .join("")}</div>`,
+    );
+  Q.all(".glyph[data-replay]", el).forEach(
+    (b) =>
+      (b.onclick = () => {
+        const old = b.firstElementChild;
+        old.replaceWith(old.cloneNode(true));
+        const svg = b.firstElementChild;
+        Q.iconMotion(svg, true);
+        setTimeout(() => Q.iconMotion(svg, false), 410);
+      }),
+  );
 };

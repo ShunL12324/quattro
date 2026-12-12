@@ -1,34 +1,161 @@
-.detail { gap:14px; padding:4px 6px; color:var(--text-2) }
-.detail h2 { color:var(--text-1); overflow-wrap:anywhere }
-.detail p { line-height:1.75; overflow-wrap:anywhere }
-.detail > .btn { align-self:start }
-.detail .sheet { margin:0 }
-.listing { gap:3px }
-.listing > button,.listing summary,.file { width:100%; min-height:34px; text-align:left; padding:6px 8px }
-.listing .listing { padding-left:14px }
-.listing .document { padding:12px; border-radius:var(--r-card); background:var(--surface-raised); gap:4px; margin:3px 0 }
-.document:hover { outline:1px solid var(--line-strong) }
-.document .stack { gap:2px }
-.row-setting { min-height:42px; padding:6px 0 }
-.row-setting + .row-setting { border-top:1px solid var(--line-faint) }
-.profile { overflow:auto; min-height:0 }
-.profile-in { max-width:760px; margin:auto; padding:28px 24px; gap:18px }
-.block { padding:16px; background:var(--surface-raised); border-radius:var(--r-block); gap:10px }
-.block .usage { background:var(--surface-hover); border-radius:var(--r-row); padding:14px; font:var(--control) }
-.profile .parts b { font:var(--heading) }
-.blank { grid-row:1/-1; align-items:center; justify-content:center; gap:14px; padding:24px; text-align:center }
-.shade { position:absolute; inset:0; background:var(--veil); display:grid; place-items:center; z-index:var(--z-dialog); animation:appear var(--fade) var(--ease) }
-.sheet-dialog { display:flex; flex-direction:column; gap:16px; width:min(540px,94%); max-height:88%; border-radius:var(--r-modal); padding:20px; background:var(--surface-main); outline:1px solid var(--line); animation:lift var(--step) var(--ease); min-width:0 }
-.sheet-dialog > .stack { min-height:0; overflow:auto; gap:16px; padding:4px; margin:-4px }
-.sheet-dialog label.stack { gap:5px }
-.sheet-dialog .block { border-radius:var(--r-card); gap:6px }
-.sheet-dialog .seg { flex-wrap:wrap }
-.sheet-dialog .btn { min-width:0 }
-.sheet-dialog .sheet { align-self:center; width:100% }
-.sheet-dialog .cast { height:180px; align-items:center }
-.sheet-dialog .av.big { --size:84px !important }
-.sheet-dialog .palette-entry { width:100%; text-align:left; padding:10px }
-.palette-entry small { margin-left:auto }
-.destructive { color:var(--danger) }
-.wrap { flex-wrap:wrap }
-select { max-width:100% }
+.detail {
+  gap: 14px;
+  padding: 4px 6px;
+  color: var(--text-2);
+}
+.detail h2 {
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+.detail p {
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.detail > .btn {
+  align-self: start;
+}
+.detail .sheet {
+  margin: 0;
+}
+.listing {
+  gap: 3px;
+}
+.listing > button,
+.listing summary,
+.file {
+  width: 100%;
+  min-height: 34px;
+  text-align: left;
+  padding: 6px 8px;
+}
+.listing .listing {
+  padding-left: 14px;
+}
+.listing .document {
+  padding: 12px;
+  border-radius: var(--r-card);
+  background: var(--surface-raised);
+  gap: 4px;
+  margin: 3px 0;
+}
+.document:hover {
+  outline: 1px solid var(--line-strong);
+}
+.document .stack {
+  gap: 2px;
+}
+.row-setting {
+  min-height: 42px;
+  padding: 6px 0;
+}
+.row-setting + .row-setting {
+  border-top: 1px solid var(--line-faint);
+}
+.profile {
+  overflow: auto;
+  min-height: 0;
+}
+.profile-in {
+  max-width: 760px;
+  margin: auto;
+  padding: 28px 24px;
+  gap: 18px;
+}
+.block {
+  padding: 16px;
+  background: var(--surface-raised);
+  border-radius: var(--r-block);
+  gap: 10px;
+}
+.block .usage {
+  background: var(--surface-hover);
+  border-radius: var(--r-row);
+  padding: 14px;
+  font: var(--control);
+}
+.profile .parts b {
+  font: var(--heading);
+}
+.blank {
+  grid-row: 1/-1;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+.shade {
+  position: absolute;
+  inset: 0;
+  background: var(--veil);
+  display: grid;
+  place-items: center;
+  z-index: var(--z-dialog);
+  animation: appear var(--fade) var(--ease);
+}
+.sheet-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(540px, 94%);
+  max-height: 88%;
+  border-radius: var(--r-modal);
+  padding: 20px;
+  background: var(--surface-main);
+  outline: 1px solid var(--line);
+  animation: lift var(--step) var(--ease);
+  min-width: 0;
+}
+.sheet-dialog > .stack {
+  min-height: 0;
+  overflow: auto;
+  gap: 16px;
+  padding: 4px;
+  margin: -4px;
+}
+.sheet-dialog label.stack {
+  gap: 5px;
+}
+.sheet-dialog textarea {
+  min-height: 176px;
+  line-height: 1.9;
+  resize: vertical;
+}
+.sheet-dialog .block {
+  border-radius: var(--r-card);
+  gap: 6px;
+}
+.sheet-dialog .seg {
+  flex-wrap: wrap;
+}
+.sheet-dialog .btn {
+  min-width: 0;
+}
+.sheet-dialog .sheet {
+  align-self: center;
+  width: 100%;
+}
+.sheet-dialog .cast {
+  height: 180px;
+  align-items: center;
+}
+.sheet-dialog .av.big {
+  --size: 84px !important ;
+}
+.sheet-dialog .palette-entry {
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+}
+.palette-entry small {
+  margin-left: auto;
+}
+.destructive {
+  color: var(--danger);
+}
+.wrap {
+  flex-wrap: wrap;
+}
+select {
+  max-width: 100%;
+}

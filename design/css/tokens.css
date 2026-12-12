@@ -1,6 +1,7 @@
 /* Theme values live on the nearest surface. The handbook reads the same
    custom properties as the desktop specimens, including nested previews. */
-:root, [data-theme=graphite] {
+:root,
+[data-theme="graphite"] {
   color-scheme: dark;
   --surface-base: #181a1d;
   --surface-sunken: #131518;
@@ -26,7 +27,7 @@
   --ok: #99cfb7;
   --veil: #08090c9c;
 }
-[data-theme=paper] {
+[data-theme="paper"] {
   color-scheme: light;
   --surface-base: #e9ecf1;
   --surface-sunken: #e1e5eb;
@@ -63,7 +64,8 @@
   --text-sm: 13px;
   --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
   --scrim: var(--veil);
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
+  --font-sans:
+    "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Microsoft YaHei UI", monospace;
   --text-xs: 12px;
   --meta: 400 12px/18px var(--font-sans);
@@ -96,7 +98,7 @@
   --rail-w: clamp(200px, 17vw, 232px);
   --panel-w: clamp(304px, 25vw, 344px);
   --measure: 760px;
-  --disabled: .42;
+  --disabled: 0.42;
   --z-body: 0;
   --z-sticky: 1;
   --z-menu: 4;
@@ -107,7 +109,7 @@
   --step: 240ms;
   --shift: 360ms;
   --beat: 45ms;
-  --ease: cubic-bezier(.22,.72,.15,1);
-  --settle: cubic-bezier(.22,1.12,.36,1);
-  --flow: cubic-bezier(.32,0,.12,1);
+  --ease: cubic-bezier(0.22, 0.72, 0.15, 1);
+  --settle: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --flow: cubic-bezier(0.32, 0, 0.12, 1);
 }
