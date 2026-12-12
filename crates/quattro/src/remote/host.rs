@@ -725,7 +725,6 @@ mod tests {
     use super::*;
 
     struct Pair {
-        _home: tempfile::TempDir,
         host: Arc<App>,
         guest: Arc<App>,
         base: String,
@@ -738,14 +737,23 @@ mod tests {
         }
     }
 
-    async fn paired() -> Pair {
+    // Drop the runtime (all listeners, SSE tasks, and their SQLite handles) before
+    // removing the test directory. Windows refuses to delete an open database.
+    fn with_pair<F: Future<Output = ()>>(test: impl FnOnce(Pair) -> F) {
+        let home = tempfile::tempdir().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async { test(paired(home.path()).await).await });
+        drop(rt);
+        home.close().unwrap();
+    }
+
+    async fn paired(home: &std::path::Path) -> Pair {
         use super::super::{HostEntry, guest};
         use crate::app::Config;
         use crate::store::Store;
 
-        let home = tempfile::tempdir().unwrap();
         let make = |name: &str| {
-            let root = home.path().join(name);
+            let root = home.join(name);
             std::fs::create_dir_all(&root).unwrap();
             let cfg =
                 Config { home: root.clone(), port: 0, max_running: 1, bin: Default::default(), token: "local".into() };
@@ -763,7 +771,7 @@ mod tests {
         };
         let (host, guest) = (make("host"), make("guest"));
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        let id = Identity::load_or_create(&home.path().join("remote")).unwrap();
+        let id = Identity::load_or_create(&home.join("remote")).unwrap();
         host.remote.saved().devices.push(Device {
             id: 1,
             name: "guest".into(),
@@ -793,172 +801,186 @@ mod tests {
         })
         .await
         .unwrap();
-        Pair { _home: home, host, guest, base, cancel }
+        Pair { host, guest, base, cancel }
     }
 
-    #[tokio::test]
-    async fn large_upload_streams_through_paired_proxy() {
-        use tokio::io::AsyncReadExt;
-        let pair = paired().await;
-        let url = format!("{}/r/1/groups/g/attachments?name=large.mp4", pair.base);
+    #[test]
+    fn large_upload_streams_through_paired_proxy() {
+        with_pair(async |pair| {
+            use tokio::io::AsyncReadExt;
+            let url = format!("{}/r/1/groups/g/attachments?name=large.mp4", pair.base);
 
-        // Exceed both the old 2 MiB handler limit and the old 64 MiB proxy limit.
-        const CHUNK: usize = 1 << 20;
-        let stream = futures_util::stream::iter((0..65u8).map(|i| Ok::<_, std::io::Error>(vec![i; CHUNK])));
-        let response = reqwest::Client::new()
-            .post(url)
-            .bearer_auth("local")
-            .body(reqwest::Body::wrap_stream(stream))
-            .send()
-            .await
-            .unwrap();
-        let status = response.status();
-        let saved = response.text().await.unwrap();
-        assert_eq!(status, StatusCode::OK, "{saved}");
-        let saved: Value = serde_json::from_str(&saved).unwrap();
-        assert_eq!(saved["size"], 65 * CHUNK);
-        let mut file = tokio::fs::File::open(saved["path"].as_str().unwrap()).await.unwrap();
-        let mut chunk = vec![0; CHUNK];
-        for i in 0..65 {
-            file.read_exact(&mut chunk).await.unwrap();
-            assert!(chunk.iter().all(|b| *b == i));
-        }
-        assert_eq!(file.read(&mut chunk).await.unwrap(), 0);
-    }
-
-    #[tokio::test]
-    async fn paired_library_limit_and_json_errors() {
-        let pair = paired().await;
-        let client = reqwest::Client::new();
-        let base = format!("{}/r/1/groups/g", pair.base);
-        let url = format!("{base}/library/doc?name=manual.pdf");
-        let chunks = |count| {
-            reqwest::Body::wrap_stream(futures_util::stream::iter(
-                (0..count).map(|i| Ok::<_, std::io::Error>(vec![i; 1 << 20])),
-            ))
-        };
-        let send = |url: String, body| client.post(url).bearer_auth("local").body(body).send();
-        assert_eq!(send(url.clone(), chunks(64)).await.unwrap().status(), StatusCode::OK);
-        let res = send(url.clone(), chunks(65)).await.unwrap();
-        assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
-        assert_eq!(res.json::<Value>().await.unwrap()["code"], "library_too_large");
-        let root = pair.host.library_dir(1);
-        assert_eq!(root.join("manual.pdf").metadata().unwrap().len(), 64 << 20);
-        assert!(crate::library::versions(&root, "manual.pdf").unwrap().is_empty());
-        for base in [base, format!("{}/groups/g", pair.base)] {
-            let r = client
-                .post(format!("{base}/messages"))
+            // Exceed both the old 2 MiB handler limit and the old 64 MiB proxy limit.
+            const CHUNK: usize = 1 << 20;
+            let stream = futures_util::stream::iter((0..65u8).map(|i| Ok::<_, std::io::Error>(vec![i; CHUNK])));
+            let response = reqwest::Client::new()
+                .post(url)
                 .bearer_auth("local")
-                .json(&json!({"text":"x".repeat(2<<20)}))
+                .body(reqwest::Body::wrap_stream(stream))
                 .send()
                 .await
                 .unwrap();
-            assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
-            assert_eq!(r.json::<Value>().await.unwrap()["code"], "message_too_large");
-        }
-    }
-
-    #[tokio::test]
-    async fn relay_roundtrip_retries_failed_files_and_acks_replays_once() {
-        use crate::remote::relay;
-        let pair = paired().await;
-        let (guest, host) = (&pair.guest, &pair.host);
-        let group = guest.db().find_group("g").unwrap();
-        let dir = crate::attachments::dir(std::path::Path::new(&group.cwd));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("20260101-000000000-large.mp4");
-        use std::io::{Seek, Write};
-        const LENGTH: u64 = 65 << 20;
-        let mut f = std::fs::File::create(&path).unwrap();
-        f.seek(std::io::SeekFrom::Start(LENGTH - 4)).unwrap();
-        f.write_all(b"tail").unwrap();
-        drop(f);
-        let out =
-            serde_json::from_value(json!({"by":"lead","to":["g@host"],"text":"file","attachments":[path]})).unwrap();
-        let result = relay::send(guest, group, out).await.unwrap();
-        assert_eq!(result["to"][0]["state"], "delivered", "{result}");
-        let remote = host.db().messages(1, 0, None, 10).unwrap().pop().unwrap();
-        let source = std::path::Path::new(&remote.attachments[0]);
-        assert_eq!(source.metadata().unwrap().len(), LENGTH);
-        let missing = source.with_file_name("retry.mp4");
-        let text = "x".repeat((1 << 20) + 100);
-        let item = json!({"from_group":"g","to_group":"g","lead":"lead","text":text,"attachments":["retry.mp4"]});
-        let id = host.db().relay_hold(1, &item).unwrap();
-        let emit = || host.emit(Event::Relay { device: 1, id, item: item.clone() });
-        emit();
-        let wait_for = |failure: bool| async move {
-            tokio::time::timeout(Duration::from_secs(30), async {
-                loop {
-                    let found = if failure {
-                        guest
-                            .db()
-                            .messages(1, 0, None, 10)
-                            .unwrap()
-                            .iter()
-                            .any(|m| m.meta.as_ref().is_some_and(|m| m["code"] == "relay_failed"))
-                    } else {
-                        host.db().relay_held(1).unwrap().is_empty()
-                    };
-                    if found {
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                }
-            })
-            .await
-            .unwrap()
-        };
-        wait_for(true).await;
-        std::fs::rename(source, &missing).unwrap();
-        wait_for(false).await;
-        // Restore the host queue entry as if the ACK was lost. Wait for the new ACK
-        // before counting messages so this assertion actually observes the replay.
-        let db = rusqlite::Connection::open(host.cfg.home.join("db")).unwrap();
-        db.execute(
-            "INSERT INTO relay_out(id,device_id,payload,created_at) VALUES (?,1,?,?)",
-            rusqlite::params![id, item.to_string(), now()],
-        )
-        .unwrap();
-        emit();
-        wait_for(false).await;
-        let receipt =
-            format!("{}:{id}:{}", guest.remote.saved().hosts[0].fingerprint, super::super::hash(&item.to_string()));
-        let reopened = crate::store::Store::open(&guest.cfg.home.join("db")).unwrap();
-        assert!(reopened.relay_received(&receipt).unwrap());
-        let received: Vec<_> =
-            reopened.messages(1, 0, None, 10).unwrap().into_iter().filter(|m| m.sender == "lead@g").collect();
-        assert_eq!(received.len(), 1);
-        assert_eq!(received[0].text.len(), text.len());
-        let mut copy = std::fs::File::open(&received[0].attachments[0]).unwrap();
-        assert_eq!(copy.metadata().unwrap().len(), LENGTH);
-        copy.seek(std::io::SeekFrom::End(-4)).unwrap();
-        let mut marker = [0; 4];
-        std::io::Read::read_exact(&mut copy, &mut marker).unwrap();
-        assert_eq!(&marker, b"tail");
-        assert!(host.db().relay_hold(1, &item).unwrap() > id);
-    }
-
-    #[tokio::test]
-    async fn large_relay_reference_preserves_the_event_stream() {
-        let pair = paired().await;
-        for text in ["large", "next"] {
-            let mut item = json!({"from_group":"g", "to_group":"g", "lead":"lead", "text":text});
-            if text == "large" {
-                item["padding"] = Value::String("x".repeat(crate::remote::guest::EVENT_LINE_LIMIT));
+            let status = response.status();
+            let saved = response.text().await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{saved}");
+            let saved: Value = serde_json::from_str(&saved).unwrap();
+            assert_eq!(saved["size"], 65 * CHUNK);
+            let mut file = tokio::fs::File::open(saved["path"].as_str().unwrap()).await.unwrap();
+            let mut chunk = vec![0; CHUNK];
+            for i in 0..65 {
+                file.read_exact(&mut chunk).await.unwrap();
+                assert!(chunk.iter().all(|b| *b == i));
             }
-            let id = pair.host.db().relay_hold(1, &item).unwrap();
-            pair.host.emit(Event::Relay { device: 1, id, item });
-            tokio::time::timeout(Duration::from_secs(30), async {
-                while !pair.host.db().relay_held(1).unwrap().is_empty() {
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
-            })
-            .await
+            assert_eq!(file.read(&mut chunk).await.unwrap(), 0);
+        });
+    }
+
+    #[test]
+    fn paired_library_limit_and_json_errors() {
+        with_pair(async |pair| {
+            let client = reqwest::Client::new();
+            let base = format!("{}/r/1/groups/g", pair.base);
+            let url = format!("{base}/library/doc?name=manual.pdf");
+            let chunks = |count| {
+                reqwest::Body::wrap_stream(futures_util::stream::iter(
+                    (0..count).map(|i| Ok::<_, std::io::Error>(vec![i; 1 << 20])),
+                ))
+            };
+            let send = |url: String, body| client.post(url).bearer_auth("local").body(body).send();
+            assert_eq!(send(url.clone(), chunks(64)).await.unwrap().status(), StatusCode::OK);
+            let res = send(url.clone(), chunks(65)).await.unwrap();
+            assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+            assert_eq!(res.json::<Value>().await.unwrap()["code"], "library_too_large");
+            let root = pair.host.library_dir(1);
+            assert_eq!(root.join("manual.pdf").metadata().unwrap().len(), 64 << 20);
+            assert!(crate::library::versions(&root, "manual.pdf").unwrap().is_empty());
+            for base in [base, format!("{}/groups/g", pair.base)] {
+                let r = client
+                    .post(format!("{base}/library/doc?name=known.pdf"))
+                    .bearer_auth("local")
+                    .header("content-length", 65 << 20)
+                    .body(chunks(65))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
+                assert_eq!(r.json::<Value>().await.unwrap()["code"], "library_too_large");
+                let r = client
+                    .post(format!("{base}/messages"))
+                    .bearer_auth("local")
+                    .json(&json!({"text":"x".repeat(2<<20)}))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
+                assert_eq!(r.json::<Value>().await.unwrap()["code"], "message_too_large");
+            }
+        });
+    }
+
+    #[test]
+    fn relay_roundtrip_retries_failed_files_and_acks_replays_once() {
+        with_pair(async |pair| {
+            use crate::remote::relay;
+            let (guest, host) = (&pair.guest, &pair.host);
+            let group = guest.db().find_group("g").unwrap();
+            let dir = crate::attachments::dir(std::path::Path::new(&group.cwd));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("20260101-000000000-large.mp4");
+            use std::io::{Seek, Write};
+            const LENGTH: u64 = 65 << 20;
+            let mut f = std::fs::File::create(&path).unwrap();
+            f.seek(std::io::SeekFrom::Start(LENGTH - 4)).unwrap();
+            f.write_all(b"tail").unwrap();
+            drop(f);
+            let out = serde_json::from_value(json!({"by":"lead","to":["g@host"],"text":"file","attachments":[path]}))
+                .unwrap();
+            let result = relay::send(guest, group, out).await.unwrap();
+            assert_eq!(result["to"][0]["state"], "delivered", "{result}");
+            let remote = host.db().messages(1, 0, None, 10).unwrap().pop().unwrap();
+            let source = std::path::Path::new(&remote.attachments[0]);
+            assert_eq!(source.metadata().unwrap().len(), LENGTH);
+            let missing = source.with_file_name("retry.mp4");
+            let text = "x".repeat((1 << 20) + 100);
+            let item = json!({"from_group":"g","to_group":"g","lead":"lead","text":text,"attachments":["retry.mp4"]});
+            let id = host.db().relay_hold(1, &item).unwrap();
+            let emit = || host.emit(Event::Relay { device: 1, id, item: item.clone() });
+            emit();
+            let wait_for = |failure: bool| async move {
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    loop {
+                        let found = if failure {
+                            guest
+                                .db()
+                                .messages(1, 0, None, 10)
+                                .unwrap()
+                                .iter()
+                                .any(|m| m.meta.as_ref().is_some_and(|m| m["code"] == "relay_failed"))
+                        } else {
+                            host.db().relay_held(1).unwrap().is_empty()
+                        };
+                        if found {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(25)).await;
+                    }
+                })
+                .await
+                .unwrap()
+            };
+            wait_for(true).await;
+            std::fs::rename(source, &missing).unwrap();
+            wait_for(false).await;
+            // Restore the host queue entry as if the ACK was lost. Wait for the new ACK
+            // before counting messages so this assertion actually observes the replay.
+            let db = rusqlite::Connection::open(host.cfg.home.join("db")).unwrap();
+            db.execute(
+                "INSERT INTO relay_out(id,device_id,payload,created_at) VALUES (?,1,?,?)",
+                rusqlite::params![id, item.to_string(), now()],
+            )
             .unwrap();
-        }
-        let rows = pair.guest.db().messages(1, 0, None, 10).unwrap();
-        let texts: Vec<_> = rows.iter().filter(|m| m.sender == "lead@g").map(|m| m.text.as_str()).collect();
-        assert_eq!(texts, ["large", "next"]);
+            emit();
+            wait_for(false).await;
+            let receipt =
+                format!("{}:{id}:{}", guest.remote.saved().hosts[0].fingerprint, super::super::hash(&item.to_string()));
+            let reopened = crate::store::Store::open(&guest.cfg.home.join("db")).unwrap();
+            assert!(reopened.relay_received(&receipt).unwrap());
+            let received: Vec<_> =
+                reopened.messages(1, 0, None, 10).unwrap().into_iter().filter(|m| m.sender == "lead@g").collect();
+            assert_eq!(received.len(), 1);
+            assert_eq!(received[0].text.len(), text.len());
+            let mut copy = std::fs::File::open(&received[0].attachments[0]).unwrap();
+            assert_eq!(copy.metadata().unwrap().len(), LENGTH);
+            copy.seek(std::io::SeekFrom::End(-4)).unwrap();
+            let mut marker = [0; 4];
+            std::io::Read::read_exact(&mut copy, &mut marker).unwrap();
+            assert_eq!(&marker, b"tail");
+            assert!(host.db().relay_hold(1, &item).unwrap() > id);
+        });
+    }
+
+    #[test]
+    fn large_relay_reference_preserves_the_event_stream() {
+        with_pair(async |pair| {
+            for text in ["large", "next"] {
+                let mut item = json!({"from_group":"g", "to_group":"g", "lead":"lead", "text":text});
+                if text == "large" {
+                    item["padding"] = Value::String("x".repeat(crate::remote::guest::EVENT_LINE_LIMIT));
+                }
+                let id = pair.host.db().relay_hold(1, &item).unwrap();
+                pair.host.emit(Event::Relay { device: 1, id, item });
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    while !pair.host.db().relay_held(1).unwrap().is_empty() {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                })
+                .await
+                .unwrap();
+            }
+            let rows = pair.guest.db().messages(1, 0, None, 10).unwrap();
+            let texts: Vec<_> = rows.iter().filter(|m| m.sender == "lead@g").map(|m| m.text.as_str()).collect();
+            assert_eq!(texts, ["large", "next"]);
+        });
     }
 
     /// The device router on a local port, with one paired device: what it may do, and that it is

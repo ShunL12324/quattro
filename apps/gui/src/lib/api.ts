@@ -403,6 +403,7 @@ export class Api {
     if (res.status === 401 && (await this.renewToken())) res = await send();
     const text = await res.text();
     if (!res.ok) throw ApiError.from(text);
+    if (res.headers.get("content-type")?.startsWith("text/plain")) return text as T;
     try {
       return JSON.parse(text) as T;
     } catch {

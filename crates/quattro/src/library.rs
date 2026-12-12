@@ -378,11 +378,12 @@ fn read_header(r: &mut BufReader<std::fs::File>) -> Result<Vec<(String, String)>
         return Ok(vec![]);
     };
     r.consume(header);
+    let mut prefix = r.by_ref().take(MAX_TEXT - header as u64);
     let mut fields = vec![];
     let mut line = Vec::new();
     loop {
         line.clear();
-        if r.read_until(b'\n', &mut line)? == 0 {
+        if prefix.read_until(b'\n', &mut line)? == 0 {
             break;
         }
         let text = String::from_utf8_lossy(&line);
@@ -508,14 +509,11 @@ pub fn restore(root: &Path, name: &str, version: &str, by: &str) -> Result<(Doc,
         summary = field(&fields, "summary").map(String::from);
         if summary.is_none() {
             let offset = src.stream_position()?;
-            let mut first = String::new();
-            while src.read_line(&mut first)? != 0 {
-                let s = first_line(&first);
-                if !s.is_empty() {
-                    summary = Some(s);
-                    break;
-                }
-                first.clear();
+            let mut prefix = Vec::new();
+            src.by_ref().take(MAX_TEXT).read_to_end(&mut prefix)?;
+            let first = first_line(&String::from_utf8_lossy(&prefix));
+            if !first.is_empty() {
+                summary = Some(first);
             }
             src.seek(std::io::SeekFrom::Start(offset))?;
             summary.get_or_insert_with(|| name.clone());
