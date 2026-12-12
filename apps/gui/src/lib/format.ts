@@ -75,6 +75,19 @@ export const fileName = (p: string) =>
     .pop()!
     .replace(/^\d{8}-\d{9}-/, "");
 
+/** A decision's prompt with its files linked as kept by the group. The message's text is the prompt
+ *  and then one `- X: …` line per option; a daemon before 0.1.24 rewrote local file links to
+ *  `attachment:` names in that text only, so the prompt is read back from it. */
+export function askPrompt(m: { text: string; ask?: { prompt: string; options: unknown[] } | null }): string {
+  const ask = m.ask;
+  if (!ask) return m.text;
+  const lines = m.text.split("\n");
+  const n = ask.options.length;
+  const tail = lines.slice(lines.length - n);
+  if (!n || lines.length <= n || !tail.every((l) => l.startsWith("- "))) return ask.prompt;
+  return lines.slice(0, -n).join("\n").trimEnd();
+}
+
 /** A message as one calm line of text for previews: no markdown syntax, optional @boss strip. */
 export const plain = (t: string, keepBoss = false) =>
   t

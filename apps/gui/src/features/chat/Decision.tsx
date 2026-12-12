@@ -10,7 +10,7 @@ import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
 import { animate, reveal } from "../../design/motion";
 import { type Card, errorText, type Message } from "../../lib/api";
-import { plain } from "../../lib/format";
+import { askPrompt, plain } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { MarkdownBody } from "./Markdown";
 
@@ -79,7 +79,7 @@ export function Decision({
 
   if (answered) {
     const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
-    const [question, context] = ask ? split(ask.prompt) : ["", ""];
+    const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
     const line = (
       <span className="decision-done">
         <Icon name="check" size={16} />
@@ -134,7 +134,7 @@ export function Decision({
       setBusy(false);
     }
   };
-  const [question, context] = ask ? split(ask.prompt) : ["", ""];
+  const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
   return (
     <section className="decision open" ref={card} aria-busy={busy} aria-label={t("decision.label")}>
       <span className="attention">
