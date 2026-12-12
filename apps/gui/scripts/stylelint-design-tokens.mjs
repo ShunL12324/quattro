@@ -79,6 +79,9 @@ const NUMBER = /(?<![\w.#-])-?\d*\.?\d+(?:px|rem|em|%)?(?![\w%])/g;
 const TIME = /(?<![\w.-])\d*\.?\d+m?s\b/g;
 const EASING = /\b(?:cubic-bezier|steps)\([^)]*\)|\b(?:ease|ease-in|ease-out|ease-in-out)\b/g;
 
+// The type scale's sizes as literals (12px, 14px, …): what the --text-* tokens hold.
+const TEXT_SIZES = [...read(join(designCss, "tokens.css")).matchAll(/--text-[\w-]+:\s*(\d+px)/g)].map((m) => m[1]);
+
 // The governed kinds of property. `design: true` = the design's component CSS has literals of its own
 // for this kind (radii, type sizes, a few colours and timings), so those literals are allowed as well.
 const KINDS = [
@@ -95,11 +98,17 @@ const KINDS = [
     use: "a radius token (--r-inline, --r-button, --r-row, --r-card, --r-block, --r-modal, --radius-pill)",
   },
   {
-    props: /^(font-size|line-height)$/,
+    props: /^font-size$/,
+    match: NUMBER,
+    allow: ["0", "100%", ...TEXT_SIZES],
+    use: "the type scale (font: var(--meta|--item|--emphasis|--reading|--title|--code), --text-xs, --text-sm)",
+  },
+  {
+    props: /^line-height$/,
     match: NUMBER,
     allow: ["0", "1", "100%"],
     design: true,
-    use: "a type token (font: var(--meta|--control|--item|--reading|--heading|--title|--code), --text-xs)",
+    use: "a type token's line (font: var(--meta|--item|--reading|…), --line-item, --line-reading)",
   },
   {
     props: /^font$/,
@@ -109,8 +118,8 @@ const KINDS = [
   {
     props: /^font-weight$/,
     match: /\b\d+\b|\bbold(er)?\b|\blighter\b/g,
-    allow: ["400", "500", "600"],
-    use: "400, 500 or 600",
+    allow: ["400", "600"],
+    use: "400 or 600 (the type scale has two weights)",
   },
   {
     props: /^(padding|margin|gap|row-gap|column-gap)(-[a-z]+)*$/,

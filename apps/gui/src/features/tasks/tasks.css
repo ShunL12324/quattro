@@ -343,7 +343,7 @@
 }
 
 .task-msg-head b {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-1);
 }
 
@@ -366,11 +366,6 @@
   font: var(--meta);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-}
-
-.task-usage b {
-  font-size: var(--text-sm);
-  font-weight: 500;
 }
 
 .task-facts {
