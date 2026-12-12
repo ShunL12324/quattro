@@ -104,30 +104,34 @@ function Dial({ total, done }: { total: number; done: number }) {
           <path className="ok" d="M13 20l5 5 10-11" pathLength={1} />
         </>
       ) : segmented ? (
+        // up to 11: round ends with a wide gap; 12 to 24: flat ends 4° apart (round ends would touch)
         Array.from({ length: total }, (_, j) => (
           <circle
             key={j}
-            transform={`rotate(${j * step - 79} 20 20)`}
+            transform={`rotate(${j * step - (total < 12 ? 79 : 88)} 20 20)`}
             cx="20"
             cy="20"
             r="17"
             pathLength={360}
-            strokeDasharray={`${step - Math.min(22, step * 0.4)} 360`}
+            strokeDasharray={`${step - (total < 12 ? 22 : 4)} 360`}
+            strokeLinecap={total < 12 ? undefined : "butt"}
             className={j < done ? "earned" : ""}
           />
         ))
       ) : (
         <>
           <circle cx="20" cy="20" r="17" />
-          <circle
-            className="earned"
-            transform="rotate(-90 20 20)"
-            cx="20"
-            cy="20"
-            r="17"
-            pathLength={360}
-            strokeDasharray={`${(done / Math.max(total, 1)) * 360} 360`}
-          />
+          {done > 0 && (
+            <circle
+              className="earned"
+              transform="rotate(-90 20 20)"
+              cx="20"
+              cy="20"
+              r="17"
+              pathLength={360}
+              strokeDasharray={`${(done / Math.max(total, 1)) * 360} 360`}
+            />
+          )}
         </>
       )}
     </svg>
