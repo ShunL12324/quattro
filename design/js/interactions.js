@@ -91,7 +91,7 @@
     app.classList.remove("collapsed");
     $(".panel", app).inert = false;
     select(next);
-    Q.swap(body, Q.panelContent(key, id, app.finishedTasks), direction, app.panelPositions[key] || 0);
+    Q.swap(body, Q.panelContent(key, id, app.finishedTasks, app.library), direction, app.panelPositions[key] || 0);
     if (key === "group" && app.classList.contains("paused")) {
       const switcher = $("[data-act=pauseGroup]", body);
       switcher.setAttribute("aria-checked", false);
