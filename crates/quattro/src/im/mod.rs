@@ -548,10 +548,11 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, g: &Group, text: &str, m: &In
         meta["voice"] = json!(true);
     }
     let mut extra = MessageExtra { attachments: files, meta: Some(meta), ..MessageExtra::default() };
-    // a letter answers the decision a plain message answers (the latest open one), when it has that option
+    // a letter answers the decision waiting, when it is the only one and has that option (with
+    // several waiting, a stray letter could answer the wrong one: it stays text)
     let mut text = text;
     if let Some((letter, rest)) = option_letter(text)
-        && let Some(ask) = app.db().open_asks(g.id)?.pop()
+        && let [ask] = &app.db().open_asks(g.id)?[..]
         && ask.ask.as_ref().is_some_and(|o| o.options.iter().any(|o| o.id.eq_ignore_ascii_case(letter)))
     {
         extra.reply_to = Some(ask.id);
@@ -1210,6 +1211,12 @@ mod tests {
         let last = |app: &App| app.db().messages(g.id, 0, None, 1).unwrap().pop().unwrap();
         assert_eq!(last(&app).answer, None, "not a letter");
         let asked = app.post(g.id, "lead", "那发吗？", &ask).unwrap_or(asked);
+        // two waiting: a letter could mean either, so it stays text
+        let other = app.post(g.id, "lead", "另一件事？", &ask).unwrap();
+        receive(&app, &ch, inbound("3", "a")).await.unwrap();
+        assert_eq!((last(&app).answer, last(&app).text), (None, "a".to_string()));
+        let reply = MessageExtra { reply_to: Some(other.id), ..Default::default() };
+        app.post(g.id, BOSS, "later", &reply).unwrap();
         receive(&app, &ch, inbound("2", "b 先不发")).await.unwrap();
         let answer = last(&app);
         assert_eq!(answer.answer, Some(crate::model::Answer { ask: asked.id, choice: "B".into() }));
