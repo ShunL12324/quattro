@@ -4,6 +4,7 @@ Q.sections.components = (el) => {
     part,
     sample,
     member,
+    waits,
     card,
     cards,
     groupRow,
@@ -26,7 +27,7 @@ Q.sections.components = (el) => {
     head("组件与状态", "这里的控件与桌面预览共用实现。展开成员、选一条回复或按 Tab 查看焦点。切换章节即可复位。") +
     part(
       "成员行",
-      "标准窗口空闲 44 px，工作时 56 px。窗口高度不超过 740 px 时分别为 36 和 52 px。成员名与步数、用量和时间共用基线，第二行显示动作和目标。点按可展开最近步骤、文件和用量明细。",
+      "标准窗口空闲或等待时为 44 px，工作时为 56 px。窗口高度不超过 740 px 时分别为 36 和 52 px。工作时成员名与步数、用量和时间共用基线，第二行显示动作和目标。点按可展开最近步骤、文件和用量明细。",
       pair(
         side(
           "常态与工作中",
@@ -43,7 +44,24 @@ Q.sections.components = (el) => {
             member("kai", "stopped") +
             member("otto", "error") +
             member("iris") +
-            member("mira", "live", false, run),
+            member("mira", "live", { run }),
+        ),
+      ),
+    ) +
+    part(
+      "成员等待中",
+      "头像旁的空心圆保持静止。名字后显示等待原因，右侧显示开始等待的时间。定时唤醒显示还要等多久。悬停查看完整说明，点按打开成员详情。",
+      pair(
+        side(
+          "等待程序、任务或定时唤醒",
+          member("kai", "idle", { waiting: waits.process }) +
+            member("otto", "idle", { waiting: waits.card }) +
+            member("iris", "idle", { waiting: waits.wakeup }),
+        ),
+        side(
+          "等负责人审核或待你决定",
+          member("mira", "idle", { waiting: waits.review }) +
+            member("lead", "idle", { waiting: waits.boss }),
         ),
       ),
     ) +
