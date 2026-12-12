@@ -1,9 +1,9 @@
 // Select: a trigger plus a floating, keyboard-driven list.
-import { animate } from "motion";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
+import { animate } from "../design/motion";
 export interface SelectItem {
   id: string;
   label: string;
@@ -34,7 +34,7 @@ export function Select({
   const hl = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  const hlAnim = useRef<{ stop: () => void } | null>(null);
+  const hlAnim = useRef<Animation | undefined>(undefined);
   const wasOpen = useRef(false);
   const current = items.find((i) => i.id === value);
   // the highlighted row; falls back to the current value if the list changed under it
@@ -97,7 +97,7 @@ export function Select({
   useLayoutEffect(() => {
     if (!open) {
       wasOpen.current = false;
-      hlAnim.current?.stop();
+      hlAnim.current?.cancel();
       return;
     }
     const row = list.current?.querySelectorAll<HTMLElement>(".menu-item")[cur];
@@ -107,15 +107,19 @@ export function Select({
     if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
     else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight)
       menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
-    hlAnim.current?.stop();
+    hlAnim.current?.cancel();
     if (!wasOpen.current) {
       wasOpen.current = true;
       hl.current.style.transform = `translateY(${row.offsetTop}px)`;
     } else {
-      hlAnim.current = animate(hl.current, { y: row.offsetTop }, { type: "spring", stiffness: 900, damping: 60 });
+      // the highlight travels to the next row with the design's step (design/js/kit.js animate)
+      const from = hl.current.style.transform;
+      const to = `translateY(${row.offsetTop}px)`;
+      hl.current.style.transform = to;
+      hlAnim.current = animate(hl.current, [{ transform: from }, { transform: to }], "fade", "ease");
     }
     return () => {
-      hlAnim.current?.stop();
+      hlAnim.current?.cancel();
     };
   }, [cur, open, items.length]);
 
