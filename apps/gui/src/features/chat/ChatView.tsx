@@ -4,12 +4,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
-import { cascade } from "../../design/motion";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
+import { chatMessageId } from "../../lib/focus";
 import { roleLabel } from "../../lib/format";
-import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
+import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
+
+const INITIAL_ROWS = 4;
+const OLDER_ROWS = 24;
 
 export function ChatView({ groupId }: { groupId: number }) {
   const { t } = useTranslation("chat");
@@ -68,75 +71,89 @@ export function ChatView({ groupId }: { groupId: number }) {
     }
     return out;
   }, [messages, members, byId]);
-  // rows newer than what the first load brought arrive with motion; the first load cascades its last rows
+  // Only new arrivals animate. A conversation opened from the rail is visible immediately.
   const [baseline, setBaseline] = useState<number | null>(null);
   if (baseline === null && loaded) setBaseline(messages[messages.length - 1]?.id ?? 0);
   const ready = baseline !== null;
+  // Keep all loaded data for decisions and quotes, but only mount older rows when requested.
+  const [firstId, setFirstId] = useState<number | null>(null);
+  const jump = useStore((s) => (s.chatJump?.groupId === groupId ? s.chatJump.id : null));
+  const initial = shown[Math.max(0, shown.length - INITIAL_ROWS)]?.id;
+  if (jump !== null && initial !== undefined && jump < (firstId ?? initial)) setFirstId(jump);
+  const start = Math.max(
+    0,
+    shown.findIndex((m) => m.id >= (firstId ?? initial ?? 0)),
+  );
+  const first = shown[start]?.id;
+  const anchor = useRef<{ el: Element; top: number } | null>(null);
 
   const scroller = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, working.length, groupId]);
+    const saved = anchor.current;
+    anchor.current = null;
+    if (saved?.el.isConnected && scroller.current)
+      scroller.current.scrollTop += saved.el.getBoundingClientRect().top - saved.top;
+  }, [first]);
   useEffect(() => {
     const el = scroller.current;
-    const inner = content.current;
-    if (!el || !inner) return;
-    // the stream grows (a message, a turn's summary) or the scroller shrinks (the dock grows)
-    const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    });
-    ro.observe(inner);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [groupId]);
-  useLayoutEffect(() => {
-    if (ready) cascade(Array.from(content.current?.children ?? []).slice(-4), 35);
-  }, [ready]);
-  useEffect(() => {
-    stick.current = true;
-    loadingOlder.current = false;
-    hasMore.current = true;
-  }, [groupId]);
+    const row = first === undefined ? null : document.getElementById(chatMessageId(groupId, first));
+    if (!ready || !row || !el) return;
+    let active = true;
+    const observer = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting || loadingOlder.current || (!start && !hasMore.current)) return;
+        if (start === 0 && messages.length < INITIAL_ROWS) return;
+        loadingOlder.current = true;
+        try {
+          // Fill a short viewport in small batches. Paging back deliberately can reveal more.
+          const filling = el.scrollTop === 0;
+          const count = filling ? INITIAL_ROWS : OLDER_ROWS;
+          let older = shown[Math.max(0, start - count)]?.id;
+          if (!start) {
+            if (!(await actions.loadOlder(groupId, count))) {
+              hasMore.current = false;
+              return;
+            }
+            older = getState().messages[groupId]?.[0]?.id;
+          }
+          if (!active || older === undefined) return;
+          if (el.scrollTop < 0) anchor.current = { el: row, top: row.getBoundingClientRect().top };
+          setFirstId(older);
+        } catch (err) {
+          if (active) actions.fail(errorText(err));
+        } finally {
+          loadingOlder.current = false;
+        }
+      },
+      { root: el },
+    );
+    // Observe the date divider at the beginning. A tall first message can fill the screen on its own.
+    observer.observe(row.previousElementSibling ?? row);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [groupId, ready, first, start, shown, messages.length]);
 
   return (
-    <div className="chat-col">
+    <div className="chat-col" data-chat-group={groupId}>
       <div
         className="chat-scroll"
         ref={scroller}
-        // a jump to a message (a quote, a task's related message) focuses its row first: the chat
-        // stops keeping to the bottom, which would pull it back while rows load and lay out
-        onFocus={(e) => {
-          if (/^m\d+$/.test(e.target.id)) stick.current = false;
-        }}
-        onScroll={async (e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-          if (!loadingOlder.current && hasMore.current && el.scrollTop < 60 && messages.length >= 100) {
-            loadingOlder.current = true;
-            const h = el.scrollHeight;
-            try {
-              if (await actions.loadOlder(groupId)) requestAnimationFrame(() => (el.scrollTop += el.scrollHeight - h));
-              else hasMore.current = false;
-            } catch (err) {
-              actions.fail(errorText(err));
-            } finally {
-              loadingOlder.current = false;
-            }
-          }
+        onScroll={(e) => {
+          // The bottom is zero in a reverse scroller. Keep the reader's rows when they move up.
+          if (e.currentTarget.scrollTop < 0 && firstId === null && first !== undefined) setFirstId(first);
         }}
       >
-        <div className="chat" ref={content}>
+        <div className="chat">
           {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
-          {shown.map((m, i) => (
+          {shown.slice(start).map((m, i) => (
             <MessageRow
               key={m.id}
               m={m}
-              prev={shown[i - 1]}
+              prev={i ? shown[start + i - 1] : undefined}
               forms={forms}
               role={roles[m.sender]}
               names={names}
