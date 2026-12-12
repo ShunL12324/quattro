@@ -2,10 +2,12 @@
 //! running. The daemon outlives the window, so agents keep working when the app is closed.
 //!
 //! Updates never stop the members' work:
-//! - a release build runs the daemon from its own copy under `~/.quattro/bin/<version>/`, never
-//!   from the app's folder, so an installer can replace the app's files while it runs (members
-//!   find `quattro` in `~/.quattro/cli/`, which the daemon keeps current, so removing an older
-//!   version's folder leaves sessions started before the update working);
+//! - a release build runs the daemon from its own copy at `~/.quattro/bin/quattro(.exe)`, never
+//!   from the app's folder, so an installer can replace the app's files while it runs. The path is
+//!   the same for every version, so the firewall's answer for it (asked once the daemon hosts on
+//!   the LAN) lasts across updates; an update renames the old copy aside while it still runs (see
+//!   `install_daemon`). Members find `quattro` in `~/.quattro/cli/`, which the daemon keeps
+//!   current, so swapping this copy leaves sessions started before the update working;
 //! - an app that finds an older daemon running asks it to hand over (`POST /api/handover`): it
 //!   starts no new turns, leaves the running ones to the new daemon (one that cannot go on there
 //!   finishes first) and exits; the app then starts its own daemon, which follows those turns on
@@ -117,9 +119,8 @@ fn find_quattro() -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(exe)).find(|p| p.is_file())
 }
 
-/// What the daemon runs from. A release build: this version's copy under `<home>/bin/<version>/`
-/// (made when missing or different), so the app's own files are never in use by it; copies of
-/// other versions are removed once nothing runs them. A debug build: the binary just built.
+/// What the daemon runs from. A release build: the copy at `<home>/bin/` (see `install_daemon`),
+/// so the app's own files are never in use by it. A debug build: the binary just built.
 fn daemon_binary(home: &Path) -> Result<PathBuf, String> {
     let shipped = find_quattro().ok_or_else(|| {
         coded("daemon_bin_missing", json!({}), "the quattro binary was not found next to the app or on PATH")
@@ -127,24 +128,44 @@ fn daemon_binary(home: &Path) -> Result<PathBuf, String> {
     if cfg!(debug_assertions) {
         return Ok(shipped);
     }
-    let bin = home.join("bin");
-    let dir = bin.join(APP_VERSION);
-    let name = shipped.file_name().ok_or("no file name")?;
-    let copy = dir.join(name);
-    let size = |p: &Path| p.metadata().map(|m| m.len()).ok();
-    if size(&copy) != size(&shipped) {
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let partial = dir.join("quattro.partial");
-        std::fs::copy(&shipped, &partial).map_err(|e| e.to_string())?;
-        std::fs::rename(&partial, &copy).map_err(|e| e.to_string())?;
-    }
-    // older versions: a copy still running (an old daemon finishing its turns) stays until next time
-    for entry in std::fs::read_dir(&bin).into_iter().flatten().flatten() {
-        if entry.file_name() != APP_VERSION {
-            let _ = std::fs::remove_dir_all(entry.path());
+    install_daemon(&home.join("bin"), &shipped).map_err(|e| e.to_string())
+}
+
+/// Makes `<bin>/<name of shipped>` a copy of `shipped` (when missing or different) and returns it:
+/// one path for every version, so a firewall rule for it survives updates. The copy in place may
+/// still run (an older daemon that handed over and is exiting): on Windows it is renamed aside (a
+/// running executable can be renamed, not replaced) and removed at a later start, as are the
+/// `<bin>/<version>/` folders of versions that ran from one of those.
+fn install_daemon(bin: &Path, shipped: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(bin)?;
+    let name = shipped.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+    let copy = bin.join(name);
+    // left by earlier starts and versions; one still running stays until next time
+    for entry in std::fs::read_dir(bin)?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let _ = std::fs::remove_dir_all(&path);
+        } else if path.extension().is_some_and(|e| e == "old") {
+            let _ = std::fs::remove_file(&path);
         }
     }
+    if same(shipped, &copy) {
+        return Ok(copy);
+    }
+    let partial = bin.join("quattro.partial");
+    std::fs::copy(shipped, &partial)?;
+    if cfg!(windows) && copy.exists() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        std::fs::rename(&copy, bin.join(format!("quattro-{nanos}.old")))?;
+    }
+    std::fs::rename(&partial, &copy)?;
     Ok(copy)
+}
+
+/// Whether both files hold the same bytes (two versions' binaries may have the same size).
+fn same(a: &Path, b: &Path) -> bool {
+    let len = |p: &Path| p.metadata().map(|m| m.len()).ok();
+    len(a).is_some() && len(a) == len(b) && matches!((std::fs::read(a), std::fs::read(b)), (Ok(x), Ok(y)) if x == y)
 }
 
 /// Starts the daemon; the process, so a start that fails is seen at once.
@@ -314,4 +335,73 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn olds(bin: &Path) -> usize {
+        std::fs::read_dir(bin).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "old")).count()
+    }
+
+    #[test]
+    fn installs_one_copy_for_every_version() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("bin");
+        // what an earlier version left: its own folder
+        std::fs::create_dir_all(bin.join("0.1.20")).unwrap();
+        std::fs::write(bin.join("0.1.20/quattro.exe"), "old version").unwrap();
+        let (v1, v2) = (home.path().join("v1/quattro.exe"), home.path().join("v2/quattro.exe"));
+        for (p, text) in [(&v1, "one"), (&v2, "two")] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+
+        let copy = install_daemon(&bin, &v1).unwrap();
+        assert_eq!(copy, bin.join("quattro.exe"));
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "one");
+        assert!(!bin.join("0.1.20").exists());
+        // unchanged: nothing is set aside
+        install_daemon(&bin, &v1).unwrap();
+        assert_eq!(olds(&bin), 0);
+
+        // another version of the same size: the same path holds the new one
+        assert_eq!(install_daemon(&bin, &v2).unwrap(), copy);
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "two");
+        // what was set aside is removed at the next start
+        install_daemon(&bin, &v2).unwrap();
+        assert_eq!(olds(&bin), 0);
+        assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
+    }
+
+    /// An update while the old daemon still runs from the copy (it handed over and is exiting).
+    #[cfg(windows)]
+    #[test]
+    fn swaps_a_running_copy() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("bin");
+        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        // stand-ins for two versions: any two different executables, one that keeps running
+        let (v1, v2) = (home.path().join("v1/quattro.exe"), home.path().join("v2/quattro.exe"));
+        for (p, src) in [(&v1, "PING.EXE"), (&v2, "WHERE.EXE")] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::copy(system.join(src), p).unwrap();
+        }
+        let copy = install_daemon(&bin, &v1).unwrap();
+        let mut old = Command::new(&copy).args(["-n", "30", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap();
+
+        assert_eq!(install_daemon(&bin, &v2).unwrap(), copy);
+        assert!(same(&copy, &v2));
+        assert!(old.try_wait().unwrap().is_none(), "the old copy keeps running");
+        assert_eq!(olds(&bin), 1);
+        // still running: what was set aside stays
+        install_daemon(&bin, &v2).unwrap();
+        assert_eq!(olds(&bin), 1);
+
+        old.kill().unwrap();
+        old.wait().unwrap();
+        install_daemon(&bin, &v2).unwrap();
+        assert_eq!(olds(&bin), 0);
+    }
 }

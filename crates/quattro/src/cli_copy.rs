@@ -1,7 +1,7 @@
 //! The `quattro` that member sessions find on PATH: a copy of the running daemon's binary in
 //! `<home>/cli/`, a folder that is the same for every version. A session started by an older
-//! daemon keeps the PATH it was started with; the app removes older versions' folders under
-//! `<home>/bin/` on an update, so a PATH entry naming one of those would lose `quattro`.
+//! daemon keeps the PATH it was started with; the app replaces the daemon's copy under
+//! `<home>/bin/` on an update, so a PATH entry naming that folder would find another version.
 
 use std::path::{Path, PathBuf};
 
