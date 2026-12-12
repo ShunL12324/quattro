@@ -183,12 +183,25 @@ function TaskBody({
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const [busy, setBusy] = useState(false);
   const [allRelated, setAllRelated] = useState(false);
+  // the ones the daemon finds in the whole history: the chat holds only its latest pages
+  const [found, setFound] = useState<Message[]>(EMPTY as Message[]);
+  useEffect(() => {
+    let live = true;
+    api.messages(card.group_id, { card: card.id, limit: 1000 }).then(
+      (list) => live && setFound(list),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, card.group_id, card.id]);
   const related = useMemo(() => {
     const re = new RegExp(`(^|[^\\w&/#])#(?:card-)?${card.id}\\b`);
-    return messages
+    const byId = new Map([...found, ...messages].map((m) => [m.id, m]));
+    return [...byId.values()]
       .filter((m) => m.text.split(/(```[\s\S]*?```|`[^`\n]*`)/g).some((part, i) => i % 2 === 0 && re.test(part)))
-      .reverse();
-  }, [messages, card.id]);
+      .sort((a, b) => b.id - a.id);
+  }, [found, messages, card.id]);
   const owner = members.find((m) => m.name === card.assignee);
   const move = async (status: CardStatus) => {
     if (busy) return;
@@ -257,10 +270,18 @@ function TaskBody({
                 key={m.id}
                 type="button"
                 className="sheet-msg"
-                onClick={() => {
-                  const target = document.getElementById(`m${m.id}`);
-                  target?.focus({ preventScroll: true });
-                  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+                onClick={async () => {
+                  const go = (behavior: ScrollBehavior) => {
+                    const target = document.getElementById(`m${m.id}`);
+                    target?.focus({ preventScroll: true });
+                    target?.scrollIntoView({ behavior, block: "center" });
+                  };
+                  if (document.getElementById(`m${m.id}`)) return go("smooth");
+                  // one from before the chat's loaded pages: load back to it first, then jump
+                  // once the new rows are laid out (a smooth scroll would be pulled back to the
+                  // bottom the chat keeps to while they land)
+                  await actions.loadThrough(card.group_id, m.id).catch(() => undefined);
+                  requestAnimationFrame(() => requestAnimationFrame(() => go("instant")));
                 }}
               >
                 <b>{m.sender}</b>

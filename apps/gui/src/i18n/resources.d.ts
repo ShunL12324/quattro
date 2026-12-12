@@ -124,6 +124,12 @@ export interface Resources {
     "commitCount_other": "{{count}} commits";
     "ahead_one": "{{count}} commit not yet merged into {{base}}";
     "ahead_other": "{{count}} commits not yet merged into {{base}}";
+    "commitCount_more_one": "{{count}}+ commit";
+    "commitCount_more_other": "{{count}}+ commits";
+    "ahead_more_one": "{{count}}+ commit not yet merged into {{base}}";
+    "ahead_more_other": "{{count}}+ commits not yet merged into {{base}}";
+    "rootsHidden_one": "{{count}} more repository or worktree is not listed here.";
+    "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.";
     "recentCommits": "Recent git commits";
     "viewDiff": "Diff";
     "noDiff": "No differences";
@@ -299,7 +305,8 @@ export interface Resources {
     "upload_connection": "The upload connection was interrupted.";
     "daemon_bin_missing": "The Quattro background service was not found next to the app.";
     "daemon_start_failed": "The background service did not start: {{detail}}";
-    "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log.";
+    "daemon_timeout": "The background service did not come up on port {{port}} within {{seconds}} s. See ~/.quattro/daemon.log.";
+    "daemon_exited": "The background service stopped while starting ({{status}}). The end of ~/.quattro/daemon.log:\n{{log}}";
     "card_parent_derived": "A parent card moves with its subtasks; it can't be moved by hand.";
     "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
     "remote_offline": "That computer cannot be reached right now (it may be off, or busy). Try again in a moment.";
@@ -363,6 +370,7 @@ export interface Resources {
       "dismiss": "Dismiss";
       "dismissTitle": "Dismiss {{name}}?";
       "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
+      "olderRuns": "Older runs";
     };
     "run": {
       "status": {
@@ -402,6 +410,8 @@ export interface Resources {
       "showRaw": "Raw log";
       "output": "Output";
       "outputFailed": "Output (failed)";
+      "earlier_one": "Show {{count}} earlier line";
+      "earlier_other": "Show {{count}} earlier lines";
     };
     "setup": {
       "notInstalled": "not installed";

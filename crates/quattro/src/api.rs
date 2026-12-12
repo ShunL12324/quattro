@@ -301,11 +301,17 @@ struct Page {
     after: i64,
     before: Option<i64>,
     limit: Option<i64>,
+    /// Only messages that may name this card (`#card-N` or `#N`; the app checks the exact form).
+    card: Option<i64>,
 }
 
 async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): Query<Page>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.db().messages(g.id, q.after, q.before, q.limit.unwrap_or(200).clamp(1, 1000))?)
+    let limit = q.limit.unwrap_or(200).clamp(1, 1000);
+    match q.card {
+        Some(card) => ok(app.db().messages_naming(g.id, card, q.before, limit)?),
+        None => ok(app.db().messages(g.id, q.after, q.before, limit)?),
+    }
 }
 
 /// Which engines this machine can run (an engine not installed is marked, not probed again).
@@ -902,11 +908,13 @@ async fn update_card(
 struct RunQuery {
     member: Option<String>,
     limit: Option<i64>,
+    /// Older runs than this one (the member page's "more").
+    before: Option<i64>,
 }
 
 async fn list_runs(State(app): AppState, Path(key): Path<String>, Query(q): Query<RunQuery>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.db().runs(g.id, q.member.as_deref(), q.limit.unwrap_or(50))?)
+    ok(app.db().runs(g.id, q.member.as_deref(), q.before, q.limit.unwrap_or(50))?)
 }
 
 #[derive(Deserialize)]

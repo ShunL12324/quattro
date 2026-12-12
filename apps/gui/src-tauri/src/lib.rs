@@ -147,7 +147,8 @@ fn daemon_binary(home: &Path) -> Result<PathBuf, String> {
     Ok(copy)
 }
 
-fn spawn_daemon(port: u16) -> Result<(), String> {
+/// Starts the daemon; the process, so a start that fails is seen at once.
+fn spawn_daemon(port: u16) -> Result<std::process::Child, String> {
     let home = home()?;
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     let bin = daemon_binary(&home)?;
@@ -170,8 +171,7 @@ fn spawn_daemon(port: u16) -> Result<(), String> {
     }
     cmd.spawn().map_err(|e| {
         coded("daemon_start_failed", json!({ "detail": e.to_string() }), &format!("starting the daemon: {e}"))
-    })?;
-    Ok(())
+    })
 }
 
 /// Asks an older daemon to hand over, then starts this version's once it has gone (at once, or
@@ -213,22 +213,62 @@ async fn ensure_daemon() -> Result<Daemon, String> {
         }
         return Ok(daemon(found));
     }
-    spawn_daemon(preferred_port())?;
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let child = spawn_daemon(preferred_port())?;
+    // waited for off the async runtime: the checks block
+    tauri::async_runtime::spawn_blocking(move || wait_for_daemon(child)).await.map_err(|e| e.to_string())?
+}
+
+/// How long a daemon that is still starting is waited for: the first start after an update can be
+/// slow while antivirus software scans the new binary.
+const START_WAIT: Duration = Duration::from_secs(20);
+
+/// Waits until the daemon just started answers; a daemon that exits first is reported at once,
+/// with the end of its log (another one may have taken over meanwhile: that one is used).
+fn wait_for_daemon(mut child: std::process::Child) -> Result<Daemon, String> {
+    let deadline = Instant::now() + START_WAIT;
     while Instant::now() < deadline {
         // read anew each time: the new daemon writes the port it got
-        let port = port();
-        if alive(port) {
-            return Ok(daemon(port));
+        let found = port();
+        if health(found).is_some() {
+            return Ok(daemon(found));
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            let found = port();
+            if health(found).is_some() {
+                return Ok(daemon(found));
+            }
+            let log = home().map(|h| log_tail(&h.join("daemon.log"), 8)).unwrap_or_default();
+            return Err(coded(
+                "daemon_exited",
+                json!({ "status": status.to_string(), "log": log }),
+                &format!("the daemon stopped while starting ({status}):\n{log}"),
+            ));
         }
         std::thread::sleep(Duration::from_millis(150));
     }
     let port = preferred_port();
     Err(coded(
         "daemon_timeout",
-        json!({ "port": port }),
-        &format!("the daemon did not come up on port {port}; see ~/.quattro/daemon.log"),
+        json!({ "port": port, "seconds": START_WAIT.as_secs() }),
+        &format!(
+            "the daemon did not come up on port {port} within {}s; see ~/.quattro/daemon.log",
+            START_WAIT.as_secs()
+        ),
     ))
+}
+
+/// The last `n` lines of a log that are not empty, from its last 16 KiB (none when it cannot be read).
+fn log_tail(path: &Path, n: usize) -> String {
+    use std::io::{Seek, SeekFrom};
+    let mut bytes = Vec::new();
+    if let Ok(mut f) = std::fs::File::open(path) {
+        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        let _ = f.seek(SeekFrom::Start(len.saturating_sub(16 * 1024)));
+        let _ = f.read_to_end(&mut bytes);
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(n)..].join("\n")
 }
 
 /// Where the daemon is now, without starting one: the UI asks when its connection is lost (a
