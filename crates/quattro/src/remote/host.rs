@@ -720,6 +720,73 @@ fn no() -> Response {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn large_upload_streams_through_paired_proxy() {
+        use super::super::{HostEntry, guest};
+        use crate::app::Config;
+        use crate::store::Store;
+        use tokio::io::AsyncReadExt;
+
+        let home = tempfile::tempdir().unwrap();
+        let cfg = Config {
+            home: home.path().into(),
+            port: 0,
+            max_running: 1,
+            bin: Default::default(),
+            token: "local".into(),
+        };
+        let app = App::new(cfg, Store::memory());
+        app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let id = Identity::load_or_create(&home.path().join("remote")).unwrap();
+        app.remote.saved().devices.push(Device {
+            id: 1,
+            name: "guest".into(),
+            os: "test".into(),
+            token_hash: super::super::hash("paired"),
+            paired_at: now(),
+            last_seen: None,
+        });
+        app.remote.saved().hosts.push(HostEntry {
+            id: 1,
+            name: "host".into(),
+            address: listener.local_addr().unwrap().to_string(),
+            fingerprint: tls::hex(&id.fingerprint),
+            token: "paired".into(),
+        });
+        let cancel = CancellationToken::new();
+        tokio::spawn(serve(app.clone(), listener, id.server_config().unwrap().into(), cancel.clone()));
+        guest::start_all(&app);
+        let guest_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let url =
+            format!("http://{}/api/r/1/groups/g/attachments?name=large.mp4", guest_listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(guest_listener, crate::api::router(app)).await });
+
+        // Exceed both the old 2 MiB handler limit and the old 64 MiB proxy limit.
+        const CHUNK: usize = 1 << 20;
+        let stream = futures_util::stream::iter((0..65u8).map(|i| Ok::<_, std::io::Error>(vec![i; CHUNK])));
+        let response = reqwest::Client::new()
+            .post(url)
+            .bearer_auth("local")
+            .body(reqwest::Body::wrap_stream(stream))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let saved = response.text().await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let saved: Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(saved["size"], 65 * CHUNK);
+        let mut file = tokio::fs::File::open(saved["path"].as_str().unwrap()).await.unwrap();
+        let mut chunk = vec![0; CHUNK];
+        for i in 0..65 {
+            file.read_exact(&mut chunk).await.unwrap();
+            assert!(chunk.iter().all(|b| *b == i));
+        }
+        assert_eq!(file.read(&mut chunk).await.unwrap(), 0);
+        cancel.cancel();
+    }
+
     /// The device router on a local port, with one paired device: what it may do, and that it is
     /// the boss whatever it claims.
     #[tokio::test]

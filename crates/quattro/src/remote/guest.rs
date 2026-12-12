@@ -414,26 +414,42 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
     if !query.is_empty() {
         url = format!("{url}?{}", query.join("&"));
     }
-    let Ok(bytes) = axum::body::to_bytes(body, 64 << 20).await else {
-        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
-    };
-    let ct = parts.headers.get(header::CONTENT_TYPE).cloned();
-    // the host takes few new connections from one address at once: a burst of requests (the app
-    // loading a group) may be turned away before anything was sent, so try again a little later
-    let mut tries = 0;
-    let res = loop {
-        let mut req = client.request(parts.method.clone(), &url).bearer_auth(&h.token).body(bytes.clone());
-        if let Some(ct) = &ct {
-            req = req.header(header::CONTENT_TYPE, ct.clone());
+    let request = || {
+        let req = client.request(parts.method.clone(), &url).bearer_auth(&h.token);
+        match parts.headers.get(header::CONTENT_TYPE) {
+            Some(ct) => req.header(header::CONTENT_TYPE, ct),
+            None => req,
         }
-        // Limit the wait for headers; downloads and event streams can run for longer.
-        match tokio::time::timeout(Duration::from_secs(120), req.send()).await {
-            Ok(Ok(r)) => break r,
-            Ok(Err(e)) if e.is_connect() && tries < 4 => {
-                tries += 1;
-                tokio::time::sleep(Duration::from_millis(100 << tries)).await;
+    };
+    let upload = parts.method == axum::http::Method::POST
+        && rest.strip_prefix("groups/").and_then(|s| s.split_once('/')).is_some_and(|(_, tail)| tail == "attachments");
+    let offline = || refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached");
+    let res = if upload {
+        // Uploads may run longer than the ordinary header timeout. Backpressure from the host
+        // reaches the webview, and a consumed stream cannot be replayed.
+        let mut req = request().body(reqwest::Body::wrap_stream(body.into_data_stream()));
+        if let Some(len) = parts.headers.get(header::CONTENT_LENGTH) {
+            req = req.header(header::CONTENT_LENGTH, len);
+        }
+        match req.send().await {
+            Ok(r) => r,
+            Err(_) => return offline(),
+        }
+    } else {
+        let Ok(bytes) = axum::body::to_bytes(body, 64 << 20).await else {
+            return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
+        };
+        // The host may turn away a burst of connections before a request was sent.
+        let mut tries = 0;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(120), request().body(bytes.clone()).send()).await {
+                Ok(Ok(r)) => break r,
+                Ok(Err(e)) if e.is_connect() && tries < 4 => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(100 << tries)).await;
+                }
+                _ => return offline(),
             }
-            _ => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
         }
     };
     let status = res.status();

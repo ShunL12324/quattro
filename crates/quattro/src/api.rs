@@ -583,14 +583,45 @@ async fn upload_attachment(
     State(app): AppState,
     Path(key): Path<String>,
     Query(q): Query<Upload>,
-    body: axum::body::Bytes,
+    body: axum::body::Body,
 ) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = crate::attachments::dir(std::path::Path::new(&g.cwd));
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join(crate::attachments::stored_name(&q.name));
-    std::fs::write(&path, &body)?;
-    ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": body.len() }))
+    let (path, size) = save_upload(&dir, &q.name, body).await?;
+    ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": size }))
+}
+
+async fn save_upload(
+    dir: &std::path::Path,
+    name: &str,
+    body: axum::body::Body,
+) -> anyhow::Result<(std::path::PathBuf, u64)> {
+    use tokio::io::{AsyncWriteExt, BufWriter};
+
+    tokio::fs::create_dir_all(dir).await?;
+    // The temporary path removes an unfinished upload on error or cancellation.
+    let (file, mut temp) = tempfile::NamedTempFile::new_in(dir)?.into_parts();
+    let mut file = BufWriter::with_capacity(256 * 1024, tokio::fs::File::from_std(file));
+    let mut stream = body.into_data_stream();
+    let mut size = 0;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.context("receiving attachment")?;
+        file.write_all(&chunk).await.context("saving attachment")?;
+        size += chunk.len() as u64;
+    }
+    file.flush().await.context("saving attachment")?;
+    drop(file);
+    loop {
+        let path = dir.join(crate::attachments::stored_name(name));
+        match temp.persist_noclobber(&path) {
+            Ok(()) => return Ok((path, size)),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                temp = e.path;
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            Err(e) => return Err(e.error).context("publishing attachment"),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -945,4 +976,19 @@ async fn cancel_wakeup(
     let g = group(&app, &key)?;
     crate::wakeups::cancel(&app, &g, id, q.by.as_deref().unwrap_or(BOSS))?;
     ok(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::*;
+    use axum::body::{Body, Bytes};
+
+    #[tokio::test]
+    async fn interrupted_upload_removes_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let stream = tokio_stream::iter([Ok(Bytes::from(vec![0; 512 * 1024])), Err(std::io::Error::other("cut off"))]);
+        let error = save_upload(dir.path(), "interrupted.mp4", Body::from_stream(stream)).await.unwrap_err();
+        assert!(format!("{error:#}").contains("cut off"));
+        assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
 }
