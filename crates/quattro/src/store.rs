@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS messages (
     answer TEXT
 );
 CREATE INDEX IF NOT EXISTS messages_group ON messages(group_id, id);
+CREATE INDEX IF NOT EXISTS messages_group_time ON messages(group_id, julianday(created_at));
 -- Messages routed to a member. A row is pending until a run claims it,
 -- and done once acked (the run succeeded or the member read it).
 CREATE TABLE IF NOT EXISTS inbox (
@@ -1077,6 +1078,31 @@ impl Store {
     }
 
     // ------------------------------------------------------------ wake-ups (crate::wakeups)
+
+    /// Count short timers among the last `limit` relevant events. A post by this member or
+    /// the boss, or a different kind of wake-up for this member, breaks a consecutive streak.
+    pub fn recent_short_wakes(&self, member: &Member, since: &str, limit: i64) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT count(*) FROM (
+                SELECT sender = ?3 AND json_extract(meta, '$.params.short') IS 1 AS short
+                FROM messages
+                WHERE group_id = ?1 AND julianday(created_at) >= max(julianday(?5), julianday(?6))
+                  AND (sender IN (?2, ?4) OR (sender = ?3 AND json_extract(meta, '$.params.member') = ?2
+                       AND json_extract(meta, '$.code') IN ('wake_time', 'wake_condition', 'wake_failed')))
+                ORDER BY id DESC LIMIT ?7
+             ) WHERE short",
+            params![
+                member.group_id,
+                member.name,
+                crate::model::SYSTEM,
+                crate::model::BOSS,
+                since,
+                member.created_at,
+                limit
+            ],
+            |r| r.get(0),
+        )?)
+    }
 
     pub fn add_wakeup(&self, w: &crate::wakeups::New) -> Result<crate::wakeups::Wakeup> {
         self.conn.execute(
