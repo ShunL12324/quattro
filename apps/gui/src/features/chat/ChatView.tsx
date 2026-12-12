@@ -1,42 +1,20 @@
 // The conversation (design .conversation): the message stream, which keeps to the bottom, and the dock
 // with the composer below it.
-import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId } from "../../lib/focus";
 import { roleLabel } from "../../lib/format";
-import { actions, ChatGroup, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
+import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
 
 const INITIAL_ROWS = 4;
 const OLDER_ROWS = 24;
-const CACHED_VIEWS = 4;
 
-/** Retain recent conversations across switches. Activity disconnects hidden views' effects. */
-export function ChatViews({ groupId }: { groupId: number }) {
-  const [recent, setRecent] = useState([groupId]);
-  if (recent[0] !== groupId) {
-    setRecent([groupId, ...recent.filter((id) => id !== groupId)].slice(0, CACHED_VIEWS));
-  }
-  const groups = useStore((s) => s.groups);
-  const prepared = useStore((s) => s.preparedChat);
-  const views = prepared === null || recent.includes(prepared) ? recent : [...recent, prepared];
-  return views
-    .filter((id) => groups.some((g) => g.id === id))
-    .sort((a, b) => a - b)
-    .map((id) => (
-      <Activity key={id} mode={id === groupId ? "visible" : "hidden"}>
-        <ChatGroup value={id}>
-          <ChatView groupId={id} />
-        </ChatGroup>
-      </Activity>
-    ));
-}
-
-function ChatView({ groupId }: { groupId: number }) {
+export function ChatView({ groupId }: { groupId: number }) {
   const { t } = useTranslation("chat");
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
@@ -129,16 +107,19 @@ function ChatView({ groupId }: { groupId: number }) {
         if (start === 0 && messages.length < INITIAL_ROWS) return;
         loadingOlder.current = true;
         try {
-          let older = shown[Math.max(0, start - OLDER_ROWS)]?.id;
+          // Fill a short viewport in small batches. Paging back deliberately can reveal more.
+          const filling = el.scrollTop === 0;
+          const count = filling ? INITIAL_ROWS : OLDER_ROWS;
+          let older = shown[Math.max(0, start - count)]?.id;
           if (!start) {
-            if (!(await actions.loadOlder(groupId, OLDER_ROWS))) {
+            if (!(await actions.loadOlder(groupId, count))) {
               hasMore.current = false;
               return;
             }
             older = getState().messages[groupId]?.[0]?.id;
           }
           if (!active || older === undefined) return;
-          anchor.current = { el: row, top: row.getBoundingClientRect().top };
+          if (el.scrollTop < 0) anchor.current = { el: row, top: row.getBoundingClientRect().top };
           setFirstId(older);
         } catch (err) {
           if (active) actions.fail(errorText(err));
@@ -148,7 +129,8 @@ function ChatView({ groupId }: { groupId: number }) {
       },
       { root: el },
     );
-    observer.observe(row);
+    // Observe the date divider at the beginning. A tall first message can fill the screen on its own.
+    observer.observe(row.previousElementSibling ?? row);
     return () => {
       active = false;
       observer.disconnect();
