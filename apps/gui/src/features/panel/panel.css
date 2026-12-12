@@ -1,62 +1,47 @@
-/* Side panel: member list, decisions waiting on the boss, group settings. */
+/* Side panel: two cards (members; tabs and their content), group settings. */
 
-/* decision card: a cool plate; amber only in its label; the action stays neutral */
-.needs {
-  position: relative;
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-  border-radius: var(--radius-lg);
-  background: var(--decision);
-  color: var(--decision-ink);
-}
-
-.needs .flag--needs {
-  justify-self: start;
-}
-
-.needs .btn--ghost {
-  color: var(--text-2);
-}
-
-.needs-q {
-  font-size: var(--text-md);
-  line-height: 1.6;
-}
-
-.needs-q .from {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 6px;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-}
-
-.needs.answered {
-  background: var(--surface-raised);
-  color: var(--text-1);
-  transition:
-    background 180ms var(--ease-standard),
-    color 180ms;
-}
-
-.needs-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* task panel */
+/* the panel column holds two cards with a gutter between them (design/css/tasks.css) */
 .panel {
   position: relative;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  align-content: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
   min-height: 0;
   min-width: 0;
-  overflow: hidden;
+}
+
+.team-surface,
+.work-list {
+  min-width: 0;
   background: var(--surface-panel);
+  border-radius: var(--r-block);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+/* the members: as tall as they need, up to 60% of the column (an open member may take more) */
+.team-surface {
+  display: grid;
+  flex: none;
+  min-height: 0;
+  max-height: 60%;
+  overflow: clip;
+  transition: max-height var(--shift) var(--flow);
+}
+
+/* an open member may take more of the column (the list sets --team-cap to what it needs) */
+.team-surface:has(.open) {
+  max-height: var(--team-cap, 60%);
+}
+
+.work-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--sm);
+  min-height: 0;
+  padding: var(--panel-pad);
+  overflow: clip;
+  container-type: inline-size;
 }
 
 .panel-head {
@@ -103,35 +88,6 @@
   opacity: 0;
   transition-delay: 0ms;
   transition-duration: 120ms;
-}
-
-.needs + .needs {
-  margin-top: 8px;
-}
-
-/* the card is a summary: the first lines of the question as written, faded out (the conversation has it
- * in full); the fade stops at the clamp height, so a shorter question never reaches it */
-.needs-text {
-  max-height: calc(1.55em * 4);
-  overflow: hidden;
-  font-size: var(--text-md);
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-  mask-image: linear-gradient(to bottom, #000 calc(1.55em * 4 - 1.4em), transparent calc(1.55em * 4));
-}
-
-.needs--jump {
-  cursor: pointer;
-  transition: background var(--dur-fast);
-}
-
-.needs--jump:hover {
-  background: var(--surface-hover);
-}
-
-.needs--jump:focus-visible {
-  outline: 0;
-  box-shadow: var(--focus-ring);
 }
 
 .pset {
@@ -189,52 +145,22 @@
   height: 13px;
 }
 
-/* a member whose last turn failed (quiet: a small dot, the member page has the details) */
-.err-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-left: 4px;
-  border-radius: 50%;
-  background: var(--danger);
-}
-
-.needs.is-full .needs-text {
-  max-height: none;
-  mask-image: none;
-}
-
-.needs-hint {
-  font-size: var(--text-2xs);
-  color: var(--text-4);
-}
-
-/* always in view: who is on the team, and what waits on the boss */
-.panel-top {
-  display: grid;
-  min-height: 0;
-  box-shadow: inset 0 -1px 0 var(--line-faint);
-}
-
-/* decisions: a few at a time (they scroll), above the tabs */
-.needs-list {
-  display: grid;
-  max-height: 248px;
-  padding: 0 12px 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 .panel-tabs {
-  padding: 10px 12px 6px;
+  flex: none;
 }
 
-/* four tabs in the narrowest panel, in any language: tight, sized by their words, labels clipped last */
+/* five tabs in the narrowest panel, in any language: tight, sized by their words, labels clipped last */
 .panel-tabs .seg button {
   flex: 1 1 auto;
-  gap: 4px;
-  padding: 0 4px;
-  font-size: var(--text-xs);
+  gap: var(--xs);
+  height: var(--compact);
+  padding: 0 var(--hair);
+}
+
+@container (max-width: 318px) {
+  .panel-tabs .seg button {
+    gap: var(--hair);
+  }
 }
 
 .panel-tab-label {
@@ -243,18 +169,21 @@
   text-overflow: ellipsis;
 }
 
-/* the open tab: it scrolls on its own */
+/* the open tab: it scrolls on its own, its edges fading under the card's rounded corners */
 .panel-tab {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 var(--sm), #000 calc(100% - var(--section)), transparent);
 }
 
 .ptab-body {
   display: grid;
-  gap: 14px;
+  gap: var(--md);
   align-content: start;
-  padding: 6px 14px 24px;
+  padding: var(--xs) var(--xs) var(--section);
 }
 
 .ptab-note {
@@ -317,322 +246,305 @@
   min-width: 0;
 }
 
-/* ---- members (MemberList.tsx): one row each; a working member is a card that unfolds */
-.mlist {
-  display: grid;
+/* ---- members (MemberList.tsx, design/css/tasks.css): one row each; a working member unfolds */
+.team-list {
+  --team-fade: var(--panel-pad);
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+
+  position: relative;
   min-height: 0;
+  padding: var(--panel-pad);
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-width: none;
+  scrollbar-gutter: stable;
+  container-type: inline-size;
+  mask-image: linear-gradient(
+    transparent var(--clear-top, 0),
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent calc(100% - var(--clear-bottom, 0px))
+  );
 }
 
-.mlist .panel-head {
-  padding-right: 10px;
+/* fade the scrolling rows, keep the rounded surface edge opaque */
+.team-list.scrolled {
+  --fade-top: var(--team-fade);
+  --clear-top: calc(var(--team-fade) - var(--hair));
 }
 
-.ml-add {
-  color: var(--text-3);
+.team-list.more {
+  --fade-bottom: var(--panel-pad);
+  --clear-bottom: calc(var(--panel-pad) - var(--hair));
 }
 
-/* a long team scrolls on its own, so the tabs below keep their room */
-.ml-rows {
-  display: grid;
-  gap: 2px;
-  max-height: 58vh;
-  padding: 0 10px 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.ml-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+.team-list .section-title {
+  display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
+  gap: var(--sm);
   min-height: 40px;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition: background var(--dur-fast);
-}
-
-.ml-row:hover {
-  background: var(--surface-hover);
-}
-
-.ml-who {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.ml-name {
-  flex: none;
-  max-width: 60%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--text-1);
-}
-
-.ml-role {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-xs);
-  color: var(--text-4);
-}
-
-.ml-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--text-xs);
-  color: var(--text-4);
-}
-
-.ml-state--err {
-  color: var(--danger);
-}
-
-.ml-state--err .err-dot {
-  margin-left: 0;
-}
-
-/* working: a raised card like a task card; two lines, the second the step it is on */
-.ml-card {
-  display: grid;
-  min-width: 0;
-  margin: 2px 0;
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
-}
-
-.ml-row--work {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 10px;
-  padding: 10px 8px 10px 10px;
-  border-radius: var(--radius-md);
-}
-
-.ml-card .ml-row--work:hover {
-  background: transparent;
-}
-
-.ml-card:has(.ml-row--work:hover) {
-  background: var(--surface-hover);
-}
-
-.ml-card.is-open:has(.ml-row--work:hover) {
-  background: var(--surface-raised);
-}
-
-.ml-row--work .ml-who {
-  display: grid;
-  gap: 2px;
-}
-
-.ml-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.ml-step {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
+  margin-bottom: var(--xs);
+  padding: 0 var(--xs) 0 var(--row-pad);
   color: var(--text-3);
 }
 
-.ml-state--work {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-}
-
-.ml-chev {
-  display: grid;
-  place-items: center;
-  color: var(--text-4);
-}
-
-.ml-chev svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform var(--dur-base) var(--ease-standard);
-}
-
-.ml-card.is-open .ml-chev svg {
-  transform: rotate(180deg);
-}
-
-/* hover: the chevron nods the way the card will go */
-.ml-row--work:is(:hover, :focus-visible) .ml-chev path {
-  animation: fold-nod 460ms var(--ease-standard);
-}
-
-/* the unfolded turn: facts, changed files, the last few actions, the way to the full record */
-.ml-live {
-  display: grid;
-  gap: 10px;
+.team-list .section-caption {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--sm);
   min-width: 0;
-  padding: 0 12px 10px 48px;
-  animation: ml-live-in var(--dur-base) var(--ease-enter);
 }
 
-.ml-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: var(--text-xs);
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.ml-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.ml-fact svg {
-  color: var(--text-4);
-}
-
-.ml-files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.ml-file {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 7px;
-  border-radius: var(--radius-xs);
-  background: var(--surface-canvas);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  color: var(--text-2);
-}
-
-.ml-file--more {
-  color: var(--text-4);
-}
-
-.ml-steps {
-  display: grid;
-  gap: 3px;
+.team-list h3 {
   margin: 0;
-  padding: 7px 9px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-canvas);
-  list-style: none;
-}
-
-.ml-act {
-  display: grid;
-  grid-template-columns: 13px minmax(0, 1fr);
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: var(--text-2xs);
-  line-height: var(--lh-2xs);
-  color: var(--text-4);
-  animation: ml-act-in var(--dur-base) var(--ease-enter);
-}
-
-.ml-act-txt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ml-act:is(.ml-act--cmd, .ml-act--edit, .ml-act--read, .ml-act--say) .ml-act-txt {
-  font-family: var(--font-mono);
-}
-
-.ml-act.is-now {
+  font-size: 16px;
+  font-weight: 600;
   color: var(--text-1);
 }
 
-.ml-act.is-failed {
+.team-list small {
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border-radius: var(--r-row);
+  transition: background-color 300ms cubic-bezier(0.4, 0, 0.4, 1);
+}
+
+.member.open {
+  background: var(--inset);
+}
+
+/* the retry of a failed member sits at the row's end */
+.member > .btn {
+  margin-right: var(--row-pad);
+}
+
+.member-summary {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--row-pad);
+  min-width: 0;
+  min-height: var(--row);
+  padding: var(--tight) var(--row-pad);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.member-summary:hover {
+  background: var(--surface-hover);
+}
+
+.member-summary:active {
+  background: var(--surface-press);
+}
+
+.member-summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.working .member-summary {
+  padding-block: var(--sm);
+}
+
+.member-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--hair);
+  min-width: 0;
+}
+
+.member-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  min-width: 0;
+}
+
+.member-line:first-child {
+  align-items: baseline;
+}
+
+.member-summary b.clip {
+  margin-right: auto;
+  font: var(--item);
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+.member-summary .dim {
+  font: var(--meta);
+  color: var(--text-3);
+}
+
+.member-summary .meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: var(--xs);
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.member-summary .meta .alert {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--xs);
   color: var(--danger);
 }
 
-.ml-more {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: -6px;
-  padding: 3px 6px;
-  border: 0;
-  border-radius: var(--radius-xs);
+/* the portrait (32 px in a row) and, while working, a breathing dot at its corner */
+.portrait {
+  position: relative;
+  flex: none;
+}
+
+/* drawn portraits sit on the surface without a tile (design/css/controls.css .av) */
+.portrait .av {
+  --s: 32px;
+
+  border-radius: 32%;
   background: transparent;
-  font: inherit;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-  cursor: pointer;
+  box-shadow: none;
 }
 
-.ml-more:hover {
-  background: var(--line-faint);
-  color: var(--text-1);
+.working .portrait::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-1);
+  box-shadow: 0 0 0 2px var(--surface-panel);
+  animation: member-breathe 2.4s ease-in-out infinite;
 }
 
-.ml-more svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.ml-more:hover svg {
-  animation: ml-nudge 460ms var(--ease-standard);
-}
-
-@keyframes ml-live-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
+@keyframes member-breathe {
+  50% {
+    scale: 0.72;
   }
 }
 
-@keyframes ml-act-in {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
+.fold {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  color: var(--text-4);
+  transition: rotate var(--step) var(--flow);
+}
+
+.open .fold {
+  rotate: 180deg;
+}
+
+.unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  width: 100%;
+  transition: grid-template-rows var(--shift) var(--flow);
+}
+
+.unfold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.open .unfold {
+  grid-template-rows: 1fr;
+}
+
+.member-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sm);
+  padding: var(--xs) var(--row-pad) var(--row-pad);
+  opacity: 0;
+  translate: 0 -8px;
+  transition:
+    opacity var(--step) cubic-bezier(0.56, 0, 0.48, 1),
+    translate var(--step) var(--flow);
+}
+
+.member.open .member-body {
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity var(--step) var(--ease) 60ms,
+    translate var(--step) var(--flow) 50ms;
+}
+
+.member-body > .spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sm);
+}
+
+.member-body .btn {
+  background: var(--surface-panel);
+  box-shadow: none;
+}
+
+@container (max-width: 318px) {
+  .member-summary {
+    gap: var(--sm);
+  }
+
+  .member-summary .action:has(.ic-terminal) .verb {
+    display: none;
+  }
+
+  .team-list .member-summary .metrics {
+    gap: var(--sm);
   }
 }
 
-@keyframes ml-nudge {
-  45% {
-    transform: translateX(2px);
+@container (max-width: 276px) {
+  .team-list .member-summary .metrics {
+    gap: var(--xs);
+  }
+
+  .member-summary .metrics > :is(.metrics-amount, time) {
+    min-width: 0;
+  }
+
+  .member-summary .portrait {
+    display: none;
   }
 }
 
-:root[data-motion="reduce"] :is(.ml-live, .ml-act, .ml-more svg, .ml-chev path) {
-  animation: none;
-}
+@media (height <= 740px) {
+  .team-list .member-summary {
+    min-height: 36px;
+    padding-block: var(--hair);
+  }
 
-:root[data-motion="reduce"] .ml-chev svg {
-  transition: none;
+  .team-list .working .member-summary {
+    padding-block: var(--tight);
+  }
+
+  .team-list .section-title {
+    min-height: 32px;
+  }
+
+  .team-list .member-body .usage {
+    gap: var(--xs);
+  }
 }
 
 /* a value that cannot be changed here (a paired computer's folder) */

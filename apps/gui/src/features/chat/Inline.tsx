@@ -34,12 +34,19 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
   return (
     <button
       type="button"
-      className="att-img att-img--inline"
+      className="sheet att-img"
       title={t("file.open", { name: alt || name })}
       onClick={() => actions.viewImages([{ src: url, name: alt || name.replace(/^\d{8}-\d{9}-/, ""), open }])}
     >
-      <img key={epoch} src={url} alt={alt} loading="lazy" />
-      {alt && <span className="att-caption">{alt}</span>}
+      <span className="sheet-preview">
+        <img key={epoch} src={url} alt={alt} loading="lazy" />
+      </span>
+      {alt && (
+        <span className="sheet-meta">
+          <Icon name="image" size={16} />
+          <span className="sheet-name">{alt}</span>
+        </span>
+      )}
     </button>
   );
 }
@@ -51,12 +58,12 @@ export function InlineFile({ name, children }: { name: string; children: ReactNo
   return (
     <button
       type="button"
-      className="att-inline"
+      className="btn ref att-inline"
       title={t("file.open", { name: name.replace(/^\d{8}-\d{9}-/, "") })}
       onClick={open}
     >
-      <Icon name="file" size={13} />
-      {children}
+      <Icon name="file" size={14} />
+      <span className="ref-txt">{children}</span>
     </button>
   );
 }

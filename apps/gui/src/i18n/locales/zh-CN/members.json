@@ -1,4 +1,17 @@
 {
+  "list": {
+    "title": "成员",
+    "working_other": "{{count}} 人工作中",
+    "count_other": "{{count}} 人",
+    "add": "手动添加成员（通常由负责人按需招募）",
+    "error": "上一轮出错",
+    "stopped": "已停止"
+  },
+  "live": {
+    "profile": "成员详情",
+    "stop": "停止本轮",
+    "log": "查看日志"
+  },
   "page": {
     "back": "返回对话",
     "gone": "这个成员已经不在群里了；下面是它的运行记录",
@@ -7,14 +20,20 @@
     "errored": "上一轮出错，可重试",
     "stopped": "已停止",
     "session": "会话",
-    "sessionHelp": "停止这一轮、重试失败的一轮，或清空上下文重新开始",
-    "stop": "停止",
+    "sessionHelp": "清空上下文，从新会话开始",
     "newSession": "新会话",
     "newSessionDone": "已开启新会话",
     "dismiss": "移出",
     "dismissTitle": "让 {{name}} 离开？",
     "dismissBody": "它正在跑的一轮会停止；它负责的卡片保留原负责人，需要负责人改派；聊天记录保留。",
-    "olderRuns": "更早的运行"
+    "olderRuns": "更早的运行",
+    "current": "当前一轮",
+    "runLog": "运行日志",
+    "settings": "成员设置",
+    "role": "职责",
+    "noRole": "未填写",
+    "edit": "编辑",
+    "viewLog": "查看日志"
   },
   "run": {
     "status": {

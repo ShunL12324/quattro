@@ -1,18 +1,17 @@
-// Composer: @ mentions live inline in the text (highlighted through a mirror layer),
-// # references a task, attachments sit on top, a reply bar says who this answers.
-import { animate } from "motion";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+// The composer (design/js/pages/main.js composer(), picker(), fileChip()): staged files on top, the
+// draft (@ mentions and # task refs highlighted in place through a mirror layer), attach / mention,
+// who it goes to, send. A reply bar says what this answers; @ and # open a picker above it.
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
-import { SPRING } from "../../design/setup";
+import { animate } from "../../design/motion";
 import { type Card, inTauri, type Member } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
 import { actions, getState, type Upload, useStore } from "../../lib/store";
-import { Key } from "../../ui/Key";
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
@@ -26,13 +25,14 @@ export function Composer({
   members,
   cards,
   forms,
-  typing,
+  notice,
 }: {
   groupId: number;
   members: Member[];
   cards: Card[];
   forms: Record<string, string>;
-  typing: ReactNode;
+  /** A line above the composer (the team paused at its hand-off limit). */
+  notice: ReactNode;
 }) {
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api)!;
@@ -54,16 +54,14 @@ export function Composer({
   const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
-  const [focus, setFocus] = useState(false);
   const [drop, setDrop] = useState(false);
+  const offline = useStore((s) => s.connected === false);
   const input = useRef<HTMLTextAreaElement>(null);
   const mirrorLayer = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const hl = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const sendBtn = useRef<HTMLButtonElement>(null);
-  const hlAnim = useRef<{ stop: () => void } | null>(null);
-  const wasMenuOpen = useRef(false);
+  const replyBar = useRef<HTMLDivElement>(null);
 
   const names = new Set(members.map((m) => m.name));
   const ids = new Set(cards.map((c) => c.id));
@@ -72,8 +70,21 @@ export function Composer({
     const frame = requestAnimationFrame(focusComposer);
     return () => cancelAnimationFrame(frame);
   }, [groupId]);
-  useEffect(() => {
-    if (replyId) input.current?.focus();
+  // the reply bar opens (design: the gentle unfold of msg-actions.js)
+  useLayoutEffect(() => {
+    if (!replyId) return;
+    input.current?.focus();
+    const el = replyBar.current;
+    if (el)
+      animate(
+        el,
+        [
+          { height: "0px", opacity: 0 },
+          { height: `${el.offsetHeight}px`, opacity: 1 },
+        ],
+        "step",
+        "ease",
+      );
   }, [replyId]);
   useEffect(() => {
     if (!drop) return;
@@ -92,7 +103,7 @@ export function Composer({
     if (!el) return;
     const fit = () => {
       el.style.height = "auto";
-      el.style.height = Math.min(el.scrollHeight, window.innerHeight * 0.4) + "px";
+      el.style.height = Math.min(el.scrollHeight, parseFloat(getComputedStyle(el).maxHeight) || Infinity) + "px";
       if (mirrorLayer.current) {
         mirrorLayer.current.style.width = el.clientWidth + "px";
         mirrorLayer.current.scrollTop = el.scrollTop;
@@ -169,17 +180,15 @@ export function Composer({
             node: (
               <>
                 {m.id > 0 ? (
-                  <Avatar form={forms[m.name]} />
+                  <Avatar form={forms[m.name]} seed={`${groupId}:${m.name}`} size="sm" />
                 ) : (
-                  <span className="av av--all">
-                    <Icon name="team" size={16} />
+                  <span className="av av--sm av--all">
+                    <Icon name="team" size={14} />
                   </span>
                 )}
-                <div>
-                  <div className="nm">{m.name}</div>
-                  <div className="desc">{roleLabel(m)}</div>
-                </div>
-                <span className="right">{m.status === "working" ? t("composer.busy") : ""}</span>
+                <b>{m.name}</b>
+                <small className="clip">{roleLabel(m)}</small>
+                {m.status === "working" && <small className="picker-right">{t("composer.busy")}</small>}
               </>
             ),
           }))
@@ -195,13 +204,9 @@ export function Composer({
             word: String(c.id),
             node: (
               <>
-                <span className="t3" style={{ width: 28 }}>
-                  #{c.id}
-                </span>
-                <div>
-                  <div className="nm">{c.title}</div>
-                </div>
-                <span>
+                <small className="picker-id">#{c.id}</small>
+                <b className="clip">{c.title}</b>
+                <span className="picker-right">
                   <Pips stage={STATUS_STAGE[c.status]} bare />
                 </span>
               </>
@@ -212,30 +217,10 @@ export function Composer({
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
   const menuSel = menu ? Math.min(menu.sel, items.length - 1) : -1;
+  // the selected row stays in view while the arrows move through a long list
   useLayoutEffect(() => {
-    if (menuSel < 0 || !hl.current || !list.current) {
-      wasMenuOpen.current = false;
-      hlAnim.current?.stop();
-      return;
-    }
-    const row = list.current.querySelectorAll<HTMLElement>(".menu-item")[menuSel];
-    if (!row) return;
-    hl.current.style.height = row.offsetHeight + "px";
-    const menuList = list.current;
-    if (row.offsetTop < menuList.scrollTop) menuList.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > menuList.scrollTop + menuList.clientHeight)
-      menuList.scrollTop = row.offsetTop + row.offsetHeight - menuList.clientHeight;
-    hlAnim.current?.stop();
-    if (!wasMenuOpen.current) {
-      wasMenuOpen.current = true;
-      hl.current.style.transform = `translateY(${row.offsetTop}px)`;
-    } else {
-      hlAnim.current = animate(hl.current, { y: row.offsetTop }, SPRING.follow);
-    }
-    return () => {
-      hlAnim.current?.stop();
-    };
-  }, [menuSel, items.length, menu?.kind]);
+    list.current?.children[menuSel]?.scrollIntoView({ block: "nearest" });
+  }, [menuSel]);
   const pick = (i: number) => {
     const it = items[Math.min(i, items.length - 1)];
     if (!it || !menu) return;
@@ -284,11 +269,27 @@ export function Composer({
   const send = async () => {
     if (!ready) return;
     setSending(true);
-    const arrow = sendBtn.current?.querySelector(".ic-send .mv");
-    if (arrow)
-      animate(arrow, { y: [0, -14], opacity: [1, 0] }, { duration: 0.16 }).then(() =>
-        animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop),
-      );
+    // the arrow leaves upward and comes back from below (design's send)
+    const arrow = sendBtn.current?.querySelector(".mv");
+    animate(
+      arrow,
+      [
+        { translate: "0 0", opacity: 1 },
+        { translate: "0 -12px", opacity: 0 },
+      ],
+      "fade",
+      "ease",
+    )?.finished.then(() =>
+      animate(
+        arrow,
+        [
+          { translate: "0 10px", opacity: 0 },
+          { translate: "0 0", opacity: 1 },
+        ],
+        "step",
+        "settle",
+      ),
+    );
     const body = text.trim(),
       attachments = files.filter((f) => f.path).map((f) => f.path!);
     try {
@@ -308,11 +309,35 @@ export function Composer({
     }
   };
 
+  // who it wakes, as the daemon routes it: the @ in the text and the member replied to, else the lead
+  const draft = text.trim().length > 0 || files.length > 0;
+  const mentioned = new Set(
+    [...text.replace(/```[\s\S]*?```|`[^`\n]*`/g, " ").matchAll(/(^|[^\w/])@([a-z][\w-]*)/g)]
+      .map((x) => x[2])
+      .filter((n) => names.has(n) || n === "all"),
+  );
+  if (replyMsg && names.has(replyMsg.sender)) mentioned.add(replyMsg.sender);
+  const lead = members.find((m) => m.is_lead)?.name;
+  const to = mentioned.has("all")
+    ? t("composer.everyoneShort")
+    : [...mentioned].join(t("common:listSeparator")) || lead;
+  const state = sending ? "sending" : failed ? "error" : offline ? "disabled" : "";
+  const target = sending
+    ? t("composer.sending")
+    : failed
+      ? t("composer.failed")
+      : offline
+        ? t("composer.offline")
+        : draft && to && !menu
+          ? t("composer.to", { names: to })
+          : "";
+
   return (
-    <div className="composer-wrap">
-      <div className="typing-slot">{typing}</div>
+    <div className="dock">
+      {notice}
       <div
-        className={`composer ${focus ? "focus" : ""} ${failed ? "error" : ""} ${drop ? "drop" : ""}`}
+        className={`composer ${drop ? "drop" : ""}`}
+        data-compose={state}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes("Files")) return;
           e.preventDefault();
@@ -329,56 +354,62 @@ export function Composer({
         }}
       >
         {replyMsg && (
-          <div className="reply-ctx-wrap" style={{ height: "auto" }}>
+          <div className="reply-ctx-wrap" ref={replyBar}>
             <div className={`reply-ctx ${replyAsk ? "reply-ctx--ask" : ""}`}>
-              <span className="grow">
+              <Icon name="reply" size={14} />
+              <span className="clip">
                 {t("composer.replyingTo")} <b>{replyMsg.sender}</b>
                 <span className="q">{previewText(replyMsg).slice(0, 60)}</span>
               </span>
               <button
                 type="button"
-                className="icon-btn icon-btn--sm"
+                className="tool mini"
                 aria-label={t("composer.cancelReply")}
                 title={t("composer.cancelReply")}
                 onClick={() => actions.reply(groupId, null)}
               >
-                <Icon name="close" size={12} />
+                <Icon name="close" size={15} />
               </button>
             </div>
           </div>
         )}
         {files.length > 0 && (
-          <div className="attachments">
+          <div className="staged">
             {files.map((f) => (
-              <span className={`att ${f.error ? "att--error" : ""}`} key={f.id} title={f.error || f.path}>
+              <span
+                className={`file-chip ${f.error ? "error" : f.path ? "" : "uploading"}`}
+                key={f.id}
+                title={f.error || f.path}
+                style={{ "--progress": `${f.progress ?? 0}%` } as CSSProperties}
+              >
                 {f.preview ? (
                   <button
                     type="button"
-                    className="att-thumb"
+                    className="chip-thumb"
                     aria-label={t("composer.viewImage", { name: f.name })}
                     onClick={() => actions.viewImages([{ src: f.preview!, name: f.name }])}
                   >
                     <img src={f.preview} alt="" />
                   </button>
                 ) : (
-                  <span className="att-thumb">
-                    <Icon name={f.image ? "image" : "file"} size={14} />
-                  </span>
+                  <Icon name={f.image ? "image" : "file"} size={16} />
                 )}
-                <span className="att-name">{f.name}</span>
-                <span className="att-size">
+                <span className="clip">{f.name}</span>
+                <small>
                   {f.error
                     ? t("composer.uploadFailed", { error: f.error })
                     : f.path
                       ? fileSize(f.size)
                       : t("composer.uploading", { percent: f.progress ?? 0 })}
-                </span>
+                </small>
                 <button
-                  className="att-x"
+                  type="button"
+                  className="tool mini"
                   title={t("composer.remove")}
+                  aria-label={t("composer.remove")}
                   onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
                 >
-                  <Icon name="close" size={10} />
+                  <Icon name="close" size={15} />
                 </button>
               </span>
             ))}
@@ -389,9 +420,10 @@ export function Composer({
           <textarea
             ref={input}
             className="composer-textarea"
-            rows={2}
+            rows={1}
             value={text}
-            placeholder={t("composer.placeholder")}
+            aria-label={t("composer.label")}
+            placeholder={offline ? t("composer.offline") : t("composer.placeholder")}
             onChange={(e) => {
               setText(e.target.value);
               setFailed("");
@@ -402,11 +434,7 @@ export function Composer({
               if (mirrorLayer.current) mirrorLayer.current.scrollTop = e.currentTarget.scrollTop;
             }}
             onClick={refreshMenu}
-            onFocus={() => setFocus(true)}
-            onBlur={() => {
-              setFocus(false);
-              setMenu(null);
-            }}
+            onBlur={() => setMenu(null)}
             onPaste={(e) => {
               const pasted = Array.from(e.clipboardData.files);
               // files (or folders, which bring no File) copied in Explorer / Finder: their paths, not
@@ -479,19 +507,21 @@ export function Composer({
             }}
           />
         </div>
-        <div className="composer-foot">
+        <div className="composer-tools">
           <button
             type="button"
-            className="icon-btn"
+            className="tool"
             title={t("composer.attach")}
+            aria-label={t("composer.attach")}
             onClick={() => fileInput.current?.click()}
           >
             <Icon name="attach" size={18} />
           </button>
           <button
             type="button"
-            className="icon-btn"
+            className="tool"
             title={t("composer.mention")}
+            aria-label={t("composer.mention")}
             onClick={() => {
               const el = input.current!;
               el.focus();
@@ -520,21 +550,21 @@ export function Composer({
               e.target.value = "";
             }}
           />
-          <span className="grow" />
-          {failed && (
-            <span className="err-msg" role="alert" title={failed}>
-              {t("composer.notDeliveredWith", { error: failed })}
-            </span>
-          )}
+          <span className="composer-gap" />
+          <span className="composer-target clip" role={failed ? "alert" : undefined} title={failed || undefined}>
+            {target}
+          </span>
           <button
-            disabled={!ready}
+            type="button"
+            disabled={!ready || offline}
             aria-busy={sending}
             ref={sendBtn}
-            className={`send ${ready && !failed ? "ready" : ""} ${failed ? "retry" : ""}`}
-            title={t("composer.send")}
+            className={`tool send ${ready && !offline ? "primary" : ""}`}
+            title={failed ? t("common:action.retry") : t("composer.send")}
+            aria-label={failed ? t("common:action.retry") : t("composer.send")}
             onClick={send}
           >
-            <Icon name={failed ? "retry" : "send"} size={failed ? 16 : 18} />
+            <Icon name={failed ? "retry" : "send"} size={18} />
           </button>
         </div>
         <div className="drop-hint">
@@ -542,45 +572,28 @@ export function Composer({
           {t("composer.dropHint")}
         </div>
         {menu && items.length > 0 && (
-          <div className="composer-menu">
-            <div className="menu pop-in">
-              <div className="menu-label label">
-                {menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
+          <div
+            className="picker"
+            role="listbox"
+            aria-label={menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
+            ref={list}
+          >
+            {items.map((it, i) => (
+              <div
+                key={it.key}
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === menuSel}
+                className={`picker-item ${i === menuSel ? "on" : ""}`}
+                onMouseEnter={() => setMenu({ ...menu, sel: i })}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(i);
+                }}
+              >
+                {it.node}
               </div>
-              <div className="menu-list" role="listbox" ref={list}>
-                <div className="menu-hl" ref={hl} />
-                {items.map((it, i) => (
-                  <div
-                    key={it.key}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={i === Math.min(menu.sel, items.length - 1)}
-                    className="menu-item"
-                    onMouseEnter={() => setMenu({ ...menu, sel: i })}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      pick(i);
-                    }}
-                  >
-                    {it.node}
-                  </div>
-                ))}
-              </div>
-              <div className="menu-foot">
-                <span>
-                  <Key k="↑↓" />
-                  {t("composer.keySelect")}
-                </span>
-                <span>
-                  <Key k="↵" />
-                  {t("composer.keyConfirm")}
-                </span>
-                <span>
-                  <Key k="Esc" />
-                  {t("common:action.close")}
-                </span>
-              </div>
-            </div>
+            ))}
           </div>
         )}
       </div>

@@ -9,6 +9,7 @@
 @import "./gauge.css";
 @import "./overlays.css";
 @import "../app/shell.css";
+@import "../features/runs/runs.css";
 @import "../features/chat/chat.css";
 @import "../features/chat/composer.css";
 @import "../features/panel/panel.css";

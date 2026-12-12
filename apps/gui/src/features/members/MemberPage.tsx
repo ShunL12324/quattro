@@ -1,13 +1,19 @@
-// A member's page: configuration, session controls and recent runs.
+// A member's page (design/js/pages/detail.js profile()): who it is and on which model, its current
+// turn, its settings and session, and its recent runs with their logs.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
+import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { ENGINES, type Member, type Run, RUNS_PAGE } from "../../lib/api";
-import { activityLabel, hhmm, roleLabel, runError } from "../../lib/format";
+import { reduced } from "../../design/motion";
+import i18n from "../../i18n";
+import { type Member, type Run, RUNS_PAGE } from "../../lib/api";
+import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
+import { Field } from "../../ui/Field";
+import { currentAction, useLiveRun, useRunSeconds } from "../runs/format";
+import { ActionLine, Duration, ModelLabel, RunMetrics, Usage } from "../runs/RunParts";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { RunLog } from "./RunLog";
 
@@ -50,6 +56,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     if (openLatest && openRun !== null) actions.latestRunShown();
   }, [openLatest, openRun]);
   const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
+  const [editingRole, setEditingRole] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -164,24 +171,21 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const toggleLog = (id: number) => {
     setOpenRun((cur) => (cur === id ? null : id));
   };
+  /** Opens a run's log and brings its row into view (the current turn's 运行日志). */
+  const showLog = (id: number) => {
+    setOpenRun(id);
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`run-${id}`)
+        ?.scrollIntoView({ block: "start", behavior: reduced() ? "instant" : "smooth" }),
+    );
+  };
   const runList = (
-    <div className="set-group">
-      <div className="set-group-title">
-        <span className="label">{t("page.recentRuns")}</span>
-      </div>
+    <div className="block runs">
+      <h3>{t("page.recentRuns")}</h3>
       {runs.map((r) => (
         <Fragment key={r.id}>
-          <button type="button" className="run-row" aria-expanded={openRun === r.id} onClick={() => toggleLog(r.id)}>
-            <Icon
-              name={r.status === "running" ? "stage-active" : r.status === "ok" ? "stage-done" : "stage-blocked"}
-              size={14}
-            />
-            <span>{hhmm(r.started_at)}</span>
-            <span className="t3 grow run-msg" title={r.error ? runError(r.error) : undefined}>
-              {r.error ? runError(r.error) : t(`run.status.${r.status}`)}
-            </span>
-            <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
-          </button>
+          <RunRow run={r} open={openRun === r.id} onToggle={() => toggleLog(r.id)} />
           {openRun === r.id && logText !== null && (
             <RunLog
               text={logText}
@@ -190,26 +194,42 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           )}
         </Fragment>
       ))}
-      {!runs.length && <div className="panel-quiet">{t("page.noRuns")}</div>}
+      {!runs.length && <small className="runs-quiet">{t("page.noRuns")}</small>}
       {moreRuns && (
-        <button type="button" className="run-row run-more" disabled={loadingRuns} onClick={() => void loadOlderRuns()}>
+        <button
+          type="button"
+          className="btn mini ghost runs-more"
+          disabled={loadingRuns}
+          onClick={() => void loadOlderRuns()}
+        >
           <Icon name="chevron-down" size={14} />
-          <span className="t3 grow">{t("page.olderRuns")}</span>
+          {t("page.olderRuns")}
         </button>
       )}
     </div>
   );
+  const back = (
+    <button
+      type="button"
+      className="tool"
+      title={t("page.back")}
+      aria-label={t("page.back")}
+      onClick={() => actions.setView("chat")}
+    >
+      <Icon name="reply" size={18} />
+    </button>
+  );
   if (!m)
     return (
-      <div className="page">
-        <div className="page-body">
-          <div className="page-title">
-            <button className="icon-btn" title={t("page.back")} onClick={() => actions.setView("chat")}>
-              <Icon name="reply" size={16} />
-            </button>
-            <h2>{name}</h2>
+      <div className="profile">
+        <div className="profile-in">
+          <div className="profile-head">
+            {back}
+            <div className="profile-who">
+              <h1 className="clip">{name}</h1>
+              <span className="dim">{t("page.gone")}</span>
+            </div>
           </div>
-          <div className="panel-quiet">{t("page.gone")}</div>
           {runList}
         </div>
       </div>
@@ -230,84 +250,88 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       setBusyAct(null);
     }
   };
+  const dismiss = async () => {
+    if (
+      !(await confirmAction({
+        title: t("page.dismissTitle", { name: m.name }),
+        body: t("page.dismissBody"),
+        action: t("page.dismiss"),
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api.dismiss(groupId, m.name);
+      actions.setView("chat");
+    } catch (e) {
+      actions.fail(String((e as Error).message));
+    }
+  };
+  const saveRole = (role: string) =>
+    api.configure(groupId, m.name, { role }).then(
+      () => {
+        setEditingRole(false);
+        return true;
+      },
+      (e: Error) => {
+        actions.fail(String(e.message));
+        return false;
+      },
+    );
+  const role = roleLabel(m);
   return (
-    <div className="page">
-      <div className="page-body">
-        <div className="page-title">
-          <button className="icon-btn" title={t("page.back")} onClick={() => actions.setView("chat")}>
-            <Icon name="reply" size={16} />
-          </button>
+    <div className="profile">
+      <div className="profile-in">
+        <div className="profile-head">
+          {back}
           <Avatar form={forms[m.name]} size="xl" />
-          <div className="who-block">
-            <h2>
-              {m.name}
-              {m.status === "working" && <WorkDot />}
-            </h2>
-            <div className="role-line" title={roleLabel(m)}>
-              {roleLabel(m)}
+          <div className="profile-who">
+            <h1 className="clip">{m.name}</h1>
+            <span className="dim clip" title={role || undefined}>
+              {role}
+            </span>
+          </div>
+          <ModelLabel m={m} />
+        </div>
+        {(m.status === "error" || m.status === "stopped") && (
+          <div className="block">
+            <div className="row-setting">
+              <span className={`profile-state ${m.status === "error" ? "alert" : "dim"}`}>
+                <Icon name={m.status === "error" ? "warning" : "stop"} size={16} />
+                {m.status === "error" ? t("page.errored") : t("page.stopped")}
+              </span>
+              <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("retry")}>
+                <Icon name="retry" size={14} />
+                {t("common:action.retry")}
+              </button>
             </div>
           </div>
-          <span className="chip" title={m.model ?? undefined}>
-            <EngineMark id={m.engine} size={13} />
-            <span className="chip-txt">
-              {ENGINES.find((e) => e[0] === m.engine)?.[1]}
-              {m.model ? ` · ${m.model}` : ""}
-            </span>
-          </span>
-        </div>
+        )}
         {m.status === "working" && (
-          <div className="member-activity">
-            <Icon name="stage-active" size={14} />
-            <span title={m.activity || undefined}>{activityLabel(m.activity)}</span>
-          </div>
+          <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} onLog={showLog} />
         )}
-        {(m.status === "error" || m.status === "stopped") && (
-          <div className={`member-activity ${m.status === "error" ? "t-danger" : ""}`}>
-            <Icon name="stage-blocked" size={14} />
-            {m.status === "error" ? t("page.errored") : t("page.stopped")}
-          </div>
-        )}
-        <div className="set-group">
+        <div className="block">
+          <h3>{t("page.settings")}</h3>
+          <SettingRow k={t("page.role")} d={editingRole ? undefined : role || t("page.noRole")} wide={editingRole}>
+            {editingRole ? (
+              <Field value={m.role} placeholder={t("recruit.rolePlaceholder")} onSave={saveRole} />
+            ) : (
+              <button type="button" className="btn mini" onClick={() => setEditingRole(true)}>
+                <Icon name="edit" size={14} />
+                {t("page.edit")}
+              </button>
+            )}
+          </SettingRow>
           <MemberConfigRows groupId={groupId} m={m} />
           <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
-            <div className="input-row" style={{ justifyContent: "flex-end" }}>
-              {m.status === "working" && (
-                <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("stop")}>
-                  <Icon name="stop" size={14} />
-                  {t("page.stop")}
-                </button>
-              )}
-              {(m.status === "error" || m.status === "stopped") && (
-                <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("retry")}>
-                  <Icon name="retry" size={14} />
-                  {t("common:action.retry")}
-                </button>
-              )}
-              <button className="btn btn--sm" disabled={busyAct !== null} onClick={() => void act("reset")}>
+            <div className="row-actions">
+              <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("reset")}>
                 <Icon name={resetDone ? "check" : "retry"} size={14} />
                 {resetDone ? t("page.newSessionDone") : t("page.newSession")}
               </button>
               {!m.is_lead && (
-                <button
-                  className="btn btn--sm btn--danger"
-                  onClick={async () => {
-                    if (
-                      !(await confirmAction({
-                        title: t("page.dismissTitle", { name: m.name }),
-                        body: t("page.dismissBody"),
-                        action: t("page.dismiss"),
-                        danger: true,
-                      }))
-                    )
-                      return;
-                    try {
-                      await api.dismiss(groupId, m.name);
-                      actions.setView("chat");
-                    } catch (e) {
-                      actions.fail(String((e as Error).message));
-                    }
-                  }}
-                >
+                <button type="button" className="btn mini destructive" onClick={() => void dismiss()}>
+                  <Icon name="trash" size={14} />
                   {t("page.dismiss")}
                 </button>
               )}
@@ -317,5 +341,95 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         {runList}
       </div>
     </div>
+  );
+}
+
+/** The turn the member is on: counters, usage and latest steps ("preparing" until the run is
+ *  known), its log and the way to stop it. */
+function CurrentRun({
+  groupId,
+  m,
+  busy,
+  onStop,
+  onLog,
+}: {
+  groupId: number;
+  m: Member;
+  busy: boolean;
+  onStop: () => void;
+  onLog: (run: number) => void;
+}) {
+  const { t } = useTranslation("members");
+  const { run, recent } = useLiveRun(groupId, m, true);
+  return (
+    <div className="block">
+      <div className="spread wrap">
+        <h3>{t("page.current")}</h3>
+        {run && <RunMetrics run={run} />}
+      </div>
+      {run ? <Usage run={run} recent={recent} /> : <ActionLine action={currentAction(m)} />}
+      <div className="spread">
+        <button type="button" className="btn mini" disabled={!run} onClick={() => run && onLog(run.id)}>
+          <Icon name="terminal" size={14} />
+          {t("page.runLog")}
+        </button>
+        <button type="button" className="btn mini" disabled={busy} onClick={onStop}>
+          <Icon name="stop" size={14} />
+          {t("live.stop")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const RUN_ICON: Record<Run["status"], string> = {
+  running: "stage-active",
+  ok: "stage-done",
+  failed: "stage-blocked",
+  stopped: "stop",
+};
+
+/** When a run started: "今天 13:42", the date before other days. */
+function runWhen(iso: string) {
+  const time = hhmm(iso);
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return i18n.t("common:time.today", { date: time });
+  if (d.toDateString() === yesterday.toDateString()) return i18n.t("common:time.yesterday", { date: time });
+  return `${dayLabel(iso)} ${time}`;
+}
+
+/** One run: when, how many steps and how long; its error when it failed. Opens its log. */
+function RunRow({ run, open, onToggle }: { run: Run; open: boolean; onToggle: () => void }) {
+  const { t } = useTranslation(["members", "common", "chat"]);
+  const seconds = useRunSeconds(run);
+  // a run that ended without an end time (cut short by a restart) has no length to show
+  const timed = run.status === "running" || !!run.ended_at;
+  const error = run.error ? runError(run.error) : null;
+  return (
+    <button
+      type="button"
+      id={`run-${run.id}`}
+      className={`file run-row run-${run.status}`}
+      aria-expanded={open}
+      title={error ?? t(`run.status.${run.status}`)}
+      onClick={onToggle}
+    >
+      <Icon name={RUN_ICON[run.status]} size={16} />
+      <b className="run-when">{runWhen(run.started_at)}</b>
+      <b className="clip grow">
+        {t("chat:run.steps", { count: run.steps })}
+        {timed && (
+          <>
+            {" · "}
+            <Duration seconds={seconds} />
+          </>
+        )}
+      </b>
+      {error && <small className="alert clip run-error">{error}</small>}
+      <small>{open ? t("common:action.collapse") : t("page.viewLog")}</small>
+    </button>
   );
 }
