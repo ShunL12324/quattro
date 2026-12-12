@@ -31,6 +31,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
 use super::{Outcome, TurnCtx, describe_tool, log, one_line, parse_json, str_at};
+use crate::model::{ContextUse, Usage};
 
 /// A turn longer than this is stopped.
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
@@ -472,6 +473,8 @@ async fn follow(
     let started = Instant::now();
     let mut stopping = false;
     let mut last_error: Option<String> = None;
+    // the thread's token total at the last report: what this run used is what it grew by
+    let mut thread_total: Option<Usage> = None;
     loop {
         let incoming = async {
             match ctx.live.as_mut() {
@@ -512,6 +515,15 @@ async fn follow(
                             (ctx.activity)(a);
                         }
                     }
+                    "thread/tokenUsage/updated" if str_at(p, "/threadId").is_none_or(|t| t == thread) => {
+                        if let Some((total, last, context)) = token_usage(&p["tokenUsage"]) {
+                            // the first report of a run: its last model call (the total holds
+                            // earlier turns of the thread)
+                            let used = thread_total.map_or(last, |before| total.since(&before));
+                            thread_total = Some(total);
+                            (ctx.usage)(used, context);
+                        }
+                    }
                     "error" if p.get("willRetry").and_then(Value::as_bool) != Some(true) => {
                         last_error = str_at(p, "/error/message").map(|m| one_line(m, 300));
                     }
@@ -540,6 +552,25 @@ async fn follow(
             }
         }
     }
+}
+
+/// A `thread/tokenUsage/updated` report: the thread's total, its last model call, and how full
+/// the context is. Codex counts cached input inside `inputTokens`; here it is apart.
+fn token_usage(u: &Value) -> Option<(Usage, Usage, Option<ContextUse>)> {
+    let read = |b: &Value| -> Option<Usage> {
+        let n = |k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
+        let (cache_read, cache_write) = (n("cachedInputTokens"), n("cacheWriteInputTokens"));
+        b.is_object().then(|| Usage {
+            input: (n("inputTokens") - cache_read - cache_write).max(0),
+            cache_read,
+            cache_write,
+            output: n("outputTokens"),
+        })
+    };
+    let (total, last) = (read(&u["total"])?, read(&u["last"])?);
+    let used = u["last"]["totalTokens"].as_i64();
+    let context = used.map(|used| ContextUse { used, size: u["modelContextWindow"].as_i64() });
+    Some((total, last, context))
 }
 
 /// A thread item that is a step of the agent (a command, an edit, a tool call), with the files it
@@ -612,6 +643,26 @@ pub async fn forget(thread: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    /// A real report (codex app-server 0.x, a run of this team): cached input apart, the last call
+    /// as the first count of a run, the growth of the thread total after that.
+    #[test]
+    fn token_reports() {
+        let report = |input: i64, cached: i64, output: i64| {
+            json!({"last":{"cacheWriteInputTokens":0,"cachedInputTokens":81280,"inputTokens":81402,"outputTokens":194,
+                "reasoningOutputTokens":38,"totalTokens":81596},"modelContextWindow":258400,
+                "total":{"cacheWriteInputTokens":0,"cachedInputTokens":cached,"inputTokens":input,"outputTokens":output,
+                "reasoningOutputTokens":212,"totalTokens":input + output}})
+        };
+        let (total, last, context) = token_usage(&report(1502370, 1395456, 4851)).unwrap();
+        assert_eq!(last, Usage { input: 122, cache_read: 81280, cache_write: 0, output: 194 });
+        assert_eq!(total, Usage { input: 106914, cache_read: 1395456, cache_write: 0, output: 4851 });
+        assert_eq!(context, Some(ContextUse { used: 81596, size: Some(258400) }));
+        let (later, _, _) = token_usage(&report(1590000, 1480000, 5000)).unwrap();
+        assert_eq!(later.since(&total), Usage { input: 3086, cache_read: 84544, cache_write: 0, output: 149 });
+        assert!(token_usage(&json!({})).is_none());
+    }
+
     use super::*;
 
     #[test]

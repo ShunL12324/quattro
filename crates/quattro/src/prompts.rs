@@ -102,6 +102,11 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
 }
 
 pub fn format_team(team: &[Member]) -> String {
+    format_team_with(team, |_| (String::new(), String::new()))
+}
+
+/// The team, one line each; `more` adds to a member's state (inside the brackets) and after it.
+pub fn format_team_with(team: &[Member], more: impl Fn(&Member) -> (String, String)) -> String {
     let mut s = format!("- {BOSS}: the human boss\n");
     for m in team {
         let lead = if m.is_lead { ", lead" } else { "" };
@@ -109,9 +114,19 @@ pub fn format_team(team: &[Member]) -> String {
             "working" if !m.activity.is_empty() => format!("working: {}", m.activity),
             other => other.to_string(),
         };
-        s.push_str(&format!("- {} ({}{lead}): {} [{state}]\n", m.name, m.engine, m.role));
+        let (inside, after) = more(m);
+        s.push_str(&format!("- {} ({}{lead}): {} [{state}{inside}]{after}\n", m.name, m.engine, m.role));
     }
     s
+}
+
+/// A token count in a few characters: `950`, `12.3k`, `1.2M`.
+pub fn short_count(n: i64) -> String {
+    match n {
+        n if n >= 1_000_000 => format!("{:.1}M", n as f64 / 1e6),
+        n if n >= 1_000 => format!("{:.1}k", n as f64 / 1e3),
+        n => n.to_string(),
+    }
 }
 
 /// A card in one line, with how far its subtasks are, whose subtask it is and what it still
