@@ -193,7 +193,8 @@
 .canvas {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--panel-w);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
   padding: 0 var(--gutter) var(--gutter) 0;
   min-width: 0;
   transition: grid-template-columns var(--shift) var(--flow);
@@ -208,14 +209,49 @@
 .canvas.single {
   grid-template-columns: minmax(0, 1fr);
 }
+/* One surface for the group header and body, including headerless states. */
+.main-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r-block);
+  background: var(--surface-main);
+}
+.main-card.blank-card {
+  grid-template-rows: minmax(0, 1fr);
+}
+/* Draw over the composer band so it cannot hide the bottom edge. */
+.main-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-menu);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  pointer-events: none;
+}
+.main-body {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Keep short conversations against the dock. A full history uses the entire body. */
+.canvas:not(.single) .main-body {
+  grid-template-rows: auto;
+  align-content: end;
+}
 .group-head {
   height: 68px;
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
-  background: var(--surface-main);
-  border-radius: var(--r-block) var(--r-block) 0 0;
 }
 .group-head h2 {
   letter-spacing: -0.02em;
@@ -229,27 +265,6 @@
 }
 .canvas:is(.single, .inspecting) .heading-in {
   --measure: calc(680px - 2 * var(--section));
-}
-.group-head,
-.conversation,
-.profile,
-.blank {
-  box-shadow: inset 0 0 0 1px var(--edge);
-}
-.group-head {
-  clip-path: inset(0 0 1px);
-  margin-bottom: calc(-1 * var(--hair));
-}
-.conversation,
-.profile {
-  background: var(--surface-main);
-  border-radius: 0 0 var(--r-block) var(--r-block);
-  clip-path: inset(1px 0 0);
-  margin-top: calc(-1 * var(--stroke));
-}
-.blank {
-  background: var(--surface-main);
-  border-radius: var(--r-block);
 }
 .boot-reason {
   align-items: start;
@@ -388,10 +403,15 @@
     position: relative;
     grid-template-columns: minmax(0, 1fr);
   }
+  .desktop .main-card {
+    isolation: isolate;
+  }
   .desktop .panel {
     position: absolute;
+    grid-area: auto;
+    margin-left: 0;
     inset: 56px var(--gutter) var(--gutter) auto;
-    width: min(100%, 360px);
+    width: min(calc(100% - var(--gutter)), 360px);
     z-index: var(--z-sticky);
     background: var(--surface-base);
     padding: var(--sm);

@@ -129,18 +129,18 @@
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
       <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel", "panel-toggle")}
     </div></header>`;
+    const body = empty
+      ? Q.empty(page)
+      : profile
+        ? Q.profile(name, page)
+        : `<div class="conversation">${chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div></div>`;
     return `<div class="desktop ${page === "reconnecting" ? "reconnecting" : ""} ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
       ${chrome(page)}${rail(group, empty, offline, waiting, page === "update")}<div class="canvas ${profile || empty ? "single" : ""}">
-      ${empty ? "" : head}
-      ${
-        empty
-          ? Q.empty(page)
-          : profile
-            ? Q.profile(name, page)
-            : `<div class="conversation">
-        ${chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div>
-      </div>${panel(page, library)}`
-      }</div>
+        <div class="main-card${empty ? " blank-card" : ""}">
+          ${empty ? "" : head}<section class="main-body">${body}</section>
+        </div>
+        ${profile || empty ? "" : panel(page, library)}
+      </div>
     </div>`;
   }
   function mount(container, key, group, name) {
