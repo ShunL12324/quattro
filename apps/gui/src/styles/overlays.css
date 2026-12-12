@@ -32,44 +32,56 @@
 /* overlays */
 .dialog {
   position: relative;
-  width: 480px;
-  border-radius: var(--radius-xl);
-  background: var(--surface-overlay);
-  box-shadow: var(--shadow-3);
-  overflow: hidden;
+  width: min(540px, 94vw);
+  border-radius: var(--r-modal);
+  background: var(--surface-main);
+  outline: 1px solid var(--line);
+  box-shadow:
+    0 24px 84px #0002,
+    0 3px 8px #0001;
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 16px);
+  gap: var(--xl);
+  padding: var(--dialog-pad);
+  max-height: 88dvh;
   max-width: calc(100vw - 16px);
+  min-width: 0;
+  animation: lift var(--step) var(--ease);
 }
 
 .dialog-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 18px 18px 6px 22px;
+  justify-content: space-between;
+  gap: var(--sm);
+  flex: none;
 }
 
 .dialog-head h4 {
   margin: 0;
   flex: 1;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+  font: var(--heading);
 }
 
 .dialog-body {
-  display: grid;
-  gap: 18px;
-  padding: 10px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lg);
+  min-height: 0;
   overflow: hidden auto;
+
+  /* the scrollbar sits in the dialog padding: fields keep their alignment with the title */
+  scrollbar-gutter: stable both-edges;
+  padding: var(--xs);
+  margin: calc(-1 * var(--xs));
 }
 
 .dialog-foot {
   display: flex;
-  gap: 8px;
+  gap: var(--sm);
   justify-content: flex-end;
-  padding: 12px 18px;
-  box-shadow: inset 0 1px 0 var(--line-faint);
+  align-items: center;
+  flex: none;
 }
 
 .dialog-body > * {
@@ -101,10 +113,11 @@
   font: inherit;
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--z-dialog);
   display: grid;
   place-items: center;
-  background: var(--scrim);
+  background: var(--veil);
+  animation: appear var(--fade) var(--ease);
 }
 
 .palette-layer {
@@ -366,19 +379,17 @@
 /* the switch's knob slides over with a spring-like overshoot */
 .switch-knob {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
+  top: var(--xs);
+  left: var(--xs);
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
-  transition: transform var(--dur-base) var(--ease-spring-css);
+  transition: transform var(--step) var(--settle);
 }
 
 .switch.on .switch-knob {
-  transform: translateX(16px);
-  background: var(--surface-canvas);
+  transform: translateX(var(--md));
 }
 
 /* the language picker: a steady width whatever the languages are called */
@@ -707,4 +718,18 @@
 .remote-prompt {
   margin: 0 0 8px;
   color: var(--text-2);
+}
+
+/* the design's entrances (design/css/base.css): a veil fades in, a dialog lifts into place */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lift {
+  from {
+    transform: translateY(10px) scale(0.985);
+    opacity: 0;
+  }
 }
