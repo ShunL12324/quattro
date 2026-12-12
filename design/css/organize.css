@@ -12,10 +12,38 @@
   gap: var(--row-pad);
 }
 .organizer .collection {
+  position: relative;
   background: var(--surface-hover);
   outline: 1px dashed var(--line-strong);
   outline-offset: -1px;
   opacity: 1;
+}
+.collection select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.collection:has(select:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.organizer .collection:hover {
+  background: var(--surface-press);
+}
+.organizer.dragging select {
+  pointer-events: none;
+}
+.new-folder {
+  height: 46px;
+}
+.doc-move {
+  align-items: flex-end;
+}
+.doc-move input {
+  font: var(--code);
+  min-width: 0;
 }
 .organizer.dragging .collection {
   outline-style: solid;

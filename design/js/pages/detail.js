@@ -4,13 +4,22 @@
     `<div class="row-setting spread"><div class="fill">${title}${help ? `<br><small>${help}</small>` : ""}</div>${value}</div>`;
   const file = (name, icon = "file", action = "preview", meta = "") =>
     `<button class="line file" data-id="${name}" data-act="${action}">${i(icon)}<span class="clip fill">${name}</span><small>${meta}</small></button>`;
-  const folder = (name, kids = "") =>
-    `<details ${kids ? "open" : ""}><summary class="line">${i("chevron-right", 16)}${i("folder")}${name}</summary><div class="stack listing">${kids || "<small>空文件夹</small>"}</div></details>`;
-  const doc = (name, info, by, time) => `<button class="document" data-id="${name}" data-act="libraryDoc">
-    ${name.endsWith("svg") ? `<span class="doc-preview">${Q.av("fox", 24)}</span>` : i("file", 18)}<b class="clip">${name}</b>
+  const doc = ({ id, path, info, by, time }) => `<button class="document" data-id="${id}" data-act="libraryDoc">
+    ${id.endsWith("svg") ? `<span class="doc-preview">${Q.av("fox", 24)}</span>` : i("file", 18)}<b class="clip">${Q.esc(Q.basename(path))}</b>
     <span class="clip dim">${info}</span>
     <span class="line meta">${av(by, 18)}${by} · ${time}</span></button>`;
   const back = (title) => btn(title, "back", "reply", "mini ghost");
+  function listing({ docs } = Q.library()) {
+    const groups = new Map();
+    for (const d of docs) {
+      if (!d.path) continue;
+      const name = Q.parentFolder(d.path);
+      groups.set(name, (groups.get(name) || "") + doc(d));
+    }
+    return [...groups].map(([name, rows]) => name
+      ? `<details open><summary class="line">${i("chevron-right", 16)}${i("folder")}<span class="clip">${Q.esc(name.slice(0, -1))}</span></summary><div class="stack listing">${rows}</div></details>`
+      : rows).join("") || "<small>暂无资料</small>";
+  }
   const articles = {
     "协作约定.md": [
       "lead · 今天 10:15",
@@ -42,27 +51,23 @@
     支持浏览群资料: ["", "LibraryTab.tsx · library.css"],
     添加版本记录: ["", "store.rs · api.rs"],
   };
-  function article(id) {
-    const [source, title, intro, body] = articles[id];
-    return `<div class="stack detail"><div class="spread">${back("资料")}${tool("more", "更多操作", "docMenu")}</div>
-       <h2>${Q.esc(id)}</h2><small>${source}</small><div class="stack block"><h2>${title}</h2><p>${intro}</p><p>${body}</p></div>
-       <div class="line wrap">${btn("编辑", "editDoc", "edit")}${btn("打开", "external", "external")}${btn("版本", "versions", "clock")}</div></div>`;
+  function article(id = "四季布偶.svg", { docs } = Q.library()) {
+    const item = docs.find((d) => d.id === id);
+    if (!item?.path) return `<div class="stack detail">${back("资料")}<p>这份资料已移除。</p></div>`;
+    const [source, title, intro, body] = articles[id] || ["mira · 今天 14:19 · 82 KB"];
+    return `<div class="stack detail" data-doc="${id}"><div class="spread">${back("资料")}${tool("more", "更多操作", "docMenu")}</div>
+       <h2 class="clip" title="${Q.esc(item.path)}">${Q.esc(Q.basename(item.path))}</h2><small>${source}</small>
+       ${title ? `<div class="stack block"><h2>${title}</h2><p>${intro}</p><p>${body}</p></div>` : sheet()}
+       <div class="line wrap">${title ? btn("编辑", "editDoc", "edit") : ""}${btn("打开", title ? "external" : "art", "external")}${btn("版本", "versions", "clock")}</div></div>`;
   }
-  const content = (key, id) =>
+  const content = (key, id, library) =>
     ({
-      organize: () => Q.organizer(),
+      organize: () => Q.organizer(library),
       library: () => `<div class="stack listing">
       <div class="line section-title"><h3 class="fill">群资料</h3>${btn("整理", "organize", "tasks", "mini ghost")}${btn("新建", "createDoc", "plus", "mini")}${tool("attach", "添加文件", "upload", "mini")}</div>
-      ${folder("设计", doc("四季布偶.svg", "成员头像 · 五个示例", "mira", "今天 14:19") + doc("尺寸说明.md", "小尺寸轮廓与留白", "iris", "昨天 17:04"))}
-      ${doc("协作约定.md", "任务分工、命名和发版前的检查项", "lead", "今天 10:15")}
-      ${folder("发版记录", doc("桌面端 0.1.19.md", "远程文件、群资料与同步", "kai", "昨天 16:20"))}
+      ${listing(library)}
     </div>`,
-      libraryDoc: () =>
-        Object.hasOwn(articles, id)
-          ? article(id)
-          : `<div class="stack detail"><div class="spread">${back("资料")}${tool("more", "更多操作", "docMenu")}</div>
-      <h2>四季布偶.svg</h2><small>mira · 今天 14:19 · 82 KB</small>${sheet()}
-      <div class="line wrap">${btn("打开", "art", "external")}${btn("版本", "versions", "clock")}</div></div>`,
+      libraryDoc: () => article(id, library),
       changes:
         () => `<div class="stack listing"><div class="section-title line">${i("branch")}<b>quattro</b><span class="fill"></span>主目录</div>
       <small class="file">q/104-library-tab · 3 个文件</small>
