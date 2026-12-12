@@ -15,10 +15,15 @@ src/
     members/          MemberPage, MemberConfig, Recruit, model pickers (setup) + model cache (models)
   ui/                 primitives: Seg, Select, Dialog, Confirm, Field, Label, Key
   lib/                api client + types, store, text formatting
-  design/             React bindings for the drawn assets (icons, avatars, marks) and the drawing libraries
-  styles/             design system CSS (tokens, base, controls, identity, gauge, overlays, focus)
-                      and index.css, which imports every stylesheet in cascade order
+  design/             React bindings for the drawn assets (icons, avatars, marks), motion primitives (motion.ts)
+  styles/             app CSS on top of the design tokens (legacy-tokens, base, controls, identity, gauge,
+                      overlays, focus) and index.css, which imports every stylesheet in cascade order
 ```
+
+The design system lives in the repo's `design/` folder and is the source of the interface. The app
+reads it in place through the Vite alias `@design` (never copied): `design/css/tokens.css`,
+`design/js/lib/*.js` (icons, avatars, engine marks, logo) and `design/js/icon-motion.js`. Only those
+files; design/'s page and demo scripts are not part of the app.
 
 Each feature keeps its stylesheet next to its components (`features/chat/chat.css`, …);
 `styles/index.css` is the only place that decides their order.
