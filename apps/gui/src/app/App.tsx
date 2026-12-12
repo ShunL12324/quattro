@@ -1,4 +1,4 @@
-import { Activity, type ComponentType, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Activity, type ComponentType, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, LogoMark } from "../design";
@@ -17,6 +17,10 @@ import { Rail } from "./Rail";
 import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
 import { TitleBar } from "./TitleBar";
+// Preparing another group must not redraw the visible conversation or panel.
+const CachedChat = memo(ChatView);
+const CachedPanel = memo(Panel);
+
 export default function App() {
   const { t } = useTranslation(["app", "common"]);
   const [boot, setBoot] = useState<string | null>(null);
@@ -117,13 +121,13 @@ export default function App() {
                 ) : active === null ? null : view === "member" && focusMember ? (
                   <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
                 ) : (
-                  <GroupViews groupId={active} view={ChatView} />
+                  <GroupViews groupId={active} view={CachedChat} />
                 )}
               </section>
             </div>
             {panel && (
               <div className="panel-col" inert={!panelOpen}>
-                <GroupViews groupId={active} view={Panel} />
+                <GroupViews groupId={active} view={CachedPanel} />
               </div>
             )}
           </div>

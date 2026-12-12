@@ -29,6 +29,8 @@ export interface Group {
   last_message_id?: number;
   /** This daemon can return messages and decisions with the group detail. */
   conversation_snapshot?: boolean;
+  /** Other senders' IDs in the most recent page, when requested for the rail. */
+  unread_ids?: number[];
   /** newest message mentioning @boss (rail "@" badge while unread) */
   last_mention_id?: number;
   waiting?: number;
@@ -598,8 +600,9 @@ export class Api {
   }
 
   /** This computer's groups, or a paired computer's (keyed for the app). */
-  groups = async (host: number | null = null) => {
-    const list = await this.call<Group[]>("GET", `${this.root(host)}/groups`);
+  groups = async (host: number | null = null, unreadLimit = 0) => {
+    const query = unreadLimit ? `?unread_limit=${unreadLimit}` : "";
+    const list = await this.call<Group[]>("GET", `${this.root(host)}/groups${query}`);
     return host === null ? list : list.map((g) => remoteGroup(g, host));
   };
   /** Its version, and whether it is handing over to a newer daemon (after an update). */
