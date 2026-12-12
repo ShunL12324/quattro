@@ -1,0 +1,364 @@
+//! Integrate a reviewed card in the primary checkout. Git and the card status hold all retry state.
+
+use std::fs::OpenOptions;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail, ensure};
+use git2::{BranchType, Oid, Repository, RepositoryState};
+
+use crate::app::App;
+use crate::changes::git_output;
+use crate::model::{BOSS, Group};
+use crate::store::CardPatch;
+
+fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    let out = git_output(dir, args)?;
+    if !out.status.success() {
+        bail!("git {}: {}{}", args[0], String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    }
+    Ok(String::from_utf8(out.stdout)?)
+}
+
+fn primary(dir: &Path) -> Result<Repository> {
+    let repo = Repository::open(dir)?;
+    if repo.is_worktree() { Ok(Repository::open(repo.commondir())?) } else { Ok(repo) }
+}
+
+fn branch_for(repo: &Repository, id: i64, selected: Option<&str>) -> Result<Option<String>> {
+    if let Some(name) = selected {
+        ensure!(git2::Reference::is_valid_name(&format!("refs/heads/{name}")), "invalid local branch {name:?}");
+        return match repo.find_branch(name, BranchType::Local) {
+            Ok(_) => Ok(Some(name.to_owned())),
+            Err(e) if e.code() == git2::ErrorCode::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        };
+    }
+    let mut names = repo
+        .references_glob(&format!("refs/heads/q/{id}-*"))?
+        .map(|r| Ok(r?.shorthand()?.to_owned()))
+        .collect::<Result<Vec<_>>>()?;
+    ensure!(names.len() <= 1, "multiple branches for #card-{id}: {}. Choose one with --branch NAME", names.join(", "));
+    Ok(names.pop())
+}
+
+/// Read registered worktrees, including locked or missing folders. A detached checkout has no branch.
+fn worktree(dir: &Path, reference: &str) -> Result<Option<PathBuf>> {
+    let list = git(dir, &["worktree", "list", "--porcelain", "-z"])?;
+    let field = format!("branch {reference}");
+    let mut found = None;
+    for record in list.split("\0\0") {
+        if record.split('\0').any(|s| s == field) {
+            let path =
+                record.split('\0').next().and_then(|s| s.strip_prefix("worktree ")).context("missing worktree path")?;
+            ensure!(found.is_none(), "{reference} is checked out in multiple worktrees; inspect them before cleanup");
+            found = Some(PathBuf::from(path));
+        }
+    }
+    Ok(found)
+}
+
+fn clean(dir: &Path, include_untracked: bool) -> Result<()> {
+    let state = Repository::open(dir)?.state();
+    ensure!(state == RepositoryState::Clean, "finish the current Git operation ({state:?}) in {}", dir.display());
+    let flags = if include_untracked {
+        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"]
+    } else {
+        ["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=untracked"]
+    };
+    let files = git(dir, &flags)?;
+    ensure!(files.is_empty(), "uncommitted files in {}:\n{files}", dir.display());
+    Ok(())
+}
+
+fn contains(repo: &Repository, tip: Oid) -> Result<bool> {
+    let head = repo.head()?.peel_to_commit()?.id();
+    Ok(head == tip || repo.graph_descendant_of(head, tip)?)
+}
+
+fn integrate(repo: &Repository, dir: &Path, tip: Oid) -> Result<()> {
+    clean(dir, false)?;
+    let result = git(
+        dir,
+        &["-c", "merge.autoStash=false", "merge", "--no-edit", "--ff", "--no-overwrite-ignore", &tip.to_string()],
+    );
+    if let Err(error) = result {
+        if repo.path().join("MERGE_HEAD").exists() {
+            let files = git(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
+            git(dir, &["merge", "--abort"])
+                .with_context(|| format!("merge failed ({error}); abort also failed in {}", dir.display()))?;
+            bail!("merge rolled back in {}. Conflicting paths:\n{files}{error}", dir.display());
+        }
+        return Err(error);
+    }
+    ensure!(contains(repo, tip)?, "could not verify that HEAD includes {tip}");
+    Ok(())
+}
+
+/// On Windows a locked file can survive `worktree remove` after Git has already forgotten its
+/// worktree. Renaming the directory first fails intact in that case. Git tracks its new path.
+#[cfg(windows)]
+fn stage_removal(dir: &Path, tree: &Path) -> Result<PathBuf> {
+    let nonce = getrandom::u64().map_err(|e| anyhow::anyhow!("naming cleanup directory: {e}"))?;
+    let staged = tree.with_file_name(format!(".quattro-cleanup-{nonce:x}"));
+    ensure!(!staged.try_exists()?, "cleanup destination already exists: {}", staged.display());
+    git(
+        dir,
+        &[
+            "worktree",
+            "move",
+            "--",
+            tree.to_str().context("invalid worktree path")?,
+            staged.to_str().context("invalid cleanup path")?,
+        ],
+    )
+    .with_context(|| format!("moving {} for removal", tree.display()))?;
+    Ok(staged)
+}
+
+fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oid) -> Result<String> {
+    ensure!(repo.head()?.name()? == target && contains(repo, tip)?, "target checkout changed; branch kept");
+    ensure!(repo.refname_to_id(reference)? == tip, "source branch has new commits; branch kept");
+    let removed = if let Some(tree) = worktree(dir, reference)? {
+        if tree.try_exists()? {
+            let attached = Repository::open(&tree)?;
+            ensure!(
+                attached.is_worktree()
+                    && attached.head()?.name()? == reference
+                    && attached.commondir().canonicalize()? == repo.commondir().canonicalize()?,
+                "worktree changed; kept {}",
+                tree.display()
+            );
+            drop(attached);
+            clean(&tree, true)?;
+        }
+        let original = tree.display().to_string();
+        #[cfg(windows)]
+        let tree = if tree.try_exists()? { stage_removal(dir, &tree)? } else { tree };
+        git(dir, &["worktree", "remove", "--", tree.to_str().context("worktree path is not UTF-8")?])
+            .with_context(|| format!("removing {}", tree.display()))?;
+        format!("removed {original}")
+    } else {
+        "no worktree to remove".to_owned()
+    };
+    ensure!(worktree(dir, reference)?.is_none(), "branch checked out again; branch kept");
+    // Compare-and-delete so even a commit made during cleanup keeps its branch.
+    git(dir, &["update-ref", "-d", reference, &tip.to_string()]).with_context(|| removed.clone())?;
+    Ok(format!("{removed}; removed {reference}"))
+}
+
+pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) -> Result<String> {
+    ensure!(by == BOSS || app.db().lead(group.id)?.name == by, "only the lead or boss can integrate a card");
+    let folder = Path::new(&group.cwd);
+    let manual = format!("inspect the files in {}, then run quattro card move {id} done", folder.display());
+    ensure!(folder.join(".git").try_exists()?, "no Git checkout at {}; {manual}", folder.display());
+    let repo = primary(folder)?;
+    let dir = repo.workdir().context("primary repository has no checkout")?;
+    // One integration per repository, even for groups sharing a checkout or during daemon handover.
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(repo.commondir().join("quattro-merge.lock"))?;
+    lock.lock()?;
+    let card = app.db().card(group.id, id)?;
+    let done = card.status == "done";
+    ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; integrate the individual cards");
+    let Some(branch) = branch_for(&repo, id, selected)? else {
+        if done {
+            return Ok(format!("Merge: skipped\nCard: #card-{id} already done\nCleanup: no matching branch"));
+        }
+        bail!("no matching local branch for #card-{id}; use --branch NAME for a reviewed branch, or {manual}");
+    };
+    let reference = format!("refs/heads/{branch}");
+    let head = repo.head().context("primary checkout needs a committed target branch")?;
+    ensure!(head.is_branch(), "primary checkout is detached at {}", dir.display());
+    let target = head.name()?;
+    ensure!(reference != target, "{branch} is the primary checkout's branch; {manual}");
+    ensure!(
+        !target.starts_with("refs/heads/q/"),
+        "primary checkout is on card branch {target}; switch to the integration branch"
+    );
+    let tip = repo.refname_to_id(&reference)?;
+    let included = contains(&repo, tip)?;
+    if done && !included {
+        bail!(
+            "Card: #card-{id} already done\nCleanup: {branch} has commits outside {target}; branch and worktree kept"
+        );
+    }
+    if !done && let Some(tree) = worktree(dir, &reference)? {
+        clean(&tree, true).context("checking source worktree")?;
+    }
+    if !included {
+        integrate(&repo, dir, tip).with_context(|| format!("merging {branch} into {target}"))?;
+    }
+    let merged = format!("Merge: {branch} {} {target} ({tip})", if included { "already in" } else { "merged into" });
+    if !done {
+        app.update_card(group.id, id, CardPatch { status: Some("done".into()), ..Default::default() })
+            .with_context(|| format!("{merged}\nCard: could not close #card-{id}; retry quattro merge {id}"))?;
+    }
+    let summary = format!("{merged}\nCard: #card-{id} done");
+    let cleaned = cleanup(&repo, dir, &reference, target, tip)
+        .with_context(|| format!("{summary}\nCleanup: incomplete; retry the same command"))?;
+    Ok(format!("{summary}\nCleanup: {cleaned}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Config;
+    use crate::store::Store;
+    use std::sync::Arc;
+
+    struct Project {
+        root: PathBuf,
+        app: Arc<App>,
+        group: Group,
+        card: i64,
+    }
+
+    impl Project {
+        fn new(tag: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("quattro-merge-{tag}-{}", std::process::id()));
+            let dir = root.join("project");
+            std::fs::create_dir_all(&dir).unwrap();
+            let app = App::new(
+                Config { home: root.clone(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() },
+                Store::memory(),
+            );
+            let group = app.create_group("demo", dir.to_str().unwrap(), Default::default()).unwrap();
+            let card = app.create_card(group.id, "lead", "reviewed work", "", None, None, &[]).unwrap().id;
+            Self { root, app, group, card }
+        }
+
+        fn dir(&self) -> &Path {
+            Path::new(&self.group.cwd)
+        }
+
+        fn init(&self) {
+            git(self.dir(), &["init", "-q", "-b", "main"]).unwrap();
+            git(self.dir(), &["config", "user.name", "Test"]).unwrap();
+            git(self.dir(), &["config", "user.email", "test@example.invalid"]).unwrap();
+            commit(self.dir(), "one");
+        }
+
+        fn tree(&self) -> PathBuf {
+            let tree = self.root.join("member work");
+            git(self.dir(), &["worktree", "add", "-b", &format!("q/{}-task", self.card), tree.to_str().unwrap()])
+                .unwrap();
+            tree
+        }
+
+        fn merge(&self) -> Result<String> {
+            run(&self.app, &self.group, self.card, "lead", None)
+        }
+        fn done(&self) -> bool {
+            self.app.db().card(self.group.id, self.card).unwrap().status == "done"
+        }
+    }
+
+    impl Drop for Project {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn commit(dir: &Path, body: &str) {
+        std::fs::write(dir.join("file.txt"), body).unwrap();
+        git(dir, &["add", "file.txt"]).unwrap();
+        git(dir, &["commit", "-qm", body]).unwrap();
+    }
+
+    #[test]
+    fn manual_delivery_and_branch_selection() {
+        let p = Project::new("manual");
+        assert!(p.merge().unwrap_err().to_string().contains("inspect the files"));
+        p.init();
+        assert!(p.merge().unwrap_err().to_string().contains("no matching local branch"));
+        assert!(run(&p.app, &p.group, p.card, "member", None).is_err());
+        for slug in ["first", "second"] {
+            git(p.dir(), &["branch", &format!("q/{}-{slug}", p.card)]).unwrap();
+        }
+        assert!(p.merge().unwrap_err().to_string().contains("multiple branches"));
+        assert!(!p.done());
+        let name = format!("q/{}-first", p.card);
+        let result = run(&p.app, &p.group, p.card, BOSS, Some(&name)).unwrap();
+        assert!(result.contains("no worktree to remove") && p.done());
+    }
+
+    #[test]
+    fn conflict_rolls_back_and_uncommitted_work_is_kept() {
+        let p = Project::new("conflict");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "source");
+        commit(p.dir(), "target");
+        let head = git(p.dir(), &["rev-parse", "HEAD"]).unwrap();
+        std::fs::write(p.dir().join("file.txt"), "mine").unwrap();
+        assert!(format!("{:#}", p.merge().unwrap_err()).contains("uncommitted files"));
+        git(p.dir(), &["restore", "file.txt"]).unwrap();
+        let error = format!("{:#}", p.merge().unwrap_err());
+        assert!(error.contains("rolled back") && error.contains("file.txt"), "{error}");
+        assert_eq!(git(p.dir(), &["rev-parse", "HEAD"]).unwrap(), head);
+        assert!(clean(p.dir(), true).is_ok() && tree.is_dir() && !p.done());
+    }
+
+    #[test]
+    fn untracked_main_files_only_block_a_merge_if_they_would_be_overwritten() {
+        let p = Project::new("untracked");
+        p.init();
+        let tree = p.tree();
+        std::fs::write(tree.join("new.txt"), "delivered").unwrap();
+        git(&tree, &["add", "new.txt"]).unwrap();
+        git(&tree, &["commit", "-qm", "deliver file"]).unwrap();
+        let incoming = p.dir().join("new.txt");
+        let unrelated = p.dir().join("local.txt");
+        std::fs::write(&incoming, "mine").unwrap();
+        std::fs::write(&unrelated, "keep").unwrap();
+        assert!(format!("{:#}", p.merge().unwrap_err()).contains("new.txt"));
+        assert_eq!(std::fs::read_to_string(&incoming).unwrap(), "mine");
+        assert!(!p.done());
+        std::fs::remove_file(&incoming).unwrap();
+        p.merge().unwrap();
+        assert_eq!(std::fs::read_to_string(incoming).unwrap(), "delivered");
+        assert_eq!(std::fs::read_to_string(unrelated).unwrap(), "keep");
+    }
+
+    #[test]
+    fn retry_cleanup_keeps_new_work_and_skips_completed_steps() {
+        let p = Project::new("retry");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        git(p.dir(), &["worktree", "lock", tree.to_str().unwrap()]).unwrap();
+        assert!(format!("{:#}", p.merge().unwrap_err()).contains("Cleanup: incomplete"));
+        assert!(p.done() && tree.is_dir());
+        assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "delivered");
+        git(p.dir(), &["worktree", "unlock", tree.to_str().unwrap()]).unwrap();
+        let pending = tree.join("draft.txt");
+        std::fs::write(&pending, "draft").unwrap();
+        assert!(format!("{:#}", p.merge().unwrap_err()).contains("draft.txt"));
+        std::fs::remove_file(pending).unwrap();
+        commit(&tree, "more");
+        assert!(p.merge().unwrap_err().to_string().contains("branch and worktree kept"));
+        git(p.dir(), &["merge", "--ff-only", &format!("q/{}-task", p.card)]).unwrap();
+        assert!(p.merge().unwrap().contains("already in"));
+        assert!(!tree.exists());
+        assert!(p.merge().unwrap().contains("no matching branch"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn file_held_open_keeps_the_registered_tree_until_retry() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let p = Project::new("locked-file");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        let held = OpenOptions::new().read(true).share_mode(3).open(tree.join("file.txt")).unwrap();
+        assert!(format!("{:#}", p.merge().unwrap_err()).contains("Cleanup: incomplete"));
+        assert!(p.done() && tree.join(".git").is_file());
+        drop(held);
+        p.merge().unwrap();
+        assert!(!tree.exists());
+    }
+}
