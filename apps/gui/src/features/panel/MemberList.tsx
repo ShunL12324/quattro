@@ -210,14 +210,22 @@ function MemberRow({
 /** What a member waits for while idle; null otherwise. */
 const waitingOf = (m: Member) => (m.status === "idle" && m.waiting) || null;
 
-const WAIT_ICON = { wakeup: "wake", card: "clock", process: "process" } as const;
+const WAIT_ICON: Record<Waiting["kind"], string> = {
+  wakeup: "wake",
+  card: "clock",
+  process: "process",
+  review: "stage-review",
+  boss: "beacon",
+};
 
-const waitingText = (w: Waiting) =>
-  w.kind === "card" && w.card !== null
-    ? i18n.t("members:waiting.card", { card: w.card, what: w.what })
-    : w.what
-      ? i18n.t("members:waiting.other", { what: w.what })
-      : i18n.t("members:waiting.wakeup");
+/** "等待：cargo build", "等 #196：<title>", "等负责人审核 #105", "待你决定 #111" (no number without a card). */
+function waitingText(w: Waiting) {
+  const n = w.card !== null ? ` #${w.card}` : "";
+  if (w.kind === "review") return i18n.t("members:waiting.review") + n;
+  if (w.kind === "boss") return i18n.t("members:waiting.boss") + n;
+  if (w.kind === "card" && w.card !== null) return i18n.t("members:waiting.card", { card: w.card, what: w.what });
+  return w.what ? i18n.t("members:waiting.other", { what: w.what }) : i18n.t("members:waiting.wakeup");
+}
 
 /** The waiting line: what it waits for, and since when (a time wake-up: when it fires). */
 function WaitingFor({ w }: { w: Waiting }) {
@@ -226,7 +234,7 @@ function WaitingFor({ w }: { w: Waiting }) {
   return (
     <>
       <span className="waiting-for grow">
-        <Icon name={WAIT_ICON[w.kind]} size={14} />
+        <Icon name={WAIT_ICON[w.kind] ?? "clock"} size={14} />
         <span className="clip">{waitingText(w)}</span>
       </span>
       {when && (

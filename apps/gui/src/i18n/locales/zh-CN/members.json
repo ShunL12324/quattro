@@ -11,7 +11,9 @@
   "waiting": {
     "card": "等 #{{card}}：{{what}}",
     "other": "等待：{{what}}",
-    "wakeup": "等待唤醒"
+    "wakeup": "等待唤醒",
+    "review": "等负责人审核",
+    "boss": "待你决定"
   },
   "live": {
     "profile": "成员详情",

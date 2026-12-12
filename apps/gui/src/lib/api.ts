@@ -53,10 +53,11 @@ export interface Member {
   created_at: string;
 }
 
-/** What an idle member waits for. Priority when several apply: wake-up > card > process. */
+/** What an idle member waits for. Priority when several apply: wake-up > card > process.
+ *  `review` (a card handed back to the lead) and `boss` (a decision for the boss) come with #card-202. */
 export interface Waiting {
-  kind: "wakeup" | "card" | "process";
-  /** wakeup: its note · card: title of the card waited on · process: program and subcommand ("cargo build"). */
+  kind: "wakeup" | "card" | "process" | "review" | "boss";
+  /** wakeup: its note · card, review, boss: the card's title · process: program and subcommand ("cargo build"). */
   what: string;
   /** When the wake-up was set, the process started or the card wait was first seen. */
   since: string;
