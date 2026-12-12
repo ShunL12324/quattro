@@ -147,10 +147,25 @@
     ],
     new: () => [
       "新建群",
-      field("群名", "设计团队") +
-        field("工作目录", "C:/Projects/design") +
-        panel("负责人", engineSelect(), field("工作说明", "协调成员，整理交付内容")) +
-        footer("创建群"),
+      `<div class="field">
+        <label class="lbl" for="new-dir">主要工作目录</label>
+        <div class="input-row">
+          <input id="new-dir" class="input input--mono" placeholder="~/projects/…" required>
+          <button class="btn" data-preview-dir title="预览中填入示例目录">${i("folder")}选择</button>
+        </div>
+        <span class="help">团队会在这里读写文件。想先看方案再动手，就在对话里说“先给方案，等我同意再改”。</span>
+      </div>
+      <label class="field"><span class="lbl">群名</span><input class="input" data-group-name placeholder="默认取目录名"></label>` +
+        panel("负责人",
+          "<small>接收你的消息、拆任务、找人 · 保持默认即可开始</small>",
+          `<div class="field"><span class="lbl line">${i("terminal")}引擎</span>${engineSelect("claude")}</div>`,
+          `<label class="field"><span class="lbl line">${i("dial")}模型</span><select class="input" data-lead-model></select></label>`,
+          `<div class="field"><span class="lbl line">${i("lamp")}推理强度</span>
+            ${seg([["default", "默认"], ["low", "低"], ["medium", "中"], ["high", "高"]], "default", "select", "推理强度")}
+            <span class="help">越高越仔细，也越慢。不确定就用默认。</span>
+          </div>`,
+        ),
+      footer("建群"),
     ],
     recruit: () => [
       "添加成员",
@@ -193,21 +208,55 @@
       `<pre>14:17:06  read   attachments.ts\n14:18:42  test   pnpm test library\n14:19:03  edit   LibraryTab.tsx</pre>`,
     ],
   };
+  function bindNewGroup(dialog) {
+    const dir = $("#new-dir", dialog);
+    const name = $("[data-group-name]", dialog);
+    const create = $('[data-act="confirm"]', dialog);
+    const model = $("[data-lead-model]", dialog);
+    function syncDirectory() {
+      create.disabled = !dir.value.trim();
+      dir.title = dir.value;
+      name.placeholder = dir.value.trim().split(/[\\/]/).filter(Boolean).pop() || "默认取目录名";
+    }
+    dir.addEventListener("input", syncDirectory);
+    $("[data-preview-dir]", dialog).addEventListener("click", () => {
+      dir.value = "C:/Projects/design";
+      syncDirectory();
+      if (!name.value) name.value = name.placeholder;
+      name.focus();
+    });
+    syncDirectory();
+    const resetEffort = () => Q.select($('[data-key="default"]', dialog));
+    function models(key) {
+      const options = Object.values(Q.team).filter((p) => p[2] === key).map((p) => p[3]);
+      model.replaceChildren(...Array.from(new Set(options), (label) => new Option(label)));
+    }
+    const engine = $('.seg[aria-label="引擎"]', dialog);
+    models($('[aria-pressed="true"]', engine).dataset.key);
+    engine.addEventListener("click", (event) => {
+      const option = event.target.closest("button");
+      if (!option || option.getAttribute("aria-pressed") === "true") return;
+      models(option.dataset.key);
+      resetEffort();
+    });
+    model.addEventListener("change", resetEffort);
+  }
   function modal(app, key) {
     const old = $(".shade:not(.leaving) .sheet-dialog", app);
     const start = old?.getBoundingClientRect().height;
     if (!old) app.launcher = document.activeElement;
     Q.all(".shade", app).forEach((s) => s.remove());
-    const [title, body] = dialogs[key](app);
+    const [title, body, actions = ""] = dialogs[key](app);
     app.insertAdjacentHTML(
       "beforeend",
       `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog">
-      <div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div><div class="stack">${body}</div></div></div>`,
+      <div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div><div class="stack">${body}</div>${actions}</div></div>`,
     );
     $(".canvas", app).inert = true;
     $(".rail", app).inert = true;
     $(".chrome", app).inert = true;
     const dialog = $(".sheet-dialog", app);
+    if (key === "new") bindNewGroup(dialog);
     // Let the platform's scrollbar occupy the dialog padding, keeping the title
     // and fields aligned on both classic and overlay scrollbars.
     const scroller = $(":scope > .stack", dialog);

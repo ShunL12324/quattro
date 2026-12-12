@@ -19,7 +19,7 @@
   </button>`;
   const steps = (run = Q.runs.mira, live = true) => `<details class="steps">
     <summary class="line">${live ? `<span class="rhythm line meta">${i("steps", 16)}进行中</span>` : i("steps", 16)}
-      ${metrics(run)}<span class="meta">${run.files.length} 个文件</span>${i("chevron-right", 14)}
+      ${metrics(run)}${run.files.length ? `<span class="steps-files meta">${run.files.length} 个文件</span>` : ""}${i("chevron-right", 14)}
     </summary>
     <div class="stack">${run.recent.map(activity).join("")}</div></details>`;
   const requests = [
@@ -152,10 +152,10 @@
                   steps: 12,
                   tokens: [6280, 63100, 6320, 860],
                   seconds: 225,
-                  files: ["api.ts", "library.css"],
+                  files: page === "expandedNine" ? [] : ["api.ts", "library.css"],
                   recent: [
                     ["search", "查看", "api.ts"],
-                    ["edit", "编辑", "library.css"],
+                    page === "expandedNine" ? ["search", "查看", "library.css"] : ["edit", "编辑", "library.css"],
                     ["terminal", "运行", "pnpm test library"],
                   ],
                 },
@@ -165,15 +165,16 @@
       }
       ${page === "story" ? "" : message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
       ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正用 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")} 验证 ${ref(103, "恢复指定版本")} 的同步结果。`, "14:25", steps(Q.runs.kai))}
+      ${page === "expandedNine" ? message("stella", "正在核对小窗口里的成员卡。", "14:26", steps(Q.runs.stella)) : ""}
       ${ask ? message("lead", request(0), "14:28") : ""}
       ${page === "decisionQueue" ? message("lead", request(1), "14:32") : ""}
       ${page === "answered" ? message("lead", decision("answered"), "14:28") : ""}
     </div></div>`;
   }
-  const picker = () =>
-    `<div class="picker stack">${Object.keys(team)
+  const picker = (roster = Q.roster()) =>
+    `<div class="picker stack">${roster
       .map(
-        (n, j) =>
+        ([n], j) =>
           `<button class="line ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${n}</b><small>${team[n][1]}</small></button>`,
       )
       .join("")}</div>`;
