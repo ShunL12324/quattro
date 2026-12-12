@@ -1,4 +1,5 @@
-// New-group dialog: working directory plus the lead's engine, model and effort.
+// New-group dialog (design/js/pages/settings.js new): working directory and name, then the lead's
+// engine, model and effort in its own block.
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +11,6 @@ import { inTauri } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
-import { Label } from "../ui/Label";
 /** The group's default name: the directory's last part (either separator, trailing ones ignored). */
 const dirName = (dir: string) => dir.trim().split(/[\\/]/).filter(Boolean).pop() ?? "";
 
@@ -79,7 +79,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       }
     >
       <label className="field">
-        <Label icon="folder">{t("newGroup.dir.label")}</Label>
+        <span className="lbl">{t("newGroup.dir.label")}</span>
         <div className="input-row">
           <input
             className="input input--mono"
@@ -104,7 +104,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
         <span className="help">{t("newGroup.dir.help")}</span>
       </label>
       <label className="field">
-        <Label icon="chat">{t("newGroup.name.label")}</Label>
+        <span className="lbl">{t("newGroup.name.label")}</span>
         <input
           className="input"
           value={name}
@@ -116,15 +116,10 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
           onKeyDown={onEnter}
         />
       </label>
-      <section className="dialog-group" aria-label={t("common:role.lead")}>
-        <div className="dialog-group-head">
-          <Icon name="person" size={14} />
-          <span>{t("common:role.lead")}</span>
-          <span className="dialog-group-hint">{t("newGroup.leadHint")}</span>
-        </div>
-        <div className="dialog-group-body">
-          <SetupFields value={lead} onChange={setLead} />
-        </div>
+      <section className="block" aria-label={t("common:role.lead")}>
+        <h3>{t("common:role.lead")}</h3>
+        <small className="aset-row-help">{t("newGroup.leadHint")}</small>
+        <SetupFields value={lead} onChange={setLead} />
       </section>
       {err && (
         <div className="err-msg" role="alert">

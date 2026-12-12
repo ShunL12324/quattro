@@ -1,22 +1,5 @@
 /* Overlays: dialogs, palette, banner, toasts. */
 
-/* exceptions: absent when all is well */
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 14px;
-  font-size: var(--text-sm);
-  color: var(--text-1);
-  background: var(--danger-soft);
-  grid-row: 2;
-}
-
-.banner .ic {
-  color: var(--danger);
-}
-
 .toast {
   display: flex;
   align-items: center;
@@ -192,21 +175,43 @@
   color: var(--text-1);
 }
 
-.toast--float {
+/* an operation's failure: stays until closed or replaced by the next one (design window.css .failure) */
+.failure {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
   z-index: 60;
-  max-width: calc(100vw - 40px);
+  right: var(--xl);
+  bottom: var(--xl);
+  width: min(380px, 100vw - 2 * var(--xl));
+  display: flex;
+  align-items: start;
+  gap: var(--sm);
+  padding: var(--md) var(--lg);
+  border-radius: var(--r-card);
+  color: var(--text-1);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  font: var(--control);
+  animation: arrive var(--step) var(--ease);
 }
 
-.toast--float .ic-warning {
+.failure .ic-warning {
+  flex: none;
   color: var(--danger);
+  margin-top: var(--hair);
 }
 
-.toast--float .grow {
+.failure-text {
+  flex: 1;
   min-width: 0;
+  max-height: 30vh;
+  overflow: auto;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.failure .icon-btn {
+  margin: calc(-1 * var(--xs));
 }
 
 .dialog-sec {
@@ -766,5 +771,12 @@
   from {
     transform: translateY(10px) scale(0.985);
     opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }

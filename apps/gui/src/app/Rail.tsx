@@ -178,7 +178,7 @@ function RailHost({ host, children }: { host: RemoteHost; children: React.ReactN
   return (
     <>
       <div className={`rail-host ${away ? "rail-host--away" : ""}`} title={host.address}>
-        <Icon name="link" size={12} />
+        <Icon name="link" size={14} />
         <span className="rail-host-name">{host.name}</span>
         {away && (
           <span className="rail-host-state">

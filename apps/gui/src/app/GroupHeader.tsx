@@ -22,11 +22,14 @@ export function GroupHeader() {
         <b title={group.cwd}>{group.name}</b>
         {host && (
           // a paired computer's group: which computer, and whether it can be reached now
-          <span className={`ghead-host ${host.state === "online" ? "" : "ghead-host--away"}`} title={host.address}>
-            <Icon name="link" size={12} />
+          <span className="ghead-host" role="status" title={host.address}>
+            <Icon name="link" size={14} />
             {host.name}
-            {host.state !== "online" &&
-              ` · ${host.error === "revoked" ? t("rail.hostRevoked") : t(`rail.hostState.${host.state}`)}`}
+            {host.state !== "online" && (
+              <span className="ghead-host-state">
+                {host.error === "revoked" ? t("rail.hostRevoked") : t(`rail.hostState.${host.state}`)}
+              </span>
+            )}
           </span>
         )}
       </div>
