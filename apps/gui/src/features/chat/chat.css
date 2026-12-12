@@ -301,7 +301,6 @@
 /* from the app, not a voice in the conversation: centred and quiet (a day starts with one too) */
 .notice {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--xs) var(--tight);
@@ -317,7 +316,9 @@
   color: var(--danger);
 }
 
+/* a long notice wraps beside its icon, not below it */
 .notice-text {
+  flex: 0 1 auto;
   min-width: 0;
 }
 
