@@ -23,7 +23,7 @@ Q.sections.components = (el) => {
   const side = (label, body) => sample(label, `<div>${body}</div>`, "side");
   const run = { ...Q.runs.mira, steps: 187, seconds: 4474, tokens: [84010, 1196210, 50345, 11021] };
   el.innerHTML =
-    head("组件与状态", "这里的控件与桌面预览共用实现。展开成员、选一条回复或按 Tab 查看焦点。切换章节可复位示例。") +
+    head("组件与状态", "这里的控件与桌面预览共用实现。展开成员、选一条回复或按 Tab 查看焦点。切换章节即可复位。") +
     part(
       "成员行",
       "标准窗口空闲 42 px，工作时 59 px。第一行固定步数、本轮 token 与用时，名字保留左端。第二行给动作和目标。点按展开最近步骤、文件和用量明细。",
@@ -88,11 +88,21 @@ Q.sections.components = (el) => {
     ) +
     part(
       "输入框",
-      "24 px 外角，11 px 内缩。附件和回复在上方，工具行高度 34 px。输入 @ 可筛选成员，Enter 发送，Shift + Enter 换行。示例只操作本页。",
-      ["empty", "typing", "multi", "attached", "mention", "sending", "disabled", "error"]
+      "24 px 外角，11 px 内缩。附件和回复在上方，工具行高度 34 px。输入 @ 筛选成员，Enter 发送，Shift + Enter 换行。本机粘贴文件时插入路径。截图、附件按钮和远程传送使用附件。这里只展示示例，不访问剪贴板文件。",
+      ["empty", "typing", "multi", "path", "attached", "mention", "sending", "disabled", "error"]
         .map((key, j) =>
           sample(
-            ["空白", "输入中", "多行", "有附件", "提及菜单", "发送中", "连接中断", "发送失败 · 保留草稿"][j],
+            [
+              "空白",
+              "输入中",
+              "多行",
+              "粘贴本机文件 · 路径文字",
+              "有附件",
+              "提及菜单",
+              "发送中",
+              "连接中断",
+              "发送失败 · 保留草稿",
+            ][j],
             composer(key),
           ),
         )

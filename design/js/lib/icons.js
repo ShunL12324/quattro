@@ -34,10 +34,10 @@
       tasks: glyph(path("M4.3 7 5.6 8.3 8.2 5.4") + lines("M11.5 7H20", "M11.5 12.6H18.5", "M11.5 18.1H16") + disc(6.1, 12.6, 1.25) + disc(6.1, 18.1, 1.25), "tasks"),
       board: glyph(path(shell) + lines("M7.9 8.7V15.3", "M12 8.7V12.8", "M16.1 8.7V10.5"), "board"),
       stages: glyph(solid("M3 12A1.65 1.65 0 1 1 6.3 12 1.65 1.65 0 1 1 3 12Z") + path("M9.2 12H12.1", 'stroke-width="3.25"') + path("M15.6 12h.25", 'opacity=".4" stroke-width="2.6"') + path("M19.6 12h.25", 'opacity=".4" stroke-width="2.6"'), "stages"),
-      "stage-queued": glyph(part(path(collar)), "stage-queued"),
-      "stage-active": glyph(path(collar, 'opacity=".38"') + path("M13.25 4.1A8 8 0 0 1 19.39 15.06", 'class="spin" stroke-width="3.2"'), "stage-active"),
+      "stage-queued": glyph(part(path(collar, 'stroke-dasharray="2.1 4.3"')), "stage-queued"),
+      "stage-active": glyph('<circle cx="12" cy="12" r="8" opacity=".3"/>' + path("M12 4A8 8 0 0 1 19.39 15.06", 'class="spin" stroke-width="2.9"'), "stage-active"),
       "stage-review": glyph(path(collar) + disc(12, 12, 2.55, "lamp"), "stage-review"),
-      "stage-done": glyph(path(collar) + draw("M8.3 11.8 10.4 14Q11 14.6 11.6 13.9L16.2 8.9"), "stage-done"),
+      "stage-done": glyph(disc(12,12,9,"stamp") + draw("M7.8 12.1 10.4 14.7Q11 15.3 11.6 14.6L16.7 8.9"), "stage-done"),
       "stage-blocked": glyph(path(collar) + draw("M9.2 14.8 14.8 9.2"), "stage-blocked"),
       lamp: glyph(path("M7.3 16.6A6.6 6.6 0 1 1 16.7 16.6M9.6 19.5Q12 20.3 14.4 19.5") + disc(12, 11.8, 2.65, "lamp"), "lamp"),
       beacon: glyph(disc(12, 12, 1.85, "lamp") + path("M8.2 8.5C6.6 10.6 6.6 13.4 8.2 15.5M15.8 8.5C17.4 10.6 17.4 13.4 15.8 15.5", 'class="b1"') + path("M5.2 5.8A10 10 0 0 0 5.2 18.2M18.8 5.8A10 10 0 0 1 18.8 18.2", 'class="b2"'), "beacon"),
@@ -45,7 +45,7 @@
       clock: glyph(path(collar) + part(path("M12 7.3V12")) + path("M12 12 16.1 15.5"), "clock"),
     },
     work: {
-      steps: glyph(lines("M4 18H8.5", "M8.5 12H14.5", "M14.5 6H20"), "steps"),
+      steps: glyph(lines("M4.2 17.8H10.5", "M7.2 12H16.8", "M13.5 6.2H19.8"), "steps"),
       wake: glyph(path(collar) + part(path("M12 7.8V12L9 14")) + lines("M3 5.5 5.6 3.3","M18.4 3.3 21 5.5"), "wake"),
       process: glyph(path(shell) + part(path("M7 12H9L11 8.2 13 15.8 15 12H17")), "process"),
       download: glyph(part(path("M12 3.8V14.4M7.5 10.6 11 14.1Q12 15 13 14.1L16.5 10.6")) + path("M4.5 15.6Q4.5 19.7 8.6 19.7H15.4Q19.5 19.7 19.5 15.6"), "download"),
@@ -117,7 +117,7 @@
   function icon(name, { size = 18, cls = "" } = {}) {
     if (!Object.hasOwn(ICONS, name)) return "";
     const entry = ICONS[name];
-    const stroke = entry.stroke ?? (size <= 14 ? 2.15 : size <= 16 ? 2 : 1.85);
+    const stroke = entry.stroke ?? (size <= 14 ? 2.2 : size <= 16 ? 2 : size <= 20 ? 1.9 : 1.75);
     const body = entry.group === "window" ? windowPath(name, size) : entry.body;
     return `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim || ""}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   }

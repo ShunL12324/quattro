@@ -71,7 +71,8 @@
   --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
   --scrim: var(--veil);
   --font-sans:
-    "Segoe UI Variable", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
+    "Segoe UI Variable", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC",
+    system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Microsoft YaHei UI", monospace;
   --text-xs: 12px;
   --meta: 400 12px/18px var(--font-sans);

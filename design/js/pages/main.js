@@ -32,7 +32,7 @@
         : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
       <h3>${question}</h3><p>建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。</p>
       <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${j ? "B" : "A"}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}"`)).join("")}
-      <div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认答复","answer","send","primary","disabled")}</div></div>`
+      <div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认答复", "answer", "send", "primary", "disabled")}</div></div>`
     }
     </div>`;
   }
@@ -44,32 +44,37 @@
       answered = page === "answered";
     return `<div class="history"><div class="stream">
       ${system("今天 · 14:10", "clock")}
+      <details class="wake-note"><summary>${i("wake", 14)}kai 按约定醒来，继续 #card-103 · 14:11${i("chevron-right", 13)}</summary><p>复查两台电脑上的资料版本。</p></details>
       ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 <b>@mira</b> 和 <b>@kai</b> 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
-      ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library","存入群资料","save","save-file mini")}</div>`) }
-      ${page==="story" ? "" : system("mira 将「四季布偶.svg」存入群资料")}
-      ${page==="story" ? "" : message(
-        "mira",
-        `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}，校验值一致。原消息里的附件也还在。`,
-        "14:21",
-        steps(
-          {
-            ...Q.runs.mira,
-            steps: 12,
-            tokens: [6280, 63100, 6320, 860],
-            seconds: 225,
-            files: ["api.ts", "library.css"],
-            recent: [
-              ["search", "查看", "api.ts"],
-              ["edit", "编辑", "library.css"],
-              ["terminal", "运行", "pnpm test library"],
-            ],
-          },
-          false,
-        ),
-      )}
-      ${page==="story" ? "" : message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
-      ${page==="story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
+      ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入群资料", "save", "save-file mini")}</div>`)}
+      ${page === "story" ? "" : system("mira 将「四季布偶.svg」存入群资料")}
+      ${
+        page === "story"
+          ? ""
+          : message(
+              "mira",
+              `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}，校验值一致。原消息里的附件也还在。`,
+              "14:21",
+              steps(
+                {
+                  ...Q.runs.mira,
+                  steps: 12,
+                  tokens: [6280, 63100, 6320, 860],
+                  seconds: 225,
+                  files: ["api.ts", "library.css"],
+                  recent: [
+                    ["search", "查看", "api.ts"],
+                    ["edit", "编辑", "library.css"],
+                    ["terminal", "运行", "pnpm test library"],
+                  ],
+                },
+                false,
+              ),
+            )
+      }
+      ${page === "story" ? "" : message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
+      ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
       ${ask || answered ? message("lead", decision(answered ? "answered" : "open"), "14:28") : ""}
     </div></div>`;
   }
@@ -85,6 +90,7 @@
   function composer(state = "empty") {
     const draft =
       {
+        path: "请看这个视频 C:/Projects/quattro/assets/preview.mp4",
         typing: "@mira 远程打开也试一下。",
         multi: "@kai 恢复版本后再检查这两项。\n1. 原来的文件还在\n2. 两台电脑上都能看到",
         sending: "等两边都跑完就发版。",
