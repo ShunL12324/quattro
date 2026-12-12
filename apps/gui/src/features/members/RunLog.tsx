@@ -17,7 +17,14 @@ const ICON: Record<RunStep["kind"], string> = {
   input: "reply",
 };
 
-export function RunLog({ text }: { text: string }) {
+export function RunLog({
+  text,
+  earlier,
+}: {
+  text: string;
+  /** The log goes on before `text`: loads more of it. */
+  earlier?: { load: () => void; busy: boolean };
+}) {
   const { t, i18n } = useTranslation("members");
   // step titles are built in the app's language: parsed again when it changes
   const steps = useMemo(() => readableRun(text), [text, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -27,6 +34,11 @@ export function RunLog({ text }: { text: string }) {
     <div className="runlog">
       <div className="runlog-bar">
         <span className="grow t3">{t("runLog.steps", { count: steps.length })}</span>
+        {earlier && (
+          <button type="button" className="btn btn--sm btn--ghost" disabled={earlier.busy} onClick={earlier.load}>
+            {t("runLog.earlier", { count: 400 })}
+          </button>
+        )}
         <button type="button" className="btn btn--sm btn--ghost" onClick={() => setRaw((v) => !v)}>
           {raw ? t("runLog.showSteps") : t("runLog.showRaw")}
         </button>
