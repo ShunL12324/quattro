@@ -9,11 +9,11 @@ import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Member, type Message } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
-import { fullTime, hhmm, previewText } from "../../lib/format";
+import { fullTime, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
-import { stageIcon } from "./stage";
+import { relatedText, stageIcon } from "./stage";
 import { CardLinks } from "./TaskLinks";
 import { TaskRow, TaskTags } from "./TaskRow";
 
@@ -83,7 +83,7 @@ export function TaskDetail({ card }: { card: Card }) {
           ) : (
             <span className="none">{t("unassigned")}</span>
           )}
-          <span className="fill" />
+          <span className="grow" />
           <span className={`task-stage-name ${done ? "done" : ""}`}>
             <Icon name={stageIcon(card)} size={16} />
             {t(`common:stage.${card.status}`)}
@@ -154,7 +154,7 @@ export function TaskDetail({ card }: { card: Card }) {
             <Icon name="hash" size={14} />
             {t("cite")}
           </button>
-          <span className="fill" />
+          <span className="grow" />
           {kids.length > 0 ? (
             <span className="quiet task-hint">{t("parentHint")}</span>
           ) : !done ? (
@@ -225,10 +225,10 @@ function Related({ card, messages }: { card: Card; messages: Message[] }) {
               }}
             >
               <span className="task-msg-head">
-                <b>{m.sender}</b>
+                {m.kind !== "system" && <b>{m.sender}</b>}
                 <span className="quiet">{hhmm(m.created_at)}</span>
               </span>
-              <span className="task-msg-text">{previewText(m).slice(0, 160)}</span>
+              <span className="task-msg-text">{relatedText(m).slice(0, 160)}</span>
             </button>
           ))}
           {related.length > RELATED_SHOWN && (
