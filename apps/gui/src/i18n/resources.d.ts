@@ -26,6 +26,8 @@ export interface Resources {
       };
       "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
       "drainingShort": "Switching to the new daemon…";
+      "bootHelp": "Quit Quattro and open it again. If it still does not start, see the log.";
+      "bootDetail": "Error details";
     };
     "titlebar": {
       "minimize": "Minimize";
@@ -648,9 +650,9 @@ export interface Resources {
         "revoke": "Remove";
         "revokeTitle": "Remove {{name}}?";
         "revokeBody": "It is disconnected now and can no longer use this computer's groups. To connect again it needs a new code.";
+        "title": "This computer";
       };
       "guest": {
-        "connect": "Use another computer's groups";
         "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.";
         "code": "Join code";
         "address": "Address";
@@ -676,12 +678,20 @@ export interface Resources {
           "other_network": "That computer is probably on another network. Connect both computers to the same Wi-Fi.";
         };
         "codeHint": "XXXX-XXXX-XXXX";
+        "title": "Other computers";
       };
       "prompt": {
         "title": "{{name}} wants to connect";
         "body": "{{os}} · {{address}}, on your Wi-Fi.";
         "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and change the board. It cannot delete groups, use IM or change remote control.";
       };
+    };
+    "connections": {
+      "title": "Connections";
+      "manage": "Manage";
+      "remoteOn_one": "On · {{count}} device can use this computer";
+      "remoteOn_other": "On · {{count}} devices can use this computer";
+      "remoteOff": "Off: used on this computer only";
     };
   };
   "tasks": {

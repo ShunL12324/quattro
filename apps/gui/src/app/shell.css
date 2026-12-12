@@ -346,43 +346,102 @@
   z-index: 1;
 }
 
-.empty {
-  position: relative;
-  padding: 40px;
+/* start, loading and boot failure share the first-use area (design/css/pages.css .blank,
+ * design/css/window.css .boot-reason) */
+.blank {
   height: 100%;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--md);
+  padding: var(--section);
   text-align: center;
+  background: var(--surface-main);
+  border-radius: var(--r-block);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  animation: appear var(--fade) var(--ease);
 }
 
-.empty > * {
-  position: relative;
-}
-
-/* why the app could not start: it can end with the daemon log's last lines, kept as lines */
-.boot-why {
-  max-width: 640px;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.empty > .fill {
-  position: absolute;
-}
-
-.empty h3 {
+.blank h1 {
   margin: 0;
-  font-weight: var(--weight-semibold);
-  font-size: var(--text-2xl);
+  font: var(--title);
+  color: var(--text-1);
 }
 
-.empty p {
+.blank p {
+  margin: 0;
   max-width: 380px;
-  font-size: var(--text-sm);
-  color: var(--text-2);
+}
+
+.blank .dim {
+  color: var(--text-3);
+}
+
+.blank-status {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  color: var(--text-3);
+}
+
+.blank--loading .ic-stage-active {
+  animation: q-spin 1s linear infinite;
+}
+
+/* why the app could not start: the whole reason, selectable, wrapped, scrolling when long */
+.boot-reason {
+  display: flex;
+  align-items: start;
+  gap: var(--sm);
+  width: min(100%, 520px);
+  padding: var(--md) var(--lg);
+  background: var(--surface-panel);
+  border-radius: var(--r-row);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+.boot-reason .ic-warning {
+  flex: none;
+  color: var(--danger);
+  margin-top: var(--hair);
+}
+
+.boot-reason pre {
   margin: 0;
+  font: var(--code);
+  color: var(--text-2);
+  user-select: text;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 30vh;
+}
+
+/* the local daemon reconnecting: a status in the middle of the title bar (design window.css) */
+.connection-status {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+  height: var(--titlebar-h);
+  max-width: calc(100% - 2 * var(--rail-w));
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  font: var(--meta);
+  color: var(--text-2);
+  pointer-events: none;
+  animation: appear var(--fade) var(--ease);
+}
+
+.connection-status .clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app {
@@ -605,14 +664,15 @@
   background: var(--signal);
 }
 
-/* a paired computer's groups (remote control): its name above them, greyed while it is away */
+/* a paired computer's groups (remote control): its name above them; while it is away the label
+ * says so and its groups dim, but stay there with their drafts (design window.css .host-label) */
 .rail-host {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--xs);
   min-width: 0;
-  padding: 14px 10px 6px;
-  font-size: 11px;
+  padding: var(--md) var(--sm) var(--tight);
+  font: var(--meta);
   color: var(--text-3);
 }
 
@@ -621,34 +681,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: var(--weight-semibold);
 }
 
-.rail-host-state {
+.rail-host-state,
+.ghead-host-state {
   flex: none;
-  margin-left: auto;
+  font: var(--meta);
+  color: var(--text-2);
+}
+
+.rail-host-state::before,
+.ghead-host-state::before {
+  content: "·";
+  margin-right: var(--xs);
   color: var(--text-4);
 }
 
-.rail-item--away {
-  opacity: 0.55;
+.rail-item--away:not(.on) {
+  color: var(--text-4);
 }
 
 /* a paired computer's group: the computer's name beside the group's */
 .ghead-host {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  margin-left: 10px;
-  padding: 0 8px;
-  height: 22px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-  font-size: var(--text-xs);
+  gap: var(--xs);
+  margin-left: var(--sm);
+  font: var(--meta);
   color: var(--text-3);
   white-space: nowrap;
-}
-
-.ghead-host--away {
-  color: var(--text-4);
 }
