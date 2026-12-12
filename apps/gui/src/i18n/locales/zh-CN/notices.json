@@ -22,5 +22,11 @@
   "wake_time": "{{member}} 的叫醒 #{{id}}：{{note}}（{{set}} 设的 {{due}}）",
   "wake_time_late": "{{member}} 的叫醒 #{{id}}：{{note}}（本该 {{due}}，quattro 当时没在运行，{{fired}} 补上）",
   "wake_condition_other": "{{member}} 的叫醒 #{{id}}：{{note}}（{{at}} 条件成立，检查了 {{count}} 次）",
-  "wake_failed": "{{member}} 的叫醒 #{{id}} 没法再检查了：{{note}}（{{why}}）"
+  "wake_failed": "{{member}} 的叫醒 #{{id}} 没法再检查了：{{note}}（{{why}}）",
+  "wake_back": "{{member}} 按约定醒来",
+  "wake_back_card": "{{member}} 按约定醒来，继续 #card-{{card}}",
+  "wake_met": "{{member}} 等的事有结果了，醒来继续",
+  "wake_met_card": "{{member}} 等的事有结果了，醒来继续 #card-{{card}}",
+  "wake_lost": "{{member}} 的叫醒没法再检查了",
+  "wake_lost_card": "{{member}} 为 #card-{{card}} 设的叫醒没法再检查了"
 }

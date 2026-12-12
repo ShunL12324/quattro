@@ -36,7 +36,13 @@ export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }
 /** Who did it, as the reader sees it ("boss" is the reader). */
 const who = (name: string) => (name === "boss" ? i18n.t("common:role.you") : name);
 
-const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) => string } } = {
+/** The first card a member's own note names ("#card-138: take sample 2 …" → "138"). */
+const cardOf = (note: string) => note.match(/#card-(\d+)/)?.[1];
+
+/** How each notice reads: one line, and the full text on demand when the line leaves values out. */
+const NOTICES: {
+  [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) => string; detail?: (p: NoticeParams[C]) => string };
+} = {
   member_joined: {
     icon: "recruit",
     text: ({ by, member, engine, model, role }) => {
@@ -109,22 +115,35 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
     icon: "warning",
     text: ({ member, items }) => i18n.t("notices:leftovers_on_dismiss", { member, items: items.join("; ") }),
   },
-  // a member's own wake-up (`quattro wake`): its note, and when or why it fired
+  // a member's own wake-up (`quattro wake`): its note is written for itself (paths, numbers), so the
+  // line says only who is back and on which card; the note, and when or why it fired, on demand
   wake_time: {
     icon: "clock",
-    text: ({ member, id, note, set, due, late }) =>
+    text: ({ member, note }) => {
+      const card = cardOf(note);
+      return card ? i18n.t("notices:wake_back_card", { member, card }) : i18n.t("notices:wake_back", { member });
+    },
+    detail: ({ member, id, note, set, due, late }) =>
       late
         ? i18n.t("notices:wake_time_late", { member, id, note, due, fired: late })
         : i18n.t("notices:wake_time", { member, id, note, set, due }),
   },
   wake_condition: {
     icon: "check",
-    text: ({ member, id, note, at, checks }) =>
+    text: ({ member, note }) => {
+      const card = cardOf(note);
+      return card ? i18n.t("notices:wake_met_card", { member, card }) : i18n.t("notices:wake_met", { member });
+    },
+    detail: ({ member, id, note, at, checks }) =>
       i18n.t("notices:wake_condition", { member, id, note, at, count: checks }),
   },
   wake_failed: {
     icon: "warning",
-    text: ({ member, id, note, why }) => i18n.t("notices:wake_failed", { member, id, note, why }),
+    text: ({ member, note }) => {
+      const card = cardOf(note);
+      return card ? i18n.t("notices:wake_lost_card", { member, card }) : i18n.t("notices:wake_lost", { member });
+    },
+    detail: ({ member, id, note, why }) => i18n.t("notices:wake_failed", { member, id, note, why }),
   },
   library_restored: {
     icon: "retry",
@@ -166,6 +185,12 @@ export function noticeOf(m: Pick<Message, "text" | "meta">): Notice | null {
 export function noticeText(m: Pick<Message, "text" | "meta">): string {
   const n = noticeOf(m);
   return n ? (NOTICES[n.code].text as (p: Notice["params"]) => string)(n.params) : m.text;
+}
+
+/** A notice's full text when its line leaves values out (a wake-up's note), else null. */
+export function noticeDetail(n: Notice | null): string | null {
+  const detail = n && (NOTICES[n.code].detail as ((p: Notice["params"]) => string) | undefined);
+  return detail ? detail(n.params) : null;
 }
 
 /** A notice's icon: what happened, at a glance. */

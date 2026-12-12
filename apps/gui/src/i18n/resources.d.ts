@@ -181,6 +181,8 @@ export interface Resources {
     };
     "notice": {
       "log": "View log";
+      "more": "Show the full note";
+      "less": "Hide the note";
     };
     "composer": {
       "placeholder": "Say what you need — without @, it goes to the lead.";
@@ -440,6 +442,12 @@ export interface Resources {
     "wake_condition_one": "{{member}}'s wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} check)";
     "wake_condition_other": "{{member}}'s wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} checks)";
     "wake_failed": "{{member}}'s wake-up #{{id}} can no longer be checked: {{note}} ({{why}})";
+    "wake_back": "{{member}} is back as planned";
+    "wake_back_card": "{{member}} is back on #card-{{card}} as planned";
+    "wake_met": "{{member}} is back: what it was waiting for happened";
+    "wake_met_card": "{{member}} is back on #card-{{card}}: what it was waiting for happened";
+    "wake_lost": "{{member}}'s wake-up can no longer be checked";
+    "wake_lost_card": "{{member}}'s wake-up for #card-{{card}} can no longer be checked";
   };
   "panel": {
     "tabs": {

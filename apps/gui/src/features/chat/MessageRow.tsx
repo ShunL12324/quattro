@@ -7,7 +7,7 @@ import { type Card, errorText, type Message } from "../../lib/api";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
-import { noticeIcon, noticeOf, noticeText } from "../../lib/notice";
+import { noticeDetail, noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
@@ -151,6 +151,9 @@ export const MessageRow = memo(function MessageRow({
   // what a system notice says happened (its code, or an old notice recognised by its text)
   const notice = m.kind === "system" ? noticeOf(m) : null;
   const failedMember = notice?.code === "turn_failed" ? notice.params.member : null;
+  // a wake-up's note is the member's own shorthand: one line, the note when the reader asks for it
+  const detail = noticeDetail(notice);
+  const [open, setOpen] = useState(false);
   // retry only while that member is still here and still failed (an old notice keeps just the log)
   const from = m.meta?.from;
   const canRetry = useStore(
@@ -162,11 +165,26 @@ export const MessageRow = memo(function MessageRow({
       {m.kind === "system" ? (
         <div id={`m${m.id}`} tabIndex={-1} className={`event ${failedMember ? "event--danger" : ""}`}>
           {/* a notice from the app, not a voice in the conversation: centred and quiet */}
-          <span className="event-pill">
-            <Icon name={noticeIcon(notice)} size={13} />
-            <span className="event-text">{noticeText(m)}</span>
-            <span className="event-time">{hhmm(m.created_at)}</span>
-          </span>
+          {detail ? (
+            <button
+              type="button"
+              className="event-pill event-pill--more"
+              aria-expanded={open}
+              title={t(open ? "notice.less" : "notice.more")}
+              onClick={() => setOpen((o) => !o)}
+            >
+              <Icon name={noticeIcon(notice)} size={13} />
+              <span className="event-text event-text--line">{noticeText(m)}</span>
+              <span className="event-time">{hhmm(m.created_at)}</span>
+            </button>
+          ) : (
+            <span className="event-pill">
+              <Icon name={noticeIcon(notice)} size={13} />
+              <span className="event-text">{noticeText(m)}</span>
+              <span className="event-time">{hhmm(m.created_at)}</span>
+            </span>
+          )}
+          {detail && open && <span className="event-detail">{detail}</span>}
           {failedMember && (
             <span className="event-acts">
               <button className="btn btn--sm btn--ghost" onClick={() => actions.showMemberLog(failedMember)}>

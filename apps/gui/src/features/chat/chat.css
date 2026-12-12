@@ -191,6 +191,37 @@ code.c {
   font-variant-numeric: tabular-nums;
 }
 
+/* a notice that leaves values out (a member's wake-up note): the pill opens the full text below it */
+.event-pill--more {
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-instant);
+}
+
+.event-pill--more:hover,
+.event-pill--more[aria-expanded="true"] {
+  background: var(--surface-hover);
+}
+
+.event-text--line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-detail {
+  flex-basis: 100%;
+  max-width: min(560px, 100%);
+  padding: 0 12px;
+  text-align: center;
+  line-height: var(--lh-xs);
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+  animation: read-in var(--dur-fast) var(--ease-enter);
+}
+
 .event b {
   color: var(--text-2);
   font-weight: var(--weight-medium);
