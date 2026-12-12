@@ -473,11 +473,18 @@ export interface Resources {
       "title": "Members";
       "working_one": "{{count}} working";
       "working_other": "{{count}} working";
+      "waiting_one": "{{count}} waiting";
+      "waiting_other": "{{count}} waiting";
       "count_one": "{{count}} member";
       "count_other": "{{count}} members";
       "add": "Add a member yourself (the lead usually recruits as needed)";
       "error": "Last turn failed";
       "stopped": "Stopped";
+    };
+    "waiting": {
+      "card": "Waiting on #{{card}} {{what}}";
+      "other": "Waiting: {{what}}";
+      "wakeup": "Waiting to be woken";
     };
     "live": {
       "profile": "Member details";

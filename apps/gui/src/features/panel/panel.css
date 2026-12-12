@@ -347,6 +347,23 @@
   color: var(--text-4);
 }
 
+/* an idle member waiting for something: what, in the role's place, with the kind's icon */
+.waiting-for {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--xs);
+  min-width: 0;
+  font: var(--meta);
+  color: var(--text-2);
+}
+
+.waiting-for .svgbox {
+  display: flex;
+  flex: none;
+  color: var(--text-3);
+}
+
 .member-summary .meta .alert {
   display: inline-flex;
   align-items: center;
@@ -380,6 +397,21 @@
   background: var(--text-1);
   box-shadow: 0 0 0 2px var(--surface-panel);
   animation: member-breathe 2.4s ease-in-out infinite;
+}
+
+/* waiting: a still, hollow dot in the same place (working breathes a solid one) */
+.waiting .portrait::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: 1px;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 50%;
+  background: var(--surface-panel);
+  box-shadow: 0 0 0 2px var(--surface-panel);
 }
 
 @keyframes member-breathe {

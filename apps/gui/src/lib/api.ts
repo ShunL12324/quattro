@@ -47,8 +47,24 @@ export interface Member {
   activity: string;
   /** The same as an action and its target, when the engine said which; null when idle. */
   action?: Action | null;
+  /** What an idle member ended its turn waiting for; null when it waits for nothing (or is not idle). */
+  waiting?: Waiting | null;
   cursor: number;
   created_at: string;
+}
+
+/** What an idle member waits for. Priority when several apply: wake-up > card > process. */
+export interface Waiting {
+  kind: "wakeup" | "card" | "process";
+  /** wakeup: its note · card: title of the card waited on · process: program and subcommand ("cargo build"). */
+  what: string;
+  /** When the wake-up was set, the process started or the card wait was first seen. */
+  since: string;
+  /** A time wake-up only: when it fires. */
+  until: string | null;
+  wakeup: number | null;
+  card: number | null;
+  pid: number | null;
 }
 
 /** One step of a member's turn: the kind (the icon and verb) and its target, whole (shorten it in
