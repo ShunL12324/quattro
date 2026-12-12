@@ -6,34 +6,6 @@
     "library": "资料",
     "settings": "群设置"
   },
-  "members": {
-    "title": "成员",
-    "count_other": "{{count}} 位",
-    "working_other": "{{count}} 位工作中",
-    "errorDot": "上一轮出错，点开查看",
-    "addTitle": "手动添加成员（通常由负责人按需招募）",
-    "state": {
-      "idle": "空闲",
-      "error": "上一轮出错"
-    }
-  },
-  "live": {
-    "forM": "已 {{m}} 分 {{s}} 秒",
-    "forH": "已 {{h}} 小时 {{m}} 分",
-    "forS": "已 {{s}} 秒",
-    "steps_other": "{{count}} 步",
-    "files_other": "改了 {{count}} 个文件",
-    "full": "完整记录",
-    "shortH": "{{h}} 小时 {{m}} 分",
-    "shortM": "{{m}} 分钟",
-    "shortS": "{{s}} 秒",
-    "said": "在群里发了一条消息"
-  },
-  "needs": {
-    "jump": "跳到对话里的这条",
-    "reply": "回复 {{name}}",
-    "hint": "或直接发消息回答"
-  },
   "settings": {
     "name": "群名",
     "cwd": "主要工作目录",

@@ -1,17 +1,21 @@
-// Left rail: search, the group list with unread counts (amber when they need the boss), new group;
-// below this computer's groups, each paired computer's (remote control), under its name.
-import { useEffect, useRef, useState } from "react";
+// Left rail (design/js/pages/shell.js `rail`): search, the group list with its badges (a decision waiting,
+// an @, unread messages), new group; below this computer's groups, each paired computer's under its name;
+// settings and the theme switch at the foot.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { groupMark } from "../design/helpers";
+import { animate } from "../design/motion";
 import type { Group, RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
+import { setPref } from "../lib/prefs";
 import { actions, getState, useStore } from "../lib/store";
 import { useUpdate } from "../lib/updater";
-import { Key } from "../ui/Key";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
+
+const MOD = isMac ? "⌘" : "Ctrl";
+
 export function Rail() {
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
@@ -22,46 +26,33 @@ export function Rail() {
   const hosts = useStore((s) => s.hosts);
   const update = useUpdate();
   const [palette, setPalette] = useState(false);
-  const hl = useRef<HTMLDivElement>(null);
-  const shown = useRef(false);
+  const list = useRef<HTMLDivElement>(null);
+  const shown = useRef<number | null>(null);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]") || e.altKey || e.shiftKey) return;
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.shiftKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === "n" &&
-        !document.querySelector("dialog[open]")
-      ) {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "n") {
         e.preventDefault();
         actions.newGroup(true);
       }
       // "/" from anywhere but a text field jumps to the composer
-      const t = e.target as HTMLElement | null;
-      const editing = t?.closest?.("input, textarea, select, [contenteditable='true']");
-      if (
-        e.key === "/" &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        !editing &&
-        getState().view === "chat" &&
-        !document.querySelector("dialog[open]")
-      ) {
+      const target = e.target as HTMLElement | null;
+      const editing = target?.closest?.("input, textarea, select, [contenteditable='true']");
+      if (e.key === "/" && !mod && !editing && getState().view === "chat") {
         e.preventDefault();
         focusComposer();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+      if (mod && e.key === ",") {
         e.preventDefault();
         actions.appSettings(true);
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette(true);
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === "\\" && getState().active !== null && getState().view === "chat") {
+      if (mod && e.key === "\\" && getState().active !== null && getState().view === "chat") {
         e.preventDefault();
         actions.togglePanel();
       }
@@ -70,94 +61,104 @@ export function Rail() {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  const enter = (el: HTMLElement) => {
-    if (!hl.current) return;
-    hl.current.style.transition = shown.current
-      ? "transform 260ms cubic-bezier(.2,.9,.3,1), opacity 80ms"
-      : "opacity 80ms";
-    hl.current.style.transform = `translateY(${el.offsetTop}px)`;
-    hl.current.style.opacity = "1";
-    shown.current = true;
-  };
-  const item = (g: Group, away = false) => {
+  // Switching groups: the selection's surface slides from the old row to the new one (design flow.js `enter`).
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = active;
+    if (before === null || active === null || before === active || !list.current) return;
+    const from = list.current.querySelector<HTMLElement>(`[data-group="${before}"]`);
+    const to = list.current.querySelector<HTMLElement>(`[data-group="${active}"]`);
+    if (!from || !to) return;
+    const d = from.getBoundingClientRect().y - to.getBoundingClientRect().y;
+    const run = animate(to, [{ translate: `0 ${d}px` }, { translate: "none" }], "shift", "ease");
+    if (run) (run.effect as KeyframeEffect).pseudoElement = "::before";
+  }, [active]);
+
+  const row = (g: Group, away = false) => {
     const here = g.id === active;
     const unread = here ? 0 : (unreadCounts[g.id] ?? 0);
     const waiting = here && view === "chat" ? 0 : (g.waiting ?? 0);
     const mentioned = !here && (g.last_mention_id ?? 0) > (seen[g.id] ?? 0);
-    // the count is unread messages; amber when something in it (or a decision) needs the boss
-    const needs = waiting > 0 || mentioned;
     const why = [
       unread > 0 && t("rail.unread", { count: unread }),
       mentioned && t("rail.mentioned"),
       waiting > 0 && t("rail.waiting", { count: waiting }),
     ].filter(Boolean);
+    // one badge, the most pressing: a decision, then an @, then the unread count
+    const badge =
+      waiting > 0 ? (
+        <span className="pill need" title={why.join(" · ")}>
+          <Icon name="beacon" size={14} />
+          {t("rail.decide")}
+        </span>
+      ) : mentioned ? (
+        <span className="pill" title={why.join(" · ")}>
+          @
+        </span>
+      ) : unread > 0 ? (
+        <span className="pill" title={why.join(" · ")}>
+          {unread > 99 ? "99+" : unread}
+        </span>
+      ) : null;
     return (
       <button
         key={g.id}
+        data-group={g.id}
         aria-current={here ? "true" : undefined}
-        className={`rail-item ${here ? "on" : ""} ${unread ? "unread" : ""} ${away ? "rail-item--away" : ""}`}
-        onPointerEnter={(e) => enter(e.currentTarget)}
+        className={`group-row ${here ? "selected" : ""} ${away ? "away" : ""}`}
+        title={g.name}
         onClick={() => void actions.open(g.id)}
       >
-        <span className="gm">{groupMark(g.name)}</span>
-        <span className="nm">{g.name}</span>
-        {(unread > 0 || needs) && (
-          <span className={`count ${needs ? "count--needs" : ""} ${unread ? "" : "dot"}`} title={why.join(" · ")}>
-            {unread > 0 && (unread > 99 ? "99+" : unread)}
-          </span>
-        )}
+        <span className="group-icon">
+          <Icon name="folder" size={20} />
+        </span>
+        <span className="clip grow">{g.name}</span>
+        {badge}
       </button>
     );
   };
   return (
     <aside className="rail">
       <button className="rail-search" onClick={() => setPalette(true)}>
-        <Icon name="search" size={16} />
-        <span className="grow">{t("rail.search")}</span>
-        <Key k={isMac ? "⌘" : "Ctrl"} />
-        <Key k="K" />
+        <Icon name="search" size={17} />
+        <span className="clip grow">{t("rail.search")}</span>
+        <small>{`${MOD} K`}</small>
       </button>
-      <div className="rail-head">
-        <span className="label">
-          <i>01</i>
-          {t("rail.groups")}
-        </span>
-        <button
-          className="icon-btn icon-btn--sm"
-          title={t("rail.newGroup", { keys: `${isMac ? "⌘" : "Ctrl"} N` })}
-          onClick={() => actions.newGroup(true)}
-        >
-          <Icon name="plus" size={14} />
-        </button>
-      </div>
-      <div
-        className="rail-list"
-        onPointerLeave={() => {
-          shown.current = false;
-          if (hl.current) hl.current.style.opacity = "0";
-        }}
-      >
-        <div className="rail-hl" ref={hl} />
-        {groups.filter((g) => g.host === undefined).map((g) => item(g))}
+      <div className="rail-content" ref={list}>
+        <div className="rail-label">
+          <span className="clip grow">{t("rail.groups")}</span>
+          <button
+            className="tool mini"
+            title={t("rail.newGroup", { keys: `${MOD} N` })}
+            aria-label={t("rail.newGroup", { keys: `${MOD} N` })}
+            onClick={() => actions.newGroup(true)}
+          >
+            <Icon name="plus" size={15} />
+          </button>
+        </div>
+        {groups.filter((g) => g.host === undefined).map((g) => row(g))}
         {hosts
           .filter((h) => h.name)
           .map((h) => (
             <RailHost key={`h${h.id}`} host={h}>
-              {groups.filter((g) => g.host === h.id).map((g) => item(g, h.state !== "online"))}
+              {groups.filter((g) => g.host === h.id).map((g) => row(g, h.state !== "online"))}
             </RailHost>
           ))}
       </div>
-      <button
-        className="rail-foot"
-        onClick={() => actions.appSettings(true)}
-        title={t("rail.settingsKeys", { keys: `${isMac ? "⌘" : "Ctrl"} ,` })}
-      >
-        <Icon name="dial" size={16} />
-        <span className="grow">{t("rail.settings")}</span>
-        {update.kind === "ready" && (
-          <span className="rail-foot-dot" title={t("rail.updateReady", { version: update.update.version })} />
-        )}
-      </button>
+      <div className="rail-foot">
+        <button
+          className="btn ghost"
+          onClick={() => actions.appSettings(true)}
+          title={t("rail.settingsKeys", { keys: `${MOD} ,` })}
+        >
+          <Icon name="dial" size={16} />
+          <span className="clip">{t("rail.settings")}</span>
+          {update.kind === "ready" && (
+            <span className="rail-foot-dot" title={t("rail.updateReady", { version: update.update.version })} />
+          )}
+        </button>
+        <ThemeSwitch />
+      </div>
       {palette && (
         <Palette
           onClose={() => setPalette(false)}
@@ -171,22 +172,45 @@ export function Rail() {
   );
 }
 
+/** Flips between the dark and the paper theme, from whichever is on screen (also when following the system). */
+function ThemeSwitch() {
+  const { t } = useTranslation("app");
+  return (
+    <button
+      className="tool"
+      title={t("rail.theme")}
+      aria-label={t("rail.theme")}
+      onClick={() => setPref("theme", document.documentElement.dataset.theme === "paper" ? "dark" : "paper")}
+    >
+      <Icon name="theme" size={18} />
+    </button>
+  );
+}
+
 /** A paired computer's heading in the rail, its groups below (greyed while it cannot be reached). */
 function RailHost({ host, children }: { host: RemoteHost; children: React.ReactNode }) {
-  const { t } = useTranslation("app");
-  const away = host.state !== "online";
   return (
     <>
-      <div className={`rail-host ${away ? "rail-host--away" : ""}`} title={host.address}>
-        <Icon name="link" size={14} />
-        <span className="rail-host-name">{host.name}</span>
-        {away && (
-          <span className="rail-host-state">
-            {host.error === "revoked" ? t("rail.hostRevoked") : t(`rail.hostState.${host.state}`)}
-          </span>
-        )}
+      <div className="rail-label host-label" title={host.address}>
+        <HostLabel host={host} />
       </div>
       {children}
+    </>
+  );
+}
+
+/** A paired computer's name, and why it cannot be reached when it cannot (rail heading, group header). */
+export function HostLabel({ host }: { host: RemoteHost }) {
+  const { t } = useTranslation("app");
+  return (
+    <>
+      <Icon name="link" size={14} />
+      <span className="clip">{host.name}</span>
+      {host.state !== "online" && (
+        <span className="away-state">
+          {host.error === "revoked" ? t("rail.hostRevoked") : t(`rail.hostState.${host.state}`)}
+        </span>
+      )}
     </>
   );
 }

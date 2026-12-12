@@ -1,263 +1,276 @@
-/* Member page: settings rows, session controls, recent runs. */
-
-/* who line: name + role + engine, aligned on one line */
-.who {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.who .role {
-  font-size: var(--text-xs);
-  color: var(--text-3);
-}
-
-.timeline {
-  display: grid;
-}
-
-/* team & settings: sub-nav + content */
-.page {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  min-height: 0;
-}
-
-.subnav {
-  display: grid;
-  gap: 2px;
-  align-content: start;
-  padding: 18px 10px;
-  box-shadow: inset -1px 0 0 var(--line-faint);
-}
-
-.subnav .label {
-  padding: 12px 10px 8px;
-}
-
-.subnav a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: var(--text-sm);
-  color: var(--text-2);
-  text-decoration: none;
-}
-
-.subnav a:hover {
-  color: var(--text-1);
-  background: var(--line-faint);
-}
-
-.subnav a.on {
-  color: var(--text-1);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
-}
-
-.page-body {
-  padding: 30px 38px;
+/* The member page (design/css/pages.css profile and settings rows) and how the member list and page
+ * place a turn's figures (features/runs/runs.css has their base rules). */
+:is(.team-list, .profile) .clip {
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.page-title {
+/* ---- the member page */
+.profile {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+}
+
+.profile-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lg);
+  max-width: 680px;
+  margin: auto;
+  padding: var(--section);
+}
+
+.profile-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: var(--sm);
+  min-width: 0;
 }
 
-.page-title h2 {
-  flex: 1;
-  margin: 0;
-  font-weight: var(--weight-semibold);
-  font-size: var(--text-2xl);
-  line-height: var(--lh-2xl);
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.set-group {
-  margin-bottom: 18px;
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
-  display: flow-root;
-}
-
-.set-group-title {
-  padding: 16px 18px 2px;
-}
-
-.set-row {
-  display: grid;
-
-  /* the value column fits the effort picker in English too (up to 8 short levels) */
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 50%);
-  gap: 24px;
-  align-items: center;
-  padding: 12px 18px;
-  box-shadow: inset 0 -1px 0 var(--line-faint);
-}
-
-.set-row:last-child {
+.profile-head .av {
+  border-radius: 32%;
+  background: transparent;
   box-shadow: none;
 }
 
-.set-row .k {
-  font-size: var(--text-sm);
-  line-height: 20px;
-  font-weight: var(--weight-medium);
+.profile-head > .model-label {
+  flex: none;
+  max-width: 40%;
 }
 
-.set-row .d {
-  margin-top: 2px;
-  font-size: var(--text-xs);
+.profile-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile h1 {
+  margin: 0;
+  font: var(--title);
+}
+
+.profile .dim {
   color: var(--text-3);
 }
 
-.set-row .v {
+.profile .alert {
+  color: var(--danger);
+}
+
+.profile .block {
+  --setting-gap: var(--sm);
+
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  gap: var(--setting-gap);
+  padding: var(--lg);
+  border-radius: var(--r-block);
+  background: var(--surface-panel);
+  box-shadow: 0 0 0 1px var(--edge);
 }
 
-.log {
-  border-radius: var(--radius-md);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 20px;
-  color: var(--text-2);
-  background: var(--surface-sunken);
-  margin: 0 12px 12px;
-  max-height: 360px;
-  overflow: auto;
-  padding: 10px 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.profile h3 {
+  margin: 0;
+  font: var(--control);
+  font-weight: 600;
+  color: var(--text-1);
 }
 
-/* a segmented control in a settings row fills the value column, like the inputs around it */
-.set-row .v > .seg,
-.field .seg {
-  width: 100%;
-}
-
-.set-row .v > .seg button,
-.field .seg button {
-  flex: 1 1 auto;
+.profile .spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sm);
   min-width: 0;
-  padding: 0 8px;
-  justify-content: center;
 }
 
-.page-body,
-.sheet-body {
-  overflow-y: auto;
+.profile .spread.wrap {
+  flex-wrap: wrap;
 }
 
-.who-block {
+.profile .spread > h3 {
   flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
 }
 
-.who-block h2 {
+.profile .block .usage {
+  padding: var(--md);
+  border-radius: var(--r-row);
+  background: var(--surface-hover);
+  font: var(--control);
+}
+
+.profile .parts b {
+  font: var(--heading);
+}
+
+.profile .block > .action {
+  font: var(--control);
+}
+
+/* a setting: name and help, its control at the end */
+.row-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lg);
+  min-height: 48px;
+  padding: var(--sm) 0;
+}
+
+/* the divider sits midway between two settings */
+.row-setting + .row-setting {
+  margin-top: calc(-1 * var(--setting-gap));
+  border-top: 1px solid var(--line-faint);
+}
+
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row-text small {
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.row-value {
+  display: flex;
+  flex: 0 1 55%;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* a text area takes the row's width below its name */
+.row-setting.wide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sm);
+}
+
+.row-setting.wide .row-value {
   flex: none;
 }
 
-.role-line {
-  font-size: var(--text-sm);
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.member-activity {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -6px 0 16px;
-  font-size: var(--text-sm);
-  color: var(--text-3);
-}
-
-.page-title .chip {
-  max-width: 45%;
-  min-width: 0;
-}
-
-.run-row {
+.row-value > :is(.input, .textarea, .seg, .select, .engine-pick, .effort-pick) {
   width: 100%;
-  border: 0;
-  background: none;
-  text-align: start;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sm);
+}
+
+.profile-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sm);
+}
+
+/* recent runs (design .file rows) */
+.run-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 18px;
-  font-size: var(--text-sm);
+  gap: var(--sm);
+  width: 100%;
+  min-height: 34px;
+  padding: var(--tight) var(--row-pad);
+  border: 0;
+  border-radius: var(--r-button);
+  background: transparent;
+  text-align: left;
   cursor: pointer;
+  transition: background-color var(--touch);
 }
 
-.run-row:hover {
-  background: var(--surface-hover);
+.run-row:hover,
+.run-row[aria-expanded="true"] {
+  background: var(--inset);
 }
 
-.run-row:last-child {
-  border-bottom-left-radius: var(--radius-lg);
-  border-bottom-right-radius: var(--radius-lg);
+.run-row:active {
+  background: var(--surface-press);
 }
 
-.run-row:focus-visible {
-  outline: 0;
-  box-shadow: inset 0 0 0 2px var(--line-strong);
+.run-row > .svgbox {
+  flex: none;
+  color: var(--text-2);
 }
 
-.run-msg {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.run-failed > .svgbox {
+  color: var(--danger);
 }
 
-/* a run's log as readable steps */
+.run-when {
+  flex: none;
+}
+
+.run-row > .grow {
+  flex: 1;
+}
+
+.run-row small {
+  flex: none;
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.run-row small.run-error {
+  flex: 0 1 auto;
+  max-width: 40%;
+  color: var(--danger);
+}
+
+.runs-quiet {
+  padding: var(--tight) var(--row-pad);
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.runs-more {
+  align-self: flex-start;
+}
+
+/* a run's log as readable steps, the raw log a click away */
 .runlog {
-  margin: 0 12px 12px;
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
+  margin: 0 0 var(--xs);
+  border-radius: var(--r-row);
+  background: var(--inset);
 }
 
 .runlog--empty {
-  padding: 12px;
-  font-size: var(--text-sm);
+  padding: var(--md);
+  font: var(--meta);
   color: var(--text-3);
 }
 
 .runlog-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 8px 4px 12px;
-  font-size: var(--text-xs);
+  gap: var(--sm);
+  padding: var(--sm) var(--sm) var(--xs) var(--md);
+  font: var(--meta);
+  color: var(--text-3);
 }
 
-.runlog > .log {
-  margin: 0;
-  background: none;
+.runlog-bar .grow {
+  flex: 1;
 }
 
 .runlog-steps {
   display: grid;
-  gap: 2px;
+  gap: var(--hair);
   max-height: 420px;
   margin: 0;
-  padding: 4px 12px 12px;
+  padding: var(--xs) var(--md) var(--md);
   overflow: auto;
   list-style: none;
 }
@@ -265,20 +278,20 @@
 .runlog-step {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--row-pad);
   align-items: start;
-  padding: 6px 0;
-  font-size: var(--text-sm);
+  padding: var(--tight) 0;
+  font: var(--control);
+  font-weight: 400;
   color: var(--text-2);
 }
 
-.runlog-step > svg,
 .runlog-step > .svgbox {
   margin-top: 3px;
   color: var(--text-4);
 }
 
-/* the text always takes the second column, even if a step has no icon */
+/* the text always takes the second column, even when a step has no icon */
 .runlog-body {
   grid-column: 2;
   min-width: 0;
@@ -299,23 +312,53 @@
 }
 
 .runlog-title.mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font: var(--code);
 }
 
 .runlog-body details summary {
-  margin-top: 4px;
-  font-size: var(--text-xs);
+  margin-top: var(--xs);
+  font: var(--meta);
   color: var(--text-3);
-  cursor: pointer;
+}
+
+.log {
+  max-height: 360px;
+  margin: 0 var(--md) var(--md);
+  padding: var(--row-pad) var(--md);
+  overflow: auto;
+  border-radius: var(--r-inline);
+  background: var(--surface-main);
+  font: var(--code);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.runlog > .log {
+  margin: 0;
+  background: none;
 }
 
 .runlog-body .log {
-  margin: 6px 0 0;
   max-height: 240px;
+  margin: var(--tight) 0 0;
 }
 
-/* the effort picker: with five or more levels the segments tighten, so longer English names fit */
+/* ---- model pickers (setup.tsx, here and in the new-group dialog) */
+
+/* a segmented control in a form field fills it, like the inputs around it */
+.field .seg {
+  width: 100%;
+}
+
+:is(.row-value, .field) .seg button {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 var(--sm);
+}
+
+/* with five or more levels the segments tighten, so longer English names fit */
 .effort-pick {
   display: flex;
   min-width: 0;
@@ -350,11 +393,12 @@
   pointer-events: none;
 }
 
-.seg button.on .corner-dot {
+.seg button[aria-pressed="true"] .corner-dot {
   background: var(--text-1);
 }
 
-/* the session actions wrap rather than overflow when their names are long (English) */
-.set-row .v .input-row {
-  flex-wrap: wrap;
+/* a finished run's check is cut out of its disc (design/css/controls.css .ic-stage-done) */
+.run-row .ic-stage-done .draw {
+  stroke: var(--surface-panel);
+  stroke-width: 2.25;
 }

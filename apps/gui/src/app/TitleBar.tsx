@@ -1,10 +1,11 @@
-// Window chrome: brand and window controls (the whole bar drags the window). On macOS the window
-// keeps its native traffic lights, placed in the bar by the shell (src-tauri/src/mac_titlebar.rs);
-// the brand starts where they really end.
-import { type CSSProperties, useEffect, useState } from "react";
+// Window chrome (design/js/pages/shell.js `chrome`): brand, the reconnect status in the middle, the update
+// hint and window controls (the whole bar drags the window). On macOS the window keeps its native traffic
+// lights, placed in the bar by the shell (src-tauri/src/mac_titlebar.rs); the brand starts where they end.
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, LogoMark, Wordmark } from "../design";
+import { iconMotion } from "../design/helpers";
 import { inTauri } from "../lib/api";
 import { useStore } from "../lib/store";
 import { isMac, win } from "./platform";
@@ -37,6 +38,24 @@ function SwitchHint() {
       <span className="tb-update-dot" />
       {t("shell.drainingShort")}
     </span>
+  );
+}
+
+/** The daemon connection dropped while the app was in use: said in the bar's empty middle, the link
+ *  icon moving until it is back. Nothing else on screen changes. */
+function ConnectionStatus() {
+  const { t } = useTranslation("app");
+  const lost = useStore((s) => s.connected === false && !!s.api);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (lost) iconMotion(ref.current?.querySelector("svg.ic-link"), true);
+  }, [lost]);
+  if (!lost) return null;
+  return (
+    <div ref={ref} className="connection-status" role="status" data-tauri-drag-region>
+      <Icon name="link" size={16} />
+      <span className="clip">{t("shell.reconnecting")}</span>
+    </div>
   );
 }
 
@@ -87,30 +106,43 @@ export function TitleBar() {
     <div
       className={`titlebar ${macLights ? "titlebar--mac" : ""}`}
       style={
-        lights === null ? undefined : ({ "--tb-pad": `${lights > 0 ? lights + LIGHTS_GAP : 16}px` } as CSSProperties)
+        lights === null ? undefined : ({ "--tb-pad": `${lights > 0 ? lights + LIGHTS_GAP : 20}px` } as CSSProperties)
       }
       data-tauri-drag-region
     >
-      <div className="brand" data-tauri-drag-region>
-        <LogoMark size={18} />
+      <span className="brand" data-tauri-drag-region>
+        <LogoMark size={20} />
         <Wordmark height={9} />
-      </div>
+      </span>
+      <ConnectionStatus />
       <div className="tb-right" data-tauri-drag-region>
         <SwitchHint />
         <UpdateButton />
         {inTauri && !isMac && (
           <div className="win-btns">
-            <button title={t("titlebar.minimize")} onClick={async () => (await win()).minimize()}>
-              <Icon name="win-min" size={16} />
+            <button
+              className="tool"
+              title={t("titlebar.minimize")}
+              aria-label={t("titlebar.minimize")}
+              onClick={async () => (await win()).minimize()}
+            >
+              <Icon name="win-min" size={18} />
             </button>
             <button
+              className="tool"
               title={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
+              aria-label={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
               onClick={async () => (await win()).toggleMaximize()}
             >
-              <Icon name={maximized ? "win-restore" : "win-max"} size={16} />
+              <Icon name={maximized ? "win-restore" : "win-max"} size={18} />
             </button>
-            <button className="close" title={t("titlebar.close")} onClick={async () => (await win()).close()}>
-              <Icon name="win-close" size={16} />
+            <button
+              className="tool close"
+              title={t("titlebar.close")}
+              aria-label={t("titlebar.close")}
+              onClick={async () => (await win()).close()}
+            >
+              <Icon name="win-close" size={18} />
             </button>
           </div>
         )}

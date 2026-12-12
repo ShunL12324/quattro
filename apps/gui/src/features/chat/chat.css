@@ -1,672 +1,173 @@
-/* Conversation: messages, bubbles, markdown, mentions, task refs, quick actions, typing. */
+/* The conversation (design/css/chat.css): the stream in the centred column, a member's message with its
+ * head line, the boss's bubble and receipt line, notices, a turn's steps, decisions, attachments.
+ * The markdown rules at the end also serve task bodies and library documents (.md). */
 
-/* Chat: messages, the boss's bubble, events, dimension rules, typing. */
-.chat {
-  display: flex;
-  flex-direction: column;
-  padding: 6px 0;
-  min-height: 100%;
-}
+/* ------------------------------------------------------------------ column, stream */
 
-/* final: actions sit under the text in a lane each message reserves inside itself (26px: the 24px
- * buttons 1px below the text, and 1px to spare). It has to be inside: a row out of view is not
- * painted (content-visibility below), and what sticks out of it is clipped, so the buttons'
- * bottom could not be clicked. */
-.msg {
-  position: relative;
+/* the stream above, the dock with the composer below it (design .conversation) */
+.chat-col {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 12px;
-  padding: 2px 28px 26px;
-}
-
-.msg-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 20px;
-  margin-bottom: 2px;
-}
-
-.msg-name {
-  font-weight: var(--weight-semibold);
-  font-size: var(--text-sm);
-}
-
-/* the time sits in the actions row: after the buttons, or before them under the boss's bubble */
-.msg-time {
-  align-self: center;
-  padding: 0 6px;
-  font-size: var(--text-2xs);
-  color: var(--text-4);
-  font-variant-numeric: tabular-nums;
-}
-
-.msg--boss .msg-time {
-  order: -1;
-}
-
-/* message text: set for reading long reports (see the markdown rules further down) */
-.msg-body {
-  font-size: var(--text-body-size);
-  line-height: 1.7;
-  color: var(--text-body);
-}
-
-.msg-body code,
-code.c {
-  font-family: var(--font-mono);
-  font-size: 0.84em;
-  padding: 1px 5px;
-  border-radius: var(--radius-xs);
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line-faint);
-}
-
-/* inline tokens: mentions lighter, code gets an edge so it does not disappear */
-.mention {
-  font-size: 0.93em;
-  font-weight: var(--weight-medium);
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  color: var(--text-1);
-  background: var(--surface-hover);
-}
-
-/* @boss is a mention like any other (amber stays reserved for decisions waiting on the boss) */
-.mention--boss {
-  font-weight: var(--weight-semibold);
-}
-
-.taskref {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 20px;
-  padding: 0 7px 0 6px;
-  vertical-align: 1px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
-  background: var(--surface-sunken);
-
-  /* reads as a button: a hairline edge, brighter on hover */
-  box-shadow: inset 0 0 0 1px var(--line-faint);
-  cursor: pointer;
-  max-width: 100%;
-  transition:
-    background var(--dur-fast),
-    box-shadow var(--dur-fast),
-    color var(--dur-fast);
-}
-
-/* a request for the boss: a flat soft-amber row that clears once answered */
-.msg--needs {
-  margin: 2px 16px;
-  border-radius: var(--radius-lg);
-  background: var(--signal-wash);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal-line) 32%, transparent);
-  transition: background 180ms var(--ease-standard);
-  padding: 10px 12px 30px;
-}
-
-/* the boss: right-aligned flat bubble, with who it woke underneath */
-.msg--boss {
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
-  justify-items: end;
-}
-
-.bubble {
-  max-width: min(880px, 86%);
-  padding: 10px 14px;
-  border-radius: 14px 14px 4px;
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
-  font-size: var(--text-body-size);
-  line-height: 1.7;
-  color: var(--text-body);
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  container-type: inline-size;
 }
 
-.bubble-quote {
-  margin: -2px 0 7px;
-  padding: 0 0 7px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-  width: 100%;
-  margin-bottom: 4px;
-  border-top: 0;
-  border-left: 0;
-  border-right: 0;
-  background: none;
-  text-align: start;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-  cursor: pointer;
-  border-radius: 4px;
-  transition: color var(--dur-fast);
+/* design .history: it fades out under the group header and into the dock */
+.chat-scroll {
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  mask-image: linear-gradient(transparent, #000 44px, #000 calc(100% - 8px), transparent);
+  scrollbar-width: none;
 }
 
-/* a notice from the app (someone joined or left, a turn failed, the team paused): centred and quiet,
- * like the date divider; a failure keeps its next steps beside it */
-.event {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 8px;
-  margin: 10px 28px;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-}
-
-.event-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: min(560px, 100%);
-  min-width: 0;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-panel);
-  line-height: var(--lh-xs);
-}
-
-.event-pill > svg {
-  flex: none;
-  color: var(--text-4);
-}
-
-.event-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.event-time {
-  flex: none;
-  color: var(--text-4);
-  font-variant-numeric: tabular-nums;
-}
-
-/* a notice that leaves values out (a member's wake-up note): the pill opens the full text below it */
-.event-pill--more {
-  border: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition: background-color var(--dur-instant);
-}
-
-.event-pill--more:hover,
-.event-pill--more[aria-expanded="true"] {
-  background: var(--surface-hover);
-}
-
-.event-text--line {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.event-detail {
-  flex-basis: 100%;
-  max-width: min(560px, 100%);
-  padding: 0 12px;
-  text-align: center;
-  line-height: var(--lh-xs);
-  color: var(--text-3);
-  overflow-wrap: anywhere;
-  animation: read-in var(--dur-fast) var(--ease-enter);
-}
-
-.event b {
-  color: var(--text-2);
-  font-weight: var(--weight-medium);
-}
-
-.event--danger,
-.event--danger b,
-.event--danger .event-pill > svg {
-  color: var(--danger);
-}
-
-.event--danger .event-pill {
-  background: var(--danger-soft);
-}
-
-/* date divider: faint hairlines around a quiet date */
-.rule {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 18px 28px 10px;
-  font-size: var(--text-xs);
-  color: var(--text-4);
-}
-
-.rule::before,
-.rule::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line-faint);
-}
-
-/* typing: a reserved line above the composer for whoever is answering the boss */
-.typing {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 22px;
-  padding: 0 6px;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-  min-width: 0;
-  max-width: 100%;
-}
-
-.typing b {
-  color: var(--text-2);
-  font-weight: var(--weight-medium);
-}
-
-.typing .q4 {
-  display: inline-flex;
-  gap: 3px;
-  margin-left: 2px;
-}
-
-.typing .q4 i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--text-2);
-  animation: q4 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-
-.typing .q4 i:nth-child(2) {
-  animation-delay: 0.12s;
-}
-
-.typing .q4 i:nth-child(3) {
-  animation-delay: 0.24s;
-}
-
-.typing .q4 i:nth-child(4) {
-  animation-delay: 0.36s;
-}
-
-/* quick actions: ghost buttons under the message, shown on hover / focus.
- * Members: they sit in the gap below the text (absolutely, so nothing shifts).
- * Boss: under the bubble, right-aligned. No recipient line: the reply quote or @ says who. */
-.msg-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.msg-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-fast);
-}
-
-.msg-main {
-  position: relative;
-}
-
-/* a little air between the text and the ghost row (still inside the gap to the next message) */
-.msg-main > .msg-actions {
-  position: absolute;
-  top: calc(100% + 1px);
-  z-index: 2;
-  left: -5px;
-}
-
-.msg:hover .msg-tools,
-.msg:focus-within .msg-tools {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.msg-actions .icon-btn {
-  color: var(--text-4);
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-}
-
-/* ghost actions: colour only, no fill on hover / press */
-.msg-actions .icon-btn:is(:hover, :active) {
-  color: var(--text-1);
-  background: none;
-}
-
-.msg-actions .icon-btn.done {
-  color: var(--ok);
-}
-
-.event a {
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-  text-decoration-thickness: 1px;
-}
-
-/* the conversation and its composer: wide enough for dev reports (code, tables, logs), capped so
- * prose lines stay readable on very wide windows */
+/* the group header, the messages and the composer share one centred column */
 .chat,
-.composer-wrap {
-  width: 100%;
-  max-width: var(--content-max);
+.dock {
+  width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
   margin-inline: auto;
 }
 
-.bubble-files {
+.chat {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
+  flex-direction: column;
+  gap: var(--section);
+  min-height: 100%;
+  padding: var(--section) 0 var(--lg);
 }
 
-.bubble-files .att-x {
-  display: none;
-}
-
-/* the composer floats over the conversation (transparent dock): messages scroll beneath it,
- * and the scroller keeps --dock-h free at the bottom so the last message clears it */
-.chat-col {
-  display: grid;
-  min-height: 0;
-  height: 100%;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.chat-scroll {
-  display: block;
-  overflow: hidden auto;
-  padding: 12px 0 6px;
-}
-
-.files {
-  display: grid;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--surface-sunken);
-}
-
-.file-row {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 64px 76px;
-  gap: 10px;
-  align-items: center;
-  padding: 8px 12px;
-  font-size: var(--text-xs);
-  box-shadow: inset 0 -1px 0 var(--line-faint);
-  cursor: pointer;
-}
-
-.file-row:last-child {
-  box-shadow: none;
-}
-
-.taskref-txt {
+.chat-col .clip {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.taskref:hover {
-  background: var(--surface-hover);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--text-1);
-}
-
-.msg-body,
-.bubble,
-.event {
-  overflow-wrap: anywhere;
 }
 
 .chat-empty {
   margin: auto;
   padding: 80px 0;
   text-align: center;
+  font: var(--item);
   color: var(--text-4);
-  font-size: var(--text-sm);
 }
 
-.bubble-quote:hover {
-  color: var(--text-1);
+/* rows out of view are not laid out or painted (a long conversation opens and scrolls as fast as a
+ * short one); rows whose cards cast a shadow past their edge are always painted */
+.chat > .message:not(:has(.decision, .sheet)),
+.chat > :is(.notice, .wake-note) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
 }
 
-.bubble-quote-txt {
+.chat > :is(.notice, .wake-note) {
+  contain-intrinsic-size: auto 18px;
+}
+
+/* ------------------------------------------------------------------ messages */
+
+.message {
+  position: relative;
+  display: flex;
+  align-items: start;
+  gap: var(--md);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: var(--r-row);
+  outline: 0;
 }
 
-.msg-main .bubble-quote {
-  width: fit-content;
-  margin: 2px 0 4px;
+.message > :is(.av, .relay-av) {
+  --s: 36px;
 }
 
-.typing-txt {
+.message-in {
+  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.bubble-files:first-child {
-  margin-top: 0;
+/* name, role, time and actions on one line */
+.msg-by {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sm);
+  height: var(--section);
+  min-width: 0;
+  margin-bottom: var(--xs);
+  font: var(--item);
 }
 
-.msg-head + .bubble-files {
-  margin-top: 4px;
-}
-
-:is(.msg-body, .bubble, .md) {
-  /* CJK: a little space between Chinese and Latin/numbers where the author left none, no
-   * punctuation at a line start, proportional figures in running text */
-  text-autospace: normal;
-  line-break: strict;
-  font-variant-numeric: proportional-nums;
-}
-
-:is(.msg-body, .bubble, .md) p {
-  margin: 0;
-}
-
-/* lists, code, quotes: none of the browser's own margins (a quote's 40px sides, a list's 1em);
- * the gaps between blocks are set just below */
-:is(.msg-body, .bubble, .md) :is(ul, ol, pre, blockquote) {
-  margin: 0;
-}
-
-/* blocks: paragraphs and blocks 10px apart, list items 3px, so a report's structure shows */
-:is(.msg-body, .bubble, .md) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
-  margin-top: 10px;
-}
-
-:is(.msg-body, .bubble, .md) li + li {
-  margin-top: 3px;
-}
-
-/* a paragraph that is only bold text acts as a section title: more room above than below */
-:is(.msg-body, .bubble, .md) > .md-title:not(:first-child) {
-  margin-top: 16px;
-}
-
-:is(.msg-body, .bubble, .md) > .md-title + * {
-  margin-top: 6px;
-}
-
-:is(.msg-body, .bubble, .md) :is(ul, ol) {
-  padding-left: 1.4em;
-}
-
-:is(.msg-body, .bubble, .md) li::marker {
-  color: var(--text-3);
-}
-
-:is(.msg-body, .bubble, .md) :is(strong, b) {
-  font-weight: var(--weight-semibold);
+.msg-by b {
+  flex: none;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: var(--section);
+  letter-spacing: -0.01em;
   color: var(--text-1);
 }
 
-:is(.msg-body, .bubble, .md) pre {
-  max-width: 100%;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-  overflow-x: auto;
-  overflow-wrap: normal;
-  font-size: 12.5px;
-  line-height: 1.6;
-  font-variant-numeric: tabular-nums;
+.msg-by small {
+  font: var(--meta);
+  color: var(--text-4);
 }
 
-/* inline code: a quiet chip that does not outweigh the words around it, and keeps its shape when
- * it wraps */
-:is(.msg-body, .bubble, .md) code {
-  font-family: var(--font-mono);
-  font-size: 0.86em;
-  padding: 1px 4px;
-  border-radius: var(--radius-xs);
-  color: var(--text-1);
-  background: var(--surface-sunken);
-  box-shadow: none;
-  box-decoration-break: clone;
+.msg-by time {
+  margin-left: var(--hair);
 }
 
-:is(.msg-body, .bubble, .md) pre code {
-  font-size: inherit;
-  padding: 0;
-  background: none;
-  box-shadow: none;
+.msg-by :is(.msg-acts, .im-tag, .relay-tag) {
+  align-self: center;
 }
 
-:is(.msg-body, .bubble, .md) :is(h1, h2, h3) {
-  margin: 16px 0 6px;
-  font-size: var(--text-lg);
-  line-height: var(--lh-lg);
-  font-weight: var(--weight-semibold);
+.message time:not(.metrics time) {
+  flex: none;
+  font: var(--meta);
+  color: var(--text-4);
+  font-variant-numeric: var(--numbers);
 }
 
-:is(.msg-body, .bubble, .md) :is(h4, h5, h6) {
-  margin: 14px 0 4px;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+/* time and actions while the message is hovered or focused */
+.message time:not(.metrics time),
+.msg-acts {
+  opacity: 0;
+  transition: opacity var(--fade);
 }
 
-:is(.msg-body, .bubble, .md) > :first-child,
-.bubble-quote + :not(.bubble-files) {
-  margin-top: 0;
+.message:is(:hover, :focus-within) :is(.msg-acts, time) {
+  opacity: 1;
 }
 
-.md-table {
-  max-width: 100%;
-  overflow-x: auto;
+.msg-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hair);
 }
 
-.md-table table {
-  border-collapse: collapse;
-  font-size: var(--text-md);
-  line-height: var(--lh-md);
-  overflow-wrap: normal;
-  font-variant-numeric: tabular-nums;
+.msg-acts .tool.mini {
+  height: var(--section);
 }
 
-.md-table :is(th, td) {
-  padding: 6px 24px 6px 0;
-  text-align: left;
-  border-bottom: 1px solid var(--line-faint);
-  white-space: nowrap;
+.msg-acts .tool.done {
+  color: var(--ok);
 }
 
-.md-table th {
-  color: var(--text-3);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-:is(.msg-body, .bubble, .md) blockquote {
-  padding-left: 12px;
-  border-left: 2px solid var(--line);
+.msg-text {
+  font: var(--reading);
   color: var(--text-2);
-}
-
-:is(.msg-body, .bubble, .md) hr {
-  margin: 10px 0;
-  border: 0;
-  border-top: 1px solid var(--line-faint);
-}
-
-:is(.msg-body, .bubble, .md) img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-top: 6px;
-  border-radius: var(--radius-sm);
-}
-
-:is(.msg-body, .bubble, .md) a {
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-  text-decoration-thickness: 1px;
-}
-
-:is(.msg-body, .bubble, .md) li input[type="checkbox"] {
-  margin: 0 6px 0 0;
-  vertical-align: -1px;
-  accent-color: var(--text-2);
-}
-
-:is(.msg-body, .bubble, .md) ul:has(input[type="checkbox"]) {
-  list-style: none;
-  padding-left: 2px;
-}
-
-.md {
-  min-width: 0;
   overflow-wrap: anywhere;
-  font-size: var(--text-md);
-  line-height: 1.6;
+  text-wrap: pretty;
 }
 
-.md p:first-child {
-  margin-top: 0;
-}
-
-.chat-col > .chat-scroll,
-.chat-col > .composer-wrap {
-  grid-area: 1 / 1;
-}
-
-.chat-col > .chat-scroll {
-  padding-bottom: calc(var(--dock-h, 0px) + 6px);
-}
-
-/* a message reached from the side panel flashes once */
-.msg.flash {
-  animation: msg-flash 1.4s var(--ease-standard);
+/* a message reached from elsewhere (a quote, the pin, the side panel) lights up once */
+.message.flash {
+  animation: msg-flash 1.4s var(--ease);
 }
 
 @keyframes msg-flash {
   0%,
   35% {
-    background: var(--surface-raised);
+    background: var(--surface-hover);
   }
 
   100% {
@@ -674,73 +175,92 @@ code.c {
   }
 }
 
-/* a decision the boss has answered: neutral, never amber */
-.decided {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-2xs);
-  color: var(--text-3);
-  background: var(--surface-hover);
-}
-
-/* the next step beside a failure notice */
-.event-acts {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-}
-
-/* the boss's bubble and the lane under it, as wide as the bubble (the lane sits in the gap below,
- * so nothing shifts): a "via" tag at the bubble's left edge; the time and buttons, then 已读 flush
- * with its right edge */
-.boss-col {
-  position: relative;
-  display: grid;
-  max-width: min(880px, 86%);
-  min-width: 0;
-}
-
-.boss-col > .bubble {
-  max-width: none;
-  justify-self: end;
-}
-
-/* under the bubble: at least as wide as it, and wider to the left when what it holds needs it
- * (a short bubble with its read mark, a "via WeChat" tag and the actions) */
-.boss-lane {
-  position: absolute;
-  top: calc(100% + 1px);
-  right: -4px;
-  z-index: 2;
+/* the message a reply answers: one line that jumps to it */
+.quote {
   display: flex;
-  gap: 6px;
   align-items: center;
-  width: max-content;
-  min-width: calc(100% + 4px);
+  gap: var(--sm);
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--xs) 0 var(--tight) calc(-1 * var(--xs));
+  padding: 0 var(--xs);
+  border: 0;
+  border-radius: var(--r-inline);
+  background: none;
+  font: var(--control);
+  color: var(--text-4);
+  text-align: left;
+  cursor: pointer;
 }
 
-.boss-lane > .msg-actions {
-  margin-left: auto;
+.quote:hover {
+  background: var(--surface-hover);
+  color: var(--text-1);
 }
 
-/* the lane reaches 4px past the bubble for the buttons' hit area; the mark itself lines up with the bubble */
-.boss-lane > .read-mark {
-  margin-right: 4px;
+/* ------------------------------------------------------------------ the boss */
+
+.message.own {
+  justify-content: flex-end;
+}
+
+.own .message-in {
+  flex: none;
+  max-width: 86%;
+}
+
+.own .quote {
+  margin: 0 calc(-1 * var(--xs)) var(--tight) auto;
+}
+
+.own .msg-text {
+  padding: var(--md) var(--lg);
+  border-radius: 22px 22px 8px;
+  background: var(--surface-raised);
+  color: var(--text-1);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+/* actions, time, who has read it */
+.receipt {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: var(--xs);
+  height: var(--section);
+  margin-top: var(--xs);
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.receipt time {
+  margin-right: var(--tight);
+}
+
+/* an earlier boss message keeps its line in the gap below it (inside its own box, so a row out of
+ * view does not clip it), without the readers: those show under the latest one */
+.chat > .own:has(~ .own) {
+  padding-bottom: var(--section);
+  margin-bottom: calc(-1 * var(--section));
+}
+
+.chat > .own:has(~ .own) .receipt {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+}
+
+.chat > .own:has(~ .own) .read-mark {
+  display: none;
 }
 
 .read-mark {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 5px;
-  font-size: var(--text-2xs);
-  color: var(--text-3);
-  transition: opacity var(--dur-fast) var(--ease-standard);
-  animation: read-in var(--dur-slow) var(--ease-enter);
+  gap: var(--xs);
+  animation: read-in var(--step) var(--ease);
 }
 
 .read-avs {
@@ -748,12 +268,11 @@ code.c {
 }
 
 .read-avs .av {
-  width: 16px;
-  height: 16px;
+  --s: 16px;
 }
 
 .read-avs .av + .av {
-  margin-left: -4px;
+  margin-left: calc(-1 * var(--xs));
 }
 
 @keyframes read-in {
@@ -763,134 +282,565 @@ code.c {
   }
 }
 
-/* rows out of view are not laid out or painted (a long conversation opens and scrolls as fast as a
- * short one); the browser keeps each row's last real height once it has been seen */
-.chat > :is(.msg, .event) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 96px;
-}
-
-/* a single line break in a message is a line break (the parser keeps it as a newline in the text) */
-:is(.msg-body, .bubble, .md, .needs-text) :is(p, li, td, th) {
-  white-space: pre-line;
-}
-
-/* an attachment in a message is a button that opens it */
-.bubble-files .att {
-  border: 0;
-  font: inherit;
-  font-size: var(--text-xs);
-  color: inherit;
-  cursor: pointer;
-  transition: background var(--dur-fast);
-}
-
-.bubble-files .att:hover {
-  background: var(--surface-hover);
-}
-
-/* an image is shown, not named; it opens full size */
-.att-img {
-  display: block;
-  max-width: min(560px, 100%);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--surface-sunken);
-  cursor: zoom-in;
-}
-
-.att-img img {
-  display: block;
-  max-width: 100%;
-  max-height: 380px;
-  object-fit: contain;
-  transition: opacity var(--dur-fast);
-}
-
-.att-img:hover img {
-  opacity: 0.92;
-}
-
-/* an image a message shows where it stands in its text, with its caption */
-.att-img--inline {
-  display: grid;
-  margin: 6px 0;
-  justify-items: start;
-}
-
-.att-caption {
-  padding: 6px 10px 8px;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-  text-align: start;
-}
-
-/* a file a message links to: a small chip inside the text */
-.att-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  font: inherit;
-  font-size: 0.92em;
-  vertical-align: baseline;
-  color: var(--text-1);
-  background: var(--surface-hover);
-  cursor: pointer;
-  transition: background var(--dur-fast);
-}
-
-.att-inline:hover {
-  background: var(--line);
-}
-
-.att-inline > svg {
-  color: var(--text-3);
-}
-
 /* an IM channel's quiet mark: a boss message written there, or a message the lead pushed there */
 .im-tag {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 18px;
-  padding: 0 7px;
+  height: 20px;
+  padding: 0 var(--sm);
   border-radius: var(--radius-pill);
-  font-size: var(--text-2xs);
+  font: var(--meta);
   color: var(--text-3);
-  background: var(--line-faint);
+  background: var(--surface-hover);
   white-space: nowrap;
 }
 
-/* messages between groups (Relay.tsx): another group's lead, where it came from, where it went */
-.relay-av {
+/* ------------------------------------------------------------------ notices */
+
+/* from the app, not a voice in the conversation: centred and quiet (a day starts with one too) */
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--xs) var(--tight);
+  min-width: 0;
+  font: var(--meta);
+  color: var(--text-4);
+  text-align: center;
+  overflow-wrap: anywhere;
+  outline: 0;
+}
+
+.notice.alert {
+  color: var(--danger);
+}
+
+/* a long notice wraps beside its icon, not below it */
+.notice-text {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.notice-acts {
+  display: inline-flex;
+  gap: var(--hair);
+}
+
+.notice-acts .btn.mini {
+  height: 22px;
+  font: var(--meta);
+}
+
+/* a wake-up: one line, its note folded away */
+.wake-note {
+  font: var(--meta);
+  color: var(--text-4);
+  text-align: center;
+  outline: 0;
+}
+
+.wake-note summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+  max-width: 100%;
+  padding: var(--xs) var(--sm);
+  border-radius: var(--r-button);
+  cursor: pointer;
+}
+
+.wake-note summary:hover {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+
+.wake-note p {
+  margin: 0;
+  padding: var(--tight) 0 0;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.notice.flash,
+.wake-note.flash {
+  animation: msg-flash 1.4s var(--ease);
+}
+
+/* ------------------------------------------------------------------ folds (steps, wake-ups, answers) */
+
+.chat-col details > summary {
+  list-style: none;
+}
+
+.chat-col details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-col summary .ic-chevron-right {
+  transition: rotate var(--step) var(--ease);
+}
+
+.chat-col details[open] > summary .ic-chevron-right {
+  rotate: 90deg;
+}
+
+.chat-col details[open] > :not(summary) {
+  animation: chat-arrive var(--step) var(--ease);
+}
+
+@supports (interpolate-size: allow-keywords) {
+  .chat-col details {
+    interpolate-size: allow-keywords;
+  }
+
+  .chat-col details::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size var(--shift) var(--flow),
+      content-visibility var(--shift) allow-discrete;
+  }
+
+  .chat-col details[open]::details-content {
+    block-size: auto;
+  }
+}
+
+@keyframes chat-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ------------------------------------------------------------------ a turn's steps */
+
+.steps {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--sm);
+  color: var(--text-4);
+}
+
+.steps-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sm);
+  width: fit-content;
+  min-height: 26px;
+  margin-left: calc(-1 * var(--xs));
+  padding-inline: var(--xs);
+  border-radius: var(--r-button);
+  font: var(--meta);
+}
+
+summary.steps-head {
+  cursor: pointer;
+}
+
+summary.steps-head:hover {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+
+.steps .metrics {
+  gap: var(--sm);
+}
+
+.steps .metrics b {
+  color: var(--text-3);
+}
+
+.steps .metrics > span:nth-child(2) {
+  min-width: calc(80px + var(--md));
+}
+
+.steps .metrics > span::after,
+.steps .metrics:has(+ .steps-files)::after {
+  content: "·";
+  color: var(--text-4);
+}
+
+.steps .metrics > span::after {
+  margin-left: var(--sm);
+}
+
+.steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sm);
+  margin-top: var(--xs);
+  padding: var(--md);
+  border-radius: var(--r-row);
+  background: var(--surface-hover);
+}
+
+/* 进行中: the steps glyph's lines pulse in turn */
+.rhythm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+}
+
+.rhythm .ln {
+  animation: rhythm 2.4s var(--flow) infinite;
+}
+
+.rhythm .ln:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.rhythm .ln:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes rhythm {
+  0%,
+  50%,
+  100% {
+    opacity: 1;
+  }
+
+  24% {
+    opacity: 0.28;
+  }
+}
+
+/* ------------------------------------------------------------------ decisions */
+
+.decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md);
+  max-width: 544px;
+  margin-top: var(--sm);
+  padding: var(--xl);
+  border-radius: var(--r-block);
+  background: var(--surface-panel);
+  box-shadow: var(--lift);
+  overflow: hidden;
+}
+
+.decision .attention {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  font: var(--control);
+  font-weight: 600;
+  color: var(--signal);
+}
+
+.decision h3 {
+  margin: 0;
+  font: var(--heading);
+  color: var(--text-1);
+}
+
+.decision-body {
+  font: var(--control);
+  font-weight: 400;
+  line-height: 1.8;
+  color: var(--text-3);
+}
+
+.decision-text {
+  font: var(--reading);
+  color: var(--text-2);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sm);
+  margin-top: var(--xs);
+}
+
+.choices .choice {
+  justify-content: start;
+  gap: var(--sm);
+  height: auto;
+  min-height: var(--row);
+  padding-block: var(--sm);
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+}
+
+.choices .choice:is(:hover, [aria-checked="true"]) {
+  background: var(--inset);
+  color: var(--text-1);
+}
+
+.choices .choice[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--text-1);
+}
+
+.choice-letter {
+  flex: none;
+  width: var(--lg);
+  font: var(--meta);
+  color: var(--text-4);
+  text-align: center;
+}
+
+.choice-label {
+  min-width: 0;
+}
+
+.choices small {
+  flex: none;
+  margin-left: auto;
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.decision-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sm);
+}
+
+/* 确认答复 before an option is picked: an outline, not a faded fill */
+.decision-foot .btn:disabled {
+  opacity: 1;
+  background: transparent;
+  color: var(--text-4);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 400;
+}
+
+.decision[aria-busy="true"] .ic-stage-active {
+  animation: q-spin 0.9s linear infinite;
+}
+
+/* answered: one line in place, the question behind it */
+.decision.answered {
+  display: block;
+  padding: var(--md) var(--lg);
+  border-radius: var(--r-card);
+  background: var(--inset);
+  box-shadow: none;
+  font: var(--control);
+  color: var(--text-3);
+}
+
+.decision.answered > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  margin: calc(-1 * var(--xs)) calc(-1 * var(--sm));
+  padding: var(--xs) var(--sm);
+  border-radius: var(--r-button);
+  cursor: pointer;
+}
+
+.decision.answered > summary:hover {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+
+.decision-done {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sm);
+  min-width: 0;
+}
+
+.decision.answered .decision-body {
+  padding-top: var(--md);
+}
+
+/* ------------------------------------------------------------------ attachments, chips */
+
+.msg-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sm);
+  margin-top: var(--md);
+}
+
+.own .msg-files {
+  justify-content: flex-end;
+}
+
+.msg-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tight);
+  width: 100%;
+}
+
+.own .msg-file-row {
+  justify-content: flex-end;
+}
+
+/* design's sheet: a preview card that opens the image */
+.attachment {
+  position: relative;
+  width: min(364px, 100%);
+}
+
+.sheet {
+  position: relative;
+  display: block;
+  width: min(364px, 100%);
+  padding: var(--tight);
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--surface-panel);
+  box-shadow: var(--lift);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: zoom-in;
+  isolation: isolate;
+}
+
+.attachment .sheet {
+  width: 100%;
+}
+
+/* an image a message shows where it stands in its text */
+:is(.msg-text, .md, .decision-body) .sheet {
+  margin: var(--sm) 0;
+}
+
+.sheet-preview {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  font-size: 11px;
-  font-weight: var(--weight-semibold);
+  min-height: 108px;
+  padding: var(--tight);
+  border-radius: 13px;
+  overflow: hidden;
+  background-color: var(--inset);
+  background-image: radial-gradient(var(--line) 0.85px, transparent 0.95px);
+  background-position: center;
+  background-size: 12px 12px;
+}
+
+.sheet-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 268px;
+  margin: 0;
+  border-radius: var(--r-inline);
+  object-fit: contain;
+  transition: transform var(--shift) var(--settle);
+}
+
+.sheet:hover .sheet-preview img {
+  transform: scale(1.02);
+}
+
+.sheet-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  min-width: 0;
+  padding: var(--row-pad) var(--tight) var(--xs);
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.sheet-name {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--control);
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 存入群资料 on the card while it is hovered */
+.save-file {
+  position: absolute;
+  top: var(--md);
+  right: var(--md);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity var(--fade),
+    translate var(--step) var(--ease),
+    background-color var(--touch);
+}
+
+.attachment:is(:hover, :focus-within) .save-file {
+  opacity: 1;
+  translate: none;
+}
+
+.save-file:hover {
+  background: var(--surface-raised);
+}
+
+/* a task, a library document or a file in the text (design .text .ref) */
+.btn.ref {
+  max-width: 100%;
+  height: 24px;
+  gap: var(--xs);
+  padding: 0 var(--sm);
+  border-radius: 8px;
+  vertical-align: calc(-1 * var(--hair));
+  background: var(--inset);
+  font: var(--control);
+  color: var(--text-1);
+}
+
+.btn.ref:hover {
+  background: var(--surface-hover);
+}
+
+.ref-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+/* focus rings on the conversation's own controls */
+:is(.quote, .sheet, .chat-col .tool):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------------ messages between groups */
+
+.relay-av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--s, 28px);
+  height: var(--s, 28px);
+  border-radius: calc(var(--s, 28px) * 0.32);
+  font: var(--control);
   color: var(--text-2);
-  background: var(--surface-sunken);
-  box-shadow: var(--well-shadow);
+  background: var(--inset);
+  box-shadow: 0 0 0 1px var(--edge);
 }
 
 .relay-tag {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 7px;
+  gap: var(--xs);
+  height: 20px;
+  padding: 0 var(--sm);
   border-radius: var(--radius-pill);
-  font-size: var(--text-2xs);
+  font: var(--meta);
   color: var(--text-3);
-  background: var(--line-faint);
+  background: var(--surface-hover);
   white-space: nowrap;
 }
 
@@ -917,10 +867,14 @@ code.c {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin-top: 6px;
-  font-size: var(--text-2xs);
+  gap: var(--xs);
+  margin-top: var(--tight);
+  font: var(--meta);
   color: var(--text-3);
+}
+
+.own .relay-to {
+  justify-content: flex-end;
 }
 
 .relay-target {
@@ -945,4 +899,190 @@ code.c {
 
 .relay-target--failed .relay-why {
   color: inherit;
+}
+
+/* ------------------------------------------------------------------ narrow column */
+
+@container (max-width: 610px) {
+  .chat,
+  .dock {
+    --chat-inset: var(--lg);
+  }
+
+  .chat {
+    gap: var(--xl);
+  }
+
+  .message {
+    gap: var(--sm);
+  }
+
+  .decision {
+    padding: var(--lg);
+  }
+
+  .steps-head {
+    gap: var(--hair) var(--tight);
+  }
+
+  .steps .metrics {
+    gap: var(--tight);
+  }
+
+  .steps .metrics > span::after {
+    margin-left: var(--tight);
+  }
+}
+
+/* ------------------------------------------------------------------ markdown (messages, tasks, library) */
+
+:is(.msg-text, .md, .decision-body) {
+  /* CJK: a little space between Chinese and Latin/numbers where the author left none, no
+   * punctuation at a line start, proportional figures in running text */
+  text-autospace: normal;
+  line-break: strict;
+  font-variant-numeric: proportional-nums;
+}
+
+.md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--item);
+  line-height: 1.6;
+}
+
+/* none of the browser's own margins; the gaps between blocks are set just below */
+:is(.msg-text, .md, .decision-body) :is(p, ul, ol, pre, blockquote) {
+  margin: 0;
+}
+
+/* a single line break in a message is a line break (the parser keeps it as a newline in the text) */
+:is(.msg-text, .md, .decision-body, .needs-text) :is(p, li, td, th) {
+  white-space: pre-line;
+}
+
+/* blocks: paragraphs and blocks 10px apart, list items 3px, so a report's structure shows */
+:is(.msg-text, .md, .decision-body) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
+  margin-top: var(--row-pad);
+}
+
+:is(.msg-text, .md, .decision-body) li + li {
+  margin-top: 3px;
+}
+
+/* a paragraph that is only bold text acts as a section title: more room above than below */
+:is(.msg-text, .md, .decision-body) > .md-title:not(:first-child) {
+  margin-top: var(--lg);
+}
+
+:is(.msg-text, .md, .decision-body) > .md-title + * {
+  margin-top: var(--tight);
+}
+
+:is(.msg-text, .md, .decision-body) > :first-child {
+  margin-top: 0;
+}
+
+:is(.msg-text, .md, .decision-body) :is(ul, ol) {
+  padding-left: 1.4em;
+}
+
+:is(.msg-text, .md, .decision-body) li::marker {
+  color: var(--text-4);
+}
+
+:is(.msg-text, .md, .decision-body) :is(strong, b) {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+/* inline code: a quiet chip that keeps its shape when it wraps (design base.css code) */
+:is(.msg-text, .md, .decision-body) code {
+  padding: 1px var(--tight);
+  border-radius: var(--r-inline);
+  background: var(--surface-hover);
+  font: var(--code);
+  color: var(--text-1);
+  box-decoration-break: clone;
+}
+
+:is(.msg-text, .md, .decision-body) pre {
+  max-width: 100%;
+  padding: var(--md);
+  border-radius: var(--r-row);
+  background: var(--surface-sunken);
+  overflow-x: auto;
+  overflow-wrap: normal;
+  font: var(--code);
+  font-variant-numeric: var(--numbers);
+}
+
+:is(.msg-text, .md, .decision-body) pre code {
+  padding: 0;
+  background: none;
+}
+
+:is(.msg-text, .md, .decision-body) :is(h1, h2, h3) {
+  margin: var(--lg) 0 var(--tight);
+  font: var(--heading);
+}
+
+:is(.msg-text, .md, .decision-body) :is(h4, h5, h6) {
+  margin: var(--md) 0 var(--xs);
+  font: var(--item);
+  font-weight: 600;
+}
+
+.md-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.md-table table {
+  border-collapse: collapse;
+  font: var(--item);
+  overflow-wrap: normal;
+  font-variant-numeric: var(--numbers);
+}
+
+.md-table :is(th, td) {
+  padding: var(--tight) var(--section) var(--tight) 0;
+  border-bottom: 1px solid var(--line-faint);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.md-table th {
+  font: var(--control);
+  color: var(--text-3);
+}
+
+:is(.msg-text, .md, .decision-body) blockquote {
+  padding-left: var(--md);
+  border-left: 2px solid var(--line);
+  color: var(--text-3);
+}
+
+:is(.msg-text, .md, .decision-body) hr {
+  margin: var(--row-pad) 0;
+  border: 0;
+  border-top: 1px solid var(--line-faint);
+}
+
+:is(.msg-text, .md, .decision-body) a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+:is(.msg-text, .md, .decision-body) li input[type="checkbox"] {
+  margin: 0 var(--tight) 0 0;
+  vertical-align: -1px;
+  accent-color: var(--text-2);
+}
+
+:is(.msg-text, .md, .decision-body) ul:has(input[type="checkbox"]) {
+  padding-left: var(--hair);
+  list-style: none;
 }

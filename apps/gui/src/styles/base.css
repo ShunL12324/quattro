@@ -120,11 +120,8 @@ code {
 
 /* No layout shift: scroll areas keep the scrollbar's room whether or not it is showing. */
 .chat-scroll,
-.rail-list,
 .app .page,
 .panel-tab,
-.ml-rows,
-.needs-list,
 .sheet-body,
 .runlog-steps,
 .log,
@@ -257,17 +254,6 @@ body,
 
 .svgbox {
   display: contents;
-}
-
-button.rail-item,
-button.ml-row {
-  border: 0;
-  background-color: transparent;
-  text-align: start;
-}
-
-button.rail-item.on {
-  background-color: var(--surface-raised);
 }
 
 button.taskref {

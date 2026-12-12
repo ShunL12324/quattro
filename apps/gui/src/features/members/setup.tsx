@@ -141,18 +141,17 @@ export function EffortPicker({
   const m = models.find((x) => x.id === model) ?? models.find((x) => x.default);
   const efforts = m?.efforts ?? [];
   if (!efforts.length) return <span className="t4 small">{m ? t("setup.noEffort") : "—"}</span>;
-  // null = the model's default; the default level carries a corner badge and picking it stores null
+  // null = the model's default; the default level carries a corner dot (its name in the tooltip, so it
+  // cannot cover the compact segment's label) and picking it stores null
   const def = m?.default_effort && efforts.includes(m.default_effort) ? m.default_effort : null;
   const current = value && efforts.includes(value) ? value : (def ?? "default");
-  // with many levels the default is marked by a dot (its name in the tooltip), so it cannot cover a neighbour
   const count = efforts.length + (def ? 0 : 1);
   const options = efforts.map((e) => ({
     value: e,
     label: (
       <span className="effort-opt" title={e === def ? t("setup.default") : undefined}>
         {effortLabel(e)}
-        {e === def &&
-          (count >= 4 ? <span className="corner-dot" /> : <span className="corner-tag">{t("setup.default")}</span>)}
+        {e === def && <span className="corner-dot" />}
       </span>
     ),
   }));
