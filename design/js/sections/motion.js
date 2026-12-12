@@ -31,6 +31,17 @@ Q.sections.motion = (el) => {
       [810, (s) => $("[data-act=fillCode]", s).click()],
     ]),
     frame(
+      "设备切换动效",
+      "操作失败后，按钮在原位变成下一步操作。这里只演示动效，已配对电脑的实际状态见远程控制。",
+      "devices",
+      Q.devicePicker,
+      [
+        [280, (s) => $('[data-act=reconnect]', s)?.click()],
+        [1570, (s) => $('[data-act=devices]', s)?.click()],
+        [2450, (s) => $('[data-id=studio]', s)?.click()],
+      ],
+    ),
+    frame(
       "回看用量",
       "切换时间范围，再拖动曲线。用量、步数和时间跟着同一个位置变化。",
       "chart",
