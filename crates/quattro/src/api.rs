@@ -310,9 +310,8 @@ async fn group_file(
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
     if matches!(q.raw.as_deref(), Some("1" | "true")) {
-        let (path, bytes) =
-            tokio::task::spawn_blocking(move || crate::files::bytes(&dir, &q.path, crate::files::MAX_RAW)).await??;
-        return Ok(crate::served::file(&path, bytes));
+        let path = tokio::task::spawn_blocking(move || crate::files::inside(&dir, &q.path)).await??;
+        return Ok(crate::served::file(&path).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)?.into_response())
 }
@@ -450,8 +449,7 @@ async fn attachment(
         }
         (None, None) => return Err(anyhow::anyhow!("name or path").into()),
     };
-    let bytes = tokio::fs::read(&path).await?;
-    Ok(crate::served::file(&path, bytes))
+    Ok(crate::served::file(&path).await?)
 }
 
 #[derive(Deserialize)]
