@@ -2,9 +2,9 @@
   const { $, i, av, tool, btn, toggle, row, seg, sheet, root } = Q;
   const field = (title, value = "") => `<label class="stack">${title}<input class="field" value="${value}"></label>`;
   const engines = [
-    ["claude", "Claude Code"],
-    ["codex", "Codex"],
-    ["agy", "Antigravity"],
+    ["claude", "Claude Code", "可用"],
+    ["codex", "Codex", "可用"],
+    ["agy", "Antigravity", "未安装"],
   ];
   const engineSelect = () =>
     seg(
@@ -49,17 +49,16 @@
           ),
         ) +
         panel(
-          "通知与连接",
-          row("待你决定时通知", toggle("通知")),
+          "连接",
           row("远程控制", btn("管理", "remote", "link", "mini")),
           row("聊天应用", btn("连接", "channel", "plus", "mini"), "微信与飞书"),
         ) +
         panel(
           "本机引擎",
-          ...engines.map(([k, n]) =>
+          ...engines.map(([k, n, status]) =>
             row(
               `<span class="line">${QEngines.engineMark(k, { size: 16 })}${n}</span>`,
-              btn("配置", "edit", "dial", "mini"),
+              `<small${status === "可用" ? ' class="ok"' : ""}>${status}</small>`,
             ),
           ),
         ),
@@ -113,7 +112,7 @@
     ],
     art: () => ["四季布偶.svg", sheet()],
     stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
-    docMenu: () => ["资料操作", btn("删除资料", "deleteDoc", "trash", "destructive")],
+    docMenu: (app) => ["资料操作", Q.docMenu(app)],
     deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
     editDoc: (app) => [
       "编辑资料",

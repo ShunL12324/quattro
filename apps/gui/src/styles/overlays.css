@@ -1,22 +1,5 @@
 /* Overlays: dialogs, palette, banner, toasts. */
 
-/* exceptions: absent when all is well */
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 14px;
-  font-size: var(--text-sm);
-  color: var(--text-1);
-  background: var(--danger-soft);
-  grid-row: 2;
-}
-
-.banner .ic {
-  color: var(--danger);
-}
-
 .toast {
   display: flex;
   align-items: center;
@@ -192,21 +175,43 @@
   color: var(--text-1);
 }
 
-.toast--float {
+/* an operation's failure: stays until closed or replaced by the next one (design window.css .failure) */
+.failure {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
   z-index: 60;
-  max-width: calc(100vw - 40px);
+  right: var(--xl);
+  bottom: var(--xl);
+  width: min(380px, 100vw - 2 * var(--xl));
+  display: flex;
+  align-items: start;
+  gap: var(--sm);
+  padding: var(--md) var(--lg);
+  border-radius: var(--r-card);
+  color: var(--text-1);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  font: var(--control);
+  animation: arrive var(--step) var(--ease);
 }
 
-.toast--float .ic-warning {
+.failure .ic-warning {
+  flex: none;
   color: var(--danger);
+  margin-top: var(--hair);
 }
 
-.toast--float .grow {
+.failure-text {
+  flex: 1;
   min-width: 0;
+  max-height: 30vh;
+  overflow: auto;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.failure .icon-btn {
+  margin: calc(-1 * var(--xs));
 }
 
 .dialog-sec {
@@ -286,48 +291,66 @@
   margin-left: 6px;
 }
 
-/* ---- app settings (app/Settings.tsx): sections of label + control rows */
-.aset-sec {
-  display: grid;
-  gap: 10px;
+/* ---- settings dialogs (app/Settings.tsx, app/Remote.tsx): design/css/pages.css blocks of
+ * .row-setting rows, one view at a time */
+.aset-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lg);
+  min-width: 0;
 }
 
-.aset-sec + .aset-sec {
-  padding-top: 16px;
-  box-shadow: inset 0 1px 0 var(--line-faint);
+.block {
+  --setting-gap: var(--sm);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--setting-gap);
+  padding: var(--lg);
+  border-radius: var(--r-card);
+  background: var(--surface-raised);
+  min-width: 0;
 }
 
-.aset-sec h5 {
+.block > h3 {
   margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  color: var(--text-3);
+  font: var(--item);
+  font-weight: 600;
+  color: var(--text-1);
 }
 
-.aset-row {
+.row-setting {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 36px;
+  justify-content: space-between;
+  gap: var(--sm);
+  min-height: 48px;
+  padding: var(--sm) 0;
+  min-width: 0;
 }
 
-.aset-row-txt {
-  display: grid;
+/* the divider sits midway between two rows */
+.row-setting + .row-setting {
+  margin-top: calc(-1 * var(--setting-gap));
+  border-top: 1px solid var(--line-faint);
+}
+
+.row-setting-txt {
+  display: flex;
+  flex-direction: column;
   flex: 1;
-  gap: 2px;
   min-width: 0;
 }
 
 .aset-row-title {
-  font-size: var(--text-sm);
+  font: var(--control);
   color: var(--text-1);
 }
 
 .aset-row-help,
 .aset-note {
-  font-size: var(--text-xs);
-  line-height: var(--lh-xs);
-  color: var(--text-3);
+  font: var(--meta);
+  color: var(--text-4);
   overflow-wrap: anywhere;
 }
 
@@ -335,45 +358,62 @@
   margin: 0;
 }
 
-.aset-row-ctl {
-  display: flex;
+.row-setting > :is(.seg, .aset-select) {
+  width: 216px;
+  max-width: 100%;
   flex: none;
-  align-items: center;
+}
+
+@media (max-width: 540px) {
+  .row-setting:has(> .seg, > .aset-select) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .row-setting > :is(.seg, .aset-select) {
+    width: 100%;
+  }
 }
 
 /* release notes of a waiting update */
 .aset-notes {
   max-height: 120px;
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--md);
   overflow: auto;
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-  font-size: var(--text-xs);
+  border-radius: var(--r-row);
+  background: var(--surface-hover);
+  font: var(--control);
   color: var(--text-2);
   white-space: pre-wrap;
 }
 
-.aset-engines {
-  display: grid;
-  gap: 2px;
-}
-
 .aset-engine {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  height: 34px;
-  font-size: var(--text-sm);
+  gap: var(--sm);
 }
 
 .aset-engine-st {
-  font-size: var(--text-xs);
+  font: var(--meta);
   color: var(--text-4);
 }
 
 .aset-engine-st.ok {
   color: var(--ok);
+}
+
+.aset-link {
+  font: var(--meta);
+  color: var(--text-3);
+}
+
+.aset-link:hover {
+  color: var(--text-1);
+}
+
+.aset-back {
+  display: flex;
 }
 
 /* the switch's knob slides over with a spring-like overshoot */
@@ -390,11 +430,6 @@
 
 .switch.on .switch-knob {
   transform: translateX(var(--md));
-}
-
-/* the language picker: a steady width whatever the languages are called */
-.aset-select {
-  width: 196px;
 }
 
 /* IM channels (app/Settings.tsx): a login with its QR code, or a logged-in channel's groups */
@@ -610,17 +645,16 @@
 .remote-code {
   display: grid;
   justify-items: start;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
-  box-shadow: var(--well-shadow);
+  gap: var(--tight);
+  padding: var(--md) var(--lg);
+  border-radius: var(--r-row);
+  background: var(--surface-hover);
 }
 
 .remote-code-value {
-  font-family: var(--font-mono);
+  font: var(--code);
   font-size: 20px;
-  font-weight: var(--weight-semibold);
+  font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--text-1);
   user-select: all;
@@ -628,20 +662,27 @@
 
 .remote-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--tight);
 }
 
 .remote-list {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
 }
 
 .remote-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  font-size: var(--text-sm);
+  gap: var(--sm);
+  min-height: 48px;
+  padding: var(--sm) 0;
+  font: var(--control);
+}
+
+/* paired devices are rows of the block, divided like .row-setting */
+.remote-item + .remote-item,
+.row-setting + .remote-list .remote-item:first-child {
+  border-top: 1px solid var(--line-faint);
 }
 
 .remote-item-name {
@@ -655,8 +696,8 @@
 .remote-item-meta {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-xs);
-  color: var(--text-3);
+  font: var(--meta);
+  color: var(--text-4);
 }
 
 .remote-dot {
@@ -673,25 +714,24 @@
 
 /* this computer using others': its own part below the host switch, a hairline between them */
 .remote-guest {
-  display: grid;
-  gap: 8px;
-  margin-top: 6px;
-  padding-top: 14px;
-  box-shadow: inset 0 1px 0 var(--line-faint);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sm);
 }
 
 .remote-guest > .aset-row-help {
-  margin-top: -6px;
+  margin: 0;
 }
 
 .remote-join {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sm);
 }
 
 .remote-join-fields {
   display: flex;
-  gap: 8px;
+  gap: var(--sm);
 }
 
 .remote-join-fields .input {
@@ -731,5 +771,12 @@
   from {
     transform: translateY(10px) scale(0.985);
     opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }

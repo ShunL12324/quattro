@@ -333,6 +333,76 @@
 .dial .earned {
   color: var(--ok);
 }
+.dial[data-done="0"] .arc {
+  visibility: hidden;
+}
+.detail.task-detail {
+  --setting-gap: var(--lg);
+}
+.task-sec {
+  gap: var(--xs);
+}
+.task-sec h4 {
+  font: var(--meta);
+  font-weight: 600;
+  color: var(--text-3);
+}
+.task-link,
+.task-msg {
+  width: 100%;
+  min-height: var(--row);
+  text-align: left;
+  padding: var(--xs) var(--sm);
+  border-radius: var(--r-row);
+}
+.task-msg:hover,
+.task-link:hover {
+  background: var(--inset);
+}
+.task-link > small:first-child {
+  min-width: 5em;
+}
+.task-link .ic-stage-done {
+  color: var(--ok);
+}
+.task-msg {
+  gap: var(--hair);
+  color: var(--text-1);
+}
+.task-msg > :last-child {
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.task-usage,
+.task-facts {
+  font: var(--meta);
+  gap: var(--xs) var(--md);
+}
+.task-usage {
+  align-items: baseline;
+}
+.task-usage b {
+  font: var(--item);
+  color: var(--text-1);
+}
+.task-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  margin: 0;
+}
+.task-facts dt {
+  color: var(--text-4);
+}
+.task-facts dd {
+  margin: 0;
+}
+.task-actions [data-act="taskStatus"] {
+  min-width: calc(4em + 16px + var(--sm) + 2 * var(--control-pad));
+}
 .stage {
   padding: var(--hair) 0;
 }

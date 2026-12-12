@@ -1,9 +1,12 @@
-// App settings (Ctrl/⌘ ,, the rail's 设置, the palette): updates, appearance (language, theme,
-// motion), engines, about. Group settings stay in the group's side panel.
-import { useEffect, useState } from "react";
+// App settings (Ctrl/⌘ ,, the rail's 设置, the palette), drawn like design/js/pages/settings.js:
+// blocks of rows (Quattro and its updates, appearance, connections, chat apps, engines). Remote
+// control is a second view of the same dialog (管理 → 远程控制, back with 设置); the sheet keeps its
+// place and grows or shrinks to the new view. Group settings stay in the group's side panel.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../design";
+import { animate, arrive, cascade } from "../design/motion";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
 import { fullTime } from "../lib/format";
@@ -14,14 +17,16 @@ import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate,
 import { Dialog } from "../ui/Dialog";
 import { Seg } from "../ui/Seg";
 import { Select } from "../ui/Select";
-import { RemoteSection } from "./Remote";
+import { RemoteView } from "./Remote";
 import { Row, Switch } from "./SettingsRow";
 
-function UpdateSection({ version }: { version: string | null }) {
+function UpdateRows({ version }: { version: string | null }) {
   const { t } = useTranslation("settings");
   const state = useUpdate();
   const auto = useAutoUpdate();
   const busy = state.kind === "checking" || state.kind === "downloading" || state.kind === "restarting";
+  const current = t("update.current", { version: version ?? "" });
+  if (!updatable) return <Row title={current} help={t("update.devBuild")} />;
   const status =
     state.kind === "checking"
       ? t("update.status.checking")
@@ -39,36 +44,29 @@ function UpdateSection({ version }: { version: string | null }) {
                 ? t("update.status.failed", { error: state.error })
                 : t("update.status.never");
   return (
-    <section className="aset-sec">
-      <h5>{t("update.title")}</h5>
-      {!updatable ? (
-        <p className="aset-note">{t("update.devBuild")}</p>
-      ) : (
-        <>
-          <Row title={t("update.current", { version: version ?? "" })} help={status}>
-            {state.kind === "ready" || (state.kind === "failed" && state.update) ? (
-              <button
-                type="button"
-                className="btn btn--sm btn--primary"
-                onClick={() => void installUpdate(state.kind === "ready" ? state.update : state.update!)}
-              >
-                {t("update.install")}
-              </button>
-            ) : (
-              <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void checkForUpdate()}>
-                <Icon name="retry" size={14} />
-                {t("update.check")}
-              </button>
-            )}
-          </Row>
-          {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
-          <Row title={t("update.auto")} help={t("update.autoHelp")}>
-            <Switch on={auto} onChange={setAutoUpdate} label={t("update.auto")} />
-          </Row>
-          <p className="aset-note">{t("update.note")}</p>
-        </>
-      )}
-    </section>
+    <>
+      <Row title={current} help={status}>
+        {state.kind === "ready" || (state.kind === "failed" && state.update) ? (
+          <button
+            type="button"
+            className="btn btn--sm btn--primary"
+            onClick={() => void installUpdate(state.kind === "ready" ? state.update : state.update!)}
+          >
+            {t("update.install")}
+          </button>
+        ) : (
+          <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void checkForUpdate()}>
+            <Icon name="retry" size={14} />
+            {t("update.check")}
+          </button>
+        )}
+      </Row>
+      {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
+      <Row title={t("update.auto")} help={t("update.autoHelp")}>
+        <Switch on={auto} onChange={setAutoUpdate} label={t("update.auto")} />
+      </Row>
+      <p className="aset-note">{t("update.note")}</p>
+    </>
   );
 }
 
@@ -97,13 +95,11 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   if (login) {
     return (
       <div className="aset-im">
-        <div className="aset-im-head">
-          <span className="aset-row-title">{name}</span>
-          <span className="grow" />
+        <Row title={name}>
           <button type="button" className="btn btn--sm btn--ghost" onClick={() => void run(() => api!.imCancel(ch.id))}>
             {t("common:action.cancel")}
           </button>
-        </div>
+        </Row>
         <div className="aset-im-login">
           {step?.state === "qr" ? (
             // drawn by the daemon from the channel's login code (not from a page)
@@ -149,27 +145,25 @@ function ImChannel({ ch }: { ch: ImStatus }) {
 
   if (!ch.logged_in || ch.stale) {
     return (
-      <div className="aset-im">
-        <Row
-          title={name}
-          help={
-            ch.login?.error
-              ? t("im.loginFailed", { error: ch.login.error })
-              : ch.stale
-                ? t("im.stale")
-                : t("im.loggedOut")
-          }
+      <Row
+        title={name}
+        help={
+          ch.login?.error
+            ? t("im.loginFailed", { error: ch.login.error })
+            : ch.stale
+              ? t("im.stale")
+              : t("im.loggedOut")
+        }
+      >
+        <button
+          type="button"
+          className="btn btn--sm btn--primary"
+          disabled={busy}
+          onClick={() => void run(() => api!.imLogin(ch.id))}
         >
-          <button
-            type="button"
-            className="btn btn--sm btn--primary"
-            disabled={busy}
-            onClick={() => void run(() => api!.imLogin(ch.id))}
-          >
-            {t("im.login")}
-          </button>
-        </Row>
-      </div>
+          {t("im.login")}
+        </button>
+      </Row>
     );
   }
 
@@ -209,13 +203,13 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   );
 }
 
-function ImSection() {
+function ImBlock() {
   const { t } = useTranslation("settings");
   const channels = useStore((s) => s.im);
   if (!channels.length) return null;
   return (
-    <section className="aset-sec">
-      <h5>{t("im.title")}</h5>
+    <section className="block">
+      <h3>{t("im.title")}</h3>
       <p className="aset-note">{t("im.help")}</p>
       {channels.map((c) => (
         <ImChannel key={c.id} ch={c} />
@@ -224,13 +218,37 @@ function ImSection() {
   );
 }
 
+/** The dialog's sheet follows a change of view: it grows or shrinks from its old height, the
+ * title arrives and the blocks cascade in (design/js/pages/settings.js modal()). */
+function useViewChange(view: string) {
+  const body = useRef<HTMLDivElement>(null);
+  const height = useRef<number | null>(null);
+  const shown = useRef(view);
+  useLayoutEffect(() => {
+    const sheet = body.current?.closest<HTMLElement>(".dialog");
+    if (!sheet || !body.current) return;
+    const before = height.current;
+    height.current = sheet.offsetHeight;
+    if (shown.current === view) return;
+    shown.current = view;
+    if (before !== null)
+      animate(sheet, [{ height: `${before}px` }, { height: `${sheet.offsetHeight}px` }], "shift", "flow");
+    arrive(sheet.querySelector(".dialog-head h4"), 12, 0);
+    cascade(body.current.children, 50);
+  });
+  return body;
+}
+
 export function Settings() {
   const { t } = useTranslation("settings");
   const api = useStore((s) => s.api);
   const prefs = usePrefs();
+  const host = useStore((s) => s.remoteHost);
+  const [view, setView] = useState<"main" | "remote">("main");
   const [version, setVersion] = useState<string | null>(null);
   const [daemon, setDaemon] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
+  const body = useViewChange(view);
 
   useEffect(() => {
     if (inTauri) void import("@tauri-apps/api/app").then((m) => m.getVersion().then(setVersion));
@@ -246,64 +264,112 @@ export function Settings() {
 
   // the language "follow the system" resolves to, named in itself
   const resolved = LOCALES.find((l) => l.code === currentLocale())?.name;
+  const close = () => actions.appSettings(false);
+
+  if (view === "remote")
+    return (
+      <Dialog title={t("remote.title")} onClose={close}>
+        <div className="aset-view" ref={body}>
+          <RemoteView />
+          <div className="aset-back">
+            <button type="button" className="btn btn--ghost" onClick={() => setView("main")}>
+              <Icon name="reply" size={16} />
+              {t("title")}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
 
   return (
-    <Dialog title={t("title")} width={560} onClose={() => actions.appSettings(false)}>
-      <UpdateSection version={version} />
-      <section className="aset-sec">
-        <h5>{t("appearance.title")}</h5>
-        <Row title={t("appearance.language")}>
-          <div className="aset-select">
-            <Select
-              value={prefs.locale}
-              onChange={(v) => setPref("locale", v as LocalePref)}
-              items={[
-                {
-                  id: "system",
-                  label: t("appearance.followSystem"),
-                  tag: prefs.locale === "system" ? resolved : undefined,
-                },
-                // each language by its own name, never translated (a wrong pick can always be undone)
-                ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
+    <Dialog title={t("title")} onClose={close}>
+      <div className="aset-view" ref={body}>
+        <section className="block">
+          {/* i18n-ignore: the product's name */}
+          <h3>Quattro</h3>
+          <UpdateRows version={version} />
+          <Row
+            title={t("about.daemon")}
+            help={daemon ? `${daemon} · ${api?.base.replace(/^https?:\/\//, "")}` : t("about.notConnected")}
+          />
+          <Row title={t("about.source")}>
+            <a className="aset-link" href={REPO} target="_blank" rel="noreferrer" onClick={openExternal}>
+              {REPO.replace(/^https:\/\//, "")}
+            </a>
+          </Row>
+        </section>
+        <section className="block">
+          <h3>{t("appearance.title")}</h3>
+          <Row title={t("appearance.language")}>
+            <div className="aset-select">
+              <Select
+                value={prefs.locale}
+                onChange={(v) => setPref("locale", v as LocalePref)}
+                items={[
+                  {
+                    id: "system",
+                    label: t("appearance.followSystem"),
+                    tag: prefs.locale === "system" ? resolved : undefined,
+                  },
+                  // each language by its own name, never translated (a wrong pick can always be undone)
+                  ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
+                ]}
+              />
+            </div>
+          </Row>
+          <Row title={t("appearance.theme")}>
+            <Seg<ThemePref>
+              fill
+              value={prefs.theme}
+              onChange={(v) => setPref("theme", v)}
+              options={[
+                { value: "dark", label: t("appearance.dark") },
+                { value: "paper", label: t("appearance.light") },
+                { value: "system", label: t("appearance.followSystem") },
               ]}
             />
-          </div>
-        </Row>
-        <Row title={t("appearance.theme")}>
-          <Seg<ThemePref>
-            small
-            value={prefs.theme}
-            onChange={(v) => setPref("theme", v)}
-            options={[
-              { value: "dark", label: t("appearance.dark") },
-              { value: "paper", label: t("appearance.light") },
-              { value: "system", label: t("appearance.followSystem") },
-            ]}
-          />
-        </Row>
-        <Row title={t("appearance.motion")} help={t("appearance.motionHelp")}>
-          <Seg<MotionPref>
-            small
-            value={prefs.motion}
-            onChange={(v) => setPref("motion", v)}
-            options={[
-              { value: "full", label: t("appearance.full") },
-              { value: "reduce", label: t("appearance.reduced") },
-            ]}
-          />
-        </Row>
-      </section>
-      <RemoteSection />
-      <ImSection />
-      <section className="aset-sec">
-        <h5>{t("engines.title")}</h5>
-        <div className="aset-engines">
+          </Row>
+          <Row title={t("appearance.motion")} help={t("appearance.motionHelp")}>
+            <Seg<MotionPref>
+              fill
+              value={prefs.motion}
+              onChange={(v) => setPref("motion", v)}
+              options={[
+                { value: "full", label: t("appearance.full") },
+                { value: "reduce", label: t("appearance.reduced") },
+              ]}
+            />
+          </Row>
+        </section>
+        <section className="block">
+          <h3>{t("connections.title")}</h3>
+          <Row
+            title={t("remote.title")}
+            help={
+              host?.enabled ? t("connections.remoteOn", { count: host.devices.length }) : t("connections.remoteOff")
+            }
+          >
+            <button type="button" className="btn btn--sm" onClick={() => setView("remote")}>
+              <Icon name="link" size={14} />
+              {t("connections.manage")}
+            </button>
+          </Row>
+        </section>
+        <ImBlock />
+        <section className="block">
+          <h3>{t("engines.title")}</h3>
           {ENGINES.map(([id, name]) => {
             const s = engines?.find((e) => e.id === id);
             return (
-              <div key={id} className="aset-engine">
-                <EngineMark id={id} size={16} color />
-                <span className="grow">{name}</span>
+              <Row
+                key={id}
+                title={
+                  <span className="aset-engine">
+                    <EngineMark id={id} size={16} color />
+                    {name}
+                  </span>
+                }
+              >
                 <span className={`aset-engine-st ${s?.available ? "ok" : ""}`} title={s?.error ?? undefined}>
                   {engines === null
                     ? t("engines.checking")
@@ -313,28 +379,11 @@ export function Settings() {
                         ? t("engines.missing")
                         : t("engines.unavailable")}
                 </span>
-              </div>
+              </Row>
             );
           })}
-        </div>
-      </section>
-      <section className="aset-sec">
-        <h5>{t("about.title")}</h5>
-        <div className="facts">
-          <span className="k">{t("about.app")}</span>
-          <span className="v">Quattro {version ?? (inTauri ? "" : t("about.browser"))}</span>
-          <span className="k">{t("about.daemon")}</span>
-          <span className="v">
-            {daemon ? `${daemon} · ${api?.base.replace(/^https?:\/\//, "")}` : t("about.notConnected")}
-          </span>
-          <span className="k">{t("about.source")}</span>
-          <span className="v">
-            <a href={REPO} target="_blank" rel="noreferrer" onClick={openExternal}>
-              {REPO.replace(/^https:\/\//, "")}
-            </a>
-          </span>
-        </div>
-      </section>
+        </section>
+      </div>
     </Dialog>
   );
 }

@@ -2,6 +2,10 @@
 resolver = "3"
 members = ["crates/quattro", "apps/gui/src-tauri"]
 
+# Dev builds: no debug info for dependencies (faster compile and link); our own crates keep it.
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 opt-level = 3
 lto = "thin"

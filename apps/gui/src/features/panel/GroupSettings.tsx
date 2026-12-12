@@ -1,8 +1,10 @@
-// Group settings, inline at the bottom of the side panel.
+// Group settings, the side panel's 群设置 tab, drawn like design/js/pages/detail.js group: text
+// fields stacked under their labels, short controls on the right of a .row-setting row.
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Row } from "../../app/SettingsRow";
 import { Icon } from "../../design";
 import { isRemote } from "../../lib/api";
 import { channelName } from "../../lib/im";
@@ -10,13 +12,13 @@ import { actions, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
-/** One stacked field for the side panel: label, control, hint. */
+/** A text field stacked under its label, its hint below (design: label.stack). */
 function PRow({ k, d, children }: { k: string; d?: string; children: ReactNode }) {
   return (
     <div className="pset-row">
-      <div className="k">{k}</div>
+      <span className="aset-row-title">{k}</span>
       {children}
-      {d && <div className="d">{d}</div>}
+      {d && <small className="aset-row-help">{d}</small>}
     </div>
   );
 }
@@ -66,28 +68,30 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           />
         )}
       </PRow>
-      <PRow k={t("settings.chain")} d={t("settings.chainHint")}>
+      <Row title={t("settings.chain")} help={t("settings.chainHint")}>
         <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
-      </PRow>
+      </Row>
       {!remote && (
-        <PRow k={t("settings.im")} d={t("settings.imHint")}>
-          <Select
-            value={group.im_channel ?? ""}
-            onChange={(v) => void save({ im_channel: v || null })}
-            items={[
-              { id: "", label: t("settings.imNone") },
-              ...channels.map((c) => ({
-                id: c.id,
-                label: channelName(c.id),
-                tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
-              })),
-            ]}
-          />
-        </PRow>
+        <Row title={t("settings.im")} help={t("settings.imHint")}>
+          <div className="aset-select">
+            <Select
+              value={group.im_channel ?? ""}
+              onChange={(v) => void save({ im_channel: v || null })}
+              items={[
+                { id: "", label: t("settings.imNone") },
+                ...channels.map((c) => ({
+                  id: c.id,
+                  label: channelName(c.id),
+                  tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
+                })),
+              ]}
+            />
+          </div>
+        </Row>
       )}
       {!remote && (
         <button
-          className="btn btn--ghost pset-delete"
+          className="btn btn--ghost btn--danger pset-delete"
           onClick={async () => {
             if (
               !(await confirmAction({

@@ -1,10 +1,8 @@
 {
-  "note": "团队在这个目录里改了哪些文件（只能看，不能改）",
   "loading": "正在读取…",
-  "back": "返回改动",
+  "back": "改动",
   "readFailed": "（读取失败：{{error}}）",
   "allCommitted": "文件里的改动都已提交到 git",
-  "uncommittedLabel": "还没提交（已在文件里，还没记进 git 历史）",
   "uncommittedSub": "{{repo}} · 还没提交",
   "aheadTitle": "{{repo}} 还没合入 {{base}} 的改动",
   "commitCount_other": "{{count}} 个提交",
@@ -13,7 +11,6 @@
   "ahead_more_other": "{{count}}+ 个提交还没合入 {{base}}",
   "rootsHidden_other": "还有 {{count}} 个仓库或成员分支没在这里列出。",
   "recentCommits": "最近的 git 提交",
-  "viewDiff": "看改动",
   "noDiff": "没有差异",
   "kind": {
     "repo": "git 仓库",
@@ -42,5 +39,14 @@
       "short": "冲突",
       "full": "冲突"
     }
+  },
+  "fileCount_other": "{{count}} 个文件",
+  "lines_other": " 行",
+  "split": "分栏",
+  "join": "合并",
+  "mode": {
+    "compare": "差异",
+    "before": "修改前",
+    "after": "修改后"
   }
 }

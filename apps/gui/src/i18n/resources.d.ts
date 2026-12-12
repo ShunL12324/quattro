@@ -26,6 +26,8 @@ export interface Resources {
       };
       "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
       "drainingShort": "Switching to the new daemon…";
+      "bootHelp": "Quit Quattro and open it again. If it still does not start, see the log.";
+      "bootDetail": "Error details";
     };
     "titlebar": {
       "minimize": "Minimize";
@@ -115,12 +117,10 @@ export interface Resources {
     };
   };
   "changes": {
-    "note": "Files the team changed in this folder (read-only)";
     "loading": "Loading…";
-    "back": "Back to changes";
+    "back": "Changes";
     "readFailed": "(Couldn't load: {{error}})";
     "allCommitted": "All changes in the files are committed to git";
-    "uncommittedLabel": "Not committed (in the files, not yet in git history)";
     "uncommittedSub": "{{repo}} · not committed";
     "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
     "commitCount_one": "{{count}} commit";
@@ -134,7 +134,6 @@ export interface Resources {
     "rootsHidden_one": "{{count}} more repository or worktree is not listed here.";
     "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.";
     "recentCommits": "Recent git commits";
-    "viewDiff": "Diff";
     "noDiff": "No differences";
     "kind": {
       "repo": "Git repo";
@@ -163,6 +162,17 @@ export interface Resources {
         "short": "Con";
         "full": "Conflict";
       };
+    };
+    "fileCount_one": "{{count}} file";
+    "fileCount_other": "{{count}} files";
+    "lines_one": " line";
+    "lines_other": " lines";
+    "split": "Side by side";
+    "join": "Inline";
+    "mode": {
+      "compare": "Diff";
+      "before": "Before";
+      "after": "After";
     };
   };
   "chat": {
@@ -381,16 +391,21 @@ export interface Resources {
     "emptyFolder": "Empty folder";
     "emptyRoot": "This folder is empty";
     "treeLabel": "Project files";
-    "back": "Back to files";
+    "back": "Files";
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
     "download": "Download and open";
+    "title": "Working folder";
+    "items_one": " item";
+    "items_other": " items";
+    "pathLabel": "Current folder";
+    "ancestors": "Parent folders";
   };
   "library": {
     "loading": "Loading…";
     "empty": "Nothing in the library yet. Decisions, rules and notes the team keeps beyond one task go here.";
     "new": "New document";
     "addFile": "Add a file";
-    "back": "Back to the library";
+    "back": "Library";
     "changed": "changed {{when}}";
     "changedBy": "{{by}} · {{when}}";
     "edit": "Edit";
@@ -411,6 +426,12 @@ export interface Resources {
     "summary": "Summary";
     "summaryHint": "One line on what it holds";
     "body": "Text (Markdown)";
+    "title": "Library";
+    "more": "More actions";
+    "moreTitle": "Document actions";
+    "remove": "Delete document";
+    "versionsTitle": "Versions";
+    "editTitle": "Edit document";
   };
   "members": {
     "list": {
@@ -659,9 +680,9 @@ export interface Resources {
         "revoke": "Remove";
         "revokeTitle": "Remove {{name}}?";
         "revokeBody": "It is disconnected now and can no longer use this computer's groups. To connect again it needs a new code.";
+        "title": "This computer";
       };
       "guest": {
-        "connect": "Use another computer's groups";
         "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.";
         "code": "Join code";
         "address": "Address";
@@ -687,6 +708,7 @@ export interface Resources {
           "other_network": "That computer is probably on another network. Connect both computers to the same Wi-Fi.";
         };
         "codeHint": "XXXX-XXXX-XXXX";
+        "title": "Other computers";
       };
       "prompt": {
         "title": "{{name}} wants to connect";
@@ -694,35 +716,46 @@ export interface Resources {
         "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and change the board. It cannot delete groups, use IM or change remote control.";
       };
     };
+    "connections": {
+      "title": "Connections";
+      "manage": "Manage";
+      "remoteOn_one": "On · {{count}} device can use this computer";
+      "remoteOn_other": "On · {{count}} devices can use this computer";
+      "remoteOff": "Off: used on this computer only";
+    };
   };
   "tasks": {
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
+    "progressTitle": "Task progress";
+    "allDone": "All tasks done";
+    "doneLead": "Done";
+    "doneTail": "of {{total}}";
     "more": "Load more";
     "moreLeft_one": "{{count}} more";
     "moreLeft_other": "{{count}} more";
-    "empty": {
-      "todo": "Tasks waiting to start land here";
-      "doing": "Tasks in progress show up here";
-      "done": "Finished tasks are filed here";
-    };
+    "back": "Tasks";
     "unassigned": "Unassigned";
-    "left": "(left the group)";
     "leftTitle": "{{name}} has left the group";
-    "doneAt": "Finished {{time}}";
     "facts": {
-      "owner": "Owner";
       "created": "Created";
       "updated": "Updated";
       "finished": "Finished";
     };
-    "body": "Description";
     "noBody": "No description yet";
     "related": "Related messages";
     "relatedRecent": "Only the latest";
     "relatedAll_one": "All {{count}}";
     "relatedAll_other": "All {{count}}";
     "noRelated": "Nobody has mentioned this card in the chat yet";
-    "actionsHint": "Usually moved along by the lead. You can also:";
+    "usage": {
+      "title": "Usage";
+      "hint": "Tokens of the turns that worked on this card (a parent's include its subtasks')";
+      "tokens": "tokens";
+      "runs_one": "{{count}} turn";
+      "runs_other": "{{count}} turns";
+      "parts": "input {{input}} · cache {{cached}} · output {{output}}";
+    };
+    "cite": "Cite in chat";
     "complete": "Done";
     "reopen": "Reopen";
     "waitsOn": "waits on {{ids}}";
@@ -730,6 +763,7 @@ export interface Resources {
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "A parent moves with its subtasks: in progress while any is, done when all are.";
     "links": {
+      "title": "Linked cards";
       "children": "Subtasks";
       "parent": "Part of";
       "after": "Waits on";
