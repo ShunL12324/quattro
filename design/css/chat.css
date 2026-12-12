@@ -255,7 +255,7 @@
 .steps .metrics b {
   color: var(--text-3);
 }
-.steps .metrics::after,
+.steps .metrics:has(+ .steps-files)::after,
 .steps .metrics > span::after {
   content: "·";
   color: var(--text-4);
