@@ -101,29 +101,31 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         </div>
       )}
       {!remote && (
-        <button
-          className="btn btn--ghost btn--danger pset-delete"
-          onClick={async () => {
-            if (
-              !(await confirmAction({
-                title: t("settings.deleteTitle", { name: group.name }),
-                body: t("settings.deleteBody"),
-                action: t("common:action.delete"),
-                danger: true,
-              }))
-            )
-              return;
-            try {
-              await api.deleteGroup(groupId);
-              await actions.reload();
-            } catch (e) {
-              actions.fail(errorText(e));
-            }
-          }}
-        >
-          <Icon name="trash" size={14} />
-          {t("settings.delete")}
-        </button>
+        <div className="pset-end">
+          <button
+            className="btn btn--ghost btn--danger pset-delete"
+            onClick={async () => {
+              if (
+                !(await confirmAction({
+                  title: t("settings.deleteTitle", { name: group.name }),
+                  body: t("settings.deleteBody"),
+                  action: t("common:action.delete"),
+                  danger: true,
+                }))
+              )
+                return;
+              try {
+                await api.deleteGroup(groupId);
+                await actions.reload();
+              } catch (e) {
+                actions.fail(errorText(e));
+              }
+            }}
+          >
+            <Icon name="trash" size={14} />
+            {t("settings.delete")}
+          </button>
+        </div>
       )}
     </div>
   );
