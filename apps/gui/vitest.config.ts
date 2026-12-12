@@ -3,6 +3,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // Other checks and worktrees share this machine. Keep one test worker per run.
+    pool: "threads",
+    maxWorkers: 1,
     environment: "happy-dom",
     include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"],
   },
