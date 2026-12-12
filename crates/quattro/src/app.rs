@@ -21,7 +21,7 @@ pub struct Config {
     /// Member turns that may run at the same time, across all groups. Leads are not counted: a
     /// lead can always wake and coordinate.
     pub max_running: usize,
-    /// Absolute path of this executable, given to agents.
+    /// The `quattro` members run: its folder goes first on their PATH (crate::cli_copy).
     pub bin: PathBuf,
     /// What every API request must carry (crate::auth).
     pub token: String,

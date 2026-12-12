@@ -4,6 +4,7 @@ mod attachments;
 mod auth;
 mod changes;
 mod cli;
+mod cli_copy;
 mod coded;
 mod engine;
 mod files;
@@ -54,7 +55,12 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     std::fs::create_dir_all(&home)?;
     let store = store::Store::open(&home.join("quattro.db"))?;
     store.recover_interrupted()?;
-    let bin = std::env::current_exe()?;
+    // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)
+    let exe = std::env::current_exe()?;
+    let bin = cli_copy::install(&home, &exe).unwrap_or_else(|e| {
+        eprintln!("quattro: copying the binary for members: {e:#}");
+        exe
+    });
     // per-turn file records left by earlier versions (changes now come from git only)
     let old = home.join("snapshots");
     tokio::task::spawn_blocking(move || std::fs::remove_dir_all(old));
