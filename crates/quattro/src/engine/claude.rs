@@ -884,22 +884,13 @@ mod tests {
     /// A failed command's telling line comes first (shown in the chat), the whole output after it.
     #[test]
     fn a_failure_leads_with_the_line_that_says_why() {
-        let out = "Warning: a newer version is available
-Resuming session…
-Error: session 2a5a5728 is locked
-
-";
+        let out = "Warning: a newer version is available\nResuming session…\nError: session 2a5a5728 is locked\n\n";
         let f = failure(out);
         assert_eq!(f.lines().next(), Some("Error: session 2a5a5728 is locked"));
         assert!(f.contains("Warning: a newer version is available"), "the whole output follows: {f}");
-        assert_eq!(failure("Warning: x
-no such session
-"), "no such session
-Warning: x
-no such session");
+        assert_eq!(failure("Warning: x\nno such session\n"), "no such session\nWarning: x\nno such session");
         assert_eq!(failure("  only line  "), "only line");
-        assert_eq!(failure("
-"), "claude failed without saying why");
+        assert_eq!(failure("\n"), "claude failed without saying why");
     }
 
     #[test]

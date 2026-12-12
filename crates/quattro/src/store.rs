@@ -1160,7 +1160,14 @@ impl Store {
 
     /// The newest messages after `after` not sent by `except`, oldest first: at most `limit`, and
     /// within about `max_bytes` of text (the newest one always).
-    pub fn unseen(&self, group_id: i64, after: i64, except: &str, limit: i64, max_bytes: usize) -> Result<Vec<Message>> {
+    pub fn unseen(
+        &self,
+        group_id: i64,
+        after: i64,
+        except: &str,
+        limit: i64,
+        max_bytes: usize,
+    ) -> Result<Vec<Message>> {
         let mut st = self
             .conn
             .prepare("SELECT * FROM messages WHERE group_id = ? AND id > ? AND sender != ? ORDER BY id DESC LIMIT ?")?;
@@ -1571,8 +1578,7 @@ mod tests {
         let got = s.unseen(g.id, 0, "kai", 50, usize::MAX).unwrap();
         assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), [other.id]);
         let big = "x".repeat(1000);
-        let ids: Vec<i64> =
-            (0..5).map(|_| s.insert_message(g.id, "otto", &big, &[], "chat", &x).unwrap().id).collect();
+        let ids: Vec<i64> = (0..5).map(|_| s.insert_message(g.id, "otto", &big, &[], "chat", &x).unwrap().id).collect();
         let got = s.unseen(g.id, 0, "kai", 50, 2500).unwrap();
         assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), ids[3..], "newest first, within the bytes");
         assert_eq!(s.unseen(g.id, 0, "kai", 50, 10).unwrap().len(), 1, "the newest even when larger");

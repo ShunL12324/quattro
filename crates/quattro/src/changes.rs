@@ -654,7 +654,10 @@ mod tests {
         let tree = base.join("app-wt");
         run(&main, &["worktree", "add", "-q", "-b", "work", tree.to_str().unwrap()]);
         for i in 0..=MAX_AHEAD {
-            run(&tree, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", &format!("c{i}")]);
+            run(
+                &tree,
+                &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", &format!("c{i}")],
+            );
         }
         let roots = collect(&main).roots;
         let wt = roots.iter().find(|r| r.kind == "worktree").unwrap();
