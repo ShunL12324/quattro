@@ -429,6 +429,9 @@ export class Api {
   attachmentUrl = (id: number, path: string) => this.url(this.g(id, `/attachments?${new URLSearchParams({ path })}`));
   /** An attachment by its stored name (`attachment:<name>` in a message). */
   attachmentNamed = (id: number, name: string) => this.url(this.g(id, `/attachments?${new URLSearchParams({ name })}`));
+  /** Where a file of the group's folder is served as it is (a paired computer's file reaches this
+   *  one only through the local daemon; see openDownload). */
+  fileUrl = (id: number, path: string) => this.url(this.g(id, `/file?${new URLSearchParams({ path, raw: "1" })}`));
   tree = (id: number, path = "") => this.gcall<TreeEntry[]>("GET", id, `/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
   group = async (id: number) => {
