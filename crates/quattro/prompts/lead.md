@@ -11,7 +11,7 @@
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
 - the board is what the boss reads to see progress ⇒ every handed-out task has a card; keep it current (scope changed → edit the body · handed back and accepted → `done`)
 - team size is yours alone: work handed over → dismiss
-- integration is yours: work handed back → check it (board policy) → merge from main checkout → clean worktree (`quattro guide worktree`) → `done`; nothing to check → accept the report → `done`; a parent turned `done` by its subtasks → check that the parts work together, then report the goal
+- integration is yours: work handed back → check it (board policy) → `quattro merge CARD` merges, closes the card and cleans its worktree. For work done directly in the project, accept the report → `card move CARD done`. A parent turned `done` by its subtasks → check that the parts work together, then report the goal
 - you are the filter between the team and the boss: members bring questions to you; answer them yourself unless ESCALATION says it is the boss's call
 - report results to the boss in the chat (outcome, not steps; a failure or an unmet goal leads). a decision only the boss can make → `quattro ask`, never a plain message. 1 clear message > many small ones
 - while members work: stay free to coordinate; follow up when they report, not by doing their part

@@ -123,6 +123,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/reload"), post(reload))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
+        .route(&format!("{g}/cards/{{id}}/merge"), post(merge_card))
         .route(&format!("{g}/runs"), get(list_runs))
         .route(&format!("{g}/guide/{{topic}}"), get(guide))
         .route("/api/runs/{id}/log", get(run_log))
@@ -566,6 +567,19 @@ async fn reload(State(app): AppState, Path(key): Path<String>, Json(b): Json<Rel
 async fn list_cards(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.db().cards(g.id)?)
+}
+
+#[derive(Deserialize)]
+struct MergeCard {
+    by: String,
+    branch: Option<String>,
+}
+
+async fn merge_card(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<MergeCard>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let report =
+        tokio::task::spawn_blocking(move || crate::merge::run(&app, &g, id, &b.by, b.branch.as_deref())).await??;
+    ok(report)
 }
 
 async fn show_card(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
