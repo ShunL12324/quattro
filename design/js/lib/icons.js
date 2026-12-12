@@ -10,6 +10,8 @@
   const draw = d => path(d, 'class="draw" pathLength="1"');
   const lines = (...strokes) => strokes.map(d => path(d, 'class="ln" pathLength="1"')).join("");
   const ring = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+  // A spine: a rounded upright with a band near its head.
+  const book = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.8"/>` + path(`M${x} ${y + 3.8}H${x + w}`);
   // The two ends of this 315-degree sweep straddle the four o'clock axis.
   const collar = "M15.06 19.39A8 8 0 1 1 19.39 15.06";
   const shell = "M14.8 19.4H9.2C4.9 19.4 3.4 17.6 3.4 13.8V10.2C3.4 6.4 4.9 4.6 9.2 4.6H14.8C19.1 4.6 20.6 6.4 20.6 10.2V13.8C20.6 17.6 19.1 19.4 14.8 19.4Z";
@@ -67,6 +69,8 @@
       external: glyph(path("M10.3 5.3H9.1Q4.3 5.3 4.3 10.1V15Q4.3 19.8 9.1 19.8H14Q18.8 19.8 18.8 15V13.8") + part(path("M11.1 12.9 19.1 4.9M13.9 4.6H18.3Q19.4 4.6 19.4 5.7V10.1")), "external"),
       filter: glyph(lines("M4.6 8.2H8.2M13.2 8.2H19.4", "M4.6 15.8H12M17 15.8H19.4") + part(ring(10.7, 8.2, 2.2), "pa") + part(ring(14.5, 15.8, 2.2), "pb"), "filter"),
       pin: glyph(part(path("M12.5 4.3 19.7 11.5M13.5 5.5 9.4 8.3Q7 7.8 5.5 9.3L14.7 18.5Q16.2 17 15.7 14.6L18.5 10.5M9.6 14.4 4.5 19.5")), "pin"),
+      // One book stands; the other leans on it at the Q's baton angle and straightens up on hover.
+      library: glyph(book(5, 4.4, 6, 15.2) + part(`<g transform="rotate(-16 14.4 19.6)">${book(14.4, 6, 5, 13.6)}</g>`), "library"),
       folder: glyph(path("M3.3 9.1Q3.3 5 7.5 5H8.9C11.2 5 11.2 7.7 13.6 7.7H16.5Q20.7 7.7 20.7 11.8", 'class="flap"') + path("M20.7 11.8V14.6Q20.7 19.1 16.2 19.1H7.8Q3.3 19.1 3.3 14.6V9.1"), "folder"),
       terminal: glyph(path(shell) + path("M7.7 9.3 9.9 11.4Q10.6 12 9.9 12.6L7.7 14.7") + solid("M13.3 13.6H16.4A1 1 0 0 1 16.4 15.6H13.3A1 1 0 0 1 13.3 13.6Z", 'class="lamp"'), "terminal"),
     },
