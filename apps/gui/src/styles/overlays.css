@@ -43,7 +43,17 @@
 .dialog-head h4 {
   margin: 0;
   flex: 1;
-  font: var(--heading);
+  font: var(--title);
+}
+
+/* the close button is a round, filled tool (design/css/pages.css .sheet-dialog > .spread .tool) */
+.dialog-head .icon-btn {
+  border-radius: 50%;
+  background: var(--surface-hover);
+}
+
+.dialog-head .icon-btn:hover {
+  background: var(--surface-press);
 }
 
 .dialog-body {
@@ -313,7 +323,7 @@
 }
 
 .block > h3 {
-  margin: 0;
+  margin: 0 0 var(--xs);
   font: var(--item);
   font-weight: 600;
   color: var(--text-1);
@@ -327,6 +337,11 @@
   min-height: 48px;
   padding: var(--sm) 0;
   min-width: 0;
+}
+
+.dialog .block > .row-setting:last-child {
+  padding-bottom: 0;
+  min-height: 40px;
 }
 
 /* the divider sits midway between two rows */
