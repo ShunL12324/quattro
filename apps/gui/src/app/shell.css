@@ -203,8 +203,8 @@
   overflow: auto;
   scrollbar-width: none;
   isolation: isolate;
-  margin: 0 -4px;
-  padding: 0 4px 4px;
+  margin: 0 calc(-1 * var(--xs));
+  padding: 0 var(--xs) var(--xs);
 }
 
 .rail-label {
@@ -264,11 +264,6 @@
   background: var(--surface-press);
   translate: 0 1px;
   scale: 0.975;
-}
-
-.group-row:focus-visible {
-  outline: 0;
-  box-shadow: var(--focus-ring);
 }
 
 /* the selection's surface is a layer of its own, so a group switch can slide it (Rail.tsx) */
@@ -682,20 +677,6 @@
   overflow-wrap: anywhere;
   overflow: auto;
   max-height: 30vh;
-}
-
-/* pages (the spec page grid had a sub-nav column the app does not use) */
-.app .page {
-  display: block;
-  height: 100%;
-  overflow-y: auto;
-}
-
-.app .page-body {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 28px 36px 48px;
-  overflow: visible;
 }
 
 @keyframes shell-appear {
