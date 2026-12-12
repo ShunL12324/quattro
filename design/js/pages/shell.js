@@ -92,7 +92,7 @@
   };
   function panelContent(page, id, finished, library) {
     if (page === "emptyBoard")
-      return '<div class="listing"><div class="line section-title"><h3>任务进度</h3></div><p class="panel-note">较大的工作负责人会建成任务卡，小事直接在对话里完成。</p></div>';
+      return '<div class="listing"><p class="panel-note">较大的工作负责人会建成任务卡，小事直接在对话里完成。</p></div>';
     if (page === "finish") return board(true, Q.lastSet());
     if (page === "historyBoard") return board(true, finished, id ?? 10);
     if (page === "task") return Q.taskDetail(id, finished);

@@ -58,7 +58,7 @@ b {
 }
 h3 {
   color: var(--text-1);
-  font: var(--item);
+  font: var(--emphasis);
 }
 small,
 .meta,
@@ -201,7 +201,7 @@ svg {
 }
 .mono {
   font-family: var(--font-mono);
-  font-size: max(var(--text-xs), 0.86em);
+  font-size: var(--text-xs);
   letter-spacing: -0.01em;
 }
 .svgbox {

@@ -110,14 +110,16 @@
   function board(expanded = false, finished = initialDone(), shown = 0) {
     const items = (shown ? historyCards : cards).map((c) => resolve(c, finished));
     const n = items.filter((c) => c[3] === 2).length;
+    const order = [1, 0, 2];
+    const first = order.find((j) => items.some((c) => c[3] === j));
+    const progress = `<span class="board-head line"><small aria-live="polite">已完成 <span class="total">${n}</span> / ${items.length} 项</small>${ring(items.length, n)}</span>`;
     return `<section class="board">
-      <div class="board-head spread"><div><h3>任务进度</h3><small aria-live="polite">已完成 <span class="total">${n}</span> / ${items.length} 项</small></div>${ring(items.length, n)}</div>
-      ${[1, 0, 2]
+      ${order
         .map((j) => {
           const list = items.filter((c) => c[3] === j);
           const visible = j === 2 && shown ? list.slice(0, shown) : list;
           return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""} ${list.length ? "" : "hidden"}>
-        <summary class="line section-title"><b>${stages[j][1]}</b><span class="count">${list.length}</span>${i("chevron-right", 14)}</summary>
+        <summary class="line section-title"><b>${stages[j][1]}</b><span class="count">${list.length}</span>${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
         <div class="stack">${visible.map((c) => card(c, true)).join("")}${moreButton(list.length - visible.length)}</div></details>`;
         })
         .join("")}</section>`;
@@ -126,7 +128,8 @@
   const lastSet = () => new Set([...initialDone(), "103", "109", "108"]);
   function celebrate(board) {
     const head = $(".board-head", board);
-    const title = $("h3", head);
+    board.prepend(head);
+    const title = $("small", head);
     title.textContent = "全部任务已完成";
     Q.arrive(title);
     const dial = $(".dial", head);
@@ -266,7 +269,12 @@
     done.open = true;
     done.hidden = false;
     $(".stack", done).prepend(row);
-    if (n + 1 !== total && !$(".task-card", current)) current.hidden = true;
+    if (n + 1 !== total && !$(".task-card", current)) {
+      current.hidden = true;
+      // Keep the total in the first visible section as stages empty out.
+      const progress = $(".board-head", current);
+      if (progress) $(".stage:not([hidden]) summary", board).lastElementChild.before(progress);
+    }
     row.className = "task-card done landing";
     $(".task-state", row).outerHTML = `<span class="task-state">${i("check", 18)}</span>`;
     if (item[5]) $('[data-task="108"] .tag', board)?.remove();

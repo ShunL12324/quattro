@@ -5,12 +5,13 @@
   color: var(--text-2);
 }
 .detail h2 {
+  font: var(--emphasis);
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
 .detail p,
 .md {
-  line-height: 1.75;
+  line-height: var(--line-reading);
   overflow-wrap: anywhere;
 }
 .detail > .btn {
@@ -45,11 +46,16 @@
   padding-block: var(--sm);
 }
 .branch-name {
-  margin-bottom: var(--xs);
+  min-height: var(--panel-row);
+  gap: var(--tight);
 }
-.branch-name .clip {
+.branch-name .repo {
+  max-width: 42%;
   font: var(--item);
   color: var(--text-2);
+}
+.branch-name small {
+  flex: none;
 }
 .change-list h4 {
   padding-block: var(--md) var(--xs);
@@ -111,8 +117,8 @@
 }
 .group-fields {
   gap: var(--lg);
-  padding: var(--xs) var(--row-pad) var(--md);
-  font: var(--panel-label);
+  padding: var(--sm) var(--row-pad) var(--md);
+  font: var(--item);
   color: var(--text-3);
 }
 .group-fields > .stack {
@@ -185,8 +191,7 @@
   max-width: 100%;
 }
 .profile-in .row-setting .seg button {
-  min-width: 0;
-  overflow: hidden;
+  flex: 1 1 auto;
 }
 .profile-in .btn.destructive {
   color: var(--danger);
@@ -211,7 +216,7 @@
   font: var(--control);
 }
 .profile .parts b {
-  font: var(--heading);
+  font: var(--item);
 }
 .blank {
   grid-column: 1;
@@ -266,7 +271,7 @@
 }
 .sheet-dialog textarea {
   min-height: 176px;
-  line-height: 1.9;
+  line-height: var(--line-reading);
   resize: vertical;
 }
 .sheet-dialog .block {
@@ -334,10 +339,6 @@ select {
 .profile .block {
   background: var(--surface-panel);
   box-shadow: 0 0 0 1px var(--edge);
-}
-.detail > h3 {
-  font-size: 16px;
-  font-weight: 600;
 }
 .detail .block {
   background: var(--inset);
