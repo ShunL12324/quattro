@@ -644,6 +644,9 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/groups/{g}/runs"),
     ("GET", "/api/groups/{g}/guide/{topic}"),
     ("GET", "/api/runs/{id}/log"),
+    // members' wake-ups: seen and cancelled (setting one runs a command here: members only)
+    ("GET", "/api/groups/{g}/wakeups"),
+    ("DELETE", "/api/groups/{g}/wakeups/{id}"),
     // a guest group's lead writes to a group here; a held message for the guest is taken
     ("POST", "/api/groups/{g}/relay"),
     ("POST", "/api/relay/{id}/ack"),
