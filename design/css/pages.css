@@ -62,6 +62,39 @@
 .listing .document:hover {
   background: var(--inset);
 }
+.group-fields {
+  gap: var(--lg);
+  padding: var(--xs) var(--row-pad) var(--md);
+}
+.group-fields > .stack {
+  gap: var(--tight);
+}
+.group-fields .field {
+  min-width: 0;
+}
+.group-fields .directory {
+  font: var(--code);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.group-fields [name="budget"] {
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.group-fields [name="channel"] {
+  width: min(160px, 55%);
+}
+.group-fields .stack + .stack:has(.spread),
+.group-fields > div[data-local] {
+  border-top: var(--hair) solid var(--line-faint);
+  padding-top: var(--md);
+  margin-top: calc(-1 * var(--xs));
+}
+.group-fields .btn.destructive {
+  margin-left: calc(-1 * var(--control-pad));
+  color: var(--danger);
+}
 .row-setting {
   min-height: 48px;
   padding: var(--sm) 0;

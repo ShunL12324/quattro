@@ -162,7 +162,3 @@
   color: var(--surface-base);
   transition: left var(--fade);
 }
-.paused .working .portrait:after {
-  animation: none;
-  background: var(--text-4);
-}

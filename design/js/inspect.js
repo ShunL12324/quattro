@@ -181,26 +181,6 @@
         Q.select(b);
         plot(b.closest(".chart"), Number(b.dataset.key));
         break;
-      case "pauseGroup": {
-        const paused = b.getAttribute("aria-checked") !== "true";
-        b.setAttribute("aria-checked", paused);
-        const row = b.closest(".row-setting");
-        const label = row.firstElementChild;
-        Q.morph(row, () => {
-          label.innerHTML = paused
-            ? `<span class="line">${i("pause")}已暂停</span><small>关闭开关即可恢复</small>`
-            : "暂停成员<br><small>暂停期间不再叫醒成员</small>";
-        });
-        arrive(label, 0, 5);
-        const app = b.closest(".desktop");
-        if (app) {
-          const state = $(".team-list .section-title .fill", app);
-          state.textContent = paused ? "已暂停" : "2 人工作中";
-          arrive(state, 0, 4);
-          app.classList.toggle("paused", paused);
-        }
-        break;
-      }
       default:
         return;
     }
