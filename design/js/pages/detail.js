@@ -86,18 +86,18 @@
       ${row("暂停成员", toggle("暂停成员", false).replace('data-act="toggle"', 'data-act="pauseGroup"'), "暂停期间不再叫醒成员")}
       ${row("群说明", tool("edit", "编辑群说明", "edit"), "桌面端体验和后台服务")}${btn("归档群", "archive", "folder", "ghost")}</div>`,
     })[key]?.();
-  function profile(n) {
-    const run = runs[n];
+  function profile(n, page) {
+    const failed = page === "memberError", stopped = page === "memberStopped";
+    const run = !failed && !stopped && n !== "iris" && runs[n];
     return `<div class="profile"><div class="profile-in stack" data-name="${n}">
-      <div class="line">${tool("reply", "返回对话", "chat")}${av(n, 56)}<div class="fill"><h1>${n}</h1><span class="dim">${team[n][1]}</span></div>${engine(n)}</div>
-      ${run && n !== "iris" ? `<div class="stack block"><div class="spread wrap"><h3>当前一轮</h3>${metrics(run)}</div>${usage(run)}<div class="spread">${btn("运行日志", "log", "terminal", "mini")}${btn("停止本轮", "stop", "stop", "mini")}</div></div>` : ""}
-      ${n === "iris" ? row("16:30 叫醒", "检查头像导出") : n === "otto" ? row("运行中的程序", "预览服务 · 5173") : ""}
-      <div class="stack block"><h3>成员设置</h3>
-        ${row("职责", btn("编辑", "edit", "edit", "mini"), team[n][1])}
-        ${row("模型", engine(n))}
-      </div>
-      ${run?.tokens ? Q.usageChart(run) : ""}
+      <div class="line">${tool("reply", "返回对话", "chat")}${av(n, 56)}<div class="fill"><h1>${n}</h1><span class="dim" data-role>${team[n][1]}</span></div><span data-identity>${engine(n)}</span></div>
+      ${failed || stopped ? `<div class="spread block run-notice">
+        <span class="line ${failed ? "alert" : "dim"}" role="status">${i(failed ? "warning" : "stop")}${failed ? "上一轮出错，可重试" : "已停止"}</span>
+        ${btn("重试", "retryRun", "retry", "mini")}</div>` : ""}
+      ${run ? `<div class="stack block"><div class="spread wrap"><h3>当前一轮</h3>${metrics(run)}</div>${usage(run)}<div class="spread">${btn("运行日志", "log", "terminal", "mini")}${btn("停止本轮", "stop", "stop", "mini")}</div></div>` : ""}
+      ${Q.memberSettings(n)}
       <div class="stack block"><h3>最近运行</h3>
+        ${failed || stopped ? file(failed ? "今天 14:24　连接中断" : "今天 14:24　已停止", failed ? "warning" : "stop", "log", "查看日志") : ""}
         ${file("今天 13:42　18 步 · 6分 12秒", "stage-done", "log", "查看日志")}
         ${file("今天 10:26　7 步 · 1分 39秒", "stage-done", "log", "查看日志")}
       </div>

@@ -83,15 +83,12 @@
       live = status === "live",
       busy = status === "busy";
     const special = {
-      error: `<span class="line alert">${i("warning", 14)}连接中断</span>`,
+      error: `<span class="line alert">${i("warning", 14)}上一轮出错</span>`,
       stopped: "已停止",
-      wake: `${i("wake", 15)}16:30 叫醒`,
-      process: `${i("process", 15)}1 个程序`,
-      needs: `<span class="line attention">${i("beacon", 15)}待你决定</span>`,
       busy: "正在准备",
       idle: "",
     };
-    return `<article class="member ${live || busy ? "working" : ""} ${open ? "open" : ""}" data-name="${name}">
+    return `<article class="member ${live || busy ? "working" : ""} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
       <button class="member-summary" data-act="${live ? "expand" : "profile"}" ${live ? `aria-expanded="${open}"` : ""} title="${name} · ${role} · ${team[name][3]}">
         <span class="portrait">${av(name, 32)}</span>
         <span class="fill stack">
@@ -114,7 +111,7 @@
   }
   const members = (open) => `<div class="team-list">
     <div class="line section-title"><div class="line section-caption"><h3>成员</h3><small class="fill">2 人工作中</small><small>5 人</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
-    ${member("lead")}${member("mira", "live", open)}${member("kai", "live")}${member("iris", "wake")}${member("otto", "process")}
+    ${member("lead")}${member("mira", "live", open)}${member("kai", "live")}${member("iris")}${member("otto")}
   </div>`;
   Object.assign(Q, { runs, amount, duration, metrics, usage, activity, member, members });
 })();

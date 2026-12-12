@@ -1,41 +1,51 @@
 (() => {
   const { $, i, tool, brand, chat, composer, members, tabs, board, pin } = Q;
   const groups = [
-    ["Quattro", "quartet", ""],
-    ["海报与插画", "image", "3"],
-    ["桌面自动化", "terminal", "@"],
-    ["设计资料", "library", ""],
-    ["周末读书会", "chat", ""],
-    ["轻舟工作室", "folder", "12"],
+    ["Quattro", ""],
+    ["海报与插画", "3"],
+    ["桌面自动化", "@"],
+    ["设计资料", ""],
+    ["周末读书会", ""],
+    ["轻舟工作室", "12"],
   ];
-  function groupRow([name, icon, badge], selected = false) {
-    return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" title="${name}">
-      <span class="group-icon">${i(icon, 20)}</span>
+  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  function groupRow([name, badge], selected = false) {
+    const short = Array.from(graphemes.segment(name), (x) => x.segment).slice(0, 2).join("");
+    return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" title="${name}" aria-label="${name}${!selected && badge ? " · " + badge : ""}">
+      <span class="group-icon">${i("folder", 20)}</span>
+      <span class="group-short" aria-hidden="true">${short}</span>
       <span class="clip fill">${name}</span>
       ${badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
     </button>`;
   }
   const hostLabel = (offline) =>
     `${i("link", 14)}<span class="clip">Shun 的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
-  const rail = (active, empty, offline) => `<aside class="rail stack">
+  const rail = (active, empty, offline, waiting, update) => `<aside class="rail stack">
     <button class="search line" data-act="palette">${i("search", 17)}<span class="fill">搜索</span><small>Ctrl K</small></button>
     <div class="rail-content fill">
       <div class="spread rail-label">群 ${tool("plus", "新建群", "new", "mini")}</div>
-      ${empty ? "" : groups.map((g, j) => (j === 4 ? `<div class="line rail-label host-label" title="Shun 的 MacBook">${hostLabel(offline)}</div>` : "") + groupRow(g, g[0] === active)).join("")}
+      ${empty ? "" : groups.map((g, j) => {
+        const row = j === 0 && waiting && active !== g[0] ? [g[0], waiting > 1 ? `决定 ${waiting}` : "决定"] : g;
+        return (j === 4 ? `<div class="line rail-label host-label" title="Shun 的 MacBook">${hostLabel(offline)}</div>` : "") + groupRow(row, g[0] === active);
+      }).join("")}
     </div>
-    <div class="spread">${Q.btn("设置", "settings", "dial", "ghost")}${tool("theme", "切换主题", "theme")}</div></aside>`;
+    <div class="spread">${Q.btn('<span class="settings-label">设置</span>' + (update ? '<span class="update-dot" title="有新版本"></span>' : ""), "settings", "dial", "ghost", 'aria-label="设置" title="设置"')}${tool("theme", "切换主题", "theme")}</div></aside>`;
   const chrome = (page) => `<div class="chrome line">${brand()}<span class="fill"></span>
     ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">与后台的连接断了，正在重连…</span></div>` : ""}
+    ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}
     ${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window")).join("")}</div>`;
   const pages = {
     chat: "工作中的群聊",
     story: "连续演示",
     expanded: "展开成员",
     member: "成员详情",
+    memberError: "成员 · 上一轮出错",
+    memberStopped: "成员 · 已停止",
     board: "任务看板",
     historyBoard: "任务看板 · 长列表",
     task: "任务详情",
     decision: "待你决定",
+    decisionQueue: "待你决定 · 多条",
     answered: "已经答复",
     mention: "提及成员",
     attached: "附件草稿",
@@ -51,6 +61,7 @@
     libraryDoc: "资料详情",
     group: "群设置",
     settings: "应用设置",
+    update: "有新版本",
     remote: "远程控制",
     palette: "搜索",
     recruit: "添加成员",
@@ -80,30 +91,30 @@
       <div class="panel-content">${panelContent(page === "operationError" ? "library" : page)}</div></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
-  function shell(key, group, name = "mira") {
+  function shell(key, group, name = "mira", inbox) {
     const page = pageName(key),
       empty = ["empty", "loading", "bootFailed"].includes(page),
       offline = page === "offline",
-      profile = page === "member";
+      profile = ["member", "memberError", "memberStopped"].includes(page);
     group ??= offline || page === "preview" ? groups[5][0] : groups[0][0];
     const remote = groups.slice(4).some((g) => g[0] === group);
-    const glyph = groups.find((g) => g[0] === group)?.[1] || "folder";
+    const waiting = inbox ? (inbox.page === "decisionQueue" ? 2 : 1) - inbox.answers.size : 0;
     const head = `<header class="group-head"><div class="heading-in line">
-      <span class="group-icon">${i(glyph, 20)}</span>
+      <span class="group-icon">${i("folder", 20)}</span>
       <div class="heading-copy line"><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}</div>
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
-      <span class="fill"></span>${page === "decision" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel")}
+      <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel")}
     </div></header>`;
     return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
-      ${chrome(page)}${rail(group, empty, offline)}<div class="canvas ${profile || empty ? "single" : ""}">
+      ${chrome(page)}${rail(group, empty, offline, waiting, page === "update")}<div class="canvas ${profile || empty ? "single" : ""}">
       ${empty ? "" : head}
       ${
         empty
           ? Q.empty(page)
           : profile
-            ? Q.profile(name)
+            ? Q.profile(name, page)
             : `<div class="conversation">
-        ${chat(page, group)}<div class="dock">${composer(page)}</div>
+        ${chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div>
       </div>${panel(page)}`
       }</div>
     </div>`;
@@ -119,10 +130,13 @@
       container.drafts.set($(".group-head h2", old).textContent, draft.value);
     }
     // Changing groups doesn't reconnect the computer that owns a remote group.
-    if (key === "chat" && group && ["offline", "reconnecting"].includes(old?.dataset.page)) key = old.dataset.page;
-    container.innerHTML = shell(key, group, name);
+    if (key === "chat" && group && ["offline", "reconnecting", "update"].includes(old?.dataset.page)) key = old.dataset.page;
+    const inbox = group ? old?.inbox : ["decision", "decisionQueue"].includes(key) ? { page: key, answers: new Map() } : null;
+    if (key === "chat" && group === groups[0][0] && inbox) key = inbox.page;
+    container.innerHTML = shell(key, group, name, inbox);
     const app = $(".desktop", container),
       history = $(".history", app);
+    app.inbox = inbox;
     if (forgotten) app.setAttribute("data-forgotten", "");
     if (error) app.append(error);
     if (key === "finish") app.finishedTasks = Q.lastSet();
@@ -149,6 +163,7 @@
           return;
         }
         if (follow) history.scrollTop = history.scrollHeight;
+        app.checkPin?.();
       });
       observer.observe(history);
       observer.observe($(".stream", history));
@@ -173,17 +188,7 @@
       };
       list.refreshEdges();
     }
-    const pin = $(".pin", app);
-    if (pin) {
-      const update = () => {
-        const d = $(".decision", app);
-        const r = d.getBoundingClientRect(),
-          h = history.getBoundingClientRect();
-        pin.hidden = r.top < h.bottom && r.bottom > h.top;
-      };
-      history.addEventListener("scroll", update);
-      update();
-    }
+    Q.bindDecisions(app);
     if (key === "chat") Q.enter(app, previous);
     if (key === "story") Q.story(app);
     if (key === "expanded") Q.fitMember($(".member.open", app));

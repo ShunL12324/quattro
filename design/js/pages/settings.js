@@ -6,11 +6,53 @@
     ["codex", "Codex", "可用"],
     ["agy", "Antigravity", "未安装"],
   ];
-  const engineSelect = () =>
+  const engineSelect = (current = "codex", action = "select") =>
     seg(
       engines.map(([k, n]) => [k, QEngines.engineMark(k, { size: 15 }) + n]),
-      "codex",
+      current,
+      action,
+      "引擎",
     );
+  function memberSettings(name) {
+    const [, role, engine, model] = Q.team[name];
+    return panel("成员设置",
+      row("职责", btn("编辑", "editRole", "edit", "mini"), role),
+      row("引擎", engineSelect(engine, "memberEngine"), "切换会开始新会话"),
+      row("模型", `<select aria-label="模型" data-model><option>引擎默认</option><option selected>${model}</option></select>`, "列表由引擎提供"),
+      row("推理强度", '<select aria-label="推理强度" data-effort><option>默认</option><option>低</option><option>中</option><option>高</option></select>'),
+      `<label class="stack row-setting">自定义提示<small>每轮附加到系统提示后</small>
+       <textarea class="field" rows="2" placeholder="例如，每轮结束时列出改动的文件。"></textarea></label>`,
+      row("会话", btn("新会话", "resetSession", "retry", "mini"), "开启新会话会清空上下文"),
+      name === "lead" ? "" : row("群成员", btn("移出群", "removeMember", "trash", "mini ghost destructive")),
+    );
+  }
+  function modelChanged(profile, engineChanged = false) {
+    const key = $('[data-act="memberEngine"][aria-pressed=true]', profile).dataset.key;
+    const model = $("[data-model]", profile);
+    if (engineChanged) {
+      const example = Object.values(Q.team).find((person) => person[2] === key);
+      model.replaceChildren(new Option("引擎默认"), new Option(example[3]));
+    }
+    $("[data-effort]", profile).selectedIndex = 0;
+    $("[data-identity]", profile).innerHTML =
+      `<span class="line dim">${QEngines.engineMark(key, { size: 14 })}${Q.esc(model.value)}</span>`;
+  }
+  function editRole(button, profile) {
+    const label = $("small", button.closest(".row-setting"));
+    const field = $("input", label);
+    if (!field) {
+      const edit = document.createElement("input");
+      edit.className = "field";
+      edit.setAttribute("aria-label", "职责");
+      edit.value = label.textContent;
+      label.replaceChildren(edit);
+      edit.focus();
+      button.textContent = "保存";
+    } else {
+      label.textContent = $("[data-role]", profile).textContent = field.value.trim() || "未设置职责";
+      button.innerHTML = i("edit", 14) + "编辑";
+    }
+  }
   const footer = (title, action = "confirm") =>
     `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn(title, action, "", "primary")}</div>`;
   const panel = (title, ...rows) => `<section class="block stack"><h3>${title}</h3>${rows.join("")}</section>`;
@@ -23,9 +65,13 @@
       .join("")}</select>`;
   }
   const dialogs = {
-    settings: () => [
+    settings: (app) => [
       "设置",
-      panel("Quattro", row("版本 0.1.19", btn("检查更新", "updates", "retry", "mini"))) +
+      panel("Quattro", row("版本 0.1.20",
+        $(".release-note", app)
+          ? btn("更新到 0.1.21", "previewUpdate", "download", "mini", $(".release-note", app).disabled ? "disabled" : "")
+          : btn("检查更新", "updates", "retry", "mini"),
+      )) +
         panel(
           "外观",
           row("语言", languageSelect()),
@@ -87,7 +133,7 @@
       "搜索",
       `<input class="field" placeholder="搜索群、成员、消息和任务" aria-label="搜索" data-filter>
       <div class="stack">${[
-        ["quartet", "Quattro", "群", "chat"],
+        ["folder", "Quattro", "群", "chat"],
         ["person", "mira", "成员", "profile"],
         ["tasks", "#104 群资料库支持浏览、编辑和恢复版本", "任务", "task"],
         ["library", "四季布偶.svg", "资料", "libraryDoc"],
@@ -112,6 +158,11 @@
     ],
     art: () => ["四季布偶.svg", sheet()],
     stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
+    removeMember: (app) => [
+      `将 ${$(".profile-in", app).dataset.name} 移出群？`,
+      "正在进行的工作会停止，聊天记录会保留。名下任务需要由负责人重新分派。" +
+        `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("移出群", "confirm", "", "destructive")}</div>`,
+    ],
     docMenu: (app) => ["资料操作", Q.docMenu(app)],
     deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
     editDoc: (app) => [
@@ -164,5 +215,5 @@
     Q.cascade(Q.all(":scope > .stack > *", dialog), 50);
     ($("input", dialog) || $("button", dialog))?.focus({ preventScroll: true });
   }
-  Object.assign(Q, { modal, dialogs });
+  Object.assign(Q, { modal, dialogs, memberSettings, modelChanged, editRole });
 })();

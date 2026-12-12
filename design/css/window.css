@@ -26,6 +26,32 @@
 .chrome .tool:last-child:hover {
   color: var(--danger);
 }
+.release-note {
+  min-width: 10em;
+  height: var(--section);
+  padding-inline: var(--md);
+  margin-right: var(--row-pad);
+  border-radius: var(--radius-pill);
+  font: var(--meta);
+  font-variant-numeric: tabular-nums;
+  justify-content: center;
+  background: var(--surface-hover);
+  color: var(--text-2);
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.release-note:disabled {
+  opacity: 1;
+  cursor: default;
+  background: transparent;
+}
+.update-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-2);
+}
 .connection-status {
   position: absolute;
   left: 50%;
@@ -122,6 +148,9 @@
 }
 .group-row.selected .pill {
   visibility: hidden;
+}
+.group-short {
+  display: none;
 }
 .group-icon {
   display: grid;
@@ -288,8 +317,34 @@
   .rail .pill,
   .rail small,
   .rail .rail-label:not(.spread),
-  .rail .btn {
+  .rail .settings-label,
+  .rail .group-icon {
     display: none;
+  }
+  .rail > .spread {
+    flex-direction: column;
+  }
+  .rail .group-row,
+  .rail > .spread .btn {
+    position: relative;
+    padding-inline: 0;
+  }
+  .rail .group-short {
+    display: block;
+    font: var(--control);
+  }
+  .rail .group-row:not(.selected):has(.pill.need)::after,
+  .rail .update-dot {
+    position: absolute;
+    top: var(--xs);
+    right: var(--xs);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+  .rail .group-row:not(.selected):has(.pill.need)::after {
+    content: "";
+    background: var(--signal);
   }
   .rail .rail-label {
     font-size: 0;

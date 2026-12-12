@@ -81,6 +81,35 @@
   padding: var(--section);
   gap: var(--lg);
 }
+.profile-in .row-setting > select {
+  width: min(40%, 216px);
+}
+.profile-in .row-setting > textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+.profile-in .row-setting:has(.seg) {
+  flex-wrap: wrap;
+}
+.profile-in .row-setting:has(.seg) > .fill {
+  min-width: 132px;
+}
+.profile-in .row-setting .seg {
+  max-width: 100%;
+}
+.profile-in .row-setting .seg button {
+  min-width: 0;
+  overflow: hidden;
+}
+.profile-in .btn.destructive {
+  color: var(--danger);
+}
+.profile-in [data-act="resetSession"] {
+  min-width: calc(6em + var(--xl) + 2 * var(--sm));
+}
+.profile-in [data-act="retryRun"] {
+  min-width: calc(5em + var(--xl) + 2 * var(--sm));
+}
 .block {
   --setting-gap: var(--sm);
   padding: var(--lg);

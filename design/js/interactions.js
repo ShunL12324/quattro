@@ -146,8 +146,8 @@
       area.focus({ preventScroll: true });
       return;
     }
-    const decision = $(".decision.open", app || box);
-    if (decision && $(".replying", box)?.dataset.ask === "true") answer(decision, text);
+    const decision = $(".replying", box)?.request;
+    if (decision?.isConnected && text) answer(decision, text);
     const stream = app && $(".stream", app);
     const previous = stream?.lastElementChild,
       top = previous?.getBoundingClientRect().top;
@@ -174,7 +174,23 @@
       $(".composer textarea", app)?.focus({ preventScroll: true });
     }
   }
+  async function previewUpdate(button, app) {
+    button.disabled = true;
+    button.setAttribute("role", "status");
+    $(".rail .update-dot", app)?.remove();
+    for (const status of ["下载中", "下载中 36%", "下载中 72%", "下载中 100%", "正在重启"]) {
+      button.textContent = status;
+      await Q.delay(status === "正在重启" ? 1050 : 560);
+      if (!button.isConnected) return;
+    }
+    button.remove();
+    const install = $(".sheet-dialog [data-act=previewUpdate]", app);
+    if (install) install.outerHTML = btn("检查更新", "updates", "retry", "mini");
+    app.dataset.page = "chat";
+    toast(app, "更新演示结束，本机版本未改变");
+  }
   document.addEventListener("change", (e) => {
+    if (e.target.matches("[data-model]")) Q.modelChanged(e.target.closest(".profile-in"));
     if (!e.target.matches("[data-locale]")) return;
     Q.prefs.locale = e.target.value;
     Q.toolbar?.();
@@ -196,6 +212,7 @@
   document.addEventListener("keydown", (e) => {
     const app = e.target.closest(".desktop") || $(".desktop");
     if (e.key === "Escape") {
+      if (e.target.closest(".decision-list:popover-open")) return;
       const picker = $(".picker");
       if (picker) picker.remove();
       else if (app && $(".shade", app)) dismiss(app);
@@ -280,6 +297,35 @@
       case "retry":
         member.outerHTML = Q.member(member.dataset.name, "busy");
         break;
+      case "retryRun":
+        if (b.dataset.status) break;
+        Q.verify(b, "正在重试", "已重试").then(() => {
+          if (!b.isConnected) return;
+          const notice = b.closest(".run-notice");
+          notice.innerHTML = `<span class="line dim" role="status">${i("stage-active")}正在准备新一轮</span>`;
+          Q.arrive(notice);
+        });
+        break;
+      case "memberEngine":
+        if (b.getAttribute("aria-pressed") !== "true") {
+          select(b);
+          Q.modelChanged(member, true);
+        }
+        break;
+      case "editRole":
+        Q.editRole(b, member);
+        break;
+      case "resetSession":
+        if (!b.dataset.status) {
+          const start = b.innerHTML;
+          Q.verify(b, "正在开启", "已开启新会话").then(async () => {
+            await Q.delay(1400);
+            b.innerHTML = start;
+            delete b.dataset.status;
+            b.removeAttribute("aria-disabled");
+          });
+        }
+        break;
       case "profile":
         if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, b);
         go("member", $(".group-head h2", app || document)?.textContent, member?.dataset.name);
@@ -350,7 +396,7 @@
         inputState(box);
         break;
       case "question":
-        $(".decision", app)?.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
+        app.jumpToDecision(b.dataset.index);
         break;
       case "choose": {
         const d = b.closest(".decision");
@@ -359,9 +405,12 @@
         $("[data-act=answer]", d).disabled = false;
         break;
       }
-      case "answer":
-        answer(b, Q.choices[$("[aria-pressed=true]", b.closest(".decision")).dataset.choice]);
+      case "answer": {
+        const card = b.closest(".decision");
+        const choice = $("[aria-pressed=true]", card).dataset.choice;
+        answer(b, Q.requests[card.dataset.request].choices[choice]);
         break;
+      }
       case "reply": {
         if (!box) return go("decision");
         const name = member?.dataset.name || "lead";
@@ -370,7 +419,14 @@
           "afterbegin",
           `<span class="replying line meta" data-name="${name}" data-ask="${!!b.closest(".decision")}">回复 ${name}${tool("close", "取消回复", "remove", "mini")}</span>`,
         );
-        Q.arrive($(".replying", box), 0, 8);
+        const reply = $(".replying", box);
+        reply.request = b.closest(".decision");
+        if (reply.request) {
+          const subject = $("h3", reply.request).textContent;
+          reply.title = subject;
+          $("button", reply).insertAdjacentHTML("beforebegin", `<span class="clip"> · ${esc(subject)}</span>`);
+        }
+        Q.arrive(reply, 0, 8);
         area.focus();
         break;
       }
@@ -402,6 +458,10 @@
         break;
       case "updates":
         Q.verify(b, "正在检查", "已是最新版");
+        break;
+      case "previewUpdate":
+        dismiss(app);
+        previewUpdate($(".release-note", app), app);
         break;
       case "send":
         send(box, app);
