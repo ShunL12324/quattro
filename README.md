@@ -66,7 +66,7 @@ Tauri, React                    Rust, SQLite                     codex app-serve
                                       └──── quattro say / ask ───────┘
 ```
 
-- **The daemon** keeps the groups, messages and task board in SQLite (`~/.quattro`, or `$QUATTRO_HOME`). It decides who runs, and it keeps one long-lived session per member. It runs on after the window closes, so the team keeps working.
+- **The daemon** keeps the groups, messages and task board in SQLite (`~/.quattro`, or `$QUATTRO_HOME`). It decides who runs, and it keeps one long-lived session per member. It runs on after the window closes, so the team keeps working. It listens on 127.0.0.1:47821, or on a free port when that one is taken, and writes the port it got to `~/.quattro/daemon.json` for the app and the CLI.
 - **Agents act through the `quattro` CLI**, which is bundled with the app:
 
 | Command | What it does |

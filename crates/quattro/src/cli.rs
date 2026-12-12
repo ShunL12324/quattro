@@ -374,8 +374,14 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
+        // members are given the address; else the port asked for, the one the daemon wrote
+        // (it may not have had the usual one: crate::address), the usual one
         let base = std::env::var("QUATTRO_URL").unwrap_or_else(|_| {
-            let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT);
+            let port = std::env::var("QUATTRO_PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+                .or_else(|| crate::home().ok().and_then(|h| crate::address::published(&h)))
+                .unwrap_or(DEFAULT_PORT);
             format!("http://127.0.0.1:{port}")
         });
         let agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
