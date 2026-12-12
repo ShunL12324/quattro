@@ -1,5 +1,5 @@
 .panel {
-  grid-area: 1/2/3/3;
+  grid-area: 1/2;
   min-width: 0;
   min-height: 0;
   display: flex;

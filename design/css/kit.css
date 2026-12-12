@@ -12,7 +12,9 @@
    - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
      Use .cover for an absolute layer spanning its positioned container.
    - .message > .message-in > .text is the message body. .md is detail prose.
-   - .desktop contains .rail and .canvas. .panel contains .team-surface and .work-list.
+   - .desktop contains .rail and .canvas. .canvas > .main-card holds .group-head + .main-body.
+     The body hosts .conversation or .profile. Use .main-card.blank-card without a header for .blank.
+   - .panel contains .team-surface and .work-list.
      .team-list > .member > .member-summary + .unfold, .work-list > .seg + .panel-content.
    Keep app navigation and preview action IDs out of selectors. See js/pages for markup.
 */

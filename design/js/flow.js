@@ -117,7 +117,7 @@
     $(".profile.leaving", app)?.remove();
     if ($(".profile", app)) return;
     app.origin = button;
-    canvas.insertAdjacentHTML("beforeend", Q.profile(name || "mira"));
+    $(".main-body", canvas).insertAdjacentHTML("beforeend", Q.profile(name || "mira"));
     canvas.classList.add("inspecting");
     all(".conversation,.panel,[data-act=panel]", canvas).forEach((node) => (node.inert = true));
     const profile = $(".profile", canvas);
@@ -128,7 +128,7 @@
   function closeProfile(app) {
     const profile = $(".inspecting .profile", app);
     if (!profile) return false;
-    const canvas = profile.parentElement;
+    const canvas = profile.closest(".canvas");
     canvas.classList.remove("inspecting");
     $(".conversation", canvas).inert = false;
     $(".panel", canvas).inert = app.classList.contains("collapsed");
