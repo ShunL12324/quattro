@@ -69,24 +69,19 @@ export interface Resources {
       "placeholder": "Search groups, members, tasks, or type a command";
       "noMatch": "No matches";
       "currentGroup": "Current group";
-      "switchGroup": "Switch to group";
-      "openMember": "Open member";
-      "openTask": "Open task";
       "settings": "Settings";
-      "settingsHint": "Updates · Appearance · Language · Engines";
       "chat": "Chat";
       "tasks": "Tasks";
-      "tasksHint": "Side panel · task cards";
       "changes": "Changes";
-      "changesHint": "Side panel · files the team changed";
       "files": "Files";
-      "filesHint": "Side panel · project files";
       "groupSettings": "Group settings";
-      "panel": "Side panel";
-      "keys": {
-        "select": "Select";
-        "open": "Open";
-        "close": "Close";
+      "kind": {
+        "group": "Group";
+        "member": "Member";
+        "task": "Task";
+        "panel": "Panel";
+        "settings": "Settings";
+        "command": "Command";
       };
     };
     "newGroup": {

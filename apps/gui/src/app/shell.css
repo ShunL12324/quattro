@@ -216,18 +216,13 @@
     background: var(--surface-press);
   }
 
-  /* the open group: its own surface, a short mark at its left edge and its name in bold; a hovered
-   * group only gets the hover tint. The surface is a layer of its own, so a group switch can slide
-   * it (Rail.tsx). */
+  /* the open group: its own surface and its name in bold; a hovered group only gets the hover tint.
+   * The surface is a layer of its own, so a group switch can slide it (Rail.tsx). */
   .group-row.selected,
   .group-row.selected:hover {
     background: transparent;
     color: var(--text-1);
     font-weight: 600;
-  }
-
-  .group-row.selected::after {
-    background: currentcolor;
   }
 
   .group-row.selected::before {
