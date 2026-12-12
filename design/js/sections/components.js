@@ -34,15 +34,15 @@ Q.sections.components = (el) => {
             member("mira", "live") +
             member("kai", "live") +
             member("iris", "live") +
-            member("otto", "process"),
+            member("otto"),
         ),
         side(
-          "准备、停止、失败与定时叫醒",
-          member("lead", "needs") +
+          "准备、停止与失败",
+          member("lead") +
             member("mira", "busy") +
             member("kai", "stopped") +
             member("otto", "error") +
-            member("iris", "wake") +
+            member("iris") +
             member("mira", "live", false, run),
         ),
       ),
@@ -73,7 +73,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "侧栏群行",
-      "44 px 行高。选中靠底色，未读用数字，提及用 @。只有待决定用琥珀，远端群按电脑分组。群名截尾，悬停看全名。",
+      "44 px 行高。群共用文件夹图标，选中靠底色，未读用数字，提及用 @。只有待决定用琥珀，远端群按电脑分组。群名截尾，悬停看全名。",
       pair(
         side(
           "本机",
@@ -84,7 +84,7 @@ Q.sections.components = (el) => {
         ),
         side(
           "远程与待决定",
-          `<div class="line meta">${i("link", 14)}Shun 的 MacBook</div>${groupRow(groups[4])}${groupRow(["周会资料与版本发布记录", "folder", "1 待决定"])}`,
+          `<div class="line meta">${i("link", 14)}Shun 的 MacBook</div>${groupRow(["周末读书会", "决定"])}${groupRow(["周会资料与版本发布记录", "决定 2"])}`,
         ),
       ),
     ) +
@@ -120,7 +120,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "决定卡",
-      "先说明影响再给选项。一次点选只选中，确认答复才收起。可直接写其他回复。答复后移除琥珀，保留所选内容。",
+      "确认前可改选，也可以另写回复。答复后收成一行，点击可回看问题、选项与完整答复。多条待决定时从群标题旁的列表选择要处理的一条。",
       sample("等待答复", decision()) + sample("已答复", decision("answered")),
     ) +
     part(

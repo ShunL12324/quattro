@@ -133,16 +133,17 @@
       await delay(300);
     }
     if (!card.isConnected) return;
-    $(".pin", app || card)?.remove();
+    const index = Number(card.dataset.request);
+    app?.inbox?.answers.set(index, label);
     const start = card.offsetHeight,
       chosen = $("[aria-pressed=true]", card);
     const old = chosen?.getBoundingClientRect();
     card.className = "decision answered";
     card.dataset.state = "answered";
     card.removeAttribute("aria-busy");
-    card.setAttribute("role", "status");
     card.inert = false;
-    card.innerHTML = `<span class="line">${i("check", 18)}<span>已答复 · ${esc(label)}</span></span>`;
+    card.innerHTML = Q.answerSummary(index, label);
+    app?.refreshDecisions?.();
     const dest = $(".line", card);
     const dy = old ? old.top - dest.getBoundingClientRect().top : 0;
     animate(

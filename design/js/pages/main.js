@@ -22,22 +22,101 @@
       ${metrics(run)}<span class="meta">${run.files.length} 个文件</span>${i("chevron-right", 14)}
     </summary>
     <div class="stack">${run.recent.map(activity).join("")}</div></details>`;
-  const question = "同名附件存入资料库时，怎么处理？";
-  const choices = ["保留两份，自动编号", "覆盖并保留旧版本"];
-  function decision(state = "open") {
-    return `<div class="decision stack ${state}" data-state="${state}">
+  const requests = [
+    {
+      question: "同名附件存入资料库时，怎么处理？",
+      context: "建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。",
+      choices: ["保留两份，自动编号", "覆盖并保留旧版本"],
+    },
+    {
+      question: "需要把旧群的附件一起迁入资料库吗？",
+      context: "建议先迁移最近一个月的附件，确认文件能正常打开后，再处理更早的记录。",
+      choices: ["先迁移最近一个月", "迁移全部附件", "只保存新附件"],
+    },
+  ];
+  function answerSummary(index, label) {
+    const { question, context, choices } = requests[index];
+    return `<details><summary class="line">${i("check", 18)}<span class="clip fill" role="status">已答复 · ${esc(label)}</span>${i("chevron-right", 14)}</summary>
+      <div class="stack answer-body"><h3>${question}</h3><p>${context}</p>
+      <ol type="A">${choices.map((c, j) => `<li>${c}${j ? "" : "（建议）"}</li>`).join("")}</ol>
+      <p>你的答复　${esc(label)}</p></div></details>`;
+  }
+  function decision(state = "open", index = 0, label) {
+    const { question, context, choices } = requests[index];
+    return `<div class="decision stack ${state}" data-state="${state}" data-request="${index}" tabindex="-1">
     ${
       state === "answered"
-        ? `<span class="line">${i("check", 16)}已答复 · ${choices[0]}</span>`
+        ? answerSummary(index, label ?? choices[0])
         : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
-      <h3>${question}</h3><p>建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。</p>
-      <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${j ? "B" : "A"}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}"`)).join("")}
+      <h3>${question}</h3><p>${context}</p>
+      <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${String.fromCharCode(65 + j)}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}" aria-pressed="false"`)).join("")}
       <div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认答复", "answer", "send", "primary", "disabled")}</div></div>`
     }
     </div>`;
   }
-  const pin = () =>
-    `<button hidden class="pin line" data-act="question" aria-label="待你决定 · 同名附件怎么处理？" title="待你决定 · 同名附件怎么处理？">${i("beacon", 16)}<span class="clip">待你决定<span class="pin-subject"> · 同名附件怎么处理？</span></span>${i("arrow-right", 14)}</button>`;
+  const pin = () => `<button hidden class="pin line" data-act="question"></button>
+    <div popover="auto" class="decision-list" role="group" aria-label="待你决定"></div>`;
+  function bindDecisions(app) {
+    const { $, all } = Q;
+    const button = $(".pin", app);
+    if (!button) return;
+    const history = $(".history", app), list = $(".decision-list", app);
+    let pending = [];
+    const place = () => {
+      const r = button.getBoundingClientRect();
+      list.style.top = r.bottom + 6 + "px";
+      list.style.right = Math.max(8, innerWidth - r.right) + "px";
+      list.style.maxHeight = Math.max(70, innerHeight - r.bottom - 20) + "px";
+    };
+    const visibility = () => {
+      if (pending.length === 1) {
+        const r = pending[0].getBoundingClientRect(), h = history.getBoundingClientRect();
+        button.hidden = r.top < h.bottom && r.bottom > h.top;
+      }
+      if (list.matches(":popover-open")) place();
+    };
+    app.refreshDecisions = () => {
+      list.hidePopover();
+      pending = all(".decision.open", history);
+      const n = pending.length;
+      button.hidden = !n;
+      if (!n) return;
+      const subject = $("h3", pending[0]).textContent;
+      button.classList.toggle("multiple", n > 1);
+      button.innerHTML = i("beacon", 16) + (n > 1
+        ? `<span class="clip">待你决定</span><b>${n}</b>${i("chevron-down", 14)}`
+        : `<span class="clip">待你决定<span class="pin-subject"> · ${esc(subject)}</span></span>${i("arrow-right", 14)}`);
+      button.title = n > 1 ? `待你决定 · ${n} 条` : "待你决定 · " + subject;
+      button.setAttribute("aria-label", button.title);
+      button.popoverTargetElement = n > 1 ? list : null;
+      if (n > 1) button.setAttribute("aria-expanded", "false");
+      else button.removeAttribute("aria-expanded");
+      list.innerHTML = pending.map((card, j) =>
+        `<button class="line" data-act="question" data-index="${j}"><span class="clip fill">${esc($("h3", card).textContent)}</span><time>${$("time", card.closest(".message")).textContent}</time></button>`,
+      ).join("");
+      visibility();
+    };
+    list.addEventListener("toggle", () => {
+      if (pending.length > 1) button.setAttribute("aria-expanded", String(list.matches(":popover-open")));
+      if (list.matches(":popover-open")) $("button", list).focus({ preventScroll: true });
+    });
+    app.jumpToDecision = (index) => {
+      if (index === undefined && pending.length > 1) {
+        place();
+        return;
+      }
+      const card = pending[index ?? 0];
+      list.hidePopover();
+      if (!card) return;
+      if (app.clientWidth <= 760 && !app.classList.contains("collapsed")) $('[data-act="panel"]', app).click();
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
+      Q.iconMotion($(".ic-beacon", card), true);
+    };
+    history.addEventListener("scroll", visibility);
+    app.checkPin = visibility;
+    app.refreshDecisions();
+  }
   const system = (text, icon = "library") => `<div class="notice center">${i(icon, 14)}${text}</div>`;
   const conversations = {
     海报与插画: ["海报的窄版也导出一份。", "窄版的标题已经改成两行，头像留白也调整好了。"],
@@ -46,13 +125,13 @@
     周末读书会: ["这周读到哪一章？", "这周读第三章，周六下午讨论。"],
     轻舟工作室: ["MacBook 上能打开那张图吗？", "可以，刚刚打开了这份附件。"],
   };
-  function chat(page, group) {
+  function chat(page, group, answers) {
     if (conversations[group]) {
       const [request, response] = conversations[group];
       return `<div class="history"><div class="stream">${system("今天 · 14:20", "clock")}${message("boss", request, "14:20")}${message("lead", response, "14:21", group === "轻舟工作室" ? sheet() : "")}</div></div>`;
     }
-    const ask = page === "decision",
-      answered = page === "answered";
+    const ask = page === "decision" || page === "decisionQueue";
+    const request = (index) => decision(answers?.has(index) ? "answered" : "open", index, answers?.get(index));
     return `<div class="history"><div class="stream">
       ${system("今天 · 14:10", "clock")}
       <details class="wake-note"><summary>${i("wake", 14)}kai 按约定醒来，继续 #card-103 · 14:11${i("chevron-right", 13)}</summary><p>复查两台电脑上的资料版本。</p></details>
@@ -86,7 +165,9 @@
       }
       ${page === "story" ? "" : message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
       ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正用 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")} 验证 ${ref(103, "恢复指定版本")} 的同步结果。`, "14:25", steps(Q.runs.kai))}
-      ${ask || answered ? message("lead", decision(answered ? "answered" : "open"), "14:28") : ""}
+      ${ask ? message("lead", request(0), "14:28") : ""}
+      ${page === "decisionQueue" ? message("lead", request(1), "14:32") : ""}
+      ${page === "answered" ? message("lead", decision("answered"), "14:28") : ""}
     </div></div>`;
   }
   const picker = () =>
@@ -127,8 +208,9 @@
     steps,
     decision,
     pin,
-    question,
-    choices,
+    requests,
+    answerSummary,
+    bindDecisions,
     system,
     chat,
     picker,

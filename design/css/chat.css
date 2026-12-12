@@ -328,6 +328,25 @@
   border-radius: var(--r-card);
   box-shadow: none;
 }
+.decision.answered summary {
+  min-height: var(--xl);
+}
+.answer-body {
+  overflow-wrap: anywhere;
+  padding-top: var(--md);
+  margin-top: var(--md);
+  border-top: 1px solid var(--line);
+}
+.answer-body ol {
+  margin: 0;
+  padding-inline-start: var(--xl);
+}
+.answer-body :is(h3, p:last-child) {
+  color: var(--text-1);
+}
+.answer-body p:last-child {
+  white-space: pre-wrap;
+}
 .choices {
   margin-top: var(--xs);
   font: var(--control);
@@ -375,7 +394,44 @@
   flex: 0 1 auto;
 }
 .heading-in:has(.pin) .heading-copy {
+  flex: 0 1 auto;
+}
+.pin.multiple {
   flex: none;
+  white-space: nowrap;
+}
+.pin.multiple b {
+  font-variant-numeric: tabular-nums;
+}
+.decision-list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(344px, 100vw - var(--xl));
+  padding: var(--tight);
+  overflow: auto;
+  background: var(--surface-float);
+  color: var(--text-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-card);
+  box-shadow: var(--lift);
+}
+.decision-list:popover-open {
+  animation: arrive var(--step) var(--ease);
+}
+.decision-list button {
+  width: 100%;
+  min-height: var(--row);
+  padding: var(--sm) var(--row-pad);
+  text-align: left;
+  border-radius: var(--r-row);
+}
+.decision-list button:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+}
+.replying[data-ask="true"] {
+  max-width: 100%;
+  white-space: nowrap;
 }
 .inspecting .pin {
   display: none;
