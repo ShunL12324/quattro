@@ -453,8 +453,20 @@ summary.steps-head:hover {
   color: var(--text-3);
 }
 
-.steps .metrics > span:nth-child(2) {
+/* a finished turn reads as one line of figures: no room kept for digits that no longer change */
+.steps-head .metrics :is(.metrics-amount, time) {
+  min-width: 0;
+  text-align: left;
+}
+
+/* a running one keeps its columns while the digits tick */
+.steps-head:has(.rhythm) .metrics > span:nth-child(2) {
   min-width: calc(80px + var(--md));
+}
+
+.steps-head:has(.rhythm) .metrics time {
+  min-width: 60px;
+  text-align: right;
 }
 
 .steps .metrics > span::after,
