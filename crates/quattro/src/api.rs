@@ -315,11 +315,15 @@ struct NewMessage {
 async fn post_message(
     State(app): AppState,
     Path(key): Path<String>,
-    remote: Option<axum::Extension<crate::remote::host::Conn>>,
+    device: Option<axum::Extension<crate::remote::host::FromDevice>>,
     Json(mut b): Json<NewMessage>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    b.extra.remote = remote.is_some();
+    // the boss on a paired computer: members are told (prompts::format_message, the wake-up)
+    if let Some(axum::Extension(d)) = device {
+        b.extra.remote = true;
+        b.extra.meta = Some(json!({ "device": d.name }));
+    }
     let m = app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?;
     let mut out = serde_json::to_value(&m)?;
     // the lead's --im: pushed to the boss now (or held until the boss writes on the channel again)

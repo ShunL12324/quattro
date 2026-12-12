@@ -76,6 +76,8 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     let ask = if m.kind == "ask" { "[decision request] " } else { "" };
     // the boss wrote it on an IM channel (WeChat …): answer there with `--im`
     let via = m.meta.as_ref().and_then(|v| v["via"].as_str()).map(|c| format!("[via {c}] ")).unwrap_or_default();
+    // … or on another computer, through remote control
+    let on = m.meta.as_ref().and_then(|v| v["device"].as_str()).map(|d| format!("[on {d}] ")).unwrap_or_default();
     let text = m.text.trim().replace('\n', "\n      ");
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
     let files = if m.attachments.is_empty() {
@@ -83,7 +85,7 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     } else {
         format!("\n      attachments: {}", m.attachments.join(", "))
     };
-    format!("{marker} #{} [{time}] {sender}: {via}{ask}{reply}{text}{files}", m.id)
+    format!("{marker} #{} [{time}] {sender}: {via}{on}{ask}{reply}{text}{files}", m.id)
 }
 
 pub fn format_team(team: &[Member]) -> String {
@@ -154,6 +156,8 @@ pub struct Wake<'a> {
     pub cards: &'a [Card],
     /// For the lead of a group on an IM channel: the channel and where the boss is (crate::im).
     pub im: Option<String>,
+    /// The paired computer the boss's latest message came from (remote control), if any.
+    pub boss_on: Option<String>,
 }
 
 pub fn wake(w: &Wake) -> String {
@@ -173,6 +177,11 @@ pub fn wake(w: &Wake) -> String {
     if let Some(im) = &w.im {
         s.push('\n');
         s.push_str(im);
+    }
+    if let Some(d) = &w.boss_on {
+        s.push_str(&format!(
+            "\n## Boss\n- on {d}, through remote control (the boss's latest message came from it): paths on this computer do not open there; what the boss should see goes into the chat as links or attachments\n"
+        ));
     }
     if !w.my_cards.is_empty() {
         s.push_str("\n## Your open cards\n");
@@ -233,6 +242,36 @@ mod tests {
             assert_eq!(s.contains("## BOARD"), lead);
             assert_eq!(s.contains("`quattro guide board` before touching cards"), !lead);
         }
+    }
+
+    /// The boss on a paired computer: the message says so, and the wake-up tells what that means.
+    #[test]
+    fn boss_on_another_computer() {
+        let (m, g) = (member(false), group());
+        let msg: Message = serde_json::from_value(serde_json::json!({
+            "id": 7, "group_id": 1, "sender": "boss", "text": "hi", "mentions": [], "kind": "chat",
+            "reply_to": null, "attachments": [], "meta": { "device": "PC-1" }, "created_at": "2026-12-12T11:00:00"
+        }))
+        .unwrap();
+        assert!(format_message(&msg, true).contains("boss: [on PC-1] hi"));
+        let woken = |boss_on: Option<String>| {
+            wake(&Wake {
+                group: &g,
+                team: std::slice::from_ref(&m),
+                messages: &[(msg.clone(), true)],
+                omitted: 0,
+                my_cards: &[],
+                cards: &[],
+                im: None,
+                boss_on,
+            })
+        };
+        let s = woken(Some("PC-1".into()));
+        assert!(s.contains(
+            "## Boss
+- on PC-1, through remote control"
+        ));
+        assert!(!woken(None).contains("## Boss"));
     }
 
     #[test]
