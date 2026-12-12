@@ -8,6 +8,7 @@ describe("slug", () => {
     expect(slug("Shun’s MacBook Pro")).toBe("shuns-macbook-pro");
     expect(slug("SHUN-NUC")).toBe("shun-nuc");
     expect(slug("  my  pc!! ")).toBe("my-pc");
+    // i18n-ignore: a computer name in a test, not text the app shows
     expect(slug("书房电脑")).toBe("书房电脑");
   });
 });

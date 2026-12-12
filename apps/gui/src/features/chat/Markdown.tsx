@@ -72,7 +72,7 @@ export function MarkdownBody({ text, names, cards }: { text: string; names: Set<
 // the app's own link kinds pass the URL policy (attachment:<name> = a file the daemon kept for the
 // message); everything else keeps the library's (unsafe protocols removed)
 const urlTransform = (url: string, _kind: "link" | "image", defaultUrl: string) =>
-  /^(mention:[a-z][\w-]*|card:\d+|attachment:[^/\\]+)$/.test(url) ? url : defaultUrl;
+  /^(mention:[a-z][\w-]*|card:\d+|attachment:[^/\\]+|lib:[^\\]+)$/.test(url) ? url : defaultUrl;
 const extensions = [autolinksExtension()];
 
 function render(md: string, cards: Card[]): ReactNode {
@@ -97,6 +97,21 @@ function render(md: string, cards: Card[]): ReactNode {
         ),
       a: ({ href = "", children }: { href?: string; children?: ReactNode }) => {
         if (href.startsWith("attachment:")) return <InlineFile name={href.slice(11)}>{children}</InlineFile>;
+        // a document of the group's library: opens in the 资料 tab
+        if (href.startsWith("lib:")) {
+          const name = decodeURIComponent(href.slice(4));
+          return (
+            <button
+              type="button"
+              className="att-inline"
+              title={i18n.t("chat:markdown.openLibrary", { name })}
+              onClick={() => actions.openLibrary(name)}
+            >
+              <Icon name="pin" size={13} />
+              {children}
+            </button>
+          );
+        }
         if (href.startsWith("mention:")) {
           const n = href.slice(8);
           return <span className={`mention ${n === "boss" ? "mention--boss" : ""}`}>{children}</span>;

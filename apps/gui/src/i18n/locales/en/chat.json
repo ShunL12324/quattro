@@ -10,7 +10,8 @@
     "decided": "Decided",
     "via": "via {{channel}}",
     "viaVoice": "{{channel}} voice",
-    "pushedTo": "Sent to {{channel}}"
+    "pushedTo": "Sent to {{channel}}",
+    "saveToLibrary": "Save the attached files to the group library"
   },
   "readMark": {
     "read": "Read",
@@ -49,7 +50,8 @@
     "open": "{{name}} · click to open"
   },
   "markdown": {
-    "openTask": "Open task #{{id}} {{title}}"
+    "openTask": "Open task #{{id}} {{title}}",
+    "openLibrary": "Open {{name}} in the group library"
   },
   "relay": {
     "from": "from",

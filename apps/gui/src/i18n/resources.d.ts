@@ -169,6 +169,7 @@ export interface Resources {
       "via": "via {{channel}}";
       "viaVoice": "{{channel}} voice";
       "pushedTo": "Sent to {{channel}}";
+      "saveToLibrary": "Save the attached files to the group library";
     };
     "readMark": {
       "read": "Read";
@@ -208,6 +209,7 @@ export interface Resources {
     };
     "markdown": {
       "openTask": "Open task #{{id}} {{title}}";
+      "openLibrary": "Open {{name}} in the group library";
     };
     "relay": {
       "from": "from";
@@ -313,6 +315,32 @@ export interface Resources {
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
     "download": "Download and open";
   };
+  "library": {
+    "loading": "Loading…";
+    "empty": "Nothing in the library yet. Decisions, rules and notes the team keeps beyond one task go here.";
+    "new": "New document";
+    "addFile": "Add a file";
+    "back": "Back to the library";
+    "changed": "changed {{when}}";
+    "changedBy": "{{by}} · {{when}}";
+    "edit": "Edit";
+    "open": "Open";
+    "versions": "Versions";
+    "noVersions": "No earlier versions.";
+    "restore": "Restore";
+    "restoreTitle": "Restore an earlier {{name}}?";
+    "restoreBody": "The version from {{time}} becomes the current one. The current text is kept among the versions.";
+    "removeTitle": "Remove {{name}}?";
+    "removeBody": "It leaves the library. Its versions are kept, so it can be restored.";
+    "noPreview": "This file is not text, so it isn't shown here. Open it to see it.";
+    "newTitle": "New document";
+    "save": "Save";
+    "name": "Name";
+    "nameHint": "rules/taste.md";
+    "summary": "Summary";
+    "summaryHint": "One line on what it holds";
+    "body": "Text (Markdown)";
+  };
   "members": {
     "page": {
       "back": "Back to chat";
@@ -409,6 +437,7 @@ export interface Resources {
       "tasks": "Tasks";
       "changes": "Changes";
       "files": "Files";
+      "library": "Library";
       "settings": "Settings";
     };
     "members": {

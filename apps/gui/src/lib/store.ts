@@ -23,7 +23,7 @@ export const EMPTY: never[] = [];
 
 export type View = "chat" | "member";
 /** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
-export type PanelTab = "tasks" | "changes" | "files" | "settings";
+export type PanelTab = "tasks" | "changes" | "files" | "library" | "settings";
 
 export interface State {
   api: Api | null;
@@ -86,6 +86,10 @@ export interface State {
   remoteHost: RemoteHostStatus | null;
   /** The paired computers whose groups this one shows (after its own), and how each is. */
   hosts: RemoteHost[];
+  /** Bumped per group whenever its library changes (the 资料 tab reads it again). */
+  librarySeq: Record<number, number>;
+  /** A library document to show in the 资料 tab (a `lib:` link was clicked), until it opens. */
+  libraryOpen: string | null;
   /** The images open in the built-in viewer, and which one shows first (seq: a fresh viewer each time). */
   viewer: { images: ViewerImage[]; index: number; seq: number } | null;
 }
@@ -182,6 +186,8 @@ let state: State = {
   im: [],
   remoteHost: null,
   hosts: [],
+  librarySeq: {},
+  libraryOpen: null,
   viewer: null,
 };
 const listeners = new Set<() => void>();
@@ -511,6 +517,15 @@ export const actions = {
     return older.length > 0;
   },
 
+  /** A library document in the 资料 tab (a `lib:` link). */
+  openLibrary(name: string) {
+    actions.showTab("library");
+    set({ libraryOpen: name });
+  },
+  libraryOpened() {
+    set({ libraryOpen: null });
+  },
+
   /** This computer's remote control as the daemon just answered (its event follows). */
   remoteHost(remoteHost: RemoteHostStatus) {
     set({ remoteHost });
@@ -629,6 +644,9 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "remote_host":
       set({ remoteHost: e.host });
+      break;
+    case "library":
+      set((s) => ({ librarySeq: { ...s.librarySeq, [e.group_id]: (s.librarySeq[e.group_id] ?? 0) + 1 } }));
       break;
     case "remote_hosts":
       hostsChanged(e.hosts);
