@@ -34,7 +34,7 @@ function separateLists(text: string) {
  * those are escaped. One at a word's start stays an escape (`\*not italic*`), one at a line's end a
  * line break.
  */
-export function keepPathBackslashes(text: string) {
+function keepPathBackslashes(text: string) {
   let out = "";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
