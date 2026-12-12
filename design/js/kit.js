@@ -47,6 +47,25 @@ window.Q = (() => {
       fill: "backwards",
     });
   };
+  // Align from the right so carry digits enter without moving the other columns.
+  function roll(node, value) {
+    const next=String(value);
+    const prev=node.dataset.value??node.textContent;
+    if(next===prev) return;
+    node.dataset.value=next;
+    node.setAttribute("aria-label",next);
+    if(reduced()){node.textContent=next;return}
+    node.innerHTML=[...next].map((ch,j)=>{
+      const before=prev[j+prev.length-next.length]??"";
+      if(ch===before || !/\d/.test(ch)) return esc(ch);
+      return `<span class="reel" aria-hidden="true"><span>${esc(before)}</span><span>${ch}</span></span>`;
+    }).join("");
+    all(".reel",node).forEach(r=>{
+      const run=animate(r.firstElementChild,[{translate:"0 0"},{translate:"0 -100%"}]);
+      animate(r.lastElementChild,[{translate:"0 100%"},{translate:"none"}]);
+      run.onfinish=()=>r.replaceWith(r.lastElementChild.textContent);
+    });
+  }
   const sections = {};
   return {
     $,
@@ -66,6 +85,7 @@ window.Q = (() => {
     reduced,
     token,
     animate,
+    roll,
     sections,
   };
 })();

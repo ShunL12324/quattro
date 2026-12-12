@@ -4,7 +4,7 @@
   setInterval(() => {
     if (document.hidden) return;
     all(".working [data-seconds], .steps:has(.rhythm) [data-seconds], .profile [data-seconds]").forEach((el) => {
-      el.textContent = Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000));
+      Q.roll(el,Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000)));
     });
   }, 1000);
   // End the first view at the open row. If room is scarce, scroll the team,
@@ -16,10 +16,10 @@
     const rows = all(".member", list);
     const limit = Math.max(200, Math.floor(panel.clientHeight * 0.6));
     const before = rows.slice(0, rows.indexOf(member));
-    const stride = (row) => $(".member-summary", row).offsetHeight + (row.classList.contains("working") ? 4 : 0);
-    const header = $(".section-title", list).offsetHeight + 6;
+    const stride = (row) => $(".member-summary", row).offsetHeight;
+    const header = $(".section-title", list).offsetHeight + 14;
     const offset = header + before.reduce((s, row) => s + stride(row), 0);
-    const height = stride(member) + $(".member-body", member).offsetHeight + 4;
+    const height = stride(member) + $(".member-body", member).offsetHeight + 10;
     let start = 0;
     if (offset + height > limit) {
       start = offset;
@@ -59,7 +59,7 @@
     // Move only the backing, never the glyph or label.
     if (!Q.reduced()) {
       const bg = document.createElement("span");
-      bg.style.cssText = `position:absolute;inset:3px auto 3px ${button.offsetLeft}px;width:${button.offsetWidth}px;background:var(--surface-raised);border-radius:9px;z-index:-1;`;
+      bg.style.cssText = `position:absolute;inset:3px auto 3px ${button.offsetLeft}px;width:${button.offsetWidth}px;background:var(--surface-float);border-radius:11px;z-index:-1;`;
       seg.append(bg);
       button.style.background = "transparent";
       const run = animate(
@@ -94,7 +94,7 @@
     $(".panel", app).inert = false;
     select($(`.panel .seg [data-key="${Q.panelKey(key)}"]`, app));
     const body = $(".panel-content", app);
-    body.innerHTML = Q.panelContent(key, id);
+    body.innerHTML = Q.panelContent(key, id,app.finishedTasks);
     body.scrollTop = 0;
     animate(body, [
       { opacity: 0, transform: "translateX(10px)" },
@@ -283,6 +283,9 @@
       case "tab":
         show(app, key);
         break;
+      case "complete":
+        Q.complete(b);
+        break;
       case "task":
       case "libraryDoc":
       case "diff":
@@ -300,8 +303,7 @@
       case "choose": {
         const d = b.closest(".decision");
         all("[data-choice]", d).forEach((x) => x.setAttribute("aria-pressed", x === b));
-        $("[data-act=answer]", d)?.remove();
-        $(".choices", d).insertAdjacentHTML("beforeend", btn("确认答复", "answer", "send", "primary"));
+        $("[data-act=answer]",d).disabled=false;
         break;
       }
       case "answer":
