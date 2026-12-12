@@ -1,5 +1,5 @@
-// How a card hangs together with others, in its detail: its parent, the cards it waits on, the cards
-// waiting on it; each one a way to that card's detail.
+// How a card hangs together with others, in its detail, in one list: its parent, the cards it waits
+// on, the cards waiting on it; each one a way to that card's detail.
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -16,25 +16,20 @@ export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
   ] as const;
   if (groups.every(([, list]) => !list.length)) return null;
   return (
-    <>
-      {groups.map(
-        ([kind, list]) =>
-          list.length > 0 && (
-            <section className="task-sec" key={kind}>
-              <h4>{t(`links.${kind}`)}</h4>
-              <div className="task-links">
-                {list.map((id) => (
-                  <CardLink key={id} id={id} card={cards.find((c) => c.id === id)} />
-                ))}
-              </div>
-            </section>
-          ),
-      )}
-    </>
+    <section className="task-sec">
+      <h4>{t("links.title")}</h4>
+      <div className="task-links">
+        {groups.flatMap(([kind, list]) =>
+          list.map((id) => (
+            <CardLink key={`${kind}:${id}`} id={id} kind={t(`links.${kind}`)} card={cards.find((c) => c.id === id)} />
+          )),
+        )}
+      </div>
+    </section>
   );
 }
 
-function CardLink({ id, card }: { id: number; card?: Card }) {
+function CardLink({ id, kind, card }: { id: number; kind: string; card?: Card }) {
   const { t } = useTranslation("tasks");
   return (
     <button
@@ -44,6 +39,7 @@ function CardLink({ id, card }: { id: number; card?: Card }) {
       title={card ? t("links.open") : undefined}
       onClick={() => actions.openCard(id)}
     >
+      <span className="task-link-kind">{kind}</span>
       {card && <Icon name={stageIcon(card)} size={16} />}
       <span className="clip">{card?.title ?? t("links.gone")}</span>
       <span className="task-id">#{id}</span>

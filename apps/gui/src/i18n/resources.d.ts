@@ -687,6 +687,7 @@ export interface Resources {
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "A parent moves with its subtasks: in progress while any is, done when all are.";
     "links": {
+      "title": "Linked cards";
       "children": "Subtasks";
       "parent": "Part of";
       "after": "Waits on";
