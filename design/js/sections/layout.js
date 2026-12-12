@@ -8,14 +8,14 @@ Q.sections.layout = (el) => {
     right,
   ) => `<div class="layout-model" style="--left:${(left / width) * 100}%;--right:${(right / width) * 100}%">
     <div class="line">${Q.brand()}<span class="fill"></span>${width} × ${width === 1440 ? 900 : 720}</div>
-    <span>群<br>${left}</span><div><b>对话　${width - left - right}</b><span>输入框</span></div>
+    <span>群<br>${left}</span><div><b>对话　${width - left - right - (width===1440?12:8)}</b><span>输入框</span></div>
     <div>成员<span>任务等　${right}</span></div></div>`;
   el.innerHTML =
-    head("布局与数据", "保留群列表、对话、右侧面板的阅读顺序。下图展示列宽，页面章节提供各个窗口的交互预览。") +
+    head("布局与数据", "保留群列表、对话、右侧面板的阅读顺序。下图展示列宽，列宽包含内侧留白，窗口右侧另留 8 或 12 px。页面章节提供原尺寸预览。") +
     part(
       "桌面窗口",
-      "标题栏 44 px，群标题 52 px，左列 200 至 232 px。聊天正文上限 760 px。面板 304 至 344 px，打开详情时让到 420 至 600 px。成员与任务区分别滚动。",
-      sample("标准窗口", model(1440, 232, 344)) + sample("窄窗口", model(1024, 200, 304)),
+      "标题栏 44 px，群标题 68 px，左列 176 至 240 px。聊天正文上限 716 px。右列 330 至 396 px，打开详情时让到 360 至 568 px。将成员和任务分成两个独立滚动区，避免展开时把页签推到窗外。",
+      sample("标准窗口", model(1440, 230, 389)) + sample("窄窗口", model(1024, 176, 330)),
     ) +
     part(
       "信息先后",

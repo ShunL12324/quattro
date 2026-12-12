@@ -32,7 +32,7 @@
         : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
       <h3>${question}</h3><p>建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。</p>
       <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${j ? "B" : "A"}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}"`)).join("")}
-      ${`<div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认答复","answer","send","primary","disabled")}</div>`}</div>`
+      <div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认答复","answer","send","primary","disabled")}</div></div>`
     }
     </div>`;
   }
@@ -46,9 +46,9 @@
       ${system("今天 · 14:10", "clock")}
       ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 <b>@mira</b> 和 <b>@kai</b> 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
-      ${message("iris", "这是新版的成员头像。原图和导出尺寸在同一个文件里。", "14:17", `<div class="attachment">${sheet()}${tool("library","存入群资料","save","save-file mini")}</div>`) }
-      ${system("mira 将「四季布偶.svg」存入群资料")}
-      ${message(
+      ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library","存入群资料","save","save-file mini")}</div>`) }
+      ${page==="story" ? "" : system("mira 将「四季布偶.svg」存入群资料")}
+      ${page==="story" ? "" : message(
         "mira",
         `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}，校验值一致。原消息里的附件也还在。`,
         "14:21",
@@ -68,8 +68,8 @@
           false,
         ),
       )}
-      ${message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
-      ${message("kai", `恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
+      ${page==="story" ? "" : message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
+      ${page==="story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
       ${ask || answered ? message("lead", decision(answered ? "answered" : "open"), "14:28") : ""}
     </div></div>`;
   }

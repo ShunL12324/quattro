@@ -12,8 +12,8 @@
   --surface-hover: #ffffff0e;
   --surface-press: #ffffff18;
   --text-1: #f5f5f5;
-  --text-2: #e4e4e4;
-  --text-3: #bcbcbc;
+  --text-2: #dbdbdb;
+  --text-3: #c2c2c2;
   --text-4: #aaaaaa;
   --line-faint: #ffffff0e;
   --line: #ffffff18;
@@ -42,7 +42,7 @@
   --surface-press: #00000014;
   --text-1: #191919;
   --text-2: #303030;
-  --text-3: #555555;
+  --text-3: #484848;
   --text-4: #626262;
   --line-faint: #0000000b;
   --line: #00000016;
@@ -76,7 +76,7 @@
   --text-xs: 12px;
   --meta: 400 12px/18px var(--font-sans);
   --control: 500 13px/20px var(--font-sans);
-  --item: 600 14px/20px var(--font-sans);
+  --item: 400 14px/20px var(--font-sans);
   --reading: 400 15px/26px var(--font-sans);
   --heading: 600 18px/26px var(--font-sans);
   --title: 600 24px/32px var(--font-sans);

@@ -28,7 +28,12 @@
         start -= stride(row);
       }
     }
-    list.style.setProperty("--team-cap", Math.min(limit, offset - start + height) + "px");
+    // Keep the top item clear of the scroll fade, including at compact heights.
+    if(start>0){
+      if(offset-start+height+28>limit) start=offset;
+      start-=28;
+    }
+    list.style.setProperty("--team-cap", Math.min(limit, offset - start + height - 10) + "px");
     const align = () => list.scrollTo({ top: start, behavior: Q.reduced() ? "instant" : "smooth" });
     align();
     if (!Q.reduced())
@@ -96,6 +101,7 @@
     const body = $(".panel-content", app);
     body.innerHTML = Q.panelContent(key, id,app.finishedTasks);
     body.scrollTop = 0;
+    body.refreshEdges?.();
     animate(body, [
       { opacity: 0, transform: "translateX(10px)" },
       { opacity: 1, transform: "none" },
@@ -125,18 +131,7 @@
       else $(".picker button:not([hidden])", box).classList.add("hover");
     }
   }
-  function answer(node, label) {
-    const decision = node.closest(".decision"),
-      app = decision.closest(".desktop");
-    decision.className = "decision answered";
-    decision.innerHTML = `<span class="line">${i("check", 16)}已答复 · ${esc(label)}</span>`;
-    $(".pin", app || decision)?.remove();
-    animate(decision, [
-      { opacity: 0.4, transform: "translateY(4px)" },
-      { opacity: 1, transform: "none" },
-    ]);
-    Q.iconMotion($("svg", decision), true);
-  }
+  const answer = Q.respond;
   function send(box, app) {
     const area = $("textarea", box),
       text = area.value.trim(),
@@ -224,6 +219,9 @@
     if (Object.hasOwn(Q.dialogs, act))
       return app ? Q.modal(app, act) : go(act === "art" ? "libraryDoc" : act === "log" ? "member" : act);
     switch (act) {
+      case "tour":
+        Q.jump("story");
+        break;
       case "select":
         select(b);
         break;
@@ -232,6 +230,7 @@
         break;
       case "motion":
         root.dataset.motion = Q.reduced() ? "full" : "reduce";
+        if(Q.reduced()) Q.finishMotion();
         b.setAttribute("aria-checked", Q.reduced());
         Q.toolbar?.();
         break;
@@ -298,7 +297,7 @@
         inputState(box);
         break;
       case "question":
-        $(".decision", app).scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
+        $(".decision", app)?.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
         break;
       case "choose": {
         const d = b.closest(".decision");
@@ -337,6 +336,13 @@
         area.value = area.value.replace(/@\w*$/, "@" + b.dataset.name + " ");
         area.focus();
         inputState(box);
+        break;
+      case "save":
+        if(app) Q.storeFile(app, $(".sheet",member));
+        else go("library");
+        break;
+      case "updates":
+        Q.verify(b, "正在检查", "已是最新版");
         break;
       case "send":
         send(box, app);

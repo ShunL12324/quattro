@@ -13,14 +13,14 @@
 .work-list {display:flex;flex-direction:column;flex:1;gap:8px}
 .panel-content {min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 0 4px;scrollbar-width:none;flex:1}
 .section-title {min-height:42px;padding:0 10px;color:var(--text-3);gap:8px}
-.team-list h3 {font-size:16px}
+.team-list h3 {font-size:16px;font-weight:600}
 .team-list .section-title {padding-right:4px;margin-bottom:4px}
 .member {display:flex;flex-wrap:wrap;align-items:center;border-radius:var(--r-row);transition:background var(--step)}
 .member.open {background:var(--inset)}
 .member-summary {display:flex;align-items:center;gap:10px;padding:5px 10px;border-radius:inherit;flex:1;text-align:left;min-height:42px}
 .member-summary:focus-visible {outline-offset:-2px}
 .member-summary .stack {gap:3px}
-.member-summary b.clip {font:var(--item);margin-right:auto}
+.member-summary b.clip {font:var(--item);font-weight:500;margin-right:auto}
 .member-summary .dim {font:var(--meta)}
 .member-summary .meta {gap:4px}
 .working .member-summary {padding-block:9px}
@@ -72,7 +72,7 @@
   .member-summary .portrait {display:none}
 }
 .board-head {padding:10px 10px 12px;gap:12px}
-.board-head h3 {font-size:16px;line-height:24px}
+.board-head h3 {font-size:16px;font-weight:600;line-height:24px}
 .board-head small {display:block;margin-top:2px}
 .dial {width:38px;height:38px;color:var(--line);overflow:visible;fill:none;stroke:currentColor;stroke-width:3.6;stroke-linecap:round}
 .dial .earned {color:var(--ok)}
@@ -84,11 +84,14 @@
 .stage .stack {gap:0}
 .task-card {display:grid;grid-template-columns:32px minmax(0,1fr);border-radius:var(--r-row);align-items:start;transition:background var(--fade)}
 .task-card:has(.task-body:hover),.task-card.processing {background:var(--inset)}
+.processing .subtasks {pointer-events:none}
+.processing .task-state .ic-check {background:var(--ok);color:var(--surface-panel)}
+.processing .task-body {position:relative;z-index:1}
 .task-body {width:100%;text-align:left;border-radius:inherit;padding:9px 10px 9px 4px;gap:5px}
 .task-body:not(:disabled):hover {background:none}
 .task-body .meta {gap:5px;margin-top:3px}
 .task-title {font:var(--item);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.done .task-title {color:var(--text-4);font:var(--control)}
+.done .task-title {color:var(--text-4)}
 .task-state {display:grid;place-items:center;color:var(--text-3);width:30px;height:30px;margin:4px 0 0 2px;border-radius:50%}
 .task-state[data-act=complete]:hover,.done .task-state,.subtasks .ic-stage-done {color:var(--ok)}
 .task-state[data-act=complete]:hover {box-shadow:0 0 0 2px var(--edge)}
@@ -105,3 +108,25 @@
 }
 .subtasks>.line {gap:3px;padding-left:3px}
 .subtasks .task-state {margin:0;width:16px;height:20px;padding:0}
+@media(max-height:820px){
+ .board-head {padding-block:6px}
+ .board-head>div {display:flex;gap:10px;align-items:center}
+ .board-head .dial {width:30px;height:30px}
+ .stage .section-title {min-height:28px}
+ .task-body {padding-block:6px}
+ .task-state {margin-top:1px}
+ .task-body .meta {margin-top:0}
+ .work-list {gap:4px}
+}
+.panel-content,.team-list {
+  --fade-top:0px;--fade-bottom:0px;
+  mask-image:linear-gradient(transparent,#000 var(--fade-top),#000 calc(100% - var(--fade-bottom)),transparent)
+}
+.panel-content.scrolled,.team-list.scrolled {--fade-top:28px}
+.panel-content.more,.team-list.more {--fade-bottom:24px}
+.board.moving details::details-content {transition:none;overflow:visible}
+.board details[open]>:not(summary) {animation:none}
+.board.moving {overflow-anchor:none}
+.board .landing {position:relative;z-index:1;background:var(--surface-panel);pointer-events:none}
+.board .landing .task-title {color:var(--text-1);font:var(--item)}
+.board .task-title {transition:color var(--step)}
