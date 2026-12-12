@@ -1,5 +1,5 @@
 (() => {
-  const { i, tool, btn, toggle, av, engine, team, runs, usage, metrics, sheet } = Q;
+  const { $, i, tool, btn, av, engine, team, runs, usage, metrics, sheet } = Q;
   const row = (title, value, help = "") =>
     `<div class="row-setting spread"><div class="fill">${title}${help ? `<br><small>${help}</small>` : ""}</div>${value}</div>`;
   const file = (name, icon = "file", action = "preview", meta = "") =>
@@ -60,6 +60,78 @@
        ${title ? `<div class="stack block"><h2>${title}</h2><p>${intro}</p><p>${body}</p></div>` : sheet()}
        <div class="line wrap">${title ? btn("编辑", "editDoc", "edit") : ""}${btn("打开", title ? "external" : "art", "external")}${btn("版本", "versions", "clock")}</div></div>`;
   }
+  function groupSettings() {
+    return `<div class="stack listing group-settings">
+      <div class="line section-title"><h3>群设置</h3></div>
+      <div class="stack group-fields">
+        <label class="stack">群名<input class="field" name="name" required></label>
+        <div class="stack">
+          <span>主要工作目录</span>
+          <input class="field directory" name="cwd" aria-label="主要工作目录" required spellcheck="false">
+          <small>成员从这里开始工作。需要时也能读写这台电脑上的其他目录。</small>
+        </div>
+        <label class="stack">
+          <span class="spread">成员自动接力上限<input class="field" inputmode="numeric" name="budget"></span>
+          <small>你不在时，成员之间最多连续叫醒对方几次。达到上限后会停下等你。</small>
+        </label>
+        <label class="stack" data-local>
+          <span class="spread">IM 通道<select name="channel">
+            <option value="">不接入</option><option value="wechat">微信</option><option value="feishu">飞书 · 未登录</option>
+          </select></span>
+          <small>负责人可通过它推送消息到你的手机。你在那边发的消息会进这个群。</small>
+        </label>
+        <div data-local>${btn("删除这个群", "deleteGroup", "trash", "ghost destructive")}</div>
+      </div>
+    </div>`;
+  }
+  // The specimen stores changes only while navigating this preview.
+  function bindGroup(app) {
+    const fields = $(".group-fields", app);
+    if (!fields) return;
+    const remote = !!$(".group-head .host-label", app);
+    const key = app.groupKey;
+    const values = app.groupPrefs.get(key) ?? {
+      name: key,
+      cwd: (remote ? "/Users/Shun/Projects/" : "C:\\Projects\\") + (key === "Quattro" ? "quattro" : key),
+      budget: "30",
+      channel: "",
+    };
+    if (remote) {
+      Q.all("[data-local]", fields).forEach((node) => node.remove());
+      const cwd = $("[name=cwd]", fields);
+      const path = document.createElement("span");
+      path.className = "directory";
+      path.textContent = values.cwd;
+      cwd.nextElementSibling.textContent = "只能在群所在的电脑上修改工作目录。";
+      cwd.replaceWith(path);
+    }
+    for (const input of Q.all("[name]", fields)) {
+      const field = input.name;
+      input.value = values[field];
+      if (field === "cwd") input.title = input.value;
+      const commit = () => {
+        let value = input.value.trim();
+        if (field === "budget" && value) {
+          const n = Number(value);
+          value = Number.isFinite(n) && n >= 0 ? String(Math.round(n)) : "";
+        }
+        if (!value && field !== "channel") value = values[field];
+        input.value = value;
+        if (value === values[field]) return;
+        values[field] = value;
+        app.groupPrefs.set(key, values);
+        if (field === "cwd") input.title = value;
+        if (field === "name") Q.refreshGroupNames(app);
+      };
+      if (field === "channel") input.onchange = commit;
+      else {
+        input.onblur = commit;
+        input.onkeydown = (event) => {
+          if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) input.blur();
+        };
+      }
+    }
+  }
   const content = (key, id, library) =>
     ({
       organize: () => Q.organizer(library),
@@ -81,10 +153,8 @@
         Object.hasOwn(files, id)
           ? `<div class="detail stack">${back("文件")}<h2>${Q.esc(id)}</h2><pre>${files[id]}</pre>${btn("打开", "external", "external")}</div>`
           : `<div class="detail stack">${back("文件")}<h2>四季布偶.svg</h2><small>design / brand · 82 KB</small>${sheet()}${btn("下载到这台电脑并打开", "download", "download", "primary")}</div>`,
-      group:
-        () => `<div class="stack detail"><h3>群设置</h3>${row("群名", "Quattro")}${row("工作目录", tool("folder", "打开工作目录", "folder"), "C:/Projects/quattro")}
-      ${row("暂停成员", toggle("暂停成员", false).replace('data-act="toggle"', 'data-act="pauseGroup"'), "暂停期间不再叫醒成员")}
-      ${row("群说明", tool("edit", "编辑群说明", "edit"), "桌面端体验和后台服务")}${btn("归档群", "archive", "folder", "ghost")}</div>`,
+      group: groupSettings,
+      groupRemote: groupSettings,
     })[key]?.();
   function profile(n, page) {
     const failed = page === "memberError", stopped = page === "memberStopped";
@@ -114,5 +184,5 @@
     return `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>新建第一个群</h1>
       <p class="dim">选一个工作目录，再为这个群指定负责人。</p>${btn("新建群", "new", "plus", "primary")}</div>`;
   }
-  Object.assign(Q, { row, content, profile, empty });
+  Object.assign(Q, { row, content, profile, empty, bindGroup });
 })();
