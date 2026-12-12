@@ -11,9 +11,10 @@
   hydrate();
   for (const { id, after } of Q.sections) { try { after?.(); } catch (err) { console.error(`section ${id} (after):`, err); } }
   hydrate(); // content created by after() hooks
-  fitWindows();
-  addEventListener("resize", fitWindows);
-  document.fonts?.ready.then(fitWindows);
+  const fit = () => { fitWindows(); Q.K.fitApps(); };
+  fit();
+  addEventListener("resize", fit);
+  document.fonts?.ready.then(fit);
 
   // nav: brand, and a highlight that glides to the section in view
   $("#navBrand").innerHTML = QLogo.mark({ size: 20 }) + `<span style="color:var(--text-2)">${QWordmark.wordmark({ height: 9 })}</span>`;

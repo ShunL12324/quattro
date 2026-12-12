@@ -5,12 +5,12 @@
 
   // ------------------------------------------------------------------ shared data
   const RUN = {
-    mira: { secs: 761, steps: 23, tokens: 41200, tin: 38000, tout: 3200, kind: "edit", obj: "LibraryTab.tsx", files: ["LibraryTab.tsx", "library.css", "api.ts", "zh-CN/library.json", "en/library.json"], recent: [["read", "GroupLibrary.tsx", "13:38"], ["cmd", "pnpm typecheck", "13:39"], ["edit", "library.css", "13:40"], ["cmd", "pnpm vitest run library", "13:41"], ["edit", "LibraryTab.tsx", "13:41"]] },
-    kai: { secs: 2534, steps: 118, tokens: 1310000, tin: 1260000, tout: 52000, kind: "cmd", obj: "cargo test -p quattro wake", files: ["scheduler.rs", "wake.rs", "store.rs", "cli.rs", "playbook.md", "api.rs"], recent: [["edit", "scheduler.rs", "13:31"], ["cmd", "cargo clippy -D warnings", "13:33"], ["read", "store.rs", "13:34"], ["edit", "wake.rs", "13:35"], ["cmd", "cargo test -p quattro wake", "13:36"]] },
-    vic: { secs: 1220, steps: 57, tokens: 286000, tin: 270000, tout: 16000, kind: "cmd", obj: "leaktest4.ps1 -N 1500", files: [], recent: [] },
-    otto: { last: "13:10", steps: 64, tokens: 212000 },
-    lead: { last: "13:20", steps: 12, tokens: 38400 },
-    iris: { last: "13:00", steps: 31, tokens: 96000 },
+    mira: { secs: 761, steps: 23, tokens: 412600, tok: { input: 1840, cache_read: 381200, cache_write: 26300, output: 3260 }, ctx: { used: 96400, size: null }, kind: "edit", obj: "LibraryTab.tsx", files: ["LibraryTab.tsx", "library.css", "api.ts", "zh-CN/library.json", "en/library.json"], recent: [["read", "GroupLibrary.tsx", "13:38"], ["cmd", "pnpm typecheck", "13:39"], ["edit", "library.css", "13:40"], ["cmd", "pnpm vitest run library", "13:41"], ["edit", "LibraryTab.tsx", "13:41"]] },
+    kai: { secs: 2534, steps: 118, tokens: 1310000, tok: { input: 214000, cache_read: 1044000, cache_write: 0, output: 52000 }, ctx: { used: 141000, size: 258400 }, kind: "cmd", obj: "cargo test -p quattro wake", files: ["scheduler.rs", "wake.rs", "store.rs", "cli.rs", "playbook.md", "api.rs"], recent: [["edit", "scheduler.rs", "13:31"], ["cmd", "cargo clippy -D warnings", "13:33"], ["read", "store.rs", "13:34"], ["edit", "wake.rs", "13:35"], ["cmd", "cargo test -p quattro wake", "13:36"]] },
+    vic: { secs: 1220, steps: 57, tokens: 286000, tok: { input: 5200, cache_read: 262000, cache_write: 12800, output: 6000 }, ctx: { used: 71000, size: null }, kind: "cmd", obj: "leaktest4.ps1 -N 1500", files: [], recent: [] },
+    otto: { last: "13:10", today: 2140000 },
+    lead: { last: "13:20", today: 3870000 },
+    iris: { last: "13:00", today: 5120000 },
   };
   const members = (opts = {}) => {
     const { T, memberRow } = K();
@@ -51,7 +51,7 @@
   // ------------------------------------------------------------------ pages
   const P = {};
   P.chat = (theme) => K().app({ theme, main: mainCol(), panel: panel({ state: { lead: "ask" } }) });
-  P.member = (theme) => K().app({ theme, main: mainCol({ composer: { state: "typing", text: "@mira 资料页的空状态也做一下", to: ["mira"] } }), panel: panel({ open: "mira", body: board().split('<div class="stage-head">').slice(0, 3).join('<div class="stage-head">') }) });
+  P.member = (theme) => K().app({ theme, main: mainCol({ composer: { state: "typing", text: `${K().mention("mira")} 资料页的空状态也做一下`, to: ["mira"] } }), panel: panel({ open: "mira", body: board().split('<div class="stage-head">').slice(0, 3).join('<div class="stage-head">') }) });
 
   P.detail = (theme) => {
     const { T, pv, step } = K();

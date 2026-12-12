@@ -2,16 +2,18 @@
 Q.section("components", (el) => {
   const { K } = Q, { T } = K;
   const run = {
-    mira: { secs: 761, steps: 23, tokens: 41200, tin: 38000, tout: 3200, kind: "edit", obj: "FilesTab.tsx", files: ["FilesTab.tsx", "files.css", "api.ts", "zh-CN/files.json", "en/files.json"], recent: [["read", "FilesTab.tsx", "12:38"], ["cmd", "pnpm typecheck", "12:39"], ["edit", "files.css", "12:40"], ["cmd", "pnpm vitest run files", "12:41"], ["edit", "FilesTab.tsx", "12:41"]] },
-    kai: { secs: 2534, steps: 118, tokens: 1310000, tin: 1260000, tout: 52000, kind: "cmd", obj: "cargo test -p quattro wake", files: ["scheduler.rs", "wake.rs", "store.rs"], recent: [] },
-    otto: { last: "12:31", steps: 64, tokens: 212000 },
+    mira: { secs: 761, steps: 23, tokens: 412600, tok: { input: 1840, cache_read: 381200, cache_write: 26300, output: 3260 }, ctx: { used: 96400, size: null }, kind: "edit", obj: "FilesTab.tsx", files: ["FilesTab.tsx", "files.css", "api.ts", "zh-CN/files.json", "en/files.json"], recent: [["read", "FilesTab.tsx", "12:38"], ["cmd", "pnpm typecheck", "12:39"], ["edit", "files.css", "12:40"], ["cmd", "pnpm vitest run files", "12:41"], ["edit", "FilesTab.tsx", "12:41"]] },
+    kai: { secs: 2534, steps: 118, tokens: 1310000, tok: { input: 214000, cache_read: 1044000, cache_write: 0, output: 52000 }, ctx: { used: 141000, size: 258400 }, kind: "cmd", obj: "cargo test -p quattro wake", files: ["scheduler.rs", "wake.rs", "store.rs"], recent: [] },
+    otto: { last: "12:31", today: 2140000 },
+    agy: { secs: 312, steps: 14, tokens: null, ctx: { used: 412000, size: 1000000 }, kind: "web", obj: "Tauri 2 窗口阴影", files: [], recent: [["web", "Tauri 2 窗口阴影", "13:40"], ["read", "window.rs", "13:41"]] },
   };
   const duo = (title, fn, note = "") => `<div class="sub"><h3>${title}</h3></div>
     <div class="duo"><div data-theme="graphite"><span class="cap">深色</span>${fn("graphite")}</div><div data-theme="paper"><span class="cap">浅色</span>${fn("paper")}</div></div>${note ? `<p class="note" style="margin-top:12px">${note}</p>` : ""}`;
   const lbl = (t) => `<div class="statelbl">${t}</div>`;
 
-  const members = () => `${lbl("空闲：一行，右侧留空；悬停才显示上一轮")}<div class="mlist">${K.memberRow(T.otto, "idle", run.otto)}</div>
+  const members = () => `${lbl("空闲：一行，右侧留空；悬停才显示今天的 token 和上一轮时间")}<div class="mlist">${K.memberRow(T.otto, "idle", run.otto)}</div>
     ${lbl("工作中：抬起一层，步骤 + 计时 + 步数 + token")}<div class="mlist">${K.memberRow(T.mira, "live", run.mira)}${K.memberRow(T.kai, "live", run.kai)}</div>
+    ${lbl("Antigravity 不报告 token：同一个位置显示上下文用了多少")}<div class="mlist">${K.memberRow(T.iris, "live", run.agy, { open: true })}</div>
     ${lbl("展开：这一轮的全部数字、改过的文件、最近五步")}<div class="mlist">${K.memberRow(T.mira, "live", run.mira, { open: true })}</div>
     ${lbl("例外才说话：等你决定 · 失败 · 暂停")}<div class="mlist">${K.memberRow(T.lead, "ask")}${K.memberRow(T.vic, "err")}${K.memberRow(T.iris, "paused")}</div>`;
 
