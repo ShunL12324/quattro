@@ -1,93 +1,43 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="graphite" data-motion="full">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Quattro · Design</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='%23ecebe6' stroke-width='5'/%3E%3C/svg%3E" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Fragment+Mono&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet" />
-<!-- primitives first, then one file per component family -->
-<link rel="stylesheet" href="css/tokens.css" />
-<link rel="stylesheet" href="css/base.css" />
-<link rel="stylesheet" href="css/doc.css" />
-<link rel="stylesheet" href="css/controls.css" />
-<link rel="stylesheet" href="css/identity.css" />
-<link rel="stylesheet" href="css/gauge.css" />
-<link rel="stylesheet" href="css/tasks.css" />
-<link rel="stylesheet" href="css/chat.css" />
-<link rel="stylesheet" href="css/composer.css" />
-<link rel="stylesheet" href="css/window.css" />
-<link rel="stylesheet" href="css/pages.css" />
-</head>
-<body>
-<div class="doc">
-<nav class="doc-nav">
-  <div class="brand" id="navBrand"></div>
-  <div class="doc-nav-list" id="navList"><div class="doc-nav-hl" id="navHl"></div>
-    <a href="#cover"><span class="n">00</span>封面</a>
-    <a href="#principles"><span class="n">01</span>原则与信息取舍</a>
-    <a href="#logo"><span class="n">02</span>Logo 与字标</a>
-    <a href="#primitives"><span class="n">03</span>设计原语</a>
-    <a href="#stack"><span class="n">04</span>技术选型</a>
-    <a href="#icons"><span class="n">05</span>图标</a>
-    <a href="#identity"><span class="n">06</span>引擎与头像</a>
-    <a href="#components"><span class="n">07</span>组件</a>
-    <a href="#composer"><span class="n">08</span>Composer</a>
-    <a href="#layout"><span class="n">09</span>布局</a>
-    <a href="#pages"><span class="n">10</span>页面</a>
-  </div>
-  <div class="switches">
-    <button class="theme-switch" id="themeSwitch"><span data-i="theme" data-size="14"></span><span id="themeName">Graphite · 深色</span></button>
-    <button class="theme-switch" id="motionSwitch"><span data-i="play" data-size="14"></span><span id="motionName">动效 · 完整</span></button>
-  </div>
-</nav>
-<!-- each section is rendered by js/sections/<id>.js -->
-<main class="doc-main">
-  <section class="cover" id="cover"></section>
-  <section class="sec" id="principles"></section>
-  <section class="sec" id="logo"></section>
-  <section class="sec" id="primitives"></section>
-  <section class="sec" id="stack"></section>
-  <section class="sec" id="icons"></section>
-  <section class="sec" id="identity"></section>
-  <section class="sec" id="components"></section>
-  <section class="sec" id="composer"></section>
-  <section class="sec" id="layout"></section>
-  <section class="sec" id="pages"></section>
-</main>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/motion@15.0.0/dist/motion.js"></script>
-<script src="js/lib/logo.js"></script>
-<script src="js/lib/wordmark.js"></script>
-<script src="js/lib/icons.js"></script>
-<script src="js/lib/troupe.js"></script>
-<script src="js/lib/avatars.js"></script>
-<script src="js/lib/engines.js"></script>
-<script src="js/core.js"></script>
-<script src="js/icon-motion.js"></script>
-<script src="js/select.js"></script>
-<script src="js/msg-actions.js"></script>
-<script src="js/sections/cover.js"></script>
-<script src="js/sections/principles.js"></script>
-<script src="js/sections/logo.js"></script>
-<script src="js/sections/primitives.js"></script>
-<script src="js/sections/stack.js"></script>
-<script src="js/sections/icons.js"></script>
-<script src="js/sections/identity.js"></script>
-<script src="js/sections/components.js"></script>
-<script src="js/sections/composer.js"></script>
-<script src="js/sections/layout.js"></script>
-<script src="js/pages/shell.js"></script>
-<script src="js/pages/main.js"></script>
-<script src="js/pages/board.js"></script>
-<script src="js/pages/detail.js"></script>
-<script src="js/pages/team.js"></script>
-<script src="js/pages/settings.js"></script>
-<script src="js/pages/empty.js"></script>
-<script src="js/sections/pages.js"></script>
-<script src="js/main.js"></script>
-</body>
+<html lang="zh-CN" data-theme="graphite">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quattro · 设计系统</title>
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/controls.css" />
+    <link rel="stylesheet" href="css/window.css" />
+    <link rel="stylesheet" href="css/tasks.css" />
+    <link rel="stylesheet" href="css/chat.css" />
+    <link rel="stylesheet" href="css/composer.css" />
+    <link rel="stylesheet" href="css/pages.css" />
+    <link rel="stylesheet" href="css/doc.css" />
+  </head>
+  <body>
+    <header id="guide"></header>
+    <main id="chapter"></main>
+    <script src="js/lib/logo.js"></script>
+    <script src="js/lib/wordmark.js"></script>
+    <script src="js/lib/icons.js"></script>
+    <script src="js/lib/troupe.js"></script>
+    <script src="js/lib/avatars.js"></script>
+    <script src="js/lib/engines.js"></script>
+    <script src="js/kit.js"></script>
+    <script src="js/icon-motion.js"></script>
+    <script src="js/pages/team.js"></script>
+    <script src="js/pages/board.js"></script>
+    <script src="js/pages/main.js"></script>
+    <script src="js/pages/detail.js"></script>
+    <script src="js/pages/settings.js"></script>
+    <script src="js/pages/shell.js"></script>
+    <script src="js/interactions.js"></script>
+    <script src="js/sections/primitives.js"></script>
+    <script src="js/sections/icons.js"></script>
+    <script src="js/sections/components.js"></script>
+    <script src="js/sections/motion.js"></script>
+    <script src="js/sections/layout.js"></script>
+    <script src="js/sections/pages.js"></script>
+    <script src="js/main.js"></script>
+  </body>
 </html>

@@ -1,0 +1,71 @@
+/* Static examples share a single set of renderers, offline, with no daemon. */
+window.Q = (() => {
+  const $ = (s, root = document) => root.querySelector(s);
+  const all = (s, root = document) => [...root.querySelectorAll(s)];
+  const esc = (s) =>
+    String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const i = (name, size = 16) => (name ? QIcons.icon(name, { size }) : "");
+  const brand = () => `<span class="brand">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>`;
+  const tool = (icon, label, act, cls = "", attrs = "") =>
+    `<button class="tool ${cls}" title="${label}" aria-label="${label}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 15 : 18)}</button>`;
+  const btn = (text, act, icon, cls = "", attrs = "") =>
+    `<button class="btn ${cls}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 14 : 16)}${text}</button>`;
+  const toggle = (label, on = true) =>
+    `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="toggle"></button>`;
+  const seg = (items, current, action = "select") =>
+    `<div class="seg">${items.map(([key, name, icon]) => `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${name}</button>`).join("")}</div>`;
+  const team = {
+    lead: ["director", "负责人", "claude", "Opus 5.5"],
+    mira: ["hedgehog", "桌面应用", "claude", "Sonnet 5.5"],
+    kai: ["fox", "后端与同步", "codex", "GPT-6.3 Astra"],
+    iris: ["butterfly", "视觉设计", "agy", "Gemini 4"],
+    otto: ["seal", "基础设施", "codex", "GPT-6.2 Sol"],
+  };
+  const av = (name, size = 30) =>
+    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--size:${size}px" title="${name}">${QAvatars.svg(team[name]?.[0] || name)}</span>`;
+  const engine = (n) => `<span class="line dim">${QEngines.engineMark(team[n][2], { size: 14 })}${team[n][3]}</span>`;
+  const query = new URLSearchParams(location.search);
+  const root = document.documentElement;
+  const pref = matchMedia("(prefers-reduced-motion: reduce)");
+  root.dataset.theme = query.get("theme") === "paper" ? "paper" : "graphite";
+  root.dataset.motion = query.get("motion") === "reduce" || pref.matches ? "reduce" : "full";
+  pref.addEventListener("change", () => {
+    root.dataset.motion = pref.matches ? "reduce" : "full";
+    Q.toolbar?.();
+  });
+  const reduced = () => root.dataset.motion === "reduce";
+  const token = (k) =>
+    getComputedStyle(root)
+      .getPropertyValue("--" + k)
+      .trim();
+  const animate = (el, frames, duration = "step", ease = "ease", lag = 0) => {
+    if (!el || reduced()) return;
+    return el.animate(frames, {
+      duration: parseFloat(token(duration)),
+      easing: token(ease),
+      delay: lag,
+      fill: "backwards",
+    });
+  };
+  const sections = {};
+  return {
+    $,
+    all,
+    esc,
+    i,
+    brand,
+    tool,
+    btn,
+    toggle,
+    seg,
+    team,
+    av,
+    engine,
+    query,
+    root,
+    reduced,
+    token,
+    animate,
+    sections,
+  };
+})();

@@ -44,6 +44,13 @@
       branch: glyph(path("M7.6 6.4V16.5") + lines("M7.6 15.7C7.6 11.6 16.7 13.4 16.7 7.9") + disc(7.6, 5.9, 2) + ring(7.6, 18.4, 2) + ring(16.7, 5.9, 2), "branch"),
       clock: glyph(path(collar) + part(path("M12 7.3V12")) + path("M12 12 16.1 15.5"), "clock"),
     },
+    work: {
+      steps: glyph(lines("M4 18H8.5", "M8.5 12H14.5", "M14.5 6H20"), "steps"),
+      wake: glyph(path(collar) + part(path("M12 7.8V12L9 14")) + lines("M3 5.5 5.6 3.3","M18.4 3.3 21 5.5"), "wake"),
+      process: glyph(path(shell) + part(path("M7 12H9L11 8.2 13 15.8 15 12H17")), "process"),
+      download: glyph(part(path("M12 3.8V14.4M7.5 10.6 11 14.1Q12 15 13 14.1L16.5 10.6")) + path("M4.5 15.6Q4.5 19.7 8.6 19.7H15.4Q19.5 19.7 19.5 15.6"), "download"),
+      tokens: glyph([0, 4.8, 9.6].map(x => part(path(`M${4+x} 14.8L${9+x} 7.8`),"reed")).join(""), "tokens"),
+    },
     team: {
       team: glyph(part(`<g transform="translate(-3 0)">${path(head)}</g>`, "hop") + path("M2.8 19.4C3.4 16.2 5.7 14.7 9 14.7S14.5 16.2 15.1 19.4") + part(path("M15.2 5.4C19.4 5.1 20.1 11.8 15.8 12.1M16.8 15.1C19.1 15.7 20.6 17.1 21.1 19.3"), "hop"), "team"),
       baton: glyph(part(path("M4.8 4.8 14.6 14.6") + solid("M13.5 16.9A2.4 2.4 0 0 1 16.9 13.5L19.2 15.8A2.4 2.4 0 0 1 15.8 19.2Z", 'class="lamp"')), "baton"),
@@ -60,7 +67,7 @@
       "arrow-right": glyph(part(path("M4.7 12H19"), "shaft") + part(path("M13.3 6.4 18.1 11Q19.2 12 18.1 13L13.3 17.6")), "arrow-right"),
       more: glyph([5.9, 12, 18.1].map(x => disc(x, 12, 1.7, "hop")).join(""), "more"),
       retry: glyph(part(path("M19.4 13.5A7.5 7.5 0 1 1 17.6 7.1L19.2 8.9M19.3 4.4V8Q19.3 9.3 18 9.3H14.4")), "retry"),
-      stop: glyph(part(solid("M6.4 10Q6.4 6.4 10 6.4H14Q17.6 6.4 17.6 10V14Q17.6 17.6 14 17.6H10Q6.4 17.6 6.4 14Z")), "stop"),
+      stop: glyph(part(`<rect x="5" y="5" width="14" height="14" rx="3.5"/>`), "stop"),
       pause: glyph(["M8.8 6.4V17.6", "M15.2 6.4V17.6"].map(d => path(d, 'class="hop" stroke-width="3.25"')).join(""), "pause"),
       play: glyph(part(solid("M7.1 7.4C7.1 5.45 8.45 4.95 10 5.85L18.5 10.7Q20.9 12 18.5 13.3L10 18.15C8.45 19.05 7.1 18.55 7.1 16.6Z")), "play"),
       edit: glyph(part(path("M5.1 14.5 14.5 5.1A3.05 3.05 0 0 1 18.9 9.5L9.5 18.9 4.3 19.7ZM12.9 6.8 17.2 11.1")), "edit"),
