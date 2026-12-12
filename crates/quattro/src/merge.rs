@@ -414,9 +414,13 @@ mod tests {
     fn deep_read_only_and_linked_files_are_cleaned_up_in_one_run() {
         let p = Project::new("deep-tree");
         p.init();
-        std::fs::write(p.dir().join(".gitignore"), "node_modules/
+        std::fs::write(
+            p.dir().join(".gitignore"),
+            "node_modules/
 target/
-").unwrap();
+",
+        )
+        .unwrap();
         git(p.dir(), &["add", ".gitignore"]).unwrap();
         git(p.dir(), &["commit", "-qm", "ignore"]).unwrap();
         let tree = p.tree();
