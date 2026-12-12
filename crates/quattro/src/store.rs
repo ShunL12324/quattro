@@ -701,6 +701,18 @@ impl Store {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM im_outbox WHERE channel = ?", [channel], |r| r.get(0))?)
     }
 
+    /// A member's latest chat message in a group.
+    pub fn last_message_from(&self, group_id: i64, sender: &str) -> Result<Option<Message>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT * FROM messages WHERE group_id = ? AND sender = ? AND kind = 'chat' ORDER BY id DESC LIMIT 1",
+                params![group_id, sender],
+                message_row,
+            )
+            .optional()?)
+    }
+
     /// The boss's latest message in a group.
     pub fn last_boss_message(&self, group_id: i64) -> Result<Option<Message>> {
         Ok(self
