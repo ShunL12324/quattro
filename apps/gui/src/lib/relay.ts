@@ -23,9 +23,11 @@ export function findGroup(s: State, fromGroup: number, name: string, computer: s
   if (computer === null) host = own;
   else {
     const want = slug(computer);
-    // this computer itself (seen from a paired computer's group), or one of the computers it uses
-    if (s.remoteHost && slug(s.remoteHost.name) === want) host = undefined;
-    else host = s.hosts.find((h) => slug(h.name) === want)?.id ?? null;
+    const paired = s.hosts.find((h) => slug(h.name) === want)?.id;
+    // a group here never names this computer (that is null); a paired computer's group may: then
+    // this one is meant before another paired computer of the same name
+    const self = own !== undefined && !!s.remoteHost && slug(s.remoteHost.name) === want;
+    host = self ? undefined : (paired ?? null);
   }
   if (host === null) return undefined;
   return s.groups.find((g) => g.host === host && g.name === name);

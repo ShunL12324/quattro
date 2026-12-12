@@ -90,12 +90,12 @@ export function RelayTo({ m, groupId }: { m: Message; groupId: number }) {
               : t(`relay.${x.state}`);
         return (
           <span key={i} className={`relay-target relay-target--${x.state}`} title={why}>
-            {i > 0 && <span className="relay-sep">,</span>}
             <GroupLink from={groupId} name={name} computer={where ?? null}>
               {pc ? `${name}@${pc}` : name}
             </GroupLink>
             <Icon name={STATE_ICON[x.state]} size={11} />
             {x.state !== "delivered" && x.state !== "sent" && <span className="relay-why">{why}</span>}
+            {i < to.length - 1 && <span className="relay-sep">,</span>}
           </span>
         );
       })}
