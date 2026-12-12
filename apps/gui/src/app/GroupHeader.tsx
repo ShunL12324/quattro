@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../design";
 import { arrive, reduced } from "../design/motion";
 import type { Message } from "../lib/api";
+import { chatMessageId, focusChatMessage } from "../lib/focus";
 import { hhmm, plain } from "../lib/format";
 import { actions, EMPTY, useStore } from "../lib/store";
 import { isMac } from "./platform";
@@ -77,7 +78,8 @@ function PanelToggle() {
 }
 
 /** The conversation's scroller (features/chat/ChatView.tsx). */
-const scroller = () => document.querySelector<HTMLElement>(".chat-scroll");
+const scroller = (groupId: number) =>
+  document.querySelector<HTMLElement>(`[data-chat-group="${groupId}"] .chat-scroll`);
 
 /** A decision's question as one plain line (the first line of its prompt). */
 function subjectOf(ask: Message) {
@@ -87,19 +89,12 @@ function subjectOf(ask: Message) {
 
 /** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */
 async function jumpTo(groupId: number, id: number) {
-  await actions.loadThrough(groupId, id);
-  // two frames for the older pages to render; focus stops the chat keeping to its bottom
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      const target = document.getElementById(`m${id}`);
-      if (!target) return;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "center", behavior: reduced() ? "instant" : "smooth" });
-      target.classList.remove("flash");
-      void target.offsetWidth; // restart the animation
-      target.classList.add("flash");
-    }),
-  );
+  const target = await focusChatMessage(groupId, id, reduced() ? "instant" : "smooth");
+  if (target) {
+    target.classList.remove("flash");
+    void target.offsetWidth;
+    target.classList.add("flash");
+  }
 }
 
 /**
@@ -122,8 +117,8 @@ function DecisionPin({ groupId }: { groupId: number }) {
   useEffect(() => {
     if (!ask || many) return;
     const update = () => {
-      const box = scroller()?.getBoundingClientRect();
-      const r = document.getElementById(`m${ask.id}`)?.getBoundingClientRect();
+      const box = scroller(groupId)?.getBoundingClientRect();
+      const r = document.getElementById(chatMessageId(groupId, ask.id))?.getBoundingClientRect();
       setInView(!!box && !!r && r.top < box.bottom && r.bottom > box.top);
     };
     update();
@@ -136,7 +131,7 @@ function DecisionPin({ groupId }: { groupId: number }) {
       window.removeEventListener("resize", update);
       cancelAnimationFrame(later);
     };
-  }, [ask, many]);
+  }, [ask, many, groupId]);
 
   // the list hangs below the pin, its right edge on the pin's, as tall as the window leaves room for
   useLayoutEffect(() => {

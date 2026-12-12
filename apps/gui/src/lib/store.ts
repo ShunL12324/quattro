@@ -1,5 +1,5 @@
 // App state: a small external store fed by the daemon's event stream.
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 import {
   type Api,
@@ -21,6 +21,8 @@ import {
 import { followAppLanguage, syncImLang } from "./im";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
+/** Inline attachments in a retained chat belong to its group even while another is open. */
+export const ChatGroup = createContext<number | null>(null);
 
 export type View = "chat" | "member";
 /** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
@@ -67,6 +69,7 @@ export interface State {
   cards: Record<number, Card[]>;
   /** Groups whose initial detail + message history have finished loading. */
   loaded: Record<number, boolean>;
+  chatJump: { groupId: number; id: number } | null;
   /** The message the composer is replying to, per group. */
   replyTo: Record<number, number | null>;
   /** What the composer holds but has not sent, per group: kept while the boss looks elsewhere
@@ -181,6 +184,7 @@ let state: State = {
   asks: {},
   cards: {},
   loaded: {},
+  chatJump: null,
   replyTo: {},
   drafts: {},
   seen: loadSeen(),
@@ -204,14 +208,13 @@ function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
 
 export const getState = () => state;
 
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function useStore<T>(select: (s: State) => T): T {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => select(state),
-  );
+  return useSyncExternalStore(subscribe, () => select(state));
 }
 
 /** Replaces or inserts by id, keeping id order. */
@@ -286,7 +289,7 @@ export function groupChanges(s: State, id: number | null) {
 
 // Ignore out-of-order responses when a later open, turn completion or folder change starts a refresh.
 const changesRequests = new Map<number, symbol>();
-async function refreshChanges(id: number) {
+async function refreshChanges(id: number, fresh = true) {
   const api = state.api;
   const cwd = state.groups.find((g) => g.id === id)?.cwd;
   if (!api || !cwd) return;
@@ -298,7 +301,7 @@ async function refreshChanges(id: number) {
     if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden ?? 0 } } }));
   };
   try {
-    let result = await api.changes(id, !!groupChanges(state, id));
+    let result = await api.changes(id, fresh && !!groupChanges(state, id));
     if (!current()) return;
     save(result);
     if (result.stale) {
@@ -315,7 +318,6 @@ async function refreshChanges(id: number) {
 
 async function loadGroup(id: number) {
   const api = state.api!;
-  void refreshChanges(id);
   const [detail, messages, asks] = await Promise.all([api.group(id), api.messages(id), api.asks(id)]);
   if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
@@ -339,7 +341,10 @@ async function loadGroup(id: number) {
       ),
     };
   });
-  if (state.active === id && !document.hidden) markSeen(id);
+  if (state.active === id) {
+    if (!document.hidden) markSeen(id);
+    void refreshChanges(id, false);
+  }
 }
 
 /** The newest messages as the daemon sends them on (re)loading a group (api.messages' default). */
@@ -429,6 +434,7 @@ export const actions = {
   async select(id: number) {
     set({
       active: id,
+      chatJump: null,
       openCard: null,
       taskDetail: null,
       doneShown: DONE_PAGE,
@@ -537,17 +543,20 @@ export const actions = {
 
   /** Loads older pages until message `messageId` is in the list (a related message far back). */
   async loadThrough(id: number, messageId: number) {
-    while ((state.messages[id]?.[0]?.id ?? 0) > messageId) {
+    while (state.active === id && (state.messages[id]?.[0]?.id ?? 0) > messageId) {
       if (!(await actions.loadOlder(id, 1000))) return;
     }
+    if (state.active === id) set({ chatJump: { groupId: id, id: messageId } });
   },
 
   async loadOlder(id: number, limit = 100) {
     const list = state.messages[id] ?? [];
-    if (!list.length) return false;
-    const older = await state.api!.messages(id, { before: list[0].id, limit });
+    const api = state.api;
+    if (!list.length || !api) return false;
+    const older = await api.messages(id, { before: list[0].id, limit });
+    if (!older.length || state.api !== api || !state.groups.some((g) => g.id === id)) return false;
     set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
-    return older.length > 0;
+    return true;
   },
 
   /** A library document in the 资料 tab (a `lib:` link). */
