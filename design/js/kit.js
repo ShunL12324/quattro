@@ -46,28 +46,35 @@
     if (state === "live") {
       const head = `<span class="who"><span class="nm">${m.name}</span>${role}</span>`;
       const end = `<span class="end"><span class="clock" data-clock="${r.secs || 0}">${clock(r.secs || 0)}</span><span class="chev">${I("chevron-down", 14)}</span></span>`;
-      const line2 = `<span class="line2">${step(r.kind, r.obj)}<span class="mxs">${mx(`<span data-roll="steps">${r.steps}</span>`, "步")}${mx(`<span data-roll="tokens">${tok(r.tokens)}</span>`, "", "mx--tok")}</span></span>`;
+      const fig = r.tokens === null ? mx(`${Math.round((r.ctx.used / r.ctx.size) * 100)}%`, "上下文") : mx(`<span data-roll="tokens">${tok(r.tokens)}</span>`, "", "mx--tok");
+      const line2 = `<span class="line2">${step(r.kind, r.obj)}<span class="mxs" title="这一轮：${r.steps} 步 · ${r.tokens === null ? "" : tok(r.tokens) + " token"}">${mx(`<span data-roll="steps">${r.steps}</span>`, "步")}${fig}</span></span>`;
       const row = `<div class="mrow mrow--work ${open ? "is-open" : ""}" data-member="${m.name}">${pv(m, 32, "live")}${head}${end}${line2}</div>`;
       return open ? `<div class="mcard">${row}${runDetail(r)}</div>` : row;
     }
     const right = {
-      idle: r.last ? `<span class="hint">上次 ${r.last} · ${r.steps} 步 · ${tok(r.tokens)}</span>` : "",
+      idle: r.last ? `<span class="hint">今天 ${tok(r.today ?? r.tokens)} token · 上次 ${r.last}</span>` : "",
       ask: `<span class="state state--ask">${I("at", 12)}等你决定</span>`,
       err: `<span class="state state--err">${I("warning", 12)}这一轮失败</span><span class="hint">重试</span>`,
       paused: `<span class="state state--paused">${I("pause", 12)}已暂停</span>`,
     }[state] || "";
     return `<div class="mrow" data-member="${m.name}">${pv(m, 28, state === "ask" ? "ask" : "")}<span class="who"><span class="nm">${m.name}</span>${role}</span><span class="end">${right}</span></div>`;
   }
-  /** The unfolded turn under a working row. */
+  /** The unfolded turn under a working row: time, steps, tokens (split as the engine reports
+   *  them), how full the context is, the files changed and the last steps. */
   function runDetail(r) {
-    const files = (r.files || []);
+    const files = r.files || [];
+    const t = r.tok || { input: r.tin || 0, cache_read: 0, cache_write: 0, output: r.tout || 0 };
+    const total = r.tokens ?? (t.input + t.cache_read + t.cache_write + t.output);
+    const ctx = r.ctx ? `<span class="fact"><span class="k">上下文</span><span class="v">${tok(r.ctx.used)}${r.ctx.size ? `<small>/ ${tok(r.ctx.size)}</small>` : ""}</span>${r.ctx.size ? `<span class="meter"><i style="width:${Math.round((r.ctx.used / r.ctx.size) * 100)}%"></i></span>` : ""}</span>` : "";
     return `<div class="mrun">
       <div class="facts">
         <span class="fact"><span class="k">已运行</span><span class="v" data-clock="${r.secs}">${clock(r.secs)}</span></span>
         <span class="fact"><span class="k">步数</span><span class="v">${r.steps}</span></span>
-        <span class="fact"><span class="k">token</span><span class="v">${tok(r.tokens)}<small>入 ${tok(r.tin)} · 出 ${tok(r.tout)}</small></span></span>
+        ${r.tokens === null ? "" : `<span class="fact"><span class="k">token</span><span class="v">${tok(total)}</span></span>`}
+        ${ctx}
       </div>
-      ${files.length ? `<div class="files">${files.slice(0, 4).map((f) => `<span class="fchip">${I("file", 12)}${f}</span>`).join("")}${files.length > 4 ? `<span class="fchip fchip--more">+${files.length - 4}</span>` : ""}</div>` : ""}
+      ${r.tokens === null ? `<div class="split">这个引擎不报告 token，只报告上下文用量</div>` : `<div class="split" title="新输入 ${tok(t.input)} · 缓存读 ${tok(t.cache_read)} · 缓存写 ${tok(t.cache_write)} · 输出 ${tok(t.output)}">输入 <b>${tok(t.input)}</b> · 输出 <b>${tok(t.output)}</b> · 缓存 <b>${tok(t.cache_read + t.cache_write)}</b></div>`}
+      ${files.length ? `<div class="files">${files.slice(0, 3).map((f) => `<span class="fchip">${I("file", 12)}${f}</span>`).join("")}${files.length > 3 ? `<span class="fchip fchip--more">+${files.length - 3}</span>` : ""}</div>` : ""}
       <ol class="steps">${(r.recent || []).map(([k, o, t]) => `<li>${step(k, o)}<span class="t">${t}</span></li>`).join("")}</ol>
       <button class="more">完整记录 ${I("chevron-right", 12)}</button>
     </div>`;
@@ -174,6 +181,9 @@
   function fitApps() {
     $$(".app-fit").forEach((f) => { const a = $(".app", f); if (!a) return; const s = Math.min(1, f.clientWidth / 1440); a.style.transform = `scale(${s})`; f.style.height = 900 * s + "px"; });
   }
+
+  /** "be2、lead 正在输入": the portraits play their typing loop (js/lib/avatars.js watches .typing-avs). */
+  Q.typing = (names) => `<div class="typing2"><span class="typing-avs" style="display:inline-flex;gap:2px">${[].concat(names).map((n) => `<span class="av" style="--s:18px;width:18px;height:18px">${QAvatars.svg(QAvatars.assign(n).form)}</span>`).join("")}</span><span class="dots"><i></i><i></i><i></i></span><b style="color:var(--text-2);font-weight:500">${[].concat(names).join("、")}</b> 正在输入</div>`;
 
   Q.K = { T, tok, clock, mx, pv, step, memberRow, runDetail, taskCard, groupRow, cref, mention, msg, boss, sys, foot, ask, composer, roll, tickClocks, rail, tbar, ghead, tabs, app, fitApps, GROUPS };
 })();

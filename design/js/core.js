@@ -10,11 +10,11 @@
 
   // One spring vocabulary for the whole product (mirrored in css/tokens.css).
   const SPRING = {
-    snappy: { type: "spring", stiffness: 360, damping: 38 },
+    snappy: { type: "spring", stiffness: 380, damping: 38 },
     follow: { type: "spring", stiffness: 900, damping: 60 }, // highlights that track the pointer
     detent: { type: "spring", stiffness: 480, damping: 30 },
     gentle: { type: "spring", stiffness: 240, damping: 31 },
-    pop: { type: "spring", visualDuration: 0.36, bounce: 0.22 },
+    pop: { type: "spring", visualDuration: 0.36, bounce: 0.2 },
     fill: { type: "spring", visualDuration: 0.5, bounce: 0.1 },
   };
 

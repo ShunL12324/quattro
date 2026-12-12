@@ -234,7 +234,7 @@
     }
   };
 
-  const rows = ".icon-cell,.icon-big,.menu-item,.rail-item,.taskref,.task,.card,.file-row,.subnav a";
+  const rows = ".icon-cell,.icon-big,.menu-item,.rail-item,.taskref,.task,.card,.file-row,.subnav a,.mrow,.tcard,.grow-row,.opt,.cref,.tr,.ldoc,.foot,.stk,.motion-cell";
   const interactive = `button,a,summary,[role="button"],[role="tab"],[role="switch"],[role^="menuitem"],[role="option"],[role="link"],[tabindex]:not([tabindex="-1"]),${rows}`;
   const host = node => node instanceof Element ? node.closest(interactive) : null;
   let hovered = null;
