@@ -193,6 +193,8 @@ export interface LibraryRead extends LibraryDoc {
   /** Larger than a body is returned: `text` is null for that, not because it is not text. */
   too_large?: boolean;
 }
+/** One step of a library batch: move or rename a document (with its versions), or remove it. */
+export type LibraryOp = { op: "move"; from: string; to: string } | { op: "remove"; name: string };
 /** An earlier version of a document, kept on every change. */
 export interface LibraryVersion {
   id: string;
@@ -401,7 +403,9 @@ export interface ChangeRoot {
   kind: "repo" | "nested" | "submodule" | "worktree";
   branch: string;
   base: string | null;
-  files: { path: string; status: string }[];
+  /** `added` / `removed`: the file's changed lines (null for binary files or when git can't count them;
+   *  older daemons leave them out). */
+  files: { path: string; status: string; added?: number | null; removed?: number | null }[];
   /** The first 30 commits not yet in `base`. */
   ahead: Commit[];
   /** How many there are in all (older daemons leave it out: then 30 may mean more). */
@@ -660,6 +664,9 @@ export class Api {
   };
   libraryRemove = (id: number, name: string) =>
     this.gcall<LibraryDoc>("DELETE", id, `/library/doc?${new URLSearchParams({ name })}`);
+  /** Moves, renames or removes documents all at once (all or nothing); posting `undo` back reverses it. */
+  libraryBatch = (id: number, batch: { ops: LibraryOp[] }) =>
+    this.gcall<{ undo: { ops: LibraryOp[] } }>("POST", id, "/library/batch", batch);
   libraryVersions = (id: number, name: string) =>
     this.gcall<LibraryVersion[]>("GET", id, `/library/versions?${new URLSearchParams({ name })}`);
   libraryRestore = (id: number, name: string, version: string) =>

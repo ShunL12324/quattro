@@ -29,5 +29,19 @@
   "moreTitle": "资料操作",
   "remove": "删除资料",
   "versionsTitle": "版本记录",
-  "editTitle": "编辑资料"
+  "editTitle": "编辑资料",
+  "organize": "整理",
+  "topLevel": "资料（顶层）",
+  "targetHint": "选择移入的位置",
+  "newFolder": "新建文件夹",
+  "newFolderHint": "文件夹名，回车确定",
+  "selected_other": " 项已选",
+  "moveIn": "移入",
+  "discard": "移除",
+  "allThere": "选中的都已经在这个文件夹里",
+  "movedN_other": "已移入 {{count}} 项",
+  "removedN_other": "已移除 {{count}} 项",
+  "undo": "撤销",
+  "dragHint": "选择文件后，可拖到上方的文件夹。",
+  "moveOrRename": "移动或改名"
 }

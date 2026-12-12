@@ -17,6 +17,7 @@ import { confirmAction } from "../../ui/confirmAction";
 import { Dialog } from "../../ui/Dialog";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
+import { Organizer } from "./Organizer";
 
 const isMarkdown = (name: string) => /\.md$/i.test(name);
 const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
@@ -51,6 +52,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const [docs, setDocs] = useState<LibraryDoc[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [organizing, setOrganizing] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -92,11 +94,18 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       {sheet.kind === "edit" && <Editor groupId={groupId} name={sheet.name} onDone={close} />}
       {sheet.kind === "versions" && <Versions groupId={groupId} name={sheet.name} onClose={close} />}
       {sheet.kind === "more" && (
-        <More groupId={groupId} name={sheet.name} onClose={close} onRemoved={() => (close(), back())} />
+        <More
+          groupId={groupId}
+          name={sheet.name}
+          onClose={close}
+          onRemoved={() => (close(), back())}
+          onMoved={(to) => (close(), setOpen(to))}
+        />
       )}
     </>
   );
 
+  if (organizing && docs) return <Organizer groupId={groupId} docs={docs} onBack={() => setOrganizing(false)} />;
   if (open)
     return (
       <>
@@ -133,6 +142,12 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       <div className="section-title">
         <h3 className="library-title">{t("title")}</h3>
         <span className="grow" />
+        {!!docs?.length && (
+          <button type="button" className="btn mini ghost" onClick={() => setOrganizing(true)}>
+            <Icon name="tasks" size={14} />
+            {t("organize")}
+          </button>
+        )}
         <button type="button" className="btn mini" onClick={() => setSheet({ kind: "new" })}>
           <Icon name="plus" size={14} />
           {t("new")}
@@ -284,20 +299,41 @@ function DocView({
   );
 }
 
-/** 资料操作: what else can be done to a document (deleting it, after a confirmation). */
+/** 资料操作: moving or renaming a document (its path, saved on its own), then deleting it (confirmed). */
 function More({
   groupId,
   name,
   onClose,
   onRemoved,
+  onMoved,
 }: {
   groupId: number;
   name: string;
   onClose: () => void;
   onRemoved: () => void;
+  onMoved: (to: string) => void;
 }) {
   const { t } = useTranslation(["library", "common"]);
   const api = useStore((s) => s.api)!;
+  const [path, setPath] = useState(name);
+  const [busy, setBusy] = useState(false);
+  // a new name without an extension keeps the document's own
+  const ext = /\.[^./]+$/.exec(name)?.[0] ?? "";
+  const clean = path.trim().replace(/^\/+|\/+$/g, "");
+  const to = clean && !/\.[^./]+$/.test(clean.split("/").pop()!) ? clean + ext : clean;
+  const move = async () => {
+    if (!to || to === name || busy) return;
+    setBusy(true);
+    try {
+      await api.libraryBatch(groupId, { ops: [{ op: "move", from: name, to }] });
+      onMoved(to);
+    } catch (e) {
+      // the typed path stays, so a taken name can be changed and saved again
+      actions.fail(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const remove = async () => {
     if (
       !(await confirmAction({
@@ -317,6 +353,21 @@ function More({
   };
   return (
     <Dialog title={t("moreTitle")} onClose={onClose}>
+      <div className="doc-move">
+        <label className="field">
+          <span className="label">{t("moveOrRename")}</span>
+          <input
+            className="input input--mono"
+            value={path}
+            spellCheck={false}
+            onChange={(e) => setPath(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void move()}
+          />
+        </label>
+        <button type="button" className="btn" disabled={!to || to === name || busy} onClick={() => void move()}>
+          {t("save")}
+        </button>
+      </div>
       <button type="button" className="btn destructive" onClick={() => void remove()}>
         <Icon name="trash" />
         {t("remove")}

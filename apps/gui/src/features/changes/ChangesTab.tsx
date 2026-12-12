@@ -27,13 +27,25 @@ function joinPath(dir: string, rel: string) {
   return `${dir.replace(/[\\/]+$/, "")}/${rel}`;
 }
 
-/** A file's change in words (修改, 新增…), quiet at the row's end. */
-function Status({ status }: { status: string }) {
+/** A file's change at the row's end: its lines added and removed (`+54 −8`), or the change in words
+ *  (修改, 新增…) when git can't count them (binary files, older daemons). A deletion or a conflict is
+ *  always named. */
+function Status({ status, added, removed }: { status: string; added?: number | null; removed?: number | null }) {
   const { t } = useTranslation("changes");
   const name = statusOf(status);
+  const word = name ? t(`status.${name}.short`) : status;
+  const counted = typeof added === "number" && typeof removed === "number" && status !== "D" && status !== "U";
   return (
     <small className={`chg chg--${status === "?" ? "A" : status}`} title={name ? t(`status.${name}.full`) : status}>
-      {name ? t(`status.${name}.short`) : status}
+      {counted ? (
+        <>
+          {added > 0 && <span className="chg-add">+{added}</span>}
+          {removed > 0 && <span className="chg-del">−{removed}</span>}
+          {!added && !removed && word}
+        </>
+      ) : (
+        word
+      )}
     </small>
   );
 }
@@ -154,7 +166,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
             >
               <Icon name="file" />
               <span className="file-name">{f.path}</span>
-              <Status status={f.status} />
+              <Status status={f.status} added={f.added} removed={f.removed} />
             </button>
           ))}
           {r.ahead.length > 0 && (

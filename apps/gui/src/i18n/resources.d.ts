@@ -372,6 +372,23 @@ export interface Resources {
     "remove": "Delete document";
     "versionsTitle": "Versions";
     "editTitle": "Edit document";
+    "organize": "Organize";
+    "topLevel": "Library (top level)";
+    "targetHint": "Choose where to move to";
+    "newFolder": "New folder";
+    "newFolderHint": "Folder name, then Enter";
+    "selected_one": " selected";
+    "selected_other": " selected";
+    "moveIn": "Move in";
+    "discard": "Remove";
+    "allThere": "Everything picked is already in this folder";
+    "movedN_one": "Moved {{count}} item";
+    "movedN_other": "Moved {{count}} items";
+    "removedN_one": "Removed {{count}} item";
+    "removedN_other": "Removed {{count}} items";
+    "undo": "Undo";
+    "dragHint": "Pick documents, then drag them onto the folder above.";
+    "moveOrRename": "Move or rename";
   };
   "members": {
     "page": {
