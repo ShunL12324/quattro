@@ -132,17 +132,17 @@ export function ChangesTab({ groupId }: { groupId: number }) {
     <div className="changes">
       {roots.map((r, i) => (
         <section className="changes-root" key={r.path}>
-          <div className="section-title" title={r.path}>
-            <h3 className="clip grow">{r.name}</h3>
-            <small>{t(`kind.${r.kind}`)}</small>
+          {/* the repository, its branch and how many files are not committed, on one line */}
+          <div className="branch-name" title={`${r.path} · ${t(`kind.${r.kind}`)}`}>
+            <span className="repo clip">{r.name}</span>
+            {r.branch && (
+              <>
+                <Icon name="branch" size={14} />
+                <span className="clip grow">{r.branch}</span>
+              </>
+            )}
+            {r.files.length > 0 && <small>{t("fileCount", { count: r.files.length })}</small>}
           </div>
-          {(r.branch || r.files.length > 0) && (
-            <div className="branch-name">
-              <Icon name="branch" size={16} />
-              <span className="clip grow">{r.branch}</span>
-              {r.files.length > 0 && <small>{t("fileCount", { count: r.files.length })}</small>}
-            </div>
-          )}
           {/* said once, under the first repository, when every one is clean */}
           {!dirty.length && i === 0 && (
             <div className="panel-note">

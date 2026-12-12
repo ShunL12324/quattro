@@ -151,17 +151,14 @@
   padding-bottom: var(--section);
 }
 
-/* ---- group settings (GroupSettings.tsx; design/css/pages.css .group-fields): labels quiet,
- * values in the reading size, hints a step quieter */
+/* ---- group settings (GroupSettings.tsx; design/css/pages.css .group-fields): no title under
+ * the tab, the group's name first; labels quiet, values brighter, hints a step quieter */
 .pset {
   display: flex;
   flex-direction: column;
   gap: var(--lg);
   min-width: 0;
-}
-
-.pset > :not(.section-title) {
-  margin-inline: var(--row-pad);
+  padding: var(--sm) var(--row-pad) var(--md);
 }
 
 .pset-row {
@@ -172,7 +169,7 @@
 }
 
 .pset .aset-row-title {
-  font: var(--panel-label);
+  font: var(--item);
   color: var(--text-3);
 }
 
@@ -356,7 +353,6 @@
 
 .member-summary b.clip {
   font: var(--item);
-  font-weight: 500;
   color: var(--text-1);
 }
 
@@ -412,7 +408,7 @@
   align-items: center;
   gap: var(--xs);
   min-width: 0;
-  font: var(--meta);
+  font: var(--item);
   color: var(--text-3);
 }
 

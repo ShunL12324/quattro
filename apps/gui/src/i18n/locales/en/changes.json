@@ -15,7 +15,7 @@
   "ahead_more_other": "{{count}}+ commits not yet merged into {{base}}",
   "rootsHidden_one": "{{count}} more repository or worktree is not listed here.",
   "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.",
-  "recentCommits": "Recent git commits",
+  "recentCommits": "Recent commits",
   "noDiff": "No differences",
   "kind": {
     "repo": "Git repo",

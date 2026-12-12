@@ -116,8 +116,25 @@ function Browser({
   const path = (j: number) => keys.slice(0, j + 1).join("/");
   return (
     <div className="browser" ref={host}>
-      <div className="section-title">
-        <h3 className="grow">{t("title")}</h3>
+      {/* where it is and how many items are here, on one line */}
+      <div className="folder-head">
+        <nav className="path-line" aria-label={t("pathLabel")}>
+          {crumb(root, "", cwd)}
+          {keys.length > 1 && (
+            <details className="ancestors">
+              <summary aria-label={t("ancestors")} title={t("ancestors")}>
+                <Icon name="more" size={16} />
+              </summary>
+              <div className="ancestors-menu">{keys.slice(0, -1).map((k, j) => crumb(k, path(j)))}</div>
+            </details>
+          )}
+          {keys.length > 0 && (
+            <>
+              <Icon name="chevron-right" size={13} />
+              {crumb(keys[keys.length - 1], dir)}
+            </>
+          )}
+        </nav>
         {list && (
           <small>
             <span className="quantity" ref={count} />
@@ -125,23 +142,6 @@ function Browser({
           </small>
         )}
       </div>
-      <nav className="path-line" aria-label={t("pathLabel")}>
-        {crumb(root, "", cwd)}
-        {keys.length > 1 && (
-          <details className="ancestors">
-            <summary aria-label={t("ancestors")} title={t("ancestors")}>
-              <Icon name="more" size={16} />
-            </summary>
-            <div className="ancestors-menu">{keys.slice(0, -1).map((k, j) => crumb(k, path(j)))}</div>
-          </details>
-        )}
-        {keys.length > 0 && (
-          <>
-            <Icon name="chevron-right" size={13} />
-            {crumb(keys[keys.length - 1], dir)}
-          </>
-        )}
-      </nav>
       {err ? (
         <div className="err-msg">{errorText(err) || t("readFailed")}</div>
       ) : list === undefined ? (

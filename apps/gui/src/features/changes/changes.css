@@ -17,10 +17,6 @@
   border-top: var(--stroke) solid var(--line);
 }
 
-.changes-root .section-title small {
-  flex: none;
-}
-
 /* the branch, then how many files are not committed (design/css/pages.css .branch-name) */
 .branch-name,
 .panel-note {
@@ -33,10 +29,20 @@
 }
 
 .branch-name {
-  margin-bottom: var(--xs);
+  gap: var(--tight);
+  min-height: var(--panel-row);
 }
 
 .branch-name .clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the repository's name gives way to the branch when the line is short */
+.branch-name .repo {
+  max-width: 42%;
   font: var(--item);
   color: var(--text-2);
 }

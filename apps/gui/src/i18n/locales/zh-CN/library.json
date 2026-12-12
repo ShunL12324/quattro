@@ -2,6 +2,7 @@
   "loading": "正在读取…",
   "empty": "资料里还没有东西。团队超出单个任务、需要一直记住的决定、规则和笔记放在这里。",
   "new": "新建资料",
+  "count_other": "{{count}} 项",
   "addFile": "添加文件",
   "back": "资料",
   "changed": "{{when}}修改",
