@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -36,7 +36,8 @@ use crate::app::App;
 use crate::model::{BOSS, Event, Group, Message};
 use crate::store::{ChannelState, MessageExtra};
 
-/// A message the boss wrote while no group was chosen is kept this long for the next `/N`.
+/// Messages the boss writes while no group is chosen are kept this long for the next `/N` (all of
+/// them, in order; older ones are not sent, and the boss is told which).
 const STASH_FOR: Duration = Duration::from_secs(10 * 60);
 /// The ids of the boss's latest messages kept to skip a repeated delivery.
 const RECENT: usize = 64;
@@ -47,7 +48,7 @@ const MAX_MEDIA: usize = 2;
 pub struct Hub {
     channels: Vec<Arc<dyn Channel>>,
     logins: Mutex<HashMap<&'static str, Login>>,
-    stash: Mutex<HashMap<&'static str, (Instant, Inbound)>>,
+    stash: Mutex<HashMap<&'static str, Vec<(SystemTime, Inbound)>>>,
     pollers: Mutex<HashMap<&'static str, CancellationToken>>,
     /// One push at a time per daemon (the budget is counted in order).
     send_lock: tokio::sync::Mutex<()>,
@@ -458,7 +459,7 @@ async fn receive(app: &Arc<App>, ch: &dyn Channel, m: Inbound) -> Result<()> {
         return Ok(());
     }
     let Some(group) = focused(app, id)? else {
-        lock(&app.im.stash).insert(ch_id_static(ch), (Instant::now(), m));
+        lock(&app.im.stash).entry(ch_id_static(ch)).or_default().push((SystemTime::now(), m));
         return say(app, ch, &format!("{}\n\n{}", words.no_current(), list_text(app, id, words)?)).await;
     };
     deliver(app, ch, &group, &text, &m, words).await?;
@@ -552,6 +553,15 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, g: &Group, text: &str, m: &In
     Ok(())
 }
 
+/// A message's start, to tell the boss which one is meant.
+fn preview(m: &Inbound, w: Words) -> String {
+    let text = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return w.media_only();
+    }
+    if text.chars().count() > 20 { text.chars().take(20).collect::<String>() + "…" } else { text }
+}
+
 fn label(g: &Group) -> String {
     format!("#{} {}", g.id, g.name)
 }
@@ -581,15 +591,30 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
         };
         let Some(g) = find_group(app, key)? else { return say(app, ch, &w.no_such_group(key)).await };
         focus(app, id, g.id)?;
-        let stashed = lock(&app.im.stash).remove(id).filter(|(at, _)| at.elapsed() < STASH_FOR);
+        // what was written before a group was chosen goes first, in order; too old, the boss is told
+        let held = lock(&app.im.stash).remove(id).unwrap_or_default();
+        let (fresh, stale): (Vec<_>, Vec<_>) =
+            held.into_iter().partition(|(at, _)| at.elapsed().unwrap_or_default() < STASH_FOR);
+        let sent_any = !fresh.is_empty() || !text.is_empty();
+        for (_, held) in fresh {
+            deliver(app, ch, &g, held.text.trim(), &held, w).await?;
+        }
         if !text.is_empty() {
-            return deliver(app, ch, &g, text, m, w).await;
+            deliver(app, ch, &g, text, m, w).await?;
         }
-        if let Some((_, held)) = stashed {
-            let text = held.text.trim().to_string();
-            return deliver(app, ch, &g, &text, &held, w).await;
-        }
-        return say(app, ch, &format!("{}\n{}", w.switched(&label(&g)), group_status(app, &g, ch, w)?)).await;
+        let stale: Vec<String> = stale.iter().map(|(_, s)| preview(s, w)).collect();
+        let note = (!stale.is_empty()).then(|| w.stash_expired(&stale, STASH_FOR.as_secs() / 60));
+        return match (sent_any, note) {
+            (true, None) => Ok(()),
+            (true, Some(note)) => say(app, ch, &note).await,
+            (false, note) => {
+                let mut reply = format!("{}\n{}", w.switched(&label(&g)), group_status(app, &g, ch, w)?);
+                if let Some(note) = note {
+                    reply = format!("{note}\n\n{reply}");
+                }
+                say(app, ch, &reply).await
+            }
+        };
     }
     match verb.as_str() {
         "list" | "ls" | "l" | "g" | "群" => say(app, ch, &list_text(app, id, w)?).await,
@@ -831,8 +856,7 @@ fn is_image(name: &str) -> bool {
 fn media_to_send(files: Vec<PathBuf>, max_bytes: u64, room: Option<usize>) -> (Vec<PathBuf>, usize) {
     let total = files.len();
     let fit = |p: &PathBuf| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= max_bytes);
-    let send: Vec<PathBuf> =
-        files.into_iter().filter(fit).take(MAX_MEDIA.min(room.unwrap_or(MAX_MEDIA))).collect();
+    let send: Vec<PathBuf> = files.into_iter().filter(fit).take(MAX_MEDIA.min(room.unwrap_or(MAX_MEDIA))).collect();
     let left = total - send.len();
     (send, left)
 }
@@ -971,7 +995,7 @@ mod tests {
 
     impl Channel for Fake {
         fn id(&self) -> &'static str {
-            "fake"
+            "wechat"
         }
         fn name(&self) -> &'static str {
             "Fake"
@@ -1021,15 +1045,22 @@ mod tests {
         let cwd = home.to_string_lossy().into_owned();
         {
             let db = app.db();
-            let mut st = db.channel_state("fake").unwrap();
+            let mut st = db.channel_state("wechat").unwrap();
             st.auth = Some(serde_json::json!({}));
             st.owner = Some("boss".into());
             st.reply_token = Some("t".into());
             db.save_channel_state(&st).unwrap();
             for name in ["alpha", "bravo", "charlie"] {
                 let g = db.create_group(name, &cwd).unwrap();
-                let m = db.insert_message(g.id, "lead", &format!("news from {name}"), &[], "chat", &MessageExtra::default());
-                db.outbox_add("fake", g.id, m.unwrap().id).unwrap();
+                let m = db.insert_message(
+                    g.id,
+                    "lead",
+                    &format!("news from {name}"),
+                    &[],
+                    "chat",
+                    &MessageExtra::default(),
+                );
+                db.outbox_add("wechat", g.id, m.unwrap().id).unwrap();
             }
         }
         let ch = Fake { refuse: "bravo", sent: Default::default() };
@@ -1037,7 +1068,7 @@ mod tests {
         let sent = ch.sent.lock().unwrap().clone();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains("news from alpha"));
-        let held: Vec<i64> = app.db().outbox("fake").unwrap().into_iter().map(|(_, g, _)| g).collect();
+        let held: Vec<i64> = app.db().outbox("wechat").unwrap().into_iter().map(|(_, g, _)| g).collect();
         assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
         std::fs::remove_dir_all(&home).ok();
     }
@@ -1062,5 +1093,52 @@ mod tests {
         assert!(Words::new("zh-CN").files_not_sent(3).contains("3 个文件"));
         assert_eq!(Words::new("en").files_not_sent(1), "1 more file was not sent here; see it in the Quattro app.");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Messages written before a group is chosen all go to it, in order, before the text sent with
+    /// `/N`; one kept too long is not sent, and the boss is told which.
+    #[tokio::test]
+    async fn messages_before_a_group_is_chosen_all_go_or_are_named() {
+        let home = std::env::temp_dir().join(format!("quattro-im-stash-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let cwd = home.to_string_lossy().into_owned();
+        let g = {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.lang = "en".into();
+            db.save_channel_state(&st).unwrap();
+            db.create_group("other", &cwd).unwrap();
+            db.create_group("work", &cwd).unwrap()
+        };
+        let ch = Fake { refuse: "never", sent: Default::default() };
+        let inbound = |id: &str, text: &str| Inbound {
+            id: id.into(),
+            from: "boss".into(),
+            text: text.into(),
+            voice: false,
+            voice_without_text: false,
+            media: vec![],
+            reply_token: None,
+            echo: false,
+        };
+        receive(&app, &ch, inbound("1", "first thing")).await.unwrap();
+        receive(&app, &ch, inbound("2", "second thing")).await.unwrap();
+        let long_ago = SystemTime::now() - STASH_FOR - Duration::from_secs(60);
+        lock(&app.im.stash)
+            .get_mut("wechat")
+            .unwrap()
+            .insert(0, (long_ago, inbound("0", "an old request from before lunch")));
+        receive(&app, &ch, inbound("3", &format!("/{} and this", g.id))).await.unwrap();
+        let posted: Vec<String> = app.db().messages(g.id, 0, None, 10).unwrap().into_iter().map(|m| m.text).collect();
+        assert_eq!(posted, ["first thing", "second thing", "and this"]);
+        let sent = ch.sent.lock().unwrap().clone();
+        let last = sent.last().unwrap();
+        assert!(last.contains("1 message") && last.contains("“an old request from …”"), "{last}");
+        std::fs::remove_dir_all(&home).ok();
     }
 }
