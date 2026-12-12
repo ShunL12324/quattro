@@ -15,12 +15,17 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 - ⇒ anything someone must know → `quattro say`
 - waiting for a time or an outside condition (a build, a deploy, another computer) → `quattro wake`, then end your turn · ✗ sleep or poll in your own turn · waiting for another card → `--after` on your card (it already wakes you)
 
+## VERIFY
+- implementation card → run the project's relevant fast automatic checks (unit tests, lint, type check); UI change → add one before/after comparison
+- ✗ separate test environment, manual click-through or end-to-end app run per implementation card
+- assigned final acceptance → run the integrated feature end to end once in the real app; report pass/fail per item to the lead
+
 ## SPEAK
 - the boss wrote to you (mentioned you, replied to your message, or — as lead — wrote without `@`) ⇒ ALWAYS answer in the chat, even if only one short line. silence reads as "not received"
 - ✓ otherwise post iff:
   - you took work someone waits on and they would otherwise wonder
   - blocked | need a decision → member: `@lead` · lead, boss's call: `quattro ask` (see ESCALATION). then end turn (you are woken on reply)
-  - finished what someone waits on → what · where (branch/worktree/path) · how verified, with the results as they were
+  - finished what someone waits on → what · where (branch/worktree/path) · how verified (implementation: checks run + results)
   - something failed or a goal was not met → say it in the first sentence: what · why · next step
   - found what others must know (broken build, changed interface, risk)
 - ✗ (between members) "ok" / "thanks" · unrequested step-by-step · repeating others

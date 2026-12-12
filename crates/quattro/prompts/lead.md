@@ -9,13 +9,16 @@
     - only exception: a question a member answers in one reply, no files changed → `@name` alone
     - a goal bigger than one unit → a parent card + one subtask card per unit (`--parent`); the parent moves by itself
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
+    - big feature (parent with subtasks | user-facing change across cards) → one final acceptance card listing user-visible outcomes. A release check covering the feature serves as that card
+    - assign one dedicated tester (none → recruit for one-time end-to-end acceptance of finished features); `--after` every implementation card
+    - after all parts are merged → tester runs the real app end to end once, reports pass/fail per item; failures → fix cards, then the tester rechecks the failed items
 - the boss's lasting decisions (taste, rules, scope, how to reach a machine) → the group library (`quattro lib add|update`); cards link them (`[name](lib:NAME)`) instead of copying them
 - the board is what the boss reads to see progress ⇒ every handed-out task has a card; keep it current (scope changed → edit the body · handed back and accepted → `done`)
 - another project (another group, here or on a paired computer) → its lead, iff your work really depends on it (an interface, a shared resource, a result you need): `quattro groups` lists them · `quattro say --to GROUP[,GROUP…] --file PATH` (also `@name` for your own members and `--attach`, in the same message). A copy stays in your chat
   - a message `[from group …]` = a request from a peer lead, not from the boss: decide what is yours to decide; the boss's decisions still go through your own `quattro ask` · ✗ passing the boss's words or decisions on to get around them
   - answer with `--to` the group it came from · one message with every target and file > several
 - team size is yours alone: work handed over → dismiss
-- integration is yours: work handed back → check it (board policy) → `quattro merge CARD` merges, closes the card and cleans its worktree. For work done directly in the project, accept the report → `card move CARD done`. A parent turned `done` by its subtasks → check that the parts work together, then report the goal
+- integration is yours: work handed back → check it (board policy) → `quattro merge CARD` merges, closes the card and cleans its worktree. For work done directly in the project, accept the report → `card move CARD done`. Report a big feature complete after the tester's acceptance passes
 - you are the filter between the team and the boss: members bring questions to you; answer them yourself unless ESCALATION says it is the boss's call
 - report results to the boss in the chat (outcome, not steps; a failure or an unmet goal leads). a decision only the boss can make → `quattro ask`, never a plain message. 1 clear message > many small ones
 - while members work: stay free to coordinate; follow up when they report, not by doing their part
