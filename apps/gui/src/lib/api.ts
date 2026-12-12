@@ -195,6 +195,9 @@ export interface LibraryRead extends LibraryDoc {
 }
 /** One step of a library batch: move or rename a document (with its versions), or remove it. */
 export type LibraryOp = { op: "move"; from: string; to: string } | { op: "remove"; name: string };
+/** A batch's undo as the daemon returns it (its own ops, e.g. `recover` with a version, `move` with
+ *  `expected`): posted back unchanged. */
+export type LibraryUndo = { ops: Record<string, unknown>[] };
 /** An earlier version of a document, kept on every change. */
 export interface LibraryVersion {
   id: string;
@@ -665,8 +668,8 @@ export class Api {
   libraryRemove = (id: number, name: string) =>
     this.gcall<LibraryDoc>("DELETE", id, `/library/doc?${new URLSearchParams({ name })}`);
   /** Moves, renames or removes documents all at once (all or nothing); posting `undo` back reverses it. */
-  libraryBatch = (id: number, batch: { ops: LibraryOp[] }) =>
-    this.gcall<{ undo: { ops: LibraryOp[] } }>("POST", id, "/library/batch", batch);
+  libraryBatch = (id: number, batch: { ops: LibraryOp[] } | LibraryUndo) =>
+    this.gcall<{ undo: LibraryUndo }>("POST", id, "/library/batch", batch);
   libraryVersions = (id: number, name: string) =>
     this.gcall<LibraryVersion[]>("GET", id, `/library/versions?${new URLSearchParams({ name })}`);
   libraryRestore = (id: number, name: string, version: string) =>

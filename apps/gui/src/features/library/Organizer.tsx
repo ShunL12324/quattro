@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
 import { animate, reduced, roll } from "../../design/motion";
-import { errorText, type LibraryDoc, type LibraryOp } from "../../lib/api";
+import { errorText, type LibraryDoc, type LibraryOp, type LibraryUndo } from "../../lib/api";
 import { fileName, fileSize } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 
@@ -20,7 +20,7 @@ const into = (folder: string, name: string) => (folder ? `${folder}/${fileName(n
 const TARGET = (groupId: number) => `quattro.library.target.${groupId}`;
 
 /** A done batch: its rows (folded), its undo, and how it was laid out (for the paper stack). */
-type Batch = { id: number; names: string[]; moved: boolean; undo: LibraryOp[]; distances: number[] };
+type Batch = { id: number; names: string[]; moved: boolean; undo: LibraryUndo; distances: number[] };
 
 export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: LibraryDoc[]; onBack: () => void }) {
   const { t } = useTranslation("library");
@@ -135,9 +135,15 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           "ease",
           300,
         );
-      }
+      } else
+        // a removed document no longer counts in any folder
+        setWhere((w) => {
+          const next = new Map(w);
+          names.forEach((n) => next.delete(n));
+          return next;
+        });
       layers(slot(names[0]), distances, false);
-      setBatches((b) => [...b, { id: Date.now(), names, moved: move, undo: undo.ops, distances }]);
+      setBatches((b) => [...b, { id: Date.now(), names, moved: move, undo, distances }]);
       setPicked((p) => new Set([...p].filter((n) => !names.includes(n))));
     } catch (e) {
       // the selection stays, so the boss can change the target or the names and try again
@@ -149,13 +155,14 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
 
   async function unpack(batch: Batch) {
     try {
-      await api.libraryBatch(groupId, { ops: batch.undo });
+      await api.libraryBatch(groupId, batch.undo);
     } catch (e) {
       actions.fail(errorText(e));
       return;
     }
     layers(slot(batch.names[0]), batch.distances, true);
-    if (batch.moved) setWhere((w) => new Map([...w, ...batch.names.map((n) => [n, folderOf(n)] as const)]));
+    // moved or removed, each document is back in its own folder
+    setWhere((w) => new Map([...w, ...batch.names.map((n) => [n, folderOf(n)] as const)]));
     setBatches((b) => b.filter((x) => x.id !== batch.id));
     requestAnimationFrame(() => slot(batch.names[0])?.querySelector<HTMLElement>(".candidate")?.focus());
   }
