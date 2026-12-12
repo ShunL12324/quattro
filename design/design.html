@@ -4,6 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quattro · 设计系统</title>
+    <script>
+      // Chat attachments contain the HTML alone. Keep recovery independent of the assets.
+      let missingAsset = false;
+      window.addEventListener("error", (event) => {
+        if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement) missingAsset = true;
+      }, true);
+    </script>
     <link rel="stylesheet" href="css/tokens.css" />
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/controls.css" />
@@ -39,5 +46,27 @@
     <script src="js/sections/layout.js"></script>
     <script src="js/sections/pages.js"></script>
     <script src="js/main.js"></script>
+    <aside id="missing-assets" style="margin: 12vh auto; max-width: 42rem; padding: 24px; font: 16px/1.7 system-ui">
+      <strong>设计系统的配套文件未加载</strong>
+      <p>请打开项目里的原文件，保留同目录下的 css 和 js 文件夹。</p>
+      <code style="overflow-wrap: anywhere">quattro\design\design.html</code>
+    </aside>
+    <script>
+      const note = document.getElementById("missing-assets");
+      if (!missingAsset && document.querySelector("#chapter > *")) {
+        note.remove();
+      } else {
+        document.body.replaceChildren(note);
+        if (location.protocol === "file:" && /\/\.quattro\/attachments\/[^/]+$/.test(location.pathname)) {
+          const original = new URL("../../design/design.html", location.href);
+          const link = document.createElement("a");
+          link.href = original.href;
+          const path = decodeURIComponent(original.pathname);
+          link.textContent = /^\/[A-Z]:\//i.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
+          link.style.textDecoration = "underline";
+          note.querySelector("code").replaceChildren(link);
+        }
+      }
+    </script>
   </body>
 </html>
