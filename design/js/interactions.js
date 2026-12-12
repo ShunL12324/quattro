@@ -87,6 +87,11 @@
     const direction = back || (!Q.wide(key) && active.offsetLeft > next.offsetLeft) ? -1 : 1;
     app.panelPositions ??= {};
     if (!app.classList.contains("wide")) app.panelPositions[active.dataset.key] = body.scrollTop;
+    if (key === "board" && app.dataset.page === "historyBoard") {
+      key = "historyBoard";
+      id = app.doneShown;
+      app.panelPositions.historyBoard = app.panelPositions.board;
+    }
     app.classList.toggle("wide", Q.wide(key));
     app.classList.remove("collapsed");
     $(".panel", app).inert = false;
@@ -97,7 +102,11 @@
       switcher.setAttribute("aria-checked", false);
       switcher.click();
     }
-    if (key === "board" && !$(".dial circle:not(.earned)", body)) Q.celebrate($(".board", body));
+    if (key === "task") Q.related(app);
+    if (key === "board" || key === "historyBoard") {
+      const { total, done } = $(".dial", body).dataset;
+      if (done === total) Q.celebrate($(".board", body));
+    }
     if (back) next.focus({ preventScroll: true });
     if (Q.wide(key)) $("button", body)?.focus({ preventScroll: true });
   }
@@ -327,7 +336,15 @@
       case "preview":
         app ? show(app, act, id) : go(act);
         break;
+      case "moreTasks":
+        Q.moreTasks(b);
+        break;
+      case "taskStatus":
+        Q.taskStatus(app, id);
+        break;
       case "cite":
+        if (app.clientWidth <= 965 && !app.classList.contains("collapsed")) $('[data-act="panel"]', app).click();
+        if (area.value && !/\s$/.test(area.value)) area.value += " ";
         area.value += "#card-" + id + " ";
         area.focus();
         inputState(box);
