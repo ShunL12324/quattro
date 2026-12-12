@@ -8,13 +8,11 @@ export function DialogLayer({
   title,
   onClose,
   children,
-  palette = false,
   className = "",
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  palette?: boolean;
   /** Extra classes on the layer (a full-window overlay styles itself). */
   className?: string;
 }) {
@@ -22,14 +20,14 @@ export function DialogLayer({
   useLayoutEffect(() => {
     const dialog = layer.current!;
     dialog.showModal();
-    dialog.querySelector<HTMLElement>(".dialog-body input, .dialog-body textarea, .palette input")?.focus();
+    dialog.querySelector<HTMLElement>(".dialog-body input, .dialog-body textarea")?.focus();
     return () => dialog.close();
   }, []);
   return (
     <dialog
       ref={layer}
       aria-label={title}
-      className={`dialog-layer${palette ? " palette-layer" : ""}${className ? ` ${className}` : ""}`}
+      className={`dialog-layer${className ? ` ${className}` : ""}`}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

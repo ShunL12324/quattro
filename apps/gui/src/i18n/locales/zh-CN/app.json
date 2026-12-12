@@ -50,24 +50,19 @@
     "placeholder": "搜索群、成员、任务，或输入命令",
     "noMatch": "没有匹配的结果",
     "currentGroup": "当前群",
-    "switchGroup": "切换到群",
-    "openMember": "打开成员",
-    "openTask": "打开任务",
     "settings": "设置",
-    "settingsHint": "更新 · 外观 · 语言 · 引擎",
     "chat": "对话",
     "tasks": "任务",
-    "tasksHint": "侧栏 · 任务卡",
     "changes": "改动",
-    "changesHint": "侧栏 · 团队改了哪些文件",
     "files": "文件",
-    "filesHint": "侧栏 · 项目文件",
     "groupSettings": "群设置",
-    "panel": "侧栏",
-    "keys": {
-      "select": "选择",
-      "open": "打开",
-      "close": "关闭"
+    "kind": {
+      "group": "群",
+      "member": "成员",
+      "task": "任务",
+      "panel": "侧栏",
+      "settings": "设置",
+      "command": "命令"
     }
   },
   "newGroup": {
