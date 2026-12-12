@@ -24,8 +24,8 @@
   }
   function groupRow([name, badge], selected = false) {
     const short = shortName(name);
-    return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" data-group="${name}" title="${name}" aria-label="${name}${!selected && badge ? " · " + badge : ""}">
-      <span class="group-icon">${i("folder", 20)}</span>
+    return `<button class="group-row line ${selected ? "selected" : ""}" ${selected ? 'aria-current="true"' : ""} data-act="group" data-group="${name}" title="${name}" aria-label="${name}${!selected && badge ? " · " + badge : ""}">
+      <span class="group-icon">${i("folder", 16)}</span>
       <span class="group-short" aria-hidden="true">${short}</span>
       <span class="clip fill">${name}</span>
       ${badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
@@ -55,6 +55,7 @@
     memberError: "成员 · 上一轮出错",
     memberStopped: "成员 · 已停止",
     board: "任务看板",
+    emptyBoard: "任务看板 · 暂无任务",
     historyBoard: "任务看板 · 长列表",
     task: "任务详情",
     decision: "待你决定",
@@ -64,6 +65,7 @@
     attached: "附件草稿",
     path: "粘贴文件路径",
     changes: "改动",
+    changesClean: "改动 · 已全部提交",
     diff: "查看差异",
     files: "文件",
     preview: "远程文件预览",
@@ -89,13 +91,15 @@
     collapsed: "收起侧栏",
   };
   function panelContent(page, id, finished, library) {
+    if (page === "emptyBoard")
+      return '<div class="listing"><div class="line section-title"><h3>任务进度</h3></div><p class="panel-note">较大的工作负责人会建成任务卡，小事直接在对话里完成。</p></div>';
     if (page === "finish") return board(true, Q.lastSet());
     if (page === "historyBoard") return board(true, finished, id ?? 10);
     if (page === "task") return Q.taskDetail(id, finished);
     return Q.content(page, id, library) || board(page === "board", finished);
   }
   const panelKey = (page) =>
-    ({ groupRemote: "group", organize: "library", operationError: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
+    ({ groupRemote: "group", organize: "library", operationError: "library", diff: "changes", changesClean: "changes", preview: "files", libraryDoc: "library" })[page] ||
     (["changes", "files", "library", "group"].includes(page) ? page : "board");
   const wide = (key) => ["task", "preview", "diff", "libraryDoc", "organize"].includes(key);
   function panel(page) {

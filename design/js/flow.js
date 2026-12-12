@@ -86,9 +86,12 @@
     const source = $(".group-row.selected", app);
     if (previous && source) {
       const d = previous.y - source.getBoundingClientRect().y;
-      const slide = animate(source, [{ translate: `0 ${d}px` }, { translate: "none" }], "shift", "ease");
+      // Limit travel to one row. A switch should not replay the initial entrance.
+      const distance = Math.sign(d) * Math.min(Math.abs(d), source.offsetHeight);
+      const slide = animate(source, [{ translate: `0 ${distance}px` }, { translate: "none" }], "fade", "ease");
       slide.effect.pseudoElement = "::before";
       arrive($(".group-head", app), 0, d > 0 ? -10 : 10);
+      return;
     }
     const rows = all(".stream > .message", app).slice(-4);
     cascade(rows, 35);

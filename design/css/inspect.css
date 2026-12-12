@@ -1,22 +1,25 @@
 .browser {
-  gap: var(--list-gap);
+  gap: 0;
 }
 .path-line {
   width: fit-content;
-  max-width: 100%;
-  border-radius: 10px;
-  background: var(--inset);
+  max-width: calc(100% - 2 * var(--row-pad));
+  border-radius: var(--r-inline);
   gap: var(--hair);
   margin-inline: var(--row-pad);
-  padding: var(--xs);
   position: relative;
   z-index: 2;
 }
 .path-line .btn {
   min-width: 0;
+  font: var(--control);
+  padding-inline: var(--tight);
+}
+.path-line > .btn:first-child {
+  margin-left: calc(-1 * var(--tight));
 }
 .path-line .btn:last-child {
-  color: var(--text-1);
+  color: var(--text-3);
 }
 .ancestors {
   position: relative;
@@ -41,8 +44,8 @@
   justify-content: start;
 }
 .file-items {
-  padding-top: var(--sm);
-  gap: var(--list-gap);
+  padding-top: var(--xs);
+  gap: 0;
 }
 .snippet .seg + .spread {
   min-height: var(--compact);
