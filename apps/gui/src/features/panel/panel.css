@@ -16,6 +16,7 @@
 /* the members: as tall as they need, up to 60% of the column (an open member may take more) */
 .team-surface {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   flex: none;
   min-height: 0;
   max-height: 60%;
@@ -227,17 +228,22 @@
   --clear-bottom: calc(var(--panel-pad) - var(--hair));
 }
 
-.team-list .section-title {
+/* the title above the list: it stays put while the rows scroll and fade under it */
+.team-surface > .section-title {
   display: flex;
   align-items: center;
   gap: var(--sm);
   min-height: var(--panel-head);
-  margin-bottom: var(--hair);
-  padding: 0 0 0 var(--row-pad);
+  margin: var(--panel-pad) var(--panel-pad) 0;
+  padding: 0 0 0 var(--panel-inset);
   color: var(--text-3);
 }
 
-.team-list .section-caption {
+.team-surface > .section-title + .team-list {
+  padding-top: var(--hair);
+}
+
+.team-surface .section-caption {
   display: flex;
   flex: 1;
   align-items: baseline;
@@ -245,18 +251,18 @@
   min-width: 0;
 }
 
-.team-list .section-caption .fill {
+.team-surface .section-caption .fill {
   flex: 1;
   text-align: right;
 }
 
-.team-list h3 {
+.team-surface h3 {
   margin: 0;
   font: var(--panel-title);
   color: var(--text-1);
 }
 
-.team-list small {
+.team-surface small {
   font: var(--meta);
   color: var(--text-4);
 }
@@ -630,8 +636,27 @@
     min-height: var(--row);
   }
 
-  .team-list .section-title {
+  .team-surface > .section-title {
     min-height: var(--compact);
+  }
+
+  /* the model row stays in reach below three steps, at the same type sizes */
+  .team-list .member-body .progress {
+    gap: var(--sm);
+  }
+
+  .team-list .progress .changed {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sm);
+  }
+
+  .team-list .changed h4 {
+    flex: none;
+  }
+
+  .team-list .recent-step {
+    min-height: var(--line-item);
   }
 }
 

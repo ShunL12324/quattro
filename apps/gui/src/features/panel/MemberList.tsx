@@ -47,7 +47,8 @@ export function MemberList({
     return () => watch.disconnect();
   }, [members, open]);
   return (
-    <section ref={list} className="team-list" aria-label={t("list.title")} onScroll={edges}>
+    <>
+      {/* the title stays in view; only the rows below it scroll */}
       <div className="section-title">
         <div className="section-caption">
           <h3>{t("list.title")}</h3>
@@ -65,17 +66,19 @@ export function MemberList({
           <Icon name="plus" size={15} />
         </button>
       </div>
-      {members.map((m) => (
-        <MemberRow
-          key={m.id}
-          groupId={groupId}
-          m={m}
-          form={forms[m.name]}
-          open={open === m.name}
-          onToggle={() => setOpen((cur) => (cur === m.name ? null : m.name))}
-        />
-      ))}
-    </section>
+      <section ref={list} className="team-list" aria-label={t("list.title")} onScroll={edges}>
+        {members.map((m) => (
+          <MemberRow
+            key={m.id}
+            groupId={groupId}
+            m={m}
+            form={forms[m.name]}
+            open={open === m.name}
+            onToggle={() => setOpen((cur) => (cur === m.name ? null : m.name))}
+          />
+        ))}
+      </section>
+    </>
   );
 }
 
@@ -274,57 +277,65 @@ function RunTime({ run }: { run: Run }) {
   return <Roll as="time" value={duration(useRunSeconds(run))} />;
 }
 
-/** Ends the first view at the open row (design/js/interactions.js fitMember): when room is scarce the
- *  team surface may grow (`--team-cap`, keeping the tabs and a task below reachable) and the list
- *  scrolls with the unfolding card so it ends in view, its top clear of the scroll fade. */
+/** Fits the open card (design/js/interactions.js fitMember): room is kept for the fixed title, a
+ *  neighbouring row and the tabs below; when the card's details exceed that, only its middle scrolls.
+ *  The team surface may grow (`--team-cap`) and the list scrolls with the unfolding card. */
 function fit(member: HTMLElement, follow = true) {
   const list = member.closest<HTMLElement>(".team-list");
+  const surface = list?.parentElement;
   const panel = list?.closest<HTMLElement>(".panel");
-  const title = list?.querySelector<HTMLElement>(".section-title");
+  const title = surface?.querySelector<HTMLElement>(":scope > .section-title");
   const fold = member.querySelector<HTMLElement>(".unfold");
   const body = member.querySelector<HTMLElement>(".member-body");
   const progress = member.querySelector<HTMLElement>(".progress");
-  if (!list || !panel || !title || !fold || !body || !progress) return;
+  if (!list || !surface || !panel || !title || !fold || !body || !progress) return;
+  const header = title.offsetHeight + (parseFloat(getComputedStyle(title).marginTop) || 0);
+  const style = getComputedStyle(list);
+  const inset = parseFloat(style.paddingBlockStart) || 0;
+  const bottom = parseFloat(style.paddingBlockEnd) || 0;
+  const fade = parseFloat(style.getPropertyValue("--team-fade")) || 0;
   const rows = [...list.querySelectorAll<HTMLElement>(".member")];
   const stride = (row: HTMLElement) => row.querySelector<HTMLElement>(".member-summary")?.offsetHeight ?? 0;
   const before = rows.slice(0, rows.indexOf(member));
-  const style = getComputedStyle(list);
-  const inset = parseFloat(style.paddingBlockStart) || 0;
-  const fade = parseFloat(style.getPropertyValue("--team-fade")) || 0;
-  const header = title.offsetHeight + (parseFloat(getComputedStyle(title).marginBottom) || 0) + inset;
-  const offset = header + before.reduce((s, row) => s + stride(row), 0);
-  // only the middle scrolls when room is scarce: the headline, the controls and all four corners stay
+  const offset = inset + before.reduce((s, row) => s + stride(row), 0);
+  const neighbour = before[before.length - 1] ?? rows[1];
+  const reserve = neighbour ? stride(neighbour) : 0;
+  // the list mostly keeps to 60% of the column, and leaves at least 180 px for the work area
+  const limit = Math.floor(panel.clientHeight * 0.6);
+  const available = panel.clientHeight - 180 - header;
   const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-  progress.style.maxHeight = `${Math.max(80, panel.clientHeight - 180 - fixed - fade - inset)}px`;
+  progress.style.maxHeight = `${Math.max(80, available - fixed - reserve - fade - bottom)}px`;
   const bodyHeight = body.offsetHeight;
   const height = stride(member) + bodyHeight;
-  // keep the controls clear of both fades, with room for the tabs and a task below
-  const limit = Math.max(200, Math.floor(panel.clientHeight * 0.6));
-  const cap = Math.max(limit, Math.min(height + fade + inset, panel.clientHeight - 180));
+  const cap = Math.min(available, Math.max(limit - header, height + reserve + fade + bottom));
   let start = 0;
-  if (offset + height + inset > cap) {
+  if (offset + height + bottom > cap) {
     start = offset;
     for (const row of before.reverse()) {
-      if (offset - start + stride(row) + height + fade + inset > cap) break;
+      if (offset - start + stride(row) + height + fade + bottom > cap) break;
       start -= stride(row);
     }
+    start = Math.max(0, start - fade);
   }
-  // the top item stays clear of the scroll fade, at compact heights too
-  if (start > 0) start -= Math.max(0, Math.min(fade, cap - height - inset));
-  list.parentElement?.style.setProperty("--team-cap", `${Math.min(cap, offset - start + height + inset)}px`);
+  const next = before.length ? 0 : reserve;
+  const visible = Math.min(cap, offset - start + height + next + bottom);
+  surface.style.setProperty("--team-cap", `${header + visible}px`);
   if (!follow) {
     list.scrollTop = start;
     return;
   }
-  // scroll with the expanding grid (an early scrollTo would clamp to the collapsed list's range)
+  // scroll with the expanding grid (an early scrollTo would clamp to the collapsed list's range);
+  // closing the usage can shrink the surface after the fold stops, which moves the scroll limit
   const from = list.scrollTop;
   const initial = fold.offsetHeight;
+  const moving = (el: HTMLElement, prop: string) =>
+    !reduced() && el.getAnimations().some((a) => (a as CSSTransition).transitionProperty === prop);
   const align = () => {
     if (!member.isConnected || !member.classList.contains("open")) return;
-    const moving = !reduced() && fold.getAnimations().length > 0;
-    const progress = moving && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
-    list.scrollTop = from + (start - from) * progress;
-    if (moving) requestAnimationFrame(align);
+    const folding = moving(fold, "grid-template-rows");
+    const fraction = folding && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
+    list.scrollTop = from + (start - from) * fraction;
+    if (folding || moving(surface, "max-height")) requestAnimationFrame(align);
   };
   align();
 }
