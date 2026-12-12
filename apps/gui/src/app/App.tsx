@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Activity, type ComponentType, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, LogoMark } from "../design";
@@ -8,7 +8,7 @@ import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
 import { Api, connect, errorText, groupRef } from "../lib/api";
-import { actions, useStore } from "../lib/store";
+import { actions, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
@@ -117,13 +117,13 @@ export default function App() {
                 ) : active === null ? null : view === "member" && focusMember ? (
                   <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
                 ) : (
-                  <ChatView key={active} groupId={active} />
+                  <GroupViews groupId={active} view={ChatView} />
                 )}
               </section>
             </div>
             {panel && (
               <div className="panel-col" inert={!panelOpen}>
-                <Panel groupId={active} />
+                <GroupViews groupId={active} view={Panel} />
               </div>
             )}
           </div>
@@ -150,4 +150,27 @@ export default function App() {
       <ConfirmHost />
     </div>
   );
+}
+
+const CACHED_VIEWS = 4;
+
+/** Retain recently visited views on this computer across switches. Activity disconnects hidden views' effects. */
+function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentType<{ groupId: number }> }) {
+  const [recent, setRecent] = useState([groupId]);
+  if (recent[0] !== groupId) {
+    setRecent([groupId, ...recent.filter((id) => id !== groupId)].slice(0, CACHED_VIEWS));
+  }
+  const groups = useStore((s) => s.groups);
+  const prepared = useStore((s) => s.preparedChat);
+  const views = prepared === null || recent.includes(prepared) ? recent : [...recent, prepared];
+  return views
+    .filter((id) => groupRef(id).host === groupRef(groupId).host && groups.some((g) => g.id === id))
+    .sort((a, b) => a - b)
+    .map((id) => (
+      <Activity key={id} mode={id === groupId ? "visible" : "hidden"}>
+        <ChatGroup value={id}>
+          <View groupId={id} />
+        </ChatGroup>
+      </Activity>
+    ));
 }

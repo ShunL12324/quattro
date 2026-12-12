@@ -1,0 +1,30 @@
+/* Shared CSS entry. Consumers choose layer order at the import site.
+   In the desktop app: @import "@design/css/kit.css" layer(design);
+   Load app layout in a later layer. Both HTML previews use this same entry.
+
+   Class contract for both renderers
+   - Actions: .btn with .primary, .ghost, .destructive and/or .mini. Icon only: .tool[.mini].
+   - Input: .field wraps the label, .input and help. .input--mono / .input--num modify .input.
+     .seg[.mini] buttons use aria-pressed. .toggle uses aria-checked.
+   - Floating UI: .menu > .menu-list > .menu-item, .select > .select-trigger + .select-pop.
+     .kbd wraps a shortcut. .chip is a control-height plate, .pill is a compact badge.
+   - .av uses --s for its size and .big at 40px and up. .track > .pips is the stage gauge.
+   - .line, .stack, .spread are flex containers. .fill is a flexible child, .clip truncates.
+   - .message > .message-in > .text is the message body. .md is detail prose.
+   - .desktop contains .rail and .canvas. .panel contains .team-surface and .work-list.
+     .team-list > .member > .member-summary + .unfold, .work-list > .seg + .panel-content.
+   Keep app navigation and preview action IDs out of selectors. See js/pages for markup.
+*/
+@import "./tokens.css";
+@import "./base.css";
+@import "./controls.css";
+@import "./identity.css";
+@import "./gauge.css";
+@import "./window.css";
+@import "./tasks.css";
+@import "./chat.css";
+@import "./composer.css";
+@import "./pages.css";
+@import "./flow.css";
+@import "./organize.css";
+@import "./files.css";

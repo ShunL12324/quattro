@@ -1,6 +1,3 @@
-#preview {
-  height: 100dvh;
-}
 .desktop {
   position: relative;
   isolation: isolate;
@@ -75,17 +72,13 @@
 .rail .host-label {
   gap: var(--tight);
 }
-[data-forgotten] .rail .host-label,
-[data-forgotten] .rail .host-label ~ .group-row {
-  display: none;
-}
 .rail .host-label:has(.away-state) ~ .group-row:not(.selected) {
   color: var(--text-4);
 }
-.desktop:is([data-away], [data-page="reconnecting"]) .rhythm .ln {
+.desktop:is([data-away], .reconnecting) .rhythm .ln {
   animation: none;
 }
-.desktop:is([data-away], [data-page="reconnecting"]) .working .portrait::after {
+.desktop:is([data-away], .reconnecting) .working .portrait::after {
   background: var(--text-4);
   animation: none;
 }
@@ -257,9 +250,6 @@
 .blank {
   background: var(--surface-main);
   border-radius: var(--r-block);
-}
-[data-page="loading"] .blank .ic-stage-active {
-  animation: turn 1s linear infinite;
 }
 .boot-reason {
   align-items: start;

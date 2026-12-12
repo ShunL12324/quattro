@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { arrive } from "../../design/motion";
 import { type Card, errorText, type Message } from "../../lib/api";
+import { chatMessageId, focusChatMessage } from "../../lib/focus";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
@@ -111,18 +112,10 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
 }
 
 /** The quoted message a reply answers: a line that jumps to it. */
-function Quote({ quoted }: { quoted: Message }) {
+function Quote({ quoted, groupId }: { quoted: Message; groupId: number }) {
   const text = previewText(quoted).slice(0, 80);
   return (
-    <button
-      type="button"
-      className="quote"
-      onClick={() => {
-        const target = document.getElementById(`m${quoted.id}`);
-        target?.focus({ preventScroll: true });
-        target?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }}
-    >
+    <button type="button" className="quote" onClick={() => void focusChatMessage(groupId, quoted.id, "smooth")}>
       <Icon name="reply" size={14} />
       <span className="clip">
         {quoted.sender}
@@ -157,7 +150,7 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   );
   if (detail)
     return (
-      <details ref={rowRef} className="wake-note" id={`m${m.id}`} tabIndex={-1}>
+      <details ref={rowRef} className="wake-note" id={chatMessageId(groupId, m.id)} tabIndex={-1}>
         <summary title={t(`notice.more`)}>
           <Icon name={noticeIcon(notice)} size={14} />
           <span>
@@ -172,7 +165,7 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
     <div
       ref={rowRef}
       className={`notice ${failedMember ? "alert" : ""}`}
-      id={`m${m.id}`}
+      id={chatMessageId(groupId, m.id)}
       tabIndex={-1}
       title={fullTime(m.created_at)}
     >
@@ -248,7 +241,7 @@ export const MessageRow = memo(function MessageRow({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
   const from = m.meta?.from;
-  const quote = quoted && <Quote quoted={quoted} />;
+  const quote = quoted && <Quote groupId={groupId} quoted={quoted} />;
   const time = (
     <time dateTime={m.created_at} title={fullTime(m.created_at)}>
       {hhmm(m.created_at)}
@@ -260,7 +253,7 @@ export const MessageRow = memo(function MessageRow({
     body = <Notice m={m} groupId={groupId} rowRef={row} />;
   } else if (m.sender === "boss") {
     body = (
-      <article ref={row} className="message own" tabIndex={-1} id={`m${m.id}`}>
+      <article ref={row} className="message own" tabIndex={-1} id={chatMessageId(groupId, m.id)}>
         <div className="message-in">
           {quote}
           {m.text && (
@@ -289,7 +282,7 @@ export const MessageRow = memo(function MessageRow({
     );
   } else {
     body = (
-      <article ref={row} className="message" tabIndex={-1} id={`m${m.id}`}>
+      <article ref={row} className="message" tabIndex={-1} id={chatMessageId(groupId, m.id)}>
         {/* another group's lead: that group's mark, its lead's own name, where it came from */}
         {from ? (
           <RelayAvatar group={from.group} />

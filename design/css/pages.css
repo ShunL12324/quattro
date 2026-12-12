@@ -8,7 +8,8 @@
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
-.detail p {
+.detail p,
+.md {
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
@@ -22,9 +23,9 @@
   /* Task rows already include the shared inset on both sides. */
   margin-inline: calc(-1 * var(--row-pad));
 }
-.detail > [data-act="back"],
-.detail > .spread > [data-act="back"],
-.organizer > .spread > [data-act="back"] {
+.detail > .back,
+.detail > .spread > .back,
+.organizer > .spread > .back {
   margin-left: calc(-1 * var(--sm));
 }
 .listing {
@@ -117,10 +118,10 @@
 .group-fields > .stack {
   gap: var(--tight);
 }
-.group-fields .field {
+.group-fields .input {
   min-width: 0;
 }
-.group-fields :is(.field, select) {
+.group-fields :is(.input, select) {
   font: var(--item);
   color: var(--text-2);
 }
@@ -190,10 +191,10 @@
 .profile-in .btn.destructive {
   color: var(--danger);
 }
-.profile-in [data-act="resetSession"] {
+.profile-in .reset-session {
   min-width: calc(6em + var(--xl) + 2 * var(--sm));
 }
-.profile-in [data-act="retryRun"] {
+.profile-in .retry-run {
   min-width: calc(5em + var(--xl) + 2 * var(--sm));
 }
 .block {
@@ -301,7 +302,8 @@
   align-items: center;
 }
 .sheet-dialog .av.big {
-  --size: 84px !important ;
+  width: 84px;
+  height: 84px;
 }
 .sheet-dialog .palette-entry {
   width: 100%;

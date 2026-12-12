@@ -22,7 +22,7 @@ window.Q = (() => {
     otto: ["seal", "基础设施", "codex", "GPT-6.2 Sol"],
   };
   const av = (name, size = 30) =>
-    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--size:${size}px" title="${name}">${QAvatars.svg(team[name]?.[0] || name)}</span>`;
+    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${name}">${QAvatars.svg(team[name]?.[0] || name)}</span>`;
   const engine = (n) => `<span class="line dim">${QEngines.engineMark(team[n][2], { size: 14 })}${team[n][3]}</span>`;
   const query = new URLSearchParams(location.search);
   const root = document.documentElement;

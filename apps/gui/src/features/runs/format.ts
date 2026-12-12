@@ -140,7 +140,8 @@ export function useLiveRun(groupId: number, m: Member, detailed: boolean) {
   useEffect(() => {
     if (runId !== undefined || m.status !== "working") return;
     let live = true;
-    api.runs(groupId, m.name).then(
+    // Each member works on one turn at a time. Its current turn is the newest.
+    api.runs(groupId, m.name, undefined, 1).then(
       (runs) => {
         const running = runs.find((r) => r.status === "running");
         if (live && running) actions.liveRun(running);

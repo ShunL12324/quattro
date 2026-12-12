@@ -69,12 +69,12 @@
 .batch-head .btn:not(:disabled) {
   background: var(--surface-press);
 }
-.slot {
+:where(.organizer) .slot {
   position: relative;
   height: 46px;
   transition: height 430ms var(--flow);
 }
-.slot:has(.paper-layer) {
+:where(.organizer) .slot:has(.paper-layer) {
   isolation: isolate;
   z-index: 2;
 }
@@ -85,7 +85,7 @@
   border-radius: var(--r-row);
   background: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
 }
-.slot .candidate:focus-visible {
+:where(.organizer) .slot .candidate:focus-visible {
   outline-offset: -2px;
 }
 .candidate {
@@ -117,15 +117,15 @@
   color: var(--surface-panel);
   background: var(--text-1);
 }
-.slot:has(+ .slot:not(.packed) [aria-pressed="true"]) [aria-pressed="true"] {
+:where(.organizer) .slot:has(+ .slot:not(.packed) [aria-pressed="true"]) [aria-pressed="true"] {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-.slot:not(.packed):has([aria-pressed="true"]) + .slot [aria-pressed="true"] {
+:where(.organizer) .slot:not(.packed):has([aria-pressed="true"]) + .slot [aria-pressed="true"] {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-.slot.packed:not(:has(.batch-undo:not(.departed))) {
+:where(.organizer) .slot.packed:not(:has(.batch-undo:not(.departed))) {
   height: 0;
 }
 .packed .candidate {

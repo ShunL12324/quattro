@@ -101,6 +101,12 @@ export function Composer({
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
+    // An empty one-row textarea already has its CSS size. Avoid forcing layout on every switch.
+    if (!text) {
+      el.style.removeProperty("height");
+      mirrorLayer.current?.style.removeProperty("width");
+      return;
+    }
     const fit = () => {
       el.style.height = "auto";
       el.style.height = Math.min(el.scrollHeight, parseFloat(getComputedStyle(el).maxHeight) || Infinity) + "px";
