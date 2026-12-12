@@ -309,7 +309,7 @@ export interface Resources {
     "daemon_exited": "The background service stopped while starting ({{status}}). The end of ~/.quattro/daemon.log:\n{{log}}";
     "card_parent_derived": "A parent card moves with its subtasks; it can't be moved by hand.";
     "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
-    "remote_offline": "That computer cannot be reached right now.";
+    "remote_offline": "That computer cannot be reached right now (it may be off, or busy). Try again in a moment.";
     "remote_forbidden": "That can only be done on the computer itself.";
     "revoked": "That computer has removed this one.";
     "library_bad_name": "\"{{name}}\" is not a valid library name: use a relative path like rules/taste.md";
@@ -345,6 +345,7 @@ export interface Resources {
     "removeTitle": "Remove {{name}}?";
     "removeBody": "It leaves the library. Its versions are kept, so it can be restored.";
     "noPreview": "This file is not text, so it isn't shown here. Open it to see it.";
+    "tooLarge": "This file is too large to show here. Open it to see it.";
     "newTitle": "New document";
     "save": "Save";
     "name": "Name";

@@ -17,32 +17,41 @@
     const limit = Math.max(200, Math.floor(panel.clientHeight * 0.6));
     const before = rows.slice(0, rows.indexOf(member));
     const stride = (row) => $(".member-summary", row).offsetHeight;
-    const header = $(".section-title", list).offsetHeight + 14;
+    const title = $(".section-title", list);
+    const style = getComputedStyle(list);
+    const inset = parseFloat(style.paddingBlockStart);
+    const fade = parseFloat(style.getPropertyValue("--team-fade"));
+    const header = title.offsetHeight + parseFloat(getComputedStyle(title).marginBottom) + inset;
     const offset = header + before.reduce((s, row) => s + stride(row), 0);
-    const height = stride(member) + $(".member-body", member).offsetHeight;
+    const bodyHeight = $(".member-body", member).offsetHeight;
+    const height = stride(member) + bodyHeight;
     // Keep the controls clear of both fades, with space for the tabs and a task below.
-    const cap = Math.max(limit, Math.min(height + 34, panel.clientHeight - 196));
+    const cap = Math.max(limit, Math.min(height + fade + inset, panel.clientHeight - 180));
     let start = 0;
-    if (offset + height + 6 > cap) {
+    if (offset + height + inset > cap) {
       start = offset;
       for (const row of before.reverse()) {
-        if (offset - start + stride(row) + height + 34 > cap) break;
+        if (offset - start + stride(row) + height + fade + inset > cap) break;
         start -= stride(row);
       }
     }
     // Keep the top item clear of the scroll fade, including at compact heights.
-    if (start > 0) start -= Math.max(0, Math.min(28, cap - height - 6));
-    list.style.setProperty("--team-cap", Math.min(cap, offset - start + height + 6) + "px");
-    const align = () => list.scrollTo({ top: start, behavior: Q.reduced() ? "instant" : "smooth" });
+    if (start > 0) start -= Math.max(0, Math.min(fade, cap - height - inset));
+    list.parentElement.style.setProperty("--team-cap", Math.min(cap, offset - start + height + inset) + "px");
+    // Scroll with the expanding grid. An early scrollTo would clamp to the
+    // collapsed list's range and require a second slide after the reveal.
+    cancelAnimationFrame(list.fitFrame);
+    const fold = $(".unfold", member);
+    const from = list.scrollTop;
+    const initial = fold.offsetHeight;
+    function align() {
+      if (!member.isConnected || !member.classList.contains("open")) return;
+      const moving = !Q.reduced() && fold.getAnimations().some((a) => a.transitionProperty === "grid-template-rows");
+      const progress = moving && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
+      list.scrollTop = from + (start - from) * progress;
+      if (moving) list.fitFrame = requestAnimationFrame(align);
+    }
     align();
-    if (!Q.reduced())
-      member.querySelector(".unfold").addEventListener(
-        "transitionend",
-        () => {
-          if (member.classList.contains("open")) align();
-        },
-        { once: true },
-      );
   }
   addEventListener("resize", () => all(".team-list .open").forEach(fitMember));
   function toast(app, text) {

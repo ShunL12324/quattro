@@ -35,8 +35,15 @@ const POLL: Duration = Duration::from_millis(600);
 const SETTLE: Duration = Duration::from_millis(1500);
 /// A session that is gone this long after the message, with no sign of having taken it, is woken.
 const REWAKE: Duration = Duration::from_secs(15);
-/// A session that shows no sign of taking the message within this long has failed the turn.
-const NO_START: Duration = Duration::from_secs(120);
+/// A session that shows no sign of taking the message within this long has failed the turn (a
+/// resume can be slow: MCP servers starting, a long conversation loading). It is stopped first,
+/// so it does not take the message later with nobody following it (and again on a retry).
+const NO_START: Duration = Duration::from_secs(5 * 60);
+/// How long a `claude` command may take (`--bg` returns once the session is started).
+const COMMAND: Duration = Duration::from_secs(3 * 60);
+/// How long a session started or woken by `claude --bg` may take to show up (a slow resume would
+/// otherwise be stopped and started again, and fail the same way).
+const COME_UP: Duration = Duration::from_secs(2 * 60);
 /// A turn longer than this is stopped.
 const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// Longer prompts go to a file (Windows limits a command line to 32 K characters).
@@ -248,15 +255,32 @@ async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
         .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let out = tokio::time::timeout(Duration::from_secs(120), cmd.output())
+    let out = tokio::time::timeout(COMMAND, cmd.output())
         .await
-        .context("claude did not answer within 2 minutes")?
+        .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?
         .context("starting claude (is Claude Code installed and on PATH?)")?;
-    let text = strip_ansi(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
+    // stderr last: a failure's telling line is looked for from the end
+    let text =
+        strip_ansi(&format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
     if !out.status.success() {
-        bail!("{}", one_line(&text, 300));
+        bail!("{}", failure(&text));
     }
     Ok(text)
+}
+
+/// What a failed `claude` command printed, its telling line first (that line is what the chat and
+/// the member's status show; Claude Code may print warnings and banners before it): the last line
+/// that says something failed, else the last line. The whole output follows for the run.
+fn failure(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let telling = |l: &&&str| {
+        let l = l.to_lowercase();
+        l.contains("error") || l.contains("fail")
+    };
+    let Some(key) = lines.iter().rev().find(telling).or(lines.last()) else {
+        return "claude failed without saying why".into();
+    };
+    if lines.len() == 1 { key.to_string() } else { format!("{key}\n{}", text.trim()) }
 }
 
 fn strip_ansi(s: &str) -> String {
@@ -291,12 +315,15 @@ fn inline(ctx: &TurnCtx, text: &str) -> Result<String> {
 }
 
 /// Starts the member's session with the prompt; returns the full session id.
-async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
+/// What a member's session runs with: its name, permission mode, model, settings (the member's
+/// environment, hooks) and rules. Given when it starts, and again when a session whose Claude
+/// Code job was removed (a member dismissed, then brought back) is woken: `--resume` alone then
+/// starts it with Claude Code's defaults (no member environment, no rules, permission prompts on).
+fn session_flags(ctx: &TurnCtx<'_>) -> Result<Vec<String>> {
     let (settings, _) = write_settings(ctx)?;
     let system = ctx.home.join("members").join(ctx.member.id.to_string()).join("system.md");
     std::fs::write(&system, ctx.system)?;
     let mut args: Vec<String> = vec![
-        "--bg".into(),
         "--name".into(),
         format!("quattro · {} · {}", ctx.group_name, ctx.member.name),
         "--permission-mode".into(),
@@ -310,19 +337,27 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     }
     args.extend(["--settings".into(), settings.to_string_lossy().into_owned()]);
     args.extend(["--append-system-prompt-file".into(), system.to_string_lossy().into_owned()]);
+    Ok(args)
+}
+
+async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
+    let mut args: Vec<String> = vec!["--bg".into()];
+    args.extend(session_flags(ctx)?);
     args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
-    let out = claude(ctx.cwd, &args).await?;
-    let short =
-        backgrounded(&out).with_context(|| format!("claude --bg did not start a session: {}", one_line(&out, 200)))?;
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
+    let Some(short) = backgrounded(&out) else {
+        log(ctx.log, &out);
+        bail!("claude --bg did not start a session: {}", failure(&out));
+    };
+    let deadline = Instant::now() + COME_UP;
     while Instant::now() < deadline {
         if let Some(id) = full_id(&short) {
             return Ok(id);
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
-    bail!("the new Claude Code session {short} did not appear")
+    bail!("the new Claude Code session {short} did not appear within {} minutes", COME_UP.as_secs() / 60)
 }
 
 /// The job `claude --bg` started: "backgrounded · 2a5a5728 · name" (the short id starts the full
@@ -468,15 +503,36 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     Ok(out)
 }
 
+/// Whether Claude Code still keeps the session's background job (`<config>/jobs/<short id>/`): a
+/// stopped one (a parked member) restarts with the flags it was started with.
+fn has_job(session: &str) -> bool {
+    let state = config_dir().join("jobs").join(short_id(session)).join("state.json");
+    std::fs::read_to_string(state)
+        .ok()
+        .and_then(|t| parse_json(&t))
+        .is_some_and(|v| str_at(&v, "/sessionId") == Some(session))
+}
+
 /// Wakes a session that is not live with a message. Right after the session was stopped (the
 /// boss stopped the member, then wrote to it), the new process can go down with the old one:
-/// when the session does not come up, it is woken once more.
+/// when the session does not come up soon, it is woken once more, and then has [`COME_UP`] (a
+/// resume can be slow).
+///
+/// A session that still has its job is resumed as it is: flags given then start a copy of it
+/// under a new id instead. One without (`claude rm`: a member dismissed, then brought back) gets
+/// the member's flags again.
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
-    let args = ["--bg".into(), "--resume".into(), session.to_string(), "--".into(), inline(ctx, text)?];
+    let prompt = inline(ctx, text)?;
     for attempt in 1..=2 {
+        // asked each time: a first attempt that did not come up may have made the job
+        let mut args: Vec<String> = vec!["--bg".into(), "--resume".into(), session.to_string()];
+        if !has_job(session) {
+            args.extend(session_flags(ctx)?);
+        }
+        args.extend(["--".into(), prompt.clone()]);
         log(ctx.log, "--- claude --bg --resume ---");
-        let out = claude(ctx.cwd, &args).await?;
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
+        let deadline = Instant::now() + if attempt == 1 { Duration::from_secs(20) } else { COME_UP };
         while Instant::now() < deadline {
             if live(session).is_some() {
                 return Ok(());
@@ -493,7 +549,7 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
     }
-    bail!("the Claude Code session {} did not come up", short_id(session))
+    bail!("the Claude Code session {} did not come up within {} minutes", short_id(session), COME_UP.as_secs() / 60)
 }
 
 /// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
@@ -571,11 +627,16 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     }
                     // background tasks still running: the session goes on; the status file tells
                     "Stop" if nothing_running(event.get("background_tasks")) => None,
-                    "StopFailure" => Some(
-                        str_at(&event, "/last_assistant_message")
+                    // all of it for the run (the chat shows its first line)
+                    "StopFailure" => {
+                        let why = str_at(&event, "/last_assistant_message")
                             .or_else(|| str_at(&event, "/error"))
-                            .map_or_else(|| "the turn failed".to_string(), |e| one_line(e, 300)),
-                    ),
+                            .map(str::trim)
+                            .filter(|e| !e.is_empty())
+                            .unwrap_or("the turn failed");
+                        log(ctx.log, why);
+                        Some(why.to_string())
+                    }
                     "SessionEnd" if seen.working => Some("the Claude Code session ended during the turn".into()),
                     _ => continue,
                 };
@@ -634,7 +695,21 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     }
                 }
                 if !seen.working && started.elapsed() > NO_START {
-                    out.error = Some("the Claude Code session did not take the message".into());
+                    let mins = NO_START.as_secs() / 60;
+                    let pid = live(session).map(|l| l.pid);
+                    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+                    let deadline = Instant::now() + Duration::from_secs(15);
+                    while pid.is_some_and(process_alive) && Instant::now() < deadline {
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                    }
+                    out.error = Some(if pid.is_some_and(process_alive) {
+                        format!(
+                            "the Claude Code session did not take the message within {mins} minutes and could not be \
+                             stopped: it may still take it (see its log before retrying)"
+                        )
+                    } else {
+                        format!("the Claude Code session did not take the message within {mins} minutes, so it was stopped")
+                    });
                     return out;
                 }
                 if started.elapsed() > MAX_TURN {
@@ -690,7 +765,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
                 (ctx.usage)(more, Some(context));
             }
             if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
-                seen.error = text_of(&v).map(|t| one_line(&t, 300));
+                seen.error = text_of(&v).map(|t| t.trim().to_string());
             }
         }
     }
@@ -834,6 +909,18 @@ pub async fn forget(session: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed command's telling line comes first (shown in the chat), the whole output after it.
+    #[test]
+    fn a_failure_leads_with_the_line_that_says_why() {
+        let out = "Warning: a newer version is available\nResuming session…\nError: session 2a5a5728 is locked\n\n";
+        let f = failure(out);
+        assert_eq!(f.lines().next(), Some("Error: session 2a5a5728 is locked"));
+        assert!(f.contains("Warning: a newer version is available"), "the whole output follows: {f}");
+        assert_eq!(failure("Warning: x\nno such session\n"), "no such session\nWarning: x\nno such session");
+        assert_eq!(failure("  only line  "), "only line");
+        assert_eq!(failure("\n"), "claude failed without saying why");
+    }
 
     #[test]
     fn tokens_are_counted_once_per_model_response() {

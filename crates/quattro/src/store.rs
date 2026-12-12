@@ -628,13 +628,20 @@ impl Store {
         Ok(())
     }
 
-    /// The pushes held back for a channel, oldest first; they leave the outbox.
-    pub fn outbox_take(&self, channel: &str) -> Result<Vec<(i64, i64)>> {
-        let mut stmt = self.conn.prepare("SELECT group_id, message_id FROM im_outbox WHERE channel = ? ORDER BY id")?;
-        let rows: Vec<(i64, i64)> =
-            stmt.query_map([channel], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-        self.conn.execute("DELETE FROM im_outbox WHERE channel = ?", [channel])?;
-        Ok(rows)
+    /// The pushes held back for a channel, oldest first: (entry id, group id, message id). They stay
+    /// until [`Store::outbox_remove`] (once sent, or no longer to send).
+    pub fn outbox(&self, channel: &str) -> Result<Vec<(i64, i64, i64)>> {
+        let mut stmt =
+            self.conn.prepare("SELECT id, group_id, message_id FROM im_outbox WHERE channel = ? ORDER BY id")?;
+        Ok(stmt.query_map([channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn outbox_remove(&self, ids: &[i64]) -> Result<()> {
+        let mut stmt = self.conn.prepare("DELETE FROM im_outbox WHERE id = ?")?;
+        for id in ids {
+            stmt.execute([id])?;
+        }
+        Ok(())
     }
 
     pub fn outbox_count(&self, channel: &str) -> Result<i64> {
@@ -1212,6 +1219,33 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The newest messages after `after` not sent by `except`, oldest first: at most `limit`, and
+    /// within about `max_bytes` of text (the newest one always).
+    pub fn unseen(
+        &self,
+        group_id: i64,
+        after: i64,
+        except: &str,
+        limit: i64,
+        max_bytes: usize,
+    ) -> Result<Vec<Message>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT * FROM messages WHERE group_id = ? AND id > ? AND sender != ? ORDER BY id DESC LIMIT ?")?;
+        let mut out = vec![];
+        let mut bytes = 0;
+        for m in st.query_map(params![group_id, after, except, limit], message_row)? {
+            let m = m?;
+            bytes += m.text.len();
+            if bytes > max_bytes && !out.is_empty() {
+                break;
+            }
+            out.push(m);
+        }
+        out.reverse();
+        Ok(out)
+    }
+
     /// Number of messages after `after`, not sent by `except`.
     pub fn count_unseen(&self, group_id: i64, after: i64, except: &str) -> Result<i64> {
         Ok(self.conn.query_row(
@@ -1592,6 +1626,25 @@ mod tests {
         let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
         let lead = s.create_member(g.id, "lead", true, &cfg).unwrap();
         (s, g, lead)
+    }
+
+    /// Unseen messages: the member's own are left out before the page is cut, and a page stays
+    /// within its bytes (the newest message always comes).
+    #[test]
+    fn unseen_pages_skip_own_messages_and_stay_within_bytes() {
+        let (s, g, _) = setup();
+        let x = MessageExtra::default();
+        let other = s.insert_message(g.id, "otto", "for you", &[], "chat", &x).unwrap();
+        for i in 0..50 {
+            s.insert_message(g.id, "kai", &format!("mine {i}"), &[], "chat", &x).unwrap();
+        }
+        let got = s.unseen(g.id, 0, "kai", 50, usize::MAX).unwrap();
+        assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), [other.id]);
+        let big = "x".repeat(1000);
+        let ids: Vec<i64> = (0..5).map(|_| s.insert_message(g.id, "otto", &big, &[], "chat", &x).unwrap().id).collect();
+        let got = s.unseen(g.id, 0, "kai", 50, 2500).unwrap();
+        assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), ids[3..], "newest first, within the bytes");
+        assert_eq!(s.unseen(g.id, 0, "kai", 50, 10).unwrap().len(), 1, "the newest even when larger");
     }
 
     #[test]

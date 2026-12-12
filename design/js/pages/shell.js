@@ -65,7 +65,7 @@
   const wide = (key) => ["task", "preview", "diff", "libraryDoc", "organize"].includes(key);
   function panel(page) {
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
-      ${members(page === "expanded")}${page === "decision" ? pin() : ""}
+      <div class="team-surface">${members(page === "expanded")}</div>${page === "decision" ? pin() : ""}
       <div class="work-list">${tabs(panelKey(page))}
       <div class="panel-content">${panelContent(page)}</div></div></aside>`;
   }
@@ -77,7 +77,12 @@
     const remote = page === "preview" || groups.slice(4).some((g) => g[0] === group);
     if (page === "preview") group = groups[5][0];
     const glyph = groups.find((g) => g[0] === group)?.[1] || "folder";
-    const head = `<header class="group-head line"><span class="group-icon">${i(glyph, 20)}</span><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}<span class="fill"></span>${profile ? "" : tool("panel", "切换侧栏", "panel")}</header>`;
+    const head = `<header class="group-head"><div class="heading-in line">
+      <span class="group-icon">${i(glyph, 20)}</span>
+      <div class="heading-copy line"><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}</div>
+      ${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}
+      <span class="fill"></span>${profile ? "" : tool("panel", "切换侧栏", "panel")}
+    </div></header>`;
     return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}">
       ${chrome()}${rail(group, empty)}<div class="canvas ${profile || empty ? "single" : ""}">
       ${empty ? "" : head}

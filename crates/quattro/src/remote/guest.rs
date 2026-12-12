@@ -434,7 +434,14 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         .filter(|_| parts.method == axum::http::Method::POST)
         .map(|(_, tail)| tail);
     let upload = matches!(group_post, Some("attachments" | "library/doc"));
-    let offline = || refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached");
+    // (the host turns away connections over its quotas without a word: it may be busy)
+    let offline = || {
+        refuse(
+            StatusCode::BAD_GATEWAY,
+            "remote_offline",
+            "the other computer cannot be reached right now (it may be off, or busy); try again in a moment",
+        )
+    };
     let res = if upload {
         // Uploads may run longer than the ordinary header timeout. Backpressure from the host
         // reaches the webview, and a consumed stream cannot be replayed.

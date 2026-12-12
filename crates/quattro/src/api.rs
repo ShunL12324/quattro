@@ -191,10 +191,9 @@ async fn events(
     let remote = remote.is_some();
     let device = device.map(|axum::Extension(d)| d.id);
     // subscribed first: a message held meanwhile comes twice at worst (the guest takes it once)
-    let live = BroadcastStream::new(app.subscribe());
+    let live = live(app.subscribe());
     let held = device.map(|d| crate::remote::relay::held(&app, d)).unwrap_or_default();
-    let stream = tokio_stream::iter(held.into_iter().map(Ok)).chain(live).filter_map(move |e| {
-        let e = e.ok()?;
+    let stream = tokio_stream::iter(held).chain(live).filter_map(move |e| {
         // a message for a paired guest computer goes out on that computer's stream only
         if let Event::Relay { device: to, .. } = &e
             && device != Some(*to)
@@ -221,6 +220,12 @@ async fn events(
         Some(Ok(SseEvent::default().json_data(e).unwrap_or_default()))
     });
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+}
+
+/// The events as they happen. A reader that fell so far behind that events were dropped for it is
+/// ended instead of going on without them: the app reconnects and loads everything again.
+fn live(rx: tokio::sync::broadcast::Receiver<Event>) -> impl Stream<Item = Event> {
+    BroadcastStream::new(rx).map_while(Result::ok)
 }
 
 // ---------------------------------------------------------------- groups
@@ -331,8 +336,8 @@ struct ChangesQuery {
 async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
-    let (roots, stale) = app.changes.get(g.id, dir, q.fresh).await?;
-    Ok(Json(json!({ "roots": roots.as_ref(), "stale": stale })))
+    let (changes, stale) = app.changes.get(g.id, dir, q.fresh).await?;
+    Ok(Json(json!({ "roots": changes.roots, "roots_hidden": changes.roots_hidden, "stale": stale })))
 }
 
 #[derive(Deserialize)]
@@ -1108,6 +1113,27 @@ async fn cancel_wakeup(
     let g = group(&app, &key)?;
     crate::wakeups::cancel(&app, &g, id, q.by.as_deref().unwrap_or(BOSS))?;
     ok(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A reader that fell behind is ended (the app then reconnects and loads again), not left
+    /// going on with events missing.
+    #[tokio::test]
+    async fn a_reader_that_fell_behind_is_ended() {
+        let (tx, rx) = tokio::sync::broadcast::channel(2);
+        let mut behind = live(rx);
+        for g in 0..5 {
+            tx.send(Event::Library { group_id: g }).unwrap();
+        }
+        assert!(behind.next().await.is_none(), "ended at once, with the sender still there");
+        let (tx, rx) = tokio::sync::broadcast::channel(4);
+        let mut fine = live(rx);
+        tx.send(Event::Library { group_id: 1 }).unwrap();
+        assert!(matches!(fine.next().await, Some(Event::Library { group_id: 1 })));
+    }
 }
 
 #[cfg(test)]

@@ -102,8 +102,8 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "4 px 为基准，2 px 用于同一条信息内的微调。标准成员行左右 10 px，决定 20 px，弹窗 24 px。",
-      sample("从相邻文字到章节", grouping("hair xs sm md lg xl section margin", "space")),
+      "间距以 4 px 为基准，紧凑行按 2 px 微调。侧栏面板和行各留 10 px，标题、头像和正文起点距面板边缘 20 px。决定卡片内边距 20 px，弹窗 24 px。",
+      sample("从相邻文字到章节", grouping("hair xs tight sm row-pad md lg xl section margin", "space")),
     ) +
     part(
       "同心圆角",
