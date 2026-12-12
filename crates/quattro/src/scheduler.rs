@@ -560,8 +560,11 @@ mod tests {
         let kai = app.db().member(kai.id).unwrap();
         let turn = prepare(&app, &kai).unwrap().expect("a turn");
         assert!(turn.prompt.contains(&format!("#{} ", routed.id)), "the routed message is shown");
-        assert!(turn.prompt.contains("note 39") && turn.prompt.contains("note 10") && !turn.prompt.contains("note 9\n"));
-        let hint = format!("(10 older unseen messages are not shown; `quattro read --before {}` shows them.)", chat[10].id);
+        assert!(
+            turn.prompt.contains("note 39") && turn.prompt.contains("note 10") && !turn.prompt.contains("note 9\n")
+        );
+        let hint =
+            format!("(10 older unseen messages are not shown; `quattro read --before {}` shows them.)", chat[10].id);
         assert!(turn.prompt.contains(&hint), "{}", turn.prompt);
         let _ = std::fs::remove_dir_all(&home);
     }

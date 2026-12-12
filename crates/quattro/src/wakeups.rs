@@ -462,7 +462,8 @@ mod tests {
         #[cfg(unix)]
         let slow = vec!["sleep".to_string(), "30".into()];
         let started = std::time::Instant::now();
-        let cond = Create { due_at: None, cmd: slow, cwd: Some(home.to_string_lossy().into_owned()), ..new("otto", at(0)) };
+        let cond =
+            Create { due_at: None, cmd: slow, cwd: Some(home.to_string_lossy().into_owned()), ..new("otto", at(0)) };
         let v = create(&app, &g, cond).await.unwrap();
         assert!(started.elapsed() < Duration::from_secs(5));
         assert!(v["wakeup"]["cmd"].is_array());
@@ -506,8 +507,7 @@ mod tests {
                 card: None,
             })
             .unwrap();
-        let stopped = || Ok((None, "Compiling…
-(stopped: still running after 600s)".to_string()));
+        let stopped = || Ok((None, "Compiling…\n(stopped: still running after 600s)".to_string()));
         settle(&app, &w, &cmd, stopped());
         settle(&app, &w, &cmd, Ok((Some(101), "error".into())));
         for _ in 1..MAX_STOPPED {
