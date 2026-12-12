@@ -102,12 +102,13 @@
   color: var(--text-4);
 }
 
-.board-stage-title > .svgbox {
+/* the icon box is display: contents; the chevron itself turns */
+.board-stage-title > .svgbox > svg {
   color: var(--text-4);
   transition: rotate var(--step) var(--flow);
 }
 
-.board-stage.open .board-stage-title > .svgbox {
+.board-stage.open .board-stage-title > .svgbox > svg {
   rotate: 90deg;
 }
 
