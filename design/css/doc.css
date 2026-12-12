@@ -32,7 +32,6 @@
 #guide nav a[aria-current] {
   background: var(--inset);
   color: var(--text-1);
-  font-weight: 600;
 }
 .guide-tools {
   margin-left: auto;
@@ -52,9 +51,14 @@
   min-height: 600px;
 }
 .handbook {
-  max-width: 1256px;
+  height: calc(100dvh - 56px);
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
   padding: calc(2 * var(--margin)) calc(2 * var(--section)) calc(4 * var(--margin));
-  margin: auto;
+}
+.handbook > * {
+  max-width: 1160px;
+  margin-inline: auto;
 }
 .handbook .intro {
   margin-bottom: calc(2 * var(--section));
@@ -91,7 +95,7 @@
 }
 .spec-part > div:first-child {
   position: sticky;
-  top: 90px;
+  top: var(--regular);
   align-self: start;
 }
 .samples {
@@ -297,6 +301,7 @@
   align-items: start;
 }
 .destination {
+  scrollbar-gutter: stable;
   margin-top: var(--md);
   max-height: 244px;
   overflow: auto;
@@ -396,7 +401,8 @@ tr:last-child td {
     order: 3;
     width: 100%;
   }
-  .showcase {
+  .showcase,
+  .handbook {
     height: calc(100dvh - 85px);
   }
 }

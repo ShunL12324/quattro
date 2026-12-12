@@ -134,6 +134,10 @@
     $(".rail", app).inert = true;
     $(".chrome", app).inert = true;
     const dialog = $(".sheet-dialog", app);
+    // Let the platform's scrollbar occupy the dialog padding, keeping the title
+    // and fields aligned on both classic and overlay scrollbars.
+    const scroller = $(":scope > .stack", dialog);
+    scroller.style.setProperty("--scroll-inset", (scroller.offsetWidth - scroller.clientWidth) / 2 + "px");
     if (old) {
       dialog.parentElement.style.animation = dialog.style.animation = "none";
       Q.animate(dialog, [{ height: start + "px" }, { height: dialog.offsetHeight + "px" }], "shift", "flow");

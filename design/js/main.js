@@ -38,6 +38,7 @@
     page = pageName(key || page);
     toolbar();
     window.scrollTo(0, 0);
+    chapter.scrollTop = 0;
     chapter.className = current === "pages" ? "showcase" : "handbook";
     if (current === "pages") mount(chapter, page);
     else sections[current](chapter);

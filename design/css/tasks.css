@@ -163,13 +163,18 @@
   font-weight: 500;
   color: var(--text-2);
 }
+.metrics [data-steps] {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: right;
+}
 .metrics > span:nth-child(2) {
-  min-width: 76px;
+  min-width: 80px;
   text-align: right;
 }
 .metrics time {
   text-align: right;
-  min-width: 59px;
+  min-width: 60px;
 }
 .action {
   gap: var(--tight);
@@ -272,7 +277,8 @@
   padding: 0 var(--hair);
   height: var(--compact);
 }
-.work-list .seg button:last-child {
+/* A moving thumb temporarily follows the buttons. Keep the longer label's share. */
+.work-list > .seg button[data-key="group"] {
   flex: 1.15;
 }
 @container (max-width:318px) {
@@ -284,12 +290,6 @@
   }
   .metrics {
     gap: var(--sm);
-  }
-  .metrics time {
-    min-width: 56px;
-  }
-  .metrics > span:nth-child(2) {
-    min-width: 68px;
   }
   .member-summary {
     gap: var(--sm);
