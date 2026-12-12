@@ -141,6 +141,31 @@ impl Notice {
         }
     }
 
+    /// A card is done while its assignee still has things running or registered (crate::leftovers).
+    pub fn leftovers_on_done(card: i64, member: &str, items: &[String]) -> Self {
+        Self {
+            code: "leftovers_on_done",
+            params: json!({ "card": card, "member": member, "items": items }),
+            text: format!(
+                "#card-{card} is done, but @{member} still has: {}. Stop or clear them (`quattro leftover`), or keep \
+                 them with a reason.",
+                items.join("; ")
+            ),
+        }
+    }
+
+    /// A member was dismissed and left these behind: the lead sees to them.
+    pub fn leftovers_on_dismiss(member: &str, lead: &str, items: &[String]) -> Self {
+        Self {
+            code: "leftovers_on_dismiss",
+            params: json!({ "member": member, "items": items }),
+            text: format!(
+                "{member} left these behind: {}. @{lead}: stop or clear them (`quattro leftover --member {member}`).",
+                items.join("; ")
+            ),
+        }
+    }
+
     /// Every subtask of a card is done, so the card is too: the lead checks the result.
     pub fn card_children_done(card: i64, title: &str, lead: &str) -> Self {
         Self {

@@ -334,11 +334,18 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
+        let temp = crate::leftovers::temp_dir(&app.cfg.home, t.member.id);
+        std::fs::create_dir_all(&temp)?;
+        let temp = temp.to_string_lossy().into_owned();
         let env = vec![
             ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
             ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
             ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
             (crate::auth::ENV.to_string(), app.cfg.token.clone()),
+            // files its tools put in "the temp folder" land in a folder of its own (crate::leftovers)
+            ("TEMP".to_string(), temp.clone()),
+            ("TMP".to_string(), temp.clone()),
+            ("TMPDIR".to_string(), temp),
             (
                 "PATH".to_string(),
                 path_with_bin(&app.cfg.bin, &crate::user_path::get().await).to_string_lossy().into_owned(),

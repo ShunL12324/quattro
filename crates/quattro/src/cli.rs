@@ -109,6 +109,16 @@ pub enum Cmd {
     Dismiss { name: String },
     /// Bring a dismissed member back, with its role, setup and memory (lead only)
     Rejoin { name: String },
+    /// What members left behind: processes still running on this computer (found by themselves),
+    /// things registered with `add` (another computer, a folder), temp files. Without a
+    /// subcommand: yours (the lead and the boss: everyone's)
+    Leftover {
+        #[command(subcommand)]
+        cmd: Option<LeftoverCmd>,
+        /// Only this member's
+        #[arg(long)]
+        member: Option<String>,
+    },
     /// The group library: documents the boss and the team keep (decisions, rules, taste, machine
     /// notes). Without a subcommand: the list, one line each
     Lib {
@@ -217,6 +227,30 @@ pub enum CardCmd {
         #[arg(long, required = true, value_delimiter = ',', value_parser = card_id)]
         after: Vec<i64>,
     },
+}
+
+#[derive(Subcommand)]
+pub enum LeftoverCmd {
+    /// Register something you started that keeps running or stays, where quattro cannot see it
+    /// (another computer, a login item, files outside your temp folder)
+    Add {
+        /// What it is
+        what: String,
+        /// Where it is (a computer, a folder)
+        #[arg(long = "where", default_value = "")]
+        place: String,
+        /// How to remove it, so anyone can
+        #[arg(long, default_value = "")]
+        undo: String,
+        #[arg(long, value_parser = card_id)]
+        card: Option<i64>,
+    },
+    /// It is still needed: say why (`p<PID>` for a process, else the registered id)
+    Keep { id: String, why: Vec<String> },
+    /// You removed it (a registered id)
+    Clear { id: String },
+    /// Stop a process left running, with everything it started (`p<PID>`)
+    Stop { id: String },
 }
 
 #[derive(Subcommand)]
@@ -646,6 +680,7 @@ pub fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Card(cmd) => card(&ctx, cmd)?,
         Cmd::Lib { cmd } => lib(&ctx, cmd)?,
+        Cmd::Leftover { cmd, member } => leftover(&ctx, cmd, member)?,
         Cmd::Merge { id, branch } => {
             let report: String = c.json(
                 "POST",
@@ -786,6 +821,64 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         CardCmd::Unlink { id, after } => patch(id, json!({ "unlink": after }))?,
     };
     println!("{}", format_card(&card, &all()?));
+    Ok(())
+}
+
+fn leftover(ctx: &Ctx, cmd: Option<LeftoverCmd>, member: Option<String>) -> Result<()> {
+    use crate::leftovers::{Leftovers, describe_item, describe_proc};
+    let c = &ctx.client;
+    let act = |id: &str, action: &str, why: &str| -> Result<()> {
+        let v: Value = c.json(
+            "POST",
+            &ctx.path(&format!("/leftovers/{}/{action}", urlencode(id))),
+            Some(json!({ "by": ctx.me, "why": why })),
+        )?;
+        println!("{}", v["done"].as_str().unwrap_or_default());
+        Ok(())
+    };
+    match cmd {
+        Some(LeftoverCmd::Add { what, place, undo, card }) => {
+            let body = json!({ "by": ctx.me, "what": what, "where": place, "undo": undo, "card": card });
+            let item: crate::leftovers::Item = c.json("POST", &ctx.path("/leftovers"), Some(body))?;
+            println!("registered {}: {}", item.id, describe_item(&item));
+        }
+        Some(LeftoverCmd::Keep { id, why }) => act(&id, "keep", &why.join(" "))?,
+        Some(LeftoverCmd::Clear { id }) => act(&id, "clear", "")?,
+        Some(LeftoverCmd::Stop { id }) => act(&id, "stop", "")?,
+        None => {
+            // a member sees its own; the lead and the boss everyone's
+            let lead = ctx.me != BOSS
+                && c.json::<Vec<Member>>("GET", &ctx.path("/members"), None)?
+                    .iter()
+                    .any(|m| m.name == ctx.me && m.is_lead);
+            let who = member.or_else(|| (ctx.me != BOSS && !lead).then(|| ctx.me.clone()));
+            let q = who.as_deref().map(|m| format!("?member={}", urlencode(m))).unwrap_or_default();
+            let list: Vec<Leftovers> = c.json("GET", &ctx.path(&format!("/leftovers{q}")), None)?;
+            if list.is_empty() {
+                println!("nothing left behind");
+            }
+            for l in &list {
+                println!("## {}", l.member);
+                for p in &l.processes {
+                    let keep = p.keep.as_deref().map(|k| format!("  [kept: {k}]")).unwrap_or_default();
+                    println!("- p{} {} · {}{keep}", p.pid, describe_proc(p), p.cmd);
+                }
+                for i in &l.items {
+                    let card = i.card.map(|c| format!(" · #card-{c}")).unwrap_or_default();
+                    let keep = i.keep.as_deref().map(|k| format!("  [kept: {k}]")).unwrap_or_default();
+                    println!("- {} {}{card}{keep}", i.id, describe_item(i));
+                }
+                if let Some(t) = &l.temp {
+                    println!("- temp folder: {} files, {} KB · {}", t.files, t.bytes.div_ceil(1024), t.path);
+                }
+            }
+            if !list.is_empty() {
+                println!(
+                    "\n`quattro leftover stop p<PID>` · `clear ID` (removed) · `keep ID|p<PID> \"why\"` (still needed)"
+                );
+            }
+        }
+    }
     Ok(())
 }
 
