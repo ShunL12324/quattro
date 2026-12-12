@@ -9,5 +9,9 @@
   "card_ready": "#card-{{done}} 已完成：{{member}} 可以开始 #card-{{card}}（{{title}}）了。",
   "card_ready_nobody": "#card-{{done}} 已完成：#card-{{card}}（{{title}}）可以开始了，但还没有人负责。",
   "card_children_done": "#card-{{card}}（{{title}}）的子任务全部完成，它也随之完成；负责人会检查结果。",
-  "reloaded": "{{member}} 重新加载了 MCP 和 skill，接着干"
+  "reloaded": "{{member}} 重新加载了 MCP 和 skill，接着干",
+  "library_added": "{{by}} 在群资料里添加了 {{name}}：{{summary}}",
+  "library_updated": "{{by}} 更新了群资料 {{name}}：{{summary}}",
+  "library_removed": "{{by}} 从群资料里删除了 {{name}}",
+  "library_restored": "{{by}} 把群资料 {{name}} 恢复到了之前的版本"
 }

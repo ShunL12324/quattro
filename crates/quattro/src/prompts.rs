@@ -158,6 +158,8 @@ pub struct Wake<'a> {
     pub im: Option<String>,
     /// The paired computer the boss's latest message came from (remote control), if any.
     pub boss_on: Option<String>,
+    /// The group library's index, or what changed in it since the member last looked (App::library_for_wake).
+    pub library: Option<String>,
 }
 
 pub fn wake(w: &Wake) -> String {
@@ -182,6 +184,10 @@ pub fn wake(w: &Wake) -> String {
         s.push_str(&format!(
             "\n## Boss\n- on {d}, through remote control (the boss's latest message came from it): paths on this computer do not open there; what the boss should see goes into the chat as links or attachments\n"
         ));
+    }
+    if let Some(lib) = &w.library {
+        s.push('\n');
+        s.push_str(lib);
     }
     if !w.my_cards.is_empty() {
         s.push_str("\n## Your open cards\n");
@@ -264,6 +270,7 @@ mod tests {
                 cards: &[],
                 im: None,
                 boss_on,
+                library: None,
             })
         };
         let s = woken(Some("PC-1".into()));

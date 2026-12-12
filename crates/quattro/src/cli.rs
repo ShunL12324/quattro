@@ -94,6 +94,12 @@ pub enum Cmd {
     Dismiss { name: String },
     /// Bring a dismissed member back, with its role, setup and memory (lead only)
     Rejoin { name: String },
+    /// The group library: documents the boss and the team keep (decisions, rules, taste, machine
+    /// notes). Without a subcommand: the list, one line each
+    Lib {
+        #[command(subcommand)]
+        cmd: Option<LibCmd>,
+    },
     /// Print detailed rules: board, worktree, collab, recruit
     Guide { topic: Option<String> },
     /// Show who you are acting as
@@ -196,6 +202,41 @@ pub enum CardCmd {
         #[arg(long, required = true, value_delimiter = ',', value_parser = card_id)]
         after: Vec<i64>,
     },
+}
+
+#[derive(Subcommand)]
+pub enum LibCmd {
+    /// Print documents (and where each is on disk)
+    Read {
+        #[arg(required = true)]
+        names: Vec<String>,
+    },
+    /// Which documents mention all these words, with the lines that do
+    Search {
+        #[arg(required = true)]
+        words: Vec<String>,
+    },
+    /// Add a new document (refused if the name is taken). The text: --file PATH, else stdin.
+    /// `rules/taste` is stored as `rules/taste.md`; another extension (a .png) stores the file as it is
+    Add {
+        name: String,
+        /// One line on what it holds (required for a Markdown document)
+        #[arg(long)]
+        summary: Option<String>,
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
+    /// Replace a document (the old version is kept). The text: --file PATH, else stdin; with only
+    /// --summary, the text stays
+    Update {
+        name: String,
+        #[arg(long)]
+        summary: Option<String>,
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
+    /// Remove a document (it stays restorable in the app)
+    Rm { name: String },
 }
 
 /// A card id as written anywhere: `12`, `#12`, `card-12`, `#card-12`.
@@ -310,7 +351,11 @@ impl Client {
         let status = res.status();
         let text = res.body_mut().read_to_string()?;
         if !status.is_success() {
-            bail!("{text}");
+            let msg = serde_json::from_str::<Value>(&text)
+                .ok()
+                .and_then(|v| v["error"].as_str().map(String::from))
+                .unwrap_or(text);
+            bail!("{msg}");
         }
         Ok(serde_json::from_str(&text)?)
     }
@@ -513,6 +558,7 @@ pub fn run(cli: Cli) -> Result<()> {
             }
         }
         Cmd::Card(cmd) => card(&ctx, cmd)?,
+        Cmd::Lib { cmd } => lib(&ctx, cmd)?,
         Cmd::Recruit { name, cfg } => {
             let mut body = cfg.json();
             body["name"] = json!(name);
@@ -630,6 +676,102 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         CardCmd::Unlink { id, after } => patch(id, json!({ "unlink": after }))?,
     };
     println!("{}", format_card(&card, &all()?));
+    Ok(())
+}
+
+fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
+    let c = &ctx.client;
+    let by = urlencode(&ctx.me);
+    let doc_path = |name: &str, rest: &str| ctx.path(&format!("/library/doc?name={}&by={by}{rest}", urlencode(name)));
+    match cmd {
+        None => {
+            let docs: Vec<crate::library::Doc> = c.json("GET", &ctx.path(&format!("/library?by={by}")), None)?;
+            if docs.is_empty() {
+                println!("the library is empty (`quattro lib add NAME --summary \"…\"` starts it)");
+            }
+            for d in &docs {
+                println!("{}", crate::library::format_doc(d));
+            }
+        }
+        Some(LibCmd::Read { names }) => {
+            for (i, name) in names.iter().enumerate() {
+                let v: Value = c.json("GET", &doc_path(name, ""), None)?;
+                let d: crate::library::Doc = serde_json::from_value(v.clone())?;
+                if i > 0 {
+                    println!();
+                }
+                println!("{}\npath: {}\n", crate::library::format_doc(&d), v["path"].as_str().unwrap_or_default());
+                match v["text"].as_str() {
+                    Some(t) => println!("{}", t.trim_end()),
+                    None => println!("(not text, or too large to print: open the file at its path)"),
+                }
+            }
+        }
+        Some(LibCmd::Search { words }) => {
+            let hits: Vec<Value> =
+                c.json("GET", &ctx.path(&format!("/library/search?q={}", urlencode(&words.join(" ")))), None)?;
+            if hits.is_empty() {
+                println!("no document mentions {:?}", words.join(" "));
+            }
+            for h in &hits {
+                let d: crate::library::Doc = serde_json::from_value(h["doc"].clone())?;
+                println!("{}", crate::library::format_doc(&d));
+                for l in h["lines"].as_array().into_iter().flatten() {
+                    println!("    {}: {}", l[0], l[1].as_str().unwrap_or_default());
+                }
+            }
+        }
+        Some(LibCmd::Add { name, summary, file }) => {
+            let body = lib_body(file, true)?.unwrap_or_default();
+            lib_write(ctx, &doc_path(&name, &lib_query("add", summary.as_deref(), false)), &body)?;
+        }
+        Some(LibCmd::Update { name, summary, file }) => {
+            // a new summary alone keeps the text
+            let body = lib_body(file, summary.is_none())?;
+            let query = lib_query("update", summary.as_deref(), body.is_none());
+            lib_write(ctx, &doc_path(&name, &query), &body.unwrap_or_default())?;
+        }
+        Some(LibCmd::Rm { name }) => {
+            let v: Value = c.json("DELETE", &doc_path(&name, ""), None)?;
+            println!("removed {} (restorable in the app)", v["name"].as_str().unwrap_or(&name));
+        }
+    }
+    Ok(())
+}
+
+/// A document's new content: the file given, else stdin when `stdin`.
+fn lib_body(file: Option<PathBuf>, stdin: bool) -> Result<Option<Vec<u8>>> {
+    let bytes = match file {
+        Some(f) => std::fs::read(&f).with_context(|| format!("reading {}", f.display()))?,
+        None if stdin => {
+            let mut b = vec![];
+            std::io::stdin().read_to_end(&mut b)?;
+            b
+        }
+        None => return Ok(None),
+    };
+    // text the shell rewrote is refused, as for messages
+    if let Ok(t) = std::str::from_utf8(&bytes) {
+        check_text(t)?;
+    }
+    Ok(Some(bytes))
+}
+
+fn lib_query(mode: &str, summary: Option<&str>, keep: bool) -> String {
+    let mut q = format!("&mode={mode}");
+    if let Some(s) = summary {
+        q.push_str(&format!("&summary={}", urlencode(s)));
+    }
+    if keep {
+        q.push_str("&keep=1");
+    }
+    q
+}
+
+fn lib_write(ctx: &Ctx, path: &str, body: &[u8]) -> Result<()> {
+    let v = ctx.client.upload(path, body)?;
+    let d: crate::library::Doc = serde_json::from_value(v)?;
+    println!("{}", crate::library::format_doc(&d));
     Ok(())
 }
 

@@ -9,6 +9,7 @@
     - only exception: a question a member answers in one reply, no files changed → `@name` alone
     - a goal bigger than one unit → a parent card + one subtask card per unit (`--parent`); the parent moves by itself
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
+- the boss's lasting decisions (taste, rules, scope, how to reach a machine) → the group library (`quattro lib add|update`); cards link them (`[name](lib:NAME)`) instead of copying them
 - the board is what the boss reads to see progress ⇒ every handed-out task has a card; keep it current (scope changed → edit the body · handed back and accepted → `done`)
 - team size is yours alone: work handed over → dismiss
 - integration is yours: work handed back → check it (board policy) → merge from main checkout → clean worktree (`quattro guide worktree`) → `done`; nothing to check → accept the report → `done`; a parent turned `done` by its subtasks → check that the parts work together, then report the goal

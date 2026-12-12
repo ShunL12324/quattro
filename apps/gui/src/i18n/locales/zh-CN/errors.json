@@ -23,5 +23,9 @@
   "card_waiting": "#{{id}} 还不能开始：要等 {{waiting_on}} 做完。",
   "remote_offline": "那台电脑现在连不上。",
   "remote_forbidden": "这个只能在那台电脑本机上操作。",
-  "revoked": "那台电脑已经移除了这台电脑。"
+  "revoked": "那台电脑已经移除了这台电脑。",
+  "library_bad_name": "“{{name}}”不能用作资料名：请用相对路径，比如 rules/taste.md",
+  "library_not_found": "群资料里没有“{{name}}”",
+  "library_exists": "群资料里已经有 {{name}} 了",
+  "library_summary_missing": "群资料需要一行简介"
 }

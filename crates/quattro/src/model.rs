@@ -177,6 +177,10 @@ pub enum Event {
         group_id: i64,
         run: Run,
     },
+    /// A document of the group's library was added, changed, removed or restored (crate::library).
+    Library {
+        group_id: i64,
+    },
     /// The daemon is handing over to a newer version: the turns running finish, nothing new starts.
     Draining,
     /// The IM channels changed (login, window, pushes, groups on them): crate::im::Status, each.
