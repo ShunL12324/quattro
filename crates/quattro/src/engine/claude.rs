@@ -255,11 +255,13 @@ async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
         .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let out = tokio::time::timeout(Duration::from_secs(120), cmd.output())
+    let out = tokio::time::timeout(COMMAND, cmd.output())
         .await
-        .context("claude did not answer within 2 minutes")?
+        .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?
         .context("starting claude (is Claude Code installed and on PATH?)")?;
-    let text = strip_ansi(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
+    // stderr last: a failure's telling line is looked for from the end
+    let text =
+        strip_ansi(&format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
     if !out.status.success() {
         bail!("{}", failure(&text));
     }
@@ -335,9 +337,11 @@ async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
     let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
-    let short =
-        backgrounded(&out).with_context(|| format!("claude --bg did not start a session: {}", one_line(&out, 200)))?;
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let Some(short) = backgrounded(&out) else {
+        log(ctx.log, &out);
+        bail!("claude --bg did not start a session: {}", failure(&out));
+    };
+    let deadline = Instant::now() + COME_UP;
     while Instant::now() < deadline {
         if let Some(id) = full_id(&short) {
             return Ok(id);
@@ -594,11 +598,16 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     }
                     // background tasks still running: the session goes on; the status file tells
                     "Stop" if nothing_running(event.get("background_tasks")) => None,
-                    "StopFailure" => Some(
-                        str_at(&event, "/last_assistant_message")
+                    // all of it for the run (the chat shows its first line)
+                    "StopFailure" => {
+                        let why = str_at(&event, "/last_assistant_message")
                             .or_else(|| str_at(&event, "/error"))
-                            .map_or_else(|| "the turn failed".to_string(), |e| one_line(e, 300)),
-                    ),
+                            .map(str::trim)
+                            .filter(|e| !e.is_empty())
+                            .unwrap_or("the turn failed");
+                        log(ctx.log, why);
+                        Some(why.to_string())
+                    }
                     "SessionEnd" if seen.working => Some("the Claude Code session ended during the turn".into()),
                     _ => continue,
                 };
@@ -727,7 +736,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
                 (ctx.usage)(more, Some(context));
             }
             if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
-                seen.error = text_of(&v).map(|t| one_line(&t, 300));
+                seen.error = text_of(&v).map(|t| t.trim().to_string());
             }
         }
     }
