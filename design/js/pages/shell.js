@@ -10,7 +10,7 @@
   ];
   function groupRow([name, icon, badge], selected = false) {
     return `<button class="group-row line ${selected ? "selected" : ""}" data-act="group" title="${name}">
-      <span class="group-icon">${i(icon, 17)}</span>
+      <span class="group-icon">${i(icon, 20)}</span>
       <span class="clip fill">${name}</span>
       ${!selected && badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
     </button>`;
@@ -49,9 +49,9 @@
     empty: "首次使用",
     collapsed: "收起侧栏",
   };
-  function panelContent(page, id) {
-    if (page === "task") return Q.taskDetail(id);
-    return Q.content(page, id) || board(page === "board");
+  function panelContent(page, id, finished) {
+    if (page === "task") return Q.taskDetail(id,finished);
+    return Q.content(page, id) || board(page === "board",finished);
   }
   const panelKey = (page) =>
     ({ diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
@@ -60,8 +60,8 @@
   function panel(page) {
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
       ${members(page === "expanded")}${page === "decision" ? pin() : ""}
-      ${tabs(panelKey(page))}
-      <div class="panel-content">${panelContent(page)}</div></aside>`;
+      <div class="work-list">${tabs(panelKey(page))}
+      <div class="panel-content">${panelContent(page)}</div></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
   function shell(key, group = "Quattro", name = "mira") {
@@ -71,7 +71,7 @@
     const remote = page === "preview" || groups.slice(4).some((g) => g[0] === group);
     if (page === "preview") group = groups[5][0];
     const glyph = groups.find((g) => g[0] === group)?.[1] || "folder";
-    const head = `<header class="group-head line"><span class="group-icon">${i(glyph, 17)}</span><h2 class="clip">${group}</h2>${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}<span class="fill"></span>${profile ? "" : tool("panel", "切换侧栏", "panel")}</header>`;
+    const head = `<header class="group-head line"><span class="group-icon">${i(glyph, 20)}</span><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}${remote ? `<span class="line meta">${i("link", 14)}Shun 的 MacBook</span>` : ""}<span class="fill"></span>${profile ? "" : tool("panel", "切换侧栏", "panel")}</header>`;
     return `<div class="desktop ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}">
       ${chrome()}${rail(group, empty)}<div class="canvas ${profile || empty ? "single" : ""}">
       ${empty ? "" : head}

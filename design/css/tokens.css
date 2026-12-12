@@ -24,7 +24,10 @@
   --signal-soft: #eab25c16;
   --signal-line: #eab25c42;
   --danger: #ffa5ac;
-  --ok: #99cfb7;
+  --ok: #75d4a4;
+  --inset: #272727;
+  --edge: #ffffff0f;
+  --shadow: 0 1px 3px #0002, 0 10px 28px #0002;
   --veil: #00000099;
 }
 [data-theme="paper"] {
@@ -50,7 +53,10 @@
   --signal-soft: #edaf341a;
   --signal-line: #ac6a0040;
   --danger: #a63144;
-  --ok: #28654f;
+  --ok: #11764e;
+  --inset: #f3f3f3;
+  --edge: #0000000d;
+  --shadow: 0 1px 3px #00000009, 0 8px 24px #00000008;
   --veil: #00000055;
 }
 :root {
@@ -65,15 +71,15 @@
   --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
   --scrim: var(--veil);
   --font-sans:
-    "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
+    "Segoe UI Variable", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Microsoft YaHei UI", monospace;
   --text-xs: 12px;
   --meta: 400 12px/18px var(--font-sans);
   --control: 500 13px/20px var(--font-sans);
-  --item: 600 14px/21px var(--font-sans);
-  --reading: 400 15px/25px var(--font-sans);
-  --heading: 600 17px/25px var(--font-sans);
-  --title: 600 22px/30px var(--font-sans);
+  --item: 600 14px/20px var(--font-sans);
+  --reading: 400 15px/26px var(--font-sans);
+  --heading: 600 18px/26px var(--font-sans);
+  --title: 600 24px/32px var(--font-sans);
   --code: 400 12px/18px var(--font-mono);
   --numbers: tabular-nums lining-nums;
   --hair: 2px;
@@ -85,31 +91,33 @@
   --section: 24px;
   --margin: 32px;
   --r-inline: 6px;
-  --r-button: 10px;
-  --r-row: 12px;
-  --r-card: 16px;
-  --r-block: 20px;
-  --r-modal: 24px;
+  --r-button: 11px;
+  --r-row: 14px;
+  --r-card: 18px;
+  --r-block: 24px;
+  --r-modal: 28px;
   --radius-pill: 999px;
-  --compact: 26px;
-  --regular: 32px;
-  --row: 40px;
+  --compact: 28px;
+  --regular: 34px;
+  --row: 44px;
   --titlebar-h: 44px;
-  --rail-w: clamp(200px, 17vw, 232px);
-  --panel-w: clamp(304px, 25vw, 344px);
-  --measure: 760px;
+  --rail-w: clamp(176px, 16vw, 240px);
+  --panel-w: clamp(330px, 27vw, 396px);
+  --measure: 716px;
+  --gutter: 12px;
+  --lift: 0 0 0 1px var(--edge), var(--shadow);
   --disabled: 0.42;
   --z-body: 0;
   --z-sticky: 1;
   --z-menu: 4;
   --z-dialog: 8;
   --z-toast: 12;
-  --touch: 100ms;
+  --touch: 90ms;
   --fade: 160ms;
-  --step: 240ms;
-  --shift: 360ms;
-  --beat: 45ms;
-  --ease: cubic-bezier(0.22, 0.72, 0.15, 1);
+  --step: 260ms;
+  --shift: 380ms;
+  --beat: 42ms;
+  --ease: cubic-bezier(0.18, 0.8, 0.18, 1);
   --settle: cubic-bezier(0.22, 1.12, 0.36, 1);
-  --flow: cubic-bezier(0.32, 0, 0.12, 1);
+  --flow: cubic-bezier(0.36, 0, 0.12, 1);
 }

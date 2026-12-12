@@ -7,15 +7,15 @@
     const own = name === "boss";
     const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${tool("copy", "复制正文", "copy", "mini")}${extra.includes("sheet") ? tool("library", "把附件存入群资料", "save", "mini") : ""}</div>`;
     return `<article class="message ${own ? "own" : ""}" data-name="${name}">
-      ${own ? "" : av(name, 32)}<div class="message-in">
+      ${own ? "" : av(name, 36)}<div class="message-in">
       ${own ? "" : `<div class="by line"><b>${name}</b><small>${team[name][1]}</small><time>${time}</time>${actions}</div>`}
       <div class="text">${body}</div>${extra}
-      ${own ? `<div class="receipt line">${actions}<time>${time}</time>${av("lead", 16)}已读</div>` : ""}</div>
+      ${own ? `<div class="receipt line">${actions}<time>${time}</time>${av("lead", 16)}<span class="seen">已读</span></div>` : ""}</div>
     </article>`;
   }
   const sheet = () => `<button class="sheet" data-act="art" aria-label="预览附件 四季布偶.svg">
-    <span class="cast">${["director", "hare", "hedgehog", "fox", "seal"].map((n) => av(n, 53)).join("")}</span>
-    <span class="line meta">${i("image", 15)}四季布偶.svg<span class="fill"></span>82 KB</span>
+    <span class="cast">${["director", "hare", "hedgehog", "fox", "seal"].map((n) => av(n, 61)).join("")}</span>
+    <span class="line meta">${i("image", 16)}<span class="filename">四季布偶.svg</span><span class="fill"></span>82 KB</span>
   </button>`;
   const steps = (run = Q.runs.mira, live = true) => `<details class="steps">
     <summary class="line">${live ? `<span class="rhythm line meta">${i("steps", 16)}进行中</span>` : i("steps", 16)}
@@ -31,8 +31,8 @@
         ? `<span class="line">${i("check", 16)}已答复 · ${choices[0]}</span>`
         : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
       <h3>${question}</h3><p>建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。</p>
-      <div class="choices line">${choices.map((c, j) => btn(`${j ? "B" : "A"}　${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}"`)).join("")}
-      ${btn("其他回复", "reply", "reply", "ghost")}</div>`
+      <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${j ? "B" : "A"}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}"`)).join("")}
+      ${`<div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认答复","answer","send","primary","disabled")}</div>`}</div>`
     }
     </div>`;
   }
@@ -46,11 +46,11 @@
       ${system("今天 · 14:10", "clock")}
       ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 <b>@mira</b> 和 <b>@kai</b> 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
-      ${message("iris", "这是新版的成员头像。原图和导出尺寸说明都放在同一个文件里了。", "14:17", sheet())}
+      ${message("iris", "这是新版的成员头像。原图和导出尺寸在同一个文件里。", "14:17", `<div class="attachment">${sheet()}${tool("library","存入群资料","save","save-file mini")}</div>`) }
       ${system("mira 将「四季布偶.svg」存入群资料")}
       ${message(
         "mira",
-        `在 MacBook 上打开了，文件大小和校验值都一致。现在点 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")} 就能在右边预览，原消息里的附件也还在。`,
+        `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}，校验值一致。原消息里的附件也还在。`,
         "14:21",
         steps(
           {
@@ -69,7 +69,7 @@
         ),
       )}
       ${message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
-      ${message("kai", `${quote("你　再试一下恢复旧版本，确认两台电脑都能看到。")}恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
+      ${message("kai", `恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
       ${ask || answered ? message("lead", decision(answered ? "answered" : "open"), "14:28") : ""}
     </div></div>`;
   }
@@ -96,7 +96,7 @@
       attached = state === "attached";
     return `<div class="composer ${state}">
       <div class="staged line">${attached ? fileChip() : ""}</div>
-      <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息，输入 @ 选择成员"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
+      <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息，按 @ 提及成员"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
       <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员", "at", "", off || pending ? "disabled" : "")}
       <span class="fill"></span><span class="target line meta clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + (draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
       ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "primary" : "", off || pending || (!draft && !attached) ? "disabled" : "")}</div>

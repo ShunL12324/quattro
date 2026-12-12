@@ -1,75 +1,17 @@
-.dock {
-  padding: 6px 0 20px;
-}
-.composer {
-  background: var(--surface-raised);
-  border-radius: var(--r-block);
-  position: relative;
-  padding: 8px;
-  transition: outline-color var(--fade);
-  outline: 1px solid var(--line-faint);
-}
-.composer:focus-within {
-  outline-color: var(--line-strong);
-}
-.composer.error {
-  outline-color: var(--danger);
-}
-.composer.error .target {
-  color: var(--danger);
-}
-.composer textarea {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  max-height: 170px;
-  field-sizing: content;
-  resize: none;
-  font: var(--reading);
-  padding: 4px 8px 8px;
-  outline: none;
-}
-.composer textarea::placeholder {
-  color: var(--text-4);
-}
-.composer .tools {
-  gap: 3px;
-}
-.composer .target {
-  margin-right: 8px;
-}
-.composer .tool {
-  border-radius: var(--r-row);
-}
-.composer .tools .tool:last-child:disabled {
-  background: var(--surface-press);
-}
-.composer.sending .target {
-  animation: blink 1.4s infinite;
-}
-.staged:not(:empty) {
-  padding: 4px 6px;
-  flex-wrap: wrap;
-}
-.file-chip {
-  padding: 3px 3px 3px 10px;
-  background: var(--surface-hover);
-  border-radius: var(--r-row);
-  font: var(--control);
-}
-.picker {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  background: var(--surface-float);
-  outline: 1px solid var(--line);
-  padding: 6px;
-  width: min(270px, 100%);
-  border-radius: var(--r-card);
-  gap: 2px;
-  z-index: var(--z-menu);
-  animation: arrive var(--fade) var(--ease);
-}
-.picker button {
-  padding: 6px 8px;
-}
+.dock {padding:8px 0 24px}
+.composer {background:var(--surface-panel);border-radius:var(--r-block);position:relative;padding:11px;transition:box-shadow var(--step);box-shadow:var(--lift)}
+.composer:focus-within {box-shadow:0 0 0 1px var(--line-strong),var(--shadow)}
+.composer.error {outline:1px solid var(--danger)}
+.composer.error .target {color:var(--danger)}
+.composer textarea {display:block;width:100%;min-height:46px;max-height:170px;field-sizing:content;resize:none;font:var(--reading);padding:3px 8px 8px;outline:none}
+.composer textarea::placeholder {color:var(--text-4)}
+.composer .tools {gap:4px}
+.composer .target {margin-right:8px}
+.composer .tool {border-radius:50%}
+.composer .tools .tool:last-child:disabled {background:var(--surface-press);opacity:1;color:var(--text-4)}
+.composer.sending .target {animation:blink 1.4s infinite}
+.staged:not(:empty) {padding:4px 6px;flex-wrap:wrap}
+.file-chip {padding:3px 3px 3px 10px;background:var(--inset);border-radius:var(--r-row);font:var(--control)}
+.picker {position:absolute;bottom:calc(100% + 8px);left:0;background:var(--surface-float);box-shadow:var(--lift);padding:6px;width:min(288px,100%);border-radius:var(--r-card);gap:2px;z-index:var(--z-menu);animation:arrive var(--fade) var(--ease)}
+.picker button {padding:7px 10px}
+@container(max-width:610px){.dock {padding-bottom:16px}}
