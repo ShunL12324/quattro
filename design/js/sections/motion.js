@@ -11,7 +11,7 @@ Q.sections.motion = (el) => {
   const tab = () => Q.tabs("board") + '<div class="destination">' + Q.card(Q.cards[1]) + "</div>";
   const attachment = () => `<div class="handoff">${Q.sheet()}<span class="doc-preview">${Q.av("fox", 24)}</span></div>`;
   const scenes = [
-    frame("多选、移除与撤销", "勾选三行，移除后在原处撤销。也可以把选中的文件拖进归档文件夹。", "batch", Q.organizer, [
+    frame("多选、移除与撤销", "勾选三行，移除后在原处撤销。也可以先选目标，再把资料拖到上方的文件夹。", "batch", Q.organizer, [
       [180, (s) => all(".candidate", s)[0].click()],
       [460, (s) => all(".candidate", s)[1].click()],
       [740, (s) => all(".candidate", s)[2].click()],

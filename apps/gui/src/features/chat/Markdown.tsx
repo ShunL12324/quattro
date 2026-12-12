@@ -27,6 +27,29 @@ function separateLists(text: string) {
   return out.join("\n");
 }
 
+/**
+ * Keeps the backslashes of Windows paths: in Markdown `\.` is an escaped dot, so
+ * `C:\Users\Shun\.claude` would read `C:\Users\Shun.claude`. A backslash inside a word (after
+ * anything but a space) is a path separator, as is a run of them at a word's start (`\\server`);
+ * those are escaped. One at a word's start stays an escape (`\*not italic*`), one at a line's end a
+ * line break.
+ */
+function keepPathBackslashes(text: string) {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c !== "\\") {
+      out += c;
+      continue;
+    }
+    const prev = text[i - 1];
+    const inWord = prev !== undefined && !/\s/.test(prev);
+    // (one before a line end is a hard line break)
+    out += (inWord && text[i + 1] !== "\n") || text[i + 1] === "\\" ? "\\\\" : c;
+  }
+  return out;
+}
+
 /** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). */
 function tokenize(text: string, names: Set<string>, cards: Set<number>) {
   return text
@@ -34,7 +57,7 @@ function tokenize(text: string, names: Set<string>, cards: Set<number>) {
     .map((part, i) =>
       i % 2
         ? part
-        : part
+        : keepPathBackslashes(part)
             .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) =>
               names.has(n) || n === "boss" || n === "all" ? `${p}[@${n}](mention:${n})` : m,
             )

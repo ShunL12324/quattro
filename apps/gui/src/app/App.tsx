@@ -75,10 +75,12 @@ export default function App() {
   return (
     <div className="app mat-frame">
       <TitleBar />
+      {/* the local daemon reconnecting: a quiet status in the middle of the title bar, the chat
+          keeps its place (design/js/pages/shell.js reconnecting) */}
       {connected === false && api && (
-        <div ref={bannerRef} className="banner" role="status">
+        <div ref={bannerRef} className="connection-status" role="status">
           <Icon name="link" size={16} />
-          <span className="grow">{t("shell.reconnecting")}</span>
+          <span className="clip">{t("shell.reconnecting")}</span>
         </div>
       )}
       {/* a paired computer's group sets up members with that computer's engines */}
@@ -89,21 +91,32 @@ export default function App() {
           <Rail />
           {groupsLoaded && active !== null && <GroupHeader />}
           <section className="canvas">
+            {/* start, loading and failure share the first-use area (design/js/pages/detail.js empty()) */}
             {boot ? (
-              <div className="empty">
+              <div className="blank" role="alert">
                 <LogoMark size={48} />
-                <h3>{t("shell.bootFailed")}</h3>
-                <p className="t3 boot-why">{boot}</p>
+                <h1>{t("shell.bootFailed")}</h1>
+                <p className="dim">{t("shell.bootHelp")}</p>
+                <div className="boot-reason">
+                  <Icon name="warning" size={16} />
+                  {/* the whole reason, selectable, to copy into a report */}
+                  <pre tabIndex={0} aria-label={t("shell.bootDetail")}>
+                    {boot}
+                  </pre>
+                </div>
               </div>
             ) : !groupsLoaded ? (
-              <div className="empty" role="status">
-                {t("shell.loadingGroups")}
+              <div className="blank blank--loading">
+                <div className="blank-status" role="status">
+                  <Icon name="stage-active" size={16} />
+                  {t("shell.loadingGroups")}
+                </div>
               </div>
             ) : !hasGroups ? (
-              <div className="empty">
-                <LogoMark size={56} />
-                <h3>{t("shell.firstGroup.title")}</h3>
-                <p className="t3">{t("shell.firstGroup.body")}</p>
+              <div className="blank">
+                <LogoMark size={54} />
+                <h1>{t("shell.firstGroup.title")}</h1>
+                <p className="dim">{t("shell.firstGroup.body")}</p>
                 <button className="btn btn--primary" onClick={() => actions.newGroup(true)}>
                   <Icon name="plus" size={16} />
                   {t("newGroup.title")}
@@ -124,9 +137,9 @@ export default function App() {
       </MachineContext.Provider>
       {/* a failure stays until it is closed (or the next one replaces it): it is there to be read */}
       {error && (
-        <div ref={toastRef} className="toast toast--float" role="alert">
+        <div ref={toastRef} className="failure" role="alert">
           <Icon name="warning" size={16} />
-          <span className="grow">{error}</span>
+          <span className="failure-text">{error}</span>
           <button
             className="icon-btn icon-btn--sm"
             aria-label={t("common:action.close")}

@@ -55,8 +55,12 @@
   background: var(--surface-hover);
 }
 
-.btn--danger,
-.btn.destructive {
+.btn.destructive,
+.btn--ghost.btn--danger {
+  color: var(--danger);
+}
+
+.btn--danger:not(.btn--ghost) {
   background: transparent;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 40%, transparent);
   color: var(--danger);
@@ -276,17 +280,17 @@
 /* inputs */
 .field {
   display: grid;
-  gap: 7px;
+  gap: var(--tight);
 }
 
 .field > .lbl {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font: var(--control);
+  color: var(--text-1);
 }
 
 .field > .help {
-  font-size: var(--text-xs);
-  color: var(--text-3);
+  font: var(--meta);
+  color: var(--text-4);
 }
 
 .input,
@@ -332,7 +336,7 @@
 
 .input-row {
   display: flex;
-  gap: 6px;
+  gap: var(--sm);
   align-items: center;
   width: 100%;
 }

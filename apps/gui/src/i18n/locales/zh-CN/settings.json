@@ -88,10 +88,10 @@
       "lastSeen": "上次连接：{{when}}",
       "revoke": "移除",
       "revokeTitle": "移除 {{name}}？",
-      "revokeBody": "它会马上断开，不能再使用这台电脑上的群。要再连接需要新的加入码。"
+      "revokeBody": "它会马上断开，不能再使用这台电脑上的群。要再连接需要新的加入码。",
+      "title": "这台电脑"
     },
     "guest": {
-      "connect": "使用另一台电脑上的群",
       "connectHelp": "在另一台电脑上打开远程控制并生成加入码，然后在下面选中它（或输入它的地址），再输入加入码。",
       "code": "加入码",
       "address": "地址",
@@ -116,12 +116,19 @@
         "unreachable": "连不上那台电脑。请确认它没睡着、在同一个 Wi-Fi 下，并且打开了远程控制。",
         "other_network": "那台电脑可能在另一个网络上，请把两台电脑连到同一个 Wi-Fi。"
       },
-      "codeHint": "XXXX-XXXX-XXXX"
+      "codeHint": "XXXX-XXXX-XXXX",
+      "title": "其他电脑"
     },
     "prompt": {
       "title": "{{name}} 想连接这台电脑",
       "body": "{{os}} · {{address}}，在你的 Wi-Fi 下。",
       "rights": "允许后，它可以以你的身份查看和使用这台电脑上的群：看消息、发言、回决定、改看板。它不能删群、不能用 IM，也不能改远程控制。"
     }
+  },
+  "connections": {
+    "title": "连接",
+    "manage": "管理",
+    "remoteOn_other": "已开启 · {{count}} 台设备可使用这台电脑",
+    "remoteOff": "未开启，只在这台电脑上使用"
   }
 }
