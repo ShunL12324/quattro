@@ -38,7 +38,7 @@ Q.section("components", (el) => {
   </div>`;
 
   const asks = () => `${K.ask({ from: "lead", time: "13:09", q: "内存泄漏基本查清：是 Windows 这个版本的内核问题，还差 10 分钟的确认测试。怎么做？", opts: [["A", "先做 10 分钟确认测试，再问你要不要长期修", true], ["B", "确认后直接装上长期修法"], ["C", "不改设置，定期重启电脑"]], picked: "A" })}
-    ${lbl("答复后：收成一行，选项不再占地方")}${K.ask({ done: "A", doneAt: "13:10" })}`;
+    ${lbl("答复后：收成一行，选项不再占地方")}${K.ask({ done: "A", doneText: "先做 10 分钟确认测试", doneAt: "13:10" })}`;
 
   const comps = () => `${lbl("空")}${K.composer({ state: "empty" })}
     ${lbl("输入中：上方一行写明发给谁")}${K.composer({ state: "typing", text: "把任务卡的进度条改细一点，然后让 ", to: [] })}
