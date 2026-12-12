@@ -7,7 +7,8 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
 import { SPRING } from "../../design/setup";
-import { type Card, type Member } from "../../lib/api";
+import { type Card, inTauri, type Member } from "../../lib/api";
+import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
 import { actions, getState, type Upload, useStore } from "../../lib/store";
@@ -47,6 +48,8 @@ export function Composer({
   const text = useStore((s) => s.drafts[groupId]?.text ?? "");
   const files = useStore((s) => s.drafts[groupId]?.files ?? NO_FILES);
   const setText = (value: string) => actions.draft(groupId, { text: value });
+  // a group on this computer: files pasted from Explorer / Finder go in as their paths
+  const local = useStore((s) => s.groups.find((g) => g.id === groupId)?.host === undefined);
   const setFiles = (change: (fs: Upload[]) => Upload[]) => actions.draft(groupId, (d) => ({ files: change(d.files) }));
   const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
   const [sending, setSending] = useState(false);
@@ -405,9 +408,29 @@ export function Composer({
               setMenu(null);
             }}
             onPaste={(e) => {
-              if (e.clipboardData.files.length) {
+              const pasted = Array.from(e.clipboardData.files);
+              // files (or folders, which bring no File) copied in Explorer / Finder: their paths, not
+              // copies; an image with no file behind it (a screenshot) is uploaded as before
+              if (inTauri && local && (pasted.length || !e.clipboardData.types.includes("text/plain"))) {
                 e.preventDefault();
-                addFiles(e.clipboardData.files);
+                const el = e.currentTarget,
+                  start = el.selectionStart,
+                  end = el.selectionEnd;
+                void clipboardFiles().then(
+                  (paths) => {
+                    if (!paths.length) return pasted.length && addFiles(pasted);
+                    const r = insertPiece(el.value, start, end, pathsText(paths));
+                    setText(r.text);
+                    requestAnimationFrame(() => {
+                      el.setSelectionRange(r.caret, r.caret);
+                      el.focus();
+                    });
+                  },
+                  () => pasted.length && addFiles(pasted),
+                );
+              } else if (pasted.length) {
+                e.preventDefault();
+                addFiles(pasted);
               }
             }}
             onKeyDown={(e) => {
