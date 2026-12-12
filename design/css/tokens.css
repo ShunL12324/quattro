@@ -133,6 +133,7 @@
   --z-menu: 4;
   --z-dialog: 8;
   --z-toast: 12;
+  --highlight: 950ms;
   --touch: 90ms;
   --fade: 160ms;
   --step: 260ms;

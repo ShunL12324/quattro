@@ -1,17 +1,18 @@
 // Files a message shows where they stand in its text: `![…](attachment:name)` as an image,
 // `[…](attachment:name)` as a file chip. The image opens in the built-in viewer, the file with the
 // system's app (in a browser: a new tab).
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { errorText, inTauri, isRemote } from "../../lib/api";
 import { openDownload } from "../../lib/reveal";
-import { actions, useHostEpoch, useStore } from "../../lib/store";
+import { actions, ChatGroup, useHostEpoch, useStore } from "../../lib/store";
 
 function useAttachment(name: string) {
   const api = useStore((s) => s.api);
-  const group = useStore((s) => s.groups.find((g) => g.id === s.active));
+  const chat = useContext(ChatGroup);
+  const group = useStore((s) => s.groups.find((g) => g.id === (chat ?? s.active)));
   const url = api && group ? api.attachmentNamed(group.id, name) : "";
   const open = async () => {
     if (!group) return;
@@ -24,13 +25,13 @@ function useAttachment(name: string) {
     const path = `${group.cwd.replace(/[\\/]+$/, "")}/.quattro/attachments/${name}`;
     await openPath(path).catch((e) => actions.fail(errorText(e)));
   };
-  return { url, open };
+  return { url, open, groupId: group?.id };
 }
 
 export function InlineImage({ name, alt }: { name: string; alt: string }) {
   const { t } = useTranslation("chat");
-  const { url, open } = useAttachment(name);
-  const epoch = useHostEpoch(useStore((s) => s.active) ?? 0);
+  const { url, open, groupId } = useAttachment(name);
+  const epoch = useHostEpoch(groupId ?? 0);
   return (
     <button
       type="button"

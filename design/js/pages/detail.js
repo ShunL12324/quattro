@@ -8,7 +8,7 @@
     ${id.endsWith("svg") ? `<span class="doc-preview">${Q.av("fox", 24)}</span>` : i("file", 18)}<b class="clip">${Q.esc(Q.basename(path))}</b>
     <span class="clip dim">${info}</span>
     <span class="line meta">${av(by, 18)}${by} · ${time}</span></button>`;
-  const back = (title) => btn(title, "back", "reply", "mini ghost");
+  const back = (title) => btn(title, "back", "reply", "mini ghost back");
   function listing({ docs } = Q.library()) {
     const groups = new Map();
     for (const d of docs) {
@@ -64,14 +64,14 @@
     return `<div class="stack listing group-settings">
       <div class="line section-title"><h3>群设置</h3></div>
       <div class="stack group-fields">
-        <label class="stack">群名<input class="field" name="name" required></label>
+        <label class="stack">群名<input class="input" name="name" required></label>
         <div class="stack">
           <span>主要工作目录</span>
-          <input class="field directory" name="cwd" aria-label="主要工作目录" required spellcheck="false">
+          <input class="input directory" name="cwd" aria-label="主要工作目录" required spellcheck="false">
           <small>成员从这里开始工作。需要时也能读写这台电脑上的其他目录。</small>
         </div>
         <label class="stack">
-          <span class="spread">成员自动接力上限<input class="field" inputmode="numeric" name="budget"></span>
+          <span class="spread">成员自动接力上限<input class="input" inputmode="numeric" name="budget"></span>
           <small>你不在时，成员之间最多连续叫醒对方几次。达到上限后会停下等你。</small>
         </label>
         <label class="stack" data-local>
@@ -168,7 +168,7 @@
       <div class="line">${tool("reply", "返回对话", "chat")}${av(n, 56)}<div class="fill"><h1>${n}</h1><span class="dim" data-role>${team[n][1]}</span></div><span data-identity>${engine(n)}</span></div>
       ${failed || stopped ? `<div class="spread block run-notice">
         <span class="line ${failed ? "alert" : "dim"}" role="status">${i(failed ? "warning" : "stop")}${failed ? "上一轮出错，可重试" : "已停止"}</span>
-        ${btn("重试", "retryRun", "retry", "mini")}</div>` : ""}
+        ${btn("重试", "retryRun", "retry", "mini retry-run")}</div>` : ""}
       ${run ? `<div class="stack block"><div class="spread wrap"><h3>当前一轮</h3>${metrics(run)}</div>${usage(run)}<div class="spread">${btn("运行日志", "log", "terminal", "mini")}${btn("停止本轮", "stop", "stop", "mini")}</div></div>` : ""}
       ${Q.memberSettings(n)}
       <div class="stack block"><h3>最近运行</h3>

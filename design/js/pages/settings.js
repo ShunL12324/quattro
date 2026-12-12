@@ -1,6 +1,6 @@
 (() => {
   const { $, i, av, tool, btn, toggle, row, seg, sheet, root } = Q;
-  const field = (title, value = "") => `<label class="stack">${title}<input class="field" value="${value}"></label>`;
+  const field = (title, value = "") => `<label class="stack">${title}<input class="input" value="${value}"></label>`;
   const engines = [
     ["claude", "Claude Code", "可用"],
     ["codex", "Codex", "可用"],
@@ -21,8 +21,8 @@
       row("模型", `<select aria-label="模型" data-model><option>引擎默认</option><option selected>${model}</option></select>`, "列表由引擎提供"),
       row("推理强度", '<select aria-label="推理强度" data-effort><option>默认</option><option>低</option><option>中</option><option>高</option></select>'),
       `<label class="stack row-setting">自定义提示<small>每轮附加到系统提示后</small>
-       <textarea class="field" rows="2" placeholder="例如，每轮结束时列出改动的文件。"></textarea></label>`,
-      row("会话", btn("新会话", "resetSession", "retry", "mini"), "开启新会话会清空上下文"),
+       <textarea class="input" rows="2" placeholder="例如，每轮结束时列出改动的文件。"></textarea></label>`,
+      row("会话", btn("新会话", "resetSession", "retry", "mini reset-session"), "开启新会话会清空上下文"),
       name === "lead" ? "" : row("群成员", btn("移出群", "removeMember", "trash", "mini ghost destructive")),
     );
   }
@@ -42,7 +42,7 @@
     const field = $("input", label);
     if (!field) {
       const edit = document.createElement("input");
-      edit.className = "field";
+      edit.className = "input";
       edit.setAttribute("aria-label", "职责");
       edit.value = label.textContent;
       label.replaceChildren(edit);
@@ -131,7 +131,7 @@
     ],
     palette: () => [
       "搜索",
-      `<input class="field" placeholder="搜索群、成员、消息和任务" aria-label="搜索" data-filter>
+      `<input class="input" placeholder="搜索群、成员、消息和任务" aria-label="搜索" data-filter>
       <div class="stack">${[
         ["folder", "Quattro", "群", "chat"],
         ["person", "mira", "成员", "profile"],
@@ -172,7 +172,7 @@
     deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
     editDoc: (app) => [
       "编辑资料",
-      `<textarea class="field edit-doc">${Q.esc($(".detail .block", app).innerText)}</textarea>` + footer("保存"),
+      `<textarea class="input edit-doc">${Q.esc($(".detail .block", app).innerText)}</textarea>` + footer("保存"),
     ],
     versions: () => [
       "版本记录",
@@ -183,7 +183,7 @@
       "新建资料",
       field("文件名", "协作约定.md") +
         field("摘要") +
-        '<textarea class="field" placeholder="Markdown 正文"></textarea>' +
+        '<textarea class="input" placeholder="Markdown 正文"></textarea>' +
         footer("保存"),
     ],
     invite: () => ["允许其他电脑连接", Q.invite() + btn("返回远程控制", "remote", "reply", "ghost")],

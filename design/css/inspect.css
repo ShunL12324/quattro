@@ -1,55 +1,3 @@
-.browser {
-  gap: 0;
-}
-.path-line {
-  width: fit-content;
-  max-width: calc(100% - 2 * var(--row-pad));
-  border-radius: var(--r-inline);
-  gap: var(--hair);
-  margin-inline: var(--row-pad);
-  position: relative;
-  z-index: 2;
-}
-.path-line .btn {
-  min-width: 0;
-  font: var(--control);
-  padding-inline: var(--tight);
-}
-.path-line > .btn:first-child {
-  margin-left: calc(-1 * var(--tight));
-}
-.path-line .btn:last-child {
-  color: var(--text-3);
-}
-.ancestors {
-  position: relative;
-}
-.ancestors summary {
-  width: 26px;
-  height: 24px;
-}
-.ancestors > .stack {
-  position: absolute;
-  top: calc(100% + var(--tight));
-  left: calc(-1 * var(--section));
-  padding: var(--tight);
-  min-width: 120px;
-  box-shadow: var(--lift);
-  background: var(--surface-float);
-  border-radius: var(--r-row);
-  gap: var(--hair);
-  animation: arrive var(--step) var(--ease);
-}
-.ancestors .btn {
-  justify-content: start;
-}
-.file-items {
-  padding-top: var(--xs);
-  gap: 0;
-}
-.snippet .seg + .spread {
-  min-height: var(--compact);
-}
 .chart .amount,
 .chart .step-total {
   display: inline-block;
@@ -58,32 +6,6 @@
 }
 .chart .step-total {
   min-width: 4ch;
-}
-.snippet pre {
-  display: grid;
-  gap: var(--row-pad);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow: clip;
-}
-.snippet pre.split:not(.single) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.snippet pre span {
-  min-width: 0;
-  display: block;
-  padding: var(--tight);
-  border-radius: 6px;
-}
-.snippet pre.single span {
-  color: var(--text-2);
-}
-.snippet pre:not(.single) .removed {
-  background: var(--danger-soft);
-  text-decoration: line-through;
-}
-.snippet pre:not(.single) .added {
-  background: color-mix(in srgb, var(--ok) 9%, transparent);
 }
 .snippet pre[data-empty]::before {
   content: "新增文件，原来为空";

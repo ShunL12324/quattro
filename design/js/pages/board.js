@@ -361,7 +361,7 @@
       row.addEventListener("click", () => {
         if (app.clientWidth <= 965 && !app.classList.contains("collapsed")) $('[data-act="panel"]', app).click();
         message.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
-        animate($(".message-in", message), [{ background: Q.token("surface-press") }, { background: "transparent" }], 950);
+        animate($(".message-in", message), [{ background: Q.token("surface-press") }, { background: "transparent" }], "highlight");
       });
       list.append(row);
     }
@@ -385,7 +385,7 @@
     const [num, title, owner, stage, flag, children] = taskById(id, finished);
     const done = stage === 2;
     return `<div class="detail stack task-detail">
-      <div class="spread">${btn("任务", "back", "reply", "ghost mini")}<small>#${num}</small></div>
+      <div class="spread">${btn("任务", "back", "reply", "ghost mini back")}<small>#${num}</small></div>
       <h2>${title}</h2>
       <div class="line">${av(owner, 24)}${owner}${QEngines.engineMark(Q.team[owner][2], { size: 12 })}<span class="fill"></span>
         <span class="line ${done ? "ok" : ""}">${i("stage-" + stages[stage][0], 16)}${stages[stage][1]}</span>${flag || ""}</div>
@@ -404,7 +404,7 @@
       <div class="task-actions spread wrap">
         ${btn("在对话中引用", "cite", "hash", "", `data-id="${num}"`)}
         ${children ? "<small>子任务全部完成后，父任务自动完成。</small>" :
-          btn(done ? "重新打开" : "完成", "taskStatus", done ? "retry" : "check", "ghost", `data-id="${num}"`)}
+          btn(done ? "重新打开" : "完成", "taskStatus", done ? "retry" : "check", "ghost task-status", `data-id="${num}"`)}
       </div>
     </div>`;
   }

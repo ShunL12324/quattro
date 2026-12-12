@@ -471,3 +471,15 @@
     margin-left: var(--tight);
   }
 }
+
+:is(.message, .notice, .wake-note).flash {
+  animation: msg-flash var(--highlight) var(--ease);
+}
+@keyframes msg-flash {
+  from {
+    background: var(--surface-press);
+  }
+  to {
+    background: transparent;
+  }
+}
