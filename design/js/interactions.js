@@ -234,7 +234,7 @@
       case "motion":
         root.dataset.motion = Q.reduced() ? "full" : "reduce";
         if (Q.reduced()) Q.finishMotion();
-        b.setAttribute("aria-checked", Q.reduced());
+        all('[role="switch"][data-act=motion]').forEach((el)=>el.setAttribute("aria-checked",Q.reduced()));
         Q.toolbar?.();
         break;
       case "theme":
