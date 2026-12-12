@@ -81,11 +81,18 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
   },
   library_added: {
     icon: "file",
-    text: ({ by, name, summary }) => i18n.t("notices:library_added", { by: who(by), name, summary }),
+    // a file without a summary (an image, a PDF) is named alone
+    text: ({ by, name, summary }) =>
+      summary
+        ? i18n.t("notices:library_added", { by: who(by), name, summary })
+        : i18n.t("notices:library_added_file", { by: who(by), name }),
   },
   library_updated: {
     icon: "edit",
-    text: ({ by, name, summary }) => i18n.t("notices:library_updated", { by: who(by), name, summary }),
+    text: ({ by, name, summary }) =>
+      summary
+        ? i18n.t("notices:library_updated", { by: who(by), name, summary })
+        : i18n.t("notices:library_updated_file", { by: who(by), name }),
   },
   library_removed: {
     icon: "trash",

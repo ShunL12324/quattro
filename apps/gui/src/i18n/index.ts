@@ -35,6 +35,7 @@ export const NAMESPACES = [
   "tasks",
   "changes",
   "files",
+  "library",
   "members",
   "activity",
   "notices",

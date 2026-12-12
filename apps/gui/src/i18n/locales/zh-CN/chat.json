@@ -10,7 +10,8 @@
     "decided": "已决定",
     "via": "来自{{channel}}",
     "viaVoice": "{{channel}}语音",
-    "pushedTo": "已推{{channel}}"
+    "pushedTo": "已推{{channel}}",
+    "saveToLibrary": "把附件存入群资料"
   },
   "readMark": {
     "read": "已读",
@@ -48,7 +49,8 @@
     "open": "{{name}} · 点击打开"
   },
   "markdown": {
-    "openTask": "查看任务 #{{id}} {{title}}"
+    "openTask": "查看任务 #{{id}} {{title}}",
+    "openLibrary": "在群资料里打开 {{name}}"
   },
   "relay": {
     "from": "来自",
