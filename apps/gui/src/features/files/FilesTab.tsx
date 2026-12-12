@@ -7,7 +7,7 @@ import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { fileSize } from "../../lib/format";
-import { reveal } from "../../lib/reveal";
+import { openDownload, reveal } from "../../lib/reveal";
 import { useStore } from "../../lib/store";
 import { Detail } from "../panel/Detail";
 
@@ -139,16 +139,25 @@ function Preview({
         </span>
       }
       tools={
-        // a paired computer's folders are not on this one
-        inTauri &&
-        !isRemote(groupId) && (
+        // a paired computer's file is not on this one: it comes over to Downloads and opens there
+        isRemote(groupId) ? (
           <button
             className="btn btn--sm btn--ghost"
-            onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}
+            onClick={() => void openDownload(api.fileUrl(groupId, entry.path), entry.name)}
           >
-            <Icon name="folder" size={14} />
-            {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
+            <Icon name="external" size={14} />
+            {t("download")}
           </button>
+        ) : (
+          inTauri && (
+            <button
+              className="btn btn--sm btn--ghost"
+              onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}
+            >
+              <Icon name="folder" size={14} />
+              {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
+            </button>
+          )
         )
       }
     >
