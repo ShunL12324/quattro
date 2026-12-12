@@ -26,14 +26,9 @@ window.Q = (() => {
   const engine = (n) => `<span class="line dim">${QEngines.engineMark(team[n][2], { size: 14 })}${team[n][3]}</span>`;
   const query = new URLSearchParams(location.search);
   const root = document.documentElement;
-  const pref = matchMedia("(prefers-reduced-motion: reduce)");
   root.dataset.theme = query.get("theme") === "paper" ? "paper" : "graphite";
-  root.dataset.motion = query.get("motion") === "reduce" || pref.matches ? "reduce" : "full";
-  pref.addEventListener("change", () => {
-    root.dataset.motion = pref.matches ? "reduce" : "full";
-    if (pref.matches) Q.finishMotion();
-    Q.toolbar?.();
-  });
+  // Match the desktop preference. A shared preview link may opt into reduced motion.
+  root.dataset.motion = query.get("motion") === "reduce" ? "reduce" : "full";
   const reduced = () => root.dataset.motion === "reduce";
   const token = (k) =>
     getComputedStyle(root)
