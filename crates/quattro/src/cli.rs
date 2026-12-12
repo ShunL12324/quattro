@@ -1060,7 +1060,10 @@ fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
                 println!("{}\npath: {}\n", crate::library::format_doc(&d), v["path"].as_str().unwrap_or_default());
                 match v["text"].as_str() {
                     Some(t) => println!("{}", t.trim_end()),
-                    None => println!("(not text, or too large to print: open the file at its path)"),
+                    None if v["too_large"] == true => {
+                        println!("(too large to print here: read the file at its path, in parts)")
+                    }
+                    None => println!("(not text: open the file at its path)"),
                 }
             }
         }

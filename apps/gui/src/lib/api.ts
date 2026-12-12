@@ -146,6 +146,8 @@ export interface LibraryDoc {
 export interface LibraryRead extends LibraryDoc {
   path: string;
   text: string | null;
+  /** Larger than a body is returned: `text` is null for that, not because it is not text. */
+  too_large?: boolean;
 }
 /** An earlier version of a document, kept on every change. */
 export interface LibraryVersion {

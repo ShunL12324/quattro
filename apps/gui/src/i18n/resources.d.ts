@@ -335,6 +335,7 @@ export interface Resources {
     "removeTitle": "Remove {{name}}?";
     "removeBody": "It leaves the library. Its versions are kept, so it can be restored.";
     "noPreview": "This file is not text, so it isn't shown here. Open it to see it.";
+    "tooLarge": "This file is too large to show here. Open it to see it.";
     "newTitle": "New document";
     "save": "Save";
     "name": "Name";
