@@ -1,25 +1,55 @@
-// Page C · task detail sheet; the whole window behind it dims evenly.
-Q.pages.detail = (host) => {
-  const { I, E, M, tile, track } = Q;
-  const files = [["src/auth/session.rs", 22, 6, "M"], ["src/auth/session_test.rs", 14, 0, "A"], ["web/src/api/client.ts", 2, 3, "M"]];
-  const diff = [["hunk", "@@ src/auth/session.rs:41 @@"], ["", "     let token = store.access_token()?;"], ["del", "-    if token.expired() { return Err(Error::Unauthorized) }"], ["add", "+    if token.expired() {"], ["add", "+        let token = refresh(&store).await?;"], ["add", "+        return replay(req, token).await;"], ["add", "+    }"]];
-  const timeline = [["stage-review", "交给评审", "14:31", "根因是 session 过期后没刷新 token。修复和两个测试在 q/12-login-fix。"], ["stage-active", "找到原因，开始修", "14:19"], ["stage-active", "开始调查", "14:05"], ["stage-queued", "lead 建卡并分派给 be", "14:02"]];
-
-  host.innerHTML = Q.win(`<div class="shell shell--panel">${Q.rail()}<section class="canvas"><div class="chat-col"><div class="chat-scroll">${Q.chatBody()}</div>${Q.composerStatic()}</div></section>${Q.panel()}
-
-    <div class="sheet"><div class="sheet-head">
-      <div class="sheet-bar"><span class="mono t4">#12</span><span class="stage">${I("stage-active", 14)}进行中</span>${Q.flag("review")}<span class="grow"></span><button class="icon-btn" title="在编辑器打开">${I("external", 16)}</button><button class="icon-btn">${I("close", 16)}</button></div>
-      <h2>登录页 500 报错修复</h2>
-      <div>${track(1, { lg: true, labels: ["待开始 · 2m", "进行中 · 30m", "已完成"] })}</div></div>
-      <div class="sheet-body">
-        <dl class="facts"><dt>负责人</dt><dd>${tile(M.be, "av--sm")}be · ${E("codex", { size: 12 })}Codex</dd><dt>分派</dt><dd>${tile(M.lead, "av--sm")}lead · 14:02</dd><dt>分支</dt><dd>${I("branch", 14)}<span class="mono">q/12-login-fix</span></dd></dl>
-        <div class="seg seg--fill" data-seg><span class="thumb"></span><button>${I("stages", 14)}进展 4</button><button class="on">${I("branch", 14)}变更 <span class="diff-stat"><span class="add">+38</span><span class="del">−9</span></span></button><button>${I("chat", 14)}消息 4</button></div>
-        <div class="files">${files.map(([f, a, d, k]) => `<div class="file-row"><span class="file-k">${k}</span><span class="file-name">${f}</span><span class="diff-bar"><i class="a" style="flex:${a}"></i><i class="d" style="flex:${d}"></i></span><span class="diff-stat"><span class="add">+${a}</span><span class="del">−${d}</span></span></div>`).join("")}</div>
-        <pre class="diff">${diff.map(([c, t]) => `<span class="${c}">${t.replace(/&/g, "&amp;")}</span>`).join("")}</pre>
-        <div class="sheet-actions"><span class="grow t3">通常由 lead 评审并合并。你也可以：</span><button class="btn btn--sm">${I("reply", 14)}打回给 be</button><button class="btn btn--sm btn--ghost">${I("close", 14)}取消任务</button></div>
-      </div></div></div>`)
-    + `<div class="grid g2" style="margin-top:14px">
-      <div class="cell"><span class="label">进展标签</span><div class="timeline" style="margin-top:14px">${timeline.map(([ic, what, when, quote]) => `<div class="tl"><span class="dot">${I(ic, 16)}</span><div><span class="what">${what}</span><span class="when">${when}</span>${quote ? `<div class="quote">${quote}</div>` : ""}</div></div>`).join("")}</div></div>
-      <div class="cell"><span class="label">按阶段给出的操作</span><table class="spec-table" style="margin-top:10px"><tbody><tr><td>待开始</td><td>提到最前 · 改派 · 取消</td></tr><tr><td>进行中</td><td>停止这一轮 · 改派 · 取消</td></tr><tr><td>+ 待评审</td><td>打回给负责人（附一句原因）· 取消</td></tr><tr><td>已完成</td><td>重新打开</td></tr></tbody></table><p class="cap">每个操作都在群里留一行事件，并 @ 相关成员。</p></div>
-    </div>`;
-};
+(() => {
+  const { i, tool, btn, toggle, av, engine, team, runs, usage, metrics, sheet } = Q;
+  const row = (title,value,help="") => `<div class="row-setting spread"><div class="fill">${title}${help?`<br><small>${help}</small>`:""}</div>${value}</div>`;
+  const file = (name,icon="file",action="preview",meta="")=>`<button class="line file" data-act="${action}">${i(icon)}<span class="clip fill">${name}</span><small>${meta}</small></button>`;
+  const folder = (name,kids="")=>`<details ${kids?"open":""}><summary class="line">${i("chevron-right",14)}${i("folder")}${name}</summary><div class="stack listing">${kids||"<small>空文件夹</small>"}</div></details>`;
+  const doc = (name,info,by,time) => `<button class="stack document" data-act="libraryDoc">
+    <span class="line">${i(name.endsWith("svg")?"image":"file")}<b class="clip">${name}</b></span>
+    <span class="clip dim">${info}</span>
+    <span class="line meta">${av(by,18)}${by} · ${time}</span></button>`;
+  const back = title=>btn(title,"back","reply","mini ghost");
+  const content = key=>({
+    library:()=>`<div class="stack listing">
+      <div class="line section-title"><h3 class="fill">群资料</h3>${btn("新建","createDoc","plus","mini")}${tool("attach","添加文件","upload","mini")}</div>
+      ${doc("协作约定.md","任务分工、命名和发版前的检查项","lead","今天 10:15")}
+      ${folder("设计",doc("四季布偶.svg","成员头像 · 五个示例","mira","今天 14:19")+doc("尺寸说明.md","小尺寸轮廓与留白","iris","昨天 17:04"))}
+      ${folder("发版记录",doc("桌面端 0.1.19.md","远程文件、群资料与同步","kai","昨天 16:20"))}
+    </div>`,
+    libraryDoc:()=>`<div class="stack detail"><div class="spread">${back("资料")}${tool("more","更多操作","docMenu")}</div>
+      <h2>四季布偶.svg</h2><small>mira · 今天 14:19 · 82 KB</small>${sheet()}
+      <div class="line wrap">${btn("打开","art","external")}${btn("版本","versions","clock")}</div></div>`,
+    changes:()=>`<div class="stack listing"><div class="section-title line">${i("branch")}<b>quattro</b><span class="fill"></span>主目录</div>
+      <small class="file">q/104-library-tab · 3 个文件</small>
+      ${file("LibraryTab.tsx","file","diff","+54  −8")}${file("library.css","file","diff","+32  −2")}${file("zh-CN.json","file","diff","+18")}
+      <div class="section-title line"><b>最近提交</b></div>
+      ${file("支持浏览群资料","branch","diff","a42f3c9")}${file("添加版本记录","branch","diff","c8df972")}
+    </div>`,
+    diff:()=>`<div class="stack detail">${back("改动")}<h2>LibraryTab.tsx</h2><small>apps/gui/src/features/library</small><pre>  const versions = await history(path);\n<span class="alert">− setCurrent(versions[0]);</span>\n<span class="ok">+ if (versions.length) {\n+   setCurrent(versions[0]);\n+ }</span></pre></div>`,
+    files:()=>`<div class="stack listing"><div class="line section-title"><b class="fill">quattro</b>${tool("external","打开文件夹","folder","mini")}</div>
+      ${folder("apps",file("gui","folder","folder"))}${folder("crates")}${folder("design",folder("brand",file("四季布偶.svg","image"))+file("design.html"))}${file("Cargo.toml")}${file("README.md")}</div>`,
+    preview:()=>`<div class="detail stack">${back("文件")}<h2>四季布偶.svg</h2><small>design / brand · 82 KB</small>${sheet()}${btn("下载到这台电脑并打开","download","download","primary")}</div>`,
+    group:()=>`<div class="stack detail"><h3>群设置</h3>${row("群名","Quattro")}${row("工作目录",tool("folder","打开工作目录","folder"),"C:/Projects/quattro")}
+      ${row("暂停成员",toggle("暂停成员",false),"暂停期间不再叫醒成员")}
+      ${row("群说明",tool("edit","编辑群说明","edit"),"桌面端体验和后台服务")}${btn("归档群","archive","folder","ghost")}</div>`,
+  })[key]?.();
+  function profile(n) {
+    const run=runs[n];
+    return `<div class="profile"><div class="profile-in stack" data-name="${n}">
+      <div class="line">${tool("reply","返回对话","chat")}${av(n,56)}<div class="fill"><h1>${n}</h1><span class="dim">${team[n][1]}</span></div>${engine(n)}</div>
+      ${run&&n!=="iris"?`<div class="stack block"><div class="spread wrap"><h3>当前一轮</h3>${metrics(run)}</div>${usage(run)}<div class="spread">${btn("运行日志","log","terminal","mini ghost")}${btn("停止本轮","stop","stop","mini")}</div></div>`:""}
+      ${n==="iris"?row("16:30 叫醒","检查头像导出"):n==="otto"?row("运行中的程序","预览服务 · 5173"):""}
+      <div class="stack block"><h3>成员设置</h3>
+        ${row("职责",btn("编辑","edit","edit","mini"),team[n][1])}
+        ${row("模型",engine(n))}
+        ${n==="iris"?"":row("用量","今天 1.2M · 累计 8.4M tokens")}
+      </div>
+      <div class="stack block"><h3>最近运行</h3>
+        ${file("今天 13:42　18 步 · 6分 12秒","stage-done","log","查看日志")}
+        ${file("今天 10:26　7 步 · 1分 39秒","stage-done","log","查看日志")}
+      </div>
+    </div></div>`;
+  }
+  const empty=()=>`<div class="blank stack">${QLogo.mark({size:54})}<h1>新建第一个群</h1>
+    <p class="dim">选一个工作目录，再为这个群指定负责人。</p>${btn("新建群","new","plus","primary")}</div>`;
+  Object.assign(Q,{row,content,profile,empty});
+})();
