@@ -89,6 +89,11 @@ export function ChatView({ groupId }: { groupId: number }) {
       <div
         className="chat-scroll"
         ref={scroller}
+        // a jump to a message (a quote, a task's related message) focuses its row first: the chat
+        // stops keeping to the bottom, which would pull it back while rows load and lay out
+        onFocus={(e) => {
+          if (/^m\d+$/.test(e.target.id)) stick.current = false;
+        }}
         onScroll={async (e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;

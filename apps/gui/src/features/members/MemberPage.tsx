@@ -4,12 +4,18 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Icon, WorkDot } from "../../design";
 import { useForms } from "../../design/helpers";
-import { ENGINES, type Member, type Run } from "../../lib/api";
+import { ENGINES, type Member, type Run, RUNS_PAGE } from "../../lib/api";
 import { activityLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { RunLog } from "./RunLog";
+
+/** Lines of a run's log shown at first, and loaded each time earlier output is asked for. */
+const LOG_LINES = 400;
+
+/** Bytes a text takes as UTF-8 (log offsets are bytes). */
+const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 
 export function MemberPage({ groupId, name }: { groupId: number; name: string }) {
   const { t } = useTranslation(["members", "common"]);
@@ -19,10 +25,24 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   const m = members.find((x) => x.name === name);
   const forms = useForms(members);
   const [runs, setRuns] = useState<Run[]>([]);
+  // older runs than the ones listed can be asked for
+  const [moreRuns, setMoreRuns] = useState(false);
+  const [loadingRuns, setLoadingRuns] = useState(false);
   const [openRun, setOpenRun] = useState<number | null>(null);
-  // the open run's log, kept with the run it belongs to
-  const [log, setLog] = useState<{ run: number; text: string } | null>(null);
-  const logText = log && log.run === openRun ? log.text : null;
+  // the open run's log, kept with the run it belongs to: its live last part (`start`: the byte
+  // offset it begins at; null from an older daemon, which cannot page back) and the earlier
+  // output loaded in front of it
+  const [log, setLog] = useState<{ run: number; text: string; start: number | null } | null>(null);
+  // (`joins`: the live part's start it was loaded in front of; a live part read anew leaves it out)
+  const [earlier, setEarlier] = useState<{ run: number; joins: number; text: string; start: number } | null>(null);
+  // once earlier output is loaded, the live part keeps every new line, so the two stay joined
+  const keepAll = useRef(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const shownLog = log && log.run === openRun ? log : null;
+  const shownEarlier =
+    earlier && shownLog && earlier.run === openRun && earlier.joins === shownLog.start ? earlier : null;
+  const logText = shownLog && (shownEarlier?.text ?? "") + shownLog.text;
+  const earliestShown = shownEarlier?.start ?? shownLog?.start ?? null;
   // from a failure notice: open the newest run as soon as the runs are known
   const openLatest = useStore((s) => s.openLatestRun);
   if (openLatest && runs.length && openRun === null) setOpenRun(runs[0].id);
@@ -37,7 +57,14 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     let active = true;
     api.runs(groupId, name).then(
       (list) => {
-        if (active) setRuns(list);
+        if (!active) return;
+        // the newest page again, with this member's older pages already loaded kept below it
+        const oldest = list[list.length - 1]?.id ?? Infinity;
+        setRuns((prev) => {
+          const older = prev.filter((r) => r.group_id === groupId && r.member === name && r.id < oldest);
+          if (!older.length) setMoreRuns(list.length >= RUNS_PAGE);
+          return [...list, ...older];
+        });
       },
       () => {
         if (active) setRuns([]);
@@ -47,6 +74,20 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       active = false;
     };
   }, [api, groupId, name, m?.status, runSeq]);
+  const loadOlderRuns = async () => {
+    const oldest = runs[runs.length - 1]?.id;
+    if (!oldest || loadingRuns) return;
+    setLoadingRuns(true);
+    try {
+      const older = await api.runs(groupId, name, oldest);
+      setRuns((prev) => [...prev, ...older.filter((r) => r.id < (prev[prev.length - 1]?.id ?? Infinity))]);
+      setMoreRuns(older.length >= RUNS_PAGE);
+    } catch (e) {
+      actions.fail(String((e as Error).message));
+    } finally {
+      setLoadingRuns(false);
+    }
+  };
   const openRunStatus = runs.find((run) => run.id === openRun)?.status;
   useEffect(() => {
     if (openRun === null) return;
@@ -54,19 +95,36 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     let timer: ReturnType<typeof setTimeout>;
     let end = 0;
     let tail = "";
+    let start: number | null = 0;
+    // read from the end again (another run, or this one just ended): earlier output starts over
+    keepAll.current = false;
     const refresh = () =>
-      api.runLogTail(groupId, openRun, end).then(
+      api.runLogTail(groupId, openRun, end, LOG_LINES).then(
         (page) => {
           if (active) {
             if (typeof page === "string") {
               tail = page;
+              start = null;
             } else if (page.end !== end || page.text) {
-              const text = page.before === end ? tail + page.text : page.text;
-              const lines = text.split("\n");
-              tail = lines.slice(text.endsWith("\n") ? -401 : -400).join("\n");
+              const appended = end > 0 && page.before === end;
+              let text = appended ? tail + page.text : page.text;
+              if (!appended) {
+                start = page.before;
+                // a new page (the first, or the log grew by more than a page): earlier output
+                // loaded in front of an old one no longer joins it
+                keepAll.current = false;
+              }
+              if (!keepAll.current) {
+                // the last lines; what is cut stays reachable as earlier output
+                const lines = text.split("\n");
+                const kept = lines.slice(text.endsWith("\n") ? -(LOG_LINES + 1) : -LOG_LINES).join("\n");
+                start = (start ?? 0) + utf8Length(text.slice(0, text.length - kept.length));
+                text = kept;
+              }
+              tail = text;
               end = page.end;
             }
-            setLog({ run: openRun, text: tail });
+            setLog({ run: openRun, text: tail, start });
             if (openRunStatus === "running") timer = setTimeout(refresh, 5000);
           }
         },
@@ -83,6 +141,26 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       clearTimeout(timer);
     };
   }, [api, groupId, openRun, openRunStatus]);
+  const loadEarlier = async () => {
+    if (openRun === null || !shownLog?.start || !earliestShown || loadingEarlier) return;
+    const run = openRun,
+      joins = shownLog.start;
+    setLoadingEarlier(true);
+    try {
+      const page = await api.runLogBefore(groupId, run, earliestShown, LOG_LINES);
+      keepAll.current = true;
+      setEarlier((cur) => ({
+        run,
+        joins,
+        text: page.text + (cur && cur.run === run && cur.joins === joins ? cur.text : ""),
+        start: page.before,
+      }));
+    } catch (e) {
+      actions.fail(String((e as Error).message));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
   const toggleLog = (id: number) => {
     setOpenRun((cur) => (cur === id ? null : id));
   };
@@ -104,10 +182,21 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             </span>
             <Icon name={openRun === r.id ? "chevron-down" : "chevron-right"} size={14} />
           </button>
-          {openRun === r.id && logText !== null && <RunLog text={logText} />}
+          {openRun === r.id && logText !== null && (
+            <RunLog
+              text={logText}
+              earlier={earliestShown ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
+            />
+          )}
         </Fragment>
       ))}
       {!runs.length && <div className="panel-quiet">{t("page.noRuns")}</div>}
+      {moreRuns && (
+        <button type="button" className="run-row run-more" disabled={loadingRuns} onClick={() => void loadOlderRuns()}>
+          <Icon name="chevron-down" size={14} />
+          <span className="t3 grow">{t("page.olderRuns")}</span>
+        </button>
+      )}
     </div>
   );
   if (!m)

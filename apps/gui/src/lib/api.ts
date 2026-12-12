@@ -277,6 +277,9 @@ export interface MemberConfig {
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
+/** How many runs a member page lists at a time. */
+export const RUNS_PAGE = 20;
+
 /** An error's text, in the language in use (keep the error, call this when rendering). */
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e ?? ""));
 
@@ -355,7 +358,10 @@ export interface ChangeRoot {
   branch: string;
   base: string | null;
   files: { path: string; status: string }[];
+  /** The first 30 commits not yet in `base`. */
   ahead: Commit[];
+  /** How many there are in all (older daemons leave it out: then 30 may mean more). */
+  ahead_total?: number;
   recent: Commit[];
 }
 export interface Commit {
@@ -470,7 +476,11 @@ export class Api {
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
-    this.gcall<{ roots: ChangeRoot[]; stale?: boolean }>("GET", id, `/changes${fresh ? "?fresh=true" : ""}`);
+    this.gcall<{ roots: ChangeRoot[]; stale?: boolean; roots_hidden?: number }>(
+      "GET",
+      id,
+      `/changes${fresh ? "?fresh=true" : ""}`,
+    );
   diff = (id: number, root: string, what: string, file?: string) =>
     this.gcall<{ text: string }>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
   /** Where an attachment's bytes are served (image previews, opening it in a browser). */
@@ -501,8 +511,11 @@ export class Api {
   imLang = (id: string, lang: string) => this.call("PATCH", `/api/im/${id}`, { lang });
   deleteGroup = (id: number) => this.gcall("DELETE", id, "");
 
-  messages = (id: number, opts: { after?: number; before?: number; limit?: number } = {}) => {
+  /** A page of the group's messages: the newest ones between `after` and `before`; with `card`, only
+   *  those that may name that card (an older daemon ignores it: the caller checks each message). */
+  messages = (id: number, opts: { after?: number; before?: number; limit?: number; card?: number } = {}) => {
     const q = new URLSearchParams();
+    if (opts.card) q.set("card", String(opts.card));
     if (opts.after) q.set("after", String(opts.after));
     if (opts.before) q.set("before", String(opts.before));
     q.set("limit", String(opts.limit ?? 200));
@@ -553,8 +566,19 @@ export class Api {
     patch: { title?: string; body?: string; status?: CardStatus; flags?: CardFlag[]; assignee?: string },
   ) => this.gcall<Card>("PATCH", id, `/cards/${cardId}`, patch);
 
-  runs = (id: number, member?: string) =>
-    this.gcall<Run[]>("GET", id, `/runs?limit=20${member ? `&member=${encodeURIComponent(member)}` : ""}`);
+  /** A member's runs, newest first: the latest `RUNS_PAGE`, or those before run `before`. */
+  runs = (id: number, member?: string, before?: number) =>
+    this.gcall<Run[]>(
+      "GET",
+      id,
+      `/runs?limit=${RUNS_PAGE}${member ? `&member=${encodeURIComponent(member)}` : ""}${before ? `&before=${before}` : ""}`,
+    );
+  /** The lines of a run's log that end where `before` starts (a byte offset): "earlier output". */
+  runLogBefore = (groupId: number, runId: number, before: number, lines = 400) =>
+    this.call<{ text: string; before: number; end: number }>(
+      "GET",
+      `${this.root(groupRef(groupId).host)}/runs/${runId}/log?page=1&lines=${lines}&before=${before}`,
+    );
   /** The last `lines` lines of a run's log (runs are numbered per computer: the group says which). */
   runLog = (groupId: number, runId: number, lines = 400) =>
     this.call<string>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}`);

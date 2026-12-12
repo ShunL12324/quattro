@@ -1205,6 +1205,20 @@ impl Store {
         Ok(st.query_map(params![group_id, after, before, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The newest messages before `before` whose text has `#card-N` or `#N` in it (a card's related
+    /// messages, beyond what the app has loaded; it filters out `#N0`, code and the like itself).
+    pub fn messages_naming(&self, group_id: i64, card: i64, before: Option<i64>, limit: i64) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? \
+             AND (instr(text, ?) > 0 OR instr(text, ?) > 0) ORDER BY id DESC LIMIT ?) ORDER BY id",
+        )?;
+        let (long, short) = (format!("#card-{card}"), format!("#{card}"));
+        let before = before.unwrap_or(i64::MAX);
+        Ok(st
+            .query_map(params![group_id, before, long, short, limit], message_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The newest messages after `after` not sent by `except`, oldest first: at most `limit`, and
     /// within about `max_bytes` of text (the newest one always).
     pub fn unseen(
@@ -1592,11 +1606,13 @@ impl Store {
         Ok(self.conn.query_row("SELECT * FROM runs WHERE id = ?", [id], run_row)?)
     }
 
-    pub fn runs(&self, group_id: i64, member: Option<&str>, limit: i64) -> Result<Vec<Run>> {
-        let mut st = self
-            .conn
-            .prepare("SELECT * FROM runs WHERE group_id = ? AND (? IS NULL OR member = ?) ORDER BY id DESC LIMIT ?")?;
-        Ok(st.query_map(params![group_id, member, member, limit], run_row)?.collect::<rusqlite::Result<_>>()?)
+    /// The newest runs before `before` (all when None), newest first.
+    pub fn runs(&self, group_id: i64, member: Option<&str>, before: Option<i64>, limit: i64) -> Result<Vec<Run>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM runs WHERE group_id = ? AND (? IS NULL OR member = ?) AND id < ? ORDER BY id DESC LIMIT ?",
+        )?;
+        let before = before.unwrap_or(i64::MAX);
+        Ok(st.query_map(params![group_id, member, member, before, limit], run_row)?.collect::<rusqlite::Result<_>>()?)
     }
 }
 
@@ -1659,6 +1675,22 @@ mod tests {
         migrate(&s.conn).unwrap();
         assert_eq!(s.member_by_name(g.id, "lead").unwrap().role, "");
         assert_eq!(s.member_by_name(g.id, "dev").unwrap().role, "负责人", "only a lead's default is cleared");
+    }
+
+    #[test]
+    fn a_cards_messages_are_found_past_any_page() {
+        let (s, g, _) = setup();
+        let say = |t: &str| s.insert_message(g.id, "boss", t, &[], "chat", &MessageExtra::default()).unwrap().id;
+        let first = say("start #card-7 please");
+        for _ in 0..5 {
+            say("unrelated");
+        }
+        let short = say("#7 is done");
+        say("#card-8 is next");
+        let found: Vec<i64> = s.messages_naming(g.id, 7, None, 10).unwrap().iter().map(|m| m.id).collect();
+        assert_eq!(found, [first, short]);
+        let older: Vec<i64> = s.messages_naming(g.id, 7, Some(short), 10).unwrap().iter().map(|m| m.id).collect();
+        assert_eq!(older, [first], "pages back from `before`");
     }
 
     #[test]
