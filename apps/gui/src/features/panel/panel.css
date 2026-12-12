@@ -607,11 +607,12 @@
   outline-offset: -2px;
 }
 
-.run-stats > .svgbox {
+/* the icon box is display: contents; the chevron itself turns */
+.run-stats > .svgbox > svg {
   transition: rotate var(--step) var(--flow);
 }
 
-.run-stats[aria-expanded="true"] > .svgbox {
+.run-stats[aria-expanded="true"] > .svgbox > svg {
   rotate: 90deg;
 }
 
