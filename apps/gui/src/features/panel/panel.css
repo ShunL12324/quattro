@@ -3,11 +3,6 @@
 /* the panel column holds two cards with a gutter between them (design/css/tasks.css) */
 .panel {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--gutter);
-  min-height: 0;
-  min-width: 0;
 }
 
 .team-surface,
@@ -34,13 +29,8 @@
 }
 
 .work-list {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: var(--xs);
   min-height: 0;
   padding: var(--panel-pad);
-  overflow: clip;
   container-type: inline-size;
 }
 
@@ -255,7 +245,7 @@
   min-width: 0;
 }
 
-.team-list .section-caption .grow {
+.team-list .section-caption .fill {
   flex: 1;
   text-align: right;
 }
@@ -360,11 +350,6 @@
 .member[data-status="idle"]:not(.waiting) b.clip {
   font-weight: 400;
   color: var(--text-2);
-}
-
-.idle-role {
-  opacity: 0;
-  transition: opacity var(--touch);
 }
 
 .member-summary:is(:hover, :focus-visible) .idle-role {
@@ -481,10 +466,6 @@
 
 .fold {
   display: flex;
-  flex: none;
-  margin-left: auto;
-  color: var(--text-4);
-  transition: rotate var(--step) var(--flow);
 }
 
 .open .fold {
@@ -537,14 +518,9 @@
   color: var(--text-4);
 }
 
-.progress > * {
-  flex: none;
-}
-
 .progress section {
   display: flex;
   flex-direction: column;
-  gap: var(--xs);
   min-width: 0;
 }
 
@@ -552,15 +528,6 @@
   margin: 0;
   font: var(--panel-label);
   color: var(--text-3);
-}
-
-.progress h4 small {
-  margin-left: var(--xs);
-}
-
-.progress .clip {
-  font: var(--item);
-  color: var(--text-2);
 }
 
 .recent-step {
@@ -585,26 +552,17 @@
 .run-stats {
   display: flex;
   align-items: center;
-  gap: var(--xs);
-  min-height: var(--regular);
   padding: 0;
   border: 0;
-  border-top: var(--stroke) solid var(--line);
-  border-radius: 0;
   background: transparent;
   font: inherit;
   color: inherit;
-  white-space: nowrap;
   cursor: pointer;
 }
 
 .run-stats .model-label {
   gap: var(--xs);
   color: inherit;
-}
-
-.run-stats:focus-visible {
-  outline-offset: -2px;
 }
 
 /* the icon box is display: contents; the chevron itself turns */
@@ -658,7 +616,7 @@
   box-shadow: none;
 }
 
-.member-tools .grow {
+.member-tools .fill {
   flex: 1;
 }
 

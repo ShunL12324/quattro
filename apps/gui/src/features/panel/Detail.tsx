@@ -51,7 +51,7 @@ export function Detail({
           <Icon name="reply" size={14} />
           {back}
         </button>
-        <span className="grow" />
+        <span className="fill" />
         {tools}
       </div>
       <h2 className="pdetail-title">{title}</h2>

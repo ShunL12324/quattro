@@ -28,9 +28,9 @@
   color: var(--text-3);
 }
 
+/* the kit says --tight here too; restated because the list rule above would win otherwise */
 .branch-name {
   gap: var(--tight);
-  min-height: var(--panel-row);
 }
 
 .branch-name .clip {
@@ -40,25 +40,13 @@
   white-space: nowrap;
 }
 
-/* the repository's name gives way to the branch when the line is short */
-.branch-name .repo {
-  max-width: 42%;
-  font: var(--item);
-  color: var(--text-2);
-}
-
 .branch-name small {
-  flex: none;
   font-variant-numeric: var(--numbers);
 }
 
 :is(.branch-name, .panel-note) > .svgbox {
   flex: none;
   color: var(--text-4);
-}
-
-.panel-note {
-  padding-block: var(--sm);
 }
 
 /* the recent commits under their own label, set apart by a rule */

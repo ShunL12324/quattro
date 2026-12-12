@@ -83,7 +83,7 @@ export function TaskDetail({ card }: { card: Card }) {
           ) : (
             <span className="none">{t("unassigned")}</span>
           )}
-          <span className="grow" />
+          <span className="fill" />
           <span className={`task-stage-name ${done ? "done" : ""}`}>
             <Icon name={stageIcon(card)} size={16} />
             {t(`common:stage.${card.status}`)}
@@ -154,7 +154,7 @@ export function TaskDetail({ card }: { card: Card }) {
             <Icon name="hash" size={14} />
             {t("cite")}
           </button>
-          <span className="grow" />
+          <span className="fill" />
           {kids.length > 0 ? (
             <span className="quiet task-hint">{t("parentHint")}</span>
           ) : !done ? (

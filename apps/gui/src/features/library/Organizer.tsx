@@ -196,7 +196,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           <Icon name="reply" size={14} />
           {t("back")}
         </button>
-        <span className="grow" />
+        <span className="fill" />
         <small>{t("organize")}</small>
       </div>
 
@@ -269,7 +269,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           <b ref={selCount} />
           {t("selected", { count: chosen.length })}
         </span>
-        <span className="grow" />
+        <span className="fill" />
         <button
           type="button"
           className="btn mini"
@@ -318,7 +318,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
               {batch?.names[0] === d.name && (
                 <div className="batch-undo" role="status">
                   <Icon name={batch.moved ? "folder" : "trash"} />
-                  <span className="grow">
+                  <span className="fill">
                     {batch.moved
                       ? t("movedN", { count: batch.names.length })
                       : t("removedN", { count: batch.names.length })}

@@ -138,7 +138,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
             {r.branch && (
               <>
                 <Icon name="branch" size={14} />
-                <span className="clip grow">{r.branch}</span>
+                <span className="clip fill">{r.branch}</span>
               </>
             )}
             {r.files.length > 0 && <small>{t("fileCount", { count: r.files.length })}</small>}

@@ -109,7 +109,7 @@ export function ModelPicker({
               <>{t("setup.modelsFrom", { engine: name ?? engine })}</>
             )}
           </span>
-          <span className="grow" />
+          <span className="fill" />
           <button
             type="button"
             className="tool mini"

@@ -25,36 +25,14 @@
   white-space: nowrap;
 }
 
-.board > .board-head {
-  min-height: var(--panel-row);
-  margin: 0 var(--row-pad);
-}
-
 .board-head small {
   font: var(--meta);
   color: var(--text-3);
   font-variant-numeric: var(--numbers);
 }
 
-.board-head .dial {
-  width: var(--lg);
-  height: var(--lg);
-}
-
 .dial {
   flex: none;
-  width: 38px;
-  height: 38px;
-  color: var(--line);
-  overflow: visible;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 3.6;
-  stroke-linecap: round;
-}
-
-.dial .earned {
-  color: var(--ok);
 }
 
 .dial .ok {
@@ -138,29 +116,9 @@
 
 /* ------------------------------------------------------------------ a card */
 
-.task-card {
-  --task-pad: var(--tight);
-
-  display: grid;
-  grid-template-columns: calc(var(--row-pad) + var(--section)) minmax(0, 1fr);
-  align-items: start;
-  border-radius: var(--r-row);
-  transition: background var(--fade);
-}
-
 .task-card:has(> .task-body:hover),
 .task-card.marked {
   background: var(--inset);
-}
-
-.task-state {
-  display: grid;
-  place-items: center;
-  width: var(--compact);
-  height: var(--compact);
-  margin: calc(var(--task-pad) - var(--xs)) 0 0 calc(var(--row-pad) - var(--tight));
-  border-radius: 50%;
-  color: var(--text-3);
 }
 
 .done > .task-state,
@@ -168,37 +126,14 @@
   color: var(--ok);
 }
 
-.task-state .ic-check {
-  padding: var(--hair);
-  border-radius: 50%;
-  background: var(--ok);
-  color: var(--surface-panel);
-}
-
 .task-body {
   display: flex;
   flex-direction: column;
-  gap: var(--xs);
-  width: 100%;
   min-width: 0;
-  padding: var(--task-pad) var(--row-pad) var(--task-pad) 0;
-  border-radius: inherit;
-  text-align: left;
 }
 
 .task-title {
-  font: var(--item);
-  color: var(--text-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
   transition: color var(--step);
-}
-
-.done .task-title {
-  color: var(--text-4);
 }
 
 .task-meta {
@@ -228,10 +163,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.task-count {
-  margin-right: var(--hair);
-}
-
 .task-tag {
   display: inline-flex;
   align-items: center;
@@ -253,12 +184,6 @@
 
 .task-tag.bad {
   color: var(--danger);
-}
-
-/* a parent in progress: its subtasks under it */
-.subtasks {
-  grid-column: 2;
-  margin: 0 var(--row-pad) var(--sm) 0;
 }
 
 .subtask {
@@ -305,32 +230,6 @@
   pointer-events: none;
 }
 
-/* a card landing in 已完成 (Board.tsx useLanding) and the check flying into the ring */
-.board .landing {
-  position: relative;
-  z-index: 2;
-  background: var(--surface-raised);
-  pointer-events: none;
-}
-
-.board .landing .task-title {
-  color: var(--text-1);
-}
-
-.flight {
-  position: fixed;
-  z-index: var(--z-toast);
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--ok);
-  color: var(--surface-panel);
-  pointer-events: none;
-  transform-origin: center;
-}
-
 @media (max-height: 820px) {
   .board-stage-title {
     min-height: var(--compact);
@@ -375,13 +274,11 @@
 .task-sec {
   display: flex;
   flex-direction: column;
-  gap: var(--xs);
 }
 
 .task-sec h4 {
   font: var(--meta);
   font-weight: 600;
-  color: var(--text-3);
 }
 
 .detail-tasks {
@@ -402,13 +299,9 @@
   display: flex;
   align-items: center;
   gap: var(--sm);
-  min-height: var(--row);
-  padding: var(--xs) var(--sm);
   margin-inline: calc(var(--sm) * -1);
-  border-radius: var(--r-row);
   font: var(--meta);
   color: var(--text-2);
-  text-align: left;
 }
 
 .task-link-kind {
@@ -441,7 +334,6 @@
 .task-msg {
   flex-direction: column;
   align-items: stretch;
-  gap: var(--hair);
 }
 
 .task-msg-head {
@@ -470,7 +362,6 @@
 .task-usage {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: var(--xs) var(--md);
   font: var(--meta);
   color: var(--text-3);
@@ -480,18 +371,11 @@
 .task-usage b {
   font-size: var(--text-sm);
   font-weight: 500;
-  color: var(--text-1);
 }
 
 .task-facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
   gap: var(--xs) var(--md);
   font: var(--meta);
-}
-
-.task-facts dt {
-  color: var(--text-4);
 }
 
 .task-facts dd {

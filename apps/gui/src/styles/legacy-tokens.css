@@ -1,9 +1,0 @@
-/* Legacy token names, mapped onto the design system's tokens (design/css/tokens.css, imported
- * before this file). Only the side panel still reads these two; its redesign (#card-216) switches
- * it to the design names, and this file is deleted then. The design-tokens lint rule
- * (scripts/stylelint-design-tokens.mjs) rejects any new use of them. */
-
-:root {
-  --lh-xs: 18px;
-  --weight-semibold: 600;
-}

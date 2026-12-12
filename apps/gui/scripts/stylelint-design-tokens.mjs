@@ -1,8 +1,8 @@
 // Stylelint rule `quattro/design-tokens`: the app draws with the design system's values
 // (design/ is the source, lib design-is-source). In the governed properties a value is either a
 // token from design/css/tokens.css or a literal the design's own component CSS uses for that kind
-// of property; anything else is drift, and fails the check. Legacy aliases (styles/legacy-tokens.css)
-// and var() names nobody defines fail too. A need design/ has no value for goes to stella, not here.
+// of property; anything else is drift, and fails the check. Legacy alias names (the
+// retired styles/legacy-tokens.css) and var() names nobody defines fail too. A need design/ has no value for goes to stella, not here.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,17 +33,19 @@ const DESIGN_SHEETS = [...read(join(designCss, "kit.css")).matchAll(/@import\s+"
 const definedIn = (text) => [...text.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
 const declsIn = (text) => [...text.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:\s*([^;{}]+)/g)].map((m) => [m[1], m[2]]);
 
-const tokens = new Set(definedIn(read(join(designCss, "tokens.css"))));
-const legacy = new Map(
-  [...read(join(src, "styles", "legacy-tokens.css")).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [
-    m[1],
-    m[2].trim(),
-  ]),
+// design tokens, and custom properties the kit's component sheets define for their own parts
+const tokens = new Set(
+  ["tokens", ...DESIGN_SHEETS].flatMap((sheet) => definedIn(read(join(designCss, `${sheet}.css`)))),
 );
+// Legacy alias names (styles/legacy-tokens.css is gone since #card-225): a use names its replacement.
+const legacy = new Map([
+  ["--lh-xs", "--meta's 18px line"],
+  ["--weight-semibold", "600"],
+]);
 // Custom properties the app sets itself: in its stylesheets, or inline from components.
 const local = new Set();
 for (const f of readdirSync(src, { recursive: true, encoding: "utf8" })) {
-  if (!/\.(css|tsx?)$/.test(f) || f.endsWith("legacy-tokens.css")) continue;
+  if (!/\.(css|tsx?)$/.test(f)) continue;
   const text = read(join(src, f));
   if (f.endsWith(".css")) definedIn(text).forEach((n) => local.add(n));
   else for (const m of text.matchAll(/["'](--[\w-]+)["']/g)) local.add(m[1]);
@@ -150,7 +152,6 @@ for (const kind of KINDS) {
 
 const rule = (enabled) => (root, result) => {
   if (!enabled) return;
-  if (root.source?.input.file?.endsWith("legacy-tokens.css")) return; // the alias layer itself
   root.walkDecls((decl) => {
     const prop = decl.prop.toLowerCase();
     const flag = (word, message) => report({ ruleName, result, node: decl, word, message });

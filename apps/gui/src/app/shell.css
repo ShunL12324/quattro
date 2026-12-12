@@ -373,8 +373,11 @@
     pointer-events: none;
   }
 
+  /* the column is the grid item and slides; the kit's own placement and slide for .panel stay off */
   .panel-col > .panel {
+    grid-area: auto;
     height: 100%;
+    margin-left: 0;
   }
 
   /* ------------------------------------------------------------------ group header */
@@ -417,7 +420,7 @@
     flex: 0 1 auto;
   }
 
-  .heading-in .grow {
+  .heading-in .fill {
     flex: 1;
     min-width: 0;
   }
