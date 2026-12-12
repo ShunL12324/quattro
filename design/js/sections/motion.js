@@ -108,8 +108,10 @@
     await wait(900);
     const a = $("[data-opt=A]", slot);
     a.classList.add("is-picked"); animate($(".key", a), { scale: [0.8, 1] }, SPRING.pop);
-    const btn = $(".acts .btn", slot); btn.disabled = false; btn.classList.add("btn--primary"); btn.innerHTML = `${I("send", 14)}选 A`;
-    animate(btn, { scale: [0.94, 1] }, SPRING.pop);
+    // the send button appears only once something is picked, and says what it will send
+    $(".acts", slot).insertAdjacentHTML("afterbegin", `<button class="btn btn--sm btn--primary">${I("send", 14)}选 A</button>`);
+    const btn = $(".acts .btn--primary", slot);
+    animate(btn, { opacity: [0, 1], scale: [0.9, 1] }, SPRING.pop);
     await wait(900);
     await animate(btn, { y: 1 }, { duration: 0.04 }).finished; animate(btn, { y: 0 }, { duration: 0.16 });
     // the other options step back, then the card folds to the answer (the slowest move on purpose)
