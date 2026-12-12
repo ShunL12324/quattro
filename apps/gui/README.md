@@ -17,7 +17,7 @@ src/
   lib/                api client + types, store, text formatting
   design/             React bindings for the drawn assets (icons, avatars, marks), motion primitives (motion.ts)
   styles/             app CSS on top of the design kit (base, controls, identity, gauge,
-                      overlays, focus) and index.css, which imports every stylesheet in cascade order
+                      overlays) and index.css, which imports every stylesheet in cascade order
 ```
 
 The design system lives in the repo's `design/` folder and is the source of the interface. The app
