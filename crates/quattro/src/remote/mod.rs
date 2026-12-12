@@ -20,6 +20,8 @@ pub mod guest;
 pub mod host;
 pub mod relay;
 pub mod tls;
+#[cfg(windows)]
+mod windns;
 
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -126,6 +128,18 @@ impl Remote {
     }
 }
 
+/// Whether remote control may listen on the home network: only the boss's own daemon (a release
+/// build on the usual home). A test daemon (its own `$QUATTRO_HOME`) or a debug build hosts on
+/// 127.0.0.1 and is not announced: pairing two of them on one computer still works, and Windows
+/// Firewall is not asked about every test build's quattro.exe.
+pub fn lan_hosting() -> bool {
+    hosting_on_lan(cfg!(debug_assertions), std::env::var_os("QUATTRO_HOME").is_some())
+}
+
+fn hosting_on_lan(debug_build: bool, own_home: bool) -> bool {
+    !debug_build && !own_home
+}
+
 /// At daemon start: the host listener when it was on, and the links to paired hosts.
 pub fn start(app: &Arc<App>) {
     if app.remote.saved().enabled {
@@ -191,6 +205,14 @@ fn random_token() -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_boss_daemon_hosts_on_the_lan() {
+        assert!(hosting_on_lan(false, false));
+        assert!(!hosting_on_lan(true, false));
+        assert!(!hosting_on_lan(false, true));
+        assert!(!hosting_on_lan(true, true));
+    }
 
     #[test]
     fn lan_addresses() {
