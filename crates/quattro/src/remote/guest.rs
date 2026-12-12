@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Result, anyhow};
 use axum::extract::{Path, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -432,50 +432,12 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         }
     }
     let mut resp = (status, out).into_response();
-    safe_headers(resp.headers_mut(), &ct);
+    crate::served::safe_headers(resp.headers_mut(), &ct);
     resp
 }
 
 /// A reply of the other computer is at most this large (attachments included).
 const MAX_REPLY: usize = 64 << 20;
-
-/// What another computer sends is served here on this daemon's own address, so it must not run as
-/// a page there: only known harmless types pass, never sniffed, scripts sandboxed, anything else is
-/// a download.
-fn safe_headers(h: &mut axum::http::HeaderMap, content_type: &str) {
-    let media = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
-    let known = matches!(
-        media.as_str(),
-        "application/json"
-            | "text/plain"
-            | "application/pdf"
-            | "image/png"
-            | "image/jpeg"
-            | "image/gif"
-            | "image/webp"
-            | "image/bmp"
-            | "image/svg+xml"
-    );
-    let ct = if !known {
-        HeaderValue::from_static("application/octet-stream")
-    } else if media == "text/plain" {
-        HeaderValue::from_static("text/plain; charset=utf-8")
-    } else {
-        HeaderValue::from_str(&media).unwrap_or(HeaderValue::from_static("application/octet-stream"))
-    };
-    h.insert(header::CONTENT_TYPE, ct);
-    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    if !known {
-        h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
-    }
-    // (a sandboxed PDF does not open in the webview's viewer; PDF runs no script on this origin)
-    if media != "application/pdf" {
-        h.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static("sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"),
-        );
-    }
-}
 
 // ---------------------------------------------------------------- discovery
 
