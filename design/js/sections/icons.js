@@ -1,21 +1,23 @@
-// 05 · Icons
-Q.section("icons", (el) => {
-  el.innerHTML = `
-    <div class="sec-head"><span class="label num"><i>05</i>图标</span><div><h2>圆头，圆角，一处实心</h2>
-      <p>24 网格，1.6 描边，<b>圆头线端、圆角转折</b>，矩形一律 3px 圆角，留足内部空间。实心元素只在有含义的地方出现：警告号下的点、终端的光标、阶段的状态。带 <span class="t1">●</span> 的图标有动效，悬停播放（弹簧）。14px 及以下描边加到 1.8。</p></div></div>
-    <div class="grid" style="grid-template-columns:340px 1fr;gap:14px">
-      <div class="icon-big" id="iconBig"><div class="keylines"></div><span class="label"><i>24</i>grid · 1.6 · round · round</span></div>
-      <div id="iconGroups"></div>
-    </div>
-    <div class="sub"><h3>尺寸</h3><span class="label">14 · 16 · 18 · 20 · 24</span></div>
-    <div class="cell icon-sizes" id="iconSizes"></div>`;
-}, () => {
-  const { $ } = Q, { icon, ICONS } = QIcons;
-  const NAMES = { messaging: "消息", tasks: "任务与阶段", team: "团队", actions: "操作", system: "应用与系统", window: "窗口按钮 · 1px" };
-  const groups = {};
-  Object.entries(ICONS).forEach(([n, d]) => (groups[d.group] ??= []).push([n, d]));
-  $("#iconGroups").innerHTML = Object.entries(groups).map(([g, list], i) => `<div class="sub" style="margin:${i ? 24 : 0}px 0 10px"><h3 style="font-size:var(--text-sm)">${NAMES[g]}</h3><span class="label">${list.length}</span></div><div class="icon-grid">${list.map(([n, d]) => `<div class="icon-cell ${d.anim ? "animated" : ""}">${icon(n, { size: 24 })}<span class="nm">${n}</span></div>`).join("")}</div>`).join("");
-  $("#iconBig").insertAdjacentHTML("afterbegin", icon("dial", { size: 150 }));
-  $("#iconBig svg").setAttribute("stroke-width", "0.42");
-  $("#iconSizes").innerHTML = [14, 16, 18, 20, 24].map((s) => `<div style="display:grid;gap:10px;justify-items:center">${["chat", "tasks", "baton", "dial"].map((n) => icon(n, { size: s })).join("")}<span class="mono t4">${s}</span></div>`).join("");
-});
+Q.sections.icons = el => {
+  const { head, part, sample, i, av }=Q;
+  const labels={messaging:"消息",tasks:"任务与阶段",work:"工作数据",team:"成员",actions:"操作",system:"系统",window:"窗口"};
+  const list=Object.entries(QIcons.ICONS);
+  const tile=(name,size=23)=>`<button class="glyph" data-replay="${name}">${i(name,size)}<small>${name}</small></button>`;
+  const groups=[...new Set(list.map(([,g])=>g.group))].map(key=>sample(labels[key]||key,`<div class="glyphs">${list.filter(([,g])=>g.group===key).map(([name])=>tile(name)).join("")}</div>`)).join("");
+  el.innerHTML=head("图标与头像","24 单位网格，圆线端与圆转角。悬停或用 Tab 聚焦，查看每个图标在控件中的动作。点击可重新演示。")+
+    part("光学尺寸","14 px 及以下描边 2.15，16 px 用 2，18 px 以上用 1.85。窗口按钮单独对齐物理像素。工具按钮的热区为 32 或 26 px。",
+      `<div class="plate spread wrap">${[14,16,18,20,24].map(s=>`<div class="stack center">${i("library",s)}${i("stage-active",s)}<small>${s} px</small></div>`).join("")}</div>`)+
+    part("笔画如何动","握住的姿态会在移出时从当前帧回位，例如回形针轻转。一次性动作自行结束，例如发送箭头穿过开口。阶梯表示一次运行的步骤，斜笔表示用量，唤醒与程序图标只随实际记录出现。",
+      `<div class="glyphs plate">${["attach","send","steps","tokens","wake","process","download","beacon"].map(n=>tile(n,36)).join("")}</div>`)+
+    part(list.length+" 枚图标","图标和动作按名称配对。图形回到原稿，状态另外通过文字、选中底和方向表达。",groups)+
+    part("四季布偶","负责人固定为林鹿。其余成员从未分配的布偶中选取，按身份保存。小于 40 px 隐藏细针脚，保留主要轮廓。悬停头像能看到表情。",
+      `<div class="plate glyphs">${QAvatars.FORM_IDS.map(n=>`<div class="glyph">${av(n,58)}<small>${QAvatars.FORMS[n].cn}</small></div>`).join("")}</div>`+
+      sample("实际尺寸",`<div class="line wrap">${[18,24,30,32,40,56,88].map(s=>av("mira",s)).join("")}</div>`))+
+    part("引擎标识","沿用三个官方图形。选择引擎时保留品牌色，成员资料里跟随文字色。",`<div class="plate stack">${[["claude","Claude Code"],["codex","Codex"],["agy","Antigravity"]].map(([id,label])=>`<div class="line type-row">${QEngines.engineMark(id,{size:24,mode:"color"})}${label}<span class="fill"></span>${QEngines.engineMark(id,{size:16})}</div>`).join("")}</div>`);
+  Q.all(".glyph[data-replay]",el).forEach(b=>b.onclick=()=>{
+    const old=b.firstElementChild;
+    old.replaceWith(old.cloneNode(true));
+    const svg=b.firstElementChild;
+    Q.iconMotion(svg,true);setTimeout(()=>Q.iconMotion(svg,false),410);
+  });
+};

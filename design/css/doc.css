@@ -23,7 +23,35 @@
 .sample .composer.mention { margin-top:215px }
 .sample .composer + .composer { margin-top:16px }
 .sample .stack + .stack { margin-top:8px }
-.sample .gap { height:24px }
+
+.type-row { min-height:48px; gap:18px; border-bottom:1px solid var(--line-faint); margin-bottom:6px }
+.colors { display:grid; grid-template-columns:repeat(auto-fit,minmax(126px,1fr)); gap:18px 10px; margin-top:16px }
+.colors span { display:flex; flex-direction:column; font:var(--control) }
+.colors i { display:block; border-radius:var(--r-row); outline:1px solid var(--line); height:48px; margin-bottom:6px }
+.measure { display:grid; justify-items:start; align-content:end; gap:10px; min-height:80px; min-width:75px }
+.measure .space { width:var(--unit); height:30px; background:var(--text-3); border-radius:3px }
+.measure .corner { width:64px; height:50px; background:var(--surface-float); border-radius:var(--unit); outline:1px solid var(--line) }
+.glyphs { display:grid; grid-template-columns:repeat(auto-fit,minmax(86px,1fr)); gap:10px }
+.glyph { display:grid; justify-items:center; align-content:center; gap:9px; min-height:74px }
+.glyph small { font-size:12px }
+.demo { margin:16px auto 0; max-width:560px; min-height:140px }
+.demo-0,.demo-3,.demo-4,.demo-6 { max-width:324px; background:var(--surface-panel); padding:12px; border-radius:var(--r-block) }
+.demo-1 { min-height:188px }
+.demo-4 { min-height:446px }
+.demo-6 { min-height:310px }
+.destination { margin-top:12px; max-height:244px; overflow:auto }
+.layout-model { display:grid; grid-template-columns:var(--left) 1fr var(--right); background:var(--surface-base); border-radius:var(--r-card); overflow:hidden; text-align:center }
+.layout-model > * { padding:12px }
+.layout-model > div:first-child { grid-column:1/-1 }
+.layout-model > div:not(:first-child) { display:grid; align-content:space-between; height:188px; background:var(--surface-main); border-radius:var(--r-card) 0 0 0 }
+.layout-model > div:last-child { background:var(--surface-panel); border-radius:0 }
+.layout-model > div:not(:first-child) span { background:var(--surface-raised); padding:10px; border-radius:var(--r-button) }
+.layout-model > div:last-child span { height:88px }
+table { width:100%; border-collapse:collapse }
+th,td { padding:12px 8px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere }
+td:first-child,th { font-weight:600 }
+td:not(:first-child) { color:var(--text-3); line-height:1.75 }
+tr:last-child td { border:0 }
 .samples h3 + p,.explain { color:var(--text-3); font:var(--control); line-height:1.75 }
 @media(max-width:1100px) {
   .guide-id b { display:none }
