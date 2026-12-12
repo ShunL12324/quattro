@@ -320,6 +320,9 @@ pub enum LibCmd {
         #[arg(long)]
         file: Option<PathBuf>,
     },
+    /// Move or rename a library document, including its earlier versions
+    #[command(alias = "mv")]
+    Move { from: String, to: String },
     /// Remove a document (it stays restorable in the app)
     Rm { name: String },
 }
@@ -1156,6 +1159,14 @@ fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
             let body = lib_body(file, summary.is_none())?;
             let query = lib_query("update", summary.as_deref(), body.is_none());
             lib_write(ctx, &doc_path(&name, &query), &body.unwrap_or_default())?;
+        }
+        Some(LibCmd::Move { from, to }) => {
+            let _: Value = c.json(
+                "POST",
+                &ctx.path(&format!("/library/batch?by={by}")),
+                Some(json!({"ops":[{"op":"move","from":from,"to":to}]})),
+            )?;
+            println!("moved {from} to {to}");
         }
         Some(LibCmd::Rm { name }) => {
             let v: Value = c.json("DELETE", &doc_path(&name, ""), None)?;

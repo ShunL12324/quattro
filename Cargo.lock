@@ -3728,6 +3728,7 @@ dependencies = [
  "tower-http 0.7.1",
  "ureq",
  "win32job",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

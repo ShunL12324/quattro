@@ -39,11 +39,14 @@ const MAX_DIFF: usize = 400 * 1024;
 /// A worktree's unmerged commits listed at most.
 const MAX_AHEAD: usize = 30;
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Default, Serialize, Clone, Debug)]
 pub struct FileChange {
     pub path: String,
     /// M modified · A added · D deleted · R renamed · ? untracked · U conflict
     pub status: String,
+    /// Net lines relative to HEAD. Binary, conflicted or unreadable files have no counts.
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -460,9 +463,9 @@ fn native_status(repo: &git2::Repository) -> Result<Vec<FileChange>> {
         let path = String::from_utf8_lossy(path).trim_end_matches('/').to_string();
         // git rm --cached leaves a staged deletion and a separate untracked working file.
         if flags.is_index_deleted() && flags.is_wt_new() {
-            files.push(FileChange { path: path.clone(), status: "?".into() });
+            files.push(FileChange { path: path.clone(), status: "?".into(), ..Default::default() });
         }
-        files.push(FileChange { path, status: status.into() });
+        files.push(FileChange { path, status: status.into(), ..Default::default() });
     }
     Ok(files)
 }
@@ -490,9 +493,92 @@ fn git_status(repo: &Path) -> Vec<FileChange> {
             ('D', _) | (_, 'D') => "D",
             _ => "M",
         };
-        out.push(FileChange { path: path.trim_end_matches('/').to_string(), status: status.into() });
+        out.push(FileChange {
+            path: path.trim_end_matches('/').to_string(),
+            status: status.into(),
+            ..Default::default()
+        });
     }
     out
+}
+
+/// A single NUL-delimited numstat for the checkout, including both staged and unstaged edits.
+fn tracked_counts(path: &Path) -> Result<HashMap<String, Option<(u64, u64)>>> {
+    let diff = |base: &str| {
+        git(
+            path,
+            &[
+                "diff",
+                "--numstat",
+                "-z",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames",
+                "--ignore-submodules=all",
+                base,
+                "--",
+            ],
+        )
+    };
+    let raw = diff("HEAD").or_else(|error| {
+        if git(path, &["rev-parse", "--verify", "HEAD"]).is_ok() {
+            return Err(error);
+        }
+        // A newly initialized repository has an index and working tree but no HEAD.
+        let empty = git(path, &["hash-object", "-t", "tree", "--stdin"])?;
+        diff(empty.trim())
+    })?;
+    let mut fields = raw.split_terminator('\0');
+    let mut counts = HashMap::new();
+    while let Some(record) = fields.next() {
+        let mut parts = record.splitn(3, '\t');
+        let added = parts.next().context("missing additions")?;
+        let removed = parts.next().context("missing deletions")?;
+        let mut name = parts.next().context("missing numstat path")?;
+        if name.is_empty() {
+            fields.next().context("missing old path")?;
+            name = fields.next().context("missing new path")?;
+        }
+        counts.insert(name.to_owned(), added.parse().ok().zip(removed.parse().ok()));
+    }
+    Ok(counts)
+}
+
+fn untracked_lines(root: &Path, path: &Path, repo: Option<&git2::Repository>) -> Option<u64> {
+    use std::io::Read;
+    let file = root.join(path);
+    let meta = file.symlink_metadata().ok()?;
+    if meta.is_symlink() {
+        let target = std::fs::read_link(file).ok()?;
+        let text = target.as_os_str().as_encoded_bytes();
+        return Some(text.iter().filter(|&&b| b == b'\n').count() as u64 + u64::from(!text.ends_with(b"\n")));
+    }
+    if !meta.is_file() {
+        return None;
+    }
+    let attr = repo.and_then(|r| r.get_attr_bytes(path, "diff", git2::AttrCheckFlags::FILE_THEN_INDEX).ok()).flatten();
+    let attr = git2::AttrValue::from_bytes(attr);
+    if attr == git2::AttrValue::False {
+        return None;
+    }
+    let mut file = std::fs::File::open(file).ok()?;
+    let mut buf = [0; 32 * 1024];
+    let mut sniff = 8000;
+    let mut lines = 0;
+    let mut partial = false;
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 {
+            return Some(lines + u64::from(partial));
+        }
+        let prefix = sniff.min(n);
+        if attr != git2::AttrValue::True && buf[..prefix].contains(&0) {
+            return None;
+        }
+        sniff -= prefix;
+        lines += buf[..n].iter().filter(|&&b| b == b'\n').count() as u64;
+        partial = buf[n - 1] != b'\n';
+    }
 }
 
 fn status(path: &Path, repo: Option<&git2::Repository>, others: &[PathBuf]) -> Vec<FileChange> {
@@ -501,6 +587,16 @@ fn status(path: &Path, repo: Option<&git2::Repository>, others: &[PathBuf]) -> V
         let full = path.join(&f.path);
         !others.iter().any(|o| o != path && o.starts_with(path) && full.starts_with(o))
     });
+    let tracked =
+        if files.iter().any(|f| f.status != "?" && f.status != "U") { tracked_counts(path).ok() } else { None };
+    for f in &mut files {
+        let counts = match f.status.as_str() {
+            "?" => untracked_lines(path, Path::new(&f.path), repo).map(|n| (n, 0)),
+            "U" => None,
+            _ => tracked.as_ref().and_then(|map| map.get(&f.path).copied().unwrap_or(Some((0, 0)))),
+        };
+        (f.added, f.removed) = counts.unzip();
+    }
     files
 }
 
@@ -663,6 +759,51 @@ mod tests {
         let wt = roots.iter().find(|r| r.kind == "worktree").unwrap();
         assert_eq!((wt.ahead.len(), wt.ahead_total), (MAX_AHEAD, MAX_AHEAD + 1));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn file_counts_cover_net_edits_renames_deletions_and_untracked_content() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path();
+        repo(dir);
+        for (name, data) in [("rename me", "unchanged\n"), ("gone", "one\ntwo"), ("bin", "a\0old")] {
+            std::fs::write(dir.join(name), data).unwrap();
+        }
+        run(dir, &["add", "."]);
+        run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "more files"]);
+        run(dir, &["mv", "rename me", "new name"]);
+        std::fs::remove_file(dir.join("gone")).unwrap();
+        std::fs::write(dir.join("bin"), b"a\0new").unwrap();
+        std::fs::write(dir.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+        run(dir, &["add", "a.txt"]);
+        std::fs::write(dir.join("a.txt"), "two\nthree\nfour\n").unwrap();
+        std::fs::write(dir.join("new"), "one\r\npartial").unwrap();
+        std::fs::write(dir.join("empty"), "").unwrap();
+        std::fs::write(dir.join("image.bin"), b"\0data").unwrap();
+        let root = collect(dir).roots.pop().unwrap();
+        let counts = |name| {
+            let f = root.files.iter().find(|f| f.path == name).unwrap();
+            f.added.zip(f.removed)
+        };
+        assert_eq!(counts("a.txt"), Some((3, 1)));
+        assert_eq!(counts("new name"), Some((0, 0)));
+        assert_eq!(counts("gone"), Some((0, 2)));
+        assert_eq!(counts("empty"), Some((0, 0)));
+        assert_eq!(counts("new"), Some((2, 0)));
+        assert_eq!(counts("bin"), None);
+        assert_eq!(counts("image.bin"), None);
+    }
+
+    #[test]
+    fn unborn_counts_compare_the_working_file_to_an_empty_tree() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path();
+        run(dir, &["init", "-q"]);
+        std::fs::write(dir.join("first"), "one\n").unwrap();
+        run(dir, &["add", "first"]);
+        std::fs::write(dir.join("first"), "one\ntwo\n").unwrap();
+        let f = collect(dir).roots.pop().unwrap().files.pop().unwrap();
+        assert_eq!((f.added, f.removed), (Some(2), Some(0)));
     }
 
     #[test]

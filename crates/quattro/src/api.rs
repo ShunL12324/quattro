@@ -141,6 +141,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/leftovers/{{id}}/{{action}}"), post(leftover_action))
         .route(&format!("{g}/library"), get(library_index))
         .route(&format!("{g}/library/doc"), get(library_doc).post(library_write).delete(library_remove))
+        .route(&format!("{g}/library/batch"), post(library_batch))
         .route(&format!("{g}/library/versions"), get(library_versions))
         .route(&format!("{g}/library/restore"), post(library_restore))
         .route(&format!("{g}/library/search"), get(library_search))
@@ -479,6 +480,18 @@ async fn library_remove(State(app): AppState, Path(key): Path<String>, Query(q):
     let g = group(&app, &key)?;
     let by = q.by.unwrap_or_else(|| BOSS.into());
     ok(tokio::task::spawn_blocking(move || app.library_remove(g.id, &q.name, &by)).await??)
+}
+
+async fn library_batch(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<ByQuery>,
+    Json(batch): Json<crate::library::batch::Batch>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = q.by.unwrap_or_else(|| BOSS.into());
+    let undo = tokio::task::spawn_blocking(move || app.library_batch(g.id, &by, batch)).await??;
+    ok(json!({ "undo": undo }))
 }
 
 async fn library_versions(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
