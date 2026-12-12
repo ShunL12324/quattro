@@ -31,6 +31,7 @@ window.Q = (() => {
   root.dataset.motion = query.get("motion") === "reduce" || pref.matches ? "reduce" : "full";
   pref.addEventListener("change", () => {
     root.dataset.motion = pref.matches ? "reduce" : "full";
+    if(pref.matches) Q.finishMotion();
     Q.toolbar?.();
   });
   const reduced = () => root.dataset.motion === "reduce";
@@ -41,7 +42,7 @@ window.Q = (() => {
   const animate = (el, frames, duration = "step", ease = "ease", lag = 0) => {
     if (!el || reduced()) return;
     return el.animate(frames, {
-      duration: parseFloat(token(duration)),
+      duration: typeof duration==="number" ? duration : parseFloat(token(duration)),
       easing: token(ease),
       delay: lag,
       fill: "backwards",

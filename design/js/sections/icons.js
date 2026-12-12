@@ -27,7 +27,7 @@ Q.sections.icons = (el) => {
     head("图标与头像", "24 单位网格，圆线端与圆转角。悬停或用 Tab 聚焦，查看每个图标在控件中的动作。点击可重新演示。") +
     part(
       "光学尺寸",
-      "14 px 及以下描边 2.15，16 px 用 2，18 px 以上用 1.85。窗口按钮单独对齐物理像素。工具按钮的热区为 32 或 26 px。",
+      "14 px 及以下描边 2.15，16 px 用 2，18 px 以上用 1.85。窗口按钮单独对齐物理像素。工具按钮的热区为 34 或 28 px。",
       `<div class="plate spread wrap">${[14, 16, 18, 20, 24].map((s) => `<div class="stack center">${i("library", s)}${i("stage-active", s)}<small>${s} px</small></div>`).join("")}</div>`,
     ) +
     part(
@@ -42,7 +42,7 @@ Q.sections.icons = (el) => {
       `<div class="plate glyphs">${QAvatars.FORM_IDS.map((n) => `<div class="glyph">${av(n, 58)}<small>${QAvatars.FORMS[n].cn}</small></div>`).join("")}</div>` +
         sample(
           "实际尺寸",
-          `<div class="line wrap">${[18, 24, 30, 32, 40, 56, 88].map((s) => av("mira", s)).join("")}</div>`,
+          `<div class="line wrap">${[18, 24, 32, 36, 40, 56, 88].map((s) => av("mira", s)).join("")}</div>`,
         ),
     ) +
     part(

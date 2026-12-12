@@ -26,7 +26,7 @@ Q.sections.components = (el) => {
     head("组件与状态", "这里的控件与桌面预览共用实现。展开成员、选一条回复或按 Tab 查看焦点。切换章节可复位示例。") +
     part(
       "成员行",
-      "空闲 42 px，工作时 59 px。第一行固定步数、本轮 token 与用时，名字保留左端。第二行给动作和目标。点按展开最近步骤、文件和用量明细。",
+      "标准窗口空闲 42 px，工作时 59 px。第一行固定步数、本轮 token 与用时，名字保留左端。第二行给动作和目标。点按展开最近步骤、文件和用量明细。",
       pair(
         side(
           "常态与工作中",
@@ -49,7 +49,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "任务卡",
-      "先给两行标题，再放负责人、依赖和进度。子任务共用一个内层底。待决定属于负责人发出的请求，受阻只说明任务状态。悬停看完整标题，点开查看正文。",
+      "先给两行标题，再放负责人、依赖和进度。子任务左侧对齐父任务标题。进度环按顶层任务计数。待决定属于负责人发出的请求，受阻只说明任务状态。悬停看完整标题，点开查看正文。",
       pair(
         side(
           "待开始 · 进行中 · 已完成",
@@ -63,7 +63,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "侧栏群行",
-      "40 px 行高。选中靠底色，未读用数字，提及用 @。只有待决定用琥珀，远端群按电脑分组。群名截尾，悬停看全名。",
+      "44 px 行高。选中靠底色，未读用数字，提及用 @。只有待决定用琥珀，远端群按电脑分组。群名截尾，悬停看全名。",
       pair(
         side(
           "本机",
@@ -80,7 +80,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "消息与步骤",
-      "头像 32 px，正文 15/25。回复摘要与运行步骤各自占一行。时间和操作随悬停或焦点出现，最后一条自己发的消息保留已读。阶梯表示运行步骤，进行中亮度轮换，完成后静止。点击步骤查看动作。",
+      "头像 36 px，正文 15/26。回复摘要与运行步骤各自占一行。时间和操作随悬停或焦点出现，最后一条自己发的消息保留已读。阶梯表示运行步骤，进行中亮度轮换，完成后静止。点击步骤查看动作。",
       sample(
         "回复、代码、附件与已读",
         `<div class="stack">${message("iris", `已整理到 ${ref()}，原文件名是 <code>四季布偶.svg</code>。`, "14:17", sheet())}${Q.system("mira 将附件存入群资料")}${message("boss", "@mira 验证一下旧版本。")}${message("mira", "正在检查两个版本的内容。", "14:28", steps())}</div>`,
@@ -88,7 +88,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "输入框",
-      "20 px 外角，8 px 内缩。附件和回复在上方，工具行高度 32 px。输入 @ 可筛选成员，Enter 发送，Shift + Enter 换行。示例只操作本页。",
+      "24 px 外角，11 px 内缩。附件和回复在上方，工具行高度 34 px。输入 @ 可筛选成员，Enter 发送，Shift + Enter 换行。示例只操作本页。",
       ["empty", "typing", "multi", "attached", "mention", "sending", "disabled", "error"]
         .map((key, j) =>
           sample(
@@ -107,11 +107,11 @@ Q.sections.components = (el) => {
       "基础控件",
       "同一行只有一种高度。悬停提高一档底色，按下落 1 px，键盘焦点为 2 px 外框。不可操作时禁用，输入出错保留上下文。",
       sample(
-        "32 px · 默认、悬停、按下、焦点、禁用",
+        "34 px · 默认、悬停、按下、焦点、禁用",
         `<div class="line wrap">${["", "hover", "pressed", "focused", ""].map((c, j) => btn("新建", "sample", "plus", c, j === 4 ? "disabled" : "")).join("")}${btn("保存", "sample", "check", "primary")}</div>`,
       ) +
         sample(
-          "26 px · 紧凑工具",
+          "28 px · 紧凑工具",
           `<div class="line wrap">${btn("恢复", "sample", "retry", "mini")}${tool("edit", "编辑", "sample", "mini")}${tool("trash", "删除", "sample", "mini")}${btn("保存中", "sample", "clock", "mini", "disabled")}</div>`,
         ) +
         sample(

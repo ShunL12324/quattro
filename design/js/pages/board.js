@@ -95,10 +95,29 @@
     Q.iconMotion($("svg",button),true);
     animate(button,[{scale:".7"},{scale:"1.12"},{scale:"1"}]);
     if(item[5]) $(".task-count",row).textContent="3 / 3";
-    await delay(210);
+    await delay(310);
     if(!board.isConnected) return;
-    const from=button.getBoundingClientRect(),to=next.getBoundingClientRect();
-    const dx=to.x+to.width/2-from.x-from.width/2,dy=to.y+to.height/2-from.y-from.height/2;
+    // Gather the child labels under their parent without clipping the last line.
+    const list=$(".subtasks",row);
+    if(list){
+      const h=list.offsetHeight;
+      all(":scope > .line",list).forEach((line,j)=>{
+        const y=list.getBoundingClientRect().top-line.getBoundingClientRect().top-16;
+        animate(line,[{transform:"none",opacity:1},{transform:`translateY(${y}px) scale(.9)`,opacity:0}],"step","flow",j*12);
+      });
+      const fold=animate(list,[{height:h+"px"},{height:"0px"}],284,"flow");
+      if(fold) await fold.finished;
+      list.remove();
+      $(".task-state",row).innerHTML=i("check",18);
+      $(".task-state",row).classList.add("ok");
+    }
+    if(!row.isConnected)return;
+    // Move the real title to its final slot. Measure adjacent rows before
+    // changing the DOM, then play the position differences back to zero.
+    const from=$(".task-state",row).getBoundingClientRect(),to=dial.getBoundingClientRect();
+    const theta=(all(".earned",dial).length+.5)*Math.PI*2/cards.length;
+    const dx=to.x+to.width*(.5+.425*Math.sin(theta))-from.x-from.width/2;
+    const dy=to.y+to.height*(.5-.425*Math.cos(theta))-from.y-from.height/2;
     if(!Q.reduced()){
       const dot=document.createElement("span");
       dot.className="flight";
@@ -106,23 +125,41 @@
       dot.style.left=from.x+from.width/2-9+"px";
       dot.style.top=from.y+from.height/2-9+"px";
       document.body.append(dot);
-      const pass=animate(dot,[{transform:"none"},{transform:`translate(${dx*.25}px,${dy*.8}px) scale(.52)`,offset:.52},{transform:`translate(${dx}px,${dy}px) scale(.21)`}],"shift","flow");
+      const pass=animate(dot,[{transform:"none"},{transform:`translate(${dx*.35}px,${dy*.82}px) scale(.5)`,offset:.52},{transform:`translate(${dx}px,${dy}px) scale(.21)`}],"shift","flow");
       pass.onfinish=pass.oncancel=()=>dot.remove();
+      await pass.finished;
     }
-    animate(row,[{height:row.offsetHeight+"px",opacity:1},{opacity:0,offset:.45},{height:"0px",opacity:0}],"shift","flow");
-    row.style.cssText="overflow:hidden;height:0;opacity:0";
-    await delay(parseFloat(Q.token("shift")));
     if(!board.isConnected) return;
-    row.remove();
-    $(".stack",done).insertAdjacentHTML("afterbegin",card(resolve(item,finished)));
-    const arrival=$(".task-card",done);
-    if(done.open) animate(arrival,[{height:"0px",opacity:0},{height:arrival.offsetHeight+"px",opacity:1}],"step","ease");
-    for(const area of [current,done]) Q.roll($(".count",area),all(".task-card",area).length);
-    Q.roll($(".total",board),all(".task-card",done).length);
     next.classList.add("earned");
+    Q.roll($(".total",board),all(".earned",dial).length);
     animate(next,[{strokeDasharray:"0 360"},{strokeDasharray:next.getAttribute("stroke-dasharray")}]);
     animate(dial,[{scale:"1"},{scale:"1.12"},{scale:"1"}],"step","settle");
+    board.classList.add("moving");
+    const elements=all(".task-card,.stage summary",board).filter(el=>el.offsetHeight);
+    const positions=elements.map(el=>el.getBoundingClientRect().top);
+    const wasOpen=done.open;
+    done.open=true;
+    $(".stack",done).prepend(row);
+    row.className="task-card done landing";
+    $(".task-state",row).outerHTML=`<span class="task-state">${i("check",18)}</span>`;
     if(item[5]) $('[data-task="108"] .tag',board)?.remove();
+    for(const area of [current,done]) Q.roll($(".count",area),all(".task-card",area).length);
+    const bottom=row.getBoundingClientRect().bottom;
+    for(const [j,el] of elements.entries()){
+      const y=positions[j]-el.getBoundingClientRect().top;
+      if(y) animate(el,[{translate:"0 "+y+"px"},{translate:"none"}],"shift","flow");
+    }
+    if(!wasOpen) for(const el of all(".task-card:not(.landing)",done)){
+      animate(el,[{opacity:0,translate:"0 -5px"},{opacity:1,translate:"none"}],"step","ease",160);
+    }
+    const panel=board.closest(".panel-content");
+    if(panel){
+      const target=bottom-panel.getBoundingClientRect().top+26+panel.scrollTop;
+      if(target>panel.clientHeight+panel.scrollTop) panel.scrollTo({top:target-panel.clientHeight,behavior:Q.reduced()?"instant":"smooth"});
+    }
+    await delay(parseFloat(Q.token("shift")));
+    row.classList.remove("landing");
+    board.classList.remove("moving");
     board.removeAttribute("aria-busy");
   }
   const tabs = (key) =>

@@ -26,6 +26,7 @@
     ${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window")).join("")}</div>`;
   const pages = {
     chat: "工作中的群聊",
+    story: "连续演示",
     expanded: "展开成员",
     member: "成员详情",
     board: "任务看板",
@@ -93,9 +94,11 @@
     if (history) {
       history.scrollTop = history.scrollHeight;
       // Follow the latest reply across panel-width changes, unless reading history.
-      let follow = true;
-      history.addEventListener("scroll", () => {
-        follow = history.scrollHeight - history.clientHeight - history.scrollTop < 4;
+      let follow = true, previous=history.scrollTop;
+      history.addEventListener("scroll",()=>{
+        if(history.scrollHeight-history.clientHeight-history.scrollTop<4) follow=true;
+        else if(history.scrollTop<previous) follow=false;
+        previous=history.scrollTop;
       });
       const observer = new ResizeObserver(() => {
         if (!history.isConnected) {
@@ -106,6 +109,23 @@
       });
       observer.observe(history);
       observer.observe($(".stream", history));
+    }
+    const fades=new ResizeObserver(()=>{
+      if(!app.isConnected) return fades.disconnect();
+      for(const list of Q.all(".team-list,.panel-content",app)) setEdges(list);
+    });
+    function setEdges(list){
+      list.classList.toggle("scrolled",list.scrollTop>1);
+      list.classList.toggle("more",list.scrollTop+list.clientHeight<list.scrollHeight-1);
+    }
+    for(const list of Q.all(".team-list,.panel-content",app)){
+      list.addEventListener("scroll",()=>setEdges(list));
+      fades.observe(list);
+      if(list.firstElementChild) fades.observe(list.firstElementChild);
+      list.refreshEdges=()=>{
+        if(list.firstElementChild) fades.observe(list.firstElementChild);
+        setEdges(list);
+      };
     }
     const pin = $(".pin", app);
     if (pin) {
@@ -118,6 +138,7 @@
       history.addEventListener("scroll", update);
       update();
     }
+    if (key === "story") Q.story(app);
     if (key === "expanded") Q.fitMember($(".member.open", app));
     if (["new", "settings", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     return app;
