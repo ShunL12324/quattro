@@ -51,13 +51,13 @@ h1 {
 h2 {
   font: var(--heading);
 }
-h3,
 strong,
 b {
   font-weight: 600;
   color: var(--text-1);
 }
 h3 {
+  color: var(--text-1);
   font: var(--item);
 }
 small,
@@ -131,7 +131,7 @@ svg {
 [hidden] {
   display: none !important;
 }
-:is(.desktop, .canvas, .panel, .conversation, .composer, .handbook .sample, .handbook .plate) {
+:is(.desktop, .canvas, .panel, .conversation, .composer) {
   transition-property: background-color, color;
   transition-duration: var(--fade);
 }
@@ -193,4 +193,17 @@ svg {
 }
 .reel span:first-child {
   translate: 0 -100%;
+}
+
+::selection {
+  background: var(--line-strong);
+  color: var(--text-1);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: max(var(--text-xs), 0.86em);
+  letter-spacing: -0.01em;
+}
+.svgbox {
+  display: contents;
 }

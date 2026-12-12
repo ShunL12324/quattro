@@ -34,14 +34,14 @@
   function organizer({ docs, last } = library()) {
     const dir = folders(docs).has(last) ? last : "";
     return `<div class="organizer stack">
-   <div class="spread">${btn("资料", "back", "reply", "mini ghost")}<small>整理资料</small></div>
+   <div class="spread">${btn("资料", "back", "reply", "mini ghost back")}<small>整理资料</small></div>
    <div class="line collection" data-dir="${esc(dir)}">
     ${i("folder", 21)}<span class="clip fill">${esc(label(dir))}</span>
     <span class="folder-count">${countIn(docs, dir)}</span>${i("chevron-right", 14)}
     <select aria-label="目标文件夹" title="选择移入的位置">${options(docs, dir)}</select>
    </div>
    <form class="line new-folder" hidden>
-    <input class="field fill" aria-label="新建文件夹" placeholder="新文件夹名" required>
+    <input class="input fill" aria-label="新建文件夹" placeholder="新文件夹名" required>
     ${btn("取消", "cancelFolder", "", "mini ghost", 'type="button"')}<button type="submit" class="btn mini">选定</button>
    </form>
    <div class="batch-head spread"><span class="line"><b class="selected-count">0</b> 项已选</span>
@@ -300,7 +300,7 @@
     const { path } = dataFor(app).docs.find((d) => d.id === id);
     return `<form class="doc-move line" data-id="${esc(id)}">
       <label class="stack fill">移动或改名
-        <input class="field" value="${esc(path)}" spellcheck="false" required>
+        <input class="input" value="${esc(path)}" spellcheck="false" required>
       </label>
       <button type="submit" class="btn" disabled>保存</button>
     </form><small class="alert" role="alert" hidden></small>

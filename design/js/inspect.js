@@ -66,7 +66,7 @@
       "codeTab",
     );
     return `<div class="detail stack snippet">
-    <div class="spread">${btn("改动", "back", "reply", "mini ghost")}${btn("复制", "copySample", "copy", "mini ghost")}</div>
+    <div class="spread">${btn("改动", "back", "reply", "mini ghost back")}${btn("复制", "copySample", "copy", "mini ghost")}</div>
     <h2>${esc(pair ? id : "LibraryTab.tsx")}</h2>
     ${controls}
     <div class="spread"><small class="line"><span class="lines">${next.split("\n").length + (old ? 1 : 0)}</span> 行</small>
