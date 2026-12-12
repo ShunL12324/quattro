@@ -38,6 +38,8 @@ export interface Resources {
     "header": {
       "togglePanel": "Show / hide the side panel ({{keys}})";
       "subtitle": "Group chat";
+      "decisions": "Your call · {{count}} waiting";
+      "decisionList": "Questions waiting on you";
     };
     "rail": {
       "search": "Search";
@@ -49,6 +51,7 @@ export interface Resources {
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
       "decide": "Decide";
+      "decideCount": "Decide {{count}}";
       "settings": "Settings";
       "settingsKeys": "Settings ({{keys}})";
       "theme": "Switch theme";
@@ -294,6 +297,7 @@ export interface Resources {
       "reply": "Reply";
       "answered": "Answered";
       "answeredWith": "Answered · {{choice}}";
+      "yourAnswer": "Your answer";
     };
   };
   "common": {
@@ -475,11 +479,12 @@ export interface Resources {
       "errored": "The last turn failed; you can retry it";
       "stopped": "Stopped";
       "session": "Session";
-      "sessionHelp": "Clear the context and start a new session";
+      "sessionHelp": "A new session clears the context";
       "newSession": "New session";
       "newSessionDone": "New session started";
-      "dismiss": "Dismiss";
-      "dismissTitle": "Dismiss {{name}}?";
+      "dismiss": "Remove from group";
+      "membership": "Group membership";
+      "dismissTitle": "Remove {{name}} from the group?";
       "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
       "olderRuns": "Older runs";
       "current": "Current turn";

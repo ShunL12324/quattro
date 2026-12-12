@@ -324,19 +324,25 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           </SettingRow>
           <MemberConfigRows groupId={groupId} m={m} />
           <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
-            <div className="row-actions">
-              <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("reset")}>
-                <Icon name={resetDone ? "check" : "retry"} size={14} />
-                {resetDone ? t("page.newSessionDone") : t("page.newSession")}
-              </button>
-              {!m.is_lead && (
-                <button type="button" className="btn mini destructive" onClick={() => void dismiss()}>
-                  <Icon name="trash" size={14} />
-                  {t("page.dismiss")}
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              className="btn mini session-reset"
+              disabled={busyAct !== null}
+              onClick={() => void act("reset")}
+            >
+              <Icon name={resetDone ? "check" : "retry"} size={14} />
+              {resetDone ? t("page.newSessionDone") : t("page.newSession")}
+            </button>
           </SettingRow>
+          {/* leaving the group: a row of its own, quiet until hovered; the lead stays */}
+          {!m.is_lead && (
+            <SettingRow k={t("page.membership")}>
+              <button type="button" className="btn mini ghost destructive" onClick={() => void dismiss()}>
+                <Icon name="trash" size={14} />
+                {t("page.dismiss")}
+              </button>
+            </SettingRow>
+          )}
         </div>
         {runList}
       </div>
