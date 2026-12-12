@@ -2,9 +2,9 @@
   const { $, i, av, tool, btn, toggle, row, seg, sheet, root } = Q;
   const field = (title, value = "") => `<label class="stack">${title}<input class="field" value="${value}"></label>`;
   const engines = [
-    ["claude", "Claude Code"],
-    ["codex", "Codex"],
-    ["agy", "Antigravity"],
+    ["claude", "Claude Code", "可用"],
+    ["codex", "Codex", "可用"],
+    ["agy", "Antigravity", "未安装"],
   ];
   const engineSelect = () =>
     seg(
@@ -49,17 +49,16 @@
           ),
         ) +
         panel(
-          "通知与连接",
-          row("待你决定时通知", toggle("通知")),
+          "连接",
           row("远程控制", btn("管理", "remote", "link", "mini")),
           row("聊天应用", btn("连接", "channel", "plus", "mini"), "微信与飞书"),
         ) +
         panel(
           "本机引擎",
-          ...engines.map(([k, n]) =>
+          ...engines.map(([k, n, status]) =>
             row(
               `<span class="line">${QEngines.engineMark(k, { size: 16 })}${n}</span>`,
-              btn("配置", "edit", "dial", "mini"),
+              `<small${status === "可用" ? ' class="ok"' : ""}>${status}</small>`,
             ),
           ),
         ),
