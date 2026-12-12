@@ -39,10 +39,11 @@ export interface State {
   panelTab: PanelTab;
   /** The panel shows a detail (a task, a diff, a file) and is wider for it. */
   panelWide: boolean;
-  /** The card just pointed at (from a chat chip or the palette): scrolled to and briefly marked. */
+  /** The card just pointed at (from a chat chip or the palette, or the detail left): scrolled to
+   *  and briefly marked on the board. */
   openCard: number | null;
-  /** Cards unfolded in the 任务 tab. */
-  cardsOpen: number[];
+  /** The card whose detail the 任务 tab shows instead of the board. */
+  taskDetail: number | null;
   /** Which stages of the 任务 tab are unfolded (persisted). */
   stagesOpen: Record<CardStatus, boolean>;
   /** How many finished cards the 已完成 stage shows (more on request). */
@@ -165,7 +166,7 @@ let state: State = {
   panelTab: "tasks",
   panelWide: false,
   openCard: null,
-  cardsOpen: [],
+  taskDetail: null,
   stagesOpen: loadStages(),
   doneShown: DONE_PAGE,
   changes: {},
@@ -428,7 +429,7 @@ export const actions = {
     set({
       active: id,
       openCard: null,
-      cardsOpen: [],
+      taskDetail: null,
       doneShown: DONE_PAGE,
       panelWide: false,
     });
@@ -453,28 +454,33 @@ export const actions = {
     if (tab === "changes" && state.active !== null) void refreshChanges(state.active);
     set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
   },
-  /** Shows a card in the 任务 tab: its stage and the card unfolded, scrolled to and briefly marked. */
+  /** Shows a card's detail in the 任务 tab (from a chat chip, the palette, a link, the board). */
   openCard(id: number) {
     const cards = state.active === null ? [] : (state.cards[state.active] ?? []);
-    const card = cards.find((c) => c.id === id);
-    if (!card) return;
+    if (!cards.some((c) => c.id === id)) return;
     actions.showTab("tasks");
-    // a subtask is shown inside its parent, in the parent's stage
-    const top = cards.find((c) => c.id === card.parent) ?? card;
-    const index = stageCards(cards, top.status).findIndex((c) => c.id === top.id);
-    actions.setStageOpen(top.status, true);
-    set((s) => ({
-      openCard: id,
-      cardsOpen: s.cardsOpen.includes(id) ? s.cardsOpen : [...s.cardsOpen, id],
-      doneShown:
-        top.status === "done" ? Math.max(s.doneShown, Math.ceil((index + 1) / DONE_PAGE) * DONE_PAGE) : s.doneShown,
-    }));
-    setTimeout(() => {
-      if (state.openCard === id) set({ openCard: null });
-    }, 1800);
+    set({ taskDetail: id });
   },
-  toggleCard(id: number) {
-    set((s) => ({ cardsOpen: s.cardsOpen.includes(id) ? s.cardsOpen.filter((x) => x !== id) : [...s.cardsOpen, id] }));
+  /** Leaves a card's detail for the board, where that card comes into view, briefly marked. */
+  closeTask() {
+    const id = state.taskDetail;
+    if (id === null) return;
+    const cards = state.active === null ? [] : (state.cards[state.active] ?? []);
+    const card = cards.find((c) => c.id === id);
+    // a subtask is shown inside its parent, in the parent's stage
+    const top = cards.find((c) => c.id === card?.parent) ?? card;
+    if (top) {
+      const index = stageCards(cards, top.status).findIndex((c) => c.id === top.id);
+      actions.setStageOpen(top.status, true);
+      set((s) => ({
+        doneShown:
+          top.status === "done" ? Math.max(s.doneShown, Math.ceil((index + 1) / DONE_PAGE) * DONE_PAGE) : s.doneShown,
+      }));
+    }
+    set({ taskDetail: null, openCard: top?.id ?? null });
+    setTimeout(() => {
+      if (state.openCard === (top?.id ?? null)) set({ openCard: null });
+    }, 1800);
   },
   setStageOpen(status: CardStatus, open: boolean) {
     if (state.stagesOpen[status] === open) return;
