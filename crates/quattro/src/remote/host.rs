@@ -137,7 +137,7 @@ pub fn status(app: &App) -> Value {
         .map(|p| json!({ "id": p.id, "name": p.name, "os": p.os, "address": p.address, "at": p.at }))
         .collect();
     let addresses: Vec<String> =
-        port.map(|p| lan_addresses().iter().map(|ip| format!("{ip}:{p}")).collect()).unwrap_or_default();
+        port.map(|p| reachable().iter().map(|ip| format!("{ip}:{p}")).collect()).unwrap_or_default();
     json!({
         "enabled": rt.on.is_some(),
         "port": port,
@@ -151,6 +151,12 @@ pub fn status(app: &App) -> Value {
 
 fn changed(app: &App) {
     app.emit(Event::RemoteHost { host: status(app) });
+}
+
+/// Where guests reach this host: its home-network addresses, or 127.0.0.1 for a daemon that
+/// hosts on this computer only (super::lan_hosting).
+fn reachable() -> Vec<IpAddr> {
+    if super::lan_hosting() { lan_addresses() } else { vec![IpAddr::from([127, 0, 0, 1])] }
 }
 
 /// This computer's IPv4 addresses on the home network.
@@ -194,7 +200,7 @@ async fn start_locked(app: &Arc<App>) -> Result<()> {
     let port = listener.local_addr()?.port();
     app.remote.update(|s| s.enabled = true)?;
     let cancel = CancellationToken::new();
-    let announced = announce(port, &identity.fingerprint);
+    let announced = super::lan_hosting().then(|| announce(port, &identity.fingerprint)).flatten();
     app.remote.host_rt().on = Some(On { cancel: cancel.clone(), port, fingerprint: identity.fingerprint, announced });
     tokio::spawn(serve(app.clone(), listener, acceptor, cancel));
     changed(app);
@@ -204,13 +210,14 @@ async fn start_locked(app: &Arc<App>) -> Result<()> {
 /// The usual port; while a daemon handing over still holds it, wait a little, then any port (the
 /// announcement tells guests where).
 async fn bind() -> Result<tokio::net::TcpListener> {
+    let ip = if super::lan_hosting() { "0.0.0.0" } else { "127.0.0.1" };
     for _ in 0..20 {
-        if let Ok(l) = tokio::net::TcpListener::bind(("0.0.0.0", port())).await {
+        if let Ok(l) = tokio::net::TcpListener::bind((ip, port())).await {
             return Ok(l);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    Ok(tokio::net::TcpListener::bind(("0.0.0.0", 0)).await?)
+    Ok(tokio::net::TcpListener::bind((ip, 0)).await?)
 }
 
 /// Turns it off: the listener and every connection close, the announcement stops, a pending code

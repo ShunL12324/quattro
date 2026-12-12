@@ -560,7 +560,11 @@ fn browse(within: Duration) -> Vec<Nearby> {
     // macOS: through the system's Bonjour (crate::remote::bonjour says why)
     #[cfg(target_os = "macos")]
     let found = super::bonjour::browse(SERVICE.trim_end_matches(".local."), within);
-    #[cfg(not(target_os = "macos"))]
+    // Windows: through the system's DNS Client, so this process binds no LAN socket (and Windows
+    // Firewall does not ask about every quattro.exe that looks for computers: crate::remote::windns)
+    #[cfg(windows)]
+    let found = super::windns::browse(SERVICE, within);
+    #[cfg(not(any(target_os = "macos", windows)))]
     let found = browse_mdns(within);
     found
         .into_iter()
@@ -577,7 +581,7 @@ fn browse(within: Duration) -> Vec<Nearby> {
         .collect()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn browse_mdns(within: Duration) -> Vec<Found> {
     let Ok(d) = mdns_sd::ServiceDaemon::new() else { return vec![] };
     let Ok(rx) = d.browse(SERVICE) else { return vec![] };
