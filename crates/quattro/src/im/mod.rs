@@ -547,10 +547,31 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, g: &Group, text: &str, m: &In
     if m.voice {
         meta["voice"] = json!(true);
     }
-    let extra = MessageExtra { attachments: files, meta: Some(meta), ..MessageExtra::default() };
+    let mut extra = MessageExtra { attachments: files, meta: Some(meta), ..MessageExtra::default() };
+    // a letter answers the decision a plain message answers (the latest open one), when it has that option
+    let mut text = text;
+    if let Some((letter, rest)) = option_letter(text)
+        && let Some(ask) = app.db().open_asks(g.id)?.pop()
+        && ask.ask.as_ref().is_some_and(|o| o.options.iter().any(|o| o.id.eq_ignore_ascii_case(letter)))
+    {
+        extra.reply_to = Some(ask.id);
+        extra.choice = Some(letter.to_string());
+        text = rest;
+    }
     // no receipt: the boss knows where it went, and a push is worth more for the lead's answer
     app.post(g.id, BOSS, text, &extra)?;
     Ok(())
+}
+
+/// `A`, `b`, `A：…`, `A …`: an option's letter and what follows it.
+fn option_letter(text: &str) -> Option<(&str, &str)> {
+    let t = text.trim();
+    if !t.chars().next()?.is_ascii_alphabetic() {
+        return None;
+    }
+    let rest = &t[1..];
+    let separated = rest.chars().next().is_none_or(|n| n.is_whitespace() || "：:、.,，)）".contains(n));
+    separated.then(|| (&t[..1], rest.trim_start_matches(|n: char| n.is_whitespace() || "：:、.,，)）".contains(n))))
 }
 
 /// A message's start, to tell the boss which one is meant.
@@ -1139,6 +1160,60 @@ mod tests {
         let sent = ch.sent.lock().unwrap().clone();
         let last = sent.last().unwrap();
         assert!(last.contains("1 message") && last.contains("“an old request from …”"), "{last}");
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// On IM, a letter answers the decision a plain message answers, when it has that option;
+    /// anything else stays text.
+    #[tokio::test]
+    async fn a_letter_on_im_picks_an_option() {
+        assert_eq!(option_letter("b"), Some(("b", "")));
+        assert_eq!(option_letter(" A：就这样 "), Some(("A", "就这样")));
+        assert_eq!(option_letter("A 先发"), Some(("A", "先发")));
+        assert_eq!(option_letter("Also fine"), None);
+        assert_eq!(option_letter("好的"), None);
+        let home = std::env::temp_dir().join(format!("quattro-im-letter-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            db.save_channel_state(&st).unwrap();
+            let g = db.create_group("work", &home.to_string_lossy()).unwrap();
+            let claude = crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            g
+        };
+        let ask = MessageExtra {
+            ask: true,
+            options: vec!["发".into(), "不发".into()],
+            recommend: Some("A".into()),
+            ..Default::default()
+        };
+        let asked = app.post(g.id, "lead", "发吗？", &ask).unwrap();
+        let ch = Fake { refuse: "never", sent: Default::default() };
+        let inbound = |id: &str, text: &str| Inbound {
+            id: id.into(),
+            from: "boss".into(),
+            text: text.into(),
+            voice: false,
+            voice_without_text: false,
+            media: vec![],
+            reply_token: None,
+            echo: false,
+        };
+        receive(&app, &ch, inbound("1", "Also, one thing first")).await.unwrap();
+        let last = |app: &App| app.db().messages(g.id, 0, None, 1).unwrap().pop().unwrap();
+        assert_eq!(last(&app).answer, None, "not a letter");
+        let asked = app.post(g.id, "lead", "那发吗？", &ask).unwrap_or(asked);
+        receive(&app, &ch, inbound("2", "b 先不发")).await.unwrap();
+        let answer = last(&app);
+        assert_eq!(answer.answer, Some(crate::model::Answer { ask: asked.id, choice: "B".into() }));
+        assert_eq!((answer.text.as_str(), answer.reply_to), ("先不发", Some(asked.id)));
         std::fs::remove_dir_all(&home).ok();
     }
 }
