@@ -299,7 +299,7 @@ export interface Resources {
     "daemon_timeout": "The background service did not come up on port {{port}}. See ~/.quattro/daemon.log.";
     "card_parent_derived": "A parent card moves with its subtasks; it can't be moved by hand.";
     "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
-    "remote_offline": "That computer cannot be reached right now.";
+    "remote_offline": "That computer cannot be reached right now (it may be off, or busy). Try again in a moment.";
     "remote_forbidden": "That can only be done on the computer itself.";
     "revoked": "That computer has removed this one.";
     "library_bad_name": "\"{{name}}\" is not a valid library name: use a relative path like rules/taste.md";
