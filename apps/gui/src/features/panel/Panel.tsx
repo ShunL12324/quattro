@@ -35,7 +35,7 @@ const TABS: { value: PanelTab; icon: string }[] = [
   { value: "tasks", icon: "tasks" },
   { value: "changes", icon: "branch" },
   { value: "files", icon: "folder" },
-  { value: "library", icon: "pin" },
+  { value: "library", icon: "library" },
   { value: "settings", icon: "dial" },
 ];
 

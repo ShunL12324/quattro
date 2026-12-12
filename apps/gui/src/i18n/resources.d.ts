@@ -431,6 +431,8 @@ export interface Resources {
     "library_updated": "{{by}} updated {{name}} in the group library: {{summary}}";
     "library_removed": "{{by}} removed {{name}} from the group library";
     "library_restored": "{{by}} restored an earlier version of {{name}} in the group library";
+    "library_added_file": "{{by}} added {{name}} to the group library";
+    "library_updated_file": "{{by}} updated {{name}} in the group library";
   };
   "panel": {
     "tabs": {
