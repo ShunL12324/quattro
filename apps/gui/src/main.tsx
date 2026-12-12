@@ -1,18 +1,14 @@
-import "@fontsource/instrument-sans/400.css";
-import "@fontsource/instrument-sans/500.css";
-import "@fontsource/instrument-sans/600.css";
-import "@fontsource/instrument-sans/700.css";
-import "@fontsource/fragment-mono/400.css";
-// Design system (shared with design/): globals first, then the drawing libraries.
+// Design system, read in place from the repo's design/ folder (@design): globals first, then the
+// stylesheets (icon motion reads the motion tokens when it loads), then the drawing libraries.
 import "./design/setup";
-import "./design/lib/icons.js";
-import "./design/lib/troupe.js";
-import "./design/lib/avatars.js";
-import "./design/lib/engines.js";
-import "./design/lib/logo.js";
-import "./design/lib/wordmark.js";
-import "./design/icon-motion.js";
 import "./styles/index.css";
+import "@design/js/lib/icons.js";
+import "@design/js/lib/troupe.js";
+import "@design/js/lib/avatars.js";
+import "@design/js/lib/engines.js";
+import "@design/js/lib/logo.js";
+import "@design/js/lib/wordmark.js";
+import "@design/js/icon-motion.js";
 
 import React from "react";
 import ReactDOM from "react-dom/client";
