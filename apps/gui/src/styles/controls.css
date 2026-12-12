@@ -56,11 +56,6 @@
     box-shadow: none;
   }
 
-  /* the kit's generic button hover (button:not(:disabled):hover) outranks .select-trigger:hover */
-  .select-trigger:not(:disabled):hover {
-    background: var(--surface-press);
-  }
-
   /* inputs span their row outside a .field too; a textarea is an input that grows */
   .input,
   .textarea {
