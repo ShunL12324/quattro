@@ -3,10 +3,12 @@
 //! `![what it shows](path)` (an image, shown where it stands in the text) or `[name](path)` (a file),
 //! which are copied in and rewritten to `attachment:<name>`.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use anyhow::{Context, Result, bail};
+use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, TagEnd};
 use regex::Regex;
 
 /// The folder a group's attachments are kept in.
@@ -23,7 +25,7 @@ pub fn stored_name(original: &str) -> String {
 
 /// The file behind a stored name (refuses names that reach outside the folder).
 pub fn named(cwd: &Path, name: &str) -> Result<PathBuf> {
-    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+    if !is_stored_name(name) {
         bail!("not an attachment name");
     }
     let path = dir(cwd).join(name);
@@ -31,6 +33,10 @@ pub fn named(cwd: &Path, name: &str) -> Result<PathBuf> {
         return Err(crate::coded::coded("attachment_not_found", serde_json::json!({}), "no such attachment"));
     }
     Ok(path)
+}
+
+fn is_stored_name(name: &str) -> bool {
+    !name.starts_with('.') && !name.contains(['/', '\\']) && Path::new(name).file_name() == Some(name.as_ref())
 }
 
 /// A stored file's name as people gave it (the time stamp of `stored_name` left out).
@@ -42,15 +48,64 @@ pub fn display_name(path: &Path) -> String {
 
 /// The stored names a message's text links to (`attachment:<name>`).
 pub fn linked_names(text: &str) -> Vec<String> {
-    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"attachment:([^)\s]+)").expect("name pattern"));
-    NAME.captures_iter(text).map(|c| c[1].to_string()).collect()
+    inline_links(text)
+        .filter_map(|(_, target)| {
+            target.strip_prefix("attachment:").filter(|name| is_stored_name(name)).map(str::to_owned)
+        })
+        .collect()
 }
 
-/// `[label](target)` and `![label](target)`; a target may be wrapped in `<…>` (paths with spaces).
-static LINK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(!?)\[([^\]\n]*)\]\((?:<([^>\n]+)>|([^)\s]+))\)").expect("link pattern"));
-/// Code (fenced or inline), which is left as written.
-static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"```[\s\S]*?```|`[^`\n]*`").expect("code pattern"));
+/// Source range and destination of each inline file or image link. A Markdown parser keeps
+/// code, escaped examples, and reference/autolinks out of attachment processing.
+fn inline_links(text: &str) -> impl Iterator<Item = (Range<usize>, CowStr<'_>)> {
+    let mut links = Vec::new();
+    let mut previous = 0..0;
+    Parser::new(text).into_offset_iter().filter_map(move |(event, span)| {
+        let child = std::mem::replace(&mut previous, span.clone());
+        let dest = match event {
+            Event::Start(Tag::Link { link_type, dest_url, .. } | Tag::Image { link_type, dest_url, .. }) => {
+                links.push((link_type, dest_url));
+                return None;
+            }
+            Event::End(TagEnd::Link | TagEnd::Image) => match links.pop() {
+                Some((LinkType::Inline, dest)) => dest,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        // An empty label has no child event. Otherwise start after the last child, including
+        // nested images, code and formatting; the closing delimiter of this link comes next.
+        let label_end = if child == span { span.start } else { child.end };
+        let tail = text.get(label_end..span.end.checked_sub(1)?)?;
+        let (_, tail) = tail.split_once("](")?;
+        let value = tail.trim_start();
+        static DEST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:<(?:\\.|[^>\\])*>|[^\s]+)").unwrap());
+        let raw = DEST.find(value)?;
+        let start = span.end - 1 - value.len();
+        let raw = raw.as_str();
+        // Keep native Windows path separators even before Markdown punctuation.
+        let literal = raw.strip_prefix('<').and_then(|v| v.strip_suffix('>')).unwrap_or(raw);
+        let path = if cfg!(windows) && literal.contains('\\') { CowStr::Borrowed(literal) } else { dest };
+        Some((start..start + raw.len(), path))
+    })
+}
+
+fn rewrite_links(text: &str, mut replace: impl FnMut(&str) -> Result<Option<String>>) -> Result<String> {
+    if !text.contains("](") {
+        return Ok(text.to_owned());
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut written = 0;
+    for (span, path) in inline_links(text) {
+        if let Some(target) = replace(&path)? {
+            out.push_str(&text[written..span.start]);
+            out.push_str(&target);
+            written = span.end;
+        }
+    }
+    out.push_str(&text[written..]);
+    Ok(out)
+}
 
 /// A link target that names a local file: not a URL (a one-letter "scheme" is a Windows drive).
 fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
@@ -58,7 +113,11 @@ fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
         s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
             && s.starts_with(|c: char| c.is_ascii_alphabetic())
     });
-    if scheme.is_some_and(|s| s.len() > 1) || target.starts_with('#') || not_network(target).is_err() {
+    if target.is_empty()
+        || scheme.is_some_and(|s| !cfg!(windows) || s.len() > 1 || target[s.len() + 1..].starts_with("//"))
+        || target.starts_with('#')
+        || not_network(target).is_err()
+    {
         return None;
     }
     let expanded = match target.strip_prefix("~") {
@@ -67,8 +126,7 @@ fn local_file(target: &str, cwd: &Path) -> Option<PathBuf> {
         }
         _ => PathBuf::from(target),
     };
-    let path = if expanded.is_absolute() { expanded } else { cwd.join(expanded) };
-    path.canonicalize().ok().filter(|p| p.is_file())
+    Some(cwd.join(expanded))
 }
 
 /// Refuses a path on another machine (`\\server\share`, `//server/share`): looking at it would
@@ -97,46 +155,47 @@ pub fn check_own(paths: &[String], cwd: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Copies the local files a message links to into the group's attachments and points the links at
-/// the copies (`attachment:<name>`). Links to files that do not exist, URLs and code stay as written.
-pub fn embed(text: &str, cwd: &Path) -> Result<String> {
-    if !text.contains("](") {
-        return Ok(text.to_string());
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut last = 0;
-    for code in CODE.find_iter(text) {
-        out.push_str(&rewrite(&text[last..code.start()], cwd)?);
-        out.push_str(code.as_str());
-        last = code.end();
-    }
-    out.push_str(&rewrite(&text[last..], cwd)?);
-    Ok(out)
+/// Resolve file links before the CLI posts anything. The caller's directory can differ from
+/// both the group folder and the directory containing a message draft passed with --file.
+pub fn caller_links(text: &str, cwd: &Path) -> Result<String> {
+    rewrite_links(text, |target| {
+        let Some(file) = local_file(target, cwd) else { return Ok(None) };
+        let file = std::path::absolute(file).with_context(|| format!("resolving linked file {target:?}"))?;
+        let meta = std::fs::metadata(&file)
+            .with_context(|| format!("reading linked file {target:?} at {}", file.display()))?;
+        if !meta.is_file() {
+            bail!("linked path {target:?} is not a file: {}", file.display());
+        }
+        let path = file.to_str().context("linked file path is not UTF-8")?;
+        #[cfg(windows)]
+        let path = path.replace('\\', "/");
+        // Angle delimiters keep spaces and parentheses in the absolute path inside one link.
+        Ok(Some(format!(
+            "<{}>",
+            path.replace('&', "&amp;").replace('\\', "\\\\").replace('<', "\\<").replace('>', "\\>")
+        )))
+    })
 }
 
-fn rewrite(prose: &str, cwd: &Path) -> Result<String> {
-    let mut out = String::with_capacity(prose.len());
-    let mut last = 0;
-    for c in LINK.captures_iter(prose) {
-        let whole = c.get(0).expect("whole match");
-        let target = c.get(3).or(c.get(4)).map_or("", |m| m.as_str()).trim();
-        let Some(file) = local_file(target, cwd) else { continue };
-        let name = stored_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+/// Copy linked local files into the group. API callers can also submit ordinary prose with
+/// unresolved links, so only existing files are embedded here.
+pub fn embed(text: &str, cwd: &Path) -> Result<String> {
+    rewrite_links(text, |target| {
+        let Some(file) = local_file(target, cwd).and_then(|p| p.canonicalize().ok()).filter(|p| p.is_file()) else {
+            return Ok(None);
+        };
         let dir = dir(cwd);
         std::fs::create_dir_all(&dir)?;
-        // a file already kept here is linked as it is
-        let name = if file.parent().and_then(|p| p.canonicalize().ok()) == dir.canonicalize().ok() {
-            file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name)
+        let original = file.file_name().context("linked file has no name")?.to_string_lossy();
+        let name = if file.parent() == Some(dir.canonicalize()?.as_path()) {
+            original.into_owned()
         } else {
+            let name = stored_name(&original);
             std::fs::copy(&file, dir.join(&name)).with_context(|| format!("copying {}", file.display()))?;
             name
         };
-        out.push_str(&prose[last..whole.start()]);
-        out.push_str(&format!("{}[{}](attachment:{name})", &c[1], &c[2]));
-        last = whole.end();
-    }
-    out.push_str(&prose[last..]);
-    Ok(out)
+        Ok(Some(format!("attachment:{name}")))
+    })
 }
 
 #[cfg(test)]
@@ -165,5 +224,44 @@ mod tests {
         assert!(named(&cwd, name).is_ok());
         assert!(named(&cwd, "../my notes.md").is_err());
         let _ = std::fs::remove_dir_all(cwd);
+    }
+
+    #[test]
+    fn cli_links_use_the_callers_directory_before_embedding_in_the_group() {
+        let root = std::env::temp_dir().join(format!("quattro-link-base-{}", std::process::id()));
+        let caller = root.join("caller with spaces");
+        let group = root.join("group");
+        for dir in [&caller, &group] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(caller.join("pic(1).png"), b"caller").unwrap();
+        std::fs::write(group.join("pic(1).png"), b"group").unwrap();
+        std::fs::write(caller.join("my notes.md"), b"notes").unwrap();
+        let text = r#"[![pic](pic(1).png)](<my notes.md> "notes title")"#;
+        let resolved = caller_links(text, &caller).unwrap();
+        let posted = embed(&resolved, &group).unwrap();
+        let names = linked_names(&posted);
+        assert_eq!(names.len(), 2, "{posted}");
+        assert_eq!(std::fs::read(named(&group, &names[0]).unwrap()).unwrap(), b"caller");
+        assert_eq!(std::fs::read(named(&group, &names[1]).unwrap()).unwrap(), b"notes");
+        assert!(posted.ends_with(r#" "notes title")"#));
+        for src in ["[file](missing.txt)", "![image](missing.txt)"] {
+            let error = format!("{:#}", caller_links(src, &caller).unwrap_err());
+            assert!(error.contains("missing.txt") && error.contains("caller with spaces"), "{error}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn non_file_links_and_markdown_examples_stay_verbatim() {
+        let text = concat!(
+            "[web](https://example.org/x) [mail](mailto:dev@example.org) [section](#top) ",
+            "[kept](attachment:kept.png) [another site](//example.org/path)\n",
+            "`![example](missing.png)` and ``inline ` [x](missing) ``\n\n",
+            "```markdown\n![x](attachment:example.png)\n```\n",
+            "~~~\n[x](missing.txt)\n~~~\n\n    ![x](missing.png)\n",
+        );
+        assert_eq!(caller_links(text, Path::new(".")).unwrap(), text);
+        assert_eq!(linked_names(text), ["kept.png"]);
     }
 }
