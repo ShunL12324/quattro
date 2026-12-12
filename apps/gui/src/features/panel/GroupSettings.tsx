@@ -1,5 +1,7 @@
-// Group settings, the side panel's 群设置 tab, drawn like design/js/pages/detail.js group: text
-// fields stacked under their labels, short controls on the right of a .row-setting row.
+// Group settings, the side panel's 群设置 tab (design/js/pages/detail.js group, #card-187): a title
+// like 群资料's; the name and folder stacked under their labels across the width; chain budget and IM
+// channel as a label with a short control on its right, each hint on its own line below; deleting
+// the group as a danger text button. Everything shares one left edge.
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +47,9 @@ export function GroupSettings({ groupId }: { groupId: number }) {
     );
   return (
     <div className="pset">
+      <div className="section-title">
+        <h3>{t("tabs.settings")}</h3>
+      </div>
       <PRow k={t("settings.name")}>
         <Field
           value={group.name}
@@ -68,26 +73,32 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           />
         )}
       </PRow>
-      <Row title={t("settings.chain")} help={t("settings.chainHint")}>
-        <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
-      </Row>
-      {!remote && (
-        <Row title={t("settings.im")} help={t("settings.imHint")}>
-          <div className="aset-select">
-            <Select
-              value={group.im_channel ?? ""}
-              onChange={(v) => void save({ im_channel: v || null })}
-              items={[
-                { id: "", label: t("settings.imNone") },
-                ...channels.map((c) => ({
-                  id: c.id,
-                  label: channelName(c.id),
-                  tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
-                })),
-              ]}
-            />
-          </div>
+      <div className="pset-row">
+        <Row title={t("settings.chain")}>
+          <Field num value={String(group.chain_budget)} onSave={(v) => save({ chain_budget: Number(v) })} />
         </Row>
+        <small className="aset-row-help">{t("settings.chainHint")}</small>
+      </div>
+      {!remote && (
+        <div className="pset-row">
+          <Row title={t("settings.im")}>
+            <div className="aset-select">
+              <Select
+                value={group.im_channel ?? ""}
+                onChange={(v) => void save({ im_channel: v || null })}
+                items={[
+                  { id: "", label: t("settings.imNone") },
+                  ...channels.map((c) => ({
+                    id: c.id,
+                    label: channelName(c.id),
+                    tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
+                  })),
+                ]}
+              />
+            </div>
+          </Row>
+          <small className="aset-row-help">{t("settings.imHint")}</small>
+        </div>
       )}
       {!remote && (
         <button
