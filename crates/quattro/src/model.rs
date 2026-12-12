@@ -62,6 +62,34 @@ pub struct Member {
     /// Id of the newest message the member has seen.
     pub cursor: i64,
     pub created_at: String,
+    /// What an idle member waits on (crate::waiting); `None` while it works, or when nothing.
+    #[serde(default)]
+    pub waiting: Option<Waiting>,
+}
+
+/// What a member between turns waits on, from what the daemon knows (crate::waiting).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    /// wakeup · card · process
+    pub kind: String,
+    /// One line: the wake-up's note; the title of the card waited on; the program and its
+    /// subcommand (`cargo build`).
+    pub what: String,
+    /// Since when (RFC 3339): the wake-up set, the process started, the card wait first seen.
+    pub since: String,
+    /// A time wake-up: when it fires.
+    pub until: Option<String>,
+    pub wakeup: Option<i64>,
+    /// The card waited on.
+    pub card: Option<i64>,
+    pub pid: Option<u32>,
+}
+
+impl Waiting {
+    /// The same thing waited on (its `since` aside).
+    pub fn same(&self, o: &Waiting) -> bool {
+        (self.kind.as_str(), self.wakeup, self.card, self.pid) == (o.kind.as_str(), o.wakeup, o.card, o.pid)
+    }
 }
 
 /// One step of a member's turn: what kind of thing it does, and to what.

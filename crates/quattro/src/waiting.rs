@@ -1,0 +1,455 @@
+//! What a member between turns waits on, so the team does not read "idle" while it waits on a
+//! build, a wake-up or another card. Nothing is asked of the member: the daemon already knows.
+//!
+//! Sources, the first that applies wins:
+//! 1. an open wake-up of its own (the newest): `quattro wake --when | --at | --in`;
+//! 2. a card of its own that waits on another card (`--after`): one in `doing` first, else one in
+//!    `todo` when it has no other card it could start;
+//! 3. a process it started that still runs (crate::leftovers, ones marked "keep" aside): the newest
+//!    of those not started by another of them (`cargo build`, not each `rustc` under it).
+//!
+//! Worked out for a group's idle members when a turn ends, when wake-ups or cards change, at start,
+//! and when a process waited on ends (looked up by pid every [`WATCH_EVERY`]); kept on the member
+//! (`waiting`, cleared by any new status) and sent with its event. Never per request.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Result;
+use chrono::{Local, TimeZone};
+
+use crate::app::App;
+use crate::leftovers::{Found, Proc};
+use crate::model::{Card, Member, Waiting};
+use crate::wakeups::Wakeup;
+
+/// How often the processes members wait on are looked up.
+const WATCH_EVERY: Duration = Duration::from_secs(10);
+
+/// What `member` waits on now. `old` is what it waited on before: the same card wait keeps its
+/// `since`.
+pub fn compute(
+    member: &Member,
+    wakeups: &[Wakeup],
+    cards: &[Card],
+    procs: &[Found],
+    old: Option<&Waiting>,
+    now: &str,
+) -> Option<Waiting> {
+    let mut w =
+        from_wakeups(member, wakeups).or_else(|| from_cards(member, cards, now)).or_else(|| from_processes(procs))?;
+    if let Some(o) = old.filter(|o| o.same(&w)) {
+        w.since = o.since.clone();
+    }
+    Some(w)
+}
+
+fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
+    let w = wakeups.iter().filter(|w| w.member_id == member.id).max_by_key(|w| w.id)?;
+    Some(Waiting {
+        kind: "wakeup".into(),
+        what: w.note.clone(),
+        since: w.created_at.clone(),
+        until: w.due_at.clone(),
+        wakeup: Some(w.id),
+        card: None,
+        pid: None,
+    })
+}
+
+fn from_cards(member: &Member, cards: &[Card], now: &str) -> Option<Waiting> {
+    // its own cards of work (a parent is the sum of its subtasks)
+    let mine: Vec<&Card> = cards
+        .iter()
+        .filter(|c| c.assignee.as_deref() == Some(&member.name) && c.status != "done" && c.children.is_empty())
+        .collect();
+    let blocked = |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty()).copied();
+    let free_todo = mine.iter().any(|c| c.status == "todo" && c.waiting_on.is_empty());
+    let card = blocked("doing").or_else(|| if free_todo { None } else { blocked("todo") })?;
+    let on = card.waiting_on[0];
+    let what = cards.iter().find(|c| c.id == on).map_or_else(|| format!("#card-{on}"), |c| c.title.clone());
+    Some(Waiting {
+        kind: "card".into(),
+        what,
+        since: now.to_string(),
+        until: None,
+        wakeup: None,
+        card: Some(on),
+        pid: None,
+    })
+}
+
+fn from_processes(procs: &[Found]) -> Option<Waiting> {
+    let p = procs.iter().max_by_key(|p| (p.start, p.pid))?;
+    Some(Waiting {
+        kind: "process".into(),
+        what: p.brief.clone(),
+        since: since_epoch(p.start),
+        until: None,
+        wakeup: None,
+        card: None,
+        pid: Some(p.pid),
+    })
+}
+
+fn since_epoch(secs: u64) -> String {
+    Local
+        .timestamp_opt(secs as i64, 0)
+        .single()
+        .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, false))
+        .unwrap_or_default()
+}
+
+/// One line for the team list (`quattro team`, a wake's team block).
+pub fn describe(w: &Waiting) -> String {
+    let what = crate::engine::one_line(&w.what, 80);
+    match w.kind.as_str() {
+        "wakeup" => {
+            let at = w
+                .until
+                .as_deref()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                .map(|t| format!(" (at {})", t.with_timezone(&Local).format("%H:%M")))
+                .unwrap_or_default();
+            format!("wake-up #{}: {what}{at}", w.wakeup.unwrap_or_default())
+        }
+        "card" => format!("#card-{} {what}", w.card.unwrap_or_default()),
+        _ => match w.pid {
+            Some(pid) => format!("{what} (pid {pid})"),
+            None => what,
+        },
+    }
+}
+
+/// The processes members wait on, per member: left behind by their tools (of any age: after a turn
+/// nothing is in flight), not marked "keep" (`kept`: pid and start), and not started by another of
+/// them.
+pub fn waited_processes(
+    procs: &[Proc],
+    group_id: i64,
+    before: u64,
+    kept: &[(u32, u64)],
+) -> HashMap<String, Vec<Found>> {
+    let parent: HashMap<u32, Option<u32>> = procs.iter().map(|p| (p.pid, p.parent)).collect();
+    let mut found = crate::leftovers::found_older(procs, group_id, before);
+    for list in found.values_mut() {
+        let pids: HashSet<u32> = list.iter().map(|f| f.pid).collect();
+        list.retain(|f| {
+            !kept.contains(&(f.pid, f.start))
+                && parent.get(&f.pid).copied().flatten().is_none_or(|pp| !pids.contains(&pp))
+        });
+    }
+    found.retain(|_, list| !list.is_empty());
+    found
+}
+
+/// What each of the group's idle members waits on, written and sent when it changed.
+pub fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>) -> Result<()> {
+    let (members, wakeups, cards) = {
+        let db = app.db();
+        (db.members(group_id)?, db.wakeups(Some(group_id))?, db.cards(group_id)?)
+    };
+    let now = crate::model::now();
+    for m in members.iter().filter(|m| m.status == "idle") {
+        let mine = procs.get(&m.name).map_or(&[][..], Vec::as_slice);
+        let w = compute(m, &wakeups, &cards, mine, m.waiting.as_ref(), &now);
+        let changed = app.db().set_waiting(m.id, w.as_ref())?;
+        if let Some(m) = changed {
+            app.emit_member(&m);
+        }
+    }
+    Ok(())
+}
+
+/// Works out again what the group's idle members wait on: in the background, as it scans the
+/// processes. (Tests: at once, with no processes; the machine's own are not theirs.)
+pub fn refresh(app: &Arc<App>, group_id: i64) {
+    #[cfg(test)]
+    if let Err(e) = apply(app, group_id, &HashMap::new()) {
+        eprintln!("quattro: what members wait on: {e:#}");
+    }
+    #[cfg(not(test))]
+    if tokio::runtime::Handle::try_current().is_ok() {
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || {
+            let procs = scan(&app, group_id);
+            if let Err(e) = apply(&app, group_id, &procs) {
+                eprintln!("quattro: what members wait on: {e:#}");
+            }
+        });
+    }
+}
+
+#[cfg_attr(test, allow(dead_code))]
+fn scan(app: &App, group_id: i64) -> HashMap<String, Vec<Found>> {
+    let procs = crate::leftovers::processes();
+    let kept: Vec<(u32, u64)> =
+        app.db().leftover_rows(group_id, None).unwrap_or_default().into_iter().filter_map(|r| r.process).collect();
+    let now = chrono::Utc::now().timestamp().max(0) as u64;
+    waited_processes(&procs, group_id, now, &kept)
+}
+
+/// At start, what every group's idle members wait on; then, every [`WATCH_EVERY`], whether the
+/// processes members wait on still run (by pid and start: nothing else is read).
+pub async fn run(app: Arc<App>) {
+    let groups = app.db().groups().unwrap_or_default();
+    for g in &groups {
+        refresh(&app, g.id);
+    }
+    loop {
+        tokio::time::sleep(WATCH_EVERY).await;
+        if app.draining() {
+            continue;
+        }
+        let watched: Vec<(i64, u32, u64)> = {
+            let db = app.db();
+            let groups = db.groups().unwrap_or_default();
+            groups
+                .iter()
+                .flat_map(|g| db.members(g.id).unwrap_or_default())
+                .filter_map(|m| {
+                    let w = m.waiting.as_ref().filter(|w| w.kind == "process")?;
+                    let start = chrono::DateTime::parse_from_rfc3339(&w.since).ok()?.timestamp().max(0) as u64;
+                    Some((m.group_id, w.pid?, start))
+                })
+                .collect()
+        };
+        if watched.is_empty() {
+            continue;
+        }
+        let ended = tokio::task::spawn_blocking(move || ended(&watched)).await.unwrap_or_default();
+        for g in ended {
+            refresh(&app, g);
+        }
+    }
+}
+
+/// The groups in which a process waited on has ended.
+fn ended(watched: &[(i64, u32, u64)]) -> HashSet<i64> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let pids: Vec<Pid> = watched.iter().map(|(_, pid, _)| Pid::from_u32(*pid)).collect();
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, ProcessRefreshKind::nothing());
+    watched
+        .iter()
+        .filter(|(_, pid, start)| sys.process(Pid::from_u32(*pid)).is_none_or(|p| p.start_time() != *start))
+        .map(|(g, _, _)| *g)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(id: i64, name: &str) -> Member {
+        Member {
+            id,
+            group_id: 1,
+            name: name.into(),
+            role: String::new(),
+            engine: "claude".into(),
+            model: None,
+            effort: None,
+            instructions: String::new(),
+            is_lead: false,
+            session_id: None,
+            status: "idle".into(),
+            activity: String::new(),
+            action: None,
+            cursor: 0,
+            created_at: String::new(),
+            waiting: None,
+        }
+    }
+
+    fn wakeup(id: i64, member_id: i64, note: &str, due: Option<&str>) -> Wakeup {
+        Wakeup {
+            id,
+            group_id: 1,
+            member_id,
+            member: String::new(),
+            note: note.into(),
+            due_at: due.map(String::from),
+            cmd: due.is_none().then(|| vec!["gh".into(), "run".into()]),
+            cwd: None,
+            every: 60,
+            card: None,
+            created_at: format!("2026-12-12T20:0{id}:00.000+08:00"),
+            checks: 0,
+            last_at: None,
+            last_code: None,
+            last_out: None,
+        }
+    }
+
+    fn card(id: i64, title: &str, assignee: &str, status: &str, waiting_on: &[i64]) -> Card {
+        Card {
+            id,
+            group_id: 1,
+            title: title.into(),
+            body: String::new(),
+            status: status.into(),
+            flags: vec![],
+            assignee: Some(assignee.into()),
+            created_by: "lead".into(),
+            created_at: String::new(),
+            updated_at: String::new(),
+            parent: None,
+            children: vec![],
+            after: waiting_on.to_vec(),
+            waiting_on: waiting_on.to_vec(),
+            unblocks: vec![],
+            usage: None,
+        }
+    }
+
+    fn found(pid: u32, start: u64, brief: &str) -> Found {
+        Found {
+            pid,
+            member: "kai".into(),
+            name: brief.split(' ').next().unwrap().into(),
+            cmd: brief.into(),
+            brief: brief.into(),
+            start,
+            keep: None,
+        }
+    }
+
+    const NOW: &str = "2026-12-12T21:00:00.000+08:00";
+
+    /// A wake-up: the newest of its own, with its note, since it was set and (a time) until when.
+    #[test]
+    fn a_wakeup_is_waited_on_first() {
+        let kai = member(7, "kai");
+        let ws = [
+            wakeup(1, 7, "Release build", None),
+            wakeup(2, 7, "check the deploy", Some("2026-12-12T21:30:00+08:00")),
+            wakeup(3, 8, "otto's", None),
+        ];
+        let cards = [card(10, "mine", "kai", "doing", &[11]), card(11, "theirs", "otto", "doing", &[])];
+        let w = compute(&kai, &ws, &cards, &[found(5, 100, "cargo build")], None, NOW).unwrap();
+        assert_eq!((w.kind.as_str(), w.what.as_str(), w.wakeup), ("wakeup", "check the deploy", Some(2)));
+        assert_eq!(w.since, ws[1].created_at);
+        assert_eq!(w.until.as_deref(), Some("2026-12-12T21:30:00+08:00"));
+        assert_eq!(describe(&w), "wake-up #2: check the deploy (at 21:30)");
+        let w = compute(&kai, &ws[..1], &[], &[], None, NOW).unwrap();
+        assert_eq!((w.what.as_str(), w.until), ("Release build", None));
+        assert_eq!(compute(&member(9, "rex"), &ws, &[], &[], None, NOW), None, "no one else's");
+    }
+
+    /// A card of its own that waits on another: one in progress first; one not started only when
+    /// it has nothing else to start. The same wait keeps its `since`.
+    #[test]
+    fn a_card_waiting_on_another() {
+        let kai = member(7, "kai");
+        let other = card(11, "Daemon: waiting status", "otto", "doing", &[]);
+        let todo = card(12, "App: waiting", "kai", "todo", &[11]);
+        let w = compute(&kai, &[], &[other.clone(), todo.clone()], &[], None, NOW).unwrap();
+        assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("card", Some(11), "Daemon: waiting status"));
+        assert_eq!(describe(&w), "#card-11 Daemon: waiting status");
+        assert_eq!(w.since, NOW);
+        let later = "2026-12-12T21:05:00.000+08:00";
+        assert_eq!(compute(&kai, &[], &[other.clone(), todo.clone()], &[], Some(&w), later).unwrap().since, NOW);
+
+        // a card it could start: not waiting (on a card)
+        let free = card(13, "free", "kai", "todo", &[]);
+        assert_eq!(compute(&kai, &[], &[other.clone(), todo.clone(), free.clone()], &[], None, NOW), None);
+        // … unless the one in progress waits
+        let doing = card(14, "in progress", "kai", "doing", &[12]);
+        let w = compute(&kai, &[], &[other, todo, free, doing], &[], None, NOW).unwrap();
+        assert_eq!(w.card, Some(12));
+        // done cards and others' cards do not count
+        let done = card(15, "old", "kai", "done", &[16]);
+        let otto = card(17, "otto's", "otto", "doing", &[18]);
+        assert_eq!(compute(&kai, &[], &[done, otto], &[], None, NOW), None);
+    }
+
+    /// A process: the newest it left running, since it started.
+    #[test]
+    fn a_process_still_running() {
+        let kai = member(7, "kai");
+        let procs = [found(5, 1_765_540_000, "node vite.js"), found(9, 1_765_541_000, "cargo build")];
+        let w = compute(&kai, &[], &[], &procs, None, NOW).unwrap();
+        assert_eq!((w.kind.as_str(), w.what.as_str(), w.pid), ("process", "cargo build", Some(9)));
+        assert_eq!(chrono::DateTime::parse_from_rfc3339(&w.since).unwrap().timestamp(), 1_765_541_000);
+        assert_eq!(describe(&w), "cargo build (pid 9)");
+        assert_eq!(compute(&kai, &[], &[], &[], None, NOW), None, "nothing: idle");
+    }
+
+    /// The processes waited on: the top of what a tool started (not each child), any age, kept
+    /// ones aside, only this group's.
+    #[test]
+    fn processes_waited_on_are_the_top_ones_not_kept() {
+        let p = |pid: u32, parent: u32, start: u64, name: &str, tag: Option<(i64, &str)>| Proc {
+            pid,
+            parent: Some(parent),
+            start,
+            name: name.into(),
+            cmd: name.into(),
+            brief: name.into(),
+            tag: tag.map(|(g, m)| (g, m.to_string())),
+            env_known: true,
+        };
+        let procs = vec![
+            p(30, 5, 300, "claude", Some((2, "kai"))),
+            p(31, 30, 310, "bash", Some((2, "kai"))),
+            p(32, 31, 999, "cargo", Some((2, "kai"))), // a build started the moment before
+            p(33, 32, 999, "rustc", Some((2, "kai"))), // … and its compiler
+            p(34, 31, 320, "node", Some((2, "kai"))),  // a dev server marked "keep"
+            p(35, 34, 330, "esbuild", Some((2, "kai"))),
+            p(40, 41, 400, "vite", Some((3, "kai"))), // another group's
+        ];
+        let got = waited_processes(&procs, 2, 1000, &[(34, 320)]);
+        let pids: Vec<u32> = got["kai"].iter().map(|f| f.pid).collect();
+        assert_eq!(pids, [32]);
+        assert!(waited_processes(&procs, 2, 1000, &[(34, 320), (32, 999)]).is_empty());
+    }
+
+    /// End to end on the daemon's own state: a card wait is written and sent, cleared by a new
+    /// status, and set again when the turn ends; only idle members get one.
+    #[tokio::test]
+    async fn the_member_carries_it() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = std::env::temp_dir().join(format!("quattro-waiting-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            let g = db.create_group("g", &home.to_string_lossy()).unwrap();
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            db.create_member(g.id, "kai", false, &claude).unwrap();
+            db.create_member(g.id, "mira", false, &claude).unwrap();
+            g
+        };
+        let mut events = app.subscribe();
+        let first = app.create_card(g.id, "lead", "Daemon", "", Some("kai"), None, &[]).unwrap();
+        app.create_card(g.id, "lead", "App", "", Some("mira"), None, &[first.id]).unwrap();
+        let mira = app.member(g.id, "mira").unwrap();
+        let w = mira.waiting.clone().expect("mira waits on the daemon card");
+        assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("card", Some(first.id), "Daemon"));
+        let sent = std::iter::from_fn(|| events.try_recv().ok()).any(|e| {
+            matches!(e, crate::model::Event::Member { member, .. } if member.name == "mira" && member.waiting.is_some())
+        });
+        assert!(sent, "the app is told");
+        assert_eq!(app.member(g.id, "kai").unwrap().waiting, None);
+
+        // working: no waiting; back to idle with the card still waiting: waiting again (since this stretch)
+        let working = app.db().set_status(mira.id, "working", "x").unwrap();
+        assert_eq!(working.waiting, None);
+        assert_eq!(app.db().set_waiting(mira.id, Some(&w)).unwrap().map(|m| m.waiting), None, "not while working");
+        app.db().set_status(mira.id, "idle", "").unwrap();
+        refresh(&app, g.id);
+        let again = app.member(g.id, "mira").unwrap().waiting.unwrap();
+        assert!(again.same(&w) && again.since >= w.since, "{again:?}");
+
+        // the card waited on is done: nothing to wait on
+        app.update_card(g.id, first.id, crate::store::CardPatch { status: Some("done".into()), ..Default::default() })
+            .unwrap();
+        assert_eq!(app.member(g.id, "mira").unwrap().waiting, None);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+}

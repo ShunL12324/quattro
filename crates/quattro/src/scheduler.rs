@@ -498,6 +498,8 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
         }
         Err(e) => eprintln!("quattro: settling run {}: {e:#}", t.run.id),
     }
+    // between turns: what it waits on (a wake-up it set, a build it started …)
+    app.waiting_changed(t.group.id);
     app.wake.notify_one();
 }
 

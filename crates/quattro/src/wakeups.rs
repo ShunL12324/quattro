@@ -233,7 +233,10 @@ fn fire(app: &App, w: &Wakeup, notice: Notice) {
     // (not in the match itself: the lock would be held while the notice posts)
     let deleted = app.db().delete_wakeup(w.id);
     match deleted {
-        Ok(true) => app.notify(w.group_id, notice, &[&w.member]),
+        Ok(true) => {
+            app.notify(w.group_id, notice, &[&w.member]);
+            app.waiting_changed(w.group_id);
+        }
         Ok(false) => {} // fired or cancelled meanwhile
         Err(e) => eprintln!("quattro: wake-up #{}: {e:#}", w.id),
     }
@@ -377,6 +380,7 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
         (Some(due), true) => {
             let Some(at) = parse(due) else { bail!("not a time: {due}") };
             let w = app.db().add_wakeup(&new(Some(at.to_rfc3339()), None, None))?;
+            app.waiting_changed(group.id);
             Ok(json!({ "wakeup": w }))
         }
         (None, false) => {
@@ -385,6 +389,7 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
                 bail!("the folder {cwd} does not exist");
             }
             let w = app.db().add_wakeup(&new(None, Some(b.cmd.clone()), Some(cwd.clone())))?;
+            app.waiting_changed(group.id);
             // the first check right away, in the background: the caller does not wait on a slow
             // one (met: the member is woken; a program that does not start: woken with why)
             if running(|r| r.insert(w.id)) {
@@ -404,6 +409,7 @@ pub fn cancel(app: &App, group: &Group, id: i64, by: &str) -> Result<()> {
         bail!("wake-up #{id} is not yours to cancel");
     }
     app.db().delete_wakeup(id)?;
+    app.waiting_changed(group.id);
     Ok(())
 }
 
