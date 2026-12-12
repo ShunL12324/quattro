@@ -77,8 +77,13 @@
   box-shadow:
     0 0 0 1px var(--edge),
     0 2px 4px #00000009;
-  font-weight: 600;
   color: var(--text-1);
+}
+.group-row .pill:not(.need) {
+  min-width: calc(2ch + var(--lg));
+}
+.group-row.selected .pill {
+  visibility: hidden;
 }
 .group-icon {
   display: grid;

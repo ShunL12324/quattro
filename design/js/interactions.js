@@ -153,6 +153,8 @@
     if (box) inputState(box);
     if (e.target.matches("[data-filter]")) {
       const list = e.target.nextElementSibling;
+      // Preserve the search field's position in the centered dialog as results shrink.
+      list.style.minHeight ||= list.offsetHeight + "px";
       all("button", list).forEach(
         (el) => (el.hidden = !el.textContent.toLowerCase().includes(e.target.value.toLowerCase())),
       );

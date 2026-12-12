@@ -248,9 +248,8 @@
   padding-inline: var(--xs);
   margin-left: calc(-1 * var(--xs));
 }
-.steps .metrics > span:nth-child(2),
-.steps .metrics time {
-  min-width: 0;
+.steps .metrics > span:nth-child(2) {
+  min-width: calc(80px + var(--md));
 }
 .steps .metrics {
   gap: var(--sm);
@@ -369,11 +368,27 @@
 }
 .pin {
   color: var(--signal);
-  background: var(--surface-panel);
-  padding: var(--row-pad) var(--md);
+  background: var(--signal-soft);
+  padding: var(--tight) var(--md);
   border-radius: var(--r-card);
   text-align: left;
+  flex: 0 1 auto;
+}
+.heading-in:has(.pin) .heading-copy {
   flex: none;
+}
+.inspecting .pin {
+  display: none;
+}
+@container (max-width: 560px) {
+  .pin .pin-subject {
+    display: none;
+  }
+}
+@container (max-width: 398px) {
+  .pin :is(.clip, .ic-arrow-right) {
+    display: none;
+  }
 }
 @container (max-width:610px) {
   .heading-in,

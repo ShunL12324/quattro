@@ -18,6 +18,24 @@ textarea,
 code {
   font-feature-settings: "tnum" 1;
 }
+/* Font shorthands on small labels reset the inherited numeric variant. */
+:is(.metrics, .chart, .batch-head, .board, .snippet, .browser, .pill, .usage),
+:is(.metrics, .chart, .batch-head, .board, .snippet, .browser, .usage) :is(b, time, small, span),
+.reel,
+.reel span {
+  font-variant-numeric: var(--numbers);
+}
+.history,
+.team-list,
+.panel-content,
+.rail-content,
+.composer textarea {
+  scrollbar-gutter: stable;
+}
+.profile,
+.sheet-dialog > .stack {
+  scrollbar-gutter: stable both-edges;
+}
 h1,
 h2,
 h3,
@@ -161,6 +179,7 @@ svg {
 }
 .reel {
   display: inline-grid;
+  width: 1ch;
   position: relative;
   vertical-align: bottom;
   overflow: hidden;

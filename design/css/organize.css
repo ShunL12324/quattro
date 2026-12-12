@@ -36,15 +36,7 @@
   gap: var(--tight);
 }
 .batch-head .btn {
-  transition:
-    opacity var(--step),
-    translate var(--step) var(--ease);
-}
-.batch-head .btn:disabled {
-  translate: 0 3px;
-}
-.batch-head .btn:disabled .ic {
-  display: none;
+  transition: opacity var(--step), background-color var(--step);
 }
 .batch-head .btn:not(:disabled) {
   background: var(--surface-press);

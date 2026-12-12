@@ -137,6 +137,7 @@
   gap: var(--lg);
   padding: var(--xs);
   margin: calc(-1 * var(--xs));
+  margin-inline: calc(-1 * (var(--xs) + var(--scroll-inset, 0px)));
 }
 .sheet-dialog label.stack {
   gap: var(--tight);
