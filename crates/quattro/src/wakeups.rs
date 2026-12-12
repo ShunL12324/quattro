@@ -181,7 +181,9 @@ fn tick(app: &Arc<App>) -> Result<()> {
 
 /// Posts the notice that wakes the member; the wake-up is gone after.
 fn fire(app: &App, w: &Wakeup, notice: Notice) {
-    match app.db().delete_wakeup(w.id) {
+    // (not in the match itself: the lock would be held while the notice posts)
+    let deleted = app.db().delete_wakeup(w.id);
+    match deleted {
         Ok(true) => app.notify(w.group_id, notice, &[&w.member]),
         Ok(false) => {} // fired or cancelled meanwhile
         Err(e) => eprintln!("quattro: wake-up #{}: {e:#}", w.id),
