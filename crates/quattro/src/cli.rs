@@ -859,19 +859,11 @@ pub fn run(cli: Cli) -> Result<()> {
                 _ => bail!("one of --in, --at or --when"),
             }
             let v: Value = c.json("POST", &ctx.path("/wakeups"), Some(body))?;
-            if v["fired"] == true {
-                println!("already true: you are woken right away");
-            } else {
-                println!("{}", wake_line(&v["wakeup"]));
-                if let Some(code) = v.get("code").filter(|c| !c.is_null()) {
-                    println!("first check: not yet (exit {code})");
-                    let out = v["output"].as_str().unwrap_or("");
-                    if !out.is_empty() {
-                        println!("{out}");
-                    }
-                }
-                println!("end your turn now; you are woken then");
+            println!("{}", wake_line(&v["wakeup"]));
+            if v["wakeup"]["cmd"].is_array() {
+                println!("the first check runs now: already true, or a program that does not start, wakes you at once");
             }
+            println!("end your turn now; you are woken then");
         }
         Cmd::Groups => {
             let all: Vec<Value> = c.json("GET", "/api/reach", None)?;
