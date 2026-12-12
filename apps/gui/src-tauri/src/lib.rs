@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+mod clipboard;
 #[cfg(target_os = "macos")]
 mod mac_titlebar;
 
@@ -291,6 +292,7 @@ pub fn run() {
             ensure_daemon,
             daemon_token,
             open_download,
+            clipboard::clipboard_files,
             #[cfg(target_os = "macos")]
             mac_titlebar::titlebar_inset
         ])
