@@ -12,6 +12,7 @@ import { Seg } from "../../ui/Seg";
 import { ChangesTab } from "../changes/ChangesTab";
 import { MarkdownBody } from "../chat/Markdown";
 import { FilesTab } from "../files/FilesTab";
+import { LibraryTab } from "../library/LibraryTab";
 import { Recruit } from "../members/Recruit";
 import { TasksTab } from "../tasks/TasksTab";
 import { GroupSettings } from "./GroupSettings";
@@ -34,6 +35,7 @@ const TABS: { value: PanelTab; icon: string }[] = [
   { value: "tasks", icon: "tasks" },
   { value: "changes", icon: "branch" },
   { value: "files", icon: "folder" },
+  { value: "library", icon: "library" },
   { value: "settings", icon: "dial" },
 ];
 
@@ -122,6 +124,7 @@ export function Panel({ groupId }: { groupId: number }) {
         {tab === "tasks" && <TasksTab groupId={groupId} />}
         {tab === "changes" && <ChangesTab key={`${groupId}:${changesSeq}`} groupId={groupId} />}
         {tab === "files" && <FilesTab groupId={groupId} />}
+        {tab === "library" && <LibraryTab groupId={groupId} />}
         {tab === "settings" && (
           <div className="ptab-body">
             <GroupSettings groupId={groupId} />

@@ -132,6 +132,28 @@ export interface ModelInfo {
   default_effort: string | null;
 }
 
+/** A document of a group's library (crates/quattro/src/library.rs, Doc). */
+export interface LibraryDoc {
+  /** Its path inside the library, with `/` (`rules/taste.md`). */
+  name: string;
+  summary: string;
+  /** Who changed it last, when known. */
+  by: string | null;
+  updated_at: string;
+  size: number;
+}
+/** A document read: its body below the header (`text` null when not text or too large). */
+export interface LibraryRead extends LibraryDoc {
+  path: string;
+  text: string | null;
+}
+/** An earlier version of a document, kept on every change. */
+export interface LibraryVersion {
+  id: string;
+  saved_at: string;
+  size: number;
+}
+
 export type DaemonEvent =
   | { kind: "group"; group: Group }
   | { kind: "group_removed"; group_id: number }
@@ -144,6 +166,8 @@ export type DaemonEvent =
   | { kind: "draining" }
   /** An IM channel changed (login, push window, groups on it). */
   | { kind: "im"; channels: ImStatus[] }
+  /** A document of a group's library was added, changed, removed or restored. */
+  | { kind: "library"; group_id: number }
   /** This computer's remote control changed (switch, code, requests, devices). */
   | { kind: "remote_host"; host: RemoteHostStatus }
   /** The computers this one is paired with changed (or how each is). */
@@ -500,6 +524,27 @@ export class Api {
     this.call<string>("GET", `${this.root(groupRef(groupId).host)}/runs/${runId}/log?lines=${lines}`);
   models = (engine: Engine, refresh = false, host: number | null = null) =>
     this.call<ModelInfo[]>("GET", `${this.root(host)}/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
+
+  /** The group's library: its documents, one read, its bytes, writing (`put` either way, `add`
+   *  only a new name), removing, earlier versions and restoring one. The boss writes as `boss`. */
+  library = (id: number) => this.gcall<LibraryDoc[]>("GET", id, "/library");
+  libraryDoc = (id: number, name: string) =>
+    this.gcall<LibraryRead>("GET", id, `/library/doc?${new URLSearchParams({ name })}`);
+  libraryRawUrl = (id: number, name: string) =>
+    this.url(this.g(id, `/library/doc?${new URLSearchParams({ name, raw: "1" })}`));
+  libraryWrite = (id: number, name: string, body: Blob | null, opts: { mode: "put" | "add"; summary?: string }) => {
+    const q = new URLSearchParams({ name, mode: opts.mode });
+    if (opts.summary !== undefined) q.set("summary", opts.summary);
+    // no body: only the summary changes
+    if (!body) q.set("keep", "1");
+    return this.gcall<LibraryDoc>("POST", id, `/library/doc?${q}`, undefined, body ?? new Blob([]));
+  };
+  libraryRemove = (id: number, name: string) =>
+    this.gcall<LibraryDoc>("DELETE", id, `/library/doc?${new URLSearchParams({ name })}`);
+  libraryVersions = (id: number, name: string) =>
+    this.gcall<LibraryVersion[]>("GET", id, `/library/versions?${new URLSearchParams({ name })}`);
+  libraryRestore = (id: number, name: string, version: string) =>
+    this.gcall<LibraryDoc>("POST", id, `/library/restore?${new URLSearchParams({ name, version })}`);
 
   /** Remote control, this computer as host: the switch, a join code, requests, paired devices. */
   remoteHost = () => this.call<RemoteHostStatus>("GET", "/api/remote/host");

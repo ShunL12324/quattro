@@ -3,9 +3,10 @@ import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Flag, Icon } from "../../design";
-import { type Card, type Message } from "../../lib/api";
+import { type Card, errorText, type Message } from "../../lib/api";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
+import { saveToLibrary } from "../../lib/library";
 import { noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { Files } from "./Files";
@@ -15,6 +16,7 @@ import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
 /** The lane under a message: its time and buttons, shown on hover / focus. */
 function Actions({ m, groupId }: { m: Message; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
+  const api = useStore((s) => s.api);
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -41,6 +43,16 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
         >
           <Icon name={copied ? "check" : "copy"} size={16} />
         </button>
+        {m.attachments.length > 0 && api && (
+          // its files kept in the group library (the library's notice in the chat confirms it)
+          <button
+            className="icon-btn"
+            title={t("message.saveToLibrary")}
+            onClick={() => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e)))}
+          >
+            <Icon name="library" size={16} />
+          </button>
+        )}
         {/* when it was said: with the actions, for every message (the boss's too) */}
         <time className="msg-time" dateTime={m.created_at} title={fullTime(m.created_at)}>
           {hhmm(m.created_at)}

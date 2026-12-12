@@ -17,5 +17,7 @@
   "library_removed": "{{by}} removed {{name}} from the group library",
   "library_restored": "{{by}} restored an earlier version of {{name}} in the group library",
   "leftovers_on_done": "#card-{{card}} is done, but {{member}} still has: {{items}}. They should be stopped or cleared, or kept with a reason.",
-  "leftovers_on_dismiss": "{{member}} left these behind: {{items}}. The lead sees to them."
+  "leftovers_on_dismiss": "{{member}} left these behind: {{items}}. The lead sees to them.",
+  "library_added_file": "{{by}} added {{name}} to the group library",
+  "library_updated_file": "{{by}} updated {{name}} in the group library"
 }
