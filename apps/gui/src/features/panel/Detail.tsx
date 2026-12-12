@@ -1,9 +1,11 @@
-// A detail inside a side-panel tab (a task card, a diff, a file): a way back, a title, and the body.
-// While it is open the panel is wider; Esc goes back.
-import { type ReactNode, useEffect, useRef } from "react";
+// A detail inside a side-panel tab (a diff, a file, a library document), design/'s `.detail`: a way
+// back with optional tools beside it, a title, a quiet line under it, the body, then its actions.
+// It arrives from the side it was opened toward; while it is open the panel is wider; Esc goes back.
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import { Icon } from "../../design";
-import { actions } from "../../lib/store";
+import { arrive } from "../../design/motion";
+import { actions as store } from "../../lib/store";
 
 export function Detail({
   back,
@@ -11,22 +13,29 @@ export function Detail({
   title,
   sub,
   tools,
+  actions,
   children,
 }: {
-  /** What going back returns to, e.g. "返回改动". */
+  /** Where going back returns to, e.g. "改动". */
   back: string;
   onBack: () => void;
   title: ReactNode;
   sub?: ReactNode;
-  /** Actions beside the way back (e.g. 在文件夹中显示). */
+  /** Small tools beside the way back (copy, more). */
   tools?: ReactNode;
+  /** The detail's actions, in a row under the body (open, versions, download). */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
+  const root = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    actions.setPanelWide(true);
+    store.setPanelWide(true);
     backRef.current?.focus({ preventScroll: true });
-    return () => actions.setPanelWide(false);
+    return () => store.setPanelWide(false);
+  }, []);
+  useLayoutEffect(() => {
+    arrive(root.current, 20, 0);
   }, []);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -36,20 +45,19 @@ export function Detail({
     return () => window.removeEventListener("keydown", esc);
   }, [onBack]);
   return (
-    <div className="pdetail slide-in">
+    <div className="pdetail" ref={root}>
       <div className="pdetail-bar">
-        <button ref={backRef} className="btn btn--sm btn--ghost pdetail-back" onClick={onBack}>
+        <button ref={backRef} type="button" className="btn mini ghost pdetail-back" onClick={onBack}>
           <Icon name="reply" size={14} />
           {back}
         </button>
         <span className="grow" />
         {tools}
       </div>
-      <div className="pdetail-head">
-        <h3 className="pdetail-title">{title}</h3>
-        {sub && <div className="pdetail-sub">{sub}</div>}
-      </div>
+      <h2 className="pdetail-title">{title}</h2>
+      {sub && <small className="pdetail-sub">{sub}</small>}
       <div className="pdetail-body">{children}</div>
+      {actions && <div className="pdetail-actions">{actions}</div>}
     </div>
   );
 }
