@@ -74,7 +74,7 @@
         ${ctx}
       </div>
       ${r.tokens === null ? `<div class="split">这个引擎不报告 token，只报告上下文用量</div>` : `<div class="split" title="新输入 ${tok(t.input)} · 缓存读 ${tok(t.cache_read)} · 缓存写 ${tok(t.cache_write)} · 输出 ${tok(t.output)}">输入 <b>${tok(t.input)}</b> · 输出 <b>${tok(t.output)}</b> · 缓存 <b>${tok(t.cache_read + t.cache_write)}</b></div>`}
-      ${files.length ? `<div class="files">${files.slice(0, 3).map((f) => `<span class="fchip">${I("file", 12)}${f}</span>`).join("")}${files.length > 3 ? `<span class="fchip fchip--more">+${files.length - 3}</span>` : ""}</div>` : ""}
+      ${files.length ? `<div class="files">${files.slice(0, 2).map((f) => `<span class="fchip">${I("file", 12)}${f}</span>`).join("")}${files.length > 2 ? `<span class="fchip fchip--more">+${files.length - 2}</span>` : ""}</div>` : ""}
       <ol class="steps">${(r.recent || []).map(([k, o, t]) => `<li>${step(k, o)}<span class="t">${t}</span></li>`).join("")}</ol>
       <button class="more">完整记录 ${I("chevron-right", 12)}</button>
     </div>`;
