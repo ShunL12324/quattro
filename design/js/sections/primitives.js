@@ -87,6 +87,8 @@ Q.sections.primitives = (el) => {
       `<div class="plate">${Object.entries({
         title: "群资料库",
         heading: "恢复旧版本",
+        "panel-title": "任务进度",
+        "panel-label": "最近步骤",
         item: "mira　正在编辑资料",
         reading: "附件已经同步到 MacBook，可以直接预览。",
         control: "查看历史版本",
@@ -102,7 +104,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "间距以 4 px 为基准，紧凑行按 2 px 微调。侧栏面板和行各留 10 px，标题、头像和正文起点距面板边缘 20 px。决定卡片内边距 20 px，弹窗 24 px。",
+      "间距以 4 px 为基准，紧凑行按 2 px 微调。右侧面板外留 10 px，行内补 6 px，页签底线、标题、头像和列表起点统一在 16 px。决定卡片内边距 20 px，弹窗 24 px。",
       sample("从相邻文字到章节", grouping("hair xs tight sm row-pad md lg xl section margin", "space")),
     ) +
     part(

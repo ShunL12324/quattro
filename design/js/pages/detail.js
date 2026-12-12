@@ -17,8 +17,8 @@
       groups.set(name, (groups.get(name) || "") + doc(d));
     }
     return [...groups].map(([name, rows]) => name
-      ? `<details open><summary class="line">${i("chevron-right", 16)}${i("folder")}<span class="clip">${Q.esc(name.slice(0, -1))}</span></summary><div class="stack listing">${rows}</div></details>`
-      : rows).join("") || "<small>暂无资料</small>";
+      ? `<details open><summary class="line">${i("folder")}<span class="clip fill">${Q.esc(name.slice(0, -1))}</span>${i("chevron-right", 14)}</summary><div class="stack listing">${rows}</div></details>`
+      : rows).join("") || '<small class="panel-note">暂无资料</small>';
   }
   const articles = {
     "协作约定.md": [
@@ -30,7 +30,7 @@
     "尺寸说明.md": [
       "iris · 昨天 17:04",
       "头像尺寸",
-      "对话用 36 px，成员行用 32 px，任务卡用 19 px。",
+      "对话用 36 px，成员行用 28 px，任务卡用 19 px。",
       "小尺寸隐藏针脚，保留眼睛、耳朵和外轮廓。",
     ],
     "桌面端 0.1.19.md": [
@@ -132,21 +132,26 @@
       }
     }
   }
+  function changeList(clean) {
+    return `<div class="stack listing change-list">
+      <div class="section-title line"><h3 class="clip fill" title="C:\\Projects\\quattro">quattro</h3><small>git 仓库</small></div>
+      <div class="branch-name line meta">${i("branch", 16)}<span class="clip fill">${clean ? "master" : "q/104-library-tab"}</span>${clean ? "" : "<small>3 个文件</small>"}</div>
+      ${clean ? `<div class="panel-note line">${i("check", 16)}文件里的改动都已提交到 git</div>`
+        : file("LibraryTab.tsx", "file", "diff", "+54  −8") + file("library.css", "file", "diff", "+32  −2") + file("zh-CN.json", "file", "diff", "+18")}
+      <h4>最近的 git 提交</h4>
+      ${file("支持浏览群资料", "branch", "diff", "a42f3c9")}${file("添加版本记录", "branch", "diff", "c8df972")}
+    </div>`;
+  }
   const content = (key, id, library) =>
     ({
       organize: () => Q.organizer(library),
       library: () => `<div class="stack listing">
-      <div class="line section-title"><h3 class="fill">群资料</h3>${btn("整理", "organize", "tasks", "mini ghost")}${btn("新建", "createDoc", "plus", "mini")}${tool("attach", "添加文件", "upload", "mini")}</div>
+      <div class="line section-title library-head"><h3 class="fill">群资料</h3>${btn("整理", "organize", "tasks", "mini ghost")}${btn("新建资料", "createDoc", "plus", "mini")}${tool("attach", "添加文件", "upload", "mini")}</div>
       ${listing(library)}
     </div>`,
       libraryDoc: () => article(id, library),
-      changes:
-        () => `<div class="stack listing"><div class="section-title line">${i("branch")}<b>quattro</b><span class="fill"></span>主目录</div>
-      <small class="file">q/104-library-tab · 3 个文件</small>
-      ${file("LibraryTab.tsx", "file", "diff", "+54  −8")}${file("library.css", "file", "diff", "+32  −2")}${file("zh-CN.json", "file", "diff", "+18")}
-      <div class="section-title line"><b>最近提交</b></div>
-      ${file("支持浏览群资料", "branch", "diff", "a42f3c9")}${file("添加版本记录", "branch", "diff", "c8df972")}
-    </div>`,
+      changes: () => changeList(false),
+      changesClean: () => changeList(true),
       diff: () => Q.diff(id, changes[id]),
       files: () => Q.browser(),
       preview: () =>
