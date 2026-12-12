@@ -83,9 +83,13 @@
   font: var(--panel-title);
   color: var(--text-1);
 }
-.team-list .section-title {
-  padding-right: 0;
-  margin-bottom: var(--hair);
+/* Only the rows scroll and fade. The member count and Add button stay in view. */
+.team-surface > .section-title {
+  margin: var(--panel-pad) var(--panel-pad) 0;
+  padding: 0 0 0 var(--panel-inset);
+}
+.team-surface > .section-title + .team-list {
+  padding-top: var(--hair);
 }
 .section-caption {
   flex: 1;
@@ -677,11 +681,26 @@ button.task-state:not(:disabled):hover {
   .team-list :is(.waiting, [data-status="live"]) .member-summary {
     min-height: var(--row);
   }
-  .team-list .section-title {
+  .team-surface > .section-title {
     min-height: 32px;
   }
   .team-list .usage {
     gap: var(--xs);
+  }
+  /* Keep the model row in reach below three steps, without reducing type size. */
+  .team-list .member-body .progress {
+    gap: var(--sm);
+  }
+  .team-list .progress .changed {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sm);
+  }
+  .team-list .changed h4 {
+    flex: none;
+  }
+  .team-list .recent .line {
+    min-height: var(--line-item);
   }
 }
 .subtasks > .line {
