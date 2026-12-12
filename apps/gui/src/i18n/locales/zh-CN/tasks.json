@@ -1,29 +1,32 @@
 {
   "note": "较大的工作负责人会建成任务卡，小事直接在对话里完成。",
+  "progressTitle": "任务进度",
+  "allDone": "全部任务已完成",
+  "doneLead": "已完成",
+  "doneTail": "/ {{total}} 项",
   "more": "加载更多",
   "moreLeft_other": "还有 {{count}} 个",
-  "empty": {
-    "todo": "准备开始的任务在这里",
-    "doing": "正在推进的任务在这里",
-    "done": "做完的任务收在这里"
-  },
+  "back": "任务",
   "unassigned": "未分派",
-  "left": "（已离群）",
   "leftTitle": "{{name}} 已离开群",
-  "doneAt": "完成于 {{time}}",
   "facts": {
-    "owner": "负责人",
     "created": "建卡",
     "updated": "更新",
     "finished": "完成"
   },
-  "body": "说明",
   "noBody": "还没有说明",
   "related": "相关消息",
   "relatedRecent": "只看最近的",
   "relatedAll_other": "全部 {{count}} 条",
   "noRelated": "群里还没有提到这张卡",
-  "actionsHint": "通常由负责人推进。你也可以：",
+  "usage": {
+    "title": "用量",
+    "hint": "做这张卡的各轮用掉的 token（父任务包含子任务的）",
+    "tokens": "token",
+    "runs_other": "{{count}} 轮",
+    "parts": "输入 {{input}} · 缓存 {{cached}} · 输出 {{output}}"
+  },
+  "cite": "在对话中引用",
   "complete": "完成",
   "reopen": "重新打开",
   "waitsOn": "等 {{ids}}",
