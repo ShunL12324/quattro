@@ -115,11 +115,66 @@ fn stage_removal(dir: &Path, tree: &Path) -> Result<PathBuf> {
     Ok(staged)
 }
 
+/// A folder [`stage_removal`] made: checked and renamed by an earlier cleanup, so a retry goes on
+/// deleting it without checking it again (what is left of it is no longer a clean checkout).
+fn staged(tree: &Path) -> bool {
+    tree.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".quattro-cleanup-"))
+}
+
+/// Deletes a staged worktree's files ourselves, its `.git` file last (by `git worktree remove`):
+/// Git for Windows cannot delete paths over 260 characters (deep `node_modules/.pnpm`), so it
+/// forgot the worktree and left the folder. `remove_dir_all` takes long paths and read-only files
+/// and removes junctions without following them. A file still held by a process that is just
+/// exiting (an editor, an indexer, antivirus) gets a few more tries; until then the `.git` file
+/// keeps the folder registered, so the same command can finish the job.
+#[cfg(windows)]
+fn empty_staged(tree: &Path) -> Result<()> {
+    let mut failed = None;
+    for attempt in 0..5u32 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(300 * u64::from(attempt)));
+        }
+        failed = None;
+        for entry in std::fs::read_dir(tree)? {
+            let entry = entry?;
+            if entry.file_name() == ".git" {
+                continue;
+            }
+            let path = entry.path();
+            let removed = if entry.file_type()?.is_file() {
+                std::fs::remove_file(&path).or_else(|e| {
+                    // a read-only file: writable first
+                    let mut perms = std::fs::metadata(&path)?.permissions();
+                    if !perms.readonly() {
+                        return Err(e);
+                    }
+                    #[allow(clippy::permissions_set_readonly_false)]
+                    perms.set_readonly(false);
+                    std::fs::set_permissions(&path, perms)?;
+                    std::fs::remove_file(&path)
+                })
+            } else {
+                // a folder, or a link to one (removed as a link, not followed)
+                std::fs::remove_dir_all(&path)
+            };
+            match removed {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => failed = Some((path, e)),
+                _ => {}
+            }
+        }
+        if failed.is_none() {
+            return Ok(());
+        }
+    }
+    let (path, e) = failed.expect("set by the failed attempt");
+    Err(e).with_context(|| format!("deleting {}", path.display()))
+}
+
 fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oid) -> Result<String> {
     ensure!(repo.head()?.name()? == target && contains(repo, tip)?, "target checkout changed; branch kept");
     ensure!(repo.refname_to_id(reference)? == tip, "source branch has new commits; branch kept");
     let removed = if let Some(tree) = worktree(dir, reference)? {
-        if tree.try_exists()? {
+        if tree.try_exists()? && !staged(&tree) {
             let attached = Repository::open(&tree)?;
             ensure!(
                 attached.is_worktree()
@@ -133,8 +188,13 @@ fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oi
         }
         let original = tree.display().to_string();
         #[cfg(windows)]
-        let tree = if tree.try_exists()? { stage_removal(dir, &tree)? } else { tree };
-        git(dir, &["worktree", "remove", "--", tree.to_str().context("worktree path is not UTF-8")?])
+        let tree = if tree.try_exists()? && !staged(&tree) { stage_removal(dir, &tree)? } else { tree };
+        #[cfg(windows)]
+        if tree.try_exists()? {
+            empty_staged(&tree)?;
+        }
+        // checked above (or before it was staged): what is left may no longer look clean to Git
+        git(dir, &["worktree", "remove", "--force", "--", tree.to_str().context("worktree path is not UTF-8")?])
             .with_context(|| format!("removing {}", tree.display()))?;
         format!("removed {original}")
     } else {
@@ -344,6 +404,54 @@ mod tests {
         assert!(p.merge().unwrap().contains("already in"));
         assert!(!tree.exists());
         assert!(p.merge().unwrap().contains("no matching branch"));
+    }
+
+    /// What `pnpm install` and `cargo build` leave in a worktree on Windows: paths over 260
+    /// characters, read-only files and junctions (here one to a folder outside the worktree, which
+    /// must survive). Git alone fails on these with "Filename too long" and leaves the folder.
+    #[cfg(windows)]
+    #[test]
+    fn deep_read_only_and_linked_files_are_cleaned_up_in_one_run() {
+        let p = Project::new("deep-tree");
+        p.init();
+        std::fs::write(p.dir().join(".gitignore"), "node_modules/
+target/
+").unwrap();
+        git(p.dir(), &["add", ".gitignore"]).unwrap();
+        git(p.dir(), &["commit", "-qm", "ignore"]).unwrap();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        let deep = ["node_modules", ".pnpm", &"a".repeat(60), &"b".repeat(60), &"c".repeat(60), &"d".repeat(60)]
+            .iter()
+            .fold(tree.clone(), |p, part| p.join(part));
+        std::fs::create_dir_all(&deep).unwrap();
+        let file = deep.join(format!("{}.js", "e".repeat(40)));
+        std::fs::write(&file, "x").unwrap();
+        assert!(file.to_string_lossy().len() > 300);
+        let read_only = |f: &Path| {
+            let mut perms = std::fs::metadata(f).unwrap().permissions();
+            perms.set_readonly(true);
+            std::fs::set_permissions(f, perms).unwrap();
+        };
+        read_only(&file);
+        std::fs::create_dir_all(tree.join("target")).unwrap();
+        std::fs::write(tree.join("target").join("lock"), "x").unwrap();
+        read_only(&tree.join("target").join("lock"));
+        let outside = p.root.join("store");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("kept.txt"), "kept").unwrap();
+        let link = tree.join("node_modules").join("linked");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J", link.to_str().unwrap(), outside.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+
+        let out = p.merge().unwrap();
+        assert!(out.contains("Cleanup: removed"), "{out}");
+        assert!(!tree.exists());
+        assert!(std::fs::read_dir(&p.root).unwrap().flatten().all(|e| !staged(&e.path())));
+        assert_eq!(std::fs::read_to_string(outside.join("kept.txt")).unwrap(), "kept");
     }
 
     #[cfg(windows)]
