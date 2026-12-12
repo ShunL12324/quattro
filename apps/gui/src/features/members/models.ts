@@ -4,7 +4,7 @@
 // computer's engines and models (its members run there), read through the proxy when first needed.
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 
-import { type Api, type Engine, ENGINES, type EngineStatus, type ModelInfo } from "../../lib/api";
+import { type Api, type Engine, ENGINES, type EngineStatus, errorText, type ModelInfo } from "../../lib/api";
 import { useStore } from "../../lib/store";
 type ModelState = { models: ModelInfo[]; loading: boolean; error: string };
 const REFRESH_MS = 30 * 60 * 1000;
@@ -51,7 +51,7 @@ function modelList(host: number | null, engine: Engine) {
         (e) => {
           if (request !== latest) return;
           latest = undefined;
-          publish({ models: state.models, loading: false, error: state.models.length ? "" : String(e.message) });
+          publish({ models: state.models, loading: false, error: state.models.length ? "" : errorText(e) });
         },
       );
     },

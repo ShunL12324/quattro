@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
 import { animate } from "../../design/motion";
-import { type Card, inTauri, type Member } from "../../lib/api";
+import { type Card, errorText, inTauri, type Member } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
@@ -303,7 +303,7 @@ export function Composer({
       setFailed("");
       if (getState().replyTo[groupId] === replyId) actions.reply(groupId, null);
     } catch (e) {
-      setFailed(String((e as Error).message) || t("composer.notDelivered"));
+      setFailed(errorText(e) || t("composer.notDelivered"));
     } finally {
       setSending(false);
     }

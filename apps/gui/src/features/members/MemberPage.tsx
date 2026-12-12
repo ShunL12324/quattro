@@ -7,7 +7,7 @@ import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { type Member, type Run, RUNS_PAGE } from "../../lib/api";
+import { errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
 import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
@@ -90,7 +90,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       setRuns((prev) => [...prev, ...older.filter((r) => r.id < (prev[prev.length - 1]?.id ?? Infinity))]);
       setMoreRuns(older.length >= RUNS_PAGE);
     } catch (e) {
-      actions.fail(String((e as Error).message));
+      actions.fail(errorText(e));
     } finally {
       setLoadingRuns(false);
     }
@@ -138,7 +138,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         (e) => {
           if (active) {
             setOpenRun(null);
-            actions.fail(String((e as Error).message));
+            actions.fail(errorText(e));
           }
         },
       );
@@ -163,7 +163,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         start: page.before,
       }));
     } catch (e) {
-      actions.fail(String((e as Error).message));
+      actions.fail(errorText(e));
     } finally {
       setLoadingEarlier(false);
     }
@@ -245,7 +245,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         resetTimer.current = window.setTimeout(() => setResetDone(false), 1400);
       }
     } catch (e) {
-      actions.fail(String((e as Error).message));
+      actions.fail(errorText(e));
     } finally {
       setBusyAct(null);
     }
@@ -264,7 +264,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       await api.dismiss(groupId, m.name);
       actions.setView("chat");
     } catch (e) {
-      actions.fail(String((e as Error).message));
+      actions.fail(errorText(e));
     }
   };
   const saveRole = (role: string) =>
@@ -274,7 +274,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         return true;
       },
       (e: Error) => {
-        actions.fail(String(e.message));
+        actions.fail(errorText(e));
         return false;
       },
     );

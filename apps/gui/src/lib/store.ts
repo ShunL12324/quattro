@@ -7,6 +7,7 @@ import {
   type CardStatus,
   type ChangeRoot,
   type DaemonEvent,
+  errorText,
   type Group,
   type ImStatus,
   type Member,
@@ -222,7 +223,7 @@ function withRun(runs: Record<string, Run>, run: Run): Record<string, Run> {
   const key = liveKey(run.group_id, run.member);
   if (run.status === "running") return { ...runs, [key]: run };
   if (runs[key]?.id !== run.id) return runs;
-  const { [key]: _ended, ...rest } = runs; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { [key]: _ended, ...rest } = runs;
   return rest;
 }
 
@@ -306,7 +307,7 @@ async function refreshChanges(id: number) {
       save(result);
     }
   } catch (e) {
-    if (current() && state.active === id) actions.fail(String((e as Error).message));
+    if (current() && state.active === id) actions.fail(errorText(e));
   } finally {
     if (changesRequests.get(id) === token) changesRequests.delete(id);
   }
@@ -370,7 +371,7 @@ export const actions = {
     set({ api, changes: {}, connected: null, error: null });
     followAppLanguage();
     const refresh = () => {
-      void actions.reload().catch((e) => actions.fail(String(e.message)));
+      void actions.reload().catch((e) => actions.fail(errorText(e)));
       // a daemon that started handing over before this connection (the app asked it at launch)
       void api.health().then(
         (h) => api === state.api && set({ draining: !!h.draining }),
@@ -436,7 +437,7 @@ export const actions = {
     try {
       await loadGroup(id);
     } catch (e) {
-      if (state.active === id) actions.fail(String((e as Error).message));
+      if (state.active === id) actions.fail(errorText(e));
     }
   },
 
@@ -620,7 +621,7 @@ function applyEvent(e: DaemonEvent) {
       });
       if (wasActive && next !== null)
         void loadGroup(next).catch((err) => {
-          if (state.active === next) actions.fail(String((err as Error).message));
+          if (state.active === next) actions.fail(errorText(err));
         });
       break;
     }
@@ -705,7 +706,7 @@ function hostsChanged(hosts: RemoteHost[]) {
   const back = hosts.filter((h) => h.state === "online" && before.find((b) => b.id === h.id)?.state !== "online");
   const gone = state.groups.filter((g) => g.host !== undefined && !hosts.some((h) => h.id === g.host));
   for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
-  if (back.length) void actions.reload().catch((err) => actions.fail(String((err as Error).message)));
+  if (back.length) void actions.reload().catch((err) => actions.fail(errorText(err)));
 }
 
 document.addEventListener("visibilitychange", () => {
