@@ -107,14 +107,22 @@ impl Notice {
 
     /// A member's wake-up at a time (crate::wakeups); `late`: when it fired, if no daemon ran when
     /// it was due.
-    pub fn wake_time(member: &str, id: i64, note: &str, set: &str, due: &str, late: Option<String>) -> Self {
+    pub fn wake_time(
+        member: &str,
+        id: i64,
+        note: &str,
+        set: &str,
+        due: &str,
+        late: Option<String>,
+        short: bool,
+    ) -> Self {
         let when = match &late {
             Some(fired) => format!("due {due}, fired {fired}: quattro was not running"),
             None => format!("set {set} for {due}"),
         };
         Self {
             code: "wake_time",
-            params: json!({ "member": member, "id": id, "note": note, "set": set, "due": due, "late": late }),
+            params: json!({ "member": member, "id": id, "note": note, "set": set, "due": due, "late": late, "short": short }),
             text: format!("@{member} wake-up #{id}: {note} ({when})"),
         }
     }
