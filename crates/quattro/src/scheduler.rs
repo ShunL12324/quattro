@@ -341,6 +341,8 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
             ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
             ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
+            // where the CLI finds the daemon should it move to another port (crate::address)
+            ("QUATTRO_HOME".to_string(), home.to_string_lossy().into_owned()),
             (crate::auth::ENV.to_string(), app.cfg.token.clone()),
             // files its tools put in "the temp folder" land in a folder of its own (crate::leftovers)
             ("TEMP".to_string(), temp.clone()),
