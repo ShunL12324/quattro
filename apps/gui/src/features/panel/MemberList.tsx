@@ -1,14 +1,17 @@
 // The members, one row each (design/js/pages/team.js members()): portrait, name, and role or what is
 // unusual. A working member's row reads its current action and the turn's counters, and unfolds (one
-// at a time) into the turn's usage, latest steps and its controls.
+// at a time) into the turn's usage, latest steps and its controls. An idle member that ended its turn
+// waiting for something (a wake-up, a card, a program it started) reads what it waits for instead of its role.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { reduced } from "../../design/motion";
-import { errorText, type Member } from "../../lib/api";
-import { roleLabel } from "../../lib/format";
+import i18n from "../../i18n";
+import { errorText, type Member, type Waiting } from "../../lib/api";
+import { roleLabel, timeAgo } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { useNow } from "../chat/runs";
 import { currentAction, useLiveRun } from "../runs/format";
 import { ActionLine, ModelLabel, RunMetrics, Usage } from "../runs/RunParts";
 
@@ -27,6 +30,7 @@ export function MemberList({
   const [open, setOpen] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const working = members.filter((m) => m.status === "working").length;
+  const waiting = members.filter(waitingOf).length;
   // the scroll fades: at the top once scrolled, at the bottom while there is more
   const edges = () => {
     const el = list.current;
@@ -47,7 +51,14 @@ export function MemberList({
       <div className="section-title">
         <div className="section-caption">
           <h3>{t("list.title")}</h3>
-          <small className="grow">{working > 0 && t("list.working", { count: working })}</small>
+          <small className="grow">
+            {[
+              working > 0 && t("list.working", { count: working }),
+              waiting > 0 && t("list.waiting", { count: waiting }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
           <small>{t("list.count", { count: members.length })}</small>
         </div>
         <button className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
@@ -84,6 +95,7 @@ function MemberRow({
   const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
   const working = m.status === "working";
+  const waiting = waitingOf(m);
   const { run, recent } = useLiveRun(groupId, m, open);
   // a working member whose turn is known unfolds; any other row opens the member's page
   const live = working && run !== undefined;
@@ -121,11 +133,14 @@ function MemberRow({
       t("chat:run.preparing")
     ) : null;
   return (
-    <article ref={row} className={`member ${working ? "working" : ""} ${shown ? "open" : ""}`}>
+    <article
+      ref={row}
+      className={`member ${working ? "working" : ""} ${waiting ? "waiting" : ""} ${shown ? "open" : ""}`}
+    >
       <button
         type="button"
         className="member-summary"
-        title={[m.name, role].filter(Boolean).join(" · ")}
+        title={[m.name, role, waiting && waitingText(waiting)].filter(Boolean).join(" · ")}
         aria-expanded={live ? shown : undefined}
         onClick={live ? onToggle : () => actions.setView("member", m.name)}
       >
@@ -137,6 +152,8 @@ function MemberRow({
             <b className="clip">{m.name}</b>
             {live ? (
               <RunMetrics run={run} />
+            ) : waiting ? (
+              <WaitingFor w={waiting} />
             ) : (
               <>
                 <span className="clip dim grow">{role}</span>
@@ -187,6 +204,37 @@ function MemberRow({
         </button>
       )}
     </article>
+  );
+}
+
+/** What a member waits for while idle; null otherwise. */
+const waitingOf = (m: Member) => (m.status === "idle" && m.waiting) || null;
+
+const WAIT_ICON = { wakeup: "wake", card: "clock", process: "process" } as const;
+
+const waitingText = (w: Waiting) =>
+  w.kind === "card" && w.card !== null
+    ? i18n.t("members:waiting.card", { card: w.card, what: w.what })
+    : w.what
+      ? i18n.t("members:waiting.other", { what: w.what })
+      : i18n.t("members:waiting.wakeup");
+
+/** The waiting line: what it waits for, and since when (a time wake-up: when it fires). */
+function WaitingFor({ w }: { w: Waiting }) {
+  useNow(true, 15_000);
+  const when = w.until ? timeAgo(w.until) : timeAgo(w.since);
+  return (
+    <>
+      <span className="waiting-for grow">
+        <Icon name={WAIT_ICON[w.kind]} size={14} />
+        <span className="clip">{waitingText(w)}</span>
+      </span>
+      {when && (
+        <time className="meta" dateTime={w.until ?? w.since}>
+          {when}
+        </time>
+      )}
+    </>
   );
 }
 

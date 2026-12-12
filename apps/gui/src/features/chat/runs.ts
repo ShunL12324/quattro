@@ -64,13 +64,13 @@ export function useNear(ref: RefObject<Element | null>, enabled: boolean) {
   return near;
 }
 
-/** The current time, every second while `on` (a running turn's length). */
-export function useNow(on: boolean) {
+/** The current time, every `every` ms (a second by default: a running turn's length) while `on`. */
+export function useNow(on: boolean, every = 1000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!on) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), every);
     return () => clearInterval(timer);
-  }, [on]);
+  }, [on, every]);
   return now;
 }

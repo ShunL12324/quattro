@@ -2,10 +2,16 @@
   "list": {
     "title": "成员",
     "working_other": "{{count}} 人工作中",
+    "waiting_other": "{{count}} 人等待中",
     "count_other": "{{count}} 人",
     "add": "手动添加成员（通常由负责人按需招募）",
     "error": "上一轮出错",
     "stopped": "已停止"
+  },
+  "waiting": {
+    "card": "等 #{{card}}：{{what}}",
+    "other": "等待：{{what}}",
+    "wakeup": "等待唤醒"
   },
   "live": {
     "profile": "成员详情",
