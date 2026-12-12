@@ -20,6 +20,10 @@ window.Q = (() => {
     kai: ["fox", "后端与同步", "codex", "GPT-6.3 Astra"],
     iris: ["butterfly", "视觉设计", "agy", "Gemini 4"],
     otto: ["seal", "基础设施", "codex", "GPT-6.2 Sol"],
+    rex: ["tapir", "性能调试", "codex", "GPT-6.3 Astra"],
+    vic: ["bear", "系统维护", "claude", "Sonnet 5.5"],
+    stella: ["hare", "界面设计", "codex", "GPT-6.3 Astra"],
+    tess: ["badger", "验收测试", "claude", "Sonnet 5.5"],
   };
   const av = (name, size = 30) =>
     `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${name}">${QAvatars.svg(team[name]?.[0] || name)}</span>`;

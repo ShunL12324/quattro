@@ -344,6 +344,7 @@
   animation: lift var(--step) var(--ease);
   min-width: 0;
 }
+.sheet-dialog > .line,
 .sheet-dialog > .spread {
   flex: none;
 }
