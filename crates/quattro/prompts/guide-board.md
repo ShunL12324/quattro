@@ -24,6 +24,7 @@ chat = talk · board = the truth the boss reads ⇒ keep it current
 
 ## HANDING BACK   the card stays `doing` until the lead accepts it
 - lead checks before `done`: code to be merged · schema/infra/CI · security · anything risky or user-facing
+- implementation card → review the diff and the fast automatic check results (UI: one before/after screenshot comparison); reserve real-app testing for the dedicated tester's final acceptance card
 - no check: docs · research · notes · trivial one-liners → owner reports, lead → `done`
 - lead may override per card (write `check: yes|no` in the body)
 - needs fixes → lead `@owner` with what to change; the card stays `doing`
