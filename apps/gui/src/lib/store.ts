@@ -252,6 +252,7 @@ async function countUnread(api: Api, groups: Group[]) {
     groups.map(async (g) => {
       const seen = from[g.id] ?? 0;
       if ((g.last_message_id ?? 0) <= seen) return [g.id, 0] as const;
+      if (g.unread_ids) return [g.id, g.unread_ids.filter((id) => id > seen).length] as const;
       const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => []);
       return [g.id, list.filter((m) => m.sender !== "boss").length] as const;
     }),
@@ -443,13 +444,13 @@ export const actions = {
   async reload() {
     const api = state.api;
     if (!api) return;
-    const [own, hosts] = await Promise.all([api.groups(), api.remoteHosts().catch(() => state.hosts)]);
+    const [own, hosts] = await Promise.all([api.groups(null, UNREAD_CAP), api.remoteHosts().catch(() => state.hosts)]);
     if (api !== state.api) return;
     // a paired computer's groups: fresh while it is online, else the ones already shown
     const remote = await Promise.all(
       hosts.map((h) =>
         h.state === "online"
-          ? api.groups(h.id).catch(() => state.groups.filter((g) => g.host === h.id))
+          ? api.groups(h.id, UNREAD_CAP).catch(() => state.groups.filter((g) => g.host === h.id))
           : state.groups.filter((g) => g.host === h.id),
       ),
     );
@@ -480,7 +481,7 @@ export const actions = {
           if (state.groups.some((g) => g.id === next.id)) void actions.prepareGroup(next.id).then(prepareNext);
           else prepareNext();
         };
-        if (typeof requestIdleCallback === "function") requestIdleCallback(prepare);
+        if (typeof requestIdleCallback === "function") requestIdleCallback(prepare, { timeout: 150 });
         else setTimeout(prepare, 0);
       };
       prepareNext();
@@ -489,9 +490,11 @@ export const actions = {
 
   async prepareGroup(id: number) {
     if (!state.api || state.active === id || state.loaded[id] || state.connected === false) return;
-    if (!state.preparedChats.includes(id))
-      set({ preparedChats: [id, ...state.preparedChats].slice(0, CACHED_VIEWS - 1) });
+    const api = state.api;
     await loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
+    // Mount a hidden view once it has data. A click during the read has already mounted it.
+    if (state.api === api && state.loaded[id] && state.active !== id && !state.preparedChats.includes(id))
+      set({ preparedChats: [id, ...state.preparedChats].slice(0, CACHED_VIEWS - 1) });
   },
 
   async select(id: number) {

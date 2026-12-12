@@ -232,14 +232,23 @@ fn live(rx: tokio::sync::broadcast::Receiver<Event>) -> impl Stream<Item = Event
 
 // ---------------------------------------------------------------- groups
 
+#[derive(Default, Deserialize)]
+struct GroupListQuery {
+    #[serde(default)]
+    unread_limit: i64,
+}
+
 /// Groups plus what the rail needs: the newest message id (for unread) and how many
 /// messages wait on the boss.
-async fn list_groups(State(app): AppState) -> ApiResult {
+async fn list_groups(State(app): AppState, Query(q): Query<GroupListQuery>) -> ApiResult {
     let db = app.db();
     let mut out = vec![];
     for g in db.groups()? {
         let mut v = serde_json::to_value(&g)?;
         v["last_message_id"] = json!(db.max_message_id(g.id)?);
+        if q.unread_limit > 0 {
+            v["unread_ids"] = json!(db.unread_ids(g.id, q.unread_limit.min(100))?);
+        }
         v["conversation_snapshot"] = json!(true);
         v["waiting"] = json!(db.boss_waiting(g.id)?);
         v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
