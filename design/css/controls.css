@@ -460,7 +460,7 @@ summary .ic-chevron-right {
   transition: background-color var(--touch) var(--ease);
 }
 
-.select-trigger:hover {
+.select-trigger:not(:disabled):hover {
   background: var(--surface-press);
 }
 

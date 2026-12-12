@@ -9,6 +9,11 @@
   background: var(--text-2);
   animation: breathe 2.4s ease-in-out infinite;
 }
+@keyframes breathe {
+  50% {
+    scale: 0.72;
+  }
+}
 
 /* flags: short pills with a glyph; can coexist with any stage and with each other */
 .flag {
