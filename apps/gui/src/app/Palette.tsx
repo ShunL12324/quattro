@@ -1,13 +1,13 @@
-// Command palette (Ctrl/⌘ K): groups, members, tasks and commands.
+// Search (Ctrl/⌘ K; design/js/pages/settings.js palette): a dialog titled 搜索 with its close button,
+// a field, and one row per match — groups, members, tasks and commands — each with what kind it is.
+// The arrow keys move through the rows and Enter opens one.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { roleLabel } from "../lib/format";
 import { actions, EMPTY, groupChanges, useStore } from "../lib/store";
-import { DialogLayer } from "../ui/Dialog";
-import { Key, type KeyName } from "../ui/Key";
-import { isMac } from "./platform";
+import { Dialog } from "../ui/Dialog";
+
 export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
@@ -19,73 +19,79 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const items = useMemo(() => {
+    const kind = {
+      group: t("palette.kind.group"),
+      member: t("palette.kind.member"),
+      task: t("palette.kind.task"),
+      panel: t("palette.kind.panel"),
+      settings: t("palette.kind.settings"),
+      command: t("palette.kind.command"),
+    };
     const all = [
       ...groups.map((g) => ({
         key: `g${g.id}`,
-        icon: "chat",
+        icon: "folder",
         label: g.name,
-        hint: g.id === active ? t("palette.currentGroup") : t("palette.switchGroup"),
+        kind: g.id === active ? t("palette.currentGroup") : kind.group,
         run: () => actions.open(g.id),
       })),
       ...members.map((m) => ({
         key: `m${m.id}`,
         icon: "person",
-        label: `@${m.name}`,
-        hint: roleLabel(m) || t("palette.openMember"),
+        label: m.name,
+        kind: kind.member,
         run: () => actions.setView("member", m.name),
       })),
       ...cards.map((c) => ({
         key: `c${c.id}`,
         icon: "tasks",
         label: `#${c.id} ${c.title}`,
-        hint: t("palette.openTask"),
+        kind: kind.task,
         run: () => actions.openCard(c.id),
       })),
-      {
-        key: "new",
-        icon: "plus",
-        label: t("newGroup.title"),
-        hint: "",
-        keys: [isMac ? "⌘" : "Ctrl", "N"] satisfies KeyName[],
-        run: onNew,
-      },
+      { key: "new", icon: "plus", label: t("newGroup.title"), kind: kind.command, run: onNew },
       {
         key: "settings",
         icon: "dial",
         label: t("palette.settings"),
-        hint: t("palette.settingsHint"),
-        keys: [isMac ? "⌘" : "Ctrl", ","] satisfies KeyName[],
+        kind: kind.settings,
         run: () => actions.appSettings(true),
       },
       ...(active !== null
         ? [
-            { key: "chat", icon: "chat", label: t("palette.chat"), hint: "", run: () => actions.setView("chat") },
+            {
+              key: "chat",
+              icon: "chat",
+              label: t("palette.chat"),
+              kind: kind.command,
+              run: () => actions.setView("chat"),
+            },
             {
               key: "tasks",
               icon: "tasks",
               label: t("palette.tasks"),
-              hint: t("palette.tasksHint"),
+              kind: kind.panel,
               run: () => actions.showTab("tasks"),
             },
             {
               key: "changes",
               icon: "branch",
               label: t("palette.changes"),
-              hint: t("palette.changesHint"),
+              kind: kind.panel,
               run: () => actions.showChanges(),
             },
             {
               key: "files",
               icon: "folder",
               label: t("palette.files"),
-              hint: t("palette.filesHint"),
+              kind: kind.panel,
               run: () => actions.showTab("files"),
             },
             {
               key: "set",
               icon: "dial",
               label: t("palette.groupSettings"),
-              hint: t("palette.panel"),
+              kind: kind.settings,
               run: () => actions.openSettings(),
             },
           ]
@@ -94,17 +100,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     const available = all.filter((item) => item.key !== "changes" || hasChanges);
     const term = q.trim().toLowerCase();
     return term
-      ? available.filter((i) => i.label.toLowerCase().includes(term) || i.hint.toLowerCase().includes(term))
+      ? available.filter((i) => i.label.toLowerCase().includes(term) || i.kind.toLowerCase().includes(term))
       : available;
   }, [q, groups, members, cards, active, hasChanges, onNew, t]);
   const idx = items.length ? Math.min(sel, items.length - 1) : 0;
+  // the row picked with the keyboard stays in view
   useLayoutEffect(() => {
-    const row = list.current?.querySelectorAll<HTMLElement>(".palette-item")[idx];
-    const box = list.current;
-    if (!row || !box) return;
-    if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight)
-      box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+    list.current?.querySelectorAll<HTMLElement>(".palette-entry")[idx]?.scrollIntoView({ block: "nearest" });
   }, [idx, items.length]);
   const run = (i: number) => {
     const it = items[i];
@@ -114,74 +116,58 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     }
   };
   return (
-    <DialogLayer title={t("rail.search")} palette onClose={onClose}>
-      <div className="palette pop-in">
-        <div className="palette-input">
-          <Icon name="search" size={16} />
-          <input
-            autoFocus
-            value={q}
-            placeholder={t("palette.placeholder")}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setSel(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              if (!items.length) return;
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setSel(Math.min(idx + 1, items.length - 1));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setSel(Math.max(idx - 1, 0));
-              } else if (e.key === "Home") {
-                e.preventDefault();
-                setSel(0);
-              } else if (e.key === "End") {
-                e.preventDefault();
-                setSel(items.length - 1);
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                run(idx);
-              }
-            }}
-          />
-        </div>
-        <div className="palette-list" role="listbox" ref={list}>
+    <Dialog title={t("rail.search")} onClose={onClose}>
+      <div className="palette">
+        <input
+          className="input"
+          autoFocus
+          value={q}
+          placeholder={t("palette.placeholder")}
+          aria-label={t("rail.search")}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-activedescendant={items[idx] ? `palette-${items[idx].key}` : undefined}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setSel(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            if (!items.length) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setSel(Math.min(idx + 1, items.length - 1));
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setSel(Math.max(idx - 1, 0));
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              run(idx);
+            }
+          }}
+        />
+        <div id="palette-list" className="palette-list" role="listbox" ref={list}>
           {items.map((it, i) => (
-            <div
+            <button
               key={it.key}
+              id={`palette-${it.key}`}
+              type="button"
               role="option"
+              tabIndex={-1}
               aria-selected={i === idx}
-              className={`palette-item ${i === idx ? "on" : ""}`}
+              className={`palette-entry ${i === idx ? "on" : ""}`}
               onMouseEnter={() => setSel(i)}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                run(i);
-              }}
+              onClick={() => run(i)}
             >
               <Icon name={it.icon} size={16} />
-              <span className="fill">{it.label}</span>
-              {it.hint && <span className="palette-hint t4 small">{it.hint}</span>}
-              {"keys" in it && it.keys && (
-                <span className="palette-keys">
-                  {it.keys.map((k) => (
-                    <Key key={k} k={k} />
-                  ))}
-                </span>
-              )}
-            </div>
+              <span className="clip">{it.label}</span>
+              <small>{it.kind}</small>
+            </button>
           ))}
-          {!items.length && <div className="panel-quiet">{t("palette.noMatch")}</div>}
-        </div>
-        {/* how the list is driven, for the keyboard */}
-        <div className="palette-foot t4">
-          <Key k="↑↓" /> {t("palette.keys.select")}
-          <Key k="↵" /> {t("palette.keys.open")}
-          <Key k="Esc" /> {t("palette.keys.close")}
+          {!items.length && <small className="palette-none">{t("palette.noMatch")}</small>}
         </div>
       </div>
-    </DialogLayer>
+    </Dialog>
   );
 }
