@@ -129,21 +129,21 @@ export function Rail() {
         <span className="group-short" aria-hidden="true">
           {short(g.name)}
         </span>
-        <span className="clip grow">{g.name}</span>
+        <span className="clip fill">{g.name}</span>
         {badge}
       </button>
     );
   };
   return (
     <aside className="rail">
-      <button className="rail-search" onClick={() => setPalette(true)}>
+      <button className="search" onClick={() => setPalette(true)}>
         <Icon name="search" size={16} />
-        <span className="clip grow">{t("rail.search")}</span>
+        <span className="clip fill">{t("rail.search")}</span>
         <small>{`${MOD} K`}</small>
       </button>
       <div className="rail-content" ref={list}>
-        <div className="rail-label">
-          <span className="clip grow">{t("rail.groups")}</span>
+        <div className="rail-label spread">
+          <span className="clip fill">{t("rail.groups")}</span>
           <button
             className="tool mini"
             title={t("rail.newGroup", { keys: `${MOD} N` })}
@@ -162,16 +162,16 @@ export function Rail() {
             </RailHost>
           ))}
       </div>
-      <div className="rail-foot">
+      <div className="spread">
         <button
           className="btn ghost"
           onClick={() => actions.appSettings(true)}
           title={t("rail.settingsKeys", { keys: `${MOD} ,` })}
         >
           <Icon name="dial" size={16} />
-          <span className="clip">{t("rail.settings")}</span>
+          <span className="clip settings-label">{t("rail.settings")}</span>
           {update.kind === "ready" && (
-            <span className="rail-foot-dot" title={t("rail.updateReady", { version: update.update.version })} />
+            <span className="update-dot" title={t("rail.updateReady", { version: update.update.version })} />
           )}
         </button>
         <ThemeSwitch />
@@ -208,7 +208,7 @@ function ThemeSwitch() {
 function RailHost({ host, children }: { host: RemoteHost; children: React.ReactNode }) {
   return (
     <>
-      <div className="rail-label host-label" title={host.address}>
+      <div className="rail-label host-label line" title={host.address}>
         <HostLabel host={host} />
       </div>
       {children}

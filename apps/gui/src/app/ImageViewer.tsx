@@ -130,7 +130,7 @@ function Viewer() {
               </button>
             </span>
           )}
-          <span className="grow" />
+          <span className="fill" />
           <button
             className="viewer-zoom"
             title={zoomed ? t("viewer.fit") : t("viewer.actual")}

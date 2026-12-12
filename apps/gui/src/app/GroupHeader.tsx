@@ -52,7 +52,7 @@ export function GroupHeader() {
             <HostLabel host={host} />
           </span>
         )}
-        <span className="grow" />
+        <span className="fill" />
         {chat && <DecisionPin groupId={group.id} />}
         {chat && <PanelToggle />}
       </div>
@@ -199,7 +199,7 @@ function DecisionPin({ groupId }: { groupId: number }) {
               void jumpTo(groupId, m.id);
             }}
           >
-            <span className="clip grow">{subjectOf(m)}</span>
+            <span className="clip fill">{subjectOf(m)}</span>
             <time dateTime={m.created_at}>{hhmm(m.created_at)}</time>
           </button>
         ))}

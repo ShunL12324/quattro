@@ -11,6 +11,7 @@
 @import "@design/css/gauge.css" layer(design);
 @import "@design/css/chat.css" layer(design);
 @import "@design/css/composer.css" layer(design);
+@import "@design/css/window.css" layer(design);
 @import "./legacy-tokens.css";
 @import "./base.css";
 @import "./controls.css";

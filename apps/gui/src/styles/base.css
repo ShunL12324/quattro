@@ -87,13 +87,9 @@ body {
   font-size: var(--text-xs);
 }
 
+/* the panel and members still say .grow; they move to the kit's .fill in #card-225 */
 .grow {
   flex: 1;
-}
-
-.fill {
-  position: absolute;
-  inset: 0;
 }
 
 .i {

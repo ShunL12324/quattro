@@ -73,64 +73,60 @@ export default function App() {
   const head = groupsLoaded && active !== null;
   const panel = chat && active !== null;
   return (
-    <div className="app">
+    <div className={`desktop ${panel && panelWide ? "wide" : ""}`}>
       {/* the daemon's reconnect status sits in the title bar's middle */}
       <TitleBar />
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
-        <div className="shell">
-          <Rail />
-          {/* the conversation card (its header on top) and the side panel, on the window background */}
-          <div
-            className={`workspace ${panel ? "" : "single"} ${panel && !panelOpen ? "panel-off" : ""} ${panel && panelWide ? "panel-wide" : ""}`}
-          >
-            <div className={`main-card ${head ? "" : "blank-card"}`}>
-              {head && <GroupHeader />}
-              <section className="canvas">
-                {/* start, loading and failure share the first-use area (design/js/pages/detail.js empty()) */}
-                {boot ? (
-                  <div className="blank" role="alert">
-                    <LogoMark size={48} />
-                    <h1>{t("shell.bootFailed")}</h1>
-                    <p className="dim">{t("shell.bootHelp")}</p>
-                    <div className="boot-reason">
-                      <Icon name="warning" size={16} />
-                      {/* the whole reason, selectable, to copy into a report */}
-                      <pre tabIndex={0} aria-label={t("shell.bootDetail")}>
-                        {boot}
-                      </pre>
-                    </div>
+        <Rail />
+        {/* the conversation card (its header on top) and the side panel, on the window background */}
+        <div className={`canvas ${panel ? "" : "single"} ${panel && !panelOpen ? "panel-off" : ""}`}>
+          <div className={`main-card ${head ? "" : "blank-card"}`}>
+            {head && <GroupHeader />}
+            <section className="main-body">
+              {/* start, loading and failure share the first-use area (design/js/pages/detail.js empty()) */}
+              {boot ? (
+                <div className="blank" role="alert">
+                  <LogoMark size={48} />
+                  <h1>{t("shell.bootFailed")}</h1>
+                  <p className="dim">{t("shell.bootHelp")}</p>
+                  <div className="boot-reason">
+                    <Icon name="warning" size={16} />
+                    {/* the whole reason, selectable, to copy into a report */}
+                    <pre tabIndex={0} aria-label={t("shell.bootDetail")}>
+                      {boot}
+                    </pre>
                   </div>
-                ) : !groupsLoaded ? (
-                  <div className="blank blank--loading">
-                    <div className="blank-status" role="status">
-                      <Icon name="stage-active" size={16} />
-                      {t("shell.loadingGroups")}
-                    </div>
+                </div>
+              ) : !groupsLoaded ? (
+                <div className="blank blank--loading">
+                  <div className="blank-status" role="status">
+                    <Icon name="stage-active" size={16} />
+                    {t("shell.loadingGroups")}
                   </div>
-                ) : !hasGroups ? (
-                  <div className="blank">
-                    <LogoMark size={54} />
-                    <h1>{t("shell.firstGroup.title")}</h1>
-                    <p className="dim">{t("shell.firstGroup.body")}</p>
-                    <button className="btn primary" onClick={() => actions.newGroup(true)}>
-                      <Icon name="plus" size={16} />
-                      {t("newGroup.title")}
-                    </button>
-                  </div>
-                ) : active === null ? null : view === "member" && focusMember ? (
-                  <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
-                ) : (
-                  <GroupViews groupId={active} view={CachedChat} />
-                )}
-              </section>
-            </div>
-            {panel && (
-              <div className="panel-col" inert={!panelOpen}>
-                <GroupViews groupId={active} view={CachedPanel} />
-              </div>
-            )}
+                </div>
+              ) : !hasGroups ? (
+                <div className="blank">
+                  <LogoMark size={54} />
+                  <h1>{t("shell.firstGroup.title")}</h1>
+                  <p className="dim">{t("shell.firstGroup.body")}</p>
+                  <button className="btn primary" onClick={() => actions.newGroup(true)}>
+                    <Icon name="plus" size={16} />
+                    {t("newGroup.title")}
+                  </button>
+                </div>
+              ) : active === null ? null : view === "member" && focusMember ? (
+                <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
+              ) : (
+                <GroupViews groupId={active} view={CachedChat} />
+              )}
+            </section>
           </div>
+          {panel && (
+            <div className="panel-col" inert={!panelOpen}>
+              <GroupViews groupId={active} view={CachedPanel} />
+            </div>
+          )}
         </div>
       </MachineContext.Provider>
       {/* a failure stays until it is closed (or the next one replaces it): it is there to be read */}

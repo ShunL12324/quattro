@@ -1,795 +1,678 @@
-/* Window shell (design/css/window.css): title bar, rail, and the workspace where the conversation card
- * (group header on top) and the side panel sit as rounded cards on the window background. */
-
-.app {
-  position: relative;
-  display: grid;
-  grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
-  height: 100vh;
-  color: var(--text-1);
-  font: var(--control);
-  background: var(--surface-base);
-}
-
-.app .clip {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ------------------------------------------------------------------ title bar */
-
-/* draggable everywhere except controls; native traffic lights on macOS */
-.titlebar {
-  --tb-pad: var(--xl);
-
-  position: relative;
-  z-index: var(--z-sticky);
-  display: flex;
-  align-items: center;
-  height: var(--titlebar-h);
-  padding: 0 var(--md) 0 var(--tb-pad);
-  user-select: none;
-}
-
-/* room for the traffic lights until the shell reports where they end (TitleBar.tsx) */
-.titlebar--mac {
-  --tb-pad: 84px;
-}
-
-.titlebar button {
-  -webkit-app-region: no-drag;
-}
-
-.brand {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--row-pad);
-  color: var(--text-1);
-}
-
-/* the daemon is reconnecting: centred in the bar's empty middle, never over the window buttons */
-.connection-status {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  max-width: calc(100% - 2 * var(--rail-w));
-  font: var(--meta);
-  color: var(--text-2);
-  pointer-events: none;
-  animation: shell-appear var(--fade) var(--ease);
-}
-
-.tb-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  height: 100%;
-}
-
-/* a new release (app/Update.tsx) or a slow version switch: a neutral pill left of the window buttons
- * (amber is kept for decisions); downloading and restarting take the same place */
-.tb-update {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sm);
-  min-width: 10em;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  height: var(--section);
-  margin-right: var(--row-pad);
-  padding: 0 var(--md);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-hover);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--text-2);
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  white-space: nowrap;
-  transition:
-    background-color var(--fade) var(--ease),
-    color var(--fade) var(--ease);
-}
-
-.tb-update:hover {
-  background: var(--surface-press);
-  color: var(--text-1);
-}
-
-.tb-update--busy {
-  background: transparent;
-}
-
-/* the update's dot holds still, here and beside 设置 in the rail */
-.tb-update-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-2);
-}
-
-/* a slow version switch (TitleBar.tsx): the busy pill, its dot breathing while members finish */
-.tb-switch .tb-update-dot {
-  background: var(--text-3);
-  animation: shell-blink 2.4s var(--ease) infinite;
-}
-
-/* window buttons (Windows/Linux): design tools, a little narrower; close turns its glyph red */
-.win-btns {
-  display: flex;
-  align-items: center;
-}
-
-.win-btns .tool {
-  width: 40px;
-}
-
-.win-btns .tool.close:hover {
-  color: var(--danger);
-}
-
-/* ------------------------------------------------------------------ shell */
-
-.shell {
-  display: grid;
-  grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  min-height: 0;
-}
-
-/* ------------------------------------------------------------------ rail */
-
-.rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--xs);
-  min-height: 0;
-  min-width: 0;
-  padding: 0 var(--gutter) var(--gutter);
-}
-
-.rail-search,
-.group-row,
-.rail-label,
-.rail-foot .btn {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-  padding-inline: var(--rail-pad);
-}
-
-/* search, the groups and settings share one 16 px icon column */
-.rail-search > .svgbox,
-.group-icon,
-.rail-foot .btn > .svgbox {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--lg);
-}
-
-.rail-search {
-  flex: none;
-  height: var(--panel-row);
-  border: 0;
-  border-radius: var(--r-button);
-  background: var(--surface-hover);
-  box-shadow: inset 0 0 0 var(--stroke) var(--line-faint);
-  color: var(--text-3);
-  font: var(--control);
-  font-weight: 400;
-  text-align: left;
-  cursor: pointer;
-}
-
-.rail-search:hover {
-  color: var(--text-1);
-}
-
-/* the shortcut as a key cap */
-.rail-search small {
-  flex: none;
-  padding-inline: var(--tight);
-  border-radius: var(--r-inline);
-  box-shadow: inset 0 0 0 var(--stroke) var(--line);
-  font: var(--meta);
-  color: var(--text-4);
-}
-
-/* groups scroll; room for the focus ring inside the scroll area */
-.rail-content {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: none;
-  isolation: isolate;
-  margin: 0 calc(-1 * var(--xs));
-  padding: 0 var(--xs) var(--xs);
-}
-
-.rail-label {
-  margin: var(--md) 0 var(--xs);
-  min-height: var(--compact);
-  padding-right: var(--xs);
-  color: var(--text-4);
-  font: var(--meta);
-}
-
-/* a paired computer's name above its groups */
-.host-label {
-  display: flex;
-  align-items: center;
-  gap: var(--tight);
-  min-width: 0;
-}
-
-.host-label .away-state {
-  flex: none;
-  color: var(--text-2);
-  font: var(--meta);
-}
-
-.host-label .away-state::before {
-  content: "·";
-  margin-right: var(--xs);
-  color: var(--text-4);
-}
-
-.group-row {
-  position: relative;
-  width: 100%;
-  height: var(--rail-row);
-  margin: var(--hair) 0;
-  border: 0;
-  border-radius: var(--r-button);
-  background: transparent;
-  color: var(--text-2);
-  font: var(--item);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--touch),
-    color var(--touch);
-}
-
-.group-row:hover {
-  background: var(--surface-hover);
-  color: var(--text-1);
-}
-
-/* a row does not move when pressed; only its surface darkens */
-.group-row:not(:disabled):active {
-  background: var(--surface-press);
-}
-
-/* the open group: its own surface, a short mark at its left edge and its name in bold; a hovered
- * group only gets the hover tint. The surface is a layer of its own, so a group switch can slide
- * it (Rail.tsx). */
-.group-row.selected,
-.group-row.selected:hover {
-  background: transparent;
-  color: var(--text-1);
-  font-weight: 600;
-}
-
-.group-row.selected::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  width: calc(var(--hair) + var(--stroke));
-  height: var(--lg);
-  border-radius: var(--radius-pill);
-  background: currentcolor;
-}
-
-.group-row.selected::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--surface-raised);
-}
-
-/* a group on a paired computer that cannot be reached */
-.group-row.away:not(.selected) {
-  color: var(--text-4);
-}
-
-.group-icon {
-  color: var(--text-4);
-}
-
-/* the group's first two characters stand in for the folder in the narrow rail */
-.group-short {
-  display: none;
-}
-
-.selected .group-icon,
-.group-head .group-icon {
-  color: var(--text-1);
-}
-
-/* badges: a decision waiting (amber), an @, the unread count; the open group shows none */
-.rail .pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: var(--xs);
-  height: var(--xl);
-  min-width: calc(2ch + var(--lg));
-  padding: 0 var(--sm);
-  border-radius: var(--radius-pill);
-  background: var(--surface-hover);
-  color: var(--text-2);
-  font: var(--meta);
-  font-weight: 600;
-  font-variant-numeric: var(--numbers);
-  white-space: nowrap;
-}
-
-.rail .pill.need {
-  background: var(--signal-soft);
-  color: var(--signal);
-}
-
-.group-row.selected .pill {
-  display: none;
-}
-
-/* the foot: app settings (a dot while an update waits) and the theme switch */
-
-/* the foot: set apart from the groups by a rule */
-.rail-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sm);
-  padding-top: var(--sm);
-  border-top: var(--stroke) solid var(--line);
-}
-
-.rail-foot .btn {
-  min-width: 0;
-  justify-content: flex-start;
-  font-weight: 400;
-}
-
-.rail-foot-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-2);
-}
-
-/* ------------------------------------------------------------------ workspace: conversation card + panel */
-
-.workspace {
-  --panel-col: var(--panel-w);
-
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--panel-col);
-  grid-template-rows: minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  padding: 0 var(--gutter) var(--gutter) 0;
-  transition: grid-template-columns var(--shift) var(--flow);
-}
-
-/* a detail (a task, a diff, a file) is open: the panel is wider for it and the conversation gives way */
-.workspace.panel-wide {
-  --panel-w: clamp(384px, 38vw, 568px);
-}
-
-.workspace.panel-off {
-  --panel-col: 0px;
-
-  overflow: clip;
-}
-
-.workspace.single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* one card: the group header on top of the conversation (or the member page, or a blank state) */
-.main-card {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border-radius: var(--r-block);
-  background: var(--surface-main);
-}
-
-.main-card.blank-card {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-/* the card's hairline edge, over its content (the composer's band would cover an inset shadow) */
-.main-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-menu);
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--edge);
-  pointer-events: none;
-}
-
-.canvas {
-  position: relative;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* the side panel: a transparent column (its cards are features/panel's), a gutter from the
- * conversation; it fades and slides out as the column closes, keeping its width so nothing inside reflows */
-.panel-col {
-  grid-column: 2;
-  grid-row: 1;
-  width: calc(var(--panel-w) - var(--gutter));
-  min-height: 0;
-  margin-left: var(--gutter);
-  transition:
-    opacity var(--fade),
-    translate var(--shift) var(--flow),
-    visibility var(--shift);
-}
-
-.panel-off .panel-col {
-  opacity: 0;
-  visibility: hidden;
-  translate: 48px 0;
-  pointer-events: none;
-}
-
-.panel-col > .panel {
-  height: 100%;
-}
-
-/* ------------------------------------------------------------------ group header */
-
-.group-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  height: 68px;
-  container-type: inline-size;
-}
-
-/* the title shares the centred column of the messages and the composer */
-.heading-in {
-  display: flex;
-  align-items: center;
-  gap: var(--md);
-  width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
-  min-width: 0;
-  margin-inline: auto;
-}
-
-.workspace.single .heading-in {
-  --measure: calc(680px - 2 * var(--section));
-}
-
-.group-head .group-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-button);
-  background: var(--inset);
-}
-
-.heading-copy {
-  display: flex;
-  align-items: baseline;
-  gap: var(--md);
-  min-width: 0;
-}
-
-.heading-in:has(.pin) .heading-copy {
-  flex: 0 1 auto;
-}
-
-.group-head h2 {
-  margin: 0;
-  font: var(--heading);
-  letter-spacing: -0.02em;
-}
-
-.group-head small,
-.group-head .host-label {
-  flex: none;
-  font: var(--meta);
-  color: var(--text-4);
-}
-
-.group-head .host-label {
-  flex: 0 1 auto;
-}
-
-.heading-in .grow {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 待你决定 beside the title, while the decision is out of view */
-.pin {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-  padding: var(--tight) var(--md);
-  border: 0;
-  border-radius: var(--r-card);
-  background: var(--signal-soft);
-  color: var(--signal);
-  font: var(--control);
-  text-align: left;
-  cursor: pointer;
-  animation: shell-appear var(--fade) var(--ease);
-}
-
-.pin:hover {
-  background: var(--signal-soft);
-  color: var(--signal);
-}
-
-/* several decisions: 待你决定 and their count, kept whole; the count in tabular digits */
-.pin.multiple {
-  flex: none;
-  white-space: nowrap;
-}
-
-.pin.multiple b {
-  font-variant-numeric: tabular-nums;
-}
-
-/* the list of waiting questions under the pin, oldest first (GroupHeader.tsx places it) */
-.decision-list {
-  position: fixed;
-  inset: auto;
-  width: min(344px, 100vw - var(--xl));
-  margin: 0;
-  padding: var(--tight);
-  overflow: auto;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-card);
-  background: var(--surface-float);
-  box-shadow: var(--lift);
-  color: var(--text-1);
-}
-
-.decision-list button {
-  display: flex;
-  align-items: center;
-  gap: var(--md);
-  width: 100%;
-  min-height: var(--row);
-  padding: var(--sm) var(--row-pad);
-  border: 0;
-  border-radius: var(--r-row);
-  background: transparent;
-  color: inherit;
-  font: var(--control);
-  text-align: left;
-  cursor: pointer;
-}
-
-.decision-list button:is(:hover, :focus-visible) {
-  outline: 0;
-  background: var(--surface-hover);
-}
-
-.decision-list time {
-  flex: none;
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--text-4);
-}
-
-@container (max-width: 610px) {
-  .heading-in {
-    --chat-inset: var(--lg);
-  }
-}
-
-@container (max-width: 560px) {
-  .pin .pin-subject {
-    display: none;
-  }
-}
-
-/* the narrowest header keeps the beacon (and the count, with its chevron, for several) */
-@container (max-width: 398px) {
-  .pin > .clip,
-  .pin:not(.multiple) > .svgbox:last-child {
-    display: none;
-  }
-}
-
-/* ------------------------------------------------------------------ blank states, pages */
-
-/* start, loading and boot failure share the first-use area (design/css/pages.css .blank,
- * design/css/window.css .boot-reason); the conversation card around it is its surface */
-.blank {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--md);
-  padding: var(--section);
-  text-align: center;
-  animation: appear var(--fade) var(--ease);
-}
-
-.blank h1 {
-  margin: 0;
-  font: var(--title);
-  color: var(--text-1);
-}
-
-.blank p {
-  margin: 0;
-  max-width: 380px;
-}
-
-.blank .dim {
-  color: var(--text-3);
-}
-
-.blank-status {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  color: var(--text-3);
-}
-
-.blank--loading .ic-stage-active {
-  animation: q-spin 1s linear infinite;
-}
-
-/* why the app could not start: the whole reason, selectable, wrapped, scrolling when long */
-.boot-reason {
-  display: flex;
-  align-items: start;
-  gap: var(--sm);
-  width: min(100%, 520px);
-  padding: var(--md) var(--lg);
-  background: var(--surface-panel);
-  border-radius: var(--r-row);
-  box-shadow: 0 0 0 1px var(--edge);
-}
-
-.boot-reason .ic-warning {
-  flex: none;
-  color: var(--danger);
-  margin-top: var(--hair);
-}
-
-.boot-reason pre {
-  margin: 0;
-  font: var(--code);
-  color: var(--text-2);
-  user-select: text;
-  text-align: left;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow: auto;
-  max-height: 30vh;
-}
-
-@keyframes shell-appear {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes shell-blink {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* ------------------------------------------------------------------ narrow windows */
-
-@media (width <= 1150px) {
-  .app {
-    --gutter: var(--sm);
-  }
-
-  .rail {
-    --rail-pad: var(--sm);
-  }
-
-  .group-head {
-    height: 58px;
-  }
-
-  .workspace.panel-wide {
-    --panel-w: 360px;
-  }
-}
-
-/* the rail keeps its icons only */
-@media (width <= 965px) {
-  .app {
-    --rail-w: 60px;
-  }
-
-  .rail .grow,
-  .rail .pill,
-  .rail small,
-  .rail .group-icon,
-  .rail-foot .btn > .clip,
-  .rail-label.host-label > .clip,
-  .rail-label .away-state {
-    display: none;
-  }
-
-  .rail .group-short {
-    display: block;
+/* Window shell, app side. The kit (design/css/window.css, design layer) lays out .desktop (title
+ * bar .chrome, .rail, .canvas with the conversation and the panel) and draws the rail. Here: what the
+ * app adds: the conversation card (.main-card, one card for header and conversation), the panel
+ * column that slides out, the title bar's window controls, and their narrow-window variants.
+ * These refinements sit in the design layer, so specificity decides between them and the kit. */
+@layer design {
+  .desktop {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
+    height: 100vh;
+    color: var(--text-1);
     font: var(--control);
+    background: var(--surface-base);
+  }
+
+  .desktop .clip {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .rail-search,
-  .group-row,
-  .rail-foot .btn {
-    position: relative;
-    padding-inline: 0;
+  /* ------------------------------------------------------------------ title bar */
+
+  /* draggable everywhere except controls; native traffic lights on macOS */
+  .chrome {
+    --tb-pad: var(--xl);
+
+    grid-column: 1 / -1;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    height: var(--titlebar-h);
+    padding: 0 var(--md) 0 var(--tb-pad);
+    user-select: none;
   }
 
-  /* a decision waiting in another group: an amber dot on its row; the update's dot on 设置 */
-  .group-row:not(.selected):has(.pill.need)::after,
-  .rail-foot-dot {
-    position: absolute;
-    top: var(--xs);
-    right: var(--xs);
+  /* room for the traffic lights until the shell reports where they end (TitleBar.tsx) */
+  .chrome--mac {
+    --tb-pad: 84px;
+  }
+
+  .chrome button {
+    -webkit-app-region: no-drag;
+  }
+
+  .brand {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--row-pad);
+    color: var(--text-1);
+  }
+
+  /* the daemon is reconnecting: centred in the bar's empty middle, never over the window buttons */
+  .connection-status {
+    display: flex;
+    align-items: center;
+    gap: var(--sm);
+    animation: shell-appear var(--fade) var(--ease);
+  }
+
+  .tb-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    height: 100%;
+  }
+
+  /* a new release (app/Update.tsx) or a slow version switch: a neutral pill left of the window buttons
+   * (amber is kept for decisions); downloading and restarting take the same place */
+  .tb-update {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sm);
+    min-width: 10em;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    height: var(--section);
+    margin-right: var(--row-pad);
+    padding: 0 var(--md);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text-2);
+    font: var(--meta);
+    font-variant-numeric: var(--numbers);
+    white-space: nowrap;
+    transition:
+      background-color var(--fade) var(--ease),
+      color var(--fade) var(--ease);
+  }
+
+  .tb-update:hover {
+    background: var(--surface-press);
+    color: var(--text-1);
+  }
+
+  .tb-update--busy {
+    background: transparent;
+  }
+
+  /* the update's dot holds still, here and beside 设置 in the rail */
+  .tb-update-dot {
+    flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;
+    background: var(--text-2);
   }
 
-  .group-row:not(.selected):has(.pill.need)::after {
-    content: "";
-    background: var(--signal);
+  /* a slow version switch (TitleBar.tsx): the busy pill, its dot breathing while members finish */
+  .tb-switch .tb-update-dot {
+    background: var(--text-3);
+    animation: shell-blink 2.4s var(--ease) infinite;
+  }
+
+  /* window buttons (Windows/Linux): design tools, a little narrower; close turns its glyph red */
+  .win-btns {
+    display: flex;
+    align-items: center;
+  }
+
+  .win-btns .tool {
+    width: 40px;
+  }
+
+  .win-btns .tool.close:hover {
+    color: var(--danger);
+  }
+
+  /* ------------------------------------------------------------------ rail */
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .search,
+  .group-row,
+  .rail-label,
+  .rail > .spread .btn {
+    display: flex;
+    align-items: center;
+    gap: var(--sm);
+    min-width: 0;
+    padding-inline: var(--rail-pad);
+  }
+
+  /* search, the groups and settings share one 16 px icon column */
+  .search > .svgbox,
+  .group-icon,
+  .rail > .spread .btn > .svgbox {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--lg);
+  }
+
+  .search {
+    border: 0;
+    font: var(--control);
+    cursor: pointer;
+  }
+
+  .search:hover {
+    color: var(--text-1);
+  }
+
+  /* the shortcut as a key cap */
+  .search small {
+    flex: none;
+    color: var(--text-4);
+  }
+
+  /* groups scroll; room for the focus ring inside the scroll area */
+  .rail-content {
+    flex: 1;
+    min-height: 0;
+    isolation: isolate;
+    margin: 0 calc(-1 * var(--xs));
   }
 
   .rail-label {
-    justify-content: center;
-    padding: 0;
+    padding-right: var(--xs);
   }
 
-  .rail-search,
-  .group-row,
-  .rail-foot,
-  .rail-foot .btn {
-    justify-content: center;
+  /* a paired computer's name above its groups */
+  .host-label {
+    display: flex;
+    align-items: center;
+    gap: var(--tight);
+    min-width: 0;
   }
 
-  .rail-foot {
+  .group-row {
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    transition:
+      background-color var(--touch),
+      color var(--touch);
+  }
+
+  .group-row:hover {
+    background: var(--surface-hover);
+    color: var(--text-1);
+  }
+
+  /* a row does not move when pressed; only its surface darkens */
+  .group-row:not(:disabled):active {
+    background: var(--surface-press);
+  }
+
+  /* the open group: its own surface, a short mark at its left edge and its name in bold; a hovered
+   * group only gets the hover tint. The surface is a layer of its own, so a group switch can slide
+   * it (Rail.tsx). */
+  .group-row.selected,
+  .group-row.selected:hover {
+    background: transparent;
+    color: var(--text-1);
+    font-weight: 600;
+  }
+
+  .group-row.selected::after {
+    background: currentcolor;
+  }
+
+  .group-row.selected::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--surface-raised);
+  }
+
+  /* a group on a paired computer that cannot be reached */
+  .group-row.away:not(.selected) {
+    color: var(--text-4);
+  }
+
+  .group-icon {
+    color: var(--text-4);
+  }
+
+  /* badges: a decision waiting (amber), an @, the unread count; the open group shows none */
+  .rail .pill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: var(--xs);
+    height: var(--xl);
+    min-width: calc(2ch + var(--lg));
+    padding: 0 var(--sm);
+    border-radius: var(--radius-pill);
+    background: var(--surface-hover);
+    color: var(--text-2);
+    font: var(--meta);
+    font-weight: 600;
+    font-variant-numeric: var(--numbers);
+    white-space: nowrap;
+  }
+
+  .rail .pill.need {
+    background: var(--signal-soft);
+    color: var(--signal);
+  }
+
+  /* the foot: app settings (a dot while an update waits) and the theme switch */
+
+  /* the foot: set apart from the groups by a rule */
+  .rail > .spread {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sm);
+  }
+
+  .rail > .spread .btn {
+    min-width: 0;
+    justify-content: flex-start;
+  }
+
+  /* ------------------------------------------------------------------ workspace: conversation card + panel */
+
+  .canvas {
+    --panel-col: var(--panel-w);
+
+    grid-template-columns: minmax(0, 1fr) var(--panel-col);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .canvas.panel-off {
+    --panel-col: 0px;
+
+    overflow: clip;
+  }
+
+  /* one card: the group header on top of the conversation (or the member page, or a blank state) */
+  .main-card {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--r-block);
+    background: var(--surface-main);
+  }
+
+  /* the kit paints the group header and the conversation as two cards meeting at a seam; the app
+   * draws them as one card (.main-card, with its edge over the composer band), so the parts stay bare */
+  .main-card :is(.group-head, .conversation, .profile, .blank) {
+    margin: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    clip-path: none;
+  }
+
+  .main-card.blank-card {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  /* the card's hairline edge, over its content (the composer's band would cover an inset shadow) */
+  .main-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-menu);
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--edge);
+    pointer-events: none;
+  }
+
+  .main-body {
+    position: relative;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* the side panel: a transparent column (its cards are features/panel's), a gutter from the
+   * conversation; it fades and slides out as the column closes, keeping its width so nothing inside reflows */
+  .panel-col {
+    grid-column: 2;
+    grid-row: 1;
+    width: calc(var(--panel-w) - var(--gutter));
+    min-height: 0;
+    margin-left: var(--gutter);
+    transition:
+      opacity var(--fade),
+      translate var(--shift) var(--flow),
+      visibility var(--shift);
+  }
+
+  .panel-off .panel-col {
+    opacity: 0;
+    visibility: hidden;
+    translate: 48px 0;
+    pointer-events: none;
+  }
+
+  .panel-col > .panel {
+    height: 100%;
+  }
+
+  /* ------------------------------------------------------------------ group header */
+
+  /* the title shares the centred column of the messages and the composer */
+  .heading-in {
+    display: flex;
+    align-items: center;
+    width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
+    min-width: 0;
+    margin-inline: auto;
+  }
+
+  .canvas.single .heading-in {
+    --measure: calc(680px - 2 * var(--section));
+  }
+
+  .heading-copy {
+    display: flex;
+    min-width: 0;
+  }
+
+  .heading-in:has(.pin) .heading-copy {
+    flex: 0 1 auto;
+  }
+
+  .group-head h2 {
+    margin: 0;
+    font: var(--heading);
+  }
+
+  .group-head small,
+  .group-head .host-label {
+    flex: none;
+    font: var(--meta);
+    color: var(--text-4);
+  }
+
+  .group-head .host-label {
+    flex: 0 1 auto;
+  }
+
+  .heading-in .grow {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* 待你决定 beside the title, while the decision is out of view */
+  .pin {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--sm);
+    min-width: 0;
+    padding: var(--tight) var(--md);
+    border: 0;
+    border-radius: var(--r-card);
+    background: var(--signal-soft);
+    color: var(--signal);
+    font: var(--control);
+    text-align: left;
+    cursor: pointer;
+    animation: shell-appear var(--fade) var(--ease);
+  }
+
+  .pin:hover {
+    background: var(--signal-soft);
+    color: var(--signal);
+  }
+
+  /* several decisions: 待你决定 and their count, kept whole; the count in tabular digits */
+  .pin.multiple {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .pin.multiple b {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* the list of waiting questions under the pin, oldest first (GroupHeader.tsx places it) */
+  .decision-list {
+    position: fixed;
+    inset: auto;
+    width: min(344px, 100vw - var(--xl));
+    margin: 0;
+    padding: var(--tight);
+    overflow: auto;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-card);
+    background: var(--surface-float);
+    box-shadow: var(--lift);
+    color: var(--text-1);
+  }
+
+  .decision-list button {
+    display: flex;
+    align-items: center;
+    gap: var(--md);
+    width: 100%;
+    min-height: var(--row);
+    padding: var(--sm) var(--row-pad);
+    border: 0;
+    border-radius: var(--r-row);
+    background: transparent;
+    color: inherit;
+    font: var(--control);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .decision-list button:is(:hover, :focus-visible) {
+    outline: 0;
+    background: var(--surface-hover);
+  }
+
+  .decision-list time {
+    flex: none;
+    font: var(--meta);
+    font-variant-numeric: var(--numbers);
+    color: var(--text-4);
+  }
+
+  @container (max-width: 610px) {
+    .heading-in {
+      --chat-inset: var(--lg);
+    }
+  }
+
+  @container (max-width: 560px) {
+    .pin .pin-subject {
+      display: none;
+    }
+  }
+
+  /* the narrowest header keeps the beacon (and the count, with its chevron, for several) */
+  @container (max-width: 398px) {
+    .pin > .clip,
+    .pin:not(.multiple) > .svgbox:last-child {
+      display: none;
+    }
+  }
+
+  /* ------------------------------------------------------------------ blank states, pages */
+
+  /* start, loading and boot failure share the first-use area (design/css/pages.css .blank,
+   * design/css/window.css .boot-reason); the conversation card around it is its surface */
+  .blank {
+    height: 100%;
+    display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--md);
+    padding: var(--section);
+    text-align: center;
+    animation: appear var(--fade) var(--ease);
   }
 
-  .brand .svgbox + .svgbox {
-    display: none;
+  .blank h1 {
+    margin: 0;
+    font: var(--title);
+    color: var(--text-1);
+  }
+
+  .blank p {
+    margin: 0;
+    max-width: 380px;
+  }
+
+  .blank .dim {
+    color: var(--text-3);
+  }
+
+  .blank-status {
+    display: flex;
+    align-items: center;
+    gap: var(--sm);
+    color: var(--text-3);
+  }
+
+  .blank--loading .ic-stage-active {
+    animation: q-spin 1s linear infinite;
+  }
+
+  /* why the app could not start: the whole reason, selectable, wrapped, scrolling when long */
+  .boot-reason {
+    display: flex;
+    gap: var(--sm);
+  }
+
+  .boot-reason .ic-warning {
+    flex: none;
+    color: var(--danger);
+    margin-top: var(--hair);
+  }
+
+  .boot-reason pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @keyframes shell-appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes shell-blink {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  /* ------------------------------------------------------------------ narrow windows */
+
+  @media (width <= 1150px) {
+    .desktop {
+      --gutter: var(--sm);
+    }
+
+    .rail {
+      --rail-pad: var(--sm);
+    }
+
+    .group-head {
+      height: 58px;
+    }
+
+    .wide .canvas {
+      --panel-w: 360px;
+    }
+  }
+
+  /* the rail keeps its icons only */
+  @media (width <= 965px) {
+    .desktop {
+      --rail-w: 60px;
+    }
+
+    .rail .fill,
+    .rail .pill,
+    .rail small,
+    .rail .group-icon,
+    .rail > .spread .btn > .clip,
+    .rail-label.host-label > .clip,
+    .rail-label .away-state {
+      display: none;
+    }
+
+    .rail .group-short {
+      display: block;
+      font: var(--control);
+      white-space: nowrap;
+    }
+
+    .search,
+    .group-row,
+    .rail > .spread .btn {
+      position: relative;
+      padding-inline: 0;
+    }
+
+    /* a decision waiting in another group: an amber dot on its row; the update's dot on 设置 */
+    .group-row:not(.selected):has(.pill.need)::after,
+    .update-dot {
+      position: absolute;
+      top: var(--xs);
+      right: var(--xs);
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    .group-row:not(.selected):has(.pill.need)::after {
+      content: "";
+      background: var(--signal);
+    }
+
+    .rail-label {
+      justify-content: center;
+      padding: 0;
+    }
+
+    .search,
+    .group-row,
+    .rail > .spread,
+    .rail > .spread .btn {
+      justify-content: center;
+    }
+
+    .rail > .spread {
+      flex-direction: column;
+    }
+
+    .brand .svgbox + .svgbox {
+      display: none;
+    }
   }
 }
