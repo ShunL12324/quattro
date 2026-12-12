@@ -78,8 +78,7 @@ function PanelToggle() {
 }
 
 /** The conversation's scroller (features/chat/ChatView.tsx). */
-const scroller = (groupId: number) =>
-  document.querySelector<HTMLElement>(`[data-chat-group="${groupId}"] .chat-scroll`);
+const scroller = (groupId: number) => document.querySelector<HTMLElement>(`[data-chat-group="${groupId}"] .history`);
 
 /** A decision's question as one plain line (the first line of its prompt). */
 function subjectOf(ask: Message) {

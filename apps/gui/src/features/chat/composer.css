@@ -1,4 +1,4 @@
-/* The dock and its composer (design/css/composer.css): staged files, the draft with its in-place
+/* The dock and its composer, app side on top of the kit (design/css/composer.css, design layer): staged files, the draft with its in-place
  * @ / # highlights, the tools line with who it goes to and send, the reply bar, the picker. */
 
 .dock {
@@ -15,28 +15,13 @@
   background: var(--signal-soft);
   font: var(--meta);
   color: var(--signal);
-  animation: chat-arrive var(--step) var(--ease);
+  animation: arrive var(--step) var(--ease);
 }
 
 .composer {
-  position: relative;
-  padding: var(--md);
-  border-radius: var(--r-block);
-  background: var(--surface-panel);
-  box-shadow: var(--lift);
   transition:
     box-shadow var(--step),
     background-color var(--fade);
-}
-
-.composer:focus-within {
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    var(--shadow);
-}
-
-.composer[data-compose="error"] {
-  outline: 1px solid var(--danger);
 }
 
 /* ------------------------------------------------------------------ reply bar */
@@ -93,10 +78,6 @@
   gap: var(--sm);
   max-width: 100%;
   min-width: 0;
-  padding: var(--hair) var(--hair) var(--hair) var(--row-pad);
-  border-radius: var(--r-row);
-  background: var(--inset);
-  font: var(--control);
   color: var(--text-1);
 }
 
@@ -200,10 +181,6 @@
   min-width: 0;
 }
 
-.composer .tool {
-  border-radius: 50%;
-}
-
 /* who it goes to, or how the sending went */
 .composer-target {
   margin-right: var(--sm);
@@ -272,22 +249,11 @@
 /* ------------------------------------------------------------------ @ / # picker */
 
 .picker {
-  position: absolute;
-  bottom: calc(100% + var(--sm));
-  left: 0;
-  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  gap: var(--hair);
-  width: min(288px, 100%);
   max-height: min(320px, calc(100dvh - 180px));
-  padding: var(--tight);
-  border-radius: var(--r-card);
-  background: var(--surface-float);
-  box-shadow: var(--lift);
   overflow-y: auto;
   scrollbar-width: none;
-  animation: chat-arrive var(--fade) var(--ease);
 }
 
 .picker-item {
