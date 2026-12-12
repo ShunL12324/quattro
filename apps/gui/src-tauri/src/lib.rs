@@ -10,6 +10,10 @@
 //!   starts no new turns, leaves the running ones to the new daemon (one that cannot go on there
 //!   finishes first) and exits; the app then starts its own daemon, which follows those turns on
 //!   and picks the members' sessions up by id. The UI reconnects by itself.
+//!
+//! The daemon prefers port 47821 but takes a free one when that is not available (WSL's mirrored
+//! networking reserves ports Windows does not show). It writes the port it got to
+//! `~/.quattro/daemon.json`, where the app looks first.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -33,25 +37,43 @@ fn coded(code: &str, params: Value, message: &str) -> String {
     json!({ "error": message, "code": code, "params": params }).to_string()
 }
 
-fn port() -> u16 {
+/// The port a daemon this app starts asks for (it takes a free one when this is not available).
+fn preferred_port() -> u16 {
     std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
+}
+
+/// Where the daemon is: the port the last one wrote to `<home>/daemon.json`, else the preferred
+/// one (a daemon of a version that does not write it).
+fn port() -> u16 {
+    let published = || -> Option<u16> {
+        let text = std::fs::read_to_string(home().ok()?.join("daemon.json")).ok()?;
+        u16::try_from(serde_json::from_str::<Value>(&text).ok()?.get("port")?.as_u64()?).ok()
+    };
+    published().unwrap_or_else(preferred_port)
 }
 
 fn addr(port: u16) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
 }
 
+/// Whether a quattro daemon answers on the port (not just anything listening there).
 fn alive(port: u16) -> bool {
-    TcpStream::connect_timeout(&addr(port), Duration::from_millis(300)).is_ok()
+    health(port).is_some()
 }
 
-/// A bodiless request to the local daemon, with its API token when there is one (older daemons
-/// ignore it); its JSON answer (None when it does not answer, or with something that is not JSON,
-/// such as an older daemon's 404).
-fn request(port: u16, method: &str, path: &str) -> Option<Value> {
+/// The daemon's `/api/health`, when a daemon answers (asked without the token: it is open, and
+/// the token goes only to a daemon).
+fn health(port: u16) -> Option<Value> {
+    request(port, "GET", "/api/health", false).filter(|h| h["ok"] == true)
+}
+
+/// A bodiless request to the local daemon, with its API token when asked and there is one (older
+/// daemons ignore it); its JSON answer (None when it does not answer, or with something that is
+/// not JSON, such as an older daemon's 404).
+fn request(port: u16, method: &str, path: &str, with_token: bool) -> Option<Value> {
     let mut s = TcpStream::connect_timeout(&addr(port), Duration::from_millis(500)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
-    let auth = token().map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
+    let auth = token().filter(|_| with_token).map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
     write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n")
         .ok()?;
     let mut raw = String::new();
@@ -156,14 +178,14 @@ fn spawn_daemon(port: u16) -> Result<(), String> {
 /// once a turn that cannot be followed on elsewhere has finished). Once per app run.
 fn hand_over(port: u16) {
     static ASKED: AtomicBool = AtomicBool::new(false);
-    if ASKED.swap(true, Ordering::SeqCst) || request(port, "POST", "/api/handover").is_none() {
+    if ASKED.swap(true, Ordering::SeqCst) || request(port, "POST", "/api/handover", true).is_none() {
         return;
     }
     std::thread::spawn(move || {
         while alive(port) {
             std::thread::sleep(Duration::from_millis(500));
         }
-        if let Err(e) = spawn_daemon(port) {
+        if let Err(e) = spawn_daemon(preferred_port()) {
             eprintln!("quattro: starting the new daemon: {e}");
         }
     });
@@ -176,32 +198,44 @@ struct Daemon {
     token: Option<String>,
 }
 
+fn daemon(port: u16) -> Daemon {
+    Daemon { url: format!("http://127.0.0.1:{port}"), token: token() }
+}
+
 /// Returns the daemon's URL and token, starting the daemon if it is not running. An older daemon
 /// keeps serving until it has handed over (see the module docs).
 #[tauri::command]
 async fn ensure_daemon() -> Result<Daemon, String> {
-    let port = port();
-    let daemon = || Daemon { url: format!("http://127.0.0.1:{port}"), token: token() };
-    if alive(port) {
-        let running = request(port, "GET", "/api/health");
-        if running.as_ref().and_then(|h| h["version"].as_str()).is_some_and(|v| v != APP_VERSION) {
-            hand_over(port);
+    let found = port();
+    if let Some(running) = health(found) {
+        if running["version"].as_str().is_some_and(|v| v != APP_VERSION) {
+            hand_over(found);
         }
-        return Ok(daemon());
+        return Ok(daemon(found));
     }
-    spawn_daemon(port)?;
+    spawn_daemon(preferred_port())?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {
+        // read anew each time: the new daemon writes the port it got
+        let port = port();
         if alive(port) {
-            return Ok(daemon());
+            return Ok(daemon(port));
         }
         std::thread::sleep(Duration::from_millis(150));
     }
+    let port = preferred_port();
     Err(coded(
         "daemon_timeout",
         json!({ "port": port }),
         &format!("the daemon did not come up on port {port}; see ~/.quattro/daemon.log"),
     ))
+}
+
+/// Where the daemon is now, without starting one: the UI asks when its connection is lost (a
+/// daemon that took over may have had to take another port).
+#[tauri::command]
+fn daemon_address() -> Daemon {
+    daemon(port())
 }
 
 /// A file of a paired computer's group (remote control), fetched by the UI through the local
@@ -290,6 +324,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             ensure_daemon,
+            daemon_address,
             daemon_token,
             open_download,
             clipboard::clipboard_files,
