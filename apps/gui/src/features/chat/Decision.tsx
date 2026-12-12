@@ -1,0 +1,166 @@
+// A decision the lead asks the boss for (design/js/pages/main.js decision(), choreography.js respond()):
+// the question, its options A/B… with the recommended one marked, 其他回复 (the composer's reply mode)
+// and 确认答复. Once answered it folds into one line in place, the question kept behind it. A decision
+// without options (`ask` null, older ones) shows its whole text and a reply entry.
+import { useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../../design";
+import { iconMotion } from "../../design/helpers";
+import { animate, reveal } from "../../design/motion";
+import { type Card, errorText, type Message } from "../../lib/api";
+import { plain } from "../../lib/format";
+import { actions, useStore } from "../../lib/store";
+import { MarkdownBody } from "./Markdown";
+
+/** The question (its first line, or first question in it) and the context after it. */
+function split(prompt: string): [string, string] {
+  const text = prompt.trim();
+  const nl = text.indexOf("\n");
+  if (nl > 0) return [text.slice(0, nl), text.slice(nl + 1).trim()];
+  const q = /^(.+?[?？])\s*(\S[\s\S]*)$/.exec(text);
+  return q ? [q[1], q[2]] : [text, ""];
+}
+
+export function Decision({
+  m,
+  groupId,
+  waiting,
+  choice,
+  names,
+  cards,
+}: {
+  m: Message;
+  groupId: number;
+  /** Still among the open decisions. */
+  waiting: boolean;
+  /** The option the boss picked (a later message's `answer`), when known. */
+  choice?: string;
+  names: Set<string>;
+  cards: Card[];
+}) {
+  const { t } = useTranslation("chat");
+  const api = useStore((s) => s.api);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const card = useRef<HTMLElement & HTMLDetailsElement>(null);
+  const openHeight = useRef(0);
+  const ask = m.ask;
+  const answered = !waiting || choice !== undefined;
+
+  // answered while on screen: the card settles into its one line (design's respond())
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    if (!answered) {
+      openHeight.current = el.offsetHeight;
+      return;
+    }
+    if (!openHeight.current) return;
+    const from = openHeight.current;
+    openHeight.current = 0;
+    animate(
+      el,
+      [
+        { height: `${from}px`, borderRadius: "24px" },
+        { height: `${el.offsetHeight}px`, borderRadius: "18px" },
+      ],
+      "shift",
+      "flow",
+    );
+    const line = el.querySelector(".decision-done");
+    reveal(line);
+    iconMotion(line?.querySelector("svg"), true);
+  });
+
+  if (answered) {
+    const label = ask?.options.find((o) => o.id === choice)?.label;
+    const line = (
+      <span className="decision-done">
+        <Icon name="check" size={16} />
+        <span className="clip">{label ? t("decision.answeredWith", { choice: label }) : t("decision.answered")}</span>
+      </span>
+    );
+    // the question stays one click away
+    return (
+      <details className="decision answered" ref={card}>
+        <summary>
+          {line}
+          <Icon name="chevron-right" size={14} />
+        </summary>
+        <div className="decision-body">
+          <MarkdownBody text={ask?.prompt ?? m.text} names={names} cards={cards} />
+        </div>
+      </details>
+    );
+  }
+
+  const reply = () => actions.reply(groupId, m.id);
+  const confirm = async () => {
+    if (!api || !picked || busy) return;
+    setBusy(true);
+    try {
+      await api.post(groupId, "", { reply_to: m.id, choice: picked });
+    } catch (e) {
+      actions.fail(errorText(e));
+      setBusy(false);
+    }
+  };
+  const [question, context] = ask ? split(ask.prompt) : ["", ""];
+  return (
+    <section className="decision open" ref={card} aria-busy={busy} aria-label={t("decision.label")}>
+      <span className="attention">
+        <Icon name="beacon" size={16} />
+        {t("decision.waiting")}
+      </span>
+      {ask ? (
+        <>
+          <h3>{plain(question, true)}</h3>
+          {context && (
+            <div className="decision-body">
+              <MarkdownBody text={context} names={names} cards={cards} />
+            </div>
+          )}
+          <div className="choices" inert={busy} role="radiogroup" aria-label={t("decision.options")}>
+            {ask.options.map((o, i) => (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                className="btn choice"
+                aria-checked={picked === o.id}
+                onClick={() => setPicked(o.id)}
+              >
+                <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
+                <span className="choice-label">{o.label}</span>
+                {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+              </button>
+            ))}
+          </div>
+          <div className="decision-foot" inert={busy}>
+            <button type="button" className="btn ghost" onClick={reply}>
+              <Icon name="reply" size={16} />
+              {t("decision.otherReply")}
+            </button>
+            <button type="button" className="btn primary" disabled={!picked} onClick={confirm}>
+              <Icon name={busy ? "stage-active" : "send"} size={16} />
+              {busy ? t("decision.sending") : t("decision.confirm")}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="decision-text">
+            <MarkdownBody text={m.text} names={names} cards={cards} />
+          </div>
+          <div className="decision-foot">
+            <button type="button" className="btn" onClick={reply}>
+              <Icon name="reply" size={16} />
+              {t("decision.reply")}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

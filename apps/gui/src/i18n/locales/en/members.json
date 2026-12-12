@@ -1,4 +1,19 @@
 {
+  "list": {
+    "title": "Members",
+    "working_one": "{{count}} working",
+    "working_other": "{{count}} working",
+    "count_one": "{{count}} member",
+    "count_other": "{{count}} members",
+    "add": "Add a member yourself (the lead usually recruits as needed)",
+    "error": "Last turn failed",
+    "stopped": "Stopped"
+  },
+  "live": {
+    "profile": "Member details",
+    "stop": "Stop turn",
+    "log": "View log"
+  },
   "page": {
     "back": "Back to chat",
     "gone": "This member has left the group; its runs are below.",
@@ -7,14 +22,20 @@
     "errored": "The last turn failed; you can retry it",
     "stopped": "Stopped",
     "session": "Session",
-    "sessionHelp": "Stop this turn, retry a failed one, or start over with a clean context",
-    "stop": "Stop",
+    "sessionHelp": "Clear the context and start a new session",
     "newSession": "New session",
     "newSessionDone": "New session started",
     "dismiss": "Dismiss",
     "dismissTitle": "Dismiss {{name}}?",
     "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.",
-    "olderRuns": "Older runs"
+    "olderRuns": "Older runs",
+    "current": "Current turn",
+    "runLog": "Run log",
+    "settings": "Member settings",
+    "role": "Role",
+    "noRole": "Not set",
+    "edit": "Edit",
+    "viewLog": "View log"
   },
   "run": {
     "status": {

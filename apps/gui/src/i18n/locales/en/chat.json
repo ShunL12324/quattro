@@ -1,13 +1,13 @@
 {
   "empty": "Say what you need — the lead takes it from there.",
   "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.",
+  "dayTime": "{{day}} · {{time}}",
   "message": {
     "actions": "Message actions",
     "reply": "Reply",
     "copy": "Copy",
     "copied": "Copied",
     "copyFailed": "Couldn't copy",
-    "decided": "Decided",
     "via": "via {{channel}}",
     "viaVoice": "{{channel}} voice",
     "pushedTo": "Sent to {{channel}}",
@@ -32,7 +32,6 @@
     "busy": "busy",
     "pastedImage": "pasted-image.png",
     "notDelivered": "Not delivered",
-    "notDeliveredWith": "Not delivered: {{error}}",
     "replyingTo": "Replying to",
     "cancelReply": "Cancel reply",
     "uploadFailed": "Upload failed: {{error}}",
@@ -44,12 +43,17 @@
     "dropHint": "Drop to attach",
     "menuMention": "Mention a member · wakes them up",
     "menuCard": "Reference a task",
-    "keySelect": "Select",
-    "keyConfirm": "Confirm",
-    "viewImage": "View {{name}}"
+    "viewImage": "View {{name}}",
+    "label": "Message",
+    "everyoneShort": "everyone",
+    "sending": "Sending",
+    "failed": "Not sent",
+    "offline": "Reconnecting…",
+    "to": "To {{names}}"
   },
   "file": {
-    "open": "{{name}} · click to open"
+    "open": "{{name}} · click to open",
+    "save": "Save to the group library"
   },
   "markdown": {
     "openTask": "Open task #{{id}} {{title}}",
@@ -62,5 +66,56 @@
     "sent": "Sent to that computer",
     "held": "Waits until {{computer}} is back",
     "failed": "Not delivered: {{error}}"
+  },
+  "run": {
+    "tokensTitle": "{{n}} tokens this turn",
+    "context": "context",
+    "hm": "{{h}}h {{m}}m",
+    "ms": "{{m}}m {{s}}s",
+    "s": "{{s}}s",
+    "action": {
+      "read": "Read",
+      "search": "Search",
+      "edit": "Edit",
+      "write": "Write",
+      "run": "Run",
+      "web": "Open",
+      "think": "Think",
+      "tool": "Use"
+    },
+    "stepUnit_one": "step",
+    "stepUnit_other": "steps",
+    "tokenUnit": "tokens",
+    "live": "Working",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "recent": "Show the latest steps",
+    "preparing": "Getting ready",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "usage": {
+      "title": "This turn",
+      "tokens": "{{n}} tokens",
+      "input": "New input",
+      "cache_read": "Cache read",
+      "cache_write": "Cache write",
+      "output": "Output",
+      "context": "Context",
+      "files_one": "{{count}} file changed",
+      "files_other": "{{count}} files changed",
+      "recent": "Latest steps"
+    }
+  },
+  "decision": {
+    "label": "A decision waiting on you",
+    "waiting": "Your call",
+    "options": "Options",
+    "recommended": "Suggested",
+    "otherReply": "Other reply",
+    "confirm": "Confirm answer",
+    "sending": "Sending your answer",
+    "reply": "Reply",
+    "answered": "Answered",
+    "answeredWith": "Answered · {{choice}}"
   }
 }

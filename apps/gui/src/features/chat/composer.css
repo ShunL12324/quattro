@@ -1,93 +1,157 @@
-/* Composer: input, attachments, reply context, @/# menu, the floating dock. */
+/* The dock and its composer (design/css/composer.css): staged files, the draft with its in-place
+ * @ / # highlights, the tools line with who it goes to and send, the reply bar, the picker. */
 
-.send.ready:active {
-  background: var(--text-2);
+.dock {
+  position: relative;
+  z-index: var(--z-sticky);
+  padding: var(--sm) 0 var(--section);
 }
 
-/* Composer: reply context, recipients, mirror-highlighted textarea, send. */
-.composer-wrap {
-  padding: 0 28px 20px;
-}
-
-/* typing takes room only while someone is typing, and eases in */
-.typing-slot {
-  display: flex;
-  align-items: flex-end;
-  height: auto;
-  padding-bottom: 0;
+/* the team paused at its hand-off limit: a soft amber line above the composer */
+.composer-notice {
+  margin: 0 var(--sm) var(--sm);
+  padding: var(--tight) var(--md);
+  border-radius: var(--r-row);
+  background: var(--signal-soft);
+  font: var(--meta);
+  color: var(--signal);
+  animation: chat-arrive var(--step) var(--ease);
 }
 
 .composer {
   position: relative;
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
-  transition: box-shadow var(--dur-base);
+  padding: var(--md);
+  border-radius: var(--r-block);
+  background: var(--surface-panel);
+  box-shadow: var(--lift);
+  transition:
+    box-shadow var(--step),
+    background-color var(--fade);
 }
 
-.composer.focus {
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+.composer:focus-within {
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--shadow);
 }
 
-.composer.error {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 60%, transparent);
+.composer[data-compose="error"] {
+  outline: 1px solid var(--danger);
 }
+
+/* ------------------------------------------------------------------ reply bar */
 
 .reply-ctx-wrap {
   overflow: hidden;
-  height: 0;
 }
 
 .reply-ctx {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 8px 8px 0;
-  padding: 7px 7px 7px 12px;
-  border-radius: 10px;
-  font-size: var(--text-xs);
-  color: var(--text-2);
-  background: var(--surface-sunken);
+  gap: var(--sm);
+  margin-bottom: var(--sm);
+  padding: var(--xs) var(--xs) var(--xs) var(--md);
+  border-radius: var(--r-row);
+  background: var(--inset);
+  font: var(--meta);
+  color: var(--text-3);
+}
+
+.reply-ctx > .clip {
+  flex: 1;
 }
 
 /* answering an open decision: the one place the reply bar is amber */
 .reply-ctx--ask {
   background: var(--signal-soft);
-}
-
-.reply-ctx .grow {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--signal);
 }
 
 .reply-ctx b {
+  font-weight: 600;
   color: var(--text-1);
-  font-weight: var(--weight-medium);
 }
 
 .reply-ctx .q {
-  color: var(--text-3);
-  margin-left: 6px;
+  margin-left: var(--tight);
+  color: var(--text-4);
 }
+
+/* ------------------------------------------------------------------ staged files */
+
+.staged {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sm);
+  padding: var(--xs) var(--sm);
+}
+
+/* design .file-chip; an upload fills it as it goes */
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sm);
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--hair) var(--hair) var(--hair) var(--row-pad);
+  border-radius: var(--r-row);
+  background: var(--inset);
+  font: var(--control);
+  color: var(--text-1);
+}
+
+.file-chip.uploading {
+  background: linear-gradient(to right, var(--surface-press) var(--progress), var(--inset) var(--progress));
+}
+
+.file-chip > .clip {
+  max-width: 180px;
+}
+
+.file-chip small {
+  flex: none;
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.file-chip.error small {
+  color: var(--danger);
+}
+
+.chip-thumb {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: calc(-1 * var(--xs));
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-inline);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.chip-thumb > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ------------------------------------------------------------------ the draft */
 
 .composer-edit {
   position: relative;
 }
 
+/* the mirror draws the @ / # tokens behind the transparent textarea's text */
 .composer-mirror,
 .composer-textarea {
   display: block;
   width: 100%;
   margin: 0;
-  padding: 8px 16px 4px;
-  min-height: 56px;
+  padding: var(--xs) var(--sm) var(--sm);
   border: 0;
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font: var(--reading);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -95,166 +159,109 @@
 .composer-mirror {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   color: transparent;
   pointer-events: none;
-  overflow: hidden;
 }
 
-.composer-mirror .tok-at,
-.composer-mirror .tok-task {
-  border-radius: 4px;
-  background: var(--line);
-  box-shadow: 0 0 0 1.5px var(--line);
+.composer-mirror :is(.tok-at, .tok-task) {
+  border-radius: var(--r-inline);
+  background: var(--surface-press);
+  box-shadow: 0 0 0 2px var(--surface-press);
 }
 
 .composer-textarea {
   position: relative;
+  min-height: var(--row);
+  max-height: 170px;
+  resize: none;
+  outline: 0;
   background: transparent;
   color: var(--text-1);
-  outline: 0;
-  resize: none;
   caret-color: var(--text-1);
+  scrollbar-gutter: stable;
 }
 
 .composer-textarea::placeholder {
   color: var(--text-4);
 }
 
-.composer-foot {
+/* ------------------------------------------------------------------ tools line */
+
+.composer-tools {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 6px 8px 8px;
+  gap: var(--xs);
+  min-width: 0;
 }
 
-.send {
-  border-radius: 10px;
-  border: 0;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
+.composer-gap {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer .tool {
+  border-radius: 50%;
+}
+
+/* who it goes to, or how the sending went */
+.composer-target {
+  margin-right: var(--sm);
+  font: var(--meta);
   color: var(--text-4);
-  background: var(--surface-sunken);
-  transition:
-    background var(--dur-base),
-    color var(--dur-base);
-  width: var(--h-ctl);
-  height: var(--h-ctl);
 }
 
-.send.ready {
-  color: var(--text-inverse);
-  background: var(--text-1);
-}
-
-.send.retry {
+.composer[data-compose="error"] .composer-target {
   color: var(--danger);
 }
 
-/* attachments: chips above the footer; a solid drop target while dragging */
-.attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 10px 2px;
+.composer[data-compose="sending"] .composer-target {
+  animation: composer-blink 1.4s infinite;
 }
 
-.attachments:empty {
-  display: none;
+@keyframes composer-blink {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
 }
 
-.att {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 10px 0 6px;
-  border-radius: 12px;
-  font-size: var(--text-xs);
-  color: var(--text-1);
-  background: var(--surface-sunken);
-  max-width: 100%;
-  min-width: 0;
+.composer .send.primary {
+  background: var(--text-1);
+  color: var(--surface-base);
 }
 
-.att-thumb {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  overflow: hidden;
-  color: var(--text-3);
-  background: var(--surface-hover);
-  border-radius: 6px;
+.composer .send.primary:not(:disabled):is(:hover, :active) {
+  background: var(--text-2);
+  color: var(--surface-base);
 }
 
-/* an image shows itself, cropped to the square, and opens in the viewer */
-button.att-thumb {
-  padding: 0;
-  border: 0;
-  cursor: zoom-in;
-}
-
-/* an image shows itself, cropped to the square */
-.att-thumb > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.att-name {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.att-size {
-  color: var(--text-4);
-}
-
-.att-x {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-4);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--dur-fast);
-}
-
-.att:hover .att-x {
+/* nothing to send yet: a dark well */
+.composer .send:disabled {
   opacity: 1;
+  background: var(--surface-press);
+  color: var(--text-4);
 }
 
-.att-x:hover {
-  background: var(--line);
-  color: var(--text-1);
-}
+/* ------------------------------------------------------------------ drop target */
 
 .drop-hint {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: var(--z-menu);
   display: none;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sm);
   border-radius: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--text-1);
-  background: var(--surface-hover);
+  background: var(--surface-panel);
   box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  font: var(--control);
+  color: var(--text-1);
   pointer-events: none;
 }
 
@@ -262,104 +269,82 @@ button.att-thumb {
   display: flex;
 }
 
-/* composer menu floats above the composer */
-.composer-menu {
-  position: absolute;
-  left: 8px;
-  bottom: calc(100% + 8px);
-  z-index: 10;
-  max-width: calc(100% - 16px);
-}
+/* ------------------------------------------------------------------ @ / # picker */
 
-.composer-menu .menu {
+.picker {
+  position: absolute;
+  bottom: calc(100% + var(--sm));
+  left: 0;
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  max-width: 100%;
+  gap: var(--hair);
+  width: min(288px, 100%);
   max-height: min(320px, calc(100dvh - 180px));
-  overflow: hidden;
-}
-
-.composer-menu .menu-list {
+  padding: var(--tight);
+  border-radius: var(--r-card);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
   overflow-y: auto;
-  min-height: 0;
+  scrollbar-width: none;
+  animation: chat-arrive var(--fade) var(--ease);
 }
 
-.composer-menu .menu-label,
-.composer-menu .menu-foot {
+.picker-item {
+  display: flex;
   flex: none;
-}
-
-.composer-foot .err-msg {
+  align-items: center;
+  gap: var(--sm);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: var(--sm) var(--row-pad);
+  border-radius: var(--r-button);
+  font: var(--control);
+  color: var(--text-1);
+  cursor: pointer;
+  transition: background-color var(--touch);
 }
 
-.att:focus-within .att-x,
-.att--error .att-x {
-  opacity: 1;
-}
-
-.att--error .att-size {
-  color: var(--danger);
-}
-
-/* the composer's band: as wide as the message column and opaque, so nothing shows beside or below the
- * composer; its top edge fades, so messages scrolling under it dissolve instead of being cut */
-.chat-col > .composer-wrap {
-  align-self: end;
-  position: relative;
-  z-index: 3;
-  padding-top: 28px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--surface-canvas) 28px);
-}
-
-.composer-wrap > * {
-  pointer-events: auto;
-}
-
-.typing-slot:empty {
-  display: none;
-}
-
-.typing-slot:not(:empty) {
-  padding-bottom: 6px;
-  animation: typing-in var(--dur-base, 0.2s) var(--ease-out, ease-out);
-}
-
-@keyframes typing-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-/* mention menu: 28px marks balance the two-line rows; @all gets a tile like an avatar */
-.composer-menu .menu-item > .av {
-  --s: 28px;
-}
-
-.composer-menu .menu-item > .av--all {
-  display: grid;
-  place-items: center;
-  color: var(--text-2);
+.picker-item.on {
   background: var(--surface-hover);
 }
 
-/* the current step of the member at work, fading in as it changes */
-.typing-act {
-  margin-left: 6px;
-  color: var(--text-3);
-  animation: typing-in var(--dur-base) var(--ease-standard);
+.picker-item b {
+  flex: none;
+  font-weight: 600;
 }
 
-.typing--paused {
-  color: var(--text-3);
+.picker-item b.clip {
+  flex: 0 1 auto;
 }
 
-.typing-time {
-  font-variant-numeric: tabular-nums;
+.picker-item small {
+  font: var(--meta);
   color: var(--text-4);
+}
+
+.picker-item .picker-right {
+  flex: none;
+  margin-left: auto;
+}
+
+.picker-id {
+  flex: none;
+  min-width: 28px;
+}
+
+.picker .av {
+  --s: 24px;
+}
+
+.picker .av--all {
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  background: var(--inset);
+}
+
+@container (max-width: 610px) {
+  .dock {
+    padding-bottom: var(--lg);
+  }
 }

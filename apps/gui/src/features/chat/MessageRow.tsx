@@ -1,19 +1,25 @@
-// One message in the conversation, with its ghost quick actions.
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+// One row of the conversation (design/js/pages/main.js message(), system()): a member's message with
+// its head line (name, role, time and actions on hover), the boss's bubble with its receipt line, or a
+// quiet centred notice. A day starts with its date.
+import { Fragment, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Flag, Icon } from "../../design";
+import { Avatar, Icon } from "../../design";
+import { arrive } from "../../design/motion";
 import { type Card, errorText, type Message } from "../../lib/api";
 import { dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
+import { Decision } from "./Decision";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
 import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
+import { useNear, useRun } from "./runs";
+import { Steps } from "./Steps";
 
-/** The lane under a message: its time and buttons, shown on hover / focus. */
+/** A message's actions (design .actions): reply, copy, keep its files in the library. */
 function Actions({ m, groupId }: { m: Message; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api);
@@ -22,7 +28,7 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(m.text);
+      await navigator.clipboard.writeText(m.ask?.prompt ?? m.text);
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 1200);
@@ -31,34 +37,38 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
     }
   };
   return (
-    <div className="msg-actions">
-      <span className="msg-tools" role="toolbar" aria-label={t("message.actions")}>
-        <button className="icon-btn" title={t("message.reply")} onClick={() => actions.reply(groupId, m.id)}>
-          <Icon name="reply" size={16} />
-        </button>
+    <span className="msg-acts" role="toolbar" aria-label={t("message.actions")}>
+      <button
+        type="button"
+        className="tool mini"
+        title={t("message.reply")}
+        aria-label={t("message.reply")}
+        onClick={() => actions.reply(groupId, m.id)}
+      >
+        <Icon name="reply" size={15} />
+      </button>
+      <button
+        type="button"
+        className={`tool mini ${copied ? "done" : ""}`}
+        title={copied ? t("message.copied") : t("message.copy")}
+        aria-label={copied ? t("message.copied") : t("message.copy")}
+        onClick={copy}
+      >
+        <Icon name={copied ? "check" : "copy"} size={15} />
+      </button>
+      {m.attachments.length > 0 && api && (
+        // its files kept in the group library (the library's notice in the chat confirms it)
         <button
-          className={`icon-btn ${copied ? "done" : ""}`}
-          title={copied ? t("message.copied") : t("message.copy")}
-          onClick={copy}
+          type="button"
+          className="tool mini"
+          title={t("message.saveToLibrary")}
+          aria-label={t("message.saveToLibrary")}
+          onClick={() => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e)))}
         >
-          <Icon name={copied ? "check" : "copy"} size={16} />
+          <Icon name="library" size={15} />
         </button>
-        {m.attachments.length > 0 && api && (
-          // its files kept in the group library (the library's notice in the chat confirms it)
-          <button
-            className="icon-btn"
-            title={t("message.saveToLibrary")}
-            onClick={() => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e)))}
-          >
-            <Icon name="library" size={16} />
-          </button>
-        )}
-        {/* when it was said: with the actions, for every message (the boss's too) */}
-        <time className="msg-time" dateTime={m.created_at} title={fullTime(m.created_at)}>
-          {hhmm(m.created_at)}
-        </time>
-      </span>
-    </div>
+      )}
+    </span>
   );
 }
 
@@ -68,7 +78,7 @@ export interface Receipt {
   unread: string;
 }
 
-/** 已读 under each boss message: read = the member has taken it into a turn. */
+/** 已读 in the receipt line: read = the member has taken it into a turn. */
 function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
   const read = r.read ? r.read.split(",") : [];
@@ -76,7 +86,7 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
   if (!read.length && !unread.length) return null;
   const sep = t("common:listSeparator");
   return (
-    <div
+    <span
       className="read-mark"
       title={[
         read.length ? t("readMark.readBy", { names: read.join(sep) }) : "",
@@ -92,10 +102,98 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
           ))}
         </span>
       )}
-      {read.length > 0 && <span>{t("readMark.read")}</span>}
+      {read.length > 0 && <span className="seen">{t("readMark.read")}</span>}
       {unread.length > 0 && (
-        <span className="t4">
-          {read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread")}
+        <span>{read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread")}</span>
+      )}
+    </span>
+  );
+}
+
+/** The quoted message a reply answers: a line that jumps to it. */
+function Quote({ quoted }: { quoted: Message }) {
+  const text = previewText(quoted).slice(0, 80);
+  return (
+    <button
+      type="button"
+      className="quote"
+      onClick={() => {
+        const target = document.getElementById(`m${quoted.id}`);
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }}
+    >
+      <Icon name="reply" size={14} />
+      <span className="clip">
+        {quoted.sender}
+        {text ? ` · ${text}` : ""}
+      </span>
+    </button>
+  );
+}
+
+/** The turn that posted a message, read when the row nears the view. */
+function RunSummary({ groupId, runId, member }: { groupId: number; runId: number; member: string }) {
+  const slot = useRef<HTMLDivElement>(null);
+  const near = useNear(slot, true);
+  const run = useRun(groupId, runId, member, near);
+  return <div ref={slot}>{run && <Steps run={run} />}</div>;
+}
+
+/** A row's element: an article, a notice or a folded wake-up note. */
+type RowEl = HTMLDivElement & HTMLDetailsElement;
+
+/** A notice from the app (design .notice): centred and quiet; a wake-up folds its note away
+ *  (.wake-note); a failed turn keeps its next steps beside it. */
+function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: RefObject<RowEl | null> }) {
+  const { t } = useTranslation(["chat", "common"]);
+  const api = useStore((s) => s.api);
+  const notice = noticeOf(m);
+  const failedMember = notice?.code === "turn_failed" ? notice.params.member : null;
+  const detail = noticeDetail(notice);
+  // retry only while that member is still here and still failed (an old notice keeps just the log)
+  const canRetry = useStore(
+    (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
+  );
+  if (detail)
+    return (
+      <details ref={rowRef} className="wake-note" id={`m${m.id}`} tabIndex={-1}>
+        <summary title={t(`notice.more`)}>
+          <Icon name={noticeIcon(notice)} size={14} />
+          <span>
+            {noticeText(m)} · <time dateTime={m.created_at}>{hhmm(m.created_at)}</time>
+          </span>
+          <Icon name="chevron-right" size={13} />
+        </summary>
+        <p>{detail}</p>
+      </details>
+    );
+  return (
+    <div
+      ref={rowRef}
+      className={`notice ${failedMember ? "alert" : ""}`}
+      id={`m${m.id}`}
+      tabIndex={-1}
+      title={fullTime(m.created_at)}
+    >
+      <Icon name={noticeIcon(notice)} size={14} />
+      <span className="notice-text">{noticeText(m)}</span>
+      {failedMember && (
+        <span className="notice-acts">
+          <button type="button" className="btn mini ghost" onClick={() => actions.showMemberLog(failedMember)}>
+            {t("notice.log")}
+          </button>
+          {canRetry && api && (
+            <button
+              type="button"
+              className="btn mini ghost"
+              onClick={() =>
+                void api.memberAction(groupId, failedMember, "retry").catch((e) => actions.fail(errorText(e)))
+              }
+            >
+              {t("common:action.retry")}
+            </button>
+          )}
         </span>
       )}
     </div>
@@ -106,165 +204,130 @@ export const MessageRow = memo(function MessageRow({
   m,
   prev,
   forms,
+  role,
   names,
   cards,
   groupId,
-  needs,
+  waiting,
+  choice,
   quoted,
   readBy,
   unreadBy,
+  fresh,
+  showsRun,
 }: {
   m: Message;
   prev?: Message;
   forms: Record<string, string>;
+  /** The sender's role (members only). */
+  role?: string;
   names: Set<string>;
   cards: Card[];
   groupId: number;
-  needs: boolean;
+  /** A decision still waiting on the boss. */
+  waiting: boolean;
+  /** On a decision: the option the boss picked. */
+  choice?: string;
   quoted?: Message;
   /** On the boss's messages: who has read it and who has not yet (strings, so the row stays memo'd). */
   readBy?: string;
   unreadBy?: string;
+  /** Arrived while the conversation was open: it enters with design's arrival. */
+  fresh: boolean;
+  /** The last message of its turn: the turn's summary goes under it. */
+  showsRun: boolean;
 }) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
+  const row = useRef<RowEl>(null);
+  useLayoutEffect(() => {
+    if (fresh) arrive(row.current);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
-  const quoteTxt = quoted ? previewText(quoted).slice(0, 48) : "";
-  const quote = quoted && (
-    <button
-      type="button"
-      className="bubble-quote"
-      onClick={() => {
-        const target = document.getElementById(`m${quoted.id}`);
-        target?.focus({ preventScroll: true });
-        target?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }}
-    >
-      <Icon name="reply" size={12} />
-      <span className="bubble-quote-txt">
-        {quoted.sender}
-        {quoteTxt ? ` · ${quoteTxt}` : ""}
-      </span>
-    </button>
-  );
-  const api = useStore((s) => s.api)!;
-  // what a system notice says happened (its code, or an old notice recognised by its text)
-  const notice = m.kind === "system" ? noticeOf(m) : null;
-  const failedMember = notice?.code === "turn_failed" ? notice.params.member : null;
-  // a wake-up's note is the member's own shorthand: one line, the note when the reader asks for it
-  const detail = noticeDetail(notice);
-  const [open, setOpen] = useState(false);
-  // retry only while that member is still here and still failed (an old notice keeps just the log)
   const from = m.meta?.from;
-  const canRetry = useStore(
-    (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
+  const quote = quoted && <Quote quoted={quoted} />;
+  const time = (
+    <time dateTime={m.created_at} title={fullTime(m.created_at)}>
+      {hhmm(m.created_at)}
+    </time>
   );
-  return (
-    <Fragment>
-      {day && <div className="rule">{dayLabel(m.created_at)}</div>}
-      {m.kind === "system" ? (
-        <div id={`m${m.id}`} tabIndex={-1} className={`event ${failedMember ? "event--danger" : ""}`}>
-          {/* a notice from the app, not a voice in the conversation: centred and quiet */}
-          {detail ? (
-            <button
-              type="button"
-              className="event-pill event-pill--more"
-              aria-expanded={open}
-              title={t(open ? "notice.less" : "notice.more")}
-              onClick={() => setOpen((o) => !o)}
-            >
-              <Icon name={noticeIcon(notice)} size={13} />
-              <span className="event-text event-text--line">{noticeText(m)}</span>
-              <span className="event-time">{hhmm(m.created_at)}</span>
-            </button>
-          ) : (
-            <span className="event-pill">
-              <Icon name={noticeIcon(notice)} size={13} />
-              <span className="event-text">{noticeText(m)}</span>
-              <span className="event-time">{hhmm(m.created_at)}</span>
-            </span>
-          )}
-          {detail && open && <span className="event-detail">{detail}</span>}
-          {failedMember && (
-            <span className="event-acts">
-              <button className="btn btn--sm btn--ghost" onClick={() => actions.showMemberLog(failedMember)}>
-                {t("notice.log")}
-              </button>
-              {canRetry && (
-                <button
-                  className="btn btn--sm btn--ghost"
-                  onClick={() =>
-                    void api
-                      .memberAction(groupId, failedMember, "retry")
-                      .catch((e) => actions.fail(String((e as Error).message)))
-                  }
-                >
-                  {t("common:action.retry")}
-                </button>
-              )}
-            </span>
-          )}
-        </div>
-      ) : m.sender === "boss" ? (
-        <div className="msg msg--boss" tabIndex={-1} id={`m${m.id}`}>
-          {/* the lane under the bubble spans it: a "via" tag at its left edge; the time and buttons, then 已读, at its right */}
-          <div className="boss-col">
-            <div className="bubble">
-              {quote}
-              {m.text && <MarkdownBody text={m.text} names={names} cards={cards} />}
-              <Files paths={m.attachments} groupId={groupId} />
-              <RelayTo m={m} groupId={groupId} />
+
+  let body;
+  if (m.kind === "system") {
+    body = <Notice m={m} groupId={groupId} rowRef={row} />;
+  } else if (m.sender === "boss") {
+    body = (
+      <article ref={row} className="message own" tabIndex={-1} id={`m${m.id}`}>
+        <div className="message-in">
+          {quote}
+          {m.text && (
+            <div className="msg-text bubble">
+              <MarkdownBody text={m.text} names={names} cards={cards} />
             </div>
-            <div className="boss-lane">
-              {m.meta?.via && (
-                <span className="im-tag">
-                  {m.meta.voice
-                    ? t("message.viaVoice", { channel: channelName(m.meta.via) })
-                    : t("message.via", { channel: channelName(m.meta.via) })}
-                </span>
-              )}
-              <Actions m={m} groupId={groupId} />
-              {readBy !== undefined && (
-                <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />
-              )}
-            </div>
+          )}
+          <Files paths={m.attachments} groupId={groupId} />
+          <RelayTo m={m} groupId={groupId} />
+          <div className="receipt">
+            {m.meta?.via && (
+              <span className="im-tag">
+                {m.meta.voice
+                  ? t("message.viaVoice", { channel: channelName(m.meta.via) })
+                  : t("message.via", { channel: channelName(m.meta.via) })}
+              </span>
+            )}
+            <Actions m={m} groupId={groupId} />
+            {time}
+            {readBy !== undefined && (
+              <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />
+            )}
           </div>
         </div>
-      ) : (
-        <div className={`msg ${needs ? "msg--needs" : ""}`} tabIndex={-1} id={`m${m.id}`}>
-          {/* another group's lead: that group's mark, its lead's own name, where it came from */}
-          {from ? (
-            <RelayAvatar group={from.group} />
-          ) : (
-            <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
-          )}
-          <div className="msg-main">
-            <div className="msg-head">
-              <span className="msg-name">{from ? from.lead : m.sender}</span>
-              <RelayFrom m={m} groupId={groupId} />
-              {needs && <Flag kind="needs" />}
-              {m.meta?.im && (
-                <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>
-              )}
-              {m.kind === "ask" && !needs && (
-                <span className="decided">
-                  <Icon name="check" size={12} />
-                  {t("message.decided")}
-                </span>
-              )}
-            </div>
-            {quote}
-            {m.text && (
-              <div className="msg-body">
-                <MarkdownBody text={m.text} names={names} cards={cards} />
-              </div>
-            )}
-            <Files paths={m.attachments} groupId={groupId} />
-            <RelayTo m={m} groupId={groupId} />
+      </article>
+    );
+  } else {
+    body = (
+      <article ref={row} className="message" tabIndex={-1} id={`m${m.id}`}>
+        {/* another group's lead: that group's mark, its lead's own name, where it came from */}
+        {from ? (
+          <RelayAvatar group={from.group} />
+        ) : (
+          <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
+        )}
+        <div className="message-in">
+          <div className="msg-by">
+            <b>{from ? from.lead : m.sender}</b>
+            {!from && role && <small className="clip">{role}</small>}
+            <RelayFrom m={m} groupId={groupId} />
+            {m.meta?.im && <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>}
+            {time}
             <Actions m={m} groupId={groupId} />
           </div>
+          {quote}
+          {m.kind === "ask" ? (
+            <Decision m={m} groupId={groupId} waiting={waiting} choice={choice} names={names} cards={cards} />
+          ) : (
+            m.text && (
+              <div className="msg-text">
+                <MarkdownBody text={m.text} names={names} cards={cards} />
+              </div>
+            )
+          )}
+          <Files paths={m.attachments} groupId={groupId} />
+          <RelayTo m={m} groupId={groupId} />
+          {showsRun && m.run_id && <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />}
+        </div>
+      </article>
+    );
+  }
+  return (
+    <Fragment>
+      {day && (
+        <div className="notice day">
+          <Icon name="clock" size={14} />
+          {t("dayTime", { day: dayLabel(m.created_at), time: hhmm(m.created_at) })}
         </div>
       )}
+      {body}
     </Fragment>
   );
 });
