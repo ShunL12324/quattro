@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { inTauri, isRemote } from "../../lib/api";
-import { openExternal } from "../../lib/reveal";
+import { openDownload } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
 
 function useAttachment(name: string) {
@@ -15,9 +15,9 @@ function useAttachment(name: string) {
   const url = api && group ? api.attachmentNamed(group.id, name) : "";
   const open = async () => {
     if (!group) return;
-    // in a browser, or a paired computer's file (it is not on this one): from its URL
+    // in a browser, or a paired computer's file (it is not on this one): downloaded first
     if (!inTauri || isRemote(group.id)) {
-      openExternal(url);
+      await openDownload(url, name.replace(/^\d{8}-\d{9}-/, ""));
       return;
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");
