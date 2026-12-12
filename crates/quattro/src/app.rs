@@ -518,6 +518,8 @@ impl App {
         self.stop(m.id);
         forget_session(&m);
         self.db().remove_member(m.id, by)?;
+        // its wake-ups go with it
+        self.db().delete_wakeups_of(m.id)?;
         self.emit(Event::MemberRemoved { group_id, name: m.name.clone() });
         self.system_message(group_id, crate::coded::Notice::member_left(by, &m.name));
         Ok(())

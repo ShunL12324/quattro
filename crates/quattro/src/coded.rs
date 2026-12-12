@@ -82,6 +82,42 @@ impl Notice {
         }
     }
 
+    /// A member's wake-up at a time (crate::wakeups); `late`: when it fired, if no daemon ran when
+    /// it was due.
+    pub fn wake_time(member: &str, id: i64, note: &str, set: &str, due: &str, late: Option<String>) -> Self {
+        let when = match &late {
+            Some(fired) => format!("due {due}, fired {fired}: quattro was not running"),
+            None => format!("set {set} for {due}"),
+        };
+        Self {
+            code: "wake_time",
+            params: json!({ "member": member, "id": id, "note": note, "set": set, "due": due, "late": late }),
+            text: format!("@{member} wake-up #{id}: {note} ({when})"),
+        }
+    }
+
+    /// A member's wake-up whose condition holds now, with the tail of the check's output.
+    pub fn wake_condition(member: &str, id: i64, note: &str, at: &str, checks: i64, cmd: &str, out: &str) -> Self {
+        let mut text = format!("@{member} wake-up #{id}: {note} (condition met at {at} after {checks} checks: {cmd})");
+        if !out.is_empty() {
+            text.push_str(&format!("\n```\n{out}\n```"));
+        }
+        Self {
+            code: "wake_condition",
+            params: json!({ "member": member, "id": id, "note": note, "at": at, "checks": checks, "cmd": cmd, "output": out }),
+            text,
+        }
+    }
+
+    /// A member's wake-up whose check can no longer run (its folder or program is gone).
+    pub fn wake_failed(member: &str, id: i64, note: &str, why: &str) -> Self {
+        Self {
+            code: "wake_failed",
+            params: json!({ "member": member, "id": id, "note": note, "why": why }),
+            text: format!("@{member} wake-up #{id}: {note}: {why}"),
+        }
+    }
+
     pub fn chain_paused(count: i64) -> Self {
         Self {
             code: "chain_paused",

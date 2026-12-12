@@ -17,6 +17,7 @@ mod scheduler;
 mod served;
 mod store;
 mod user_path;
+mod wakeups;
 
 use std::path::PathBuf;
 
@@ -64,6 +65,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
         .with_context(|| format!("port {port} is taken (is a quattro daemon already running?)"))?;
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
     tokio::spawn(scheduler::run(app.clone()));
+    tokio::spawn(wakeups::run(app.clone()));
     im::start(&app);
     remote::start(&app);
     models::start(&home);
