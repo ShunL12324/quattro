@@ -267,7 +267,8 @@ fn here(
     app.relay_in(g.id, from, text, paths)
 }
 
-/// Into a group on a host: files uploaded there first (they get new names: the links follow).
+/// Into a group on a host: files uploaded there first under their own names (the host stamps them
+/// anew: the links follow).
 #[allow(clippy::too_many_arguments)]
 async fn to_host(
     c: &reqwest::Client,
@@ -304,7 +305,8 @@ async fn to_host(
     for name in linked {
         let path = src.join(name);
         if path.is_file() {
-            let there = upload(path, name.clone()).await?;
+            let shown = crate::attachments::display_name(&path);
+            let there = upload(path, shown).await?;
             if let Some(new) = file_name(&there) {
                 text = text.replace(&format!("attachment:{name}"), &format!("attachment:{new}"));
             }
@@ -312,7 +314,9 @@ async fn to_host(
     }
     let mut paths = vec![];
     for f in files {
-        paths.push(upload(PathBuf::from(f), file_name(f).unwrap_or_default()).await?);
+        let path = PathBuf::from(f);
+        let shown = crate::attachments::display_name(&path);
+        paths.push(upload(path, shown).await?);
     }
     let body = json!({ "from_group": own.name, "from_lead": by, "text": text, "attachments": paths });
     let res = c
