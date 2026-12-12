@@ -316,10 +316,42 @@ async function refreshChanges(id: number, fresh = true) {
   }
 }
 
-async function loadGroup(id: number) {
+// Focusing a rail row and opening it share one snapshot, including on the first visit.
+const groupReads = new WeakMap<Api, Map<number, Promise<void>>>();
+async function loadGroup(id: number, prepare = false) {
   const api = state.api!;
+  let reads = groupReads.get(api);
+  if (!reads) {
+    reads = new Map();
+    groupReads.set(api, reads);
+  }
+  const request = reads.get(id) ?? readGroup(api, id);
+  reads.set(id, request);
+  const forget = () => {
+    if (reads.get(id) === request) reads.delete(id);
+  };
+  try {
+    await request;
+  } catch (err) {
+    forget();
+    throw err;
+  }
+  if (prepare) {
+    // Allow a click just after the hover read completed to consume it, too.
+    window.setTimeout(forget, 2000);
+  } else {
+    forget();
+    if (state.api === api && state.active === id) {
+      if (!document.hidden) markSeen(id);
+      void refreshChanges(id, false);
+    }
+  }
+}
+
+async function readGroup(api: Api, id: number) {
+  const reads = groupReads.get(api);
   const [detail, messages, asks] = await Promise.all([api.group(id), api.messages(id), api.asks(id)]);
-  if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
+  if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
     const merged = joinPage(s.messages[id], messages);
     const lastId = merged[merged.length - 1]?.id ?? 0;
@@ -341,10 +373,6 @@ async function loadGroup(id: number) {
       ),
     };
   });
-  if (state.active === id) {
-    if (!document.hidden) markSeen(id);
-    void refreshChanges(id, false);
-  }
 }
 
 /** The newest messages as the daemon sends them on (re)loading a group (api.messages' default). */
@@ -420,6 +448,7 @@ export const actions = {
       ),
     );
     if (api !== state.api) return;
+    groupReads.delete(api);
     const groups = [...own, ...remote.flat()];
     set({ hosts });
     const current = state.active;
@@ -429,6 +458,11 @@ export const actions = {
     if (active === null) set({ active: null, openCard: null, view: "chat" });
     else if (active === current) await loadGroup(active);
     else await actions.select(active);
+  },
+
+  prepareGroup(id: number) {
+    if (state.api && state.active !== id && !state.loaded[id] && state.connected !== false)
+      void loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
   },
 
   async select(id: number) {

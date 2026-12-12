@@ -31,6 +31,8 @@ export function Rail() {
   const [palette, setPalette] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
+  const hover = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(hover.current), []);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -111,6 +113,14 @@ export function Rail() {
         className={`group-row ${here ? "selected" : ""} ${away ? "away" : ""}`}
         title={g.name}
         aria-label={[g.name, ...why].join(" · ")}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse" && !away) {
+            clearTimeout(hover.current);
+            hover.current = window.setTimeout(() => actions.prepareGroup(g.id), 80);
+          }
+        }}
+        onPointerLeave={() => clearTimeout(hover.current)}
+        onFocus={() => !away && actions.prepareGroup(g.id)}
         onClick={() => void actions.open(g.id)}
       >
         <span className="group-icon">

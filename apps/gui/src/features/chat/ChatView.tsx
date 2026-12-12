@@ -11,7 +11,8 @@ import { actions, ChatGroup, EMPTY, getState, useStore, workingMembers } from ".
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
 
-const ROWS = 8;
+const INITIAL_ROWS = 4;
+const OLDER_ROWS = 24;
 const CACHED_VIEWS = 4;
 
 /** Retain recent conversations across switches. Activity disconnects hidden views' effects. */
@@ -97,7 +98,7 @@ function ChatView({ groupId }: { groupId: number }) {
   // Keep all loaded data for decisions and quotes, but only mount older rows when requested.
   const [firstId, setFirstId] = useState<number | null>(null);
   const jump = useStore((s) => (s.chatJump?.groupId === groupId ? s.chatJump.id : null));
-  const initial = shown[Math.max(0, shown.length - ROWS)]?.id;
+  const initial = shown[Math.max(0, shown.length - INITIAL_ROWS)]?.id;
   if (jump !== null && initial !== undefined && jump < (firstId ?? initial)) setFirstId(jump);
   const start = Math.max(
     0,
@@ -119,7 +120,7 @@ function ChatView({ groupId }: { groupId: number }) {
   }, [first]);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el && messages.length && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, working.length, groupId]);
   useEffect(() => {
     const el = scroller.current;
@@ -141,12 +142,12 @@ function ChatView({ groupId }: { groupId: number }) {
     const observer = new IntersectionObserver(
       async ([entry]) => {
         if (!entry.isIntersecting || loadingOlder.current || (!start && !hasMore.current)) return;
-        if (start === 0 && messages.length < ROWS) return;
+        if (start === 0 && messages.length < INITIAL_ROWS) return;
         loadingOlder.current = true;
         try {
-          let older = shown[Math.max(0, start - ROWS)]?.id;
+          let older = shown[Math.max(0, start - OLDER_ROWS)]?.id;
           if (!start) {
-            if (!(await actions.loadOlder(groupId, ROWS))) {
+            if (!(await actions.loadOlder(groupId, OLDER_ROWS))) {
               hasMore.current = false;
               return;
             }
