@@ -625,6 +625,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/groups/{g}/library/doc"),
     ("POST", "/api/groups/{g}/library/doc"),
     ("DELETE", "/api/groups/{g}/library/doc"),
+    ("POST", "/api/groups/{g}/library/batch"),
     ("GET", "/api/groups/{g}/library/versions"),
     ("POST", "/api/groups/{g}/library/restore"),
     ("GET", "/api/groups/{g}/library/search"),
@@ -1099,6 +1100,11 @@ by: boss
 ---
 soft, flat"
         );
+        let url = format!("{base}/api/groups/g2/library/batch?by=unknown");
+        let (s, result) =
+            send(c.post(&url).json(&json!({"ops":[{"op":"move","from":"rules/taste","to":"archive/taste"}]}))).await;
+        assert_eq!(s, 200, "{result}");
+        assert_eq!(send(c.post(&url).json(&result["undo"])).await.0, 200);
         assert_eq!(send(c.get(format!("{base}/api/groups/g2/library/doc?name=../../token&raw=1"))).await.0, 400);
         std::fs::remove_dir_all(&home).ok();
     }
