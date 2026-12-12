@@ -1,17 +1,19 @@
 //! "Wake me later": a member sets a wake-up and ends its turn; the daemon keeps it and posts a
 //! notice that wakes that member, at a time or when a command it runs now and then succeeds.
 //!
-//! - No model runs while waiting: only the check command, one at a time per wake-up. A check still
-//!   running when the next one is due is stopped with its children, and whatever a check left
-//!   running is ended with it on Windows (a hung `ssh` would otherwise stay on the boss's machine
-//!   for good).
+//! - No model runs while waiting: only the check command, one at a time per wake-up. A check may
+//!   take a while (a build, a deploy): the next one starts once it has ended. One that runs past
+//!   [`CHECK_FOR`] is stopped with its children, and whatever a check left running is ended with it
+//!   on Windows (a hung `ssh` would otherwise stay on the boss's machine for good). Stopped
+//!   [`MAX_STOPPED`] times in a row, the wake-up ends and wakes its member with why: it would
+//!   otherwise never fire.
 //! - A wake-up is a notice from the system, so the turn it starts counts against the group's chain
 //!   budget like a member waking a member, and waits while the team is paused (a member re-arming
 //!   "in 1 minute" every turn would otherwise run up cost with nobody watching).
 //! - Kept in the database: a restart or a handover goes on with them; a time missed while no
 //!   daemon ran fires at start and says so.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -30,6 +32,10 @@ use crate::model::{BOSS, Group};
 
 /// Checks run at most this often unless asked otherwise.
 pub const EVERY: i64 = 60;
+/// How long one check may run (apart from how often checks run: a build takes minutes).
+const CHECK_FOR: Duration = Duration::from_secs(10 * 60);
+/// Checks stopped this many times in a row end the wake-up.
+const MAX_STOPPED: u32 = 3;
 /// Lines of a check's output kept (shown when it fires).
 const TAIL_LINES: usize = 20;
 /// Bytes of a check's output read back (the tail is cut from these).
@@ -97,6 +103,22 @@ fn running(f: impl FnOnce(&mut HashSet<i64>) -> bool) -> bool {
     f(r.get_or_insert_with(HashSet::new))
 }
 
+/// Checks stopped in a row, per wake-up (a restart counts from 0 again).
+static STOPPED: Mutex<Option<HashMap<i64, u32>>> = Mutex::new(None);
+
+/// Counts a stopped check (`true`) or clears the count (`false`); returns the checks stopped in a row.
+fn stopped_in_a_row(id: i64, stopped: bool) -> u32 {
+    let mut s = STOPPED.lock().unwrap_or_else(|e| e.into_inner());
+    let s = s.get_or_insert_with(HashMap::new);
+    if !stopped {
+        s.remove(&id);
+        return 0;
+    }
+    let n = s.entry(id).or_default();
+    *n += 1;
+    *n
+}
+
 fn parse(t: &str) -> Option<DateTime<Local>> {
     DateTime::parse_from_rfc3339(t).ok().map(|d| d.with_timezone(&Local))
 }
@@ -148,36 +170,62 @@ fn tick(app: &Arc<App>) -> Result<()> {
         if !due || !running(|r| r.insert(w.id)) {
             continue;
         }
-        let app = app.clone();
-        tokio::spawn(async move {
-            let result = check(&cmd, &cwd, Duration::from_secs(w.every.max(1) as u64)).await;
-            running(|r| r.remove(&w.id));
-            // cancelled meanwhile
-            if app.db().wakeup(w.id).is_err() {
-                return;
-            }
-            let (code, out) = match result {
-                Ok(r) => r,
-                // the folder is gone, or the program: waiting would be forever
-                Err(e) => {
-                    let text = format!("the check could not start: {e:#}");
-                    fire(&app, &w, Notice::wake_failed(&w.member, w.id, &w.note, &text));
-                    return;
-                }
-            };
-            if code == Some(0) {
-                let at = Local::now().format("%H:%M").to_string();
-                fire(
-                    &app,
-                    &w,
-                    Notice::wake_condition(&w.member, w.id, &w.note, &at, w.checks + 1, &cmd.join(" "), &out),
-                );
-            } else if let Err(e) = app.db().checked(w.id, code, &out) {
-                eprintln!("quattro: wake-up #{}: {e:#}", w.id);
-            }
-        });
+        start_check(app, w, cmd, cwd);
     }
     Ok(())
+}
+
+/// Runs a check in the background (marked running already), then settles it.
+fn start_check(app: &Arc<App>, w: Wakeup, cmd: Vec<String>, cwd: String) {
+    let app = app.clone();
+    tokio::spawn(async move {
+        let result = check(&cmd, &cwd, CHECK_FOR).await;
+        running(|r| r.remove(&w.id));
+        settle(&app, &w, &cmd, result);
+    });
+}
+
+/// What a check in the loop came to: fired (met, or it can no longer run, or stopped once too
+/// often), or recorded for the next one.
+fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, String)>) {
+    // cancelled meanwhile
+    if app.db().wakeup(w.id).is_err() {
+        stopped_in_a_row(w.id, false);
+        return;
+    }
+    let (code, out) = match result {
+        Ok(r) => r,
+        // the folder is gone, or the program: waiting would be forever
+        Err(e) => {
+            let text = format!("the check could not start: {e:#}");
+            fire(app, w, Notice::wake_failed(&w.member, w.id, &w.note, &text));
+            return;
+        }
+    };
+    if code == Some(0) {
+        stopped_in_a_row(w.id, false);
+        let at = Local::now().format("%H:%M").to_string();
+        fire(app, w, Notice::wake_condition(&w.member, w.id, &w.note, &at, w.checks + 1, &cmd.join(" "), &out));
+        return;
+    }
+    let stopped = stopped_in_a_row(w.id, code.is_none());
+    if stopped >= MAX_STOPPED {
+        stopped_in_a_row(w.id, false);
+        let mut why = format!(
+            "the check `{}` was stopped {stopped} times in a row: each ran longer than {} minutes, so it would never \
+             fire. The wake-up is removed; set one with a check that ends sooner",
+            cmd.join(" "),
+            CHECK_FOR.as_secs() / 60
+        );
+        if !out.is_empty() {
+            why.push_str(&format!("\n```\n{out}\n```"));
+        }
+        fire(app, w, Notice::wake_failed(&w.member, w.id, &w.note, &why));
+        return;
+    }
+    if let Err(e) = app.db().checked(w.id, code, &out) {
+        eprintln!("quattro: wake-up #{}: {e:#}", w.id);
+    }
 }
 
 /// Posts the notice that wakes the member; the wake-up is gone after.
@@ -303,8 +351,9 @@ pub struct Create {
     pub card: Option<i64>,
 }
 
-/// `POST /api/groups/{g}/wakeups`: a member sets a wake-up for itself. A condition is checked once
-/// right away: a typo shows now, and one already true wakes the member at once.
+/// `POST /api/groups/{g}/wakeups`: a member sets a wake-up for itself. A condition is checked
+/// right away, in the background: one already true wakes the member at once, and so does a
+/// program that does not start (with why).
 pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
     let Some(m) = app.db().members(group.id)?.into_iter().find(|m| m.name == b.member) else {
         bail!("only a member sets a wake-up, for itself");
@@ -332,15 +381,16 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
         }
         (None, false) => {
             let Some(cwd) = b.cwd.clone() else { bail!("the folder to run the check in is missing") };
-            let (code, out) = check(&b.cmd, &cwd, Duration::from_secs(every as u64)).await?;
-            let w = app.db().add_wakeup(&new(None, Some(b.cmd.clone()), Some(cwd)))?;
-            if code == Some(0) {
-                let at = Local::now().format("%H:%M").to_string();
-                fire(app, &w, Notice::wake_condition(&w.member, w.id, &w.note, &at, 1, &b.cmd.join(" "), &out));
-                return Ok(json!({ "fired": true, "output": out }));
+            if !Path::new(&cwd).is_dir() {
+                bail!("the folder {cwd} does not exist");
             }
-            app.db().checked(w.id, code, &out)?;
-            Ok(json!({ "wakeup": app.db().wakeup(w.id)?, "code": code, "output": out }))
+            let w = app.db().add_wakeup(&new(None, Some(b.cmd.clone()), Some(cwd.clone())))?;
+            // the first check right away, in the background: the caller does not wait on a slow
+            // one (met: the member is woken; a program that does not start: woken with why)
+            if running(|r| r.insert(w.id)) {
+                start_check(app, w.clone(), b.cmd, cwd);
+            }
+            Ok(json!({ "wakeup": w }))
         }
         _ => bail!("a time (--in / --at) or a condition (--when -- COMMAND), one of them"),
     }
@@ -405,8 +455,73 @@ mod tests {
         // cancel: not someone else's, unless the lead
         assert!(cancel(&app, &g, 3, "otto").is_err());
         cancel(&app, &g, 3, "lead").unwrap();
+        // a condition is set at once; its first check runs in the background (a slow one does
+        // not keep the caller waiting)
+        #[cfg(windows)]
+        let slow = vec!["ping".to_string(), "-n".into(), "30".into(), "127.0.0.1".into()];
+        #[cfg(unix)]
+        let slow = vec!["sleep".to_string(), "30".into()];
+        let started = std::time::Instant::now();
+        let cond = Create { due_at: None, cmd: slow, cwd: Some(home.to_string_lossy().into_owned()), ..new("otto", at(0)) };
+        let v = create(&app, &g, cond).await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(v["wakeup"]["cmd"].is_array());
+        let gone = Create { cwd: Some("/no/such/folder/quattro".into()), ..new("otto", at(0)) };
+        assert!(create(&app, &g, Create { due_at: None, cmd: vec!["x".into()], ..gone }).await.is_err());
         app.dismiss(g.id, "lead", "otto").unwrap();
         assert!(app.db().wakeups(Some(g.id)).unwrap().is_empty());
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// A check that keeps running past its time is stopped; stopped a few times in a row, the
+    /// wake-up ends and wakes its member with why (it would never fire otherwise). A check that
+    /// ends in between starts the count again.
+    #[test]
+    fn checks_stopped_again_and_again_wake_the_member() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = std::env::temp_dir().join(format!("quattro-wake-stopped-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, otto) = {
+            let db = app.db();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            let g = db.create_group("g", &home.to_string_lossy()).unwrap();
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            (g.clone(), db.create_member(g.id, "otto", false, &claude).unwrap())
+        };
+        let cmd = vec!["cargo".to_string(), "build".into()];
+        let w = app
+            .db()
+            .add_wakeup(&New {
+                group_id: g.id,
+                member_id: otto.id,
+                member: "otto".into(),
+                note: "the build".into(),
+                due_at: None,
+                cmd: Some(cmd.clone()),
+                cwd: Some(home.to_string_lossy().into_owned()),
+                every: 60,
+                card: None,
+            })
+            .unwrap();
+        let stopped = || Ok((None, "Compiling…
+(stopped: still running after 600s)".to_string()));
+        settle(&app, &w, &cmd, stopped());
+        settle(&app, &w, &cmd, Ok((Some(101), "error".into())));
+        for _ in 1..MAX_STOPPED {
+            settle(&app, &w, &cmd, stopped());
+        }
+        assert!(app.db().pending(otto.id).unwrap().is_empty(), "the count started again after a check that ended");
+        assert_eq!(app.db().wakeup(w.id).unwrap().checks, i64::from(MAX_STOPPED) + 1);
+        settle(&app, &w, &cmd, stopped());
+        let got = app.db().pending(otto.id).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_failed");
+        assert!(got[0].text.contains("stopped 3 times in a row"), "{}", got[0].text);
+        assert!(got[0].text.contains("still running after 600s"), "{}", got[0].text);
+        assert!(app.db().wakeup(w.id).is_err(), "removed");
         std::fs::remove_dir_all(&home).ok();
     }
 
