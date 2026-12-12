@@ -191,7 +191,7 @@ export function Select({
         </span>
         <span
           className="select-chev"
-          style={{ transform: open ? "rotate(180deg)" : "", transition: "transform 220ms var(--ease-standard)" }}
+          style={{ transform: open ? "rotate(180deg)" : "", transition: "transform var(--step) var(--ease)" }}
         >
           <Icon name="chevron-down" size={16} />
         </span>

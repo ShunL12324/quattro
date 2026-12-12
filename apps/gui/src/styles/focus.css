@@ -1,32 +1,6 @@
-/* Focus ring for custom controls. Last, so it shows over any state background. */
-
-/* shared interactive focus & disabled states */
-:is(
-  .btn,
-  .icon-btn,
-  .rail-search,
-  .select-trigger,
-  .send,
-  .taskref,
-  .bubble-quote,
-  .event-pill--more,
-  .task-body,
-  .subtask-body,
-  .board-stage-title,
-  .task-more,
-  .task-link,
-  .task-msg,
-  .fold-toggle,
-  .sheet-msg,
-  .att-x,
-  .att,
-  .att-img,
-  .att-inline,
-  .ml-row,
-  .ml-more,
-  .changes-file,
-  summary
-):focus-visible {
-  outline: 0;
-  box-shadow: var(--focus-ring);
+/* Focus: one ring for every control, as in design/css/controls.css. Last, so it shows over any
+ * state background; the outline follows each control's own corners. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
