@@ -911,8 +911,16 @@ mod tests {
         wait_for(true).await;
         std::fs::rename(source, &missing).unwrap();
         wait_for(false).await;
-        // Simulate the host offering the same delivery after an ACK was lost.
+        // Restore the host queue entry as if the ACK was lost. Wait for the new ACK
+        // before counting messages so this assertion actually observes the replay.
+        let db = rusqlite::Connection::open(host.cfg.home.join("db")).unwrap();
+        db.execute(
+            "INSERT INTO relay_out(id,device_id,payload,created_at) VALUES (?,1,?,?)",
+            rusqlite::params![id, item.to_string(), now()],
+        )
+        .unwrap();
         emit();
+        wait_for(false).await;
         let receipt =
             format!("{}:{id}:{}", guest.remote.saved().hosts[0].fingerprint, super::super::hash(&item.to_string()));
         let reopened = crate::store::Store::open(&guest.cfg.home.join("db")).unwrap();
@@ -928,6 +936,29 @@ mod tests {
         std::io::Read::read_exact(&mut copy, &mut marker).unwrap();
         assert_eq!(&marker, b"tail");
         assert!(host.db().relay_hold(1, &item).unwrap() > id);
+    }
+
+    #[tokio::test]
+    async fn large_relay_reference_preserves_the_event_stream() {
+        let pair = paired().await;
+        for text in ["large", "next"] {
+            let mut item = json!({"from_group":"g", "to_group":"g", "lead":"lead", "text":text});
+            if text == "large" {
+                item["padding"] = Value::String("x".repeat(crate::remote::guest::EVENT_LINE_LIMIT));
+            }
+            let id = pair.host.db().relay_hold(1, &item).unwrap();
+            pair.host.emit(Event::Relay { device: 1, id, item });
+            tokio::time::timeout(Duration::from_secs(30), async {
+                while !pair.host.db().relay_held(1).unwrap().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        let rows = pair.guest.db().messages(1, 0, None, 10).unwrap();
+        let texts: Vec<_> = rows.iter().filter(|m| m.sender == "lead@g").map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, ["large", "next"]);
     }
 
     /// The device router on a local port, with one paired device: what it may do, and that it is
