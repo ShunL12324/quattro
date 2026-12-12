@@ -156,7 +156,7 @@ impl Cache {
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Output> {
     let mut cmd = Command::new("git");
     cmd.arg("-C").arg(dir).args(args);
     #[cfg(windows)]
@@ -164,7 +164,11 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let out = cmd.output().context("running git (is it installed?)")?;
+    cmd.output().context("running git (is it installed?)")
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    let out = git_output(dir, args)?;
     // `git diff --no-index` exits 1 when the files differ; that is a result, not a failure
     let differs = args.contains(&"--no-index") && out.status.code() == Some(1);
     if !out.status.success() && !differs {
