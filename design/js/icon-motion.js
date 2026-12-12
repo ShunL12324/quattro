@@ -99,6 +99,7 @@
       bend(".ln:nth-child(2)", "M4.6 15.8H10M15 15.8H19.4"),
     ],
     pin: [nudge(".mv", -1.65, 1.65, { ease: detent })],
+    library: [rock(".mv", 16, "14.4px 19.6px", { ease: gentle })],
     folder: [bend(".flap", "M3.3 9.1Q3.3 3.6 7.5 3.6H8.9C11.2 3.6 11.2 6.1 13.6 6.1H16.5Q20.7 6.1 20.7 11.8", { ease: gentle })],
     terminal: [track(".lamp", [{ opacity: 1 }, { opacity: .16 }, { opacity: 1 }], { duration: 245 })],
 
