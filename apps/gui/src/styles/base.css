@@ -65,9 +65,12 @@
   }
 }
 
-/* Base: reset, type helpers, flat materials. Built only on tokens.css. */
+/* Base: reset, type helpers, flat materials. Foundation rules follow design/css/base.css:
+ * tabular figures everywhere, thin scrollbars that reserve their room, and the reduced-motion switch. */
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 html {
@@ -75,18 +78,17 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Unported screens inherit the item role (400 14/20); the design's own components set their role. */
 body {
   margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-md);
-  line-height: var(--lh-md);
+  font: var(--item);
+  font-variant-numeric: var(--numbers);
   color: var(--text-1);
   background: var(--surface-frame);
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "tnum" 1;
   transition:
-    background var(--dur-slow) var(--ease-standard),
-    color var(--dur-slow) var(--ease-standard);
+    background-color var(--fade),
+    color var(--fade);
 }
 
 button,
@@ -95,6 +97,66 @@ textarea,
 select {
   font: inherit;
   color: inherit;
+}
+
+/* No layout shift: every number keeps its width (counts, timers, tokens), including where a font
+ * shorthand would reset the inherited variant. */
+body,
+button,
+input,
+select,
+textarea,
+code {
+  font-feature-settings: "tnum" 1;
+}
+
+/* No layout shift: scroll areas keep the scrollbar's room whether or not it is showing. */
+.chat-scroll,
+.rail-list,
+.app .page,
+.panel-tab,
+.ml-rows,
+.needs-list,
+.sheet-body,
+.runlog-steps,
+.log,
+.diff,
+.palette-list,
+.aset-notes,
+.dialog-body,
+.menu-list {
+  scrollbar-gutter: stable;
+}
+
+/* The app's motion setting (<html data-motion>, full by default whatever the OS says). */
+[data-motion="reduce"] *,
+[data-motion="reduce"] *::before,
+[data-motion="reduce"] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* A rolling digit (design/motion.ts roll()): the old digit leaves upward as the new one enters. */
+.reel {
+  display: inline-grid;
+  width: 1ch;
+  position: relative;
+  vertical-align: bottom;
+  overflow: hidden;
+  height: 1lh;
+  line-height: inherit;
+}
+
+.reel span {
+  grid-area: 1/1;
+  min-width: 1ch;
+  text-align: center;
+  font-variant-numeric: var(--numbers);
+}
+
+.reel span:first-child {
+  translate: 0 -100%;
 }
 
 ::selection {
@@ -163,25 +225,13 @@ a {
 
 /* ------------------------------------------------------------------ flat materials */
 
-/* frame: the darkest layer, with a barely-there grain (texture, not light) */
+/* frame: the darkest layer */
 .mat-frame {
   position: relative;
   background-color: var(--surface-frame);
 }
 
-.mat-frame::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  z-index: 0;
-  background-image: var(--grain);
-  background-size: 160px;
-  opacity: var(--grain-opacity);
-  mix-blend-mode: overlay;
-}
-
+/* children are positioned (absolute descendants anchor here) */
 .mat-frame > * {
   position: relative;
   z-index: 1;
@@ -218,7 +268,7 @@ button.taskref {
 }
 
 .slide-in {
-  animation: sheet-in 320ms var(--ease-enter);
+  animation: sheet-in var(--shift) var(--ease);
 }
 
 @keyframes sheet-in {
@@ -229,7 +279,7 @@ button.taskref {
 }
 
 .pop-in {
-  animation: pop-in 220ms var(--ease-spring-css);
+  animation: pop-in var(--step) var(--settle);
 }
 
 @keyframes pop-in {
@@ -241,37 +291,4 @@ button.taskref {
 
 .t-danger {
   color: var(--danger);
-}
-
-/* scrollbars: no arrows, a slim rounded thumb that shows while the area is hovered */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-  background: transparent;
-}
-
-::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background-clip: padding-box;
-  background-color: transparent;
-}
-
-:hover::-webkit-scrollbar-thumb {
-  background-color: var(--line);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--line-strong);
 }

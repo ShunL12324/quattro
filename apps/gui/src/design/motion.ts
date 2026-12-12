@@ -1,0 +1,137 @@
+// Motion primitives of the design system (design/js/kit.js, flow.js, choreography.js), typed for
+// the app. Native Web Animations timed by the CSS motion tokens of design/css/tokens.css:
+//   durations  --touch 90 · --fade 160 · --step 260 · --shift 380 · --beat 42 (stagger)
+//   easings    --ease (arrive, settle without overshoot) · --settle (one soft overshoot) · --flow (travel)
+// Reduced motion is the app's motion setting (<html data-motion>, "full" by default), not the OS.
+
+export type Duration = "touch" | "fade" | "step" | "shift" | number;
+export type Easing = "ease" | "settle" | "flow";
+
+const root = () => document.documentElement;
+
+/** The current value of a design token (`token("step")` → "260ms"). */
+export const token = (name: string) =>
+  getComputedStyle(root())
+    .getPropertyValue("--" + name)
+    .trim();
+
+/** Whether the app's motion setting is "reduce". */
+export const reduced = () => root().dataset.motion === "reduce";
+
+const ms = (d: Duration) => (typeof d === "number" ? d : parseFloat(token(d)) || 0);
+
+/**
+ * Plays keyframes on an element with token timing. Nothing plays (undefined) under reduced motion:
+ * the element is simply in its end state, so callers set that state themselves.
+ */
+export function animate(
+  el: Element | null | undefined,
+  frames: Keyframe[],
+  duration: Duration = "step",
+  ease: Easing = "ease",
+  lag = 0,
+): Animation | undefined {
+  if (!el || reduced()) return;
+  return el.animate(frames, { duration: ms(duration), easing: token(ease), delay: lag, fill: "backwards" });
+}
+
+/** A pause inside a choreography; no wait under reduced motion. */
+export const delay = (duration: Duration) =>
+  new Promise<void>((done) => setTimeout(done, reduced() ? 0 : ms(duration)));
+
+/** Arrives into place: fades in from a small offset and a light blur. */
+export const arrive = (el: Element | null | undefined, dx = 0, dy = 8, lag = 0) =>
+  animate(
+    el,
+    [
+      { opacity: 0, translate: `${dx}px ${dy}px`, filter: "blur(3px)" },
+      { opacity: 1, translate: "none", filter: "blur(0)" },
+    ],
+    "step",
+    "ease",
+    lag,
+  );
+
+/** Text or a chip revealed in place (streamed words, a changed label). */
+export const reveal = (el: Element | null | undefined, lag = 0) =>
+  animate(
+    el,
+    [
+      { opacity: 0, filter: "blur(3px)", translate: "0 4px" },
+      { opacity: 1, filter: "blur(0)", translate: "none" },
+    ],
+    "step",
+    "ease",
+    lag,
+  );
+
+/** Rows arriving one after another; the stagger stops growing after the sixth row. */
+export function cascade(els: Iterable<Element>, lag = 0) {
+  if (reduced()) return;
+  [...els].forEach((el, i) => arrive(el, 0, 9, lag + Math.min(i, 6) * 32));
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * Changes a number in place: only the digits that change roll (up), aligned from the right so a carry
+ * digit enters without moving the other columns. Needs `.reel` styles (styles/base.css) and tabular figures.
+ */
+export function roll(node: HTMLElement, value: string | number) {
+  const next = String(value);
+  const prev = node.dataset.value ?? node.textContent ?? "";
+  if (next === prev) return;
+  node.dataset.value = next;
+  node.setAttribute("aria-label", next);
+  if (reduced()) {
+    node.textContent = next;
+    return;
+  }
+  node.innerHTML = [...next]
+    .map((ch, j) => {
+      const before = prev[j + prev.length - next.length] ?? "";
+      if (ch === before || !/\d/.test(ch)) return esc(ch);
+      return `<span class="reel" aria-hidden="true"><span>${esc(before)}</span><span>${ch}</span></span>`;
+    })
+    .join("");
+  node.querySelectorAll<HTMLElement>(".reel").forEach((reel) => {
+    const [out, into] = [reel.firstElementChild, reel.lastElementChild];
+    const run = animate(out, [{ translate: "0 0" }, { translate: "0 -100%" }]);
+    animate(into, [{ translate: "0 100%" }, { translate: "none" }]);
+    if (run) run.onfinish = () => reel.replaceWith(into?.textContent ?? "");
+  });
+}
+
+/**
+ * Carries a copy of `source` to `target` (a file into the library, a check into a progress ring):
+ * the copy travels on --flow and shrinks into the target; the real elements do not move.
+ */
+export function carry(source: Element | null | undefined, target: Element | null | undefined, scale = 0.4) {
+  if (!source || !target || reduced()) return;
+  const from = source.getBoundingClientRect(),
+    to = target.getBoundingClientRect();
+  const dx = to.x + to.width / 2 - from.x - from.width / 2;
+  const dy = to.y + to.height / 2 - from.y - from.height / 2;
+  const copy = source.cloneNode(true) as HTMLElement;
+  copy.setAttribute("aria-hidden", "true");
+  copy.style.cssText = `position:fixed;left:${from.x}px;top:${from.y}px;width:${from.width}px;height:${from.height}px;margin:0;pointer-events:none;z-index:var(--z-toast)`;
+  document.body.append(copy);
+  const run = animate(
+    copy,
+    [
+      { transform: "none", opacity: 1 },
+      { transform: `translate(${dx}px,${dy}px) scale(${scale})`, opacity: 0.2 },
+    ],
+    "shift",
+    "flow",
+  );
+  if (run) run.onfinish = run.oncancel = () => copy.remove();
+  else copy.remove();
+}
+
+/** Jumps every running finite animation to its end (switching to reduced motion mid-flight). */
+export function finishMotion() {
+  for (const a of document.getAnimations()) {
+    if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+  }
+}
