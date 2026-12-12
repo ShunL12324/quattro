@@ -110,9 +110,10 @@ pub fn format_team_with(team: &[Member], more: impl Fn(&Member) -> (String, Stri
     let mut s = format!("- {BOSS}: the human boss\n");
     for m in team {
         let lead = if m.is_lead { ", lead" } else { "" };
-        let state = match m.status.as_str() {
-            "working" if !m.activity.is_empty() => format!("working: {}", m.activity),
-            other => other.to_string(),
+        let state = match (m.status.as_str(), &m.waiting) {
+            ("working", _) if !m.activity.is_empty() => format!("working: {}", m.activity),
+            ("idle", Some(w)) => format!("waiting: {}", crate::waiting::describe(w)),
+            (other, _) => other.to_string(),
         };
         let (inside, after) = more(m);
         s.push_str(&format!("- {} ({}{lead}): {} [{state}{inside}]{after}\n", m.name, m.engine, m.role));
@@ -250,6 +251,7 @@ mod tests {
             action: None,
             cursor: 0,
             created_at: String::new(),
+            waiting: None,
         }
     }
 

@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS members (
     reload INTEGER NOT NULL DEFAULT 0,
     -- when it last looked at the group's library (ms since the epoch): its wake-up lists what changed since
     library_seen INTEGER,
+    -- what it waits on while idle (crate::waiting, JSON)
+    waiting TEXT,
     -- what it is doing now (JSON model::Action), next to `activity`'s line
     action TEXT
 );
@@ -211,7 +213,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 );
 "#;
 
-const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at";
+const MEMBER_COLS: &str = "id, group_id, name, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
 
 fn group_row(r: &Row) -> rusqlite::Result<Group> {
     Ok(Group {
@@ -243,6 +245,7 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
         action: r.get::<_, Option<String>>("action")?.and_then(|a| serde_json::from_str(&a).ok()),
         cursor: r.get("cursor")?,
         created_at: r.get("created_at")?,
+        waiting: r.get::<_, Option<String>>("waiting")?.and_then(|w| serde_json::from_str(&w).ok()),
     })
 }
 
@@ -387,6 +390,10 @@ fn migrate(conn: &Connection) -> Result<()> {
              ALTER TABLE runs ADD COLUMN recent TEXT NOT NULL DEFAULT '[]';
              ALTER TABLE members ADD COLUMN action TEXT;",
         )?;
+    }
+    let has_waiting = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'waiting'")?.exists([])?;
+    if !has_waiting {
+        conn.execute_batch("ALTER TABLE members ADD COLUMN waiting TEXT;")?;
     }
     // leads once got a default role written in (the app's "负责人", or the daemon's English
     // description); a lead's role is now empty unless someone gave it one, and the app names it
@@ -881,10 +888,21 @@ impl Store {
 
     pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
         self.conn.execute(
-            "UPDATE members SET status = ?, activity = ?, action = NULL WHERE id = ?",
+            "UPDATE members SET status = ?, activity = ?, action = NULL, waiting = NULL WHERE id = ?",
             params![status, activity, id],
         )?;
         self.member(id)
+    }
+
+    /// What an idle member waits on (crate::waiting); the member when it changed. A member that
+    /// is not idle (any more) is left as it is.
+    pub fn set_waiting(&self, id: i64, waiting: Option<&crate::model::Waiting>) -> Result<Option<Member>> {
+        let w = waiting.map(serde_json::to_string).transpose()?;
+        let n = self.conn.execute(
+            "UPDATE members SET waiting = ?1 WHERE id = ?2 AND status = 'idle' AND waiting IS NOT ?1",
+            params![w, id],
+        )?;
+        Ok(if n > 0 { Some(self.member(id)?) } else { None })
     }
 
     /// What the member is doing now: its line, and the same as an action.

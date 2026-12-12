@@ -30,6 +30,8 @@ pub struct Proc {
     /// Lowercase, without `.exe`.
     pub name: String,
     pub cmd: String,
+    /// The program and its subcommand (`cargo build`): no options, no full paths ([`brief`]).
+    pub brief: String,
     /// `(group id, member)` from its environment.
     pub tag: Option<(i64, String)>,
     /// Its environment could be read. Git Bash's own programs (a forked bash, its `sleep`) keep
@@ -44,6 +46,9 @@ pub struct Found {
     pub member: String,
     pub name: String,
     pub cmd: String,
+    /// The program and its subcommand ([`brief`]).
+    #[serde(default)]
+    pub brief: String,
     /// Seconds since the epoch.
     pub start: u64,
     /// Why it stays, when someone marked it "keep".
@@ -101,6 +106,22 @@ fn is_shell(name: &str) -> bool {
     matches!(name, "bash" | "sh" | "zsh" | "dash" | "fish" | "pwsh" | "powershell" | "cmd")
 }
 
+/// A process in a few words, safe to show: its program and the words before the first option, each
+/// path cut to its last part (`cargo build`, `node vite.js`, `pnpm tauri build`), three at most.
+/// Options and their values are left out: a token passed on the command line stays there.
+pub fn brief(name: &str, args: &[String]) -> String {
+    let mut words = vec![name.to_string()];
+    for a in args.iter().take(3) {
+        // an option (`--release`, `-c`, Windows' `/c`), or a value given with one
+        if a.starts_with('-') || (a.starts_with('/') && a.len() <= 3) || a.contains('=') || a.is_empty() {
+            break;
+        }
+        let last = a.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(a);
+        words.push(last.chars().take(40).collect());
+    }
+    words.join(" ")
+}
+
 /// `name (pid 1234, running 40 min)`: no command line (it may carry secrets, and this goes to the chat).
 pub fn describe_proc(p: &Found) -> String {
     let now = chrono::Utc::now().timestamp().max(0) as u64;
@@ -137,6 +158,8 @@ pub fn processes() -> Vec<Proc> {
                 }
             }
             let cmd: Vec<String> = p.cmd().iter().map(|c| c.to_string_lossy().into_owned()).collect();
+            let name = base_name(&p.name().to_string_lossy());
+            let brief = brief(&name, cmd.get(1..).unwrap_or_default());
             let cmd = cmd.join(" ");
             let cmd = if cmd.chars().count() > MAX_CMD {
                 format!("{}…", cmd.chars().take(MAX_CMD).collect::<String>())
@@ -147,8 +170,9 @@ pub fn processes() -> Vec<Proc> {
                 pid: p.pid().as_u32(),
                 parent: p.parent().map(Pid::as_u32),
                 start: p.start_time(),
-                name: base_name(&p.name().to_string_lossy()),
+                name,
                 cmd,
+                brief,
                 tag: group.zip(member),
                 env_known: !p.environ().is_empty(),
             }
@@ -158,13 +182,19 @@ pub fn processes() -> Vec<Proc> {
 
 /// The processes of a group's members that are left behind (see the module docs), per member.
 pub fn found(procs: &[Proc], group_id: i64, now: u64) -> HashMap<String, Vec<Found>> {
+    found_older(procs, group_id, now.saturating_sub(MIN_AGE_SECS))
+}
+
+/// The same, of every age up to processes started at `before` (after a turn has ended, nothing is in
+/// flight: a build started the moment before counts).
+pub fn found_older(procs: &[Proc], group_id: i64, before: u64) -> HashMap<String, Vec<Found>> {
     let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.pid, p)).collect();
     let mut out: HashMap<String, Vec<Found>> = HashMap::new();
     for p in procs {
         let Some((g, member)) = &p.tag else { continue };
         if *g != group_id
             || matches!(p.name.as_str(), "conhost" | "quattro")
-            || now.saturating_sub(p.start) < MIN_AGE_SECS
+            || p.start > before
             || !left_behind(p, &by_pid)
         {
             continue;
@@ -174,6 +204,7 @@ pub fn found(procs: &[Proc], group_id: i64, now: u64) -> HashMap<String, Vec<Fou
             member: member.clone(),
             name: p.name.clone(),
             cmd: p.cmd.clone(),
+            brief: p.brief.clone(),
             start: p.start,
             keep: None,
         });
@@ -277,6 +308,7 @@ mod tests {
             start,
             name: name.into(),
             cmd: format!("{name} …"),
+            brief: name.into(),
             tag: tag.map(|m| (2, m.to_string())),
             env_known: true,
         }
@@ -328,6 +360,7 @@ mod tests {
                     member: "otto".into(),
                     name: "node".into(),
                     cmd: "node --token=x".into(),
+                    brief: "node".into(),
                     start: now - 2400,
                     keep: None,
                 },
@@ -336,6 +369,7 @@ mod tests {
                     member: "otto".into(),
                     name: "vite".into(),
                     cmd: String::new(),
+                    brief: "vite".into(),
                     start: now,
                     keep: Some("for #card-94".into()),
                 },
@@ -364,6 +398,20 @@ mod tests {
         let expected =
             std::env::var("QUATTRO_GROUP").ok().and_then(|g| g.parse().ok()).zip(std::env::var("QUATTRO_MEMBER").ok());
         assert_eq!(mine.tag, expected);
+    }
+
+    #[test]
+    fn a_brief_is_the_program_and_its_subcommand() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(brief("cargo", &args(&["build", "--release", "-p", "quattro"])), "cargo build");
+        assert_eq!(brief("node", &args(&[r"C:\app\node_modules\vite\bin\vite.js", "--port", "5173"])), "node vite.js");
+        assert_eq!(
+            brief("node", &args(&["/usr/lib/pnpm.cjs", "tauri", "build", "extra"])),
+            "node pnpm.cjs tauri build"
+        );
+        assert_eq!(brief("cmd", &args(&["/c", "secret"])), "cmd");
+        assert_eq!(brief("curl", &args(&["TOKEN=abc", "x"])), "curl");
+        assert_eq!(brief("sleep", &[]), "sleep");
     }
 
     #[test]
