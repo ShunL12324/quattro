@@ -378,6 +378,20 @@ fn daemon_at(url: &str) -> bool {
         .is_some_and(|h| h["ok"] == true)
 }
 
+/// The address a member was given, unless no daemon answers there any more: a session started
+/// before its daemon moved (a new one could not have the port) then reaches the daemon of its home
+/// where that one wrote it is now. A daemon answering at the given address is always kept (a test
+/// daemon given by its URL is never swapped for the home's).
+fn given_or_moved(given: String, published: Option<u16>, daemon_at: impl Fn(&str) -> bool) -> String {
+    if daemon_at(&given) {
+        return given;
+    }
+    match published.map(|p| format!("http://127.0.0.1:{p}")) {
+        Some(now) if now != given.trim_end_matches('/') && daemon_at(&now) => now,
+        _ => given,
+    }
+}
+
 struct Client {
     base: String,
     agent: ureq::Agent,
@@ -391,12 +405,7 @@ impl Client {
         // (it may not have had the usual one: crate::address), the usual one
         let published = || crate::home().ok().and_then(|h| crate::address::published(&h));
         let base = match std::env::var("QUATTRO_URL") {
-            // a session started before the daemon moved (a new one could not have the port):
-            // where the daemon of its home is now, when that differs and a daemon answers there
-            Ok(url) => match published().map(|p| format!("http://127.0.0.1:{p}")) {
-                Some(now) if now != url.trim_end_matches('/') && daemon_at(&now) => now,
-                _ => url,
-            },
+            Ok(url) => given_or_moved(url, published(), daemon_at),
             Err(_) => {
                 let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).or_else(published);
                 format!("http://127.0.0.1:{}", port.unwrap_or(DEFAULT_PORT))
@@ -1227,7 +1236,26 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
 
 #[cfg(test)]
 mod tests {
-    use super::{check_text, duration, team_usage, wildcard};
+    use super::{check_text, duration, given_or_moved, team_usage, wildcard};
+
+    #[test]
+    fn a_moved_daemon_is_followed_only_when_the_given_one_is_gone() {
+        let given = "http://127.0.0.1:47921".to_string();
+        let at = |up: &'static [&'static str]| move |u: &str| up.contains(&u);
+        // the given address answers (a test daemon by its URL): kept, the home's is not asked
+        assert_eq!(
+            given_or_moved(given.clone(), Some(47821), at(&["http://127.0.0.1:47921", "http://127.0.0.1:47821"])),
+            given
+        );
+        // gone (refused, or a squatter that never answers): the home's daemon where it is now
+        assert_eq!(
+            given_or_moved(given.clone(), Some(56360), at(&["http://127.0.0.1:56360"])),
+            "http://127.0.0.1:56360"
+        );
+        // nothing answers anywhere, or nothing written: the given one (its error is the one shown)
+        assert_eq!(given_or_moved(given.clone(), Some(56360), at(&[])), given);
+        assert_eq!(given_or_moved(given.clone(), None, at(&[])), given);
+    }
 
     #[test]
     fn a_team_line_shows_steps_and_tokens_only_when_reported() {
