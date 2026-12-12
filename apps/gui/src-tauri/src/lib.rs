@@ -3,7 +3,9 @@
 //!
 //! Updates never stop the members' work:
 //! - a release build runs the daemon from its own copy under `~/.quattro/bin/<version>/`, never
-//!   from the app's folder, so an installer can replace the app's files while it runs;
+//!   from the app's folder, so an installer can replace the app's files while it runs (members
+//!   find `quattro` in `~/.quattro/cli/`, which the daemon keeps current, so removing an older
+//!   version's folder leaves sessions started before the update working);
 //! - an app that finds an older daemon running asks it to hand over (`POST /api/handover`): it
 //!   starts no new turns, leaves the running ones to the new daemon (one that cannot go on there
 //!   finishes first) and exits; the app then starts its own daemon, which follows those turns on
