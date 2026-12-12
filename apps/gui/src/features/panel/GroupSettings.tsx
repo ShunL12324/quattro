@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Row } from "../../app/SettingsRow";
 import { Icon } from "../../design";
-import { isRemote } from "../../lib/api";
+import { errorText, isRemote } from "../../lib/api";
 import { channelName } from "../../lib/im";
 import { actions, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
@@ -39,7 +39,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         return true;
       },
       (e) => {
-        actions.fail(String(e.message));
+        actions.fail(errorText(e));
         return false;
       },
     );
@@ -106,7 +106,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
               await api.deleteGroup(groupId);
               await actions.reload();
             } catch (e) {
-              actions.fail(String((e as Error).message));
+              actions.fail(errorText(e));
             }
           }}
         >

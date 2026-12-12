@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { errorText } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
 import { Label } from "../../ui/Label";
@@ -33,7 +34,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       });
       onClose();
     } catch (e) {
-      setErr(String((e as Error).message));
+      setErr(errorText(e));
     } finally {
       setBusy(false);
     }

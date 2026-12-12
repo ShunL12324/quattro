@@ -25,7 +25,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
       return;
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");
-    await openPath(p).catch((e) => actions.fail(String((e as Error).message ?? e)));
+    await openPath(p).catch((e) => actions.fail(errorText(e)));
   };
   const images = paths.filter(isImage);
   const others = paths.filter((p) => !isImage(p));

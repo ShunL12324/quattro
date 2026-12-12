@@ -329,8 +329,24 @@ export const inTauri = "__TAURI_INTERNALS__" in window;
 /** How many runs a member page lists at a time. */
 export const RUNS_PAGE = 20;
 
-/** An error's text, in the language in use (keep the error, call this when rendering). */
-export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e ?? ""));
+/** An error's text, in the language in use (keep the error, call this when rendering). A request
+ * that never reached the daemon reads as such, not as the browser's "Failed to fetch". */
+export const errorText = (e: unknown): string =>
+  unreachable(e) ? unreachableError().message : e instanceof Error ? e.message : String(e ?? "");
+
+/**
+ * Whether a request failed because the daemon could not be reached (it is restarting, handing over
+ * to a new version, or gone): fetch then rejects with a TypeError ("Failed to fetch" in Chromium and
+ * WebView2, "NetworkError when attempting to fetch resource." in Firefox, "Load failed" in WebKit).
+ */
+export const unreachable = (e: unknown): boolean => e instanceof TypeError;
+
+/** A change the daemon could not take because it was unreachable, said in the app's language. */
+export const unreachableError = () =>
+  new ApiError("daemon_unreachable", {}, "Can't reach the daemon; it is reconnecting. Try again in a moment.");
+
+/** How long a read waits for the daemon to come back before it gives up (a handover takes seconds). */
+const WAIT_FOR_DAEMON_MS = 120_000;
 
 /**
  * An error from the daemon (or the desktop shell). One the app knows by its code is said in the app's
@@ -458,7 +474,16 @@ export class Api {
         },
         body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
       });
-    let res = await send();
+    let res: Response;
+    try {
+      res = await send();
+    } catch (e) {
+      if (!unreachable(e)) throw e;
+      // a change is not sent again: it may have reached the daemon before the connection went;
+      // a read waits for the daemon to be back (the title bar says it is reconnecting) and asks again
+      if (method !== "GET") throw unreachableError();
+      res = await this.whenBack(send);
+    }
     if (res.status === 401 && (await this.renewToken())) res = await send();
     const text = await res.text();
     if (!res.ok) throw ApiError.from(text);
@@ -467,6 +492,22 @@ export class Api {
       return JSON.parse(text) as T;
     } catch {
       return text as T;
+    }
+  }
+
+  /** Sends a read again until the daemon answers: after a short pause, then less often, at the
+   * daemon's current address (a new daemon may listen elsewhere); gives up after a while. */
+  private async whenBack(send: () => Promise<Response>): Promise<Response> {
+    const until = Date.now() + WAIT_FOR_DAEMON_MS;
+    for (let pause = 300; ; pause = Math.min(pause * 2, 3000)) {
+      await new Promise((done) => setTimeout(done, pause));
+      await this.relocate().catch(() => false);
+      try {
+        return await send();
+      } catch (e) {
+        if (!unreachable(e)) throw e;
+        if (Date.now() > until) throw unreachableError();
+      }
     }
   }
 

@@ -5,7 +5,7 @@ import { Children, isValidElement, type ReactNode, useMemo } from "react";
 
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type Card, inTauri } from "../../lib/api";
+import { type Card, errorText, inTauri } from "../../lib/api";
 import { actions } from "../../lib/store";
 import { InlineFile, InlineImage } from "./Inline";
 
@@ -172,7 +172,7 @@ function render(md: string, cards: Card[]): ReactNode {
               e.preventDefault();
               void import("@tauri-apps/plugin-opener")
                 .then((m) => m.openUrl(href))
-                .catch((err) => actions.fail(String(err?.message ?? err)));
+                .catch((err) => actions.fail(errorText(err)));
             }}
           >
             {children}

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { inTauri, isRemote } from "../../lib/api";
+import { errorText, inTauri, isRemote } from "../../lib/api";
 import { openDownload } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
 
@@ -22,7 +22,7 @@ function useAttachment(name: string) {
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");
     const path = `${group.cwd.replace(/[\\/]+$/, "")}/.quattro/attachments/${name}`;
-    await openPath(path).catch((e) => actions.fail(String((e as Error).message ?? e)));
+    await openPath(path).catch((e) => actions.fail(errorText(e)));
   };
   return { url, open };
 }

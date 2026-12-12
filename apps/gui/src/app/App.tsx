@@ -7,7 +7,7 @@ import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
-import { Api, connect, groupRef } from "../lib/api";
+import { Api, connect, errorText, groupRef } from "../lib/api";
 import { actions, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader } from "./GroupHeader";
@@ -41,7 +41,7 @@ export default function App() {
         if (active) close = actions.start(new Api(d.url, d.token));
       })
       .catch((e) => {
-        if (active) setBoot(String(e?.message ?? e));
+        if (active) setBoot(errorText(e));
       });
     return () => {
       active = false;

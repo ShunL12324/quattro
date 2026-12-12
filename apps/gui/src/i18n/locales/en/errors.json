@@ -31,5 +31,6 @@
   "library_bad_name": "\"{{name}}\" is not a valid library name: use a relative path like rules/taste.md",
   "library_not_found": "There is no library document \"{{name}}\"",
   "library_exists": "{{name}} is already in the library",
-  "library_summary_missing": "A library document needs a one-line summary"
+  "library_summary_missing": "A library document needs a one-line summary",
+  "daemon_unreachable": "Can't reach the daemon; it is reconnecting. This was not done: try again in a moment."
 }

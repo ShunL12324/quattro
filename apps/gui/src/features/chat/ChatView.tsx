@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
 import { cascade } from "../../design/motion";
-import { type Card, type Member, type Message } from "../../lib/api";
+import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { roleLabel } from "../../lib/format";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
@@ -120,7 +120,7 @@ export function ChatView({ groupId }: { groupId: number }) {
               if (await actions.loadOlder(groupId)) requestAnimationFrame(() => (el.scrollTop += el.scrollHeight - h));
               else hasMore.current = false;
             } catch (err) {
-              actions.fail(String((err as Error).message));
+              actions.fail(errorText(err));
             } finally {
               loadingOlder.current = false;
             }

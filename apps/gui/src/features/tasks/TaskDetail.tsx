@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Card, type CardStatus, type Member, type Message } from "../../lib/api";
+import { type Card, type CardStatus, errorText, type Member, type Message } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
 import { fullTime, hhmm, previewText } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
@@ -47,7 +47,7 @@ export function TaskDetail({ card }: { card: Card }) {
     try {
       await api.updateCard(card.group_id, card.id, { status });
     } catch (e) {
-      actions.fail(String((e as Error).message));
+      actions.fail(errorText(e));
     } finally {
       setMoving(false);
     }

@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../design";
 import { useDefaultEngine } from "../features/members/models";
 import { type Setup, SetupFields } from "../features/members/setup";
-import { inTauri } from "../lib/api";
+import { errorText, inTauri } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
@@ -52,7 +52,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       // the closing dialog hands focus back to its opener; the caret belongs in the new chat
       requestAnimationFrame(focusComposer);
     } catch (e) {
-      setErr(String((e as Error).message));
+      setErr(errorText(e));
     } finally {
       setBusy(false);
     }

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type Engine, type Member } from "../../lib/api";
+import { type Engine, errorText, type Member } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { Field } from "../../ui/Field";
 import { EffortPicker, EnginePicker, ModelPicker } from "./setup";
@@ -38,7 +38,7 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
     api.configure(groupId, m.name, cfg).then(
       () => true,
       (e) => {
-        actions.fail(String(e.message));
+        actions.fail(errorText(e));
         return false;
       },
     );

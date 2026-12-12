@@ -384,6 +384,7 @@ export interface Resources {
     "library_not_found": "There is no library document \"{{name}}\"";
     "library_exists": "{{name}} is already in the library";
     "library_summary_missing": "A library document needs a one-line summary";
+    "daemon_unreachable": "Can't reach the daemon; it is reconnecting. This was not done: try again in a moment.";
   };
   "files": {
     "loading": "Loading…";

@@ -31,5 +31,6 @@
   "library_bad_name": "“{{name}}”不能用作资料名：请用相对路径，比如 rules/taste.md",
   "library_not_found": "群资料里没有“{{name}}”",
   "library_exists": "群资料里已经有 {{name}} 了",
-  "library_summary_missing": "群资料需要一行简介"
+  "library_summary_missing": "群资料需要一行简介",
+  "daemon_unreachable": "连不上后台，正在重连。这次操作没有完成，请稍后再试。"
 }

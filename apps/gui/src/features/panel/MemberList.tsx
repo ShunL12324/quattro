@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { reduced } from "../../design/motion";
-import { type Member } from "../../lib/api";
+import { errorText, type Member } from "../../lib/api";
 import { roleLabel } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { currentAction, useLiveRun } from "../runs/format";
@@ -103,7 +103,7 @@ function MemberRow({
     try {
       await api.memberAction(groupId, m.name, a);
     } catch (e) {
-      actions.fail(String((e as Error).message));
+      actions.fail(errorText(e));
     } finally {
       setBusy(false);
     }
