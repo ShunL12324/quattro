@@ -25,7 +25,7 @@
         .map(([key, label]) => `<a href="#${key}" ${key === current ? 'aria-current="page"' : ""}>${label}</a>`)
         .join("")}</nav>
       <div class="line guide-tools">${current === "pages" ? Q.btn(page === "story" ? "重播" : "演示", "tour", page === "story" ? "retry" : "play", "primary mini") + choice + `<a class="tool" target="_blank" href="${Q.sceneLink(page)}" title="打开独立窗口" aria-label="打开独立窗口">${i("external", 18)}</a>` : ""}
-      ${tool("theme", "切换深浅主题", "theme")}${tool(Q.reduced() ? "play" : "pause", Q.reduced() ? "开启动效" : "减少动效", "motion")}</div>`;
+      ${tool("theme", "切换深浅主题", "theme")}${Q.btn(Q.reduced() ? "动效减少" : "动效完整", "motion", Q.reduced() ? "play" : "pause", "mini ghost", `title="${Q.reduced() ? "切换至完整动效" : "切换至减少动效"}"`)}</div>`;
     $("#pageName")?.addEventListener("change", (e) => jump(e.target.value));
   }
   function jump(key) {
