@@ -2,6 +2,8 @@
   "loading": "Loading…",
   "empty": "Nothing in the library yet. Decisions, rules and notes the team keeps beyond one task go here.",
   "new": "New document",
+  "count_one": "{{count}} document",
+  "count_other": "{{count}} documents",
   "addFile": "Add a file",
   "back": "Library",
   "changed": "changed {{when}}",

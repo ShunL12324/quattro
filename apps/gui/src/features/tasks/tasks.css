@@ -15,28 +15,19 @@
 
 /* ------------------------------------------------------------------ board head and ring */
 
-/* the title, how many are done and the ring on one line (design .board-head) */
+/* how many are done and a small ring, at the end of the first stage's row (design .board-head);
+ * on a line of its own once every card is done */
 .board-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sm);
-  min-height: var(--panel-head);
-  padding-inline: var(--row-pad);
+  gap: var(--tight);
+  margin-left: auto;
+  white-space: nowrap;
 }
 
-.board-head .board-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--sm);
-  min-width: 0;
-}
-
-.board-head h3 {
-  margin: 0;
-  font: var(--panel-title);
-  color: var(--text-1);
+.board > .board-head {
+  min-height: var(--panel-row);
+  margin: 0 var(--row-pad);
 }
 
 .board-head small {
@@ -46,8 +37,8 @@
 }
 
 .board-head .dial {
-  width: var(--section);
-  height: var(--section);
+  width: var(--lg);
+  height: var(--lg);
 }
 
 .dial {
@@ -105,18 +96,18 @@
 }
 
 .board-stage-title .board-count {
+  margin-right: auto;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   color: var(--text-4);
 }
 
-.board-stage-title svg:last-child {
-  margin-left: auto;
+.board-stage-title > .svgbox {
   color: var(--text-4);
   transition: rotate var(--step) var(--flow);
 }
 
-.board-stage.open .board-stage-title svg:last-child {
+.board-stage.open .board-stage-title > .svgbox {
   rotate: 90deg;
 }
 

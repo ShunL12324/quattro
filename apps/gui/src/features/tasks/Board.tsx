@@ -29,18 +29,27 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const all = top.length > 0 && done === top.length;
   const board = useRef<HTMLElement>(null);
   useLanding(board, cards, stagesOpen.done);
+  // no title under the tab: how far the board is sits at the end of the first stage shown, or on
+  // its own line once every card is done
+  const first = ORDER.find((st) => stageCards(cards, st).length > 0);
+  const progress = (
+    <span className="board-head">
+      <small aria-live="polite">
+        {all ? (
+          t("allDone")
+        ) : (
+          <>
+            {t("doneLead")} <Count value={done} className="total" /> {t("doneTail", { total: top.length })}
+          </>
+        )}
+      </small>
+      <Dial total={top.length} done={done} />
+    </span>
+  );
 
   return (
     <section className={`board ${all ? "all-done" : ""}`} ref={board}>
-      <div className="board-head">
-        <div className="board-title">
-          <h3>{all ? t("allDone") : t("progressTitle")}</h3>
-          <small aria-live="polite">
-            {t("doneLead")} <Count value={done} className="total" /> {t("doneTail", { total: top.length })}
-          </small>
-        </div>
-        <Dial total={top.length} done={done} />
-      </div>
+      {all && progress}
       {ORDER.map((st) => {
         const list = stageCards(cards, st);
         if (!list.length) return null;
@@ -56,6 +65,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
             >
               <b>{t(`common:stage.${st}`)}</b>
               <Count value={list.length} className="board-count" />
+              {st === first && !all && progress}
               <Icon name="chevron-right" size={14} />
             </button>
             {open && (

@@ -6,13 +6,29 @@
   padding: 0 0 var(--md);
 }
 
+/* the path, then how many items are here */
+.folder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sm);
+  min-height: var(--panel-row);
+  margin-inline: var(--row-pad);
+}
+
+.folder-head small {
+  flex: none;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+}
+
 .path-line {
   display: flex;
   align-items: center;
   gap: var(--hair);
   width: fit-content;
-  max-width: calc(100% - 2 * var(--row-pad));
-  margin-inline: var(--row-pad);
+  min-width: 0;
   border-radius: var(--r-inline);
   color: var(--text-4);
   position: relative;
@@ -48,7 +64,7 @@
 }
 
 .path-line > .crumb:last-child {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .ancestors {

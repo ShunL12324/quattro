@@ -140,7 +140,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   return (
     <div className="library">
       <div className="section-title library-head">
-        <h3 className="grow">{t("title")}</h3>
+        <small className="grow">{docs?.length ? t("count", { count: docs.length }) : ""}</small>
         {!!docs?.length && (
           <button type="button" className="btn mini ghost" onClick={() => setOrganizing(true)}>
             <Icon name="tasks" size={14} />

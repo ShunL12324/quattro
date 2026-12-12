@@ -47,9 +47,6 @@ export function GroupSettings({ groupId }: { groupId: number }) {
     );
   return (
     <div className="pset">
-      <div className="section-title">
-        <h3>{t("tabs.settings")}</h3>
-      </div>
       <PRow k={t("settings.name")}>
         <Field
           value={group.name}

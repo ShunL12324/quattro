@@ -1,6 +1,5 @@
 {
   "note": "The lead turns bigger work into task cards; small things are done right in the chat.",
-  "progressTitle": "Task progress",
   "allDone": "All tasks done",
   "doneLead": "Done",
   "doneTail": "of {{total}}",

@@ -1,6 +1,5 @@
 {
   "note": "较大的工作负责人会建成任务卡，小事直接在对话里完成。",
-  "progressTitle": "任务进度",
   "allDone": "全部任务已完成",
   "doneLead": "已完成",
   "doneTail": "/ {{total}} 项",

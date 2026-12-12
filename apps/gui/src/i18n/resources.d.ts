@@ -136,7 +136,7 @@ export interface Resources {
     "ahead_more_other": "{{count}}+ commits not yet merged into {{base}}";
     "rootsHidden_one": "{{count}} more repository or worktree is not listed here.";
     "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.";
-    "recentCommits": "Recent git commits";
+    "recentCommits": "Recent commits";
     "noDiff": "No differences";
     "kind": {
       "repo": "Git repo";
@@ -433,6 +433,8 @@ export interface Resources {
     "loading": "Loading…";
     "empty": "Nothing in the library yet. Decisions, rules and notes the team keeps beyond one task go here.";
     "new": "New document";
+    "count_one": "{{count}} document";
+    "count_other": "{{count}} documents";
     "addFile": "Add a file";
     "back": "Library";
     "changed": "changed {{when}}";
@@ -796,7 +798,6 @@ export interface Resources {
   };
   "tasks": {
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
-    "progressTitle": "Task progress";
     "allDone": "All tasks done";
     "doneLead": "Done";
     "doneTail": "of {{total}}";

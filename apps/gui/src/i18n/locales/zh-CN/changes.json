@@ -10,7 +10,7 @@
   "commitCount_more_other": "{{count}}+ 个提交",
   "ahead_more_other": "{{count}}+ 个提交还没合入 {{base}}",
   "rootsHidden_other": "还有 {{count}} 个仓库或成员分支没在这里列出。",
-  "recentCommits": "最近的 git 提交",
+  "recentCommits": "最近提交",
   "noDiff": "没有差异",
   "kind": {
     "repo": "git 仓库",
