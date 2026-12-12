@@ -626,6 +626,28 @@ impl App {
         Ok(doc)
     }
 
+    pub fn library_batch(
+        &self,
+        group_id: i64,
+        by: &str,
+        batch: crate::library::batch::Batch,
+    ) -> Result<crate::library::batch::Batch> {
+        use crate::library::batch::{self, Op};
+        self.check_writer(group_id, by)?;
+        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let undo = batch::apply(&self.library_dir(group_id), batch)?;
+        for inverse in undo.ops.iter().rev() {
+            let (action, name) = match inverse {
+                Op::Move { from, to, .. } => ("updated", format!("{to} → {from}")),
+                Op::Recover { name, .. } => ("removed", name.clone()),
+                Op::Remove { name, .. } => ("restored", name.clone()),
+            };
+            self.system_message(group_id, crate::coded::Notice::library_changed(by, action, &name, ""));
+        }
+        self.emit(Event::Library { group_id });
+        Ok(undo)
+    }
+
     pub fn library_remove(&self, group_id: i64, name: &str, by: &str) -> Result<crate::library::Doc> {
         self.check_writer(group_id, by)?;
         let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());

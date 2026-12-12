@@ -24,6 +24,8 @@ use serde_json::json;
 
 use crate::coded::coded;
 
+pub mod batch;
+
 /// A text document's body is returned (and searched) up to this size (larger ones: `raw`).
 const MAX_TEXT: u64 = 512 * 1024;
 /// How much of a document is read to sum it up (its header and first line are at the start): the
@@ -302,10 +304,8 @@ fn versions_dir(root: &Path, name: &str) -> PathBuf {
     root.join(VERSIONS).join(name)
 }
 
-/// Keeps the current file of `name` as a version (moved when `take`, else copied).
-fn keep(root: &Path, name: &str, path: &Path, take: bool) -> Result<()> {
+fn version_path(root: &Path, name: &str) -> PathBuf {
     let dir = versions_dir(root, name);
-    std::fs::create_dir_all(&dir)?;
     let ext = Path::new(name).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let mut to = dir.join(format!("{}{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
     // two changes in the same millisecond
@@ -314,6 +314,13 @@ fn keep(root: &Path, name: &str, path: &Path, take: bool) -> Result<()> {
         to = dir.join(format!("{}-{n}{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
         n += 1;
     }
+    to
+}
+
+/// Keeps the current file as a version, moving it on removal and copying it on update.
+fn keep(root: &Path, name: &str, path: &Path, take: bool) -> Result<()> {
+    let to = version_path(root, name);
+    std::fs::create_dir_all(to.parent().context("missing version directory")?)?;
     if take {
         std::fs::rename(path, &to)?;
     } else {
