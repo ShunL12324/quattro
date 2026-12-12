@@ -36,6 +36,8 @@ const SKIP: &[&str] = &[
 const SCAN_DEPTH: usize = 4;
 const MAX_ROOTS: usize = 30;
 const MAX_DIFF: usize = 400 * 1024;
+/// A worktree's unmerged commits listed at most.
+const MAX_AHEAD: usize = 30;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct FileChange {
@@ -66,8 +68,18 @@ pub struct Root {
     /// The branch a worktree's work is compared with (the main checkout's branch).
     pub base: Option<String>,
     pub files: Vec<FileChange>,
+    /// The worktree's unmerged commits, newest first: [`MAX_AHEAD`] at most …
     pub ahead: Vec<Commit>,
+    /// … of this many.
+    pub ahead_total: usize,
     pub recent: Vec<Commit>,
+}
+
+/// A group's repositories with their changes, and how many more were found than are shown.
+#[derive(Serialize, Debug, Default)]
+pub struct Changes {
+    pub roots: Vec<Root>,
+    pub roots_hidden: usize,
 }
 
 #[derive(Default)]
@@ -77,13 +89,13 @@ pub struct Cache {
 
 struct GroupChanges {
     dir: PathBuf,
-    latest: Mutex<Option<(Instant, Arc<Vec<Root>>)>>,
+    latest: Mutex<Option<(Instant, Arc<Changes>)>>,
     scan: tokio::sync::Mutex<()>,
     invalidated: Mutex<Instant>,
 }
 
 impl GroupChanges {
-    async fn refresh(&self, since: Instant, previous: Option<Instant>) -> Result<Arc<Vec<Root>>> {
+    async fn refresh(&self, since: Instant, previous: Option<Instant>) -> Result<Arc<Changes>> {
         // Concurrent opens share one scan. A turn ending mid-scan queues a newer one.
         let _scan = self.scan.lock().await;
         let since = since.max(*self.invalidated.lock().unwrap());
@@ -110,7 +122,7 @@ impl GroupChanges {
 }
 
 impl Cache {
-    pub async fn get(&self, id: i64, dir: PathBuf, fresh: bool) -> Result<(Arc<Vec<Root>>, bool)> {
+    pub async fn get(&self, id: i64, dir: PathBuf, fresh: bool) -> Result<(Arc<Changes>, bool)> {
         let group = {
             let mut groups = self.groups.lock().unwrap();
             if groups.get(&id).is_none_or(|g| g.dir != dir) {
@@ -278,8 +290,9 @@ fn submodule(path: &Path) -> bool {
     git(path, &["rev-parse", "--show-superproject-working-tree"]).is_ok_and(|s| !s.trim().is_empty())
 }
 
-/// Rooted at the group or nested under it, plus linked worktrees for those repositories.
-fn discover(dir: &Path) -> Vec<Checkout> {
+/// Rooted at the group or nested under it, plus linked worktrees for those repositories: up to
+/// [`MAX_ROOTS`], and how many more were found.
+fn discover(dir: &Path) -> (Vec<Checkout>, usize) {
     let mut found = vec![];
     if dir.join(".git").exists() {
         found.push(dir.to_path_buf());
@@ -287,9 +300,11 @@ fn discover(dir: &Path) -> Vec<Checkout> {
     scan(dir, 0, &mut found);
     let mut roots = vec![];
     let mut linked = vec![];
+    let mut more = 0;
     for path in found {
         if roots.len() >= MAX_ROOTS {
-            break;
+            more += 1; // (its own worktrees are not looked for)
+            continue;
         }
         let local = path == dir;
         let path = canon(&path);
@@ -305,14 +320,16 @@ fn discover(dir: &Path) -> Vec<Checkout> {
         linked.extend(others.into_iter().map(|path| Checkout { path, kind: "worktree", base: base.clone() }));
     }
     for r in linked {
-        if roots.len() >= MAX_ROOTS {
-            break;
+        if roots.iter().any(|local| local.path == r.path) {
+            continue;
         }
-        if !roots.iter().any(|local| local.path == r.path) {
+        if roots.len() >= MAX_ROOTS {
+            more += 1;
+        } else {
             roots.push(r);
         }
     }
-    roots
+    (roots, more)
 }
 
 fn scan(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
@@ -377,6 +394,21 @@ fn history(repo: &git2::Repository, base: Option<&str>, limit: usize) -> Result<
             })
         })
         .collect()
+}
+
+/// How many commits `HEAD` has that `base` has not (counted, not read).
+fn count_ahead(path: &Path, repo: Option<&git2::Repository>, base: &str) -> usize {
+    let native = || -> Result<usize> {
+        let repo = repo.context("no repository")?;
+        let mut walk = repo.revwalk()?;
+        walk.push_head()?;
+        walk.hide(repo.revparse_single(base)?.id())?;
+        Ok(walk.count())
+    };
+    native()
+        .ok()
+        .or_else(|| git(path, &["rev-list", "--count", &format!("{base}..HEAD")]).ok()?.trim().parse().ok())
+        .unwrap_or(MAX_AHEAD)
 }
 
 fn commits(path: &Path, repo: Option<&git2::Repository>, base: Option<&str>, limit: usize) -> Vec<Commit> {
@@ -489,8 +521,12 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf]) -> Root {
         }
     };
     let ahead = match &r.base {
-        Some(base) if base != &branch => commits(&r.path, repo.as_ref(), Some(base), 30),
+        Some(base) if base != &branch => commits(&r.path, repo.as_ref(), Some(base), MAX_AHEAD),
         _ => vec![],
+    };
+    let ahead_total = match &r.base {
+        Some(base) if ahead.len() == MAX_AHEAD => count_ahead(&r.path, repo.as_ref(), base),
+        _ => ahead.len(),
     };
     let recent = if r.kind == "worktree" { vec![] } else { commits(&r.path, repo.as_ref(), None, 5) };
     Root {
@@ -501,13 +537,14 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf]) -> Root {
         base: r.base.clone(),
         files: status(&r.path, repo.as_ref(), paths),
         ahead,
+        ahead_total,
         recent,
     }
 }
 
 /// Every root under the group directory with its changes.
-pub fn collect(dir: &Path) -> Vec<Root> {
-    let found = discover(dir);
+pub fn collect(dir: &Path) -> Changes {
+    let (found, roots_hidden) = discover(dir);
     let dir = canon(dir);
     let paths: Vec<_> = found.iter().map(|r| r.path.clone()).collect();
     // Keep display order stable and bound concurrent git processes in large groups.
@@ -518,13 +555,13 @@ pub fn collect(dir: &Path) -> Vec<Root> {
             roots.extend(workers.into_iter().map(|w| w.join().expect("git status worker panicked")));
         });
     }
-    roots
+    Changes { roots, roots_hidden }
 }
 
 /// A diff from one root: uncommitted (`working`, optionally one file), a worktree's unmerged work
 /// (`ahead`), or one commit (its sha). The root must be one of the group's roots.
 pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<String> {
-    let roots = discover(dir);
+    let (roots, _) = discover(dir);
     let checkout = roots
         .into_iter()
         .find(|r| crate::app::dunce(&r.path) == root || same(&r.path, Path::new(root)))
@@ -597,6 +634,34 @@ mod tests {
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
     }
 
+    /// Repositories past the limit are counted, not dropped silently; a worktree's unmerged
+    /// commits past theirs say there are more.
+    #[test]
+    fn what_is_left_out_is_counted() {
+        let top = std::env::temp_dir().join(format!("quattro-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        for i in 0..MAX_ROOTS + 2 {
+            git2::Repository::init(top.join(format!("r{i:02}"))).unwrap();
+        }
+        let (roots, more) = discover(&top);
+        assert_eq!((roots.len(), more), (MAX_ROOTS, 2));
+        let _ = std::fs::remove_dir_all(&top);
+
+        let base = std::env::temp_dir().join(format!("quattro-ahead-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let main = base.join("app");
+        repo(&main);
+        let tree = base.join("app-wt");
+        run(&main, &["worktree", "add", "-q", "-b", "work", tree.to_str().unwrap()]);
+        for i in 0..=MAX_AHEAD {
+            run(&tree, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", &format!("c{i}")]);
+        }
+        let roots = collect(&main).roots;
+        let wt = roots.iter().find(|r| r.kind == "worktree").unwrap();
+        assert_eq!((wt.ahead.len(), wt.ahead_total), (MAX_AHEAD, MAX_AHEAD + 1));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn native_status_matches_git_for_staged_and_unstaged_files() {
         let path = std::env::temp_dir().join(format!("quattro-status-{}", std::process::id()));
@@ -634,7 +699,7 @@ mod tests {
         let (a, b) = tokio::join!(cache.get(1, repo_dir.clone(), false), cache.get(1, repo_dir.clone(), true));
         let old = a.unwrap().0;
         assert!(Arc::ptr_eq(&old, &b.unwrap().0));
-        assert!(old[0].files.is_empty());
+        assert!(old.roots[0].files.is_empty());
         let entry = cache.groups.lock().unwrap()[&1].clone();
         let scanning = entry.scan.lock().await;
         std::fs::write(repo_dir.join("added.txt"), "new").unwrap();
@@ -643,13 +708,13 @@ mod tests {
         assert!(stale && Arc::ptr_eq(&old, &cached));
         drop(scanning);
         let refreshed = cache.get(1, repo_dir, true).await.unwrap().0;
-        assert_eq!(refreshed[0].files[0].path, "added.txt");
-        assert!(cache.get(1, plain_dir, false).await.unwrap().0.is_empty());
+        assert_eq!(refreshed.roots[0].files[0].path, "added.txt");
+        assert!(cache.get(1, plain_dir, false).await.unwrap().0.roots.is_empty());
         let subfolder = base.join("project/only-files");
         std::fs::create_dir(&subfolder).unwrap();
-        assert!(collect(&subfolder).is_empty());
+        assert!(collect(&subfolder).roots.is_empty());
         std::fs::create_dir(subfolder.join(".git")).unwrap();
-        assert!(collect(&subfolder).is_empty());
+        assert!(collect(&subfolder).roots.is_empty());
         std::fs::remove_dir_all(base).unwrap();
     }
 
@@ -662,7 +727,7 @@ mod tests {
         repo(&base.join("api"));
         std::fs::write(base.join("web/a.txt"), "two\n").unwrap();
         std::fs::write(base.join("api/new.txt"), "x\n").unwrap();
-        let roots = collect(&base);
+        let roots = collect(&base).roots;
         let names: Vec<&str> = roots.iter().map(|r| r.name.as_str()).collect();
         assert!(names.contains(&"web") && names.contains(&"api"), "{names:?}");
         let web = roots.iter().find(|r| r.name == "web").unwrap();
@@ -701,7 +766,7 @@ mod tests {
         std::fs::write(top.join("deps/lib/a.txt"), "sub\n").unwrap();
         std::fs::write(top.join("tools/gen/a.txt"), "nested\n").unwrap();
 
-        let roots = collect(&top);
+        let roots = collect(&top).roots;
         let kind = |n: &str| roots.iter().find(|r| r.name == n).map(|r| r.kind);
         assert_eq!(kind("app"), Some("repo"));
         assert_eq!(kind("deps/lib"), Some("submodule"));
