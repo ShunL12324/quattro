@@ -38,7 +38,11 @@ function parse(text: string): Block[] {
 }
 
 const shows = (b: Block, mode: Mode) =>
-  b.kind === "file" || b.kind === "hunk" || b.kind === "ctx" || (mode !== "after" && b.kind === "del") || (mode !== "before" && b.kind === "add");
+  b.kind === "file" ||
+  b.kind === "hunk" ||
+  b.kind === "ctx" ||
+  (mode !== "after" && b.kind === "del") ||
+  (mode !== "before" && b.kind === "add");
 
 export function Diff({ text }: { text: string }) {
   const { t } = useTranslation("changes");

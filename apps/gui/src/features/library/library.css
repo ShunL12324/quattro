@@ -1,0 +1,197 @@
+/* The 资料 tab (LibraryTab.tsx; design/css/pages.css .listing, .document, .detail .block): documents
+ * by folder, a document with its actions, and the writing / versions dialogs. */
+.library {
+  display: flex;
+  flex-direction: column;
+  gap: var(--list-gap);
+  padding-bottom: var(--md);
+}
+
+.library-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.library > .section-title {
+  padding-right: var(--xs);
+}
+
+.doc-folder > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  min-height: 34px;
+  padding: var(--tight) var(--row-pad);
+  border-radius: var(--r-button);
+  font: var(--item);
+  color: var(--text-2);
+  list-style: none;
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.doc-folder > summary::-webkit-details-marker {
+  display: none;
+}
+
+.doc-folder > summary:hover {
+  background: var(--surface-hover);
+}
+
+.doc-folder > summary > svg {
+  color: var(--text-3);
+}
+
+.doc-folder > summary .ic-chevron-right {
+  transition: rotate var(--step) var(--ease);
+}
+
+.doc-folder[open] > summary .ic-chevron-right {
+  rotate: 90deg;
+}
+
+.doc-folder[open] > .doc-list {
+  animation: arrive var(--step) var(--ease);
+}
+
+.doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--list-gap);
+  padding-left: var(--section);
+}
+
+.doc-list--root {
+  padding-left: 0;
+}
+
+/* a document: its mark, then name, summary and who changed it, stacked */
+.document {
+  display: grid;
+  grid-template-columns: var(--section) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--xs) var(--sm);
+  width: 100%;
+  padding: var(--row-pad);
+  border: 0;
+  border-radius: var(--r-row);
+  text-align: start;
+  color: var(--text-2);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.document:hover {
+  background: var(--inset);
+}
+
+.document > :first-child {
+  justify-self: center;
+  color: var(--text-3);
+}
+
+.document > :not(:first-child) {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.doc-thumb {
+  width: var(--section);
+  height: var(--section);
+  border-radius: var(--r-inline);
+  object-fit: cover;
+  background: var(--surface-sunken);
+}
+
+.doc-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--item);
+  color: var(--text-1);
+}
+
+.doc-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--control);
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.doc-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+  min-width: 0;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+}
+
+.doc-meta .av {
+  --s: 18px;
+}
+
+.doc-sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--xs);
+}
+
+/* the document itself, on an inset block */
+.doc-block {
+  padding: var(--lg);
+  border-radius: var(--r-block);
+  background: var(--inset);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.doc-image {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+}
+
+.doc-versions {
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-version {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  min-height: 48px;
+  padding: var(--sm) 0;
+  font-variant-numeric: var(--numbers);
+  color: var(--text-2);
+}
+
+.doc-version + .doc-version {
+  border-top: 1px solid var(--line-faint);
+}
+
+.doc-version small {
+  font: var(--meta);
+  color: var(--text-4);
+}
+
+.doc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md);
+}
+
+.doc-textarea {
+  min-height: 240px;
+  resize: vertical;
+  font: var(--code);
+}

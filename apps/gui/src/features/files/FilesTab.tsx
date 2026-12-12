@@ -17,7 +17,11 @@ import { Detail } from "../panel/Detail";
 const size = (n: number | null) => (n === null ? "" : fileSize(n));
 const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(name);
 /** The last part of a folder path (the group's folder shows under its own name). */
-const baseName = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+const baseName = (p: string) =>
+  p
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop() || p;
 
 export function FilesTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation("files");
@@ -214,11 +218,7 @@ function Preview({
           </button>
         ) : (
           inTauri && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}
-            >
+            <button type="button" className="btn" onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}>
               <Icon name="folder" />
               {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
             </button>

@@ -345,7 +345,7 @@ export interface Resources {
     "empty": "Nothing in the library yet. Decisions, rules and notes the team keeps beyond one task go here.";
     "new": "New document";
     "addFile": "Add a file";
-    "back": "Back to the library";
+    "back": "Library";
     "changed": "changed {{when}}";
     "changedBy": "{{by}} · {{when}}";
     "edit": "Edit";
@@ -366,6 +366,12 @@ export interface Resources {
     "summary": "Summary";
     "summaryHint": "One line on what it holds";
     "body": "Text (Markdown)";
+    "title": "Library";
+    "more": "More actions";
+    "moreTitle": "Document actions";
+    "remove": "Delete document";
+    "versionsTitle": "Versions";
+    "editTitle": "Edit document";
   };
   "members": {
     "page": {
