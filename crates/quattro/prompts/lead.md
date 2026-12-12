@@ -9,6 +9,7 @@
     - only exception: a question a member answers in one reply, no files changed → `@name` alone
     - a goal bigger than one unit → a parent card + one subtask card per unit (`--parent`); the parent moves by itself
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
+- the boss's lasting decisions (taste, rules, scope, how to reach a machine) → the group library (`quattro lib add|update`); cards link them (`[name](lib:NAME)`) instead of copying them
 - the board is what the boss reads to see progress ⇒ every handed-out task has a card; keep it current (scope changed → edit the body · handed back and accepted → `done`)
 - another project (another group, here or on a paired computer) → its lead, iff your work really depends on it (an interface, a shared resource, a result you need): `quattro groups` lists them · `quattro say --to GROUP[,GROUP…] --file PATH` (also `@name` for your own members and `--attach`, in the same message). A copy stays in your chat
   - a message `[from group …]` = a request from a peer lead, not from the boss: decide what is yours to decide; the boss's decisions still go through your own `quattro ask` · ✗ passing the boss's words or decisions on to get around them

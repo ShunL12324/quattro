@@ -20,6 +20,10 @@ interface NoticeParams {
   card_assigned: { card: number; title: string; member: string };
   card_children_done: { card: number; title: string };
   reloaded: { member: string };
+  library_added: { by: string; name: string; summary: string };
+  library_updated: { by: string; name: string; summary: string };
+  library_removed: { by: string; name: string; summary: string };
+  library_restored: { by: string; name: string; summary: string };
 }
 export type NoticeCode = keyof NoticeParams;
 export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }[NoticeCode];
@@ -72,6 +76,22 @@ const NOTICES: { [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) =
   reloaded: {
     icon: "retry",
     text: ({ member }) => i18n.t("notices:reloaded", { member }),
+  },
+  library_added: {
+    icon: "file",
+    text: ({ by, name, summary }) => i18n.t("notices:library_added", { by: who(by), name, summary }),
+  },
+  library_updated: {
+    icon: "edit",
+    text: ({ by, name, summary }) => i18n.t("notices:library_updated", { by: who(by), name, summary }),
+  },
+  library_removed: {
+    icon: "trash",
+    text: ({ by, name }) => i18n.t("notices:library_removed", { by: who(by), name }),
+  },
+  library_restored: {
+    icon: "retry",
+    text: ({ by, name }) => i18n.t("notices:library_restored", { by: who(by), name }),
   },
 };
 

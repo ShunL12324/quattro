@@ -618,6 +618,13 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/groups/{g}/diff"),
     ("GET", "/api/groups/{g}/tree"),
     ("GET", "/api/groups/{g}/file"),
+    ("GET", "/api/groups/{g}/library"),
+    ("GET", "/api/groups/{g}/library/doc"),
+    ("POST", "/api/groups/{g}/library/doc"),
+    ("DELETE", "/api/groups/{g}/library/doc"),
+    ("GET", "/api/groups/{g}/library/versions"),
+    ("POST", "/api/groups/{g}/library/restore"),
+    ("GET", "/api/groups/{g}/library/search"),
     ("GET", "/api/groups/{g}/members"),
     ("POST", "/api/groups/{g}/members"),
     ("GET", "/api/groups/{g}/former"),
@@ -672,7 +679,7 @@ async fn as_boss(req: Request) -> Result<Request, Response> {
         parts.uri = uri.parse().map_err(|_| no())?;
     }
     // an upload is the file itself; any other body is JSON, read whatever its declared type
-    if route == "/api/groups/{g}/attachments" {
+    if route == "/api/groups/{g}/attachments" || route == "/api/groups/{g}/library/doc" {
         return Ok(Request::from_parts(parts, body));
     }
     let Ok(Ok(bytes)) = tokio::time::timeout(BODY_FOR, axum::body::to_bytes(body, 2 << 20)).await else {
@@ -806,6 +813,23 @@ mod tests {
         assert_eq!(send(c.post(format!("{base}/api/groups/g2/messages")).json(&att)).await.0, 400);
         // never a path on another machine
         assert_eq!(send(c.get(format!("{base}/api/groups/g2/attachments?path=//10.0.0.1/share/x"))).await.0, 400);
+        // the library: a document is its own bytes (no JSON), written as the boss whoever the query names
+        let doc = c.post(format!("{base}/api/groups/g2/library/doc?name=rules/taste&summary=flat&by=lead&mode=add"));
+        let (s, d) = send(doc.body("soft, flat")).await;
+        assert_eq!((s, d["by"].as_str()), (200, Some("boss")), "{d}");
+        let (s, d) = send(c.get(format!("{base}/api/groups/g2/library/doc?name=rules/taste.md"))).await;
+        assert_eq!((s, d["text"].as_str()), (200, Some("soft, flat")));
+        let raw = c.get(format!("{base}/api/groups/g2/library/doc?name=rules/taste.md&raw=1")).bearer_auth("devtok");
+        let raw = raw.send().await.unwrap().text().await.unwrap();
+        assert_eq!(
+            raw,
+            "---
+summary: flat
+by: boss
+---
+soft, flat"
+        );
+        assert_eq!(send(c.get(format!("{base}/api/groups/g2/library/doc?name=../../token&raw=1"))).await.0, 400);
         std::fs::remove_dir_all(&home).ok();
     }
 

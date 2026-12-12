@@ -77,7 +77,9 @@ CREATE TABLE IF NOT EXISTS members (
     removed_by TEXT,
     -- reload the member's engine setup (MCP servers, skills) when its next turn starts: 1; and
     -- wake it for that turn once its current one ends (it asked for itself): 2
-    reload INTEGER NOT NULL DEFAULT 0
+    reload INTEGER NOT NULL DEFAULT 0,
+    -- when it last looked at the group's library (ms since the epoch): its wake-up lists what changed since
+    library_seen INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS members_name ON members(group_id, name) WHERE removed = 0;
 CREATE TABLE IF NOT EXISTS messages (
@@ -291,6 +293,11 @@ fn migrate(conn: &Connection) -> Result<()> {
     let has_reload = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'reload'")?.exists([])?;
     if !has_reload {
         conn.execute_batch("ALTER TABLE members ADD COLUMN reload INTEGER NOT NULL DEFAULT 0;")?;
+    }
+    let has_library_seen =
+        conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'library_seen'")?.exists([])?;
+    if !has_library_seen {
+        conn.execute_batch("ALTER TABLE members ADD COLUMN library_seen INTEGER;")?;
     }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
@@ -770,6 +777,15 @@ impl Store {
 
     pub fn set_session(&self, id: i64, session: Option<&str>) -> Result<()> {
         self.conn.execute("UPDATE members SET session_id = ? WHERE id = ?", params![session, id])?;
+        Ok(())
+    }
+
+    pub fn library_seen(&self, id: i64) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT library_seen FROM members WHERE id = ?", [id], |r| r.get(0))?)
+    }
+
+    pub fn set_library_seen(&self, id: i64, ms: i64) -> Result<()> {
+        self.conn.execute("UPDATE members SET library_seen = ? WHERE id = ?", params![ms, id])?;
         Ok(())
     }
 
