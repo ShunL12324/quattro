@@ -58,6 +58,9 @@ pub struct TurnCtx<'a> {
     /// Reports a step the agent took (a tool call) with the files it changes (an edit; paths as
     /// the agent gives them, none for other tools).
     pub step: &'a (dyn Fn(Vec<String>) + Send + Sync),
+    /// Reports tokens the model used since the last report (added to the run), and how full its
+    /// context is now when the engine says. Only what the engine itself reports: no estimates.
+    pub usage: &'a (dyn Fn(crate::model::Usage, Option<crate::model::ContextUse>) + Send + Sync),
     /// The engine reports what another daemon would need to follow this turn on (adoptable
     /// engines, once the turn runs outside the daemon; again when it changes).
     pub handoff: &'a (dyn Fn(Value) + Send + Sync),

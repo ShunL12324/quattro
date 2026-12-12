@@ -27,6 +27,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use super::{Outcome, TurnCtx, describe_tool, edited_files, log, one_line, parse_json, str_at};
+use crate::model::{ContextUse, Usage};
 
 /// How often the session's status and transcript are read while a turn runs.
 const POLL: Duration = Duration::from_millis(600);
@@ -653,6 +654,9 @@ struct Seen {
     working: bool,
     /// The last API error the transcript showed.
     error: Option<String>,
+    /// Tokens counted so far per model response (the transcript writes one response as several
+    /// entries, each with its usage).
+    usage: std::collections::HashMap<String, Usage>,
 }
 
 /// No background task left running (the `background_tasks` a `Stop` hook reports).
@@ -681,6 +685,9 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
             } else if thinks(&v) {
                 seen.working = true;
                 (ctx.activity)("thinking".into());
+            }
+            if let Some((more, context)) = count_usage(&mut seen.usage, &v) {
+                (ctx.usage)(more, Some(context));
             }
             if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
                 seen.error = text_of(&v).map(|t| one_line(&t, 300));
@@ -735,6 +742,35 @@ fn activity(v: &Value) -> Option<String> {
         Some("text") => str_at(b, "/text").filter(|t| !t.trim().is_empty()).map(|t| one_line(t, 120)),
         _ => None,
     })
+}
+
+/// The tokens an assistant transcript entry reports: its model response's id, the response's
+/// usage, and how full the context was for it (everything the model read).
+fn usage_of(v: &Value) -> Option<(String, Usage, ContextUse)> {
+    if str_at(v, "/type") != Some("assistant") {
+        return None;
+    }
+    let id = str_at(v, "/message/id")?;
+    let u = v.pointer("/message/usage")?;
+    let n = |k: &str| u.get(k).and_then(Value::as_i64).unwrap_or(0);
+    let used = Usage {
+        input: n("input_tokens"),
+        cache_read: n("cache_read_input_tokens"),
+        cache_write: n("cache_creation_input_tokens"),
+        output: n("output_tokens"),
+    };
+    let context = ContextUse { used: used.input + used.cache_read + used.cache_write, size: None };
+    Some((id.to_string(), used, context))
+}
+
+/// The tokens an entry adds to what its model response was counted with so far (an entry
+/// written again with grown usage adds only the growth).
+fn count_usage(counted: &mut std::collections::HashMap<String, Usage>, v: &Value) -> Option<(Usage, ContextUse)> {
+    let (id, used, context) = usage_of(v)?;
+    let so_far = counted.entry(id).or_default();
+    let more = used.since(so_far);
+    so_far.add(&more);
+    Some((more, context))
 }
 
 /// The tool calls in an assistant transcript entry: name and input.
@@ -798,6 +834,24 @@ pub async fn forget(session: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tokens_are_counted_once_per_model_response() {
+        let entry = |id: &str, out: i64| {
+            json!({"type":"assistant","message":{"id":id,"content":[],"usage":{
+                "input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":out}}})
+        };
+        let mut counted = std::collections::HashMap::new();
+        let (a, ctx) = count_usage(&mut counted, &entry("m1", 10)).unwrap();
+        assert_eq!(a, Usage { input: 2, cache_read: 1000, cache_write: 100, output: 10 });
+        assert_eq!(ctx, ContextUse { used: 1102, size: None });
+        // the same response again (its next block), its output grown: only the growth
+        let (b, _) = count_usage(&mut counted, &entry("m1", 50)).unwrap();
+        assert_eq!(b, Usage { output: 40, ..Usage::default() });
+        assert!(count_usage(&mut counted, &entry("m1", 50)).unwrap().0.is_zero());
+        assert_eq!(count_usage(&mut counted, &entry("m2", 5)).unwrap().0.total(), 1107);
+        assert!(count_usage(&mut counted, &json!({"type":"user","message":{"content":"hi"}})).is_none());
+    }
 
     #[test]
     fn what_the_transcript_shows() {

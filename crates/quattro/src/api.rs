@@ -652,12 +652,14 @@ async fn read_unseen(State(app): AppState, Path(key): Path<String>, Json(b): Jso
 
 async fn list_members(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.db().members(g.id)?)
+    let members = app.db().members(g.id)?;
+    ok(app.members_with_usage(members)?)
 }
 
 async fn show_member(State(app): AppState, Path((key, name)): Path<(String, String)>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.member(g.id, &name)?)
+    let m = app.member(g.id, &name)?;
+    ok(app.members_with_usage(vec![m])?.pop())
 }
 
 #[derive(Deserialize)]
