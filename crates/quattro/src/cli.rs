@@ -411,7 +411,16 @@ impl Client {
                 format!("http://127.0.0.1:{}", port.unwrap_or(DEFAULT_PORT))
             }
         };
-        let agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        // a daemon that takes no connection, or sends nothing for this long, is not waited on
+        // for good (a command may take minutes: a merge; nothing coming at all is a hang)
+        let stuck = Some(std::time::Duration::from_secs(10 * 60));
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_connect(Some(std::time::Duration::from_secs(10)))
+            .timeout_per_read(stuck)
+            .timeout_per_write(stuck)
+            .build()
+            .into();
         let token = std::env::var(crate::auth::ENV)
             .ok()
             .filter(|t| !t.is_empty())
@@ -433,7 +442,9 @@ impl Client {
         };
         let mut res = res.map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
         let status = res.status();
-        let text = res.body_mut().read_to_string()?;
+        // (ureq stops at 10 MiB by default; a page of messages is up to crate::app::READ_BYTES of
+        // text, which JSON escaping can make several times larger)
+        let text = res.body_mut().with_config().limit(64 << 20).read_to_string()?;
         if !status.is_success() {
             let msg = serde_json::from_str::<Value>(&text)
                 .ok()
@@ -449,14 +460,14 @@ impl Client {
     }
 
     /// Posts raw bytes (an attachment).
-    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
+    fn upload(&self, path: &str, body: impl ureq::AsSendBody) -> Result<Value> {
         let url = format!("{}{path}", self.base);
         let mut res = self
             .agent
             .post(&url)
             .header("content-type", "application/octet-stream")
             .header("authorization", &self.auth)
-            .send(bytes)
+            .send(body)
             .map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
         let status = res.status();
         let text = res.body_mut().read_to_string()?;
@@ -476,9 +487,9 @@ fn upload(ctx: &Ctx, files: &[PathBuf]) -> Result<Vec<String>> {
     files
         .iter()
         .map(|f| {
-            let bytes = std::fs::read(f).with_context(|| format!("reading {}", f.display()))?;
+            let file = std::fs::File::open(f).with_context(|| format!("reading {}", f.display()))?;
             let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-            let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), &bytes)?;
+            let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), file)?;
             v["path"].as_str().map(String::from).context("the daemon kept no path for the attachment")
         })
         .collect()
@@ -892,19 +903,11 @@ pub fn run(cli: Cli) -> Result<()> {
                 _ => bail!("one of --in, --at or --when"),
             }
             let v: Value = c.json("POST", &ctx.path("/wakeups"), Some(body))?;
-            if v["fired"] == true {
-                println!("already true: you are woken right away");
-            } else {
-                println!("{}", wake_line(&v["wakeup"]));
-                if let Some(code) = v.get("code").filter(|c| !c.is_null()) {
-                    println!("first check: not yet (exit {code})");
-                    let out = v["output"].as_str().unwrap_or("");
-                    if !out.is_empty() {
-                        println!("{out}");
-                    }
-                }
-                println!("end your turn now; you are woken then");
+            println!("{}", wake_line(&v["wakeup"]));
+            if v["wakeup"]["cmd"].is_array() {
+                println!("the first check runs now: already true, or a program that does not start, wakes you at once");
             }
+            println!("end your turn now; you are woken then");
         }
         Cmd::Groups => {
             let all: Vec<Value> = c.json("GET", "/api/reach", None)?;
@@ -1090,7 +1093,10 @@ fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
                 println!("{}\npath: {}\n", crate::library::format_doc(&d), v["path"].as_str().unwrap_or_default());
                 match v["text"].as_str() {
                     Some(t) => println!("{}", t.trim_end()),
-                    None => println!("(not text, or too large to print: open the file at its path)"),
+                    None if v["too_large"] == true => {
+                        println!("(too large to print here: read the file at its path, in parts)")
+                    }
+                    None => println!("(not text: open the file at its path)"),
                 }
             }
         }
@@ -1128,15 +1134,22 @@ fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
 
 /// A document's new content: the file given, else stdin when `stdin`.
 fn lib_body(file: Option<PathBuf>, stdin: bool) -> Result<Option<Vec<u8>>> {
-    let bytes = match file {
-        Some(f) => std::fs::read(&f).with_context(|| format!("reading {}", f.display()))?,
-        None if stdin => {
-            let mut b = vec![];
-            std::io::stdin().read_to_end(&mut b)?;
-            b
+    let input: Box<dyn Read> = match file {
+        Some(path) => {
+            let f = std::fs::File::open(&path).with_context(|| format!("reading {}", path.display()))?;
+            if f.metadata()?.len() > crate::library::MAX_WRITE {
+                return Err(crate::library::too_large());
+            }
+            Box::new(f)
         }
+        None if stdin => Box::new(std::io::stdin()),
         None => return Ok(None),
     };
+    let mut bytes = Vec::new();
+    input.take(crate::library::MAX_WRITE + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > crate::library::MAX_WRITE {
+        return Err(crate::library::too_large());
+    }
     // text the shell rewrote is refused, as for messages
     if let Ok(t) = std::str::from_utf8(&bytes) {
         check_text(t)?;

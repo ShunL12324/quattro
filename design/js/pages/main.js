@@ -39,7 +39,18 @@
   const pin = () =>
     `<button hidden class="pin line" data-act="question">${i("beacon", 16)}<span class="clip fill">待你决定 · 同名附件怎么处理？</span>${i("arrow-right", 14)}</button>`;
   const system = (text, icon = "library") => `<div class="notice center">${i(icon, 14)}${text}</div>`;
-  function chat(page) {
+  const conversations = {
+    海报与插画: ["海报的窄版也导出一份。", "窄版的标题已经改成两行，头像留白也调整好了。"],
+    桌面自动化: ["把这两天的运行记录整理一下。", "昨天有两次重试，今天的四轮都跑完了。"],
+    设计资料: ["把尺寸说明和导出图放在一起。", "尺寸说明已经和示例图存进设计文件夹。"],
+    周末读书会: ["这周读到哪一章？", "这周读第三章，周六下午讨论。"],
+    轻舟工作室: ["MacBook 上能打开那张图吗？", "可以，刚刚打开了这份附件。"],
+  };
+  function chat(page, group) {
+    if (conversations[group]) {
+      const [request, response] = conversations[group];
+      return `<div class="history"><div class="stream">${system("今天 · 14:20", "clock")}${message("boss", request, "14:20")}${message("lead", response, "14:21", group === "轻舟工作室" ? sheet() : "")}</div></div>`;
+    }
     const ask = page === "decision",
       answered = page === "answered";
     return `<div class="history"><div class="stream">
@@ -74,7 +85,7 @@
             )
       }
       ${page === "story" ? "" : message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
-      ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正在跑最后一组同步测试。`, "14:25", steps(Q.runs.kai))}
+      ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正用 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")} 验证 ${ref(103, "恢复指定版本")} 的同步结果。`, "14:25", steps(Q.runs.kai))}
       ${ask || answered ? message("lead", decision(answered ? "answered" : "open"), "14:28") : ""}
     </div></div>`;
   }

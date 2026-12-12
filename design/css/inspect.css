@@ -1,0 +1,155 @@
+.browser {
+  padding: 0 4px;
+}
+.path-line {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 10px;
+  background: var(--inset);
+  gap: 1px;
+  padding: 3px;
+  position: relative;
+  z-index: 2;
+}
+.path-line .btn {
+  min-width: 0;
+}
+.path-line .btn:last-child {
+  color: var(--text-1);
+}
+.ancestors {
+  position: relative;
+}
+.ancestors summary {
+  width: 26px;
+  height: 24px;
+}
+.ancestors > .stack {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -24px;
+  padding: 6px;
+  min-width: 120px;
+  box-shadow: var(--lift);
+  background: var(--surface-float);
+  border-radius: var(--r-row);
+  gap: 2px;
+  animation: arrive var(--step) var(--ease);
+}
+.ancestors .btn {
+  justify-content: start;
+}
+.file-items {
+  padding-top: 10px;
+  gap: 3px;
+}
+.snippet pre {
+  display: grid;
+  gap: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: clip;
+}
+.snippet pre.split:not(.single) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.snippet pre span {
+  min-width: 0;
+  display: block;
+  padding: 6px;
+  border-radius: 6px;
+}
+.snippet pre.single span {
+  color: var(--text-2);
+}
+.snippet pre:not(.single) .removed {
+  background: var(--danger-soft);
+  text-decoration: line-through;
+}
+.snippet pre:not(.single) .added {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+}
+.snippet pre[data-empty]::before {
+  content: "新增文件，原来为空";
+  color: var(--text-3);
+}
+.chart {
+  --x: 100%;
+  --y: 5.26%;
+  gap: 12px;
+}
+.chart .seg {
+  width: min(100%, 208px);
+}
+.plot {
+  position: relative;
+  height: 76px;
+  margin: 12px 8px 32px;
+}
+.plot :is(input, svg) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.plot path {
+  stroke: var(--text-2);
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  transition: d var(--shift) var(--flow);
+}
+.plot .guide-path {
+  stroke-dasharray: 0.006 0.012;
+  opacity: 0.6;
+}
+.plot .live-path {
+  stroke-dasharray: 1;
+  clip-path: inset(-3px calc(100% - var(--x)) -3px -2px);
+  transition:
+    clip-path var(--fade),
+    d var(--shift) var(--flow);
+}
+.plot input {
+  opacity: 0;
+  cursor: ew-resize;
+  z-index: 2;
+  touch-action: pan-y;
+}
+.plot:focus-within {
+  outline: 1px solid var(--line-strong);
+  outline-offset: 5px;
+  border-radius: var(--r-button);
+}
+.plot .marker {
+  position: absolute;
+  top: var(--y);
+  left: clamp(5px, var(--x), 100% - 5px);
+  translate: -50% -50%;
+  background: var(--text-1);
+  box-shadow: 0 0 0 3px var(--surface-raised);
+  border-radius: 100%;
+  width: 10px;
+  height: 10px;
+  transition:
+    top var(--fade),
+    left var(--fade);
+}
+.plot output {
+  position: absolute;
+  left: clamp(26px, var(--x), 100% - 26px);
+  top: calc(100% + 6px);
+  translate: -50% 0;
+  padding: 3px 6px;
+  border-radius: var(--r-inline);
+  font: var(--meta);
+  background: var(--text-1);
+  color: var(--surface-base);
+  transition: left var(--fade);
+}
+.paused .working .portrait:after {
+  animation: none;
+  background: var(--text-4);
+}

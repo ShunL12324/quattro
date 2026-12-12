@@ -301,7 +301,7 @@ function DocView({
       ) : isImage(name) ? (
         <img className="lib-image" src={api.libraryRawUrl(groupId, name)} alt={name} />
       ) : doc.text === null ? (
-        <div className="panel-quiet">{t("noPreview")}</div>
+        <div className="panel-quiet">{t(doc.too_large ? "tooLarge" : "noPreview")}</div>
       ) : isMarkdown(name) ? (
         <div className="lib-doc">
           <MarkdownBody text={doc.text} names={new Set(names.map((m) => m.name))} cards={cards} />

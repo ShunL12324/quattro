@@ -4,13 +4,49 @@ Q.sections.motion = (el) => {
   const source = () =>
     Q.message(
       "mira",
-      `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}。文件校验值一致，原来的附件也还在。`,
+      `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}。文件校验值一致，${Q.ref(105, "附件存入资料")} 已验证。`,
       "14:21",
       Q.steps(Q.runs.mira, false),
     );
   const tab = () => Q.tabs("board") + '<div class="destination">' + Q.card(Q.cards[1]) + "</div>";
   const attachment = () => `<div class="handoff">${Q.sheet()}<span class="doc-preview">${Q.av("fox", 28)}</span></div>`;
   const scenes = [
+    frame("多选、移除与撤销", "勾选三行，移除后在原处撤销。也可以把选中的文件拖进归档文件夹。", "batch", Q.organizer, [
+      [180, (s) => all(".candidate", s)[0].click()],
+      [460, (s) => all(".candidate", s)[1].click()],
+      [740, (s) => all(".candidate", s)[2].click()],
+      [1260, (s) => $("[data-act=discard]", s).click()],
+      [2400, (s) => $("[data-act=unpack]", s)?.click()],
+    ]),
+    frame(
+      "验证最后一项",
+      "按钮在原位伸缩。验证通过后，勾落在环上，六段连成整圆。",
+      "tasks",
+      () => Q.board(true, Q.lastSet()),
+      [[320, (s) => $("[data-act=verifyTask]", s).click()]],
+    ),
+    frame("连接码", "输入 12 位字母数字。错误时从右向左清空，点「填入示例」看通过后的状态。", "pair", Q.pairing, [
+      [270, (s) => Q.fill($("input", s), "J8K2")],
+      [540, (s) => Q.fill($("input", s), "J8K2M5Q9")],
+      [810, (s) => $("[data-act=fillCode]", s).click()],
+    ]),
+    frame(
+      "回看用量",
+      "切换时间范围，再拖动曲线。用量、步数和时间跟着同一个位置变化。",
+      "chart",
+      () => Q.usageChart(Q.runs.mira),
+      [
+        [260, (s) => $('[data-key="1"]', s).click()],
+        [
+          980,
+          (s) => {
+            const input = $("input", s);
+            input.value = 4;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+        ],
+      ],
+    ),
     frame(
       "任务完成",
       "点最后一项的圆环。确认勾选后，行收拢，勾飞入右上角的新一段。进度和两个分组的计数在落点一起更新。",
@@ -89,17 +125,13 @@ Q.sections.motion = (el) => {
         },
       ],
     ]),
-    frame("切换页签", "底色移向选择项，图形和字不动。内容从侧面进入 10 px。", "tabs", tab, [
+    frame("切换页签", "底色移向选择项，图形和字不动。内容沿切换方向交接。", "tabs", tab, [
       [
         420,
         (s) => {
           Q.select($("[data-key=library]", s));
           const body = $(".destination", s);
-          body.innerHTML = Q.content("library");
-          animate(body, [
-            { opacity: 0, translate: "10px 0" },
-            { opacity: 1, translate: "none" },
-          ]);
+          Q.swap(body, Q.content("library"));
         },
       ],
     ]),
@@ -118,7 +150,7 @@ Q.sections.motion = (el) => {
           description,
           `
       <div class="scene">
-        <div class="spread"><small>0${j + 1}　/　0${scenes.length}</small>${btn("播放", "replay", "play")}</div>
+        <div class="spread"><small>${String(j + 1).padStart(2, "0")}　/　${scenes.length}</small>${btn("播放", "replay", "play")}</div>
         <div class="demo demo-${layout}"><div>${initial()}</div></div>
       </div>`,
         ),
