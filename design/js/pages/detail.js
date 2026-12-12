@@ -7,7 +7,7 @@
   const folder = (name, kids = "") =>
     `<details ${kids ? "open" : ""}><summary class="line">${i("chevron-right", 14)}${i("folder")}${name}</summary><div class="stack listing">${kids || "<small>空文件夹</small>"}</div></details>`;
   const doc = (name, info, by, time) => `<button class="stack document" data-id="${name}" data-act="libraryDoc">
-    <span class="line">${i(name.endsWith("svg") ? "image" : "file")}<b class="clip">${name}</b></span>
+    <span class="line">${name.endsWith("svg") ? `<span class="doc-preview">${Q.av("fox", 28)}</span>` : i("file")}<b class="clip">${name}</b></span>
     <span class="clip dim">${info}</span>
     <span class="line meta">${av(by, 18)}${by} · ${time}</span></button>`;
   const back = (title) => btn(title, "back", "reply", "mini ghost");
@@ -21,7 +21,7 @@
     "尺寸说明.md": [
       "iris · 昨天 17:04",
       "头像尺寸",
-      "对话用 32 px，成员行用 30 px，任务卡用 19 px。",
+      "对话用 36 px，成员行用 32 px，任务卡用 19 px。",
       "小尺寸隐藏针脚，保留眼睛、耳朵和外轮廓。",
     ],
     "桌面端 0.1.19.md": [
@@ -52,8 +52,8 @@
     ({
       library: () => `<div class="stack listing">
       <div class="line section-title"><h3 class="fill">群资料</h3>${btn("新建", "createDoc", "plus", "mini")}${tool("attach", "添加文件", "upload", "mini")}</div>
-      ${doc("协作约定.md", "任务分工、命名和发版前的检查项", "lead", "今天 10:15")}
       ${folder("设计", doc("四季布偶.svg", "成员头像 · 五个示例", "mira", "今天 14:19") + doc("尺寸说明.md", "小尺寸轮廓与留白", "iris", "昨天 17:04"))}
+      ${doc("协作约定.md", "任务分工、命名和发版前的检查项", "lead", "今天 10:15")}
       ${folder("发版记录", doc("桌面端 0.1.19.md", "远程文件、群资料与同步", "kai", "昨天 16:20"))}
     </div>`,
       libraryDoc: () =>

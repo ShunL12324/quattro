@@ -4,7 +4,7 @@
   setInterval(() => {
     if (document.hidden) return;
     all(".working [data-seconds], .steps:has(.rhythm) [data-seconds], .profile [data-seconds]").forEach((el) => {
-      el.textContent = Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000));
+      Q.roll(el, Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000)));
     });
   }, 1000);
   // End the first view at the open row. If room is scarce, scroll the team,
@@ -16,19 +16,23 @@
     const rows = all(".member", list);
     const limit = Math.max(200, Math.floor(panel.clientHeight * 0.6));
     const before = rows.slice(0, rows.indexOf(member));
-    const stride = (row) => $(".member-summary", row).offsetHeight + (row.classList.contains("working") ? 4 : 0);
-    const header = $(".section-title", list).offsetHeight + 6;
+    const stride = (row) => $(".member-summary", row).offsetHeight;
+    const header = $(".section-title", list).offsetHeight + 14;
     const offset = header + before.reduce((s, row) => s + stride(row), 0);
-    const height = stride(member) + $(".member-body", member).offsetHeight + 4;
+    const height = stride(member) + $(".member-body", member).offsetHeight;
+    // Keep the controls clear of both fades, with space for the tabs and a task below.
+    const cap = Math.max(limit, Math.min(height + 34, panel.clientHeight - 196));
     let start = 0;
-    if (offset + height > limit) {
+    if (offset + height + 6 > cap) {
       start = offset;
       for (const row of before.reverse()) {
-        if (offset - start + stride(row) + height > limit) break;
+        if (offset - start + stride(row) + height + 34 > cap) break;
         start -= stride(row);
       }
     }
-    list.style.setProperty("--team-cap", Math.min(limit, offset - start + height) + "px");
+    // Keep the top item clear of the scroll fade, including at compact heights.
+    if (start > 0) start -= Math.max(0, Math.min(28, cap - height - 6));
+    list.style.setProperty("--team-cap", Math.min(cap, offset - start + height + 6) + "px");
     const align = () => list.scrollTo({ top: start, behavior: Q.reduced() ? "instant" : "smooth" });
     align();
     if (!Q.reduced())
@@ -53,13 +57,15 @@
     if (!seg) return;
     const old = $("[aria-pressed=true]", seg);
     if (old === button) return;
+    // Finish a previous slide before measuring a rapid keyboard change.
+    seg.slide?.finish();
     const dx = old.offsetLeft - button.offsetLeft;
     old.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-pressed", "true");
     // Move only the backing, never the glyph or label.
     if (!Q.reduced()) {
       const bg = document.createElement("span");
-      bg.style.cssText = `position:absolute;inset:3px auto 3px ${button.offsetLeft}px;width:${button.offsetWidth}px;background:var(--surface-raised);border-radius:9px;z-index:-1;`;
+      bg.style.cssText = `position:absolute;inset:3px auto 3px ${button.offsetLeft}px;width:${button.offsetWidth}px;background:var(--surface-float);border-radius:11px;z-index:-1;`;
       seg.append(bg);
       button.style.background = "transparent";
       const run = animate(
@@ -72,7 +78,9 @@
         "step",
         "ease",
       );
+      seg.slide = run;
       run.onfinish = () => {
+        if (seg.slide === run) seg.slide = null;
         bg.remove();
         button.style.background = "";
       };
@@ -94,8 +102,9 @@
     $(".panel", app).inert = false;
     select($(`.panel .seg [data-key="${Q.panelKey(key)}"]`, app));
     const body = $(".panel-content", app);
-    body.innerHTML = Q.panelContent(key, id);
+    body.innerHTML = Q.panelContent(key, id, app.finishedTasks);
     body.scrollTop = 0;
+    body.refreshEdges?.();
     animate(body, [
       { opacity: 0, transform: "translateX(10px)" },
       { opacity: 1, transform: "none" },
@@ -125,18 +134,7 @@
       else $(".picker button:not([hidden])", box).classList.add("hover");
     }
   }
-  function answer(node, label) {
-    const decision = node.closest(".decision"),
-      app = decision.closest(".desktop");
-    decision.className = "decision answered";
-    decision.innerHTML = `<span class="line">${i("check", 16)}已答复 · ${esc(label)}</span>`;
-    $(".pin", app || decision)?.remove();
-    animate(decision, [
-      { opacity: 0.4, transform: "translateY(4px)" },
-      { opacity: 1, transform: "none" },
-    ]);
-    Q.iconMotion($("svg", decision), true);
-  }
+  const answer = Q.respond;
   function send(box, app) {
     const area = $("textarea", box),
       text = area.value.trim(),
@@ -224,6 +222,9 @@
     if (Object.hasOwn(Q.dialogs, act))
       return app ? Q.modal(app, act) : go(act === "art" ? "libraryDoc" : act === "log" ? "member" : act);
     switch (act) {
+      case "tour":
+        Q.jump("story");
+        break;
       case "select":
         select(b);
         break;
@@ -232,6 +233,7 @@
         break;
       case "motion":
         root.dataset.motion = Q.reduced() ? "full" : "reduce";
+        if (Q.reduced()) Q.finishMotion();
         b.setAttribute("aria-checked", Q.reduced());
         Q.toolbar?.();
         break;
@@ -283,6 +285,9 @@
       case "tab":
         show(app, key);
         break;
+      case "complete":
+        Q.complete(b);
+        break;
       case "task":
       case "libraryDoc":
       case "diff":
@@ -295,13 +300,12 @@
         inputState(box);
         break;
       case "question":
-        $(".decision", app).scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
+        $(".decision", app)?.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
         break;
       case "choose": {
         const d = b.closest(".decision");
         all("[data-choice]", d).forEach((x) => x.setAttribute("aria-pressed", x === b));
-        $("[data-act=answer]", d)?.remove();
-        $(".choices", d).insertAdjacentHTML("beforeend", btn("确认答复", "answer", "send", "primary"));
+        $("[data-act=answer]", d).disabled = false;
         break;
       }
       case "answer":
@@ -335,6 +339,13 @@
         area.value = area.value.replace(/@\w*$/, "@" + b.dataset.name + " ");
         area.focus();
         inputState(box);
+        break;
+      case "save":
+        if (app) Q.storeFile(app, $(".sheet", member));
+        else go("library");
+        break;
+      case "updates":
+        Q.verify(b, "正在检查", "已是最新版");
         break;
       case "send":
         send(box, app);

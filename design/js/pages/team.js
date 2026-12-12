@@ -57,7 +57,7 @@
   }
   const context = ([used, size]) => (size ? `${Math.round((used / size) * 100)}%` : amount(used));
   const metrics = (run) => `<span class="metrics">
-    <span><b>${run.steps}</b> 步</span>
+    <span><b data-steps>${run.steps}</b> 步</span>
     ${
       run.tokens
         ? `<span title="本轮共 ${fmt(sum(run.tokens))} tokens"><b>${amount(sum(run.tokens))}</b> tokens</span>`
@@ -93,7 +93,7 @@
     };
     return `<article class="member ${live || busy ? "working" : ""} ${open ? "open" : ""}" data-name="${name}">
       <button class="member-summary" data-act="${live ? "expand" : "profile"}" ${live ? `aria-expanded="${open}"` : ""} title="${name} · ${role} · ${team[name][3]}">
-        ${av(name, 30)}
+        <span class="portrait">${av(name, 32)}</span>
         <span class="fill stack">
           <span class="line"><b class="clip">${name}</b>
           ${live ? metrics(run) : `<span class="clip dim fill">${role}</span><span class="meta line">${special[status]}</span>`}</span>
@@ -113,7 +113,7 @@
     </article>`;
   }
   const members = (open) => `<div class="team-list">
-    <div class="line section-title">${i("team", 17)}<h3>成员</h3><small class="fill">5 人 · 2 人工作中</small>${tool("plus", "添加成员", "recruit", "mini")}</div>
+    <div class="line section-title"><h3>成员</h3><small class="fill">2 人工作中</small><small>5 人</small>${tool("plus", "添加成员", "recruit", "mini")}</div>
     ${member("lead")}${member("mira", "live", open)}${member("kai", "live")}${member("iris", "wake")}${member("otto", "process")}
   </div>`;
   Object.assign(Q, { runs, amount, duration, metrics, usage, activity, member, members });

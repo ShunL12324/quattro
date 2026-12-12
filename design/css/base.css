@@ -159,3 +159,19 @@ svg {
   animation: none !important;
   scroll-behavior: auto !important;
 }
+.reel {
+  display: inline-grid;
+  position: relative;
+  vertical-align: bottom;
+  overflow: hidden;
+  height: 1lh;
+  line-height: inherit;
+}
+.reel span {
+  grid-area: 1/1;
+  min-width: 1ch;
+  text-align: center;
+}
+.reel span:first-child {
+  translate: 0 -100%;
+}
