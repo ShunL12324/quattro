@@ -27,14 +27,14 @@ function joinPath(dir: string, rel: string) {
   return `${dir.replace(/[\\/]+$/, "")}/${rel}`;
 }
 
-/** A file's change: a short badge, the full word in its tooltip. */
-function Badge({ status }: { status: string }) {
+/** A file's change in words (修改, 新增…), quiet at the row's end. */
+function Status({ status }: { status: string }) {
   const { t } = useTranslation("changes");
   const name = statusOf(status);
   return (
-    <span className={`chg chg--${status === "?" ? "A" : status}`} title={name ? t(`status.${name}.full`) : status}>
+    <small className={`chg chg--${status === "?" ? "A" : status}`} title={name ? t(`status.${name}.full`) : status}>
       {name ? t(`status.${name}.short`) : status}
-    </span>
+    </small>
   );
 }
 
@@ -86,12 +86,20 @@ export function ChangesTab({ groupId }: { groupId: number }) {
         title={<span className="mono">{open.title()}</span>}
         sub={open.sub()}
         tools={
+          diff ? (
+            <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
+              <Icon name="copy" size={14} />
+              {t("common:action.copy")}
+            </button>
+          ) : undefined
+        }
+        actions={
           open.reveal &&
           inTauri &&
           // a paired computer's folders are not on this one
           !isRemote(groupId) && (
-            <button className="btn btn--sm btn--ghost" onClick={() => reveal(open.reveal!)}>
-              <Icon name="folder" size={14} />
+            <button type="button" className="btn" onClick={() => reveal(open.reveal!)}>
+              <Icon name="folder" />
               {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
             </button>
           )
@@ -109,29 +117,32 @@ export function ChangesTab({ groupId }: { groupId: number }) {
 
   const dirty = roots.filter((r) => r.files.length || r.ahead.length);
   return (
-    <div className="ptab-body changes-body">
-      <p className="ptab-note">{t("note")}</p>
+    <div className="changes">
       {!dirty.length && (
-        <section className="changes-sec">
-          <div className="panel-quiet">
-            <Icon name="check" size={14} />
-            {t("allCommitted")}
-          </div>
-        </section>
+        <div className="panel-quiet">
+          <Icon name="check" size={14} />
+          {t("allCommitted")}
+        </div>
       )}
-      {!!changes?.hidden && <p className="ptab-note">{t("rootsHidden", { count: changes.hidden })}</p>}
       {roots.map((r) => (
-        <section className="changes-sec" key={r.path}>
-          <h3 title={r.path}>
-            <span className="changes-root">{r.name}</span>
-            <span className="changes-kind">{t(`kind.${r.kind}`)}</span>
-            {r.branch && <span className="t4 mono">{r.branch}</span>}
-          </h3>
-          {r.files.length > 0 && <div className="changes-label">{t("uncommittedLabel")}</div>}
+        <section className="changes-root" key={r.path}>
+          <div className="section-title" title={r.path}>
+            <Icon name="branch" />
+            <b>{r.name}</b>
+            <span className="grow" />
+            <small>{t(`kind.${r.kind}`)}</small>
+          </div>
+          {(r.branch || r.files.length > 0) && (
+            <small className="changes-note">
+              {[r.branch, r.files.length ? t("fileCount", { count: r.files.length }) : ""].filter(Boolean).join(" · ")}
+            </small>
+          )}
           {r.files.map((f) => (
             <button
               key={`${f.status}:${f.path}`}
-              className="changes-file"
+              type="button"
+              className="file"
+              title={f.path}
               onClick={() =>
                 show({
                   title: () => f.path,
@@ -141,14 +152,15 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                 })
               }
             >
-              <Badge status={f.status} />
-              <span className="changes-path">{f.path}</span>
-              <Go />
+              <Icon name="file" />
+              <span className="file-name">{f.path}</span>
+              <Status status={f.status} />
             </button>
           ))}
           {r.ahead.length > 0 && (
             <button
-              className="changes-file changes-ahead"
+              type="button"
+              className="file"
               onClick={() =>
                 show({
                   title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
@@ -157,18 +169,22 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                 })
               }
             >
-              <Icon name="branch" size={14} />
-              <span className="changes-path">{aheadCount(r, "ahead")}</span>
-              <Go />
+              <Icon name="branch" />
+              <span className="file-name">{aheadCount(r, "ahead")}</span>
+              <Icon name="chevron-right" size={14} />
             </button>
           )}
           {r.recent.length > 0 && (
-            <details className="changes-recent">
-              <summary>{t("recentCommits")}</summary>
+            <>
+              <div className="section-title">
+                <b>{t("recentCommits")}</b>
+              </div>
               {r.recent.map((c) => (
                 <button
                   key={c.sha}
-                  className="changes-file"
+                  type="button"
+                  className="file"
+                  title={`${c.subject} · ${ago(c)}`}
                   onClick={() =>
                     show({
                       title: () => c.subject,
@@ -177,28 +193,16 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                     })
                   }
                 >
-                  <span className="mono t4">{c.sha}</span>
-                  <span className="changes-path">{c.subject}</span>
-                  <span className="t4" title={c.committed_at}>
-                    {ago(c)}
-                  </span>
+                  <Icon name="branch" />
+                  <span className="file-name">{c.subject}</span>
+                  <small className="mono">{c.sha}</small>
                 </button>
               ))}
-            </details>
+            </>
           )}
         </section>
       ))}
+      {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
     </div>
-  );
-}
-
-/** The row opens its diff: said on every row, quietly (the arrow moves on hover and focus). */
-function Go() {
-  const { t } = useTranslation("changes");
-  return (
-    <span className="changes-go">
-      {t("viewDiff")}
-      <Icon name="chevron-right" size={12} />
-    </span>
   );
 }

@@ -112,12 +112,10 @@ export interface Resources {
     };
   };
   "changes": {
-    "note": "Files the team changed in this folder (read-only)";
     "loading": "Loading…";
-    "back": "Back to changes";
+    "back": "Changes";
     "readFailed": "(Couldn't load: {{error}})";
     "allCommitted": "All changes in the files are committed to git";
-    "uncommittedLabel": "Not committed (in the files, not yet in git history)";
     "uncommittedSub": "{{repo}} · not committed";
     "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
     "commitCount_one": "{{count}} commit";
@@ -131,7 +129,6 @@ export interface Resources {
     "rootsHidden_one": "{{count}} more repository or worktree is not listed here.";
     "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.";
     "recentCommits": "Recent git commits";
-    "viewDiff": "Diff";
     "noDiff": "No differences";
     "kind": {
       "repo": "Git repo";
@@ -160,6 +157,17 @@ export interface Resources {
         "short": "Con";
         "full": "Conflict";
       };
+    };
+    "fileCount_one": "{{count}} file";
+    "fileCount_other": "{{count}} files";
+    "lines_one": " line";
+    "lines_other": " lines";
+    "split": "Side by side";
+    "join": "Inline";
+    "mode": {
+      "compare": "Diff";
+      "before": "Before";
+      "after": "After";
     };
   };
   "chat": {

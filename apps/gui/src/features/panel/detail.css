@@ -48,3 +48,25 @@
   align-items: center;
   gap: var(--sm);
 }
+
+/* A section heading inside a tab: the label, then its count or tools at the far end. */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  min-height: 40px;
+  padding: 0 var(--row-pad);
+  color: var(--text-3);
+}
+
+.section-title b {
+  font: var(--item);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.section-title small {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+}
