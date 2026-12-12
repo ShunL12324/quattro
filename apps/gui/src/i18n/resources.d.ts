@@ -209,6 +209,14 @@ export interface Resources {
     "markdown": {
       "openTask": "Open task #{{id}} {{title}}";
     };
+    "relay": {
+      "from": "from";
+      "open": "Open this group";
+      "delivered": "Delivered";
+      "sent": "Sent to that computer";
+      "held": "Waits until {{computer}} is back";
+      "failed": "Not delivered: {{error}}";
+    };
   };
   "common": {
     "action": {
