@@ -24,8 +24,14 @@ use serde_json::json;
 
 use crate::coded::coded;
 
-/// A text document's body is returned up to this size (larger ones: `raw`).
+/// A text document's body is returned (and searched) up to this size (larger ones: `raw`).
 const MAX_TEXT: u64 = 512 * 1024;
+/// How much of a document is read to sum it up (its header and first line are at the start): the
+/// index is read on every member's wake-up.
+const HEAD: u64 = 64 * 1024;
+/// A summary is cut to this many characters (it is shown in every member's wake-up).
+const MAX_SUMMARY: usize = 200;
+
 pub const MAX_WRITE: u64 = 64 << 20;
 
 pub fn too_large() -> anyhow::Error {
@@ -63,6 +69,8 @@ pub struct Read {
     pub path: String,
     /// The body (header left out); `None` when the file is not text or too large.
     pub text: Option<String>,
+    /// Larger than a body is returned: `text` is `None` for that, not because it is not text.
+    pub too_large: bool,
 }
 
 #[derive(Serialize)]
@@ -209,18 +217,34 @@ fn doc(root: &Path, path: &Path) -> Result<Doc> {
     let meta = std::fs::metadata(path)?;
     let name = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
     let (updated_at, updated_ms) = modified(&meta);
-    let text =
-        if meta.len() <= MAX_TEXT { std::fs::read(path).ok().and_then(|b| String::from_utf8(b).ok()) } else { None };
-    let (summary, by) = match &text {
+    let (summary, by) = match head(path) {
         Some(t) if is_markdown(&name) => {
-            let (fields, body) = split(t);
+            let (fields, body) = split(&t);
             let summary = field(&fields, "summary").map(String::from).unwrap_or_else(|| first_line(body));
             (summary, field(&fields, "by").map(String::from))
         }
-        Some(t) if !t.contains('\0') => (first_line(t), None),
-        _ => (String::new(), None),
+        Some(t) => (first_line(&t), None),
+        None => (String::new(), None),
     };
-    Ok(Doc { name, summary: one_line(&summary), by, updated_at, updated_ms, size: meta.len() })
+    let mut summary = one_line(&summary);
+    if summary.chars().count() > MAX_SUMMARY {
+        summary = summary.chars().take(MAX_SUMMARY - 1).collect::<String>() + "…";
+    }
+    Ok(Doc { name, summary, by, updated_at, updated_ms, size: meta.len() })
+}
+
+/// The start of a text file ([`HEAD`] bytes at most); `None` when it is not text.
+fn head(path: &Path) -> Option<String> {
+    use std::io::Read as _;
+    let mut buf = vec![];
+    std::fs::File::open(path).ok()?.take(HEAD).read_to_end(&mut buf).ok()?;
+    let text = match std::str::from_utf8(&buf) {
+        Ok(t) => t,
+        // cut inside a character at the end: what comes before it
+        Err(e) if e.error_len().is_none() => std::str::from_utf8(&buf[..e.valid_up_to()]).ok()?,
+        Err(_) => return None,
+    };
+    (!text.contains('\0')).then(|| text.to_string())
 }
 
 /// Every document, by name (the versions folder and hidden files left out).
@@ -260,7 +284,8 @@ pub fn read(root: &Path, name: &str) -> Result<Read> {
         .flatten()
         .filter(|t| !t.contains('\0'))
         .map(|t| if is_markdown(&d.name) { split(&t).1.to_string() } else { t });
-    Ok(Read { doc: d, path: path.to_string_lossy().replace('\\', "/"), text })
+    let too_large = d.size > MAX_TEXT;
+    Ok(Read { doc: d, path: path.to_string_lossy().replace('\\', "/"), text, too_large })
 }
 
 /// A document's file as stored (header included), for downloads.
@@ -588,6 +613,36 @@ mod tests {
         let r = std::env::temp_dir().join(format!("quattro-library-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
         r
+    }
+
+    /// An entry reads only the start of a file for its summary, cut short; a body too large to
+    /// return says so (it is text all the same).
+    #[test]
+    fn summaries_are_short_and_large_documents_say_so() {
+        let r = root("summary");
+        std::fs::create_dir_all(&r).unwrap();
+        // one long line (minified JSON): the summary is cut, not the whole file
+        std::fs::write(r.join("dump.json"), format!("{{\"a\":\"{}\"}}", "x".repeat(700 * 1024))).unwrap();
+        // a document larger than a body is returned, with its header at the start
+        let big = format!("---\nsummary: the big log\nby: kai\n---\n{}", "line 中文\n".repeat(80 * 1024));
+        std::fs::write(r.join("big.md"), big).unwrap();
+        std::fs::write(r.join("blob.bin"), [0u8, 1, 2, 3]).unwrap();
+        let docs = index(&r).unwrap();
+        let by = |n: &str| docs.iter().find(|d| d.name == n).unwrap().clone();
+        assert_eq!(by("dump.json").summary.chars().count(), MAX_SUMMARY);
+        assert!(by("dump.json").summary.ends_with('…'));
+        assert_eq!((by("big.md").summary.as_str(), by("big.md").by.as_deref()), ("the big log", Some("kai")));
+        assert_eq!(by("blob.bin").summary, "");
+        let read_big = read(&r, "big.md").unwrap();
+        assert!(read_big.text.is_none() && read_big.too_large);
+        let read_blob = read(&r, "blob.bin").unwrap();
+        assert!(read_blob.text.is_none() && !read_blob.too_large);
+        // a start cut inside a character is still text
+        let mut cut = "a".repeat(HEAD as usize - 1).into_bytes();
+        cut.extend("中".as_bytes());
+        std::fs::write(r.join("cut.txt"), cut).unwrap();
+        assert!(head(&r.join("cut.txt")).is_some_and(|t| t.len() == HEAD as usize - 1));
+        let _ = std::fs::remove_dir_all(&r);
     }
 
     #[test]
