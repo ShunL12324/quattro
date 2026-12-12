@@ -16,6 +16,13 @@ pub struct Store {
     conn: Connection,
 }
 
+/// A committed handoff to broadcast and, when the assignee is running, deliver live.
+pub struct CardHandoff {
+    pub message: Message,
+    pub recipient: Option<i64>,
+    pub revived: Option<Member>,
+}
+
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY,
@@ -897,6 +904,14 @@ impl Store {
         Ok(())
     }
 
+    pub fn wake_with(&self, member: &Member, message_id: i64) -> Result<Option<Member>> {
+        self.route(member.id, message_id)?;
+        if matches!(member.status.as_str(), "error" | "stopped") {
+            return Ok(Some(self.set_status(member.id, "idle", "")?));
+        }
+        Ok(None)
+    }
+
     /// Idle members with unclaimed, unacked routed messages.
     pub fn members_to_wake(&self) -> Result<Vec<Member>> {
         let sql = format!(
@@ -1009,8 +1024,9 @@ impl Store {
         by: &str,
         parent: Option<i64>,
         after: &[i64],
-    ) -> Result<Card> {
+    ) -> Result<(Card, Option<CardHandoff>)> {
         let tx = self.conn.unchecked_transaction()?;
+        let owner = assignee.map(|name| self.member_by_name(group_id, name)).transpose()?;
         let t = now();
         self.conn.execute(
             "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -1019,8 +1035,26 @@ impl Store {
         let id = self.conn.last_insert_rowid();
         let link = Some(after.to_vec()).filter(|a| !a.is_empty());
         self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
+        let card = self.card(group_id, id)?;
+        let handoff = if let Some(owner) = owner.filter(|_| card.waiting_on.is_empty()) {
+            let notice = crate::coded::Notice::card_assigned(card.id, &card.title, &owner.name);
+            let extra = MessageExtra { meta: Some(notice.meta()), ..Default::default() };
+            let message = self.insert_message(
+                group_id,
+                crate::model::SYSTEM,
+                &notice.text,
+                std::slice::from_ref(&owner.name),
+                "system",
+                &extra,
+            )?;
+            let recipient = (by != owner.name).then_some(owner.id);
+            let revived = if recipient.is_some() { self.wake_with(&owner, message.id)? } else { None };
+            Some(CardHandoff { message, recipient, revived })
+        } else {
+            None
+        };
         tx.commit()?;
-        self.card(group_id, id)
+        Ok((card, handoff))
     }
 
     pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
@@ -1324,9 +1358,20 @@ mod tests {
     }
 
     #[test]
+    fn failed_handoff_rolls_back_the_card_and_message() {
+        let (s, g, _) = setup();
+        s.conn
+            .execute_batch("CREATE TRIGGER fail_route BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'test'); END;")
+            .unwrap();
+        assert!(s.create_card(g.id, "t", "", Some("lead"), "boss", None, &[]).is_err());
+        assert!(s.cards(g.id).unwrap().is_empty());
+        assert_eq!(s.max_message_id(g.id).unwrap(), 0);
+    }
+
+    #[test]
     fn card_patch() {
         let (s, g, _) = setup();
-        let c = s.create_card(g.id, "t", "", Some("fe"), "lead", None, &[]).unwrap();
+        let (c, _) = s.create_card(g.id, "t", "", Some("lead"), "lead", None, &[]).unwrap();
         let c = s
             .update_card(
                 g.id,
@@ -1364,9 +1409,9 @@ mod tests {
     #[test]
     fn a_parent_follows_its_subtasks() {
         let (s, g, _) = setup();
-        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
-        let b = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[]).unwrap();
         let card = |id| s.card(g.id, id).unwrap();
         assert_eq!(card(p.id).children, [a.id, b.id]);
         assert_eq!(card(a.id).parent, Some(p.id));
@@ -1391,10 +1436,10 @@ mod tests {
     #[test]
     fn subtasks_go_one_level_deep() {
         let (s, g, _) = setup();
-        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
         assert!(s.create_card(g.id, "a1", "", None, "lead", Some(a.id), &[]).is_err());
-        let other = s.create_card(g.id, "other", "", None, "lead", None, &[]).unwrap();
+        let (other, _) = s.create_card(g.id, "other", "", None, "lead", None, &[]).unwrap();
         let under = CardPatch { parent: Some(other.id), ..Default::default() };
         assert!(s.update_card(g.id, p.id, &under).is_err(), "a parent cannot become a subtask");
         assert!(s.create_card(g.id, "x", "", None, "lead", Some(999), &[]).is_err());
@@ -1404,9 +1449,9 @@ mod tests {
     #[test]
     fn dependencies_cannot_loop() {
         let (s, g, _) = setup();
-        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
-        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
-        let c = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        let (c, _) = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
         let link =
             |id: i64, to: i64| s.update_card(g.id, id, &CardPatch { link: Some(vec![to]), ..Default::default() });
         assert!(link(a.id, c.id).is_err(), "a → c → b → a");
@@ -1415,8 +1460,8 @@ mod tests {
         assert_eq!(s.card(g.id, c.id).unwrap().after, [a.id, b.id]);
         assert_eq!(s.card(g.id, a.id).unwrap().unblocks, [b.id, c.id]);
         // a subtask waiting on its own parent would wait forever
-        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let k = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let (k, _) = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[]).unwrap();
         assert!(link(k.id, p.id).is_err());
         let unlink = CardPatch { unlink: Some(vec![a.id]), ..Default::default() };
         assert_eq!(s.update_card(g.id, c.id, &unlink).unwrap().after, [b.id]);
@@ -1425,8 +1470,8 @@ mod tests {
     #[test]
     fn a_waiting_card_cannot_start() {
         let (s, g, _) = setup();
-        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
-        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
         assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
         let e = mv(&s, &g, b.id, "doing").unwrap_err();
         assert_eq!(code(e), Some("card_waiting"));
