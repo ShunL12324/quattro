@@ -320,14 +320,15 @@
   const tabs = (key) =>
     seg(
       [
-        ["board", "任务", "tasks"],
-        ["changes", "改动", "branch"],
-        ["files", "文件", "folder"],
-        ["library", "资料", "library"],
-        ["group", "群设置", "dial"],
+        ["board", "任务"],
+        ["changes", "改动"],
+        ["files", "文件"],
+        ["library", "资料"],
+        ["group", "群设置"],
       ],
       key,
       "tab",
+      "群面板",
     );
   const taskById = (id, finished) => resolve(allCards.find((c) => c[0] === +id) || cards[1], finished);
   const dependencies = [[104, 108], [102, 103]];

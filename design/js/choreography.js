@@ -232,9 +232,10 @@
     const action = $('[data-name="kai"] .member-summary .action', host);
     if (action) {
       const member = action.closest(".member");
-      $(".usage", member).outerHTML = Q.usage(latest);
-      $(".metrics>span:nth-child(2)", member).title = "本轮共 73,400 tokens";
-      action.outerHTML = Q.activity(["search", "查看", "restore.log"]);
+      const details = $(".run-stats", member)?.getAttribute("aria-expanded") === "true";
+      $(".progress", member).outerHTML = Q.progress("kai", latest, details);
+      action.outerHTML = Q.currentActivity(latest.recent.at(-1));
+      if (member.classList.contains("open")) Q.fitMember(member);
       reveal($('[data-name="kai"] .member-summary .action', host));
     }
   }
