@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
+import { Icon } from "../../design";
+import i18n from "../../i18n";
 import { errorText, type LibraryDoc, type LibraryRead, type LibraryVersion } from "../../lib/api";
 import { fileName, fileSize, fullTime, timeAgo } from "../../lib/format";
 import { addToLibrary } from "../../lib/library";
@@ -21,20 +21,14 @@ import { Organizer } from "./Organizer";
 
 const isMarkdown = (name: string) => /\.md$/i.test(name);
 const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+/** A document's text without its frontmatter (summary, by): the reader shows those above it. */
+const body = (text: string) => text.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trimStart();
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
 
-/** Who changed it last and when: their portrait, then "by · when". */
-function Changed({ groupId, doc }: { groupId: number; doc: LibraryDoc }) {
-  const { t } = useTranslation("library");
-  const members = useStore((s) => s.members[groupId] ?? EMPTY);
-  const forms = useForms(members);
+/** Who changed it last and when, as one line ("lead · 10分钟前"). */
+function changedText(doc: LibraryDoc) {
   const when = timeAgo(doc.updated_at) ?? "";
-  return (
-    <span className="doc-meta" title={fullTime(doc.updated_at)}>
-      {doc.by && forms[doc.by] && <Avatar form={forms[doc.by]} size="sm" />}
-      {doc.by ? t("changedBy", { by: doc.by, when }) : t("changed", { when })}
-    </span>
-  );
+  return doc.by ? i18n.t("library:changedBy", { by: doc.by, when }) : i18n.t("library:changed", { when });
 }
 
 /** Which dialog is open over the tab. */
@@ -121,80 +115,106 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       </>
     );
 
+  const list = docs ?? EMPTY;
   const folders = new Map<string, LibraryDoc[]>();
-  for (const d of docs ?? EMPTY) folders.set(folderOf(d.name), [...(folders.get(folderOf(d.name)) ?? []), d]);
-  const order = [...folders.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
-  const row = (d: LibraryDoc) => (
-    <button key={d.name} type="button" className="document" title={d.name} onClick={() => setOpen(d.name)}>
-      {isImage(d.name) ? (
-        <img className="doc-thumb" src={api.libraryRawUrl(groupId, d.name)} alt="" loading="lazy" />
-      ) : (
-        <Icon name="file" size={18} />
-      )}
-      <b className="doc-name">{fileName(d.name)}</b>
-      {d.summary && <span className="doc-summary">{d.summary}</span>}
-      <Changed groupId={groupId} doc={d} />
-    </button>
+  for (const d of list) folders.set(folderOf(d.name), [...(folders.get(folderOf(d.name)) ?? []), d]);
+  // folders first (by name), then the documents at the top level
+  const named = [...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  // a row: the name, who changed it and when on the same line, the summary on one line below; the
+  // tooltip holds the whole path, summary and change
+  const row = (d: LibraryDoc) => {
+    const changed = changedText(d);
+    return (
+      <button
+        key={d.name}
+        type="button"
+        className="document"
+        title={[d.name, d.summary, changed].filter(Boolean).join("\n")}
+        onClick={() => setOpen(d.name)}
+      >
+        {isImage(d.name) ? (
+          <span className="doc-preview">
+            <img src={api.libraryRawUrl(groupId, d.name)} alt="" loading="lazy" />
+          </span>
+        ) : (
+          <Icon name="file" />
+        )}
+        <span className="doc-heading line">
+          <b className="fill clip">{fileName(d.name)}</b>
+          <span className="meta clip">{changed}</span>
+        </span>
+        {d.summary && <span className="doc-summary clip">{d.summary}</span>}
+      </button>
+    );
+  };
+  // 新建资料 and 添加文件, the same kind of button wherever they show
+  const add = (cls: string) => (
+    <>
+      <button type="button" className={`btn ${cls}`} onClick={() => setSheet({ kind: "new" })}>
+        <Icon name="plus" size={14} />
+        {t("new")}
+      </button>
+      <button type="button" className={`btn ${cls}`} onClick={() => fileInput.current?.click()}>
+        <Icon name="attach" size={14} />
+        {t("addFile")}
+      </button>
+    </>
+  );
+  const picker = (
+    <input
+      ref={fileInput}
+      type="file"
+      hidden
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (f) void addFile(f);
+      }}
+    />
   );
 
+  if (err) return <div className="err-msg">{errorText(err)}</div>;
+  if (docs === null) return <div className="panel-quiet">{t("loading")}</div>;
+  if (!list.length)
+    return (
+      <div className="library-empty stack">
+        <Icon name="library" size={24} />
+        <h3>{t("emptyTitle")}</h3>
+        <small>{t("emptyNote")}</small>
+        <div className="line wrap">{add("mini")}</div>
+        {picker}
+        {dialogs}
+      </div>
+    );
   return (
-    <div className="library">
-      <div className="section-title library-head">
-        <small className="fill">{docs?.length ? t("count", { count: docs.length }) : ""}</small>
-        {!!docs?.length && (
-          <button type="button" className="btn mini ghost" onClick={() => setOrganizing(true)}>
-            <Icon name="tasks" size={14} />
-            {t("organize")}
-          </button>
-        )}
-        <button type="button" className="btn mini" onClick={() => setSheet({ kind: "new" })}>
-          <Icon name="plus" size={14} />
-          {t("new")}
-        </button>
+    <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: list.length })}>
+      <div className="library-actions line">
+        {add("mini ghost")}
+        <span className="fill" />
         <button
           type="button"
-          className="tool mini"
-          title={t("addFile")}
-          aria-label={t("addFile")}
-          onClick={() => fileInput.current?.click()}
+          className="btn mini ghost"
+          title={t("organizeTitle", { count: list.length })}
+          onClick={() => setOrganizing(true)}
         >
-          <Icon name="attach" size={15} />
+          <Icon name="tasks" size={14} />
+          {t("organize")}
         </button>
-        <input
-          ref={fileInput}
-          type="file"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void addFile(f);
-          }}
-        />
+        {picker}
       </div>
-      {err ? (
-        <div className="err-msg">{errorText(err)}</div>
-      ) : docs === null ? (
-        <div className="panel-quiet">{t("loading")}</div>
-      ) : !docs.length ? (
-        <p className="panel-note">{t("empty")}</p>
-      ) : (
-        order.map((folder) =>
-          folder ? (
-            <details key={folder} className="doc-folder" open>
-              <summary>
-                <Icon name="folder" />
-                <span className="clip fill">{folder}</span>
-                <Icon name="chevron-right" size={14} />
-              </summary>
-              <div className="doc-list">{folders.get(folder)!.map(row)}</div>
-            </details>
-          ) : (
-            <div key="" className="doc-list doc-list--root">
-              {folders.get("")!.map(row)}
-            </div>
-          ),
-        )
-      )}
+      {named.map((folder) => (
+        <details key={folder} className="library-folder" open>
+          <summary className="line" title={folder}>
+            <Icon name="folder" />
+            <span className="clip">{folder}</span>
+            <small>{folders.get(folder)!.length}</small>
+            <span className="fill" />
+            <Icon name="chevron-right" size={14} />
+          </summary>
+          <div className="stack listing">{folders.get(folder)!.map(row)}</div>
+        </details>
+      ))}
+      {(folders.get("") ?? []).map(row)}
       {dialogs}
     </div>
   );
@@ -234,46 +254,37 @@ function DocView({
   }, [api, groupId, name, seq]);
 
   const ready = doc && !("error" in doc) ? doc : null;
+  // the document's actions sit in the top bar; its path, who changed it, when and its size under it
   return (
     <Detail
+      className="doc-reader"
       back={t("back")}
       onBack={onBack}
       title={name}
-      sub={
-        ready && (
-          <span className="doc-sub">
-            <Changed groupId={groupId} doc={ready} />
-            <span>· {fileSize(ready.size)}</span>
-          </span>
-        )
-      }
+      sub={ready && `${changedText(ready)} · ${fileSize(ready.size)}`}
       tools={
-        ready && (
-          <button type="button" className="tool mini" title={t("more")} aria-label={t("more")} onClick={onMore}>
-            <Icon name="more" size={15} />
-          </button>
-        )
-      }
-      actions={
         ready && (
           <>
             {isMarkdown(name) && ready.text !== null && (
-              <button type="button" className="btn" onClick={onEdit}>
-                <Icon name="edit" />
+              <button type="button" className="btn mini ghost" onClick={onEdit}>
+                <Icon name="edit" size={14} />
                 {t("edit")}
               </button>
             )}
             <button
               type="button"
-              className="btn"
+              className="btn mini ghost"
               onClick={() => void openDownload(api.libraryRawUrl(groupId, name), fileName(name))}
             >
-              <Icon name="external" />
+              <Icon name="external" size={14} />
               {t("open")}
             </button>
-            <button type="button" className="btn" onClick={onVersions}>
-              <Icon name="clock" />
+            <button type="button" className="btn mini ghost" onClick={onVersions}>
+              <Icon name="clock" size={14} />
               {t("versions")}
+            </button>
+            <button type="button" className="tool mini" title={t("more")} aria-label={t("more")} onClick={onMore}>
+              <Icon name="more" size={15} />
             </button>
           </>
         )
@@ -288,8 +299,8 @@ function DocView({
       ) : doc.text === null ? (
         <div className="panel-quiet">{t(doc.too_large ? "tooLarge" : "noPreview")}</div>
       ) : isMarkdown(name) ? (
-        <div className="doc-block">
-          <MarkdownBody text={doc.text} names={new Set(names.map((m) => m.name))} cards={cards} />
+        <div className="doc-text">
+          <MarkdownBody text={body(doc.text)} names={new Set(names.map((m) => m.name))} cards={cards} />
         </div>
       ) : (
         <pre className="file-text">{doc.text}</pre>
