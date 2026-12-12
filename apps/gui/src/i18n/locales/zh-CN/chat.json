@@ -49,5 +49,13 @@
   },
   "markdown": {
     "openTask": "查看任务 #{{id}} {{title}}"
+  },
+  "relay": {
+    "from": "来自",
+    "open": "打开这个群",
+    "delivered": "已送达",
+    "sent": "已发到那台电脑",
+    "held": "等 {{computer}} 上线后送达",
+    "failed": "没送到：{{error}}"
   }
 }

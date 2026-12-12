@@ -11,5 +11,9 @@
   "card_ready": "#card-{{done}} is done: {{member}} can start #card-{{card}} ({{title}}) now.",
   "card_ready_nobody": "#card-{{done}} is done: #card-{{card}} ({{title}}) can start now, but nobody is assigned to it.",
   "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done, so it is done too; the lead checks the result.",
-  "reloaded": "{{member}} reloaded its MCP servers and skills and carries on"
+  "reloaded": "{{member}} reloaded its MCP servers and skills and carries on",
+  "library_added": "{{by}} added {{name}} to the group library: {{summary}}",
+  "library_updated": "{{by}} updated {{name}} in the group library: {{summary}}",
+  "library_removed": "{{by}} removed {{name}} from the group library",
+  "library_restored": "{{by}} restored an earlier version of {{name}} in the group library"
 }

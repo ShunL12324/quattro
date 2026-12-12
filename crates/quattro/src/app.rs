@@ -215,6 +215,8 @@ impl App {
         }
         self.db().delete_group(id)?;
         self.changes.remove(id);
+        // the group's own files (its library) go with it
+        let _ = std::fs::remove_dir_all(self.cfg.home.join("groups").join(id.to_string()));
         self.emit(Event::GroupRemoved { group_id: id });
         Ok(())
     }
@@ -471,6 +473,89 @@ impl App {
         db.advance_cursor(m.id, upto)?;
         db.ack_upto(m.id, upto)?;
         Ok((msgs.clone(), total - msgs.len() as i64))
+    }
+
+    // ------------------------------------------------------------ library
+
+    /// The group's library folder (crate::library).
+    pub fn library_dir(&self, group_id: i64) -> PathBuf {
+        crate::library::dir(&self.cfg.home, group_id)
+    }
+
+    /// The boss or one of the group's members (who may change the library).
+    fn check_writer(&self, group_id: i64, by: &str) -> Result<()> {
+        if by != BOSS && !self.db().members(group_id)?.iter().any(|m| m.name == by) {
+            bail!("{by:?} is not in this group");
+        }
+        Ok(())
+    }
+
+    /// Writes a library document; the chat is told (waking nobody) and the app refreshes.
+    pub fn library_write(
+        &self,
+        group_id: i64,
+        name: &str,
+        body: Option<&[u8]>,
+        summary: Option<&str>,
+        by: &str,
+        mode: crate::library::Mode,
+    ) -> Result<crate::library::Doc> {
+        self.check_writer(group_id, by)?;
+        let root = self.library_dir(group_id);
+        let (doc, change) = crate::library::write(&root, name, body, summary, by, mode)?;
+        let action = match change {
+            crate::library::Change::Added => "added",
+            crate::library::Change::Updated => "updated",
+            crate::library::Change::Same => return Ok(doc),
+        };
+        self.library_changed(group_id, by, action, &doc);
+        Ok(doc)
+    }
+
+    pub fn library_remove(&self, group_id: i64, name: &str, by: &str) -> Result<crate::library::Doc> {
+        self.check_writer(group_id, by)?;
+        let doc = crate::library::remove(&self.library_dir(group_id), name)?;
+        self.library_changed(group_id, by, "removed", &doc);
+        Ok(doc)
+    }
+
+    pub fn library_restore(&self, group_id: i64, name: &str, version: &str, by: &str) -> Result<crate::library::Doc> {
+        self.check_writer(group_id, by)?;
+        let (doc, _) = crate::library::restore(&self.library_dir(group_id), name, version, by)?;
+        self.library_changed(group_id, by, "restored", &doc);
+        Ok(doc)
+    }
+
+    fn library_changed(&self, group_id: i64, by: &str, action: &str, doc: &crate::library::Doc) {
+        self.system_message(group_id, crate::coded::Notice::library_changed(by, action, &doc.name, &doc.summary));
+        self.emit(Event::Library { group_id });
+    }
+
+    /// The library lines a member's wake-up carries: the whole index when its session is new (or it
+    /// has never looked), else the documents changed since it last looked; marks it looked now.
+    pub fn library_for_wake(&self, m: &Member) -> Option<String> {
+        let seen = self.db().library_seen(m.id).ok().flatten();
+        let docs = crate::library::index(&self.library_dir(m.group_id)).ok()?;
+        self.library_looked(m.id);
+        let fresh = m.session_id.is_none() || seen.is_none();
+        let shown: Vec<String> = docs
+            .iter()
+            .filter(|d| fresh || seen.is_some_and(|s| d.updated_ms > s))
+            .map(crate::library::format_doc)
+            .collect();
+        if shown.is_empty() {
+            return None;
+        }
+        let head = if fresh { "## Group library" } else { "## Group library: changed since you last looked" };
+        Some(format!("{head} (`quattro lib read NAME`)\n{}\n", shown.join("\n")))
+    }
+
+    /// A member looked at the library (its wake-up, or `quattro lib`): what its next wake-up lists
+    /// as changed starts from now.
+    pub fn library_looked(&self, member_id: i64) {
+        if let Err(e) = self.db().set_library_seen(member_id, chrono::Utc::now().timestamp_millis()) {
+            eprintln!("quattro: marking the library seen: {e:#}");
+        }
     }
 
     // ------------------------------------------------------------ members
@@ -1054,6 +1139,57 @@ mod tests {
         assert_eq!(notices[0]["params"]["memory"], true);
         assert_eq!(notices[1]["params"]["memory"], false);
         assert!(app.member(g.id, "cl").is_ok());
+        let _ = std::fs::remove_dir_all(home);
+    }
+    /// A member's wake-up lists the whole library once (new session), then only what changed since
+    /// it last looked; every change is told in the chat, and only the group's own people make them.
+    #[tokio::test]
+    async fn the_wake_up_lists_the_library_then_what_changed() {
+        use crate::library::Mode;
+        let home = std::env::temp_dir().join(format!("quattro-library-wake-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, otto) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            (g.clone(), db.create_member(g.id, "otto", false, &claude).unwrap())
+        };
+        assert_eq!(app.library_for_wake(&otto), None, "an empty library says nothing");
+        app.library_write(g.id, "rules/taste", Some(b"flat"), Some("the taste"), BOSS, Mode::Add).unwrap();
+        app.library_write(g.id, "machines/mac", Some(b"ssh"), Some("the Mac"), "lead", Mode::Add).unwrap();
+        assert!(app.library_write(g.id, "x", Some(b"x"), Some("x"), "stranger", Mode::Add).is_err());
+
+        // a new session: everything
+        let all = app.library_for_wake(&otto).unwrap();
+        assert!(all.starts_with("## Group library ("), "{all}");
+        assert!(
+            all.contains("- machines/mac.md: the Mac (lead,") && all.contains("- rules/taste.md: the taste (boss,")
+        );
+        // a session that has looked: only what changed after
+        app.db().set_session(otto.id, Some("s1")).unwrap();
+        let otto = app.db().member(otto.id).unwrap();
+        assert_eq!(app.library_for_wake(&otto), None);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        app.library_write(g.id, "rules/taste", Some(b"flat, cool"), None, "lead", Mode::Update).unwrap();
+        let changed = app.library_for_wake(&otto).unwrap();
+        assert!(changed.starts_with("## Group library: changed since you last looked"), "{changed}");
+        assert!(changed.contains("rules/taste.md") && !changed.contains("machines/mac.md"), "{changed}");
+
+        let notices: Vec<String> = app.db().messages(g.id, 0, None, 50).unwrap().into_iter().map(|m| m.text).collect();
+        assert_eq!(
+            notices,
+            [
+                "boss added the library document rules/taste.md: the taste",
+                "lead added the library document machines/mac.md: the Mac",
+                "lead updated the library document rules/taste.md: the taste",
+            ]
+        );
+        // the group's files go with the group
+        app.delete_group(g.id).unwrap();
+        assert!(!app.library_dir(g.id).exists());
         let _ = std::fs::remove_dir_all(home);
     }
 }

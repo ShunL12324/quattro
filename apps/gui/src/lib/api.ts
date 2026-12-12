@@ -69,9 +69,17 @@ export interface Message {
     via?: string;
     voice?: boolean;
     im?: string;
+    /** Written by another group's lead (sender `lead@<group>`); computer null: the one this group is on. */
+    from?: { group: string; lead: string; computer: string | null };
+    /** The sender's copy of a message to other groups: each target (`group` or `group@computer`) and how far it got. */
+    to?: { address: string; state: RelayState; error?: string }[];
   } | null;
   created_at: string;
 }
+
+/** How far a message to another group got: delivered (there), sent (to a paired computer that is
+ *  online), held (until that computer is back), failed. */
+export type RelayState = "delivered" | "sent" | "held" | "failed";
 
 export interface Card {
   id: number;

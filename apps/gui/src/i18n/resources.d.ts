@@ -209,6 +209,14 @@ export interface Resources {
     "markdown": {
       "openTask": "Open task #{{id}} {{title}}";
     };
+    "relay": {
+      "from": "from";
+      "open": "Open this group";
+      "delivered": "Delivered";
+      "sent": "Sent to that computer";
+      "held": "Waits until {{computer}} is back";
+      "failed": "Not delivered: {{error}}";
+    };
   };
   "common": {
     "action": {
@@ -290,6 +298,10 @@ export interface Resources {
     "remote_offline": "That computer cannot be reached right now.";
     "remote_forbidden": "That can only be done on the computer itself.";
     "revoked": "That computer has removed this one.";
+    "library_bad_name": "\"{{name}}\" is not a valid library name: use a relative path like rules/taste.md";
+    "library_not_found": "There is no library document \"{{name}}\"";
+    "library_exists": "{{name}} is already in the library";
+    "library_summary_missing": "A library document needs a one-line summary";
   };
   "files": {
     "loading": "Loading…";
@@ -387,6 +399,10 @@ export interface Resources {
     "card_ready_nobody": "#card-{{done}} is done: #card-{{card}} ({{title}}) can start now, but nobody is assigned to it.";
     "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done, so it is done too; the lead checks the result.";
     "reloaded": "{{member}} reloaded its MCP servers and skills and carries on";
+    "library_added": "{{by}} added {{name}} to the group library: {{summary}}";
+    "library_updated": "{{by}} updated {{name}} in the group library: {{summary}}";
+    "library_removed": "{{by}} removed {{name}} from the group library";
+    "library_restored": "{{by}} restored an earlier version of {{name}} in the group library";
   };
   "panel": {
     "tabs": {
