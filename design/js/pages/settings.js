@@ -64,7 +64,7 @@
           ),
         ),
     ],
-    remote: () => [
+    remote: (app) => [
       "远程控制",
       panel(
         "这台电脑",
@@ -74,8 +74,13 @@
       ) +
         panel(
           "其他电脑",
-          row("Shun 的 MacBook", btn("查看群", "remoteGroup", "arrow-right", "mini"), "2 个可访问的群"),
-          Q.devicePicker(),
+          app.hasAttribute("data-forgotten")
+            ? "<small>还没有连接其他电脑</small>"
+            : row(
+                "Shun 的 MacBook",
+                `<div class="line">${app.dataset.page === "offline" ? "" : btn("查看群", "remoteGroup", "arrow-right", "mini")}${btn("忘记", "forgetHost", "", "mini ghost")}</div>`,
+                app.dataset.page === "offline" ? "离线 · 等待电脑重新上线" : "已连接 · 2 个可访问的群",
+              ),
         ) +
         `<div class="spread">${btn("设置", "settings", "reply", "ghost")}${btn("连接其他电脑", "pair", "link", "primary")}</div>`,
     ],

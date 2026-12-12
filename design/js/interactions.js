@@ -4,6 +4,7 @@
   setInterval(() => {
     if (document.hidden) return;
     all(".working [data-seconds], .steps:has(.rhythm) [data-seconds], .profile [data-seconds]").forEach((el) => {
+      if (el.closest('[data-away], [data-page="reconnecting"]')) return;
       Q.roll(el, Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000)));
     });
   }, 1000);
@@ -61,6 +62,15 @@
     const el = $(".toast", app);
     setTimeout(() => el.remove(), 2000);
   }
+  function failure(app, text) {
+    if (!app) return;
+    $(".failure", app)?.remove();
+    app.insertAdjacentHTML(
+      "beforeend",
+      `<div class="failure line" role="alert">${i("warning", 16)}<span class="fill">${esc(text)}</span>${tool("close", "关闭", "closeFailure", "mini")}</div>`,
+    );
+    Q.iconMotion($(".failure .ic-warning", app), true);
+  }
   const { select, dismiss } = Q;
   const end = (app) => {
     const history = $(".history", app);
@@ -92,6 +102,7 @@
     if (Q.wide(key)) $("button", body)?.focus({ preventScroll: true });
   }
   function inputState(box) {
+    if (box.closest("[data-away]") && box.dataset.compose === "error") box.dataset.compose = "empty";
     const area = $("textarea", box),
       value = area.value.trim(),
       send = $("[data-act=send]", box);
@@ -120,6 +131,12 @@
       text = area.value.trim(),
       file = $(".file-chip", box);
     if (!text && !file) return;
+    if (app?.hasAttribute("data-away")) {
+      box.dataset.compose = "error";
+      $(".target", box).textContent = "电脑离线，消息未发送";
+      area.focus({ preventScroll: true });
+      return;
+    }
     const decision = $(".decision.open", app || box);
     if (decision && $(".replying", box)?.dataset.ask === "true") answer(decision, text);
     const stream = app && $(".stream", app);
@@ -269,8 +286,18 @@
       case "remoteGroup":
         go("chat", Q.groups[4][0]);
         break;
+      case "forgetHost": {
+        const local = app.hasAttribute("data-away") || $(".group-head .host-label", app) ? Q.groups[0][0] : null;
+        app.setAttribute("data-forgotten", "");
+        const next = local ? Q.mount(app.parentElement, "chat", local) : app;
+        Q.modal(next, "remote");
+        break;
+      }
       case "dismiss":
         dismiss(app);
+        break;
+      case "closeFailure":
+        b.closest(".failure").remove();
         break;
       case "confirm":
         dismiss(app);
@@ -387,5 +414,5 @@
         if (app) toast(app, "设计预览 · 不会更改本机数据");
     }
   });
-  Object.assign(Q, { show, answer, toast, select, fitMember });
+  Object.assign(Q, { show, answer, toast, failure, select, fitMember });
 })();

@@ -15,6 +15,7 @@
   font: var(--control);
 }
 .chrome {
+  position: relative;
   grid-column: 1/-1;
   gap: 0;
   padding: 0 var(--md) 0 var(--xl);
@@ -24,6 +25,43 @@
 }
 .chrome .tool:last-child:hover {
   color: var(--danger);
+}
+.connection-status {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  max-width: calc(100% - 2 * var(--rail-w));
+  font: var(--meta);
+  color: var(--text-2);
+  pointer-events: none;
+  animation: appear var(--fade) var(--ease);
+}
+.host-label .away-state {
+  color: var(--text-2);
+  font: var(--meta);
+  flex: none;
+}
+.host-label .away-state::before {
+  content: "·";
+  margin-right: var(--xs);
+  color: var(--text-4);
+}
+.rail .host-label {
+  gap: var(--xs);
+}
+[data-forgotten] .rail .host-label,
+[data-forgotten] .rail .host-label ~ .group-row {
+  display: none;
+}
+.rail .host-label:has(.away-state) ~ .group-row:not(.selected) {
+  color: var(--text-4);
+}
+.desktop:is([data-away], [data-page="reconnecting"]) .rhythm .ln {
+  animation: none;
+}
+.desktop:is([data-away], [data-page="reconnecting"]) .working .portrait::after {
+  background: var(--text-4);
+  animation: none;
 }
 .rail {
   padding: 0 var(--gutter) var(--gutter);
@@ -161,6 +199,57 @@
 .blank {
   background: var(--surface-main);
   border-radius: var(--r-block);
+}
+[data-page="loading"] .blank .ic-stage-active {
+  animation: turn 1s linear infinite;
+}
+.boot-reason {
+  align-items: start;
+  width: min(100%, 520px);
+  padding: var(--md) var(--lg);
+  background: var(--surface-panel);
+  border-radius: var(--r-row);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.boot-reason svg,
+.failure > .ic-warning {
+  color: var(--danger);
+  margin-top: var(--hair);
+}
+.boot-reason pre {
+  font: var(--code);
+  color: var(--text-2);
+  user-select: text;
+  text-align: left;
+  overflow: auto;
+  max-height: 30vh;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.failure {
+  position: absolute;
+  z-index: var(--z-toast);
+  bottom: var(--xl);
+  right: var(--xl);
+  width: min(380px, 100% - 2 * var(--xl));
+  padding: var(--md) var(--lg);
+  border-radius: var(--r-card);
+  color: var(--text-1);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  align-items: start;
+  animation: arrive var(--step) var(--ease);
+}
+.failure .fill {
+  max-height: 30vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.failure .tool {
+  margin: calc(-1 * var(--xs));
 }
 .toast {
   position: absolute;
