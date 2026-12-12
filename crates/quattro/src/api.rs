@@ -41,7 +41,12 @@ impl IntoResponse for ApiError {
             Some(c) => json!({ "error": format!("{:#}", self.0), "code": c.code, "params": c.params }),
             None => json!({ "error": format!("{:#}", self.0) }),
         };
-        (StatusCode::BAD_REQUEST, Json(body)).into_response()
+        let status = if coded.is_some_and(|c| c.code == "library_too_large") {
+            StatusCode::PAYLOAD_TOO_LARGE
+        } else {
+            StatusCode::BAD_REQUEST
+        };
+        (status, Json(body)).into_response()
     }
 }
 
@@ -79,6 +84,20 @@ fn ok<T: serde::Serialize>(v: T) -> ApiResult {
     Ok(Json(serde_json::to_value(v)?))
 }
 
+pub const MESSAGE_LIMIT: usize = 2 << 20;
+
+pub(crate) fn message_too_large() -> Response {
+    crate::auth::refuse(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "message_too_large",
+        "Message exceeds 2 MiB. Send the content as an attachment.",
+    )
+}
+
+async fn message_limit_response(res: Response) -> Response {
+    if res.status() == StatusCode::PAYLOAD_TOO_LARGE { message_too_large() } else { res }
+}
+
 /// The daemon's API on 127.0.0.1: the app, the CLI, members (the local token).
 pub fn router(app: Arc<App>) -> Router {
     routes()
@@ -105,7 +124,10 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/im/{id}/logout", post(im_logout))
         .route("/api/groups", get(list_groups).post(create_group))
         .route(g, get(show_group).patch(update_group).delete(delete_group))
-        .route(&format!("{g}/messages"), get(list_messages).post(post_message))
+        .route(
+            &format!("{g}/messages"),
+            get(list_messages).post(post_message).layer(axum::middleware::map_response(message_limit_response)),
+        )
         .route(&format!("{g}/attachments"), post(upload_attachment).get(attachment))
         .route("/api/engines", get(engines))
         .route("/api/engines/{engine}/models", get(engine_models))
@@ -147,6 +169,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/wakeups/{{id}}"), axum::routing::delete(cancel_wakeup))
         .route(&format!("{g}/relay-out"), post(relay_out))
         .route(&format!("{g}/relay"), post(crate::remote::relay::from_device))
+        .route("/api/relay/{id}", get(crate::remote::relay::payload))
         .route("/api/relay/{id}/ack", post(crate::remote::relay::ack))
 }
 
@@ -154,8 +177,14 @@ fn group(app: &App, key: &str) -> anyhow::Result<Group> {
     app.db().find_group(key)
 }
 
+#[derive(Deserialize, Default)]
+struct EventsQuery {
+    relay_refs: Option<String>,
+}
+
 async fn events(
     State(app): AppState,
+    Query(query): Query<EventsQuery>,
     remote: Option<axum::Extension<crate::remote::host::Conn>>,
     device: Option<axum::Extension<crate::remote::host::FromDevice>>,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
@@ -180,6 +209,14 @@ async fn events(
             )
         {
             return None;
+        }
+        if yes(&query.relay_refs) && let Event::Relay { id, item, .. } = &e {
+            let data = serde_json::to_string(&e).ok()?;
+            if data.len() + 8 > crate::remote::guest::EVENT_LINE_LIMIT {
+                let reference = json!({ "kind": "relay", "id": id, "ref": true, "item": { "to_group": item["to_group"], "from_group": item["from_group"] } });
+                return Some(Ok(SseEvent::default().json_data(reference).unwrap_or_default()));
+            }
+            return Some(Ok(SseEvent::default().data(data)));
         }
         Some(Ok(SseEvent::default().json_data(e).unwrap_or_default()))
     });
@@ -409,16 +446,26 @@ async fn library_write(
     State(app): AppState,
     Path(key): Path<String>,
     Query(q): Query<LibraryQuery>,
-    body: axum::body::Bytes,
+    body: axum::body::Body,
 ) -> ApiResult {
     let g = group(&app, &key)?;
+    use axum::body::HttpBody;
+    if body.size_hint().lower() > crate::library::MAX_WRITE {
+        discard_rejected_body(body.into_data_stream()).await;
+        return Err(crate::library::too_large().into());
+    }
     let mode = crate::library::Mode::parse(&q.mode)?;
-    let body = if yes(&q.keep) { None } else { Some(body.to_vec()) };
     let by = q.by.unwrap_or_else(|| BOSS.into());
-    let doc = tokio::task::spawn_blocking(move || {
-        app.library_write(g.id, &q.name, body.as_deref(), q.summary.as_deref(), &by, mode)
-    })
-    .await??;
+    app.check_writer(g.id, &by)?;
+    crate::library::normalize(&q.name)?;
+    let body = if yes(&q.keep) {
+        None
+    } else {
+        Some(stage_body(&app.library_dir(g.id), body, Some(crate::library::MAX_WRITE)).await?.0)
+    };
+    let doc =
+        tokio::task::spawn_blocking(move || app.library_write(g.id, &q.name, body, q.summary.as_deref(), &by, mode))
+            .await??;
     ok(doc)
 }
 
@@ -597,26 +644,12 @@ async fn upload_attachment(
     ok(json!({ "path": path.to_string_lossy().replace('\\', "/"), "size": size }))
 }
 
-async fn save_upload(
+pub(crate) async fn save_upload(
     dir: &std::path::Path,
     name: &str,
     body: axum::body::Body,
 ) -> anyhow::Result<(std::path::PathBuf, u64)> {
-    use tokio::io::{AsyncWriteExt, BufWriter};
-
-    tokio::fs::create_dir_all(dir).await?;
-    // The temporary path removes an unfinished upload on error or cancellation.
-    let (file, mut temp) = tempfile::NamedTempFile::new_in(dir)?.into_parts();
-    let mut file = BufWriter::with_capacity(256 * 1024, tokio::fs::File::from_std(file));
-    let mut stream = body.into_data_stream();
-    let mut size = 0;
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.context("receiving attachment")?;
-        file.write_all(&chunk).await.context("saving attachment")?;
-        size += chunk.len() as u64;
-    }
-    file.flush().await.context("saving attachment")?;
-    drop(file);
+    let (mut temp, size) = stage_body(dir, body, None).await?;
     loop {
         let path = dir.join(crate::attachments::stored_name(name));
         match temp.persist_noclobber(&path) {
@@ -628,6 +661,42 @@ async fn save_upload(
             Err(e) => return Err(e.error).context("publishing attachment"),
         }
     }
+}
+
+// Finish a rejected HTTP/1 upload so closing a connection with unread bytes does not
+// reset it before the client receives the error. Bound the wait for an unfinished sender.
+pub(crate) async fn discard_rejected_body(mut stream: axum::body::BodyDataStream) {
+    let _ =
+        tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(_)) = stream.next().await {} }).await;
+}
+
+async fn stage_body(
+    dir: &std::path::Path,
+    body: axum::body::Body,
+    limit: Option<u64>,
+) -> anyhow::Result<(tempfile::TempPath, u64)> {
+    use tokio::io::{AsyncWriteExt, BufWriter};
+
+    tokio::fs::create_dir_all(dir).await?;
+    // The temporary path removes an unfinished upload on error or cancellation.
+    let (file, temp) = tempfile::NamedTempFile::new_in(dir)?.into_parts();
+    let mut file = BufWriter::with_capacity(256 * 1024, tokio::fs::File::from_std(file));
+    let mut stream = body.into_data_stream();
+    let mut size = 0;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.context("receiving file")?;
+        size += chunk.len() as u64;
+        if limit.is_some_and(|n| size > n) {
+            drop(file);
+            drop(temp);
+            discard_rejected_body(stream).await;
+            return Err(crate::library::too_large());
+        }
+        file.write_all(&chunk).await.context("saving file")?;
+    }
+    file.flush().await.context("saving file")?;
+    drop(file);
+    Ok((temp, size))
 }
 
 #[derive(Deserialize)]
@@ -846,14 +915,69 @@ async fn list_runs(State(app): AppState, Path(key): Path<String>, Query(q): Quer
 #[derive(Deserialize)]
 struct Tail {
     lines: Option<usize>,
+    before: Option<u64>,
+    after: Option<u64>,
+    page: Option<String>,
 }
 
-async fn run_log(State(app): AppState, Path(id): Path<i64>, Query(q): Query<Tail>) -> ApiResult<String> {
+async fn run_log(State(app): AppState, Path(id): Path<i64>, Query(q): Query<Tail>) -> ApiResult<Response> {
     let run = app.db().run(id)?;
-    let text = std::fs::read_to_string(&run.log_path).unwrap_or_default();
-    let lines: Vec<&str> = text.lines().collect();
-    let n = q.lines.unwrap_or(200);
-    Ok(lines[lines.len().saturating_sub(n)..].join("\n"))
+    let (text, before, end) =
+        tokio::task::spawn_blocking(move || log_page(&run.log_path, q.before, q.after, q.lines.unwrap_or(200)))
+            .await??;
+    if q.after.is_some() || yes(&q.page) || q.before.is_some() {
+        Ok(Json(json!({ "text": text, "before": before, "end": end })).into_response())
+    } else {
+        Ok(text.into_response())
+    }
+}
+
+fn log_page(path: &str, before: Option<u64>, after: Option<u64>, lines: usize) -> std::io::Result<(String, u64, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((String::new(), 0, 0)),
+        Err(e) => return Err(e),
+    };
+    let length = file.metadata()?.len();
+    let end = before.unwrap_or(length).min(length);
+    if lines == 0 {
+        return Ok((String::new(), end, end));
+    }
+    let floor = after.filter(|n| *n <= end).unwrap_or(0);
+    let mut start = end;
+    let mut remaining = lines;
+    let mut block = [0u8; 8192];
+    'scan: while start > floor {
+        let n = (start - floor).min(block.len() as u64) as usize;
+        start -= n as u64;
+        file.seek(SeekFrom::Start(start))?;
+        file.read_exact(&mut block[..n])?;
+        for i in (0..n).rev() {
+            let after = start + i as u64 + 1;
+            if block[i] == b'\n' && after < end {
+                remaining -= 1;
+                if remaining == 0 {
+                    start = after;
+                    break 'scan;
+                }
+            }
+        }
+    }
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.take(end - start).read_to_end(&mut bytes)?;
+    if after.is_some() {
+        // A running process can be partway through writing a multibyte character. Re-read
+        // those trailing bytes next time, and keep line endings to join partial lines.
+        if let Err(e) = std::str::from_utf8(&bytes)
+            && e.error_len().is_none()
+        {
+            bytes.truncate(e.valid_up_to());
+        }
+        return Ok((String::from_utf8_lossy(&bytes).into_owned(), start, start + bytes.len() as u64));
+    }
+    Ok((String::from_utf8_lossy(&bytes).lines().collect::<Vec<_>>().join("\n"), start, end))
 }
 
 #[derive(Deserialize)]
@@ -990,6 +1114,22 @@ async fn cancel_wakeup(
 mod upload_tests {
     use super::*;
     use axum::body::{Body, Bytes};
+
+    #[test]
+    fn log_pages_use_exclusive_byte_offsets() {
+        use std::io::Write;
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        let prefix = "前".repeat(4000);
+        write!(file, "{prefix}\r\n\n行二\r\n末尾").unwrap();
+        let p = file.path().to_str().unwrap();
+        let (tail, start, end) = log_page(p, None, None, 2).unwrap();
+        assert_eq!(tail, "行二\n末尾");
+        assert_eq!(log_page(p, None, Some(start), 2).unwrap(), ("行二\r\n末尾".into(), start, end));
+        assert_eq!(log_page(p, None, Some(end), 2).unwrap(), (String::new(), end, end));
+        assert_eq!(end, file.as_file().metadata().unwrap().len());
+        assert_eq!(log_page(p, Some(start), None, 2).unwrap(), (format!("{prefix}\n"), 0, start));
+        assert_eq!(log_page(p, None, None, 0).unwrap(), (String::new(), end, end));
+    }
 
     #[tokio::test]
     async fn interrupted_upload_removes_partial_file() {

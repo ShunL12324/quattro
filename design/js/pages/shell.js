@@ -41,6 +41,9 @@
     files: "文件",
     preview: "远程文件预览",
     library: "群资料",
+    organize: "整理群资料",
+    pair: "连接其他电脑",
+    finish: "最后一项任务",
     libraryDoc: "资料详情",
     group: "群设置",
     settings: "应用设置",
@@ -52,13 +55,14 @@
     collapsed: "收起侧栏",
   };
   function panelContent(page, id, finished) {
+    if (page === "finish") return board(true, Q.lastSet());
     if (page === "task") return Q.taskDetail(id, finished);
     return Q.content(page, id) || board(page === "board", finished);
   }
   const panelKey = (page) =>
-    ({ diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
+    ({ organize: "library", diff: "changes", preview: "files", libraryDoc: "library" })[page] ||
     (["changes", "files", "library", "group"].includes(page) ? page : "board");
-  const wide = (key) => ["task", "preview", "diff", "libraryDoc"].includes(key);
+  const wide = (key) => ["task", "preview", "diff", "libraryDoc", "organize"].includes(key);
   function panel(page) {
     return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
       ${members(page === "expanded")}${page === "decision" ? pin() : ""}
@@ -83,16 +87,29 @@
           : profile
             ? Q.profile(name)
             : `<div class="conversation">
-        ${chat(page)}<div class="dock">${composer(page)}</div>
+        ${chat(page, group)}<div class="dock">${composer(page)}</div>
       </div>${panel(page)}`
       }</div>
     </div>`;
   }
   function mount(container, key, group, name) {
+    const previous = $(".group-row.selected", container)?.getBoundingClientRect();
+    const old = $(".desktop", container);
+    const draft = $(".composer textarea", container);
+    if (group && old && draft) {
+      container.drafts ??= new Map();
+      container.drafts.set($(".group-head h2", old).textContent, draft.value);
+    }
     container.innerHTML = shell(key, group, name);
     const app = $(".desktop", container),
       history = $(".history", app);
+    if (key === "finish") app.finishedTasks = Q.lastSet();
     if (history) {
+      if (group && container.drafts?.has(group)) {
+        const box = $(".composer textarea", app);
+        box.value = container.drafts.get(group);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      }
       history.scrollTop = history.scrollHeight;
       // Follow the latest reply across panel-width changes, unless reading history.
       let follow = true,
@@ -143,9 +160,10 @@
       history.addEventListener("scroll", update);
       update();
     }
+    if (key === "chat") Q.enter(app, previous);
     if (key === "story") Q.story(app);
     if (key === "expanded") Q.fitMember($(".member.open", app));
-    if (["new", "settings", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
+    if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     return app;
   }
   Object.assign(Q, { groups, groupRow, pages, panelContent, panelKey, pageName, wide, mount });
