@@ -74,7 +74,7 @@
     padding: var(--tight) var(--control-pad);
     border-radius: var(--r-button);
     background: var(--surface-hover);
-    line-height: 1.9;
+    line-height: var(--line-reading);
     resize: none;
   }
 

@@ -72,13 +72,16 @@
   border-radius: 14px;
 }
 .cell {
+  display: grid;
+  place-items: center;
   flex: 1;
   min-width: 0;
   position: relative;
   border-radius: 10px;
   background: var(--surface-raised);
   box-shadow: 0 0 0 1px var(--line);
-  font: 600 17px/44px var(--font-mono);
+  font: var(--code);
+  font-size: var(--text-sm);
   height: 44px;
   text-align: center;
   transition:
@@ -142,7 +145,7 @@
   padding: var(--md) var(--lg);
 }
 .invite code {
-  font: 500 clamp(12px, 1.25vw, 17px)/24px var(--font-mono);
+  font: var(--code);
   letter-spacing: 0.07em;
   white-space: nowrap;
 }

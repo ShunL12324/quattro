@@ -66,8 +66,6 @@
   --dur-base: var(--step);
   --dur-fast: var(--fade);
   --ease-enter: var(--ease);
-  --weight-medium: 500;
-  --text-sm: 13px;
   --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
   --scrim: var(--veil);
   --font-sans:
@@ -75,16 +73,24 @@
     "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
   --font-mono:
     "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+  /* The app has three sizes and two weights. Extra names are roles, never in-between sizes.
+     Reserve a title for the current destination or dialog. See Layout in the handbook. */
   --text-xs: 12px;
-  --meta: 400 12px/18px var(--font-sans);
-  --control: 500 13px/20px var(--font-sans);
-  --item: 400 14px/20px var(--font-sans);
-  --panel-title: 600 16px/24px var(--font-sans);
-  --panel-label: 500 12px/18px var(--font-sans);
-  --reading: 400 15px/26px var(--font-sans);
-  --heading: 600 18px/26px var(--font-sans);
-  --title: 600 24px/32px var(--font-sans);
-  --code: 400 12px/18px var(--font-mono);
+  --text-sm: 14px;
+  --text-title: 16px;
+  --line-item: 20px;
+  --line-reading: 24px;
+  --weight-medium: 400;
+  --meta: 400 var(--text-xs)/18px var(--font-sans);
+  --item: 400 var(--text-sm)/var(--line-item) var(--font-sans);
+  --emphasis: 600 var(--text-sm)/var(--line-item) var(--font-sans);
+  --reading: 400 var(--text-sm)/var(--line-reading) var(--font-sans);
+  --title: 600 var(--text-title)/24px var(--font-sans);
+  --code: 400 var(--text-xs)/18px var(--font-mono);
+  --control: var(--item);
+  --heading: var(--title);
+  --panel-title: var(--emphasis);
+  --panel-label: var(--meta);
   --numbers: tabular-nums lining-nums;
   /* Spacing follows the four-pixel grid, with half steps for dense rows. */
   --stroke: 1px;

@@ -83,15 +83,12 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "中英文排版",
-      "Windows 使用 Segoe UI 和微软雅黑，macOS 使用系统字体和苹方。路径与代码使用等宽字体，macOS 优先使用 SF Mono 或 Menlo。时间和计数使用等宽数字。",
+      "全应用只用 12、14、16 px，字重只用 400 和 600。14 px 用于正文和操作，12 px 用于注记，16 px 只命名独立页面或弹窗。Windows 使用 Segoe UI 和微软雅黑，macOS 使用系统字体和苹方。路径与代码使用等宽字体，macOS 优先使用 SF Mono 或 Menlo。时间和计数使用等宽数字。",
       `<div class="plate">${Object.entries({
-        title: "群资料库",
-        heading: "恢复旧版本",
-        "panel-title": "任务进度",
-        "panel-label": "最近步骤",
+        title: "新建群",
+        emphasis: "正在编辑 LibraryTab.tsx",
         item: "mira　正在编辑资料",
         reading: "附件已经同步到 MacBook，可以直接预览。",
-        control: "查看历史版本",
         meta: "26 步　186.2k tokens　8分 44秒",
         code: "pnpm test library",
       })
@@ -104,7 +101,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "间距以 4 px 为基准，紧凑行按 2 px 微调。右侧面板外留 10 px，行内补 6 px，页签底线、标题、头像和列表起点统一在 16 px。决定卡片内边距 20 px，弹窗 24 px。",
+      "间距以 4 px 为基准，紧凑行按 2 px 微调。右侧面板外留 10 px，行内补 6 px，页签底线、首行、头像和列表起点统一在 16 px。决定卡片内边距 20 px，弹窗 24 px。",
       sample("从相邻文字到章节", grouping("hair xs tight sm row-pad md lg xl section margin", "space")),
     ) +
     part(
