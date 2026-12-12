@@ -104,7 +104,7 @@ export function TitleBar() {
   }, []);
   return (
     <div
-      className={`titlebar ${macLights ? "titlebar--mac" : ""}`}
+      className={`chrome ${macLights ? "chrome--mac" : ""}`}
       style={
         lights === null ? undefined : ({ "--tb-pad": `${lights > 0 ? lights + LIGHTS_GAP : 20}px` } as CSSProperties)
       }

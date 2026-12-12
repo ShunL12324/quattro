@@ -162,7 +162,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               }}
             >
               <Icon name={it.icon} size={16} />
-              <span className="grow">{it.label}</span>
+              <span className="fill">{it.label}</span>
               {it.hint && <span className="palette-hint t4 small">{it.hint}</span>}
               {"keys" in it && it.keys && (
                 <span className="palette-keys">
