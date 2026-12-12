@@ -90,7 +90,7 @@ fn inline_links(text: &str) -> impl Iterator<Item = (Range<usize>, CowStr<'_>)> 
     })
 }
 
-fn rewrite_links(text: &str, mut replace: impl FnMut(&str) -> Result<Option<String>>) -> Result<String> {
+pub(crate) fn rewrite_links(text: &str, mut replace: impl FnMut(&str) -> Result<Option<String>>) -> Result<String> {
     if !text.contains("](") {
         return Ok(text.to_owned());
     }

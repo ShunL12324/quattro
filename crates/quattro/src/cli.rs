@@ -365,6 +365,33 @@ impl MemberArgs {
 
 // ---------------------------------------------------------------- client
 
+/// Whether a quattro daemon answers at a local URL (its open `/api/health`, asked without the
+/// token, which goes only to a daemon).
+fn daemon_at(url: &str) -> bool {
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(2))).build().into();
+    agent
+        .get(format!("{url}/api/health"))
+        .call()
+        .ok()
+        .and_then(|mut r| r.body_mut().read_json::<Value>().ok())
+        .is_some_and(|h| h["ok"] == true)
+}
+
+/// The address a member was given, unless no daemon answers there any more: a session started
+/// before its daemon moved (a new one could not have the port) then reaches the daemon of its home
+/// where that one wrote it is now. A daemon answering at the given address is always kept (a test
+/// daemon given by its URL is never swapped for the home's).
+fn given_or_moved(given: String, published: Option<u16>, daemon_at: impl Fn(&str) -> bool) -> String {
+    if daemon_at(&given) {
+        return given;
+    }
+    match published.map(|p| format!("http://127.0.0.1:{p}")) {
+        Some(now) if now != given.trim_end_matches('/') && daemon_at(&now) => now,
+        _ => given,
+    }
+}
+
 struct Client {
     base: String,
     agent: ureq::Agent,
@@ -374,10 +401,16 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let base = std::env::var("QUATTRO_URL").unwrap_or_else(|_| {
-            let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT);
-            format!("http://127.0.0.1:{port}")
-        });
+        // members are given the address; else the port asked for, the one the daemon wrote
+        // (it may not have had the usual one: crate::address), the usual one
+        let published = || crate::home().ok().and_then(|h| crate::address::published(&h));
+        let base = match std::env::var("QUATTRO_URL") {
+            Ok(url) => given_or_moved(url, published(), daemon_at),
+            Err(_) => {
+                let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).or_else(published);
+                format!("http://127.0.0.1:{}", port.unwrap_or(DEFAULT_PORT))
+            }
+        };
         // a daemon that takes no connection, or sends nothing for this long, is not waited on
         // for good (a command may take minutes: a merge; nothing coming at all is a hang)
         let stuck = Some(std::time::Duration::from_secs(10 * 60));
@@ -427,14 +460,14 @@ impl Client {
     }
 
     /// Posts raw bytes (an attachment).
-    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
+    fn upload(&self, path: &str, body: impl ureq::AsSendBody) -> Result<Value> {
         let url = format!("{}{path}", self.base);
         let mut res = self
             .agent
             .post(&url)
             .header("content-type", "application/octet-stream")
             .header("authorization", &self.auth)
-            .send(bytes)
+            .send(body)
             .map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
         let status = res.status();
         let text = res.body_mut().read_to_string()?;
@@ -454,9 +487,9 @@ fn upload(ctx: &Ctx, files: &[PathBuf]) -> Result<Vec<String>> {
     files
         .iter()
         .map(|f| {
-            let bytes = std::fs::read(f).with_context(|| format!("reading {}", f.display()))?;
+            let file = std::fs::File::open(f).with_context(|| format!("reading {}", f.display()))?;
             let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-            let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), &bytes)?;
+            let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), file)?;
             v["path"].as_str().map(String::from).context("the daemon kept no path for the attachment")
         })
         .collect()
@@ -1101,15 +1134,22 @@ fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
 
 /// A document's new content: the file given, else stdin when `stdin`.
 fn lib_body(file: Option<PathBuf>, stdin: bool) -> Result<Option<Vec<u8>>> {
-    let bytes = match file {
-        Some(f) => std::fs::read(&f).with_context(|| format!("reading {}", f.display()))?,
-        None if stdin => {
-            let mut b = vec![];
-            std::io::stdin().read_to_end(&mut b)?;
-            b
+    let input: Box<dyn Read> = match file {
+        Some(path) => {
+            let f = std::fs::File::open(&path).with_context(|| format!("reading {}", path.display()))?;
+            if f.metadata()?.len() > crate::library::MAX_WRITE {
+                return Err(crate::library::too_large());
+            }
+            Box::new(f)
         }
+        None if stdin => Box::new(std::io::stdin()),
         None => return Ok(None),
     };
+    let mut bytes = Vec::new();
+    input.take(crate::library::MAX_WRITE + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > crate::library::MAX_WRITE {
+        return Err(crate::library::too_large());
+    }
     // text the shell rewrote is refused, as for messages
     if let Ok(t) = std::str::from_utf8(&bytes) {
         check_text(t)?;
@@ -1209,7 +1249,26 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
 
 #[cfg(test)]
 mod tests {
-    use super::{check_text, duration, team_usage, wildcard};
+    use super::{check_text, duration, given_or_moved, team_usage, wildcard};
+
+    #[test]
+    fn a_moved_daemon_is_followed_only_when_the_given_one_is_gone() {
+        let given = "http://127.0.0.1:47921".to_string();
+        let at = |up: &'static [&'static str]| move |u: &str| up.contains(&u);
+        // the given address answers (a test daemon by its URL): kept, the home's is not asked
+        assert_eq!(
+            given_or_moved(given.clone(), Some(47821), at(&["http://127.0.0.1:47921", "http://127.0.0.1:47821"])),
+            given
+        );
+        // gone (refused, or a squatter that never answers): the home's daemon where it is now
+        assert_eq!(
+            given_or_moved(given.clone(), Some(56360), at(&["http://127.0.0.1:56360"])),
+            "http://127.0.0.1:56360"
+        );
+        // nothing answers anywhere, or nothing written: the given one (its error is the one shown)
+        assert_eq!(given_or_moved(given.clone(), Some(56360), at(&[])), given);
+        assert_eq!(given_or_moved(given.clone(), None, at(&[])), given);
+    }
 
     #[test]
     fn a_team_line_shows_steps_and_tokens_only_when_reported() {

@@ -1,4 +1,5 @@
 {
+  "relay_failed": "Could not receive the message from {{group}} on {{computer}}: {{reason}}. It remains queued for retry.",
   "card_assigned": "@{{member}} #card-{{card}} {{title}}",
   "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}",
   "member_joined_plain": "{{by}} added {{member}} ({{setup}})",

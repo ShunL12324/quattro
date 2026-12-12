@@ -163,8 +163,9 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 -- Messages from a group here to a group on a paired guest computer (crate::relay): the guest picks
 -- them up over its event stream and acknowledges each; held while it is away.
+CREATE TABLE IF NOT EXISTS relay_received (receipt TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS relay_out (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     device_id INTEGER NOT NULL,
     payload TEXT NOT NULL,
     created_at TEXT NOT NULL
@@ -291,6 +292,16 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
 
 /// Brings an older database up to the current schema.
 fn migrate(conn: &Connection) -> Result<()> {
+    // A delayed acknowledgement must never delete a later relay that reused its rowid.
+    let schema: String =
+        conn.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='relay_out'", [], |r| r.get(0))?;
+    if !schema.to_ascii_uppercase().contains("AUTOINCREMENT") {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch("ALTER TABLE relay_out RENAME TO relay_out_old;
+            CREATE TABLE relay_out(id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL);
+            INSERT INTO relay_out SELECT * FROM relay_out_old; DROP TABLE relay_out_old;")?;
+        tx.commit()?;
+    }
     let has_flags = conn.prepare("SELECT 1 FROM pragma_table_info('cards') WHERE name = 'flags'")?.exists([])?;
     let has_effort = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'effort'")?.exists([])?;
     if !has_effort {
@@ -1054,6 +1065,34 @@ impl Store {
 
     // ------------------------------------------------------------ cross-group messages (crate::relay)
 
+    pub fn relay_received(&self, receipt: &str) -> Result<bool> {
+        Ok(self.conn.prepare("SELECT 1 FROM relay_received WHERE receipt=?")?.exists([receipt])?)
+    }
+
+    pub fn receive_relay(
+        &self,
+        group: i64,
+        sender: &str,
+        text: &str,
+        extra: &MessageExtra,
+        receipt: Option<&str>,
+    ) -> Result<(Message, i64, Option<Member>)> {
+        let tx = self.conn.unchecked_transaction()?;
+        let lead = self.lead(group)?;
+        let msg = self.insert_message(group, sender, text, std::slice::from_ref(&lead.name), "chat", extra)?;
+        self.route(lead.id, msg.id)?;
+        let revived = if lead.status == "error" || lead.status == "stopped" {
+            Some(self.set_status(lead.id, "idle", "")?)
+        } else {
+            None
+        };
+        if let Some(key) = receipt {
+            tx.execute("INSERT INTO relay_received VALUES (?)", [key])?;
+        }
+        tx.commit()?;
+        Ok((msg, lead.id, revived))
+    }
+
     /// Holds a message for a paired guest computer until it acknowledges it; returns its id.
     pub fn relay_hold(&self, device_id: i64, payload: &serde_json::Value) -> Result<i64> {
         self.conn.execute(
@@ -1073,6 +1112,14 @@ impl Store {
             out.push((id, serde_json::from_str(&p).unwrap_or_default()));
         }
         Ok(out)
+    }
+
+    pub fn held_payload(&self, device: i64, id: i64) -> Result<String> {
+        Ok(self.conn.query_row(
+            "SELECT payload FROM relay_out WHERE device_id=? AND id=?",
+            params![device, id],
+            |r| r.get(0),
+        )?)
     }
 
     /// The guest computer has it: no longer held.
@@ -1582,6 +1629,25 @@ mod tests {
         let got = s.unseen(g.id, 0, "kai", 50, 2500).unwrap();
         assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), ids[3..], "newest first, within the bytes");
         assert_eq!(s.unseen(g.id, 0, "kai", 50, 10).unwrap().len(), 1, "the newest even when larger");
+    }
+
+    #[test]
+    fn upgrading_keeps_queued_relays_and_never_reuses_an_acknowledged_id() {
+        let s = Store::memory();
+        s.conn
+            .execute_batch(
+                "DROP TABLE relay_out;
+            CREATE TABLE relay_out(id INTEGER PRIMARY KEY,device_id INTEGER,payload TEXT,created_at TEXT);
+            INSERT INTO relay_out VALUES(27,4,'{}','test');",
+            )
+            .unwrap();
+        migrate(&s.conn).unwrap();
+        assert_eq!(s.relay_held(4).unwrap(), vec![(27, serde_json::json!({}))]);
+        s.relay_delivered(4, 27).unwrap();
+        let new = s.relay_hold(4, &serde_json::json!({})).unwrap();
+        assert!(new > 27);
+        s.relay_delivered(4, 27).unwrap();
+        assert_eq!(s.relay_held(4).unwrap().len(), 1);
     }
 
     #[test]

@@ -55,6 +55,7 @@ pub struct App {
     pub cfg: Config,
     store: Mutex<Store>,
     pub changes: crate::changes::Cache,
+    library_edit: Mutex<()>,
     events: broadcast::Sender<Event>,
     /// Pinged whenever someone may need waking.
     pub wake: Notify,
@@ -102,6 +103,7 @@ impl App {
             store: Mutex::new(store),
             events,
             changes: Default::default(),
+            library_edit: Mutex::new(()),
             wake: Notify::new(),
             running: Mutex::new(HashMap::new()),
             idle: Mutex::new(HashMap::new()),
@@ -385,6 +387,7 @@ impl App {
         from: serde_json::Value,
         text: &str,
         attachments: Vec<String>,
+        receipt: Option<&str>,
     ) -> Result<Message> {
         let text = text.trim();
         if text.is_empty() && attachments.is_empty() {
@@ -392,19 +395,7 @@ impl App {
         }
         let sender = format!("lead@{}", from["group"].as_str().unwrap_or("?"));
         let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
-        let (msg, lead, revived) = {
-            let db = self.db();
-            let members = db.members(group_id)?;
-            let Some(lead) = members.iter().find(|m| m.is_lead) else { bail!("that group has no lead") };
-            let msg = db.insert_message(group_id, &sender, text, std::slice::from_ref(&lead.name), "chat", &extra)?;
-            db.route(lead.id, msg.id)?;
-            let revived = if lead.status == "error" || lead.status == "stopped" {
-                Some(db.set_status(lead.id, "idle", "")?)
-            } else {
-                None
-            };
-            (msg, lead.id, revived)
-        };
+        let (msg, lead, revived) = self.db().receive_relay(group_id, &sender, text, &extra, receipt)?;
         self.emit(Event::Message { group_id, message: msg.clone() });
         self.deliver_live(group_id, &[lead]);
         if let Some(m) = &revived {
@@ -524,7 +515,7 @@ impl App {
     }
 
     /// The boss or one of the group's members (who may change the library).
-    fn check_writer(&self, group_id: i64, by: &str) -> Result<()> {
+    pub(crate) fn check_writer(&self, group_id: i64, by: &str) -> Result<()> {
         if by != BOSS && !self.db().members(group_id)?.iter().any(|m| m.name == by) {
             bail!("{by:?} is not in this group");
         }
@@ -536,13 +527,14 @@ impl App {
         &self,
         group_id: i64,
         name: &str,
-        body: Option<&[u8]>,
+        body: Option<tempfile::TempPath>,
         summary: Option<&str>,
         by: &str,
         mode: crate::library::Mode,
     ) -> Result<crate::library::Doc> {
         self.check_writer(group_id, by)?;
         let root = self.library_dir(group_id);
+        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
         let (doc, change) = crate::library::write(&root, name, body, summary, by, mode)?;
         let action = match change {
             crate::library::Change::Added => "added",
@@ -555,6 +547,7 @@ impl App {
 
     pub fn library_remove(&self, group_id: i64, name: &str, by: &str) -> Result<crate::library::Doc> {
         self.check_writer(group_id, by)?;
+        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
         let doc = crate::library::remove(&self.library_dir(group_id), name)?;
         self.library_changed(group_id, by, "removed", &doc);
         Ok(doc)
@@ -562,6 +555,7 @@ impl App {
 
     pub fn library_restore(&self, group_id: i64, name: &str, version: &str, by: &str) -> Result<crate::library::Doc> {
         self.check_writer(group_id, by)?;
+        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
         let (doc, _) = crate::library::restore(&self.library_dir(group_id), name, version, by)?;
         self.library_changed(group_id, by, "restored", &doc);
         Ok(doc)
@@ -1379,9 +1373,35 @@ mod tests {
             (g.clone(), db.create_member(g.id, "otto", false, &claude).unwrap())
         };
         assert_eq!(app.library_for_wake(&otto), None, "an empty library says nothing");
-        app.library_write(g.id, "rules/taste", Some(b"flat"), Some("the taste"), BOSS, Mode::Add).unwrap();
-        app.library_write(g.id, "machines/mac", Some(b"ssh"), Some("the Mac"), "lead", Mode::Add).unwrap();
-        assert!(app.library_write(g.id, "x", Some(b"x"), Some("x"), "stranger", Mode::Add).is_err());
+        app.library_write(
+            g.id,
+            "rules/taste",
+            Some(crate::library::test_body(&app.library_dir(g.id), b"flat")),
+            Some("the taste"),
+            BOSS,
+            Mode::Add,
+        )
+        .unwrap();
+        app.library_write(
+            g.id,
+            "machines/mac",
+            Some(crate::library::test_body(&app.library_dir(g.id), b"ssh")),
+            Some("the Mac"),
+            "lead",
+            Mode::Add,
+        )
+        .unwrap();
+        assert!(
+            app.library_write(
+                g.id,
+                "x",
+                Some(crate::library::test_body(&app.library_dir(g.id), b"x")),
+                Some("x"),
+                "stranger",
+                Mode::Add
+            )
+            .is_err()
+        );
 
         // a new session: everything
         let all = app.library_for_wake(&otto).unwrap();
@@ -1394,7 +1414,15 @@ mod tests {
         let otto = app.db().member(otto.id).unwrap();
         assert_eq!(app.library_for_wake(&otto), None);
         std::thread::sleep(std::time::Duration::from_millis(20));
-        app.library_write(g.id, "rules/taste", Some(b"flat, cool"), None, "lead", Mode::Update).unwrap();
+        app.library_write(
+            g.id,
+            "rules/taste",
+            Some(crate::library::test_body(&app.library_dir(g.id), b"flat, cool")),
+            None,
+            "lead",
+            Mode::Update,
+        )
+        .unwrap();
         let changed = app.library_for_wake(&otto).unwrap();
         assert!(changed.starts_with("## Group library: changed since you last looked"), "{changed}");
         assert!(changed.contains("rules/taste.md") && !changed.contains("machines/mac.md"), "{changed}");

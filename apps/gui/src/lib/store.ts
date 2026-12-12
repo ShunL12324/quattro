@@ -102,6 +102,8 @@ export interface Upload {
   image: boolean;
   /** Local object URL of an image, for its thumbnail (revoked when the file leaves the draft). */
   preview?: string;
+  progress?: number;
+  cancel?: () => void;
   path?: string;
   error?: string;
 }
@@ -504,8 +506,10 @@ export const actions = {
     const before = draftOf(groupId);
     const next = { ...before, ...(typeof patch === "function" ? patch(before) : patch) };
     // a file still there as an updated copy (uploaded, failed) keeps its thumbnail
-    for (const f of before.files)
+    for (const f of before.files) {
+      if (f.cancel && !next.files.some((k) => k.id === f.id)) f.cancel();
       if (f.preview && !next.files.some((k) => k.preview === f.preview)) URL.revokeObjectURL(f.preview);
+    }
     set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
   },
 
@@ -561,7 +565,10 @@ function applyEvent(e: DaemonEvent) {
         const { [e.group_id]: _c, ...cards } = s.cards;
         const { [e.group_id]: _r, ...replyTo } = s.replyTo;
         const { [e.group_id]: gone, ...drafts } = s.drafts;
-        for (const f of gone?.files ?? []) if (f.preview) URL.revokeObjectURL(f.preview);
+        for (const f of gone?.files ?? []) {
+          f.cancel?.();
+          if (f.preview) URL.revokeObjectURL(f.preview);
+        }
         const { [e.group_id]: _chg, ...changes } = s.changes;
         const { [e.group_id]: _l, ...loaded } = s.loaded;
         const { [e.group_id]: _s, ...seen } = s.seen;

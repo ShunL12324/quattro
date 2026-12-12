@@ -26,13 +26,9 @@ window.Q = (() => {
   const engine = (n) => `<span class="line dim">${QEngines.engineMark(team[n][2], { size: 14 })}${team[n][3]}</span>`;
   const query = new URLSearchParams(location.search);
   const root = document.documentElement;
-  const pref = matchMedia("(prefers-reduced-motion: reduce)");
   root.dataset.theme = query.get("theme") === "paper" ? "paper" : "graphite";
-  root.dataset.motion = query.get("motion") === "reduce" || pref.matches ? "reduce" : "full";
-  pref.addEventListener("change", () => {
-    root.dataset.motion = pref.matches ? "reduce" : "full";
-    Q.toolbar?.();
-  });
+  // Match the desktop preference. A shared preview link may opt into reduced motion.
+  root.dataset.motion = query.get("motion") === "reduce" ? "reduce" : "full";
   const reduced = () => root.dataset.motion === "reduce";
   const token = (k) =>
     getComputedStyle(root)
@@ -41,12 +37,36 @@ window.Q = (() => {
   const animate = (el, frames, duration = "step", ease = "ease", lag = 0) => {
     if (!el || reduced()) return;
     return el.animate(frames, {
-      duration: parseFloat(token(duration)),
+      duration: typeof duration === "number" ? duration : parseFloat(token(duration)),
       easing: token(ease),
       delay: lag,
       fill: "backwards",
     });
   };
+  // Align from the right so carry digits enter without moving the other columns.
+  function roll(node, value) {
+    const next = String(value);
+    const prev = node.dataset.value ?? node.textContent;
+    if (next === prev) return;
+    node.dataset.value = next;
+    node.setAttribute("aria-label", next);
+    if (reduced()) {
+      node.textContent = next;
+      return;
+    }
+    node.innerHTML = [...next]
+      .map((ch, j) => {
+        const before = prev[j + prev.length - next.length] ?? "";
+        if (ch === before || !/\d/.test(ch)) return esc(ch);
+        return `<span class="reel" aria-hidden="true"><span>${esc(before)}</span><span>${ch}</span></span>`;
+      })
+      .join("");
+    all(".reel", node).forEach((r) => {
+      const run = animate(r.firstElementChild, [{ translate: "0 0" }, { translate: "0 -100%" }]);
+      animate(r.lastElementChild, [{ translate: "0 100%" }, { translate: "none" }]);
+      run.onfinish = () => r.replaceWith(r.lastElementChild.textContent);
+    });
+  }
   const sections = {};
   return {
     $,
@@ -66,6 +86,7 @@ window.Q = (() => {
     reduced,
     token,
     animate,
+    roll,
     sections,
   };
 })();

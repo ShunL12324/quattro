@@ -10,6 +10,10 @@
 //!   starts no new turns, leaves the running ones to the new daemon (one that cannot go on there
 //!   finishes first) and exits; the app then starts its own daemon, which follows those turns on
 //!   and picks the members' sessions up by id. The UI reconnects by itself.
+//!
+//! The daemon prefers port 47821 but takes a free one when that is not available (WSL's mirrored
+//! networking reserves ports Windows does not show). It writes the port it got to
+//! `~/.quattro/daemon.json`, where the app looks first.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -20,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+mod clipboard;
 #[cfg(target_os = "macos")]
 mod mac_titlebar;
 
@@ -32,25 +37,43 @@ fn coded(code: &str, params: Value, message: &str) -> String {
     json!({ "error": message, "code": code, "params": params }).to_string()
 }
 
-fn port() -> u16 {
+/// The port a daemon this app starts asks for (it takes a free one when this is not available).
+fn preferred_port() -> u16 {
     std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
+}
+
+/// Where the daemon is: the port the last one wrote to `<home>/daemon.json`, else the preferred
+/// one (a daemon of a version that does not write it).
+fn port() -> u16 {
+    let published = || -> Option<u16> {
+        let text = std::fs::read_to_string(home().ok()?.join("daemon.json")).ok()?;
+        u16::try_from(serde_json::from_str::<Value>(&text).ok()?.get("port")?.as_u64()?).ok()
+    };
+    published().unwrap_or_else(preferred_port)
 }
 
 fn addr(port: u16) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
 }
 
+/// Whether a quattro daemon answers on the port (not just anything listening there).
 fn alive(port: u16) -> bool {
-    TcpStream::connect_timeout(&addr(port), Duration::from_millis(300)).is_ok()
+    health(port).is_some()
 }
 
-/// A bodiless request to the local daemon, with its API token when there is one (older daemons
-/// ignore it); its JSON answer (None when it does not answer, or with something that is not JSON,
-/// such as an older daemon's 404).
-fn request(port: u16, method: &str, path: &str) -> Option<Value> {
+/// The daemon's `/api/health`, when a daemon answers (asked without the token: it is open, and
+/// the token goes only to a daemon).
+fn health(port: u16) -> Option<Value> {
+    request(port, "GET", "/api/health", false).filter(|h| h["ok"] == true)
+}
+
+/// A bodiless request to the local daemon, with its API token when asked and there is one (older
+/// daemons ignore it); its JSON answer (None when it does not answer, or with something that is
+/// not JSON, such as an older daemon's 404).
+fn request(port: u16, method: &str, path: &str, with_token: bool) -> Option<Value> {
     let mut s = TcpStream::connect_timeout(&addr(port), Duration::from_millis(500)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
-    let auth = token().map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
+    let auth = token().filter(|_| with_token).map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
     write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n")
         .ok()?;
     let mut raw = String::new();
@@ -155,14 +178,14 @@ fn spawn_daemon(port: u16) -> Result<(), String> {
 /// once a turn that cannot be followed on elsewhere has finished). Once per app run.
 fn hand_over(port: u16) {
     static ASKED: AtomicBool = AtomicBool::new(false);
-    if ASKED.swap(true, Ordering::SeqCst) || request(port, "POST", "/api/handover").is_none() {
+    if ASKED.swap(true, Ordering::SeqCst) || request(port, "POST", "/api/handover", true).is_none() {
         return;
     }
     std::thread::spawn(move || {
         while alive(port) {
             std::thread::sleep(Duration::from_millis(500));
         }
-        if let Err(e) = spawn_daemon(port) {
+        if let Err(e) = spawn_daemon(preferred_port()) {
             eprintln!("quattro: starting the new daemon: {e}");
         }
     });
@@ -175,27 +198,32 @@ struct Daemon {
     token: Option<String>,
 }
 
+fn daemon(port: u16) -> Daemon {
+    Daemon { url: format!("http://127.0.0.1:{port}"), token: token() }
+}
+
 /// Returns the daemon's URL and token, starting the daemon if it is not running. An older daemon
 /// keeps serving until it has handed over (see the module docs).
 #[tauri::command]
 async fn ensure_daemon() -> Result<Daemon, String> {
-    let port = port();
-    let daemon = || Daemon { url: format!("http://127.0.0.1:{port}"), token: token() };
-    if alive(port) {
-        let running = request(port, "GET", "/api/health");
-        if running.as_ref().and_then(|h| h["version"].as_str()).is_some_and(|v| v != APP_VERSION) {
-            hand_over(port);
+    let found = port();
+    if let Some(running) = health(found) {
+        if running["version"].as_str().is_some_and(|v| v != APP_VERSION) {
+            hand_over(found);
         }
-        return Ok(daemon());
+        return Ok(daemon(found));
     }
-    spawn_daemon(port)?;
+    spawn_daemon(preferred_port())?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {
+        // read anew each time: the new daemon writes the port it got
+        let port = port();
         if alive(port) {
-            return Ok(daemon());
+            return Ok(daemon(port));
         }
         std::thread::sleep(Duration::from_millis(150));
     }
+    let port = preferred_port();
     Err(coded(
         "daemon_timeout",
         json!({ "port": port }),
@@ -203,66 +231,14 @@ async fn ensure_daemon() -> Result<Daemon, String> {
     ))
 }
 
-/// A file of a paired computer's group (remote control), fetched by the UI through the local
-/// daemon: saved to this computer's Downloads folder (never over a file there) and opened with the
-/// system's app. The body is the file, the `x-name` header its name (URI-encoded). Returns where
-/// it was saved.
+/// Where the daemon is now, without starting one: the UI asks when its connection is lost (a
+/// daemon that took over may have had to take another port).
 #[tauri::command]
-fn open_download(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    use tauri::Manager;
-    use tauri_plugin_opener::OpenerExt;
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("no file in the request".into());
-    };
-    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(uri_decode).unwrap_or_default();
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
-    let path = free_path(&dir, &safe_name(&name));
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    let shown = path.to_string_lossy().into_owned();
-    app.opener().open_path(&shown, None::<&str>).map_err(|e| e.to_string())?;
-    Ok(shown)
+fn daemon_address() -> Daemon {
+    daemon(port())
 }
 
-/// `%XX` sequences decoded (encodeURIComponent's output); bad ones are kept as they are.
-fn uri_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        let hex = |c: u8| (c as char).to_digit(16);
-        if b[i] == b'%'
-            && i + 2 < b.len()
-            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2]))
-        {
-            out.push((h * 16 + l) as u8);
-            i += 3;
-            continue;
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// A file name that is only a name (no folders) and valid on every system.
-fn safe_name(name: &str) -> String {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
-    let clean: String = base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
-    let clean = clean.trim().trim_matches('.').to_string();
-    if clean.is_empty() { "download".into() } else { clean }
-}
-
-/// `dir/name`, or `dir/stem (2).ext` and so on when that is taken.
-fn free_path(dir: &Path, name: &str) -> PathBuf {
-    let first = dir.join(name);
-    if !first.exists() {
-        return first;
-    }
-    let p = Path::new(name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
-    let ext = p.extension().and_then(|e| e.to_str()).map(|e| format!(".{e}")).unwrap_or_default();
-    (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).expect("a free name")
-}
+mod download;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -289,8 +265,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             ensure_daemon,
+            daemon_address,
             daemon_token,
-            open_download,
+            clipboard::clipboard_files,
+            download::open_download,
             #[cfg(target_os = "macos")]
             mac_titlebar::titlebar_inset
         ])
