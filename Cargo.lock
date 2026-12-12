@@ -3738,6 +3738,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",
@@ -3748,6 +3749,8 @@ dependencies = [
  "tauri-plugin-os",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "tempfile",
+ "tokio",
  "windows-sys 0.61.2",
 ]
 

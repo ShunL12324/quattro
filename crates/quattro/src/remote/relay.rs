@@ -14,10 +14,13 @@
 //! - Files: copied into the other group's attachments (links `attachment:<name>` keep working).
 //!   Across computers they are uploaded (guest → host) or fetched by name (host → guest).
 
+use futures_util::TryStreamExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio_util::io::ReaderStream;
+use tokio_util::sync::CancellationToken;
 
 use anyhow::{Context, Result, anyhow, bail};
 use axum::extract::{Path as UrlPath, State};
@@ -33,6 +36,8 @@ use crate::app::App;
 use crate::auth::refuse;
 use crate::model::{BOSS, Event, Group, Message};
 use crate::store::MessageExtra;
+
+const TRANSFER_IDLE: Duration = Duration::from_secs(150);
 
 /// `Shun’s MacBook Pro` → `shuns-macbook-pro`: how a computer is written in an address.
 pub fn slug(s: &str) -> String {
@@ -264,7 +269,7 @@ fn here(
         std::fs::copy(f, &to)?;
         paths.push(to.to_string_lossy().replace('\\', "/"));
     }
-    app.relay_in(g.id, from, text, paths)
+    app.relay_in(g.id, from, text, paths, None)
 }
 
 /// Into a group on a host: files uploaded there first under their own names (the host stamps them
@@ -285,18 +290,31 @@ async fn to_host(
     let upload = |path: PathBuf, name: String| {
         let url = format!("{base}/attachments?name={}", enc(&name));
         async move {
-            let bytes = tokio::fs::read(&path).await.with_context(|| format!("reading {}", path.display()))?;
-            let v: Value = c
+            let file = tokio::fs::File::open(&path).await.with_context(|| format!("opening {}", path.display()))?;
+            let len = file.metadata().await?.len();
+            // The request may spend minutes sending before there are response headers. Reset
+            // the watchdog each time the HTTP client pulls another chunk from the file.
+            let (progress, mut advances) = tokio::sync::watch::channel(());
+            let stream = ReaderStream::with_capacity(file, 128 * 1024).inspect_ok(move |_| {
+                progress.send_replace(());
+            });
+            let request = c
                 .post(url)
                 .bearer_auth(&h.token)
                 .header("content-type", "application/octet-stream")
-                .body(bytes)
-                .timeout(Duration::from_secs(120))
-                .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await?;
+                .header("content-length", len)
+                .body(reqwest::Body::wrap_stream(stream))
+                .send();
+            tokio::pin!(request);
+            let mut sending = true;
+            let res = loop {
+                tokio::select! {
+                    res = &mut request => break res?,
+                    next = advances.changed(), if sending => sending = next.is_ok(),
+                    _ = tokio::time::sleep(TRANSFER_IDLE) => bail!("upload stalled for {} seconds", TRANSFER_IDLE.as_secs()),
+                }
+            };
+            let v: Value = tokio::time::timeout(TRANSFER_IDLE, res.error_for_status()?.json()).await??;
             v["path"].as_str().map(String::from).context("the other computer kept no path")
         }
     };
@@ -361,7 +379,7 @@ pub async fn from_device(
         crate::attachments::check_own(&b.attachments, Path::new(&g.cwd))?;
         app.db().relay_peer(dev.id, &b.from_group, &b.from_lead)?;
         let from = json!({ "group": b.from_group, "lead": b.from_lead, "computer": dev.name });
-        app.relay_in(g.id, from, &b.text, b.attachments.clone())
+        app.relay_in(g.id, from, &b.text, b.attachments.clone(), None)
     })();
     match result {
         Ok(m) => Json(json!({ "id": m.id })).into_response(),
@@ -384,6 +402,21 @@ pub async fn ack(
     }
 }
 
+/// A held payload too large for one SSE line, scoped to the authenticated device.
+pub async fn payload(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<i64>,
+    device: Option<Extension<FromDevice>>,
+) -> Response {
+    let Some(Extension(dev)) = device else {
+        return refuse(StatusCode::FORBIDDEN, "remote_only", "only for paired computers");
+    };
+    match app.db().held_payload(dev.id, id) {
+        Ok(body) => ([(axum::http::header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(_) => refuse(StatusCode::NOT_FOUND, "not_found", "no such queued message"),
+    }
+}
+
 /// The messages held for a guest computer, as the events its stream starts with.
 pub fn held(app: &App, device: i64) -> Vec<Event> {
     app.db()
@@ -396,72 +429,135 @@ pub fn held(app: &App, device: i64) -> Vec<Event> {
 
 // ---------------------------------------------------------------- the guest side
 
-/// A message a host holds for this computer (its `relay` event): posted into the group here
-/// (files fetched from the host first), then acknowledged. Taken once per id.
-pub(super) async fn take(app: Arc<App>, host: HostEntry, client: reqwest::Client, ev: Value) {
-    static SEEN: std::sync::Mutex<Option<HashMap<(String, i64), ()>>> = std::sync::Mutex::new(None);
+/// Deduplicate concurrent deliveries; the database receipt survives daemon restarts and lost ACKs.
+pub(super) fn receive(app: Arc<App>, host: HostEntry, client: reqwest::Client, ev: Value, cancel: CancellationToken) {
     let Some(id) = ev["id"].as_i64() else { return };
-    let key = (host.fingerprint.clone(), id);
-    {
-        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-        let seen = seen.get_or_insert_with(HashMap::new);
-        if seen.insert(key.clone(), ()).is_some() {
-            return;
-        }
+    let key = format!("{}:{id}:{}", host.fingerprint, super::hash(&ev["item"].to_string()));
+    if !app.remote.guest_rt().receiving.insert(key.clone()) {
+        return;
     }
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = cancel.cancelled() => {}
+            _ = take(&app, &host, &client, id, &ev, &key) => {}
+        }
+        app.remote.guest_rt().receiving.remove(&key);
+    });
+}
+
+async fn take(app: &App, host: &HostEntry, client: &reqwest::Client, id: i64, ev: &Value, key: &str) {
     let item = &ev["item"];
-    let ack = || {
-        client
-            .post(format!("https://{}/api/relay/{id}/ack", host.address))
-            .bearer_auth(&host.token)
-            .timeout(Duration::from_secs(10))
-            .send()
-    };
-    // the group it was for is gone here: taken (and dropped), not offered again and again
-    let Ok(g) = app.db().find_group(item["to_group"].as_str().unwrap_or("")) else {
-        eprintln!("quattro: a message from {} was for a group that is not here any more", host.name);
-        let _ = ack().await;
-        return;
-    };
-    let posted = async {
-        let from_group = item["from_group"].as_str().unwrap_or("?");
-        let dir = crate::attachments::dir(Path::new(&g.cwd));
-        tokio::fs::create_dir_all(&dir).await?;
-        let fetch = |name: String| {
-            let url =
-                format!("https://{}/api/groups/{}/attachments?name={}", host.address, enc(from_group), enc(&name));
-            let (client, token, dir) = (client.clone(), host.token.clone(), dir.clone());
-            async move {
-                let bytes = client.get(url).bearer_auth(token).send().await?.error_for_status()?.bytes().await?;
-                let to = dir.join(&name);
-                tokio::fs::write(&to, &bytes).await?;
-                anyhow::Ok(to.to_string_lossy().replace('\\', "/"))
+    let mut delay = Duration::from_secs(2);
+    let mut reported = false;
+    loop {
+        // Discovery can update the address while a queued file waits for a connection.
+        let Some(h) = app.remote.entry(host.id) else { return };
+        let group_name = item["to_group"].as_str().unwrap_or("");
+        let group = app.db().find_group(group_name);
+        if let Err(e) = &group
+            && e.downcast_ref::<rusqlite::Error>().is_some()
+        {
+            // A failed lookup is not a deleted destination: keep this delivery queued.
+            tokio::time::sleep(delay).await;
+            delay = (delay * 2).min(Duration::from_secs(60));
+            continue;
+        }
+        let attempt = async {
+            let received = app.db().relay_received(key)?;
+            if let Ok(g) = &group
+                && !received
+            {
+                let full;
+                let item = if ev["ref"] == true {
+                    let req = client.get(format!("https://{}/api/relay/{id}", h.address)).bearer_auth(&h.token);
+                    full = tokio::time::timeout(TRANSFER_IDLE, async {
+                        req.send().await?.error_for_status()?.json::<Value>().await
+                    })
+                    .await??;
+                    &full
+                } else {
+                    item
+                };
+                receive_files(app, &h, client, g, item, key).await?;
             }
-        };
-        let names = |k: &str| -> Vec<String> {
-            item[k]
-                .as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-                .unwrap_or_default()
-        };
-        for name in names("links") {
-            fetch(name).await?;
+            client
+                .post(format!("https://{}/api/relay/{id}/ack", h.address))
+                .bearer_auth(&h.token)
+                .timeout(Duration::from_secs(10))
+                .send()
+                .await?
+                .error_for_status()?;
+            anyhow::Ok(())
         }
-        let mut paths = vec![];
-        for name in names("attachments") {
-            paths.push(fetch(name).await?);
+        .await;
+        match attempt {
+            Ok(()) => return,
+            Err(e) => {
+                let received = app.db().relay_received(key).unwrap_or(false);
+                if !reported
+                    && !received
+                    && let Ok(g) = group
+                {
+                    app.system_message(
+                        g.id,
+                        crate::coded::Notice::relay_failed(
+                            item["from_group"].as_str().unwrap_or("?"),
+                            &h.name,
+                            &format!("{e:#}"),
+                        ),
+                    );
+                    reported = true;
+                }
+                tokio::time::sleep(delay).await;
+                delay = (delay * 2).min(Duration::from_secs(60));
+            }
         }
-        let from = json!({ "group": from_group, "lead": item["lead"], "computer": host.name });
-        app.relay_in(g.id, from, item["text"].as_str().unwrap_or(""), paths)
     }
-    .await;
-    if let Err(e) = posted {
-        eprintln!("quattro: a message from {} could not be posted here: {e:#}", host.name);
-        // not acknowledged: the host offers it again on the next connection
-        SEEN.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(|s| s.remove(&key));
-        return;
+}
+
+async fn receive_files(
+    app: &App,
+    host: &HostEntry,
+    client: &reqwest::Client,
+    group: &Group,
+    item: &Value,
+    key: &str,
+) -> Result<()> {
+    let from_group = item["from_group"].as_str().context("missing source group")?;
+    let dir = crate::attachments::dir(Path::new(&group.cwd));
+    let names = |k: &str| item[k].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let mut stored = HashMap::new();
+    for name in names("links").chain(names("attachments")) {
+        if stored.contains_key(name) {
+            continue;
+        }
+        let url = format!("https://{}/api/groups/{}/attachments?name={}", host.address, enc(from_group), enc(name));
+        let res = tokio::time::timeout(TRANSFER_IDLE, client.get(url).bearer_auth(&host.token).send())
+            .await??
+            .error_for_status()?;
+        let body = futures_util::stream::try_unfold(res, |mut res| async move {
+            let chunk = tokio::time::timeout(TRANSFER_IDLE, res.chunk()).await.context("download stalled")??;
+            anyhow::Ok(chunk.map(|chunk| (chunk, res)))
+        });
+        let shown = crate::attachments::display_name(Path::new(name));
+        let (path, _) = crate::api::save_upload(&dir, &shown, axum::body::Body::from_stream(body)).await?;
+        // Roll back completed files too if another file fails or the task is cancelled.
+        stored.insert(name, tempfile::TempPath::try_from_path(path)?);
     }
-    let _ = ack().await;
+    let paths = names("attachments").map(|name| stored[name].to_string_lossy().replace('\\', "/")).collect();
+    let text = crate::attachments::rewrite_links(item["text"].as_str().unwrap_or(""), |target| {
+        Ok(target
+            .strip_prefix("attachment:")
+            .and_then(|name| stored.get(name))
+            .and_then(|p| p.file_name())
+            .map(|n| format!("attachment:{}", n.to_string_lossy())))
+    })?;
+    let from = json!({ "group": from_group, "lead": item["lead"], "computer": host.name });
+    app.relay_in(group.id, from, &text, paths, Some(key))?;
+    for path in stored.into_values() {
+        path.keep()?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

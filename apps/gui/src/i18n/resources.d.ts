@@ -277,6 +277,8 @@ export interface Resources {
     };
   };
   "errors": {
+    "library_too_large": "Library files can be up to 64 MiB. Send larger files as attachments.";
+    "message_too_large": "Message exceeds 2 MiB. Send the content as an attachment.";
     "group_name_empty": "The group needs a name.";
     "message_empty": "The message is empty.";
     "member_name_invalid": "“{{name}}” can't be a member name: use lowercase letters, digits, - or _, starting with a letter.";
@@ -417,6 +419,7 @@ export interface Resources {
     };
   };
   "notices": {
+    "relay_failed": "Could not receive the message from {{group}} on {{computer}}: {{reason}}. It remains queued for retry.";
     "card_assigned": "@{{member}} #card-{{card}} {{title}}";
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";

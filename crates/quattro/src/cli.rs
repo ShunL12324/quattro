@@ -449,14 +449,14 @@ impl Client {
     }
 
     /// Posts raw bytes (an attachment).
-    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
+    fn upload(&self, path: &str, body: impl ureq::AsSendBody) -> Result<Value> {
         let url = format!("{}{path}", self.base);
         let mut res = self
             .agent
             .post(&url)
             .header("content-type", "application/octet-stream")
             .header("authorization", &self.auth)
-            .send(bytes)
+            .send(body)
             .map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
         let status = res.status();
         let text = res.body_mut().read_to_string()?;
@@ -476,9 +476,9 @@ fn upload(ctx: &Ctx, files: &[PathBuf]) -> Result<Vec<String>> {
     files
         .iter()
         .map(|f| {
-            let bytes = std::fs::read(f).with_context(|| format!("reading {}", f.display()))?;
+            let file = std::fs::File::open(f).with_context(|| format!("reading {}", f.display()))?;
             let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-            let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), &bytes)?;
+            let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), file)?;
             v["path"].as_str().map(String::from).context("the daemon kept no path for the attachment")
         })
         .collect()
@@ -1128,15 +1128,22 @@ fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
 
 /// A document's new content: the file given, else stdin when `stdin`.
 fn lib_body(file: Option<PathBuf>, stdin: bool) -> Result<Option<Vec<u8>>> {
-    let bytes = match file {
-        Some(f) => std::fs::read(&f).with_context(|| format!("reading {}", f.display()))?,
-        None if stdin => {
-            let mut b = vec![];
-            std::io::stdin().read_to_end(&mut b)?;
-            b
+    let input: Box<dyn Read> = match file {
+        Some(path) => {
+            let f = std::fs::File::open(&path).with_context(|| format!("reading {}", path.display()))?;
+            if f.metadata()?.len() > crate::library::MAX_WRITE {
+                return Err(crate::library::too_large());
+            }
+            Box::new(f)
         }
+        None if stdin => Box::new(std::io::stdin()),
         None => return Ok(None),
     };
+    let mut bytes = Vec::new();
+    input.take(crate::library::MAX_WRITE + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > crate::library::MAX_WRITE {
+        return Err(crate::library::too_large());
+    }
     // text the shell rewrote is refused, as for messages
     if let Ok(t) = std::str::from_utf8(&bytes) {
         check_text(t)?;
