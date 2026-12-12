@@ -638,7 +638,8 @@ fn identity(member: Option<String>, agent: Option<String>) -> Result<String> {
         (Some(m), _) => Ok(m),
         (None, None) => Ok(BOSS.into()),
         (None, Some(var)) => bail!(
-            "QUATTRO_MEMBER is not set, and this runs in an agent's session ({var} is set): not acting as the boss.              Members get QUATTRO_MEMBER from Quattro; set QUATTRO_MEMBER=<your name>, or QUATTRO_MEMBER=boss to act as the boss on purpose"
+            "QUATTRO_MEMBER is not set, and this runs in an agent's session ({var} is set): not acting as the boss. \
+             Members get QUATTRO_MEMBER from Quattro; set QUATTRO_MEMBER=<your name>, or QUATTRO_MEMBER=boss to act as the boss on purpose"
         ),
     }
 }
