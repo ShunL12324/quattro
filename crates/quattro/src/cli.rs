@@ -84,6 +84,14 @@ pub enum Cmd {
     /// Create or change cards
     #[command(subcommand)]
     Card(CardCmd),
+    /// Integrate a reviewed card, close it, and clean up its branch and worktree
+    Merge {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        /// Local source branch (default: q/<card>-<slug>)
+        #[arg(long)]
+        branch: Option<String>,
+    },
     /// Add a member to the team (lead only)
     Recruit {
         name: String,
@@ -513,6 +521,16 @@ pub fn run(cli: Cli) -> Result<()> {
             }
         }
         Cmd::Card(cmd) => card(&ctx, cmd)?,
+        Cmd::Merge { id, branch } => {
+            let report: String = c.json(
+                "POST",
+                &ctx.path(&format!("/cards/{id}/merge")),
+                Some(json!({
+                    "by": ctx.me, "branch": branch
+                })),
+            )?;
+            println!("{report}");
+        }
         Cmd::Recruit { name, cfg } => {
             let mut body = cfg.json();
             body["name"] = json!(name);
