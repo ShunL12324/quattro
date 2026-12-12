@@ -1,4 +1,7 @@
-// The rows of the app settings dialog: a title with help on the left, its control on the right.
+// The rows of the settings dialogs (design/js/pages/detail.js row(): .row-setting): a title with
+// help under it on the left, its control on the right; rows in a block are divided by a hairline.
+import type { ReactNode } from "react";
+
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
@@ -6,22 +9,20 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
       role="switch"
       aria-checked={on}
       aria-label={label}
-      className={`switch ${on ? "on" : ""}`}
+      className="toggle"
       onClick={() => onChange(!on)}
-    >
-      <span className="switch-knob" />
-    </button>
+    />
   );
 }
 
-export function Row({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) {
+export function Row({ title, help, children }: { title: ReactNode; help?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="aset-row">
-      <div className="aset-row-txt">
+    <div className="row-setting">
+      <div className="row-setting-txt">
         <span className="aset-row-title">{title}</span>
-        {help && <span className="aset-row-help">{help}</span>}
+        {help && <small className="aset-row-help">{help}</small>}
       </div>
-      <div className="aset-row-ctl">{children}</div>
+      {children}
     </div>
   );
 }

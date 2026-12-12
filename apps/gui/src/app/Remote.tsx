@@ -1,4 +1,4 @@
-// Remote control in the app settings: this computer letting others on the same Wi-Fi use its groups
+// Remote control, a view of the app settings dialog: this computer letting others on the same Wi-Fi use its groups
 // (switch, join code, requests, paired devices), and the other computers this one uses (connect with
 // a code, their state, forget). RemoteRequests asks "allow?" wherever the app is when a device
 // enters the code.
@@ -72,9 +72,9 @@ function HostPart() {
           {invite && (
             <div className="remote-code">
               <span className="remote-code-value">{invite.code}</span>
-              <span className="aset-row-help">
+              <small className="aset-row-help">
                 {t("remote.host.codeWhere", { name: host.name, address: host.addresses[0] ?? "" })}
-              </span>
+              </small>
             </div>
           )}
           {host.requests.map((r) => (
@@ -184,8 +184,7 @@ function GuestPart() {
   // the computers already linked sit under this part's own title, not under the host switch above
   return (
     <div className="remote-guest">
-      <span className="aset-row-title">{t("remote.guest.connect")}</span>
-      <span className="aset-row-help">{t("remote.guest.connectHelp")}</span>
+      <small className="aset-row-help">{t("remote.guest.connectHelp")}</small>
       {hosts.length > 0 && (
         <div className="remote-list">
           {hosts.map((h) => (
@@ -262,15 +261,22 @@ function GuestPart() {
   );
 }
 
-export function RemoteSection() {
+/** The remote control view of the settings dialog (design/js/pages/settings.js remote): this
+ * computer as host, then the other computers it uses. */
+export function RemoteView() {
   const { t } = useTranslation("settings");
   return (
-    <section className="aset-sec">
-      <h5>{t("remote.title")}</h5>
+    <>
       <p className="aset-note">{t("remote.help")}</p>
-      <HostPart />
-      <GuestPart />
-    </section>
+      <section className="block">
+        <h3>{t("remote.host.title")}</h3>
+        <HostPart />
+      </section>
+      <section className="block">
+        <h3>{t("remote.guest.title")}</h3>
+        <GuestPart />
+      </section>
+    </>
   );
 }
 
