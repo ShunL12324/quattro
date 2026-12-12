@@ -9,7 +9,7 @@
     const choice=`<select id="pageName" aria-label="预览页面">${Object.entries(pages).map(([k,v])=>`<option value="${k}" ${k===page?"selected":""}>${v}</option>`).join("")}</select>`;
     guide.innerHTML=`<div class="line guide-id">${QLogo.mark({size:24})}<b>设计系统</b></div>
       <nav class="line">${Object.entries(chapters).map(([key,label])=>`<a href="#${key}" ${key===current?'aria-current="page"':""}>${label}</a>`).join("")}</nav>
-      <div class="line guide-tools">${current==="pages"?choice+`<a class="tool" target="_blank" href="page.html?p=${page}&theme=${root.dataset.theme}&motion=${root.dataset.motion}" title="打开独立窗口" aria-label="打开独立窗口">${i("external",18)}</a>`:""}
+      <div class="line guide-tools">${current==="pages"?choice+`<a class="tool" target="_blank" href="${Q.sceneLink(page)}" title="打开独立窗口" aria-label="打开独立窗口">${i("external",18)}</a>`:""}
       ${tool("theme","切换深浅主题","theme")}${tool(Q.reduced()?"play":"pause",Q.reduced()?"开启动效":"减少动效","motion")}</div>`;
     $("#pageName")?.addEventListener("change",e=>jump(e.target.value));
   }
