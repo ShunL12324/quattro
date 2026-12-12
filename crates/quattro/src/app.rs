@@ -15,6 +15,10 @@ use crate::coded::coded;
 use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions, valid_name};
 use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
+/// Text one `quattro read` returns at most (the CLI reads an answer up to 64 MiB: room for JSON
+/// escaping); older unseen messages are left for `quattro read --before`.
+pub const READ_BYTES: usize = 4 << 20;
+
 pub struct Config {
     pub home: PathBuf,
     pub port: u16,
@@ -498,12 +502,13 @@ impl App {
         }
     }
 
-    /// What a member has not seen yet; marks it seen and its routed messages read.
+    /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks
+    /// it seen and its routed messages read. Returns how many were left out too: all older than the
+    /// first returned, found with `quattro read --before`.
     pub fn read_unseen(&self, member_id: i64, limit: i64) -> Result<(Vec<Message>, i64)> {
         let db = self.db();
         let m = db.member(member_id)?;
-        let msgs: Vec<Message> =
-            db.messages(m.group_id, m.cursor, None, limit)?.into_iter().filter(|x| x.sender != m.name).collect();
+        let msgs = db.unseen(m.group_id, m.cursor, &m.name, limit, READ_BYTES)?;
         let total = db.count_unseen(m.group_id, m.cursor, &m.name)?;
         let upto = db.max_message_id(m.group_id)?;
         db.advance_cursor(m.id, upto)?;

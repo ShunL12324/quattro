@@ -378,7 +378,16 @@ impl Client {
             let port = std::env::var("QUATTRO_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT);
             format!("http://127.0.0.1:{port}")
         });
-        let agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        // a daemon that takes no connection, or sends nothing for this long, is not waited on
+        // for good (a command may take minutes: a merge; nothing coming at all is a hang)
+        let stuck = Some(std::time::Duration::from_secs(10 * 60));
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_connect(Some(std::time::Duration::from_secs(10)))
+            .timeout_per_read(stuck)
+            .timeout_per_write(stuck)
+            .build()
+            .into();
         let token = std::env::var(crate::auth::ENV)
             .ok()
             .filter(|t| !t.is_empty())
@@ -400,7 +409,9 @@ impl Client {
         };
         let mut res = res.map_err(|e| anyhow::anyhow!("cannot reach the quattro daemon at {}: {e}", self.base))?;
         let status = res.status();
-        let text = res.body_mut().read_to_string()?;
+        // (ureq stops at 10 MiB by default; a page of messages is up to crate::app::READ_BYTES of
+        // text, which JSON escaping can make several times larger)
+        let text = res.body_mut().with_config().limit(64 << 20).read_to_string()?;
         if !status.is_success() {
             let msg = serde_json::from_str::<Value>(&text)
                 .ok()

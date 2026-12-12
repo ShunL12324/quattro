@@ -1558,6 +1558,26 @@ mod tests {
         (s, g, lead)
     }
 
+    /// Unseen messages: the member's own are left out before the page is cut, and a page stays
+    /// within its bytes (the newest message always comes).
+    #[test]
+    fn unseen_pages_skip_own_messages_and_stay_within_bytes() {
+        let (s, g, _) = setup();
+        let x = MessageExtra::default();
+        let other = s.insert_message(g.id, "otto", "for you", &[], "chat", &x).unwrap();
+        for i in 0..50 {
+            s.insert_message(g.id, "kai", &format!("mine {i}"), &[], "chat", &x).unwrap();
+        }
+        let got = s.unseen(g.id, 0, "kai", 50, usize::MAX).unwrap();
+        assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), [other.id]);
+        let big = "x".repeat(1000);
+        let ids: Vec<i64> =
+            (0..5).map(|_| s.insert_message(g.id, "otto", &big, &[], "chat", &x).unwrap().id).collect();
+        let got = s.unseen(g.id, 0, "kai", 50, 2500).unwrap();
+        assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), ids[3..], "newest first, within the bytes");
+        assert_eq!(s.unseen(g.id, 0, "kai", 50, 10).unwrap().len(), 1, "the newest even when larger");
+    }
+
     #[test]
     fn legacy_lead_roles_are_cleared_and_custom_ones_kept() {
         let (s, g, lead) = setup();
