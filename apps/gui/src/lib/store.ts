@@ -47,7 +47,8 @@ export interface State {
   stagesOpen: Record<CardStatus, boolean>;
   /** How many finished cards the 已完成 stage shows (more on request). */
   doneShown: number;
-  changes: Record<number, { cwd: string; roots: ChangeRoot[] }>;
+  /** Each group's changes: its roots, and how many more the daemon left out (it lists 30). */
+  changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number }>;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** Open the newest run's log when the member page loads (from a failure notice). */
@@ -291,17 +292,17 @@ async function refreshChanges(id: number) {
   changesRequests.set(id, token);
   const current = () =>
     changesRequests.get(id) === token && state.api === api && state.groups.find((g) => g.id === id)?.cwd === cwd;
-  const save = (roots: ChangeRoot[]) => {
-    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots } } }));
+  const save = ({ roots, roots_hidden }: { roots: ChangeRoot[]; roots_hidden?: number }) => {
+    if (current()) set((s) => ({ changes: { ...s.changes, [id]: { cwd, roots, hidden: roots_hidden ?? 0 } } }));
   };
   try {
     let result = await api.changes(id, !!groupChanges(state, id));
     if (!current()) return;
-    save(result.roots);
+    save(result);
     if (result.stale) {
       result = await api.changes(id, true);
       if (!current()) return;
-      save(result.roots);
+      save(result);
     }
   } catch (e) {
     if (current() && state.active === id) actions.fail(String((e as Error).message));
@@ -316,7 +317,7 @@ async function loadGroup(id: number) {
   const [detail, messages, asks] = await Promise.all([api.group(id), api.messages(id), api.asks(id)]);
   if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
   set((s) => {
-    const merged = mergeMessages(s.messages[id], messages);
+    const merged = joinPage(s.messages[id], messages);
     const lastId = merged[merged.length - 1]?.id ?? 0;
     return {
       members: { ...s.members, [id]: sortMembers(detail.members) },
@@ -337,6 +338,20 @@ async function loadGroup(id: number) {
     };
   });
   if (state.active === id && !document.hidden) markSeen(id);
+}
+
+/** The newest messages as the daemon sends them on (re)loading a group (api.messages' default). */
+const PAGE = 200;
+
+/**
+ * The cached list joined with a newly loaded newest page. A full page that starts after the last
+ * cached message may leave out messages between them (more than a page arrived while disconnected):
+ * the page then replaces the list, so it stays one continuous run that "older" pages back from.
+ */
+function joinPage(current: Message[] = [], page: Message[]) {
+  const last = current[current.length - 1]?.id ?? 0;
+  if (page.length >= PAGE && page[0].id > last) return page;
+  return mergeMessages(current, page);
 }
 
 function mergeMessages(current: Message[] = [], incoming: Message[]) {
@@ -513,10 +528,17 @@ export const actions = {
     set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
   },
 
-  async loadOlder(id: number) {
+  /** Loads older pages until message `messageId` is in the list (a related message far back). */
+  async loadThrough(id: number, messageId: number) {
+    while ((state.messages[id]?.[0]?.id ?? 0) > messageId) {
+      if (!(await actions.loadOlder(id, 1000))) return;
+    }
+  },
+
+  async loadOlder(id: number, limit = 100) {
     const list = state.messages[id] ?? [];
     if (!list.length) return false;
-    const older = await state.api!.messages(id, { before: list[0].id, limit: 100 });
+    const older = await state.api!.messages(id, { before: list[0].id, limit });
     set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
     return older.length > 0;
   },

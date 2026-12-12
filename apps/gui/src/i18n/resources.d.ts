@@ -124,6 +124,12 @@ export interface Resources {
     "commitCount_other": "{{count}} commits";
     "ahead_one": "{{count}} commit not yet merged into {{base}}";
     "ahead_other": "{{count}} commits not yet merged into {{base}}";
+    "commitCount_more_one": "{{count}}+ commit";
+    "commitCount_more_other": "{{count}}+ commits";
+    "ahead_more_one": "{{count}}+ commit not yet merged into {{base}}";
+    "ahead_more_other": "{{count}}+ commits not yet merged into {{base}}";
+    "rootsHidden_one": "{{count}} more repository or worktree is not listed here.";
+    "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.";
     "recentCommits": "Recent git commits";
     "viewDiff": "Diff";
     "noDiff": "No differences";
