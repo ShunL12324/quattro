@@ -50,6 +50,21 @@ impl Remote {
     }
 }
 
+/// Every paired host: its entry, a client that talks only to it, and whether it is online now.
+pub(super) fn links(app: &App) -> Vec<(HostEntry, Option<reqwest::Client>, bool)> {
+    let hosts = app.remote.saved().hosts.clone();
+    let rt = app.remote.guest_rt();
+    hosts
+        .into_iter()
+        .map(|h| {
+            let live = rt.hosts.get(&h.id);
+            let client = live.and_then(|l| l.client.clone());
+            let online = live.is_some_and(|l| l.view.state == "online");
+            (h, client, online)
+        })
+        .collect()
+}
+
 pub fn list(app: &App) -> Value {
     let mut v: Vec<View> = app.remote.guest_rt().hosts.values().map(|l| l.view.clone()).collect();
     v.sort_by_key(|h| h.id);
@@ -304,7 +319,12 @@ async fn run(app: Arc<App>, id: i64, cancel: CancellationToken) {
 }
 
 /// The host's event stream, each event passed on as `remote_event`. Ok when cancelled.
-async fn events(app: &App, h: &HostEntry, client: &reqwest::Client, cancel: &CancellationToken) -> Result<(), Down> {
+async fn events(
+    app: &Arc<App>,
+    h: &HostEntry,
+    client: &reqwest::Client,
+    cancel: &CancellationToken,
+) -> Result<(), Down> {
     let req = client.get(format!("https://{}/api/events", h.address)).bearer_auth(&h.token).send();
     let mut res = tokio::select! {
         _ = cancel.cancelled() => return Ok(()),
@@ -341,7 +361,12 @@ async fn events(app: &App, h: &HostEntry, client: &reqwest::Client, cancel: &Can
             if let Some(data) = line.trim_end().strip_prefix("data:")
                 && let Ok(event) = serde_json::from_str::<Value>(data.trim_start())
             {
-                app.emit(Event::Relayed { host: h.id, event });
+                if event["kind"] == "relay" {
+                    // a message from a group there for a group here (crate::remote::relay)
+                    tokio::spawn(super::relay::take(app.clone(), h.clone(), client.clone(), event));
+                } else {
+                    app.emit(Event::Relayed { host: h.id, event });
+                }
             }
         }
     }
@@ -397,21 +422,18 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
     // loading a group) may be turned away before anything was sent, so try again a little later
     let mut tries = 0;
     let res = loop {
-        let mut req = client
-            .request(parts.method.clone(), &url)
-            .bearer_auth(&h.token)
-            .timeout(Duration::from_secs(120))
-            .body(bytes.clone());
+        let mut req = client.request(parts.method.clone(), &url).bearer_auth(&h.token).body(bytes.clone());
         if let Some(ct) = &ct {
             req = req.header(header::CONTENT_TYPE, ct.clone());
         }
-        match req.send().await {
-            Ok(r) => break r,
-            Err(e) if e.is_connect() && tries < 4 => {
+        // Limit the wait for headers; downloads and event streams can run for longer.
+        match tokio::time::timeout(Duration::from_secs(120), req.send()).await {
+            Ok(Ok(r)) => break r,
+            Ok(Err(e)) if e.is_connect() && tries < 4 => {
                 tries += 1;
                 tokio::time::sleep(Duration::from_millis(100 << tries)).await;
             }
-            Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
+            _ => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
         }
     };
     let status = res.status();
@@ -420,24 +442,15 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         set(&app, id, "failed", Some("revoked"), |_| {});
         return refuse(StatusCode::FORBIDDEN, "revoked", "the other computer removed this one; pair again");
     }
-    let ct = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut res = res;
-    let mut out: Vec<u8> = Vec::new();
-    loop {
-        match res.chunk().await {
-            Ok(Some(c)) if out.len() + c.len() <= MAX_REPLY => out.extend_from_slice(&c),
-            Ok(Some(_)) => return refuse(StatusCode::BAD_GATEWAY, "too_large", "the other computer sent too much"),
-            Ok(None) => break,
-            Err(_) => return refuse(StatusCode::BAD_GATEWAY, "remote_offline", "the other computer cannot be reached"),
-        }
+    let ct = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let mut resp = status.into_response();
+    crate::served::safe_headers(resp.headers_mut(), ct);
+    if let Some(len) = res.content_length() {
+        resp.headers_mut().insert(header::CONTENT_LENGTH, len.into());
     }
-    let mut resp = (status, out).into_response();
-    crate::served::safe_headers(resp.headers_mut(), &ct);
+    *resp.body_mut() = axum::body::Body::from_stream(res.bytes_stream());
     resp
 }
-
-/// A reply of the other computer is at most this large (attachments included).
-const MAX_REPLY: usize = 64 << 20;
 
 // ---------------------------------------------------------------- discovery
 

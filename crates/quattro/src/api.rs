@@ -128,6 +128,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/reload"), post(reload))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
+        .route(&format!("{g}/cards/{{id}}/merge"), post(merge_card))
         .route(&format!("{g}/runs"), get(list_runs))
         .route(&format!("{g}/guide/{{topic}}"), get(guide))
         .route("/api/runs/{id}/log", get(run_log))
@@ -139,6 +140,10 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/remote/hosts/{id}", axum::routing::delete(remote_forget))
         .route("/api/remote/nearby", get(remote_nearby))
         .route("/api/r/{host}/{*rest}", axum::routing::any(crate::remote::guest::proxy))
+        .route("/api/reach", get(relay_reach))
+        .route(&format!("{g}/relay-out"), post(relay_out))
+        .route(&format!("{g}/relay"), post(crate::remote::relay::from_device))
+        .route("/api/relay/{id}/ack", post(crate::remote::relay::ack))
 }
 
 fn group(app: &App, key: &str) -> anyhow::Result<Group> {
@@ -148,10 +153,21 @@ fn group(app: &App, key: &str) -> anyhow::Result<Group> {
 async fn events(
     State(app): AppState,
     remote: Option<axum::Extension<crate::remote::host::Conn>>,
+    device: Option<axum::Extension<crate::remote::host::FromDevice>>,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let remote = remote.is_some();
-    let stream = BroadcastStream::new(app.subscribe()).filter_map(move |e| {
+    let device = device.map(|axum::Extension(d)| d.id);
+    // subscribed first: a message held meanwhile comes twice at worst (the guest takes it once)
+    let live = BroadcastStream::new(app.subscribe());
+    let held = device.map(|d| crate::remote::relay::held(&app, d)).unwrap_or_default();
+    let stream = tokio_stream::iter(held.into_iter().map(Ok)).chain(live).filter_map(move |e| {
         let e = e.ok()?;
+        // a message for a paired guest computer goes out on that computer's stream only
+        if let Event::Relay { device: to, .. } = &e
+            && device != Some(*to)
+        {
+            return None;
+        }
         // a paired computer sees the groups, not this computer's IM and remote-control settings
         if remote
             && matches!(
@@ -315,9 +331,8 @@ async fn group_file(
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
     if matches!(q.raw.as_deref(), Some("1" | "true")) {
-        let (path, bytes) =
-            tokio::task::spawn_blocking(move || crate::files::bytes(&dir, &q.path, crate::files::MAX_RAW)).await??;
-        return Ok(crate::served::file(&path, bytes));
+        let path = tokio::task::spawn_blocking(move || crate::files::inside(&dir, &q.path)).await??;
+        return Ok(crate::served::file(&path).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)?.into_response())
 }
@@ -373,8 +388,8 @@ async fn library_doc(
     let g = group(&app, &key)?;
     let root = app.library_dir(g.id);
     if yes(&q.raw) {
-        let (path, bytes) = tokio::task::spawn_blocking(move || crate::library::bytes(&root, &q.name)).await??;
-        return Ok(crate::served::file(&path, bytes));
+        let path = crate::library::path(&root, &q.name)?;
+        return Ok(crate::served::file(&path).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::library::read(&root, &q.name)).await??)?.into_response())
 }
@@ -554,8 +569,7 @@ async fn attachment(
         }
         (None, None) => return Err(anyhow::anyhow!("name or path").into()),
     };
-    let bytes = tokio::fs::read(&path).await?;
-    Ok(crate::served::file(&path, bytes))
+    Ok(crate::served::file(&path).await?)
 }
 
 #[derive(Deserialize)]
@@ -672,6 +686,19 @@ async fn reload(State(app): AppState, Path(key): Path<String>, Json(b): Json<Rel
 async fn list_cards(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.db().cards(g.id)?)
+}
+
+#[derive(Deserialize)]
+struct MergeCard {
+    by: String,
+    branch: Option<String>,
+}
+
+async fn merge_card(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<MergeCard>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let report =
+        tokio::task::spawn_blocking(move || crate::merge::run(&app, &g, id, &b.by, b.branch.as_deref())).await??;
+    ok(report)
 }
 
 async fn show_card(State(app): AppState, Path((key, id)): Path<(String, i64)>) -> ApiResult {
@@ -816,4 +843,19 @@ async fn remote_forget(State(app): AppState, Path(id): Path<i64>) -> ApiResult {
 
 async fn remote_nearby(State(app): AppState) -> Json<Value> {
     Json(json!(crate::remote::guest::nearby(&app).await))
+}
+
+// ---------------------------------------------------------------- leads across groups (crate::remote::relay)
+
+async fn relay_reach(State(app): AppState) -> ApiResult {
+    ok(crate::remote::relay::reach(&app).await?)
+}
+
+async fn relay_out(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Json(b): Json<crate::remote::relay::Out>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(crate::remote::relay::send(&app, g, b).await?)
 }

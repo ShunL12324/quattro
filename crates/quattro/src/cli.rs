@@ -41,14 +41,21 @@ pub enum Cmd {
     Say {
         #[arg(long)]
         file: Option<PathBuf>,
-        /// A file to post with the message (an image is shown in the chat); repeatable
+        /// A file to post with the message (an image is shown in the chat); repeatable. A folder
+        /// attaches every file in it; `*` and `?` in the file name pick matching files
         #[arg(long = "attach")]
         attach: Vec<PathBuf>,
         /// Lead only: also push it to the boss on the group's IM channel (WeChat …)
         #[arg(long)]
         im: bool,
+        /// Lead only: send it to another group's lead (`NAME`, or `NAME@COMPUTER` on another
+        /// computer; see `quattro groups`); repeatable or comma-separated. A copy stays here
+        #[arg(long = "to", value_delimiter = ',')]
+        to: Vec<String>,
         text: Vec<String>,
     },
+    /// The groups a lead can write to with `quattro say --to` (here and on paired computers)
+    Groups,
     /// Ask the boss for a decision (lead only). It waits in the boss's open decisions until the boss answers.
     Ask {
         #[arg(long)]
@@ -84,6 +91,14 @@ pub enum Cmd {
     /// Create or change cards
     #[command(subcommand)]
     Card(CardCmd),
+    /// Integrate a reviewed card, close it, and clean up its branch and worktree
+    Merge {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        /// Local source branch (default: q/<card>-<slug>)
+        #[arg(long)]
+        branch: Option<String>,
+    },
     /// Add a member to the team (lead only)
     Recruit {
         name: String,
@@ -136,7 +151,7 @@ pub enum CardCmd {
     /// Add a card
     Add {
         title: String,
-        /// Assignee
+        /// Assignee, notified with the new card number when work can start
         #[arg(long)]
         to: Option<String>,
         #[arg(long, default_value = "")]
@@ -374,6 +389,60 @@ fn upload(ctx: &Ctx, files: &[PathBuf]) -> Result<Vec<String>> {
         .collect()
 }
 
+/// `--attach` as given: a folder means every file in it, `*`/`?` in the last part pick files.
+fn expand(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let mut out = vec![];
+    for p in paths {
+        if p.is_dir() {
+            let mut files: Vec<PathBuf> =
+                std::fs::read_dir(p)?.flatten().map(|e| e.path()).filter(|f| f.is_file()).collect();
+            files.sort();
+            out.extend(files);
+            continue;
+        }
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if !name.contains(['*', '?']) {
+            out.push(p.clone());
+            continue;
+        }
+        let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?
+            .flatten()
+            .filter(|e| e.path().is_file() && wildcard(&name, &e.file_name().to_string_lossy()))
+            .map(|e| e.path())
+            .collect();
+        if files.is_empty() {
+            bail!("no file matches {}", p.display());
+        }
+        files.sort();
+        out.extend(files);
+    }
+    Ok(out)
+}
+
+/// `*` (any run) and `?` (one character) against a whole name.
+fn wildcard(pattern: &str, name: &str) -> bool {
+    let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
+    let (mut i, mut j, mut star, mut mark) = (0, 0, None, 0);
+    while j < n.len() {
+        if i < p.len() && (p[i] == '?' || p[i] == n[j]) {
+            i += 1;
+            j += 1;
+        } else if i < p.len() && p[i] == '*' {
+            star = Some(i);
+            mark = j;
+            i += 1;
+        } else if let Some(s) = star {
+            i = s + 1;
+            mark += 1;
+            j = mark;
+        } else {
+            return false;
+        }
+    }
+    p[i..].iter().all(|c| *c == '*')
+}
+
 /// The message's text: from --file, the words given, or stdin. With attachments and nothing else,
 /// the message is just the files (stdin is not waited on).
 fn message_text(file: Option<PathBuf>, text: Vec<String>, has_files: bool) -> Result<String> {
@@ -468,8 +537,26 @@ pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::new(cli.group)?;
     let c = &ctx.client;
     match cli.cmd {
-        Cmd::Say { file, attach, im, text } => {
-            let attachments = upload(&ctx, &attach)?;
+        Cmd::Say { file, attach, im, to, text } if !to.is_empty() => {
+            if im {
+                bail!("--im and --to go in separate messages");
+            }
+            let attachments = upload(&ctx, &expand(&attach)?)?;
+            let text = message_text(file, text, !attachments.is_empty())?;
+            let v: Value = c.json(
+                "POST",
+                &ctx.path("/relay-out"),
+                Some(json!({ "by": ctx.me, "text": text, "attachments": attachments, "to": to })),
+            )?;
+            println!("posted #{} here", v["id"]);
+            for t in v["to"].as_array().into_iter().flatten() {
+                let state = t["state"].as_str().unwrap_or("?");
+                let why = t["error"].as_str().map(|e| format!(": {e}")).unwrap_or_default();
+                println!("  → {}: {state}{why}", t["address"].as_str().unwrap_or("?"));
+            }
+        }
+        Cmd::Say { file, attach, im, to: _, text } => {
+            let attachments = upload(&ctx, &expand(&attach)?)?;
             let text = message_text(file, text, !attachments.is_empty())?;
             let v: Value = c.json(
                 "POST",
@@ -479,7 +566,7 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
         Cmd::Ask { file, attach, im, text } => {
-            let attachments = upload(&ctx, &attach)?;
+            let attachments = upload(&ctx, &expand(&attach)?)?;
             let text = message_text(file, text, !attachments.is_empty())?;
             let v: Value = c.json(
                 "POST",
@@ -559,6 +646,16 @@ pub fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Card(cmd) => card(&ctx, cmd)?,
         Cmd::Lib { cmd } => lib(&ctx, cmd)?,
+        Cmd::Merge { id, branch } => {
+            let report: String = c.json(
+                "POST",
+                &ctx.path(&format!("/cards/{id}/merge")),
+                Some(json!({
+                    "by": ctx.me, "branch": branch
+                })),
+            )?;
+            println!("{report}");
+        }
         Cmd::Recruit { name, cfg } => {
             let mut body = cfg.json();
             body["name"] = json!(name);
@@ -590,6 +687,19 @@ pub fn run(cli: Cli) -> Result<()> {
             print!("{}", c.send("GET", &ctx.path(&format!("/guide/{topic}{member}")), None)?);
         }
         Cmd::Whoami => println!("{} in group {}", ctx.me, ctx.group),
+        Cmd::Groups => {
+            let all: Vec<Value> = c.json("GET", "/api/reach", None)?;
+            for g in all {
+                let s = |k: &str| g[k].as_str().unwrap_or("").to_string();
+                let state = match (g["online"].as_bool() == Some(true), g["name"].is_null()) {
+                    (_, true) => "offline: its groups are not listed".to_string(),
+                    (true, _) => format!("lead {} · folder {}", s("lead"), s("folder")),
+                    (false, _) => format!("lead {} · offline", s("lead")),
+                };
+                let wrote = if g["wrote_to_you"] == true { " · wrote to you (answer only)" } else { "" };
+                println!("{} · {state}{wrote}", s("address"));
+            }
+        }
         Cmd::Models { .. } => unreachable!("handled before group resolution"),
         Cmd::Configure { name, cfg } => {
             let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(cfg.json()))?;
@@ -834,7 +944,16 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
 
 #[cfg(test)]
 mod tests {
-    use super::check_text;
+    use super::{check_text, wildcard};
+
+    #[test]
+    fn attach_wildcards() {
+        assert!(wildcard("*.png", "shot.png"));
+        assert!(wildcard("s?ot*.png", "shot-2.png"));
+        assert!(!wildcard("*.png", "shot.png.txt"));
+        assert!(wildcard("*", "anything"));
+        assert!(!wildcard("a?", "a"));
+    }
 
     #[test]
     fn text_a_shell_rewrote_is_refused() {

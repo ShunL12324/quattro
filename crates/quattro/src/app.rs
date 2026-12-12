@@ -316,12 +316,10 @@ impl App {
                 targets.push(lead);
             }
             for m in targets {
-                db.route(m.id, msg.id)?;
-                routed.push(m.id);
-                // A new request revives a member that failed or was stopped.
-                if m.status == "error" || m.status == "stopped" {
-                    woken.push(db.set_status(m.id, "idle", "")?);
+                if let Some(member) = db.wake_with(m, msg.id)? {
+                    woken.push(member);
                 }
+                routed.push(m.id);
             }
             (msg, woken, group, routed)
         };
@@ -332,6 +330,45 @@ impl App {
         }
         if let Some(g) = group {
             self.emit(Event::Group { group: g });
+        }
+        self.wake.notify_one();
+        Ok(msg)
+    }
+
+    /// A message from another group's lead (crate::remote::relay), `from` = `{group, lead,
+    /// computer}` (computer: null when it is this one). It is posted as `lead@<group>` (a name no
+    /// member can have), wakes this group's lead only, and counts against the chain budget like
+    /// any message from an agent.
+    pub fn relay_in(
+        &self,
+        group_id: i64,
+        from: serde_json::Value,
+        text: &str,
+        attachments: Vec<String>,
+    ) -> Result<Message> {
+        let text = text.trim();
+        if text.is_empty() && attachments.is_empty() {
+            return Err(coded("message_empty", json!({}), "empty message"));
+        }
+        let sender = format!("lead@{}", from["group"].as_str().unwrap_or("?"));
+        let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
+        let (msg, lead, revived) = {
+            let db = self.db();
+            let members = db.members(group_id)?;
+            let Some(lead) = members.iter().find(|m| m.is_lead) else { bail!("that group has no lead") };
+            let msg = db.insert_message(group_id, &sender, text, std::slice::from_ref(&lead.name), "chat", &extra)?;
+            db.route(lead.id, msg.id)?;
+            let revived = if lead.status == "error" || lead.status == "stopped" {
+                Some(db.set_status(lead.id, "idle", "")?)
+            } else {
+                None
+            };
+            (msg, lead.id, revived)
+        };
+        self.emit(Event::Message { group_id, message: msg.clone() });
+        self.deliver_live(group_id, &[lead]);
+        if let Some(m) = &revived {
+            self.emit_member(m);
         }
         self.wake.notify_one();
         Ok(msg)
@@ -698,10 +735,23 @@ impl App {
             bail!("the card needs a title");
         }
         let assignee = assignee.filter(|a| !a.is_empty());
-        if let Some(a) = assignee {
-            self.member(group_id, a)?;
+        let mut handoff = None;
+        let card = self.change_cards(group_id, |db| {
+            let (card, message) = db.create_card(group_id, title.trim(), body, assignee, by, parent, after)?;
+            handoff = message;
+            Ok(card)
+        })?;
+        if let Some(handoff) = handoff {
+            self.emit(Event::Message { group_id, message: handoff.message });
+            if let Some(member) = handoff.revived {
+                self.emit_member(&member);
+            }
+            if let Some(id) = handoff.recipient {
+                self.deliver_live(group_id, &[id]);
+                self.wake.notify_one();
+            }
         }
-        self.change_cards(group_id, |db| db.create_card(group_id, title.trim(), body, assignee, by, parent, after))
+        Ok(card)
     }
 
     pub fn update_card(&self, group_id: i64, id: i64, patch: CardPatch) -> Result<Card> {
@@ -1015,13 +1065,37 @@ mod tests {
         let k2 = app.create_card(g.id, "lead", "k2", "", Some("kai"), Some(p.id), &[k1.id]).unwrap();
         let next = app.create_card(g.id, "lead", "next", "", Some("kai"), None, &[p.id]).unwrap();
         set_status(&app, &g, k1.id, "done");
-        assert_eq!(woken_by(&app, &g, "kai"), ["card_ready"], "k2 can start");
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_assigned", "card_ready"], "k2 can start");
         assert!(woken_by(&app, &g, "lead").is_empty());
         set_status(&app, &g, k2.id, "done");
         assert_eq!(app.db().card(g.id, p.id).unwrap().status, "done");
         assert_eq!(woken_by(&app, &g, "lead"), ["card_children_done"]);
-        assert_eq!(woken_by(&app, &g, "kai"), ["card_ready", "card_ready"], "then `next`");
+        assert_eq!(woken_by(&app, &g, "kai"), ["card_assigned", "card_ready", "card_ready"], "then `next`");
         assert!(app.db().card(g.id, next.id).unwrap().waiting_on.is_empty());
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn ready_assignments_post_the_allocated_id_and_only_wake_the_owner() {
+        let (app, g, home) = team_app("assign");
+        let kai = app.member(g.id, "kai").unwrap();
+        app.db().set_status(kai.id, "stopped", "").unwrap();
+        let prerequisite = app.create_card(g.id, "lead", "prep", "", None, None, &[]).unwrap();
+        set_status(&app, &g, prerequisite.id, "done");
+        let card =
+            app.create_card(g.id, "lead", "review @lead @all", "", Some("kai"), None, &[prerequisite.id]).unwrap();
+        let pending = app.db().pending(kai.id).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].text, format!("@kai #card-{} review @lead @all", card.id));
+        assert_eq!(pending[0].mentions, ["kai"]);
+        assert_eq!(app.member(g.id, "kai").unwrap().status, "idle");
+        assert!(woken_by(&app, &g, "lead").is_empty());
+        let own = app.create_card(g.id, "kai", "my follow-up", "", Some("kai"), None, &[]).unwrap();
+        assert_eq!(app.db().pending(kai.id).unwrap().len(), 1);
+        let last = app.db().max_message_id(g.id).unwrap();
+        assert_eq!(app.db().message(g.id, last).unwrap().text, format!("@kai #card-{} my follow-up", own.id));
+        assert!(app.create_card(g.id, "lead", "invalid", "", Some("nobody"), None, &[]).is_err());
+        assert_eq!(app.db().max_message_id(g.id).unwrap(), last);
         let _ = std::fs::remove_dir_all(home);
     }
 

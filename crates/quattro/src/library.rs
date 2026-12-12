@@ -256,11 +256,13 @@ pub fn read(root: &Path, name: &str) -> Result<Read> {
     Ok(Read { doc: d, path: path.to_string_lossy().replace('\\', "/"), text })
 }
 
-/// A document's bytes as stored (header included), for downloads.
-pub fn bytes(root: &Path, name: &str) -> Result<(PathBuf, Vec<u8>)> {
+/// A document's file as stored (header included), for downloads.
+pub fn path(root: &Path, name: &str) -> Result<PathBuf> {
     let path = file(root, name)?;
-    let bytes = std::fs::read(&path).map_err(|_| not_found(name))?;
-    Ok((path, bytes))
+    if !path.is_file() {
+        return Err(not_found(name));
+    }
+    Ok(path)
 }
 
 /// The folder a document's earlier versions are kept in.

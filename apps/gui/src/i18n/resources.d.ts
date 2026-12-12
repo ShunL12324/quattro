@@ -303,6 +303,7 @@ export interface Resources {
     "treeLabel": "Project files";
     "back": "Back to files";
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
+    "download": "Download and open";
   };
   "members": {
     "page": {
@@ -377,6 +378,7 @@ export interface Resources {
     };
   };
   "notices": {
+    "card_assigned": "@{{member}} #card-{{card}} {{title}}";
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";

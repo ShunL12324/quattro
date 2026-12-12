@@ -16,6 +16,13 @@ pub struct Store {
     conn: Connection,
 }
 
+/// A committed handoff to broadcast and, when the assignee is running, deliver live.
+pub struct CardHandoff {
+    pub message: Message,
+    pub recipient: Option<i64>,
+    pub revived: Option<Member>,
+}
+
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY,
@@ -134,6 +141,22 @@ CREATE TABLE IF NOT EXISTS runs (
     -- set when a daemon handing over leaves the run to its successor (what the engine needs to
     -- follow the turn on); cleared when the successor takes it
     handoff TEXT
+);
+-- Messages from a group here to a group on a paired guest computer (crate::relay): the guest picks
+-- them up over its event stream and acknowledges each; held while it is away.
+CREATE TABLE IF NOT EXISTS relay_out (
+    id INTEGER PRIMARY KEY,
+    device_id INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+-- Groups on paired guest computers that wrote to a group here: they can be answered.
+CREATE TABLE IF NOT EXISTS relay_peers (
+    device_id INTEGER NOT NULL,
+    group_name TEXT NOT NULL,
+    lead TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    PRIMARY KEY (device_id, group_name)
 );
 "#;
 
@@ -841,6 +864,59 @@ impl Store {
         Ok(self.conn.query_row("SELECT * FROM messages WHERE id = ?", [id], message_row)?)
     }
 
+    // ------------------------------------------------------------ cross-group messages (crate::relay)
+
+    /// Holds a message for a paired guest computer until it acknowledges it; returns its id.
+    pub fn relay_hold(&self, device_id: i64, payload: &serde_json::Value) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO relay_out (device_id, payload, created_at) VALUES (?, ?, ?)",
+            params![device_id, payload.to_string(), now()],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// The messages held for a guest computer, oldest first: (id, payload).
+    pub fn relay_held(&self, device_id: i64) -> Result<Vec<(i64, serde_json::Value)>> {
+        let mut st = self.conn.prepare("SELECT id, payload FROM relay_out WHERE device_id = ? ORDER BY id")?;
+        let rows = st.query_map([device_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = vec![];
+        for r in rows {
+            let (id, p) = r?;
+            out.push((id, serde_json::from_str(&p).unwrap_or_default()));
+        }
+        Ok(out)
+    }
+
+    /// The guest computer has it: no longer held.
+    pub fn relay_delivered(&self, device_id: i64, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM relay_out WHERE id = ? AND device_id = ?", params![id, device_id])?;
+        Ok(())
+    }
+
+    /// A guest group wrote here: it can be answered (`quattro groups` lists it).
+    pub fn relay_peer(&self, device_id: i64, group_name: &str, lead: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO relay_peers (device_id, group_name, lead, last_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (device_id, group_name) DO UPDATE SET lead = excluded.lead, last_at = excluded.last_at",
+            params![device_id, group_name, lead, now()],
+        )?;
+        Ok(())
+    }
+
+    /// (device id, group name, lead) of every guest group that wrote here.
+    pub fn relay_peers(&self) -> Result<Vec<(i64, String, String)>> {
+        let mut st = self.conn.prepare("SELECT device_id, group_name, lead FROM relay_peers ORDER BY last_at DESC")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A guest computer was removed: nothing is held for it or answered to it any more.
+    pub fn relay_forget(&self, device_id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM relay_out WHERE device_id = ?", [device_id])?;
+        self.conn.execute("DELETE FROM relay_peers WHERE device_id = ?", [device_id])?;
+        Ok(())
+    }
+
     pub fn message(&self, group_id: i64, id: i64) -> Result<Message> {
         self.conn
             .query_row("SELECT * FROM messages WHERE group_id = ? AND id = ?", params![group_id, id], message_row)
@@ -911,6 +987,14 @@ impl Store {
             params![member_id, message_id],
         )?;
         Ok(())
+    }
+
+    pub fn wake_with(&self, member: &Member, message_id: i64) -> Result<Option<Member>> {
+        self.route(member.id, message_id)?;
+        if matches!(member.status.as_str(), "error" | "stopped") {
+            return Ok(Some(self.set_status(member.id, "idle", "")?));
+        }
+        Ok(None)
     }
 
     /// Idle members with unclaimed, unacked routed messages.
@@ -1025,8 +1109,9 @@ impl Store {
         by: &str,
         parent: Option<i64>,
         after: &[i64],
-    ) -> Result<Card> {
+    ) -> Result<(Card, Option<CardHandoff>)> {
         let tx = self.conn.unchecked_transaction()?;
+        let owner = assignee.map(|name| self.member_by_name(group_id, name)).transpose()?;
         let t = now();
         self.conn.execute(
             "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -1035,8 +1120,26 @@ impl Store {
         let id = self.conn.last_insert_rowid();
         let link = Some(after.to_vec()).filter(|a| !a.is_empty());
         self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
+        let card = self.card(group_id, id)?;
+        let handoff = if let Some(owner) = owner.filter(|_| card.waiting_on.is_empty()) {
+            let notice = crate::coded::Notice::card_assigned(card.id, &card.title, &owner.name);
+            let extra = MessageExtra { meta: Some(notice.meta()), ..Default::default() };
+            let message = self.insert_message(
+                group_id,
+                crate::model::SYSTEM,
+                &notice.text,
+                std::slice::from_ref(&owner.name),
+                "system",
+                &extra,
+            )?;
+            let recipient = (by != owner.name).then_some(owner.id);
+            let revived = if recipient.is_some() { self.wake_with(&owner, message.id)? } else { None };
+            Some(CardHandoff { message, recipient, revived })
+        } else {
+            None
+        };
         tx.commit()?;
-        self.card(group_id, id)
+        Ok((card, handoff))
     }
 
     pub fn update_card(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<Card> {
@@ -1340,9 +1443,20 @@ mod tests {
     }
 
     #[test]
+    fn failed_handoff_rolls_back_the_card_and_message() {
+        let (s, g, _) = setup();
+        s.conn
+            .execute_batch("CREATE TRIGGER fail_route BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'test'); END;")
+            .unwrap();
+        assert!(s.create_card(g.id, "t", "", Some("lead"), "boss", None, &[]).is_err());
+        assert!(s.cards(g.id).unwrap().is_empty());
+        assert_eq!(s.max_message_id(g.id).unwrap(), 0);
+    }
+
+    #[test]
     fn card_patch() {
         let (s, g, _) = setup();
-        let c = s.create_card(g.id, "t", "", Some("fe"), "lead", None, &[]).unwrap();
+        let (c, _) = s.create_card(g.id, "t", "", Some("lead"), "lead", None, &[]).unwrap();
         let c = s
             .update_card(
                 g.id,
@@ -1380,9 +1494,9 @@ mod tests {
     #[test]
     fn a_parent_follows_its_subtasks() {
         let (s, g, _) = setup();
-        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
-        let b = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[]).unwrap();
         let card = |id| s.card(g.id, id).unwrap();
         assert_eq!(card(p.id).children, [a.id, b.id]);
         assert_eq!(card(a.id).parent, Some(p.id));
@@ -1407,10 +1521,10 @@ mod tests {
     #[test]
     fn subtasks_go_one_level_deep() {
         let (s, g, _) = setup();
-        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let a = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
         assert!(s.create_card(g.id, "a1", "", None, "lead", Some(a.id), &[]).is_err());
-        let other = s.create_card(g.id, "other", "", None, "lead", None, &[]).unwrap();
+        let (other, _) = s.create_card(g.id, "other", "", None, "lead", None, &[]).unwrap();
         let under = CardPatch { parent: Some(other.id), ..Default::default() };
         assert!(s.update_card(g.id, p.id, &under).is_err(), "a parent cannot become a subtask");
         assert!(s.create_card(g.id, "x", "", None, "lead", Some(999), &[]).is_err());
@@ -1420,9 +1534,9 @@ mod tests {
     #[test]
     fn dependencies_cannot_loop() {
         let (s, g, _) = setup();
-        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
-        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
-        let c = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        let (c, _) = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
         let link =
             |id: i64, to: i64| s.update_card(g.id, id, &CardPatch { link: Some(vec![to]), ..Default::default() });
         assert!(link(a.id, c.id).is_err(), "a → c → b → a");
@@ -1431,8 +1545,8 @@ mod tests {
         assert_eq!(s.card(g.id, c.id).unwrap().after, [a.id, b.id]);
         assert_eq!(s.card(g.id, a.id).unwrap().unblocks, [b.id, c.id]);
         // a subtask waiting on its own parent would wait forever
-        let p = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let k = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
+        let (k, _) = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[]).unwrap();
         assert!(link(k.id, p.id).is_err());
         let unlink = CardPatch { unlink: Some(vec![a.id]), ..Default::default() };
         assert_eq!(s.update_card(g.id, c.id, &unlink).unwrap().after, [b.id]);
@@ -1441,8 +1555,8 @@ mod tests {
     #[test]
     fn a_waiting_card_cannot_start() {
         let (s, g, _) = setup();
-        let a = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
-        let b = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
         assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
         let e = mv(&s, &g, b.id, "doing").unwrap_err();
         assert_eq!(code(e), Some("card_waiting"));
