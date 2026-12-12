@@ -72,7 +72,7 @@ export function TaskRow({
             <span className="task-owner none">{t("unassigned")}</span>
           )}
           <TaskTags card={card} waiting={waiting} />
-          <span className="fill" />
+          <span className="grow" />
           {kids.length > 0 && (
             <span className="task-count" title={t("progress", { done: kidsDone, total: kids.length })}>
               {kidsDone} / {kids.length}

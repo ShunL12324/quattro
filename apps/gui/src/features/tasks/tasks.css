@@ -212,12 +212,6 @@
   color: var(--text-4);
 }
 
-.task-meta .fill,
-.task-who .fill,
-.task-actions .fill {
-  flex: 1;
-}
-
 .task-count,
 .task-id {
   flex: none;
