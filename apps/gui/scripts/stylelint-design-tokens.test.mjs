@@ -9,7 +9,8 @@ const problems = async (code) => {
   return results[0].warnings.map((w) => w.text.split(/ in "| is /)[0]);
 };
 
-describe("quattro/design-tokens", () => {
+// stylelint loads its whole config on the first lint: slow while `pnpm check` runs tsc and eslint alongside
+describe("quattro/design-tokens", { timeout: 30000 }, () => {
   it("accepts tokens, the design's own literals and keywords", async () => {
     const css = `.a {
       padding: var(--sm) var(--md); margin: 0 calc(-1 * var(--xs)); gap: var(--tight);
