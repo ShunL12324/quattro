@@ -91,12 +91,13 @@
 }
 
 .pset {
-  --setting-gap: var(--md);
-
   display: flex;
   flex-direction: column;
-  gap: var(--setting-gap);
+  gap: var(--lg);
   min-width: 0;
+
+  /* with the tab body's inset, content starts 20 px from the panel's edge (design .group-fields) */
+  padding: var(--xs) var(--row-pad) var(--md);
 }
 
 .pset-row {
@@ -125,7 +126,7 @@
 
 .pset-delete {
   align-self: flex-start;
-  margin-top: var(--xs);
+  margin-left: calc(-1 * var(--control-pad));
 }
 
 .pset-delete:hover {
@@ -520,8 +521,17 @@
 .pset > .section-title h3 {
   margin: 0;
   font: var(--item);
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-1);
+}
+
+/* the short-control settings and the delete action are divided from what comes before */
+.pset > .pset-row:has(.row-setting),
+.pset > .pset-end {
+  border-top: var(--hair) solid var(--line-faint);
+  padding-top: var(--md);
+  margin-top: calc(-1 * var(--xs));
 }
 
 .pset .row-setting {
@@ -529,16 +539,4 @@
   padding: 0;
   border: 0;
   margin: 0;
-}
-
-/* deleting the group is a danger text button whose text starts on the shared left edge */
-.pset .pset-delete {
-  padding-inline: 0;
-  height: auto;
-  background: none;
-}
-
-.pset .pset-delete:hover {
-  background: none;
-  text-decoration: underline;
 }
