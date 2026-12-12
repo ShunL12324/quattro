@@ -1,45 +1,135 @@
 (() => {
   const { $, i, av, tool, btn, toggle, row, seg, sheet, root } = Q;
-  const field = (title,value="") => `<label class="stack">${title}<input class="field" value="${value}"></label>`;
-  const engines = [["claude","Claude Code"],["codex","Codex"],["agy","Antigravity"]];
-  const engineSelect = ()=>seg(engines.map(([k,n])=>[k,QEngines.engineMark(k,{size:15})+n]),"codex");
-  const footer = (title,action="confirm")=>`<div class="line"><span class="fill"></span>${btn("取消","dismiss","","ghost")}${btn(title,action,"","primary")}</div>`;
-  const panel = (title,...rows)=>`<section class="block stack"><h3>${title}</h3>${rows.join("")}</section>`;
+  const field = (title, value = "") => `<label class="stack">${title}<input class="field" value="${value}"></label>`;
+  const engines = [
+    ["claude", "Claude Code"],
+    ["codex", "Codex"],
+    ["agy", "Antigravity"],
+  ];
+  const engineSelect = () =>
+    seg(
+      engines.map(([k, n]) => [k, QEngines.engineMark(k, { size: 15 }) + n]),
+      "codex",
+    );
+  const footer = (title, action = "confirm") =>
+    `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn(title, action, "", "primary")}</div>`;
+  const panel = (title, ...rows) => `<section class="block stack"><h3>${title}</h3>${rows.join("")}</section>`;
   const dialogs = {
-    settings:()=>["设置",
-      panel("Quattro",row("版本 0.1.19",btn("检查更新","updates","retry","mini")))+
-      panel("外观",row("主题",seg([["graphite","深色"],["paper","浅色"]],root.dataset.theme,"theme")),
-        row("减少动态效果",toggle("减少动态效果",Q.reduced()).replace('data-act="toggle"','data-act="motion"')),
-        row("语言",'<select aria-label="语言"><option>简体中文</option><option>English</option></select>'))+
-      panel("通知与连接",row("待你决定时通知",toggle("通知")),row("远程控制",btn("管理","remote","link","mini")),
-        row("聊天应用",btn("连接","pair","plus","mini"),"微信与飞书"))+
-      panel("本机引擎",...engines.map(([k,n])=>row(`<span class="line">${QEngines.engineMark(k,{size:16})}${n}</span>`,btn("配置","edit","dial","mini"))))],
-    remote:()=>["远程控制",panel("这台电脑",row("允许其他电脑连接",toggle("允许连接"),"工作室 · Windows"),
-        row("已授权的设备",btn("添加设备","pair","plus","mini")),row("Shun 的 MacBook",btn("撤销授权","revoke","","mini destructive"),"上次访问 · 今天 14:21"))+
-      panel("其他电脑",row("Shun 的 MacBook",btn("查看群","remoteGroup","arrow-right","mini"),"2 个可访问的群"),
-        row("办公室 Mac mini",btn("重试","reconnect","retry","mini"),"暂时离线"))+
-      `<div class="spread">${btn("设置","settings","reply","ghost")}${btn("连接其他电脑","pair","link","primary")}</div>`],
-    palette:()=>["搜索",`<input class="field" placeholder="搜索群、成员、消息和任务" aria-label="搜索" data-filter>
-      <div class="stack">${[["quartet","Quattro","群","chat"],["person","mira","成员","profile"],["tasks","#104 群资料库支持浏览、编辑和恢复版本","任务","task"],["library","四季布偶.svg","资料","libraryDoc"],["dial","远程控制","设置","remote"]].map(([ic,text,kind,act])=>`<button class="line palette-entry" data-act="${act}">${i(ic)}${text}<small>${kind}</small></button>`).join("")}<small hidden>没有匹配的结果</small></div>`],
-    new:()=>["新建群",field("群名","设计团队")+field("工作目录","C:/Projects/design")+panel("负责人",engineSelect(),field("工作说明","协调成员，整理交付内容"))+footer("创建群")],
-    recruit:()=>["添加成员",`<div class="line">${av("tapir",56)}<div class="fill">${field("名字","rex")}</div></div>${field("职责","自动化测试")}${engineSelect()}${row("模型",'<select aria-label="模型"><option>引擎默认</option><option>GPT-6.3 Astra</option></select>')}${footer("添加")}`],
-    art:()=>["四季布偶.svg",sheet()],
-    stop:()=>["停止本轮工作？","已经写入的改动会保留。"+footer("停止")],
-    versions:()=>["版本记录",row("今天 14:19 · mira","当前版本")+row("今天 14:17 · iris",btn("恢复","restore","retry","mini"))],
-    restore:()=>["恢复这个版本？","将用选中的内容新增一个版本，原有记录不会丢失。"+footer("恢复")],
-    createDoc:()=>["新建资料",field("文件名","协作约定.md")+field("摘要")+'<textarea class="field" placeholder="Markdown 正文"></textarea>'+footer("保存")],
-    pair:()=>["连接其他电脑",field("设备地址")+field("配对码")+footer("连接")],
-    log:()=>["运行日志",`<pre>14:17:06  read   attachments.ts\n14:18:42  test   pnpm test library\n14:19:03  edit   LibraryTab.tsx</pre>`],
+    settings: () => [
+      "设置",
+      panel("Quattro", row("版本 0.1.19", btn("检查更新", "updates", "retry", "mini"))) +
+        panel(
+          "外观",
+          row(
+            "主题",
+            seg(
+              [
+                ["graphite", "深色"],
+                ["paper", "浅色"],
+              ],
+              root.dataset.theme,
+              "theme",
+            ),
+          ),
+          row("减少动态效果", toggle("减少动态效果", Q.reduced()).replace('data-act="toggle"', 'data-act="motion"')),
+          row("语言", '<select aria-label="语言"><option>简体中文</option><option>English</option></select>'),
+        ) +
+        panel(
+          "通知与连接",
+          row("待你决定时通知", toggle("通知")),
+          row("远程控制", btn("管理", "remote", "link", "mini")),
+          row("聊天应用", btn("连接", "pair", "plus", "mini"), "微信与飞书"),
+        ) +
+        panel(
+          "本机引擎",
+          ...engines.map(([k, n]) =>
+            row(
+              `<span class="line">${QEngines.engineMark(k, { size: 16 })}${n}</span>`,
+              btn("配置", "edit", "dial", "mini"),
+            ),
+          ),
+        ),
+    ],
+    remote: () => [
+      "远程控制",
+      panel(
+        "这台电脑",
+        row("允许其他电脑连接", toggle("允许连接"), "工作室 · Windows"),
+        row("已授权的设备", btn("添加设备", "pair", "plus", "mini")),
+        row("Shun 的 MacBook", btn("撤销授权", "revoke", "", "mini destructive"), "上次访问 · 今天 14:21"),
+      ) +
+        panel(
+          "其他电脑",
+          row("Shun 的 MacBook", btn("查看群", "remoteGroup", "arrow-right", "mini"), "2 个可访问的群"),
+          row("办公室 Mac mini", btn("重试", "reconnect", "retry", "mini"), "暂时离线"),
+        ) +
+        `<div class="spread">${btn("设置", "settings", "reply", "ghost")}${btn("连接其他电脑", "pair", "link", "primary")}</div>`,
+    ],
+    palette: () => [
+      "搜索",
+      `<input class="field" placeholder="搜索群、成员、消息和任务" aria-label="搜索" data-filter>
+      <div class="stack">${[
+        ["quartet", "Quattro", "群", "chat"],
+        ["person", "mira", "成员", "profile"],
+        ["tasks", "#104 群资料库支持浏览、编辑和恢复版本", "任务", "task"],
+        ["library", "四季布偶.svg", "资料", "libraryDoc"],
+        ["dial", "远程控制", "设置", "remote"],
+      ]
+        .map(
+          ([ic, text, kind, act]) =>
+            `<button class="line palette-entry" data-act="${act}">${i(ic)}${text}<small>${kind}</small></button>`,
+        )
+        .join("")}<small hidden>没有匹配的结果</small></div>`,
+    ],
+    new: () => [
+      "新建群",
+      field("群名", "设计团队") +
+        field("工作目录", "C:/Projects/design") +
+        panel("负责人", engineSelect(), field("工作说明", "协调成员，整理交付内容")) +
+        footer("创建群"),
+    ],
+    recruit: () => [
+      "添加成员",
+      `<div class="line">${av("tapir", 56)}<div class="fill">${field("名字", "rex")}</div></div>${field("职责", "自动化测试")}${engineSelect()}${row("模型", '<select aria-label="模型"><option>引擎默认</option><option>GPT-6.3 Astra</option></select>')}${footer("添加")}`,
+    ],
+    art: () => ["四季布偶.svg", sheet()],
+    stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
+    docMenu: () => ["资料操作", btn("删除资料", "deleteDoc", "trash", "destructive")],
+    deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
+    editDoc: (app) => [
+      "编辑资料",
+      `<textarea class="field edit-doc">${Q.esc($(".detail .block", app).innerText)}</textarea>` + footer("保存"),
+    ],
+    versions: () => [
+      "版本记录",
+      row("今天 14:19 · mira", "当前版本") + row("今天 14:17 · iris", btn("恢复", "restore", "retry", "mini")),
+    ],
+    restore: () => ["恢复这个版本？", "将用选中的内容新增一个版本，原有记录不会丢失。" + footer("恢复")],
+    createDoc: () => [
+      "新建资料",
+      field("文件名", "协作约定.md") +
+        field("摘要") +
+        '<textarea class="field" placeholder="Markdown 正文"></textarea>' +
+        footer("保存"),
+    ],
+    pair: () => ["连接其他电脑", field("设备地址") + field("配对码") + footer("连接")],
+    log: () => [
+      "运行日志",
+      `<pre>14:17:06  read   attachments.ts\n14:18:42  test   pnpm test library\n14:19:03  edit   LibraryTab.tsx</pre>`,
+    ],
   };
-  function modal(app,key) {
-    $(".shade",app)?.remove();
-    const [title,body]=dialogs[key]();
-    app.insertAdjacentHTML("beforeend",`<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog">
-      <div class="spread"><h2>${title}</h2>${tool("close","关闭","dismiss")}</div><div class="stack">${body}</div></div></div>`);
-    $(".canvas",app).inert=true;
-    $(".rail",app).inert=true;
-    $(".chrome",app).inert=true;
-    ($("input",app)||$(".shade button",app))?.focus({preventScroll:true});
+  function modal(app, key) {
+    $(".shade", app)?.remove();
+    const [title, body] = dialogs[key](app);
+    app.insertAdjacentHTML(
+      "beforeend",
+      `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog">
+      <div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div><div class="stack">${body}</div></div></div>`,
+    );
+    $(".canvas", app).inert = true;
+    $(".rail", app).inert = true;
+    $(".chrome", app).inert = true;
+    ($("input", app) || $(".shade button", app))?.focus({ preventScroll: true });
   }
-  Object.assign(Q,{modal,dialogs});
+  Object.assign(Q, { modal, dialogs });
 })();
