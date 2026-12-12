@@ -113,7 +113,7 @@
     </article>`;
   }
   const members = (open) => `<div class="team-list">
-    <div class="line section-title"><h3>成员</h3><small class="fill">2 人工作中</small><small>5 人</small>${tool("plus", "添加成员", "recruit", "mini")}</div>
+    <div class="line section-title"><div class="line section-caption"><h3>成员</h3><small class="fill">2 人工作中</small><small>5 人</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
     ${member("lead")}${member("mira", "live", open)}${member("kai", "live")}${member("iris", "wake")}${member("otto", "process")}
   </div>`;
   Object.assign(Q, { runs, amount, duration, metrics, usage, activity, member, members });

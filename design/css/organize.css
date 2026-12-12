@@ -1,28 +1,29 @@
 .organizer {
-  gap: 10px;
-  padding: 6px;
+  gap: var(--md);
+  padding: var(--sm) var(--row-pad);
 }
 .organizer .collection,
 .candidate {
-  padding: 0 12px;
+  padding: 0 var(--md);
   text-align: left;
   width: 100%;
   border-radius: var(--r-row);
   height: 46px;
-  gap: 10px;
+  gap: var(--row-pad);
 }
 .organizer .collection {
   background: var(--surface-hover);
-  border: 1px dashed var(--line-strong);
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
   opacity: 1;
 }
 .organizer.dragging .collection {
-  border-style: solid;
-  border-color: var(--text-2);
+  outline-style: solid;
+  outline-color: var(--text-2);
   background: var(--surface-press);
 }
 .batch-head {
-  padding-inline: 5px;
+  padding-inline: 0;
   position: relative;
   isolation: isolate;
   font: var(--meta);
@@ -32,7 +33,7 @@
   color: var(--text-1);
 }
 .batch-head .line {
-  gap: 5px;
+  gap: var(--tight);
 }
 .batch-head .btn {
   transition:
@@ -120,7 +121,7 @@
   z-index: 1;
   background: var(--text-1);
   color: var(--surface-panel);
-  padding: 0 8px 0 14px;
+  padding: 0 var(--sm) 0 var(--md);
   border-radius: var(--r-row);
 }
 .batch-undo .btn.ghost {
@@ -143,5 +144,5 @@
   background: var(--surface-float);
 }
 .organizer .hint {
-  padding: 4px 10px;
+  padding: var(--xs) 0;
 }

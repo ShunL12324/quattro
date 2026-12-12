@@ -9,7 +9,7 @@ Q.sections.motion = (el) => {
       Q.steps(Q.runs.mira, false),
     );
   const tab = () => Q.tabs("board") + '<div class="destination">' + Q.card(Q.cards[1]) + "</div>";
-  const attachment = () => `<div class="handoff">${Q.sheet()}<span class="doc-preview">${Q.av("fox", 28)}</span></div>`;
+  const attachment = () => `<div class="handoff">${Q.sheet()}<span class="doc-preview">${Q.av("fox", 24)}</span></div>`;
   const scenes = [
     frame("多选、移除与撤销", "勾选三行，移除后在原处撤销。也可以把选中的文件拖进归档文件夹。", "batch", Q.organizer, [
       [180, (s) => all(".candidate", s)[0].click()],
