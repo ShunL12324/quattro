@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::coded::coded;
 
-use crate::model::{Card, FormerMember, Group, Member, Message, Run, now};
+use crate::model::{Card, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
 
 pub struct Store {
     conn: Connection,
@@ -155,7 +155,11 @@ CREATE TABLE IF NOT EXISTS runs (
     files TEXT NOT NULL DEFAULT '[]',
     -- set when a daemon handing over leaves the run to its successor (what the engine needs to
     -- follow the turn on); cleared when the successor takes it
-    handoff TEXT
+    handoff TEXT,
+    -- tokens the model used (JSON model::Usage) and how full its context is (model::ContextUse), as
+    -- the engine reports them; NULL when it reports none
+    tokens TEXT,
+    context TEXT
 );
 -- Messages from a group here to a group on a paired guest computer (crate::relay): the guest picks
 -- them up over its event stream and acknowledges each; held while it is away.
@@ -260,6 +264,8 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
         log_path: r.get("log_path")?,
         steps: r.get("steps")?,
         files: serde_json::from_str(&r.get::<_, String>("files")?).unwrap_or_default(),
+        tokens: r.get::<_, Option<String>>("tokens")?.and_then(|t| serde_json::from_str(&t).ok()),
+        context: r.get::<_, Option<String>>("context")?.and_then(|t| serde_json::from_str(&t).ok()),
     })
 }
 
@@ -313,6 +319,10 @@ fn migrate(conn: &Connection) -> Result<()> {
         conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'library_seen'")?.exists([])?;
     if !has_library_seen {
         conn.execute_batch("ALTER TABLE members ADD COLUMN library_seen INTEGER;")?;
+    }
+    let has_tokens = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'tokens'")?.exists([])?;
+    if !has_tokens {
+        conn.execute_batch("ALTER TABLE runs ADD COLUMN tokens TEXT; ALTER TABLE runs ADD COLUMN context TEXT;")?;
     }
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
@@ -1395,6 +1405,36 @@ impl Store {
         self.run(id)
     }
 
+    pub fn set_run_usage(&self, id: i64, tokens: Option<&Usage>, context: Option<&ContextUse>) -> Result<Run> {
+        let tokens = tokens.map(serde_json::to_string).transpose()?;
+        let context = context.map(serde_json::to_string).transpose()?;
+        self.conn.execute("UPDATE runs SET tokens = ?, context = ? WHERE id = ?", params![tokens, context, id])?;
+        self.run(id)
+    }
+
+    /// The tokens a member's turns used (since a time, e.g. the start of today); `None` when no
+    /// turn of it reported any.
+    pub fn member_tokens(&self, member_id: i64, since: Option<&str>) -> Result<Option<Usage>> {
+        let row = self.conn.query_row(
+            "SELECT COUNT(tokens), SUM(json_extract(tokens, '$.input')), SUM(json_extract(tokens, '$.cache_read')),
+                    SUM(json_extract(tokens, '$.cache_write')), SUM(json_extract(tokens, '$.output'))
+             FROM runs WHERE member_id = ?1 AND tokens IS NOT NULL AND (?2 IS NULL OR started_at >= ?2)",
+            params![member_id, since],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    Usage {
+                        input: r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                        cache_read: r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                        cache_write: r.get::<_, Option<i64>>(3)?.unwrap_or(0),
+                        output: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
+                    },
+                ))
+            },
+        )?;
+        Ok((row.0 > 0).then_some(row.1))
+    }
+
     pub fn run(&self, id: i64) -> Result<Run> {
         Ok(self.conn.query_row("SELECT * FROM runs WHERE id = ?", [id], run_row)?)
     }
@@ -1428,6 +1468,25 @@ mod tests {
         migrate(&s.conn).unwrap();
         assert_eq!(s.member_by_name(g.id, "lead").unwrap().role, "");
         assert_eq!(s.member_by_name(g.id, "dev").unwrap().role, "负责人", "only a lead's default is cleared");
+    }
+
+    #[test]
+    fn tokens_add_up_per_member_and_day() {
+        let (s, _g, m) = setup();
+        assert_eq!(s.member_tokens(m.id, None).unwrap(), None, "no run reported any");
+        let used = Usage { input: 10, cache_read: 100, cache_write: 5, output: 20 };
+        let r1 = s.create_run(&m, "").unwrap();
+        let ctx = ContextUse { used: 115, size: Some(1000) };
+        let r1 = s.set_run_usage(r1.id, Some(&used), Some(&ctx)).unwrap();
+        assert_eq!((r1.tokens, r1.context), (Some(used), Some(ctx)));
+        s.create_run(&m, "").unwrap(); // an engine that reports nothing
+        let r3 = s.create_run(&m, "").unwrap();
+        s.set_run_usage(r3.id, Some(&used), None).unwrap();
+        s.conn.execute("UPDATE runs SET started_at = '2026-01-01T10:00:00.000+08:00' WHERE id = ?", [r3.id]).unwrap();
+        let total = s.member_tokens(m.id, None).unwrap().unwrap();
+        assert_eq!(total.total(), 270);
+        let today = chrono::Local::now().format("%Y-%m-%dT00:00:00").to_string();
+        assert_eq!(s.member_tokens(m.id, Some(&today)).unwrap(), Some(used));
     }
 
     #[test]

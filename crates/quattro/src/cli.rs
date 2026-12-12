@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::model::{BOSS, CARD_STATUSES, Card, FormerMember, Group, Member, Message};
-use crate::prompts::{card_head, format_card, format_message, format_team, waits};
+use crate::prompts::{card_head, format_card, format_message, format_team_with, short_count, waits};
 
 pub const DEFAULT_PORT: u16 = 47821;
 
@@ -637,8 +637,11 @@ pub fn run(cli: Cli) -> Result<()> {
             }
         }
         Cmd::Team { former: false } => {
-            let team: Vec<Member> = c.json("GET", &ctx.path("/members"), None)?;
-            print!("{}", format_team(&team));
+            let list: Vec<Value> = c.json("GET", &ctx.path("/members"), None)?;
+            let team: Vec<Member> = list.iter().map(|v| serde_json::from_value(v.clone())).collect::<Result<_, _>>()?;
+            let usage =
+                |m: &Member| list.iter().find(|v| v["id"] == m.id).map(|v| v["usage"].clone()).unwrap_or_default();
+            print!("{}", format_team_with(&team, |m| team_usage(&usage(m))));
         }
         Cmd::Team { former: true } => {
             let former: Vec<FormerMember> = c.json("GET", &ctx.path("/former"), None)?;
@@ -983,6 +986,21 @@ fn lib_write(ctx: &Ctx, path: &str, body: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// A member's usage in its `quattro team` line: the running turn's steps and tokens (inside the
+/// state), its tokens today (after it). Nothing an engine did not report.
+fn team_usage(u: &Value) -> (String, String) {
+    let tokens = |v: &Value| serde_json::from_value::<crate::model::Usage>(v.clone()).ok().map(|t| t.total());
+    let mut inside = String::new();
+    if u["turn"].is_object() {
+        inside.push_str(&format!(" · {} steps", u["turn"]["steps"].as_i64().unwrap_or(0)));
+        if let Some(t) = tokens(&u["turn"]["tokens"]) {
+            inside.push_str(&format!(" · {} tokens", short_count(t)));
+        }
+    }
+    let after = tokens(&u["today"]).map(|t| format!(" · today {} tokens", short_count(t))).unwrap_or_default();
+    (inside, after)
+}
+
 /// `2026-12-08 21:05` from a stored timestamp.
 fn short_time(t: &str) -> String {
     t.get(..16).unwrap_or(t).replace('T', " ")
@@ -1042,7 +1060,19 @@ note: the boss is away on IM and sees only pushes; this was not pushed. if it is
 
 #[cfg(test)]
 mod tests {
-    use super::{check_text, wildcard};
+    use super::{check_text, team_usage, wildcard};
+
+    #[test]
+    fn a_team_line_shows_steps_and_tokens_only_when_reported() {
+        let u = serde_json::json!({
+            "turn": { "steps": 12, "tokens": { "input": 500, "cache_read": 80000, "cache_write": 4000, "output": 1200 } },
+            "today": { "input": 1, "cache_read": 1_234_000, "cache_write": 0, "output": 0 },
+        });
+        assert_eq!(team_usage(&u), (" · 12 steps · 85.7k tokens".into(), " · today 1.2M tokens".into()));
+        let agy = serde_json::json!({ "turn": { "steps": 3, "tokens": null }, "today": null });
+        assert_eq!(team_usage(&agy), (" · 3 steps".into(), String::new()));
+        assert_eq!(team_usage(&serde_json::json!({ "turn": null, "today": null })), (String::new(), String::new()));
+    }
 
     #[test]
     fn attach_wildcards() {

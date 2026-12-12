@@ -166,6 +166,39 @@ impl App {
         self.cfg.home.join("runs")
     }
 
+    /// What a member's model used: its running turn (steps, tokens, context; `null` when not
+    /// working), and its tokens today and in all (`null` when its engine reported none).
+    pub fn member_usage(&self, m: &Member) -> Result<serde_json::Value> {
+        let run_id = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&m.id).map(|h| h.run_id);
+        let db = self.db();
+        let turn = match run_id {
+            Some(id) => {
+                let r = db.run(id)?;
+                json!({ "run": r.id, "steps": r.steps, "tokens": r.tokens, "context": r.context })
+            }
+            None => serde_json::Value::Null,
+        };
+        let today = chrono::Local::now().format("%Y-%m-%dT00:00:00").to_string();
+        Ok(json!({
+            "turn": turn,
+            "today": db.member_tokens(m.id, Some(&today))?,
+            "total": db.member_tokens(m.id, None)?,
+        }))
+    }
+
+    /// Members as the API shows them: each with its `usage` (Self::member_usage).
+    pub fn members_with_usage(&self, members: Vec<Member>) -> Result<Vec<serde_json::Value>> {
+        members
+            .into_iter()
+            .map(|m| {
+                let usage = self.member_usage(&m)?;
+                let mut v = serde_json::to_value(&m)?;
+                v["usage"] = usage;
+                Ok(v)
+            })
+            .collect()
+    }
+
     /// A member's own folder outside the project, for message drafts and other scratch files.
     pub fn scratch_dir(&self, member_id: i64) -> PathBuf {
         self.cfg.home.join("members").join(member_id.to_string()).join("scratch")

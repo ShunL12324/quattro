@@ -358,7 +358,12 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             }
         };
         // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
-        let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
+        let stats = std::sync::Mutex::new(Stats {
+            steps: t.run.steps,
+            files: t.run.files.clone(),
+            tokens: t.run.tokens,
+            context: t.run.context,
+        });
         let scratch = app.scratch_dir(member_id);
         let (run_id, group_id) = (t.run.id, t.group.id);
         let step = |files: Vec<String>| {
@@ -368,6 +373,21 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 (s.steps, s.files.clone())
             };
             if let Ok(run) = app.db().set_run_stats(run_id, steps, &files) {
+                app.emit(Event::Run { group_id, run });
+            }
+        };
+        let usage = |used: crate::model::Usage, context: Option<crate::model::ContextUse>| {
+            let (tokens, context) = {
+                let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
+                if !used.is_zero() {
+                    s.tokens.get_or_insert_default().add(&used);
+                }
+                if context.is_some() {
+                    s.context = context;
+                }
+                (s.tokens, s.context)
+            };
+            if let Ok(run) = app.db().set_run_usage(run_id, tokens.as_ref(), context.as_ref()) {
                 app.emit(Event::Run { group_id, run });
             }
         };
@@ -389,6 +409,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             hooks: t.hooks.as_mut(),
             activity: &report,
             step: &step,
+            usage: &usage,
             handoff: &handoff,
             reload: t.reload,
             adopt: t.adopt.as_ref(),
@@ -458,9 +479,12 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
 }
 
 /// A run's steps so far and the files they changed.
+#[derive(Default)]
 struct Stats {
     steps: i64,
     files: Vec<String>,
+    tokens: Option<crate::model::Usage>,
+    context: Option<crate::model::ContextUse>,
 }
 
 impl Stats {
@@ -501,7 +525,7 @@ mod tests {
     #[test]
     fn steps_and_the_files_they_change() {
         let (cwd, scratch) = (Path::new("/work/app"), Path::new("/home/q/members/3/scratch"));
-        let mut s = Stats { steps: 2, files: vec!["/work/app/a.rs".into()] };
+        let mut s = Stats { steps: 2, files: vec!["/work/app/a.rs".into()], ..Default::default() };
         s.add(vec![], cwd, scratch);
         s.add(vec!["src/b.rs".into(), "/work/app/a.rs".into()], cwd, scratch);
         s.add(vec!["/home/q/members/3/scratch/note.md".into()], cwd, scratch);
