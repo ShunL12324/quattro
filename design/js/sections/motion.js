@@ -115,7 +115,7 @@
     // the other options step back, then the card folds to the answer (the slowest move on purpose)
     $$(".opt:not(.is-picked)", slot).forEach((o) => animate(o, { opacity: 0.3 }, { duration: 0.14 }));
     await wait(200);
-    await morph(slot, () => (slot.innerHTML = ask({ done: "A", doneAt: "13:10" })), { type: "spring", visualDuration: 0.56, bounce: 0 });
+    await morph(slot, () => (slot.innerHTML = ask({ done: "A", doneText: "先做 10 分钟确认测试", doneAt: "13:10" })), { type: "spring", visualDuration: 0.56, bounce: 0 });
     animate($(".ask-done", slot), { opacity: [0, 1], y: [4, 0] }, enter);
     animate($(".ask-done .i", slot), { scale: [0.6, 1] }, { ...SPRING.pop, delay: 0.06 });
     const pill = $(".pill--needs", host);

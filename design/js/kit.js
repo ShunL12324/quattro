@@ -36,10 +36,12 @@
 
   // ------------------------------------------------------------------ steps
   const KIND = { cmd: ["terminal", "运行"], edit: ["edit", "编辑"], read: ["search", "读取"], say: ["send", "发消息"], text: ["chat", "思考"], web: ["link", "查资料"], error: ["warning", "失败"] };
-  /** A step as verb + object. Commands keep their monospaced face. */
+  /** A long command keeps its head and its target: "cargo test … wake", never "cargo test -…". */
+  const shortCmd = (c) => { const w = c.split(/\s+/); return c.length <= 18 || w.length < 4 ? c : `${w.slice(0, 2).join(" ")} … ${w.at(-1)}`; };
+  /** A step as verb + object. Commands keep their monospaced face; the full text is the tooltip. */
   const step = (kind, obj, { failed = false, code = kind === "cmd" } = {}) => {
     const [ic, verb] = KIND[kind] || KIND.text;
-    return `<span class="step ${failed ? "is-failed" : ""}">${I(ic, 12)}<span class="v">${verb}</span><span class="o ${code ? "code" : ""}">${obj}</span></span>`;
+    return `<span class="step ${failed ? "is-failed" : ""}" title="${verb} ${obj}">${I(ic, 12)}<span class="v">${verb}</span><span class="o ${code ? "code" : ""}">${code ? shortCmd(obj) : obj}</span></span>`;
   };
 
   // ------------------------------------------------------------------ member row
@@ -123,11 +125,11 @@
   // ------------------------------------------------------------------ decision card
   /** a: { from, time, q, opts: [[key, text, rec]], picked, done } */
   function ask(a) {
-    if (a.done) return `<div class="ask is-done"><div class="ask-done">${I("check", 14)}已决定 · 你选了 <b>${a.done}</b><span class="t4" style="margin-left:6px">${a.doneAt || ""}</span></div></div>`;
+    if (a.done) return `<div class="ask is-done"><div class="ask-done">${I("check", 14)}你选了 <b>${a.done}${a.doneText ? `：${a.doneText}` : ""}</b><span class="t4" style="margin-left:6px">${a.doneAt || ""}</span></div></div>`;
     return `<div class="ask"><div class="ask-head"><span class="flag flag--needs">${I("at", 12)}待你决定</span><span>${a.from} · ${a.time}</span></div>
       <div class="q">${a.q}</div>
       <div class="opts">${a.opts.map(([k, txt, rec]) => `<button class="opt ${a.picked === k ? "is-picked" : ""}" data-opt="${k}"><span class="key">${k}</span><span>${txt}</span>${rec ? `<span class="rec">建议</span>` : "<span></span>"}</button>`).join("")}</div>
-      <div class="acts"><button class="btn btn--sm ${a.picked ? "btn--primary" : ""}" ${a.picked ? "" : "disabled"}>${I("send", 14)}${a.picked ? `选 ${a.picked}` : "选一项"}</button><button class="btn btn--sm btn--ghost">${I("reply", 14)}补充说明</button><span class="note">也可以直接在下面回复</span></div></div>`;
+      <div class="acts">${a.picked ? `<button class="btn btn--sm btn--primary">${I("send", 14)}选 ${a.picked}</button>` : ""}<button class="btn btn--sm btn--ghost">${I("reply", 14)}补充说明</button></div></div>`;
   }
 
   // ------------------------------------------------------------------ composer

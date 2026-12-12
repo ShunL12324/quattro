@@ -30,7 +30,8 @@
   };
   const panel = (opts = {}) => `<aside class="pnl">${members(opts)}${K().tabs(opts.tab ?? 0)}<div class="pnl-body">${opts.body ?? board()}</div></aside>`;
 
-  const chat = () => {
+  /** answered: the decision has been taken (pages that come later in the afternoon). */
+  const chat = (answered = false) => {
     const { msg, boss, sys, cref, mention, ask } = K();
     return `<div class="conv">
       <div class="day">今天</div>
@@ -41,12 +42,12 @@
       ${msg("mira", `<p>${mention("lead")} ${cref(103, "跨群消息的来自 / 发给标签", "stage-done")} 好了，三张截图在卡里。</p>`, { time: "12:52", run: { steps: 38, tokens: 74800, files: 4, secs: 1105 } })}
       ${boss("内存这边看的如何了？", ["lead"])}
       ${msg("lead", `<p>内存泄漏基本查清：不是 Codex 沙盒，是 Windows 这个版本的内核问题，每启动一个程序漏一个登录令牌。还差一个 10 分钟的确认测试。</p>`, { time: "13:09" })}
-      <div class="m same"><span class="pv pv--32"></span><div class="mb">${ask({ from: "lead", time: "13:09", q: "怎么做？", opts: [["A", "先做 10 分钟确认测试，确认后再问你要不要长期修", true], ["B", "确认后直接装上长期修法，不用再问"], ["C", "不改设置，定期重启电脑"]] })}</div></div>
+      <div class="m same"><span class="pv pv--32"></span><div class="mb">${answered ? ask({ done: "A", doneText: "先做 10 分钟确认测试", doneAt: "13:10" }) : ask({ from: "lead", time: "13:09", q: "怎么做？", opts: [["A", "先做 10 分钟确认测试，确认后再问你要不要长期修", true], ["B", "确认后直接装上长期修法，不用再问"], ["C", "不改设置，定期重启电脑"]] })}</div></div>
       <div class="typing2" style="padding-left:44px"><span class="dots"><i></i><i></i><i></i></span><b style="color:var(--text-2);font-weight:500">vic</b> 正在测试</div>
-    </div>`;
+    </div>`.replace(answered ? /<div class="typing2"[^]*?正在测试<\/div>/ : /$^/, answered ? `${msg("lead", `<p>好，让 vic 现在做 10 分钟确认测试（只临时改、测完改回），有结果再问你要不要长期修。</p>`, { time: "13:11" })}` : "");
   };
 
-  const mainCol = (o = {}) => `<section class="main3">${K().ghead(o.group, o.waiting ?? 1)}<div class="scroll3">${o.chat ?? chat()}</div>${K().composer(o.composer ?? { state: "empty" })}</section>`;
+  const mainCol = (o = {}) => `<section class="main3">${K().ghead(o.group, o.waiting ?? (o.answered ? 0 : 1))}<div class="scroll3">${o.chat ?? chat(o.answered)}</div>${K().composer(o.composer ?? { state: "empty" })}</section>`;
 
   // ------------------------------------------------------------------ pages
   const P = {};
@@ -82,7 +83,7 @@
       ${doc("这台电脑.md", "Windows 11 26200 · 32 GB · 内核令牌泄漏，见 #108", "vic", "13:12", "terminal")}
       <div class="blk-title" style="padding:10px 10px 0">参考</div>
       ${doc("Codex 事件.md", "app-server 的 item/started、tokenUsage/updated 字段", "otto", "12月10日", "link")}`;
-    return K().app({ theme, main: mainCol(), panel: panel({ tab: 3, body, state: { mira: "live", kai: "idle", vic: "idle" } }) });
+    return K().app({ theme, main: mainCol({ answered: true }), panel: panel({ tab: 3, body, state: { mira: "live", kai: "idle", vic: "idle" } }) });
   };
 
   P.files = (theme) => {
@@ -91,7 +92,7 @@
     const body = `<div class="tree">${tr("folder", "apps")}${tr("folder", "crates")}${tr("folder", "design")}${leaf("README.md", "4.2 KB", 0, true)}${leaf("Cargo.toml", "612 B", 0)}${leaf("rustfmt.toml", "48 B", 0)}</div>
       <div style="margin-top:8px;border-radius:14px;background:var(--surface-raised);padding:14px 16px;display:grid;gap:8px"><div style="display:flex;align-items:center;gap:8px">${I("file", 14)}<b style="font-weight:600">README.md</b><span class="sz t4" style="font-size:12px">4.2 KB</span><span class="grow"></span><button class="btn btn--sm btn--ghost">${I("external", 14)}打开</button></div>
       <div class="prose" style="font-size:13px;line-height:21px"><p><b>Quattro</b> 是一个桌面应用：一个人和一支 AI 小组在群里协作。</p><p>apps/gui 是界面（Tauri + React），crates/quattro 是后台 daemon。</p></div></div>`;
-    return K().app({ theme, main: mainCol(), panel: panel({ tab: 2, body, state: { kai: "idle" } }) });
+    return K().app({ theme, main: mainCol({ answered: true }), panel: panel({ tab: 2, body, state: { kai: "idle" } }) });
   };
 
   P.ask = (theme) => {

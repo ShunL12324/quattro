@@ -405,3 +405,8 @@
 .clock small:last-child, .mx b small:last-child, .mrun .fact .v[data-clock] small:last-child { margin-right: 0; }
 .mrun .files .fchip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mrun .files .fchip--more { flex: none; }
+
+/* the rail mark is small: a longer segment reads as an orbit even in a still frame */
+.grow-row .gm .arc rect { stroke-dasharray: 32 68; }
+.ask.is-done { justify-items: start; }
+.ask-done b { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
