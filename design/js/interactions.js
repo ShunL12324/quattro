@@ -97,11 +97,7 @@
     $(".panel", app).inert = false;
     select(next);
     Q.swap(body, Q.panelContent(key, id, app.finishedTasks, app.library), direction, app.panelPositions[key] || 0);
-    if (key === "group" && app.classList.contains("paused")) {
-      const switcher = $("[data-act=pauseGroup]", body);
-      switcher.setAttribute("aria-checked", false);
-      switcher.click();
-    }
+    if (key === "group") Q.bindGroup(app);
     if (key === "task") Q.related(app);
     if (key === "board" || key === "historyBoard") {
       const { total, done } = $(".dial", body).dataset;
@@ -328,15 +324,15 @@
         break;
       case "profile":
         if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, b);
-        go("member", $(".group-head h2", app || document)?.textContent, member?.dataset.name);
+        go("member", app?.groupKey, member?.dataset.name);
         break;
       case "chat":
         if (app && Q.closeProfile(app)) return;
-        go("chat", $(".group-head h2", app || document)?.textContent);
+        go("chat", app?.groupKey);
         break;
       case "group":
         if (b.classList.contains("selected") && $(".conversation", app)) return Q.closeProfile(app);
-        go("chat", b.title);
+        go("chat", b.dataset.group);
         break;
       case "remoteGroup":
         go("chat", Q.groups[4][0]);
