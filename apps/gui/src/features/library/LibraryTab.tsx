@@ -139,9 +139,8 @@ export function LibraryTab({ groupId }: { groupId: number }) {
 
   return (
     <div className="library">
-      <div className="section-title">
-        <h3 className="library-title">{t("title")}</h3>
-        <span className="grow" />
+      <div className="section-title library-head">
+        <h3 className="grow">{t("title")}</h3>
         {!!docs?.length && (
           <button type="button" className="btn mini ghost" onClick={() => setOrganizing(true)}>
             <Icon name="tasks" size={14} />
@@ -177,15 +176,15 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       ) : docs === null ? (
         <div className="panel-quiet">{t("loading")}</div>
       ) : !docs.length ? (
-        <div className="panel-quiet">{t("empty")}</div>
+        <p className="panel-note">{t("empty")}</p>
       ) : (
         order.map((folder) =>
           folder ? (
             <details key={folder} className="doc-folder" open>
               <summary>
-                <Icon name="chevron-right" size={16} />
                 <Icon name="folder" />
-                {folder}
+                <span className="clip grow">{folder}</span>
+                <Icon name="chevron-right" size={14} />
               </summary>
               <div className="doc-list">{folders.get(folder)!.map(row)}</div>
             </details>

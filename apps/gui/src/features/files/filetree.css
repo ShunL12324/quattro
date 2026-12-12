@@ -3,8 +3,7 @@
 .browser {
   display: flex;
   flex-direction: column;
-  gap: var(--list-gap);
-  padding: 0 var(--panel-pad) var(--md);
+  padding: 0 0 var(--md);
 }
 
 .path-line {
@@ -14,9 +13,7 @@
   width: fit-content;
   max-width: calc(100% - 2 * var(--row-pad));
   margin-inline: var(--row-pad);
-  padding: var(--xs);
-  border-radius: 10px;
-  background: var(--inset);
+  border-radius: var(--r-inline);
   color: var(--text-4);
   position: relative;
   z-index: 2;
@@ -24,8 +21,8 @@
 
 .crumb {
   min-width: 0;
-  height: 24px;
-  padding: 0 var(--sm);
+  height: var(--section);
+  padding: 0 var(--tight);
   border: 0;
   border-radius: var(--r-inline);
   overflow: hidden;
@@ -45,8 +42,13 @@
   color: var(--text-1);
 }
 
+/* the path's first word lines up with the rows below */
+.path-line > .crumb:first-child {
+  margin-left: calc(-1 * var(--tight));
+}
+
 .path-line > .crumb:last-child {
-  color: var(--text-1);
+  color: var(--text-3);
 }
 
 .ancestors {
@@ -95,8 +97,7 @@
 .file-items {
   display: flex;
   flex-direction: column;
-  gap: var(--list-gap);
-  padding-top: var(--sm);
+  padding-top: var(--xs);
 }
 
 /* A row that opens something: a folder, a file, a changed file, a commit. */
@@ -105,7 +106,7 @@
   align-items: center;
   gap: var(--sm);
   width: 100%;
-  min-height: 34px;
+  min-height: var(--panel-row);
   padding: var(--tight) var(--row-pad);
   border: 0;
   border-radius: var(--r-row);
@@ -124,8 +125,9 @@
   color: var(--text-1);
 }
 
-.file > svg {
-  color: var(--text-3);
+.file > :is(svg, .svgbox) {
+  flex: none;
+  color: var(--text-4);
 }
 
 .file-name {

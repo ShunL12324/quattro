@@ -82,6 +82,16 @@
       "think": "思考",
       "tool": "使用"
     },
+    "now": {
+      "read": "正在查看",
+      "search": "正在搜索",
+      "edit": "正在编辑",
+      "write": "正在写",
+      "run": "正在运行",
+      "web": "正在打开",
+      "think": "正在思考",
+      "tool": "正在使用"
+    },
     "stepUnit_other": "步",
     "tokenUnit": "tokens",
     "live": "进行中",
@@ -98,7 +108,8 @@
       "output": "输出",
       "context": "上下文",
       "files_other": "改动 {{count}} 个文件",
-      "recent": "最近步骤"
+      "recent": "最近步骤",
+      "changed": "改动文件"
     }
   },
   "decision": {

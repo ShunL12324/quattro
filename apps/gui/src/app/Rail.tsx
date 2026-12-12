@@ -124,7 +124,7 @@ export function Rail() {
         onClick={() => void actions.open(g.id)}
       >
         <span className="group-icon">
-          <Icon name="folder" size={20} />
+          <Icon name="folder" size={16} />
         </span>
         <span className="group-short" aria-hidden="true">
           {short(g.name)}
@@ -137,7 +137,7 @@ export function Rail() {
   return (
     <aside className="rail">
       <button className="rail-search" onClick={() => setPalette(true)}>
-        <Icon name="search" size={17} />
+        <Icon name="search" size={16} />
         <span className="clip grow">{t("rail.search")}</span>
         <small>{`${MOD} K`}</small>
       </button>

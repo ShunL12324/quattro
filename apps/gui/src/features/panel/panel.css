@@ -37,67 +37,131 @@
   display: flex;
   flex-direction: column;
   flex: 1;
-  gap: var(--sm);
+  gap: var(--xs);
   min-height: 0;
   padding: var(--panel-pad);
   overflow: clip;
   container-type: inline-size;
 }
 
-.panel-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 48px;
-  padding: 0 14px 0 20px;
-  color: var(--text-3);
-}
-
-.panel-head h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: var(--weight-semibold);
-  color: var(--text-1);
-}
-
-.panel-body {
-  position: relative;
-  display: grid;
-  gap: 4px;
-  align-content: start;
-  padding: 6px 12px 16px;
-  overflow: hidden;
-}
-
-.panel-count {
-  font-size: var(--text-xs);
-  color: var(--text-4);
-  font-variant-numeric: tabular-nums;
-}
-
 .panel-quiet {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 14px 10px;
-  font-size: var(--text-sm);
+  gap: var(--sm);
+  padding: var(--md) var(--row-pad);
+  font: var(--meta);
+  color: var(--text-3);
+}
+
+/* a quiet line in a tab: an empty board, an empty library (design/css/pages.css .panel-note) */
+.panel-note {
+  margin: 0;
+  padding: var(--sm) var(--row-pad);
+  font: var(--meta);
   color: var(--text-3);
 }
 
 .panel-off .panel-col > .panel {
   opacity: 0;
   transition-delay: 0ms;
-  transition-duration: 120ms;
+  transition-duration: var(--touch);
 }
 
+/* ---- the tabs: words on one rule, the open one underlined (design .work-list > .seg) */
+.work-list > .panel-tabs {
+  flex: none;
+  margin-inline: var(--panel-inset);
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 calc(-1 * var(--stroke)) var(--line);
+}
+
+.panel-tabs button {
+  flex: 1;
+  min-width: 0;
+  height: var(--panel-row);
+  padding: 0 var(--hair);
+  border-radius: var(--r-inline);
+  font: var(--control);
+  font-weight: 400;
+  color: var(--text-4);
+}
+
+/* longer words take the room they need */
+.panel-tabs:lang(en) button {
+  flex: 1 1 auto;
+}
+
+.panel-tabs button:hover,
+.panel-tabs button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-1);
+}
+
+.panel-tabs:not(:has(.thumb)) button[aria-pressed="true"]::after,
+.panel-tabs .thumb::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--hair);
+  border-radius: var(--radius-pill);
+  background: var(--text-1);
+}
+
+.panel-tabs .thumb {
+  background: transparent;
+  box-shadow: none;
+}
+
+.panel-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the open tab: it scrolls on its own; an edge fades only while there is more beyond it */
+.panel-tab {
+  --row-pad: var(--panel-inset);
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--xs);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+}
+
+.panel-tab.scrolled {
+  --fade-top: var(--sm);
+}
+
+.panel-tab.more {
+  --fade-bottom: var(--section);
+}
+
+.ptab-body {
+  display: grid;
+  align-content: start;
+  padding-bottom: var(--section);
+}
+
+/* ---- group settings (GroupSettings.tsx; design/css/pages.css .group-fields): labels quiet,
+ * values in the reading size, hints a step quieter */
 .pset {
   display: flex;
   flex-direction: column;
   gap: var(--lg);
   min-width: 0;
+}
 
-  /* with the tab body's inset, content starts 20 px from the panel's edge (design .group-fields) */
-  padding: var(--xs) var(--row-pad) var(--md);
+.pset > :not(.section-title) {
+  margin-inline: var(--row-pad);
 }
 
 .pset-row {
@@ -107,17 +171,23 @@
   min-width: 0;
 }
 
-.pset-row .seg {
-  width: 100%;
+.pset .aset-row-title {
+  font: var(--panel-label);
+  color: var(--text-3);
 }
 
-.pset-row .seg button {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0 6px;
-  justify-content: center;
-  gap: 5px;
-  font-size: var(--text-xs);
+.pset :is(.input, .select-value) {
+  font: var(--item);
+  color: var(--text-2);
+}
+
+.pset .input--mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.pset .aset-row-help {
+  color: var(--text-4);
 }
 
 .pset-row .textarea {
@@ -134,71 +204,14 @@
   color: var(--danger);
 }
 
-.pset-row .seg button svg {
-  width: 13px;
-  height: 13px;
-}
-
-.panel-tabs {
-  flex: none;
-}
-
-/* five tabs in the narrowest panel, in any language: tight, sized by their words, labels clipped last */
-.panel-tabs .seg button {
-  flex: 1 1 auto;
-  gap: var(--xs);
-  height: var(--compact);
-  padding: 0 var(--hair);
-}
-
-@container (max-width: 318px) {
-  .panel-tabs .seg button {
-    gap: var(--hair);
-  }
-}
-
-.panel-tab-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* the open tab: it scrolls on its own, its edges fading under the card's rounded corners */
-.panel-tab {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  mask-image: linear-gradient(transparent, #000 var(--sm), #000 calc(100% - var(--section)), transparent);
-}
-
-.ptab-body {
-  display: grid;
-  gap: var(--md);
-  align-content: start;
-  padding: var(--xs) var(--xs) var(--section);
-}
-
-.ptab-note {
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: var(--lh-xs);
-  color: var(--text-4);
-}
-
-/* a path: one line, cut at the end */
-.ptab-note.mono {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---- members (MemberList.tsx, design/css/tasks.css): one row each; a working member unfolds */
 .team-list {
   --team-fade: var(--panel-pad);
   --fade-top: 0px;
   --fade-bottom: 0px;
+
+  /* one shared text edge (16 px); hover targets bleed into the outer padding */
+  --row-pad: var(--panel-inset);
 
   position: relative;
   min-height: 0;
@@ -231,9 +244,9 @@
   display: flex;
   align-items: center;
   gap: var(--sm);
-  min-height: 40px;
-  margin-bottom: var(--xs);
-  padding: 0 var(--xs) 0 var(--row-pad);
+  min-height: var(--panel-head);
+  margin-bottom: var(--hair);
+  padding: 0 0 0 var(--row-pad);
   color: var(--text-3);
 }
 
@@ -241,14 +254,18 @@
   display: flex;
   flex: 1;
   align-items: baseline;
-  gap: var(--sm);
+  gap: var(--tight);
   min-width: 0;
+}
+
+.team-list .section-caption .grow {
+  flex: 1;
+  text-align: right;
 }
 
 .team-list h3 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font: var(--panel-title);
   color: var(--text-1);
 }
 
@@ -262,10 +279,12 @@
   flex-wrap: wrap;
   align-items: center;
   border-radius: var(--r-row);
-  transition: background-color 300ms cubic-bezier(0.4, 0, 0.4, 1);
+  transition: background-color var(--step);
 }
 
+/* the open card clips its rows to its own corners, all four */
 .member.open {
+  overflow: clip;
   background: var(--inset);
 }
 
@@ -278,10 +297,10 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--row-pad);
+  gap: var(--sm);
   min-width: 0;
-  min-height: var(--row);
-  padding: var(--tight) var(--row-pad);
+  min-height: var(--panel-row);
+  padding: var(--xs) var(--row-pad);
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -302,8 +321,14 @@
   outline-offset: -2px;
 }
 
-.working .member-summary {
-  padding-block: var(--sm);
+/* working and waiting rows say what on a second line */
+:is(.waiting, [data-status="live"]) > .member-summary {
+  min-height: var(--member-active);
+  padding-block: var(--tight);
+}
+
+.member.open .member-summary {
+  padding: var(--md);
 }
 
 .member-text {
@@ -312,6 +337,10 @@
   flex-direction: column;
   gap: var(--hair);
   min-width: 0;
+}
+
+.open .member-text {
+  gap: var(--xs);
 }
 
 .member-line {
@@ -326,42 +355,48 @@
 }
 
 .member-summary b.clip {
-  margin-right: auto;
   font: var(--item);
   font-weight: 500;
   color: var(--text-1);
 }
 
-.member-summary .dim {
+/* an idle member's name steps back; the role shows on hover and focus */
+.member[data-status="idle"]:not(.waiting) b.clip {
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.idle-role {
+  opacity: 0;
+  transition: opacity var(--touch);
+}
+
+.member-summary:is(:hover, :focus-visible) .idle-role {
+  opacity: 1;
+}
+
+.member-summary small:not(.idle-role) {
+  flex: none;
+}
+
+/* the time sits at the first line's end */
+.member-summary time {
+  flex: none;
+  margin-left: auto;
   font: var(--meta);
-  color: var(--text-3);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+  white-space: nowrap;
 }
 
 .member-summary .meta {
   display: inline-flex;
   flex: none;
   align-items: center;
-  align-self: center;
   gap: var(--xs);
+  margin-left: auto;
   font: var(--meta);
   color: var(--text-4);
-}
-
-/* an idle member waiting for something: what, in the role's place, with the kind's icon */
-.waiting-for {
-  display: inline-flex;
-  align-items: center;
-  align-self: center;
-  gap: var(--xs);
-  min-width: 0;
-  font: var(--meta);
-  color: var(--text-2);
-}
-
-.waiting-for .svgbox {
-  display: flex;
-  flex: none;
-  color: var(--text-3);
 }
 
 .member-summary .meta .alert {
@@ -371,7 +406,41 @@
   color: var(--danger);
 }
 
-/* the portrait (32 px in a row) and, while working, a breathing dot at its corner */
+.member-summary .action,
+.waiting-for {
+  display: flex;
+  align-items: center;
+  gap: var(--xs);
+  min-width: 0;
+  font: var(--meta);
+  color: var(--text-3);
+}
+
+.waiting-for {
+  color: var(--text-2);
+}
+
+.waiting-for.is-boss {
+  color: var(--signal);
+}
+
+.member-summary .action > .svgbox,
+.waiting-for > .svgbox {
+  flex: none;
+}
+
+/* the open card's headline: what the member is doing now; its name steps back */
+.open .member-summary .action {
+  font: var(--panel-title);
+  color: var(--text-1);
+}
+
+.open .member-summary b.clip {
+  font: var(--control);
+  color: var(--text-3);
+}
+
+/* the portrait and, while working, a breathing dot at its corner */
 .portrait {
   position: relative;
   flex: none;
@@ -379,14 +448,13 @@
 
 /* drawn portraits sit on the surface without a tile (design/css/controls.css .av) */
 .portrait .av {
-  --s: 32px;
+  --s: var(--member-size);
 
-  border-radius: 32%;
   background: transparent;
   box-shadow: none;
 }
 
-.working .portrait::after {
+:is(.working, .waiting) .portrait::after {
   content: "";
   position: absolute;
   right: -1px;
@@ -394,24 +462,19 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--text-1);
   box-shadow: 0 0 0 2px var(--surface-panel);
+}
+
+.working .portrait::after {
+  background: var(--text-1);
   animation: member-breathe 2.4s ease-in-out infinite;
 }
 
 /* waiting: a still, hollow dot in the same place (working breathes a solid one) */
 .waiting .portrait::after {
-  content: "";
-  position: absolute;
-  right: -1px;
-  bottom: 1px;
   box-sizing: border-box;
-  width: 7px;
-  height: 7px;
   border: 1.5px solid var(--text-3);
-  border-radius: 50%;
   background: var(--surface-panel);
-  box-shadow: 0 0 0 2px var(--surface-panel);
 }
 
 @keyframes member-breathe {
@@ -451,79 +514,169 @@
 .member-body {
   display: flex;
   flex-direction: column;
-  gap: var(--sm);
-  padding: var(--xs) var(--row-pad) var(--row-pad);
+  gap: var(--xs);
+  padding: 0 var(--md) var(--md);
   opacity: 0;
-  translate: 0 -8px;
+  translate: 0 calc(-1 * var(--sm));
   transition:
-    opacity var(--step) cubic-bezier(0.56, 0, 0.48, 1),
+    opacity var(--step) var(--ease),
     translate var(--step) var(--flow);
 }
 
 .member.open .member-body {
   opacity: 1;
   translate: none;
-  transition:
-    opacity var(--step) var(--ease) 60ms,
-    translate var(--step) var(--flow) 50ms;
 }
 
-.member-body > .spread {
+/* the middle: files changed, earlier steps, the model and the turn's amount; only it scrolls */
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-4);
+}
+
+.progress > * {
+  flex: none;
+}
+
+.progress section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--xs);
+  min-width: 0;
+}
+
+.progress h4 {
+  margin: 0;
+  font: var(--panel-label);
+  color: var(--text-3);
+}
+
+.progress h4 small {
+  margin-left: var(--xs);
+}
+
+.progress .clip {
+  font: var(--item);
+  color: var(--text-2);
+}
+
+.recent-step {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sm);
+  min-width: 0;
+  min-height: var(--section);
+  white-space: nowrap;
 }
 
-.member-body .btn {
+.recent-step > .svgbox {
+  flex: none;
+}
+
+.recent-step .seq {
+  flex: none;
+  min-width: 2ch;
+  text-align: right;
+}
+
+.run-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--xs);
+  min-height: var(--regular);
+  padding: 0;
+  border: 0;
+  border-top: var(--stroke) solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.run-stats .model-label {
+  gap: var(--xs);
+  color: inherit;
+}
+
+.run-stats:focus-visible {
+  outline-offset: -2px;
+}
+
+.run-stats > .svgbox {
+  transition: rotate var(--step) var(--flow);
+}
+
+.run-stats[aria-expanded="true"] > .svgbox {
+  rotate: 90deg;
+}
+
+.member-body .usage {
+  gap: var(--tight);
+  padding: 0 0 var(--sm);
+}
+
+.member-body .usage-head b {
+  font: var(--panel-label);
+  color: var(--text-3);
+}
+
+.member-body .usage-head > span {
+  font: var(--item);
+  color: var(--text-2);
+}
+
+.member-body .parts {
+  color: var(--text-4);
+}
+
+.member-body .parts b {
+  font: var(--item);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.member-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hair);
+  margin-left: calc(-1 * var(--sm));
+}
+
+.member-tools .btn {
+  font-weight: 400;
+}
+
+.member-tools .btn:not(.ghost) {
   background: var(--surface-panel);
   box-shadow: none;
 }
 
-@container (max-width: 318px) {
-  .member-summary {
-    gap: var(--sm);
-  }
-
-  .member-summary .action:has(.ic-terminal) .verb {
-    display: none;
-  }
-
-  .team-list .member-summary .metrics {
-    gap: var(--sm);
-  }
-}
-
-@container (max-width: 276px) {
-  .team-list .member-summary .metrics {
-    gap: var(--xs);
-  }
-
-  .member-summary .metrics > :is(.metrics-amount, time) {
-    min-width: 0;
-  }
-
-  .member-summary .portrait {
-    display: none;
-  }
+.member-tools .grow {
+  flex: 1;
 }
 
 @media (height <= 740px) {
   .team-list .member-summary {
-    min-height: 36px;
+    min-height: var(--margin);
     padding-block: var(--hair);
   }
 
-  .team-list .working .member-summary {
-    padding-block: var(--tight);
+  .team-list :is(.waiting, [data-status="live"]) > .member-summary {
+    min-height: var(--row);
   }
 
   .team-list .section-title {
-    min-height: 32px;
-  }
-
-  .team-list .member-body .usage {
-    gap: var(--xs);
+    min-height: var(--compact);
   }
 }
 
@@ -544,24 +697,10 @@
   width: 160px;
 }
 
-/* the group settings' title, rows and hints share the panel content's left edge; a row here is a
- * label and a short control, without the settings dialog's dividers */
-.pset > .section-title {
-  padding: 0;
-}
-
-.pset > .section-title h3 {
-  margin: 0;
-  font: var(--item);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-1);
-}
-
 /* the short-control settings and the delete action are divided from what comes before */
 .pset > .pset-row:has(.row-setting),
 .pset > .pset-end {
-  border-top: var(--hair) solid var(--line-faint);
+  border-top: var(--stroke) solid var(--line);
   padding-top: var(--md);
   margin-top: calc(-1 * var(--xs));
 }
