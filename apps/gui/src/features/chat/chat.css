@@ -54,13 +54,14 @@
 
 /* rows out of view are not laid out or painted (a long conversation opens and scrolls as fast as a
  * short one); rows whose cards cast a shadow past their edge are always painted */
-.stream > .message:not(:has(.decision, .sheet)),
-.stream > :is(.notice, .wake-note) {
+.stream > .message:not(:has(.decision, .sheet)) {
   content-visibility: auto;
   contain-intrinsic-size: auto 96px;
 }
 
-.stream > :is(.notice, .wake-note) {
+/* The date divider is the paging sentinel. Keep its actual height even offscreen. */
+.stream > :is(.notice, .wake-note)[id] {
+  content-visibility: auto;
   contain-intrinsic-size: auto 18px;
 }
 
