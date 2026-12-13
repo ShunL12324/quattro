@@ -842,9 +842,7 @@ summary.steps-head:active {
 .md {
   min-width: 0;
   overflow-wrap: anywhere;
-  font: var(--item);
-  /* stylelint-disable-next-line quattro/design-tokens -- task details' text; its type is #card-215's */
-  line-height: 1.6;
+  font: var(--reading);
 }
 
 /* none of the browser's own margins; the gaps between blocks are set just below */
