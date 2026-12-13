@@ -23,8 +23,48 @@
   z-index: var(--z-dialog);
   display: grid;
   place-items: center;
+  background: transparent;
+}
+
+/* Opening never shows the page through the sheet: the scrim fades in (140 ms), the sheet's plate is
+ * opaque from the first frame and only its content fades in, rising 4 px (90 ms). Closing fades the
+ * whole layer out (90 ms) from a copy left in place (ui/Dialog.tsx). */
+.dialog-layer::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
   background: var(--veil);
   animation: appear var(--fade) var(--ease);
+}
+
+.dialog-layer .sheet-dialog {
+  animation: none;
+}
+
+.dialog-layer .sheet-dialog > * {
+  animation: sheet-content var(--touch) var(--ease) both;
+}
+
+.dialog-layer.leaving {
+  animation: vanish var(--touch) var(--ease) forwards;
+}
+
+.dialog-layer.leaving::before {
+  animation: none;
+}
+
+@keyframes sheet-content {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@keyframes vanish {
+  to {
+    opacity: 0;
+  }
 }
 
 /* a search row's icon fills the kit's 20 px icon column (design/css/pages.css .palette-entry > svg);
