@@ -19,7 +19,15 @@ export const token = (name: string) =>
 /** Whether the app's motion setting is "reduce". */
 export const reduced = () => root().dataset.motion === "reduce";
 
-const ms = (d: Duration) => (typeof d === "number" ? d : parseFloat(token(d)) || 0);
+/** A CSS time in milliseconds. The production build minifies `200ms` to `.2s`, so the unit counts. */
+export const toMs = (time: string) => {
+  const n = parseFloat(time);
+  if (!Number.isFinite(n)) return 0;
+  return /\ds\s*$/.test(time.trim()) ? n * 1000 : n;
+};
+
+/** A duration in milliseconds: a number as is, a token name by its current CSS value. */
+export const ms = (d: Duration) => (typeof d === "number" ? d : toMs(token(d)));
 
 /**
  * Plays keyframes on an element with token timing. Nothing plays (undefined) under reduced motion:

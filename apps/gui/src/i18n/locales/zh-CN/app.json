@@ -46,7 +46,7 @@
     }
   },
   "palette": {
-    "placeholder": "群、成员、任务、命令…",
+    "placeholder": "搜索群、成员、任务和消息",
     "noMatch": "没有匹配的结果",
     "currentGroup": "当前群",
     "settings": "设置",
@@ -62,6 +62,18 @@
       "panel": "侧栏",
       "settings": "设置",
       "command": "命令"
+    },
+    "results": "搜索结果",
+    "section": {
+      "go": "前往",
+      "members": "成员",
+      "tasks": "任务",
+      "messages": "消息"
+    },
+    "keys": {
+      "select": "选择",
+      "open": "打开",
+      "close": "关闭"
     }
   },
   "newGroup": {
