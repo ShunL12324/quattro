@@ -1,5 +1,6 @@
 {
   "action": {
+    "actions": "Actions",
     "close": "Close",
     "cancel": "Cancel",
     "save": "Save",
@@ -43,6 +44,9 @@
   },
   "status": {
     "working": "Working"
+  },
+  "help": {
+    "about": "About {{what}}"
   },
   "select": {
     "none": "Not selected"
