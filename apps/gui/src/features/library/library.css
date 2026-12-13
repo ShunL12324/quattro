@@ -3,6 +3,14 @@
  * .doc-reader); what follows is only what the app's markup adds: icon boxes, the picture thumbnail
  * and the reader in the panel's own detail frame. */
 
+/* the first column's icons are drawn on the panel's text edge, like the 文件 tab's (their glyphs
+ * start 2 px into the box); layout is untouched */
+.library-actions > .btn:first-child > .svgbox:first-child > svg,
+.library-folder > summary > .svgbox:first-child > svg,
+.library-list .document > .svgbox:first-child > svg {
+  translate: calc(-1 * var(--hair)) 0;
+}
+
 /* an icon renders in a display: contents box, so its svg is the row's grid item */
 .library-list .document > .svgbox > svg {
   justify-self: center;
