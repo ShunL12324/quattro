@@ -12,6 +12,10 @@
     if (bubble.matches(":popover-open")) bubble.hidePopover();
     anchor = null;
   }
+  function updateTip(el, text) {
+    el.setAttribute("aria-description", text);
+    if (el === anchor && bubble.matches(":popover-open")) bubble.textContent = text;
+  }
   function showTip(el, delay = 0) {
     hideTip();
     anchor = el;
@@ -97,16 +101,12 @@
       } else Q.roll(el, Q.duration(seconds));
     });
   }, 1000);
-  // Reserve space for the fixed title, a neighbouring row and the task tabs.
-  // Only the middle of the card scrolls when the details exceed the available height.
+  // The members viewport is independent of the fold. Measure the body at its
+  // final size before revealing it, then let the grid own the entire transition.
   function fitMember(member) {
     const list = member.closest(".team-list");
     if (!list) return;
-    const panel = list.closest(".panel");
     const rows = all(".member", list);
-    const surface = list.parentElement;
-    const title = $(".section-title", surface);
-    const header = title.offsetHeight + parseFloat(getComputedStyle(title).marginTop);
     const style = getComputedStyle(list);
     const inset = parseFloat(style.paddingBlockStart);
     const bottom = parseFloat(style.paddingBlockEnd);
@@ -115,17 +115,27 @@
     const before = rows.slice(0, rows.indexOf(member));
     const offset = inset + before.reduce((s, row) => s + stride(row), 0);
     const neighbour = before.at(-1) || rows[1];
-    const reserve = neighbour ? stride(neighbour) : 0;
-    // The list usually uses at most 60% of the column. Leave at least 180px for the work area.
-    const limit = Math.floor(panel.clientHeight * 0.6);
-    const available = panel.clientHeight - 180 - header;
+    const cap = list.clientHeight;
+    // Keep a full neighbour whenever the list is taller than the six-row minimum.
+    const reserve = neighbour && rows.length > 6 ? stride(neighbour) : 0;
     const progress = $(".progress", member);
     const body = $(".member-body", member);
     const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-    progress.style.maxHeight = Math.max(80, available - fixed - reserve - fade - bottom) + "px";
+    let room = Math.max(80, cap - fixed - reserve - fade - bottom);
+    // When usage opens at the bottom, start the viewport at a whole step.
+    if ($(".usage:not([hidden])", progress) && progress.scrollHeight > room) {
+      const origin = progress.getBoundingClientRect().top - progress.scrollTop;
+      for (const step of all(".recent .line, .member-tools", progress)) {
+        const remaining = progress.scrollHeight - Math.round(step.getBoundingClientRect().top - origin);
+        if (remaining <= room) {
+          room = remaining;
+          break;
+        }
+      }
+    }
+    progress.style.maxHeight = room + "px";
     const bodyHeight = body.offsetHeight;
     const height = stride(member) + bodyHeight;
-    const cap = Math.min(available, Math.max(limit - header, height + reserve + fade + bottom));
     let start = 0;
     if (offset + height + bottom > cap) {
       start = offset;
@@ -135,9 +145,6 @@
       }
       start = Math.max(0, start - fade);
     }
-    const next = before.length ? 0 : reserve;
-    const visible = Math.min(cap, offset - start + height + next + bottom);
-    surface.style.setProperty("--team-cap", header + visible + "px");
     // Scroll with the expanding grid. An early scrollTo would clamp to the
     // collapsed list's range and require a second slide after the reveal.
     cancelAnimationFrame(list.fitFrame);
@@ -149,9 +156,7 @@
       const folding = !Q.reduced() && fold.getAnimations().some((a) => a.transitionProperty === "grid-template-rows");
       const fraction = folding && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
       list.scrollTop = from + (start - from) * fraction;
-      // Closing usage can shrink the surface after the fold stops, changing the scroll limit.
-      const resizing = !Q.reduced() && surface.getAnimations().some((a) => a.transitionProperty === "max-height");
-      if (folding || resizing) list.fitFrame = requestAnimationFrame(align);
+      if (folding) list.fitFrame = requestAnimationFrame(align);
       else list.refreshEdges?.();
     }
     align();
@@ -489,9 +494,9 @@
       case "usage": {
         const expanded = b.getAttribute("aria-expanded") !== "true";
         b.setAttribute("aria-expanded", expanded);
-        b.nextElementSibling.hidden = !expanded;
+        const progress = $(".progress", member);
+        $(".usage", progress).hidden = !expanded;
         if (app) fitMember(member);
-        const progress = b.closest(".progress");
         progress.scrollTop = expanded ? progress.scrollHeight : 0;
         break;
       }
@@ -707,5 +712,5 @@
         if (app) feedback(app, "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
     }
   });
-  Object.assign(Q, { show, answer, feedback, failure, select, fitMember });
+  Object.assign(Q, { show, answer, feedback, failure, select, fitMember, updateTip });
 })();

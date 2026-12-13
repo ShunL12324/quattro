@@ -137,16 +137,25 @@
     recent: [...Q.runs.kai.recent.slice(1), ["search", "查看", "restore.log"]],
   };
   function updateRun(host) {
-    for (const step of all('[data-name="kai"] [data-steps]', host)) Q.roll(step, 10);
-    for (const step of all('[data-name="kai"] .metrics>span:nth-child(2) b', host)) Q.roll(step, "73.4k");
-    const action = $('[data-name="kai"] .progress-now .action', host);
-    if (action) {
-      const member = action.closest(".member");
-      const details = $(".run-stats", member)?.getAttribute("aria-expanded") === "true";
-      $(".progress", member).outerHTML = Q.progress("kai", latest, details);
-      $(".member-summary", member).setAttribute("aria-description", Q.liveHint("kai", latest));
+    const total = Q.tokenSum(latest.tokens);
+    for (const step of all('[data-name="kai"] [data-steps]', host)) Q.roll(step, latest.steps);
+    for (const count of all('[data-name="kai"] .metrics>span:nth-child(2) b, [data-name="kai"] [data-tokens]', host)) {
+      Q.roll(count, Q.amount(total));
+      count.setAttribute("aria-label", total.toLocaleString("en-US") + " tokens");
+    }
+    // Keep the rolling digits, keyboard focus and open controls mounted during this update.
+    for (const member of all('.member[data-name="kai"][data-status="live"]', host)) {
+      const next = document.createElement("template");
+      next.innerHTML = Q.progress("kai", latest);
+      for (const part of [".progress-now .action", ".recent", ".usage"]) {
+        $(part, member).innerHTML = $(part, next.content).innerHTML;
+      }
+      const action = $(".progress-now .action", member);
+      Q.updateTip(action, $(".progress-now .action", next.content).getAttribute("aria-description"));
+      Q.updateTip($(".progress-now .run-counts", member), Q.countHint(latest));
+      Q.updateTip($(".member-summary", member), Q.liveHint("kai", latest));
       if (member.classList.contains("open")) Q.fitMember(member);
-      reveal($('[data-name="kai"] .progress-now .action', host));
+      reveal(action);
     }
   }
 
