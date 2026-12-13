@@ -10,6 +10,7 @@ import { roleLabel } from "../../lib/format";
 import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
+import { captureAnchor, restoreAnchor, type ScrollAnchor } from "./scrollAnchor";
 
 const INITIAL_ROWS = 4;
 const OLDER_ROWS = 24;
@@ -85,16 +86,25 @@ export function ChatView({ groupId }: { groupId: number }) {
     shown.findIndex((m) => m.id >= (firstId ?? initial ?? 0)),
   );
   const first = shown[start]?.id;
-  const anchor = useRef<{ el: Element; top: number } | null>(null);
+  const beforePrepend = useRef<ScrollAnchor | undefined>(undefined);
 
   const scroller = useRef<HTMLDivElement>(null);
+  const reading = useRef<ScrollAnchor>(null);
+  // Activity disconnects layout effects before hiding this group and reconnects them on return.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    restoreAnchor(el, reading.current);
+    return () => {
+      reading.current = captureAnchor(el);
+      beforePrepend.current = undefined;
+    };
+  }, []);
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
   useLayoutEffect(() => {
-    const saved = anchor.current;
-    anchor.current = null;
-    if (saved?.el.isConnected && scroller.current)
-      scroller.current.scrollTop += saved.el.getBoundingClientRect().top - saved.top;
+    if (beforePrepend.current !== undefined && scroller.current) restoreAnchor(scroller.current, beforePrepend.current);
+    beforePrepend.current = undefined;
   }, [first]);
   useEffect(() => {
     const el = scroller.current;
@@ -119,7 +129,7 @@ export function ChatView({ groupId }: { groupId: number }) {
             older = getState().messages[groupId]?.[0]?.id;
           }
           if (!active || older === undefined) return;
-          if (el.scrollTop < 0) anchor.current = { el: row, top: row.getBoundingClientRect().top };
+          beforePrepend.current = captureAnchor(el);
           setFirstId(older);
         } catch (err) {
           if (active) actions.fail(errorText(err));
