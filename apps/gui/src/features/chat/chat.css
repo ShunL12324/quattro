@@ -24,11 +24,19 @@
   grid-area: 1 / 1;
 }
 
-/* design .history: it fades out under the group header and into the dock */
+/* design .history: it fades out under the group header and into the dock. It scrolls from the top
+ * where scroll anchoring holds the rows when older ones arrive above, else from the newest message
+ * (scrollAnchor.ts) */
 .history {
   display: flex;
   flex-direction: column-reverse;
   overflow: hidden auto;
+}
+
+@supports (overflow-anchor: auto) {
+  .history {
+    flex-direction: column;
+  }
 }
 
 /* the group header, the messages and the composer share one centred column */
