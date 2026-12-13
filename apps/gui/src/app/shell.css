@@ -238,10 +238,19 @@
     color: var(--text-4);
   }
 
-  /* a group's own mark, at the icon column's size in the rail (its colours are the drawing's) */
+  /* a group's own mark (its colours are the drawing's). It is drawn on a 24 grid, so at 16 px its
+   * details fall between pixels and blur: the rail shows it at 20 px, centred on the 16 px icon
+   * column (the drawing's own margin keeps its ink on the column's edge) */
   .rail .group-icon svg {
-    width: var(--lg);
-    height: var(--lg);
+    width: var(--xl);
+    height: var(--xl);
+  }
+
+  /* on a dark surface the drawing's grey ink edge reads as a soft halo around the shape; the edge
+   * takes the darkest surface instead, so the silhouette and its inner lines stay sharp. Paper keeps
+   * the ink, which is what gives the light fills an edge there. */
+  :root:not([data-theme="paper"]) .group-icon svg {
+    stroke: var(--surface-base);
   }
 
   /* badges: a decision waiting (amber), an @, the unread count; the open group shows none */
@@ -598,14 +607,9 @@
       display: contents;
     }
 
-    /* the narrow rail keeps each group's mark, a little larger; the name is in the tip */
+    /* the narrow rail keeps each group's mark; the name is in the tip */
     .rail .group-icon {
       width: auto;
-    }
-
-    .rail .group-icon svg {
-      width: var(--xl);
-      height: var(--xl);
     }
 
     .search,
