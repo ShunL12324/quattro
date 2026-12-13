@@ -78,7 +78,8 @@
   font-variant-numeric: var(--numbers);
 }
 
-.usage b {
+/* the open member card's usage keeps the kit's quieter figures (design/css/tasks.css .member-body) */
+.usage b:not(.member-body *) {
   font-weight: var(--weight-medium);
   color: var(--text-1);
 }
@@ -105,7 +106,7 @@
   white-space: nowrap;
 }
 
-.parts b {
+.parts b:not(.member-body *) {
   font-size: var(--text-sm);
   line-height: var(--line-item);
 }

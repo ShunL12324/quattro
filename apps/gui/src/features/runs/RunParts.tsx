@@ -2,18 +2,20 @@
 // team.js: metrics(), activity(), usage()): counters whose digits roll, the action line (replaced in
 // place when it changes), the unfolded usage and the model a member runs on. Data: ./format.
 
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../../design";
 import { arrive, reveal, roll } from "../../design/motion";
 import { type Action, ENGINES, type Member, type Run } from "../../lib/api";
 import { fileName } from "../../lib/format";
+import { tip } from "../../ui/tooltip";
 import { useModels } from "../members/models";
 import {
   amount,
   brief,
   contextShown,
+  countText,
   exact,
   sameAction,
   subject,
@@ -196,10 +198,22 @@ function Step({ seq, action }: { seq: number; action: Action }) {
 /** A working member's current step in its row (design/js/pages/team.js currentActivity()): icon,
  *  verb and what it works on, a command by its program. `now`: the unfolded card's headline, which
  *  says it as ongoing ("正在编辑 …"). A new step replaces the line in place. */
-export function NowLine({ action, now = false }: { action: Action | null; now?: boolean }) {
+export function NowLine({
+  action,
+  now = false,
+  compact = false,
+}: {
+  action: Action | null;
+  now?: boolean;
+  /** the open member card's headline: "思考中", "在改 x" (design/js/pages/team.js currentActivity) */
+  compact?: boolean;
+}) {
   const { t } = useTranslation("chat");
   const ref = useRef<HTMLSpanElement>(null);
-  const key = action ? `${action.kind}\n${action.target}` : "";
+  const key = action
+    ? `${action.kind}
+${action.target}`
+    : "";
   const seen = useRef(key);
   useLayoutEffect(() => {
     if (seen.current !== key) reveal(ref.current);
@@ -207,33 +221,63 @@ export function NowLine({ action, now = false }: { action: Action | null; now?: 
   }, [key]);
   if (!action)
     return (
-      <span ref={ref} className="action fill">
+      <span ref={ref} className="line action fill">
         <span className="clip">{t("run.preparing")}</span>
       </span>
     );
-  const verb = t(now ? `run.now.${action.kind}` : `run.action.${action.kind}`);
+  const short = compact && (action.kind === "think" || action.kind === "edit");
+  const verb = t(
+    short
+      ? `run.nowShort.${action.kind as "think" | "edit"}`
+      : now
+        ? `run.now.${action.kind}`
+        : `run.action.${action.kind}`,
+  );
   return (
-    <span ref={ref} className="action fill" title={`${t(`run.action.${action.kind}`)} ${action.target}`.trim()}>
+    <span ref={ref} className="line action fill" {...tip(`${t(`run.action.${action.kind}`)} ${action.target}`.trim())}>
       <Icon name={ACTION_ICON[action.kind]} size={14} />
       <span className="clip">{`${verb} ${subject(action, true)}`.trim()}</span>
     </span>
   );
 }
 
-/** The unfolded member card's middle (design/js/pages/team.js progress()): the files changed, the
- *  steps before the current one (newest first, at most three) and the model with the turn's amount,
- *  which opens the token parts and the context. */
+/** Steps and this turn's tokens, the live proof that a member works ("12 步 · 1.2M"); a member that
+ *  reports no usage shows its steps alone, never a zero. Exact figures are in the tip. */
+export function RunCounts({ run, inRow = false }: { run: Run; inRow?: boolean }) {
+  const { t } = useTranslation("chat");
+  const total = run.tokens ? tokenSum(run.tokens) : null;
+  return (
+    <span className="run-counts" {...(inRow ? {} : { tabIndex: 0, ...tip(countText(run)) })}>
+      <span>
+        <Roll as="span" value={run.steps} /> {t("run.stepUnit", { count: run.steps })}
+      </span>
+      {total !== null && (
+        <>
+          <span aria-hidden="true">·</span>
+          <Roll as="span" value={amount(total)} />
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The open member card's body (design/js/pages/team.js progress()): the current action with the
+ *  counts, pinned; under it, scrolling, the files changed (the list in the tip), the steps before the
+ *  current one (newest first, at most three), the tools, and the folded model and usage. */
 export function Progress({
   m,
   run,
   recent,
   current,
+  tools,
   onResize,
 }: {
   m: Member;
   run: Run;
   recent: Action[] | null;
   current: Action | null;
+  /** the card's actions menu and stop, at the end of the tools row */
+  tools: ReactNode;
   onResize: () => void;
 }) {
   const { t } = useTranslation("chat");
@@ -242,14 +286,10 @@ export function Progress({
   const list = recent ?? [];
   // the last step is the headline when it is the current one
   const shown = sameAction(list[list.length - 1], current) ? list.slice(0, -1) : list;
-  const top = run.steps - (list.length - shown.length);
-  const prior = shown
-    .map((a, j) => ({ a, seq: top - (shown.length - 1 - j) }))
-    .reverse()
-    .slice(0, 3);
+  const prior = shown.slice(-3).reverse();
   const tokens = run.tokens;
   const ctx = run.context;
-  const files = run.files.map(fileName).join(" · ");
+  const usage = !!(tokens || ctx);
   const toggle = () => {
     const open = !details;
     setDetails(open);
@@ -259,66 +299,63 @@ export function Progress({
     });
   };
   return (
-    <div ref={ref} className="progress">
+    <>
       <div className="line progress-now">
-        <NowLine action={current} now />
-        <span>
-          <Roll as="span" value={run.steps} /> {t("run.stepUnit", { count: run.steps })}
-        </span>
+        <NowLine action={current} now compact />
+        <RunCounts run={run} />
       </div>
-      {files && (
-        <section className="changed">
-          <h4>{t("run.usage.changed")}</h4>
-          <span className="clip" title={run.files.join("\n")}>
-            {files}
+      <div ref={ref} className="progress stack">
+        {run.files.length > 0 && (
+          <span className="changed" tabIndex={0} {...tip(run.files.map(fileName).join("\n"))}>
+            {t("run.usage.changedCount", { count: run.files.length })}
           </span>
-        </section>
-      )}
-      {prior.length > 0 && (
-        <section className="recent">
-          <h4>{t("run.usage.prior")}</h4>
-          {prior.map(({ a, seq }) => (
-            <div key={seq} className="recent-step" title={`${t(`run.action.${a.kind}`)} ${a.target}`.trim()}>
-              <Icon name={ACTION_ICON[a.kind]} size={14} />
-              {t(`run.action.${a.kind}`)}
-              <span className="clip fill">{subject(a, false)}</span>
-            </div>
-          ))}
-        </section>
-      )}
-      {tokens || ctx ? (
-        <>
-          <button type="button" className="run-stats" aria-expanded={details} onClick={toggle}>
-            <span className="fill">{t("run.usage.modelUsage")}</span>
-            <Icon name="chevron-right" size={14} />
-          </button>
-          {details && (
-            <div className="usage">
-              <ModelLabel m={m} />
-              {tokens && (
-                <>
-                  <div className="usage-head">
-                    <b>{t("run.usage.title")}</b>
-                    <span>{t("run.usage.tokens", { n: exact(tokenSum(tokens)) })}</span>
-                  </div>
-                  <div className="parts">
-                    {PARTS.filter((k) => tokens[k] > 0).map((k) => (
-                      <span key={k}>
-                        {t(`run.usage.${k}`)}
-                        <b>{exact(tokens[k])}</b>
-                      </span>
-                    ))}
-                  </div>
-                </>
-              )}
-              {ctx && <ContextLine ctx={ctx} />}
-            </div>
+        )}
+        {prior.length > 0 && (
+          <div className="stack recent" role="list" aria-label={t("run.usage.priorSteps")}>
+            {prior.map((a, j) => (
+              <div key={j} className="line" role="listitem" title={`${t(`run.action.${a.kind}`)} ${a.target}`.trim()}>
+                {t(`run.action.${a.kind}`)}
+                <span className="clip fill">{subject(a, false)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {!usage && <ModelLabel m={m} />}
+        <div className="line member-tools">
+          {usage && (
+            <button type="button" className="line run-stats" aria-expanded={details} onClick={toggle}>
+              <Icon name="chevron-right" size={14} />
+              {t("run.usage.modelUsage")}
+            </button>
           )}
-        </>
-      ) : (
-        <ModelLabel m={m} />
-      )}
-    </div>
+          <span className="fill" />
+          {tools}
+        </div>
+        {usage && (
+          <div className="stack usage" hidden={!details}>
+            {tokens ? (
+              <>
+                <div className="spread">
+                  <ModelLabel m={m} />
+                  <span>{t("run.usage.tokens", { n: exact(tokenSum(tokens)) })}</span>
+                </div>
+                <div className="parts">
+                  {PARTS.filter((k) => tokens[k] > 0).map((k) => (
+                    <span key={k}>
+                      {t(`run.usage.${k}`)}
+                      <b>{exact(tokens[k])}</b>
+                    </span>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <ModelLabel m={m} />
+            )}
+            {ctx && <ContextLine ctx={ctx} />}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -343,7 +380,7 @@ export function ModelLabel({ m }: { m: Member }) {
   const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
   const model = m.model ? models.find((x) => x.id === m.model) : models.find((x) => x.default);
   return (
-    <span className="model-label" title={m.model ? `${engine} · ${m.model}` : engine}>
+    <span className="line dim model-label" title={m.model ? `${engine} · ${m.model}` : engine}>
       <EngineMark id={m.engine} size={14} />
       <span className="clip">{model?.label ?? m.model ?? engine}</span>
     </span>

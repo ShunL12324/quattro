@@ -310,6 +310,14 @@ export interface Resources {
         "changed": "Changed";
         "prior": "Before";
         "modelUsage": "Model and usage";
+        "unreported": "No usage reported yet";
+        "priorSteps": "Earlier steps";
+        "changedCount_one": "{{count}} file changed";
+        "changedCount_other": "{{count}} files changed";
+      };
+      "nowShort": {
+        "think": "Thinking";
+        "edit": "Editing";
       };
     };
     "decision": {

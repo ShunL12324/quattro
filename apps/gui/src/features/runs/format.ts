@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { currentLocale } from "../../i18n";
+import i18n, { currentLocale } from "../../i18n";
 import { type Action, type Member, type Run, type Tokens } from "../../lib/api";
 import { fileName, toolKind } from "../../lib/format";
 import { readableRun, type RunStep } from "../../lib/runlog";
@@ -133,7 +133,7 @@ export const sameAction = (a: Action | null | undefined, b: Action | null | unde
 export function useLiveRun(groupId: number, m: Member, detailed: boolean) {
   const api = useStore((s) => s.api)!;
   const run = useStore((s) => s.liveRuns[liveKey(groupId, m.name)]);
-  const [logged, setLogged] = useState<Action[] | null>(null);
+  const [logged, setLogged] = useState<{ run: number; steps: Action[] } | null>(null);
   const last = useRef(0);
   const runId = run?.id;
   const fromLog = run !== undefined && run.recent === undefined && detailed;
@@ -160,7 +160,7 @@ export function useLiveRun(groupId: number, m: Member, detailed: boolean) {
         last.current = Date.now();
         try {
           const log = await api.runLog(groupId, runId, TAIL);
-          if (live) setLogged(readableRun(log).flatMap((s) => fromStep(s) ?? []));
+          if (live) setLogged({ run: runId, steps: readableRun(log).flatMap((s) => fromStep(s) ?? []) });
         } catch {
           // the turn just ended: the row goes with it
         }
@@ -172,6 +172,16 @@ export function useLiveRun(groupId: number, m: Member, detailed: boolean) {
       clearTimeout(timer);
     };
   }, [api, groupId, runId, fromLog, m.activity]);
-  const recent = (run?.recent ?? (fromLog ? logged : null))?.slice(-RECENT) ?? null;
+  // the last steps read stay while the card closes, so it folds over its content, not an empty plate
+  const read = logged && logged.run === runId ? logged.steps : null;
+  const recent = (run?.recent ?? (run !== undefined && run.recent === undefined ? read : null))?.slice(-RECENT) ?? null;
   return { run, recent };
 }
+
+/** "12 步 · 1,234,567 tokens", or that no usage was reported yet (never a zero). */
+export const countText = (run: Run) =>
+  `${run.steps} ${i18n.t("chat:run.stepUnit", { count: run.steps })} · ${
+    run.tokens
+      ? i18n.t("chat:run.usage.tokens", { n: exact(tokenSum(run.tokens)) })
+      : i18n.t("chat:run.usage.unreported")
+  }`;
