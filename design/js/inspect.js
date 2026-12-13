@@ -15,7 +15,7 @@
   function folder(path = "quattro") {
     const keys = path.split("/");
     const items = tree[keys.at(-1)];
-    const crumb = (k, j) => btn(k, "folderIn", "", "ghost mini", `data-path="${keys.slice(0, j + 1).join("/")}"`);
+    const crumb = (k, j) => btn(k, "folderIn", "", "ghost mini", `data-path="${keys.slice(0, j + 1).join("/")}" ${j === keys.length - 1 ? Q.tip(`${path} · ${items.length} 项`) : ""}`);
     const menu =
       keys.length > 2
         ? `<details class="ancestors"><summary class="center" aria-label="上级文件夹">${i("more")}</summary><div class="stack">${keys
@@ -30,7 +30,7 @@
      ${i(isDir ? "folder" : k.endsWith("svg") ? "image" : "file")}<span class="clip fill">${k}</span>${isDir ? i("chevron-right", 14) : ""}</button>`;
       })
       .join("");
-    return `<div class="folder-head spread"><div class="path-line line" aria-label="工作目录">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div><small><span class="quantity">${items.length}</span> 项</small></div>
+    return `<div class="folder-head spread"><div class="path-line line" aria-label="工作目录">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div></div>
     <div class="file-items stack">${rows || '<small class="panel-note">空文件夹</small>'}</div>`;
   }
   function browser() {
@@ -43,15 +43,11 @@
     const direction = path.length > host.dataset.path.length ? 1 : -1;
     host.dataset.path = path;
     const dest = $(".folder-view", host);
-    const previousCount = $(".quantity", dest).textContent;
     const prev = $(".path-line", dest);
     const current = prev.getBoundingClientRect();
     dest.innerHTML = folder(path);
     const bar = $(".path-line", dest);
     const keys = path.split("/");
-    const count = $(".quantity", host);
-    count.textContent = previousCount;
-    roll(count, tree[keys.at(-1)].length);
     animate(bar, [{ width: current.width + "px" }, { width: bar.offsetWidth + "px" }], "step", "ease");
     if (keys.length > 1) arrive(bar.lastElementChild, 12 * direction, 0);
     Q.cascade(all(".file-items > *", host), 55);

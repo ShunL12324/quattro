@@ -770,3 +770,13 @@ button.task-state:not(:disabled):hover {
 .board .task-title {
   transition: color var(--step);
 }
+
+.member:not(.open) .member-summary:not(:hover, :focus-visible) .elapsed,
+.task-body[data-tip]:not(:hover, :focus-visible) .task-id {
+  opacity: 0;
+}
+.member .run-stats .fill {
+  text-align: start;
+  font: var(--meta);
+  color: var(--text-3);
+}

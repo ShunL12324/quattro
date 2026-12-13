@@ -14,15 +14,14 @@
       "引擎",
     );
   function memberSettings(name) {
-    const [, role, engine, model] = Q.team[name];
+    const [, , engine, model] = Q.team[name];
     return panel("成员设置",
-      row("职责", btn("编辑", "editRole", "edit", "mini"), role),
       row("引擎", engineSelect(engine, "memberEngine"), "切换会开始新会话"),
-      row("模型", `<select aria-label="模型" data-model><option>引擎默认</option><option selected>${model}</option></select>`, "列表由引擎提供"),
+      row("模型", `<select aria-label="模型" data-model><option>引擎默认</option><option selected>${model}</option></select>`),
       row("推理强度", '<select aria-label="推理强度" data-effort><option>默认</option><option>低</option><option>中</option><option>高</option></select>'),
-      `<label class="stack row-setting">自定义提示<small>每轮附加到系统提示后</small>
-       <textarea class="input" rows="2" placeholder="例如，每轮结束时列出改动的文件。"></textarea></label>`,
-      row("会话", btn("新会话", "resetSession", "retry", "mini reset-session"), "开启新会话会清空上下文"),
+      `<div class="stack row-setting"><span class="line">自定义提示${Q.help("自定义提示", "每轮附加到系统提示后。例如，每轮结束时列出改动的文件。")}</span>
+       <textarea class="input" rows="2" aria-label="自定义提示"></textarea></div>`,
+      row("会话", btn("新会话", "resetSession", "retry", "mini reset-session"), "新会话会清空上下文"),
       name === "lead" ? "" : row("群成员", btn("移出群", "removeMember", "trash", "mini ghost destructive")),
     );
   }
@@ -34,11 +33,9 @@
       model.replaceChildren(new Option("引擎默认"), new Option(example[3]));
     }
     $("[data-effort]", profile).selectedIndex = 0;
-    $("[data-identity]", profile).innerHTML =
-      `<span class="line dim">${QEngines.engineMark(key, { size: 14 })}${Q.esc(model.value)}</span>`;
   }
   function editRole(button, profile) {
-    const label = $("small", button.closest(".row-setting"));
+    const label = $("[data-role]", profile);
     const field = $("input", label);
     if (!field) {
       const edit = document.createElement("input");
@@ -49,13 +46,13 @@
       edit.focus();
       button.textContent = "保存";
     } else {
-      label.textContent = $("[data-role]", profile).textContent = field.value.trim() || "未设置职责";
-      button.innerHTML = i("edit", 14) + "编辑";
+      label.textContent = field.value.trim() || "未设置职责";
+      button.innerHTML = i("edit", 14) + "编辑职责";
     }
   }
   const footer = (title, action = "confirm") =>
     `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn(title, action, "", "primary")}</div>`;
-  const panel = (title, ...rows) => `<section class="block stack"><h3>${title}</h3>${rows.join("")}</section>`;
+  const panel = (title, ...rows) => `<section class="block stack">${title ? `<h3>${title}</h3>` : ""}${rows.join("")}</section>`;
   function languageSelect() {
     const language = navigator.languages?.[0] || navigator.language;
     const resolved = /^zh\b/i.test(language) ? "简体中文" : "English";
@@ -67,7 +64,7 @@
   const dialogs = {
     settings: (app) => [
       "设置",
-      panel("Quattro", row("版本 0.1.20",
+      panel("", row("Quattro 0.1.20",
         $(".release-note", app)
           ? btn("更新到 0.1.21", "previewUpdate", "download", "mini", $(".release-note", app).disabled ? "disabled" : "")
           : btn("检查更新", "updates", "retry", "mini"),
@@ -89,15 +86,14 @@
             ),
           ),
           row(
-            "动效",
+            `<span class="line">动效${Q.help("动效", "选择「减少」会关闭循环动画和大部分过渡。")}</span>`,
             seg([["full", "完整"], ["reduce", "减少"]], root.dataset.motion, "motion", "动效"),
-            "减少时关闭循环动画和大部分过渡",
           ),
         ) +
         panel(
           "连接",
           row("远程控制", btn("管理", "remote", "link", "mini")),
-          row("聊天应用", btn("连接", "channel", "plus", "mini"), "微信与飞书"),
+          row("微信与飞书", btn("连接", "channel", "plus", "mini")),
         ) +
         panel(
           "本机引擎",
@@ -112,10 +108,10 @@
     remote: (app) => [
       "远程控制",
       panel(
-        "这台电脑",
-        row("允许其他电脑连接", toggle("允许连接"), "工作室 · Windows"),
+        "工作室 · Windows",
+        row("允许其他电脑连接", toggle("允许连接")),
         row("已授权的设备", btn("生成连接码", "invite", "plus", "mini")),
-        row("Shun 的 MacBook", btn("撤销授权", "revoke", "", "mini destructive"), "上次访问 · 今天 14:21"),
+        row("Shun 的 MacBook", btn("撤销授权", "revoke", "", "mini destructive", Q.tip("上次访问 · 今天 14:21"))),
       ) +
         panel(
           "其他电脑",
@@ -124,14 +120,14 @@
             : row(
                 "Shun 的 MacBook",
                 `<div class="line">${app.dataset.page === "offline" ? "" : btn("查看群", "remoteGroup", "arrow-right", "mini")}${btn("忘记", "forgetHost", "", "mini ghost")}</div>`,
-                app.dataset.page === "offline" ? "离线 · 等待电脑重新上线" : "已连接 · 2 个可访问的群",
+                app.dataset.page === "offline" ? "离线" : "已连接",
               ),
         ) +
         `<div class="spread">${btn("设置", "settings", "reply", "ghost")}${btn("连接其他电脑", "pair", "link", "primary")}</div>`,
     ],
     palette: () => [
       "搜索",
-      `<input class="input" placeholder="搜索群、成员、消息和任务" aria-label="搜索" data-filter>
+      `<input class="input" placeholder="群、成员、消息、任务…" aria-label="搜索" data-filter>
       <div class="stack">${[
         ["folder", "Quattro", "群", "chat"],
         ["person", "mira", "成员", "profile"],
@@ -141,28 +137,26 @@
       ]
         .map(
           ([ic, text, kind, act]) =>
-            `<button class="line palette-entry" data-act="${act}">${i(ic)}${text}<small>${kind}</small></button>`,
+            `<button class="line palette-entry" data-act="${act}">${i(ic)}<span class="clip">${text}</span><small class="result-kind">${kind}</small></button>`,
         )
         .join("")}<small hidden>没有匹配的结果</small></div>`,
     ],
     new: () => [
       "新建群",
       `<div class="field">
-        <label class="lbl" for="new-dir">主要工作目录</label>
+        <div class="lbl line"><label for="new-dir">工作目录</label>${Q.help("工作目录", "成员在此开始工作。想先看方案，可以告诉负责人「先给方案，等我同意再改」。")}</div>
         <div class="input-row">
           <input id="new-dir" class="input input--mono" placeholder="~/projects/…" required>
           <button class="btn" data-preview-dir title="预览中填入示例目录">${i("folder")}选择</button>
         </div>
-        <span class="help">团队会在这里读写文件。想先看方案再动手，就在对话里说“先给方案，等我同意再改”。</span>
+        <span class="help">成员也能读写本机其他目录。</span>
       </div>
       <label class="field"><span class="lbl">群名</span><input class="input" data-group-name placeholder="默认取目录名"></label>` +
-        panel("负责人",
-          "<small>接收你的消息、拆任务、找人 · 保持默认即可开始</small>",
+        panel(`<span class="line">负责人${Q.help("负责人", "负责接收消息、拆分任务和安排成员。可直接使用默认设置。")}</span>`,
           `<div class="field"><span class="lbl line">${i("terminal")}引擎</span>${engineSelect("claude")}</div>`,
           `<label class="field"><span class="lbl line">${i("dial")}模型</span><select class="input" data-lead-model></select></label>`,
-          `<div class="field"><span class="lbl line">${i("lamp")}推理强度</span>
+          `<div class="field"><span class="lbl line">${i("lamp")}推理强度${Q.help("推理强度", "越高越仔细，也越慢。不确定就用默认。")}</span>
             ${seg([["default", "默认"], ["low", "低"], ["medium", "中"], ["high", "高"]], "default", "select", "推理强度")}
-            <span class="help">越高越仔细，也越慢。不确定就用默认。</span>
           </div>`,
         ),
       footer("建群"),

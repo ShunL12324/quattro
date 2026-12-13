@@ -450,3 +450,11 @@ select {
 .sheet-dialog > .spread .tool:active {
   background: var(--surface-press);
 }
+
+.palette-entry:not(:hover, :focus-visible, .hover) .result-kind {
+  opacity: 0;
+}
+
+.library-list .document[data-tip]:focus-visible {
+  outline-offset: calc(-1 * var(--hair));
+}

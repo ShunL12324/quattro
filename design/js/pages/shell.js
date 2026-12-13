@@ -19,7 +19,7 @@
       row.title = $(".clip", row).textContent = name;
       $(".group-short", row).textContent = shortName(name);
       row.setAttribute("aria-label", name + (!here && badge ? " · " + badge : ""));
-      if (here) $(".group-head h2", app).textContent = name;
+      if (here) $(".group-head h2", app).title = $(".group-head h2", app).textContent = name;
     }
   }
   function groupRow([name, badge], selected = false) {
@@ -34,7 +34,7 @@
   const hostLabel = (offline) =>
     `${i("link", 14)}<span class="clip">Shun 的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
   const rail = (active, empty, offline, waiting, update) => `<aside class="rail stack">
-    <button class="search line" data-act="palette">${i("search", 17)}<span class="fill">搜索</span><small>Ctrl K</small></button>
+    <button class="search line" data-act="palette" aria-label="搜索" aria-keyshortcuts="Control+K">${i("search", 17)}<span class="fill">搜索</span><small class="shortcut">Ctrl K</small></button>
     <div class="rail-content fill">
       <div class="spread rail-label">群 ${tool("plus", "新建群", "new", "mini")}</div>
       ${empty ? "" : groups.map((g, j) => {
@@ -44,7 +44,7 @@
     </div>
     <div class="spread">${Q.btn('<span class="settings-label">设置</span>' + (update ? '<span class="update-dot" title="有新版本"></span>' : ""), "settings", "dial", "ghost", 'aria-label="设置" title="设置"')}${tool("theme", "切换主题", "theme")}</div></aside>`;
   const chrome = (page) => `<div class="chrome line">${brand()}<span class="fill"></span>
-    ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">与后台的连接断了，正在重连…</span></div>` : ""}
+    ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">正在重连…</span></div>` : ""}
     ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}
     ${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window")).join("")}</div>`;
   const pages = {
@@ -96,7 +96,7 @@
   };
   function panelContent(page, id, finished, library) {
     if (page === "emptyBoard")
-      return '<div class="listing"><p class="panel-note">较大的工作负责人会建成任务卡，小事直接在对话里完成。</p></div>';
+      return '<div class="listing"><p class="panel-note">暂无任务</p></div>';
     if (page === "finish") return board(true, Q.lastSet());
     if (page === "historyBoard") return board(true, finished, id ?? 10);
     if (page === "task") return Q.taskDetail(id, finished);
@@ -126,7 +126,7 @@
     const waiting = inbox ? (inbox.page === "decisionQueue" ? 2 : 1) - inbox.answers.size : 0;
     const head = `<header class="group-head"><div class="heading-in line">
       <span class="group-icon">${i("folder", 20)}</span>
-      <div class="heading-copy line"><h2 class="clip">${group}</h2>${profile || remote ? "" : `<small>群聊</small>`}</div>
+      <div class="heading-copy line"><h2 class="clip" title="${Q.esc(group)}">${Q.esc(group)}</h2></div>
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
       <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel", "panel-toggle")}
     </div></header>`;
