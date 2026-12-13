@@ -47,7 +47,7 @@ export function Field({
   };
   return area ? (
     <textarea
-      className="textarea"
+      className="input"
       value={v}
       placeholder={placeholder}
       onChange={(e) => setV(e.target.value)}

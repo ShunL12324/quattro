@@ -39,10 +39,9 @@
     "current": "当前一轮",
     "runLog": "运行日志",
     "settings": "成员设置",
-    "role": "职责",
     "noRole": "未填写",
-    "edit": "编辑",
-    "viewLog": "查看日志"
+    "viewLog": "查看日志",
+    "editRole": "编辑职责"
   },
   "run": {
     "status": {
@@ -56,7 +55,6 @@
     "engine": "引擎",
     "engineHelp": "切换会开始新会话",
     "model": "模型",
-    "modelHelp": "列表由引擎自己报告",
     "effort": "推理强度",
     "effortHelp": "越高越慢，也越仔细",
     "instructions": "自定义提示",
