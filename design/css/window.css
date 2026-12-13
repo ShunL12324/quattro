@@ -147,7 +147,6 @@
 .group-row.selected:hover {
   background: transparent;
   color: var(--text-1);
-  font-weight: 600;
 }
 .rail > .spread {
   padding-top: var(--sm);

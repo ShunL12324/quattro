@@ -420,7 +420,6 @@
       case "choose": {
         const d = b.closest(".decision");
         all("[data-choice]", d).forEach((x) => x.setAttribute("aria-pressed", x === b));
-        animate($(".choice-letter", b), [{ scale: ".72" }, { scale: "1.12" }, { scale: "1" }]);
         $("[data-act=answer]", d).disabled = false;
         break;
       }

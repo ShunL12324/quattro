@@ -447,3 +447,6 @@ select {
   border-radius: 50%;
   background: var(--surface-hover);
 }
+.sheet-dialog > .spread .tool:active {
+  background: var(--surface-press);
+}

@@ -197,7 +197,6 @@
     row.classList.add("processing");
     button.innerHTML = i("check", 18);
     Q.iconMotion($("svg", button), true);
-    animate(button, [{ scale: ".7" }, { scale: "1.12" }, { scale: "1" }]);
     if (item[5]) $(".task-count", row).textContent = "3 / 3";
     await delay(310);
     if (!board.isConnected) return;

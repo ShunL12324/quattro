@@ -24,8 +24,7 @@ summary,
 a {
   transition:
     background-color var(--touch),
-    color var(--touch),
-    translate var(--fade) var(--ease);
+    color var(--touch);
 }
 button {
   border-radius: var(--r-button);
@@ -37,10 +36,10 @@ summary:hover,
   background-color: var(--surface-hover);
   color: var(--text-1);
 }
+/* Press feedback never moves the target under the pointer. */
 button:not(:disabled):active,
-.btn:active {
+summary:active {
   background-color: var(--surface-press);
-  translate: 0 1px;
 }
 :where(:focus-visible) {
   outline: 2px solid var(--focus);
@@ -77,11 +76,8 @@ button:not(:disabled):active,
 .btn.primary {
   box-shadow: none;
 }
-button:not(:disabled):active {
-  scale: 0.975;
-}
 button {
-  transition-property: background-color, color, translate, scale, box-shadow;
+  transition-property: background-color, color, box-shadow;
   transition-timing-function: var(--ease);
 }
 @supports (interpolate-size: allow-keywords) {
@@ -126,8 +122,12 @@ button {
   color: var(--surface-base);
   font-weight: 600;
 }
-.primary:not(:disabled):is(:hover, :active) {
+.primary:not(:disabled):hover {
   background: var(--text-2);
+  color: var(--surface-base);
+}
+.primary:not(:disabled):active {
+  background: var(--text-3);
   color: var(--surface-base);
 }
 .tag,
@@ -179,11 +179,11 @@ button {
   color: var(--text-1);
   background: var(--surface-float);
   box-shadow: 0 1px 3px #0001;
-  font-weight: 600;
 }
-:is(.seg button, .group-row):not(:disabled):active {
-  translate: none;
-  scale: none;
+/* Embolden in place. Changing font metrics would move the next segment or change the ellipsis. */
+.seg button[aria-pressed="true"],
+.group-row.selected :is(.clip, .group-short) {
+  text-shadow: 0 0 currentColor, 0 0 currentColor;
 }
 .toggle {
   height: var(--section);
