@@ -119,7 +119,7 @@ const KINDS = [
     props: /^font-weight$/,
     match: /\b\d+\b|\bbold(er)?\b|\blighter\b/g,
     allow: ["400", "600"],
-    use: "400 or 600 (the type scale has two weights)",
+    use: "400, 600 for titles, or var(--weight-medium) for emphasis",
   },
   {
     props: /^(padding|margin|gap|row-gap|column-gap)(-[a-z]+)*$/,

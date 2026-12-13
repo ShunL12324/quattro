@@ -126,10 +126,6 @@
   color: var(--text-1);
   font: var(--panel-title);
 }
-.open .member-summary b.clip {
-  font: var(--control);
-  color: var(--text-3);
-}
 .open .member-summary .stack {
   gap: var(--xs);
 }
@@ -151,10 +147,7 @@
 }
 .member-summary b.clip {
   font: var(--item);
-}
-.member[data-status="idle"]:not(.waiting) b.clip {
-  color: var(--text-2);
-  font-weight: 400;
+  color: var(--text-1);
 }
 .member-summary time {
   margin-left: auto;
@@ -166,14 +159,14 @@
 .waiting-for {
   gap: var(--xs);
   font: var(--item);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .waiting-for:has(.ic-beacon) {
   color: var(--signal);
 }
 :is(.waiting, [data-status="live"]) .member-summary {
   min-height: var(--member-active);
-  padding-block: var(--tight);
+  padding-block: var(--hair);
 }
 .member.open .member-summary {
   padding: var(--md);
@@ -202,12 +195,12 @@
   gap: var(--md);
   flex: none;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
 }
 .metrics b {
   font-weight: 400;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 .metrics [data-steps] {
   display: inline-block;
@@ -250,7 +243,7 @@
 .fold {
   margin-left: auto;
   flex: none;
-  color: var(--text-4);
+  color: var(--text-3);
   transition: rotate var(--step) var(--flow);
 }
 .open .fold {
@@ -287,7 +280,7 @@
 }
 .member-body .progress {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
   gap: var(--md);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -345,7 +338,7 @@
   font: var(--item);
 }
 .member-body .parts {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .member-body .parts b {
   font: var(--item);
@@ -363,7 +356,7 @@
 }
 .usage .seq {
   min-width: 2ch;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .parts {
   display: grid;
@@ -493,7 +486,7 @@
   margin: 0;
 }
 .task-facts dt {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .task-facts dd {
   margin: 0;
@@ -565,7 +558,7 @@
 }
 .task-body .task-title {
   font: var(--item);
-  color: var(--text-2);
+  color: var(--text-1);
 }
 .task-body :is(.task-count, .task-owner, .tag) {
   flex: none;
@@ -582,7 +575,7 @@
   }
 }
 .done .task-title {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .task-state {
   display: grid;
@@ -629,9 +622,6 @@ button.task-state:not(:disabled):hover {
   .team-list .member-summary {
     min-height: var(--panel-row);
     padding-block: var(--hair);
-  }
-  .team-list :is(.waiting, [data-status="live"]) .member-summary {
-    min-height: var(--row);
   }
   .team-surface > .section-title {
     min-height: 32px;

@@ -17,13 +17,13 @@
 .folder-head small {
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .path-line {
   display: flex;
   align-items: center;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .crumb {
@@ -127,7 +127,7 @@
 
 .file > :is(svg, .svgbox) {
   flex: none;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .file-name {
@@ -142,13 +142,13 @@
   flex: none;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .file-empty {
   padding: var(--tight) var(--row-pad);
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* a file's text, as it is (design/css/base.css pre) */

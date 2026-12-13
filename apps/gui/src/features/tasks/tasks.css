@@ -77,12 +77,12 @@
   margin-right: auto;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* the icon box is display: contents; the chevron itself turns */
 .board-stage-title > .svgbox > svg {
-  color: var(--text-4);
+  color: var(--text-3);
   transition: rotate var(--step) var(--flow);
 }
 
@@ -107,7 +107,7 @@
 }
 
 .task-more span {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .task-more:hover {
@@ -153,12 +153,12 @@
 
 .task-owner .none,
 .task-who .none {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .task-count {
   flex: none;
-  color: var(--text-4);
+  color: var(--text-3);
   font-variant-numeric: var(--numbers);
 }
 
@@ -266,7 +266,7 @@
 }
 
 .task-detail .quiet {
-  color: var(--text-4);
+  color: var(--text-3);
   font: var(--meta);
 }
 
@@ -277,7 +277,7 @@
 
 .task-sec h4 {
   font: var(--meta);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 .detail-tasks {
@@ -306,11 +306,11 @@
 .task-link-kind {
   flex: none;
   min-width: 5em;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .task-link.done {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .task-link svg:first-child {
@@ -322,7 +322,7 @@
 }
 
 .task-link > svg:last-child {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .task-link:not(:disabled):hover,
@@ -347,7 +347,7 @@
 }
 
 .task-msg-head b {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--text-1);
 }
 

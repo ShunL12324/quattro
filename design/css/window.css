@@ -67,7 +67,7 @@
 .host-label .away-state::before {
   content: "·";
   margin-right: var(--xs);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .rail .host-label {
   gap: var(--tight);
@@ -112,7 +112,7 @@
 .rail-label {
   margin: var(--md) 0 var(--xs);
   min-height: var(--compact);
-  color: var(--text-4);
+  color: var(--text-3);
   font: var(--meta);
 }
 .search {
@@ -135,7 +135,7 @@
   margin: 0;
 }
 .group-row .group-icon {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .group-row.selected,
 .group-row.selected:hover {

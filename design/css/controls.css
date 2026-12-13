@@ -127,14 +127,14 @@ button {
 .tool.primary {
   background: var(--text-1);
   color: var(--surface-main);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 .primary:not(:disabled):hover {
-  background: var(--text-2);
+  background: color-mix(in srgb, var(--text-1) 90%, var(--surface-main));
   color: var(--surface-main);
 }
 .primary:not(:disabled):active {
-  background: var(--text-3);
+  background: color-mix(in srgb, var(--text-1) 80%, var(--surface-main));
   color: var(--surface-main);
 }
 .tag,
@@ -148,8 +148,9 @@ button {
   gap: var(--xs);
 }
 .pill {
+  color: var(--text-3);
   border-radius: var(--radius-pill);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 .pill.need,
 .tag.need {
@@ -194,7 +195,7 @@ button {
   box-shadow: none;
 }
 .seg button {
-  height: var(--compact);
+  height: calc(var(--regular) - 2 * var(--seg-pad));
   border-radius: var(--r-button);
   padding: 0 var(--sm);
   flex: 1;
@@ -205,11 +206,6 @@ button {
 .seg button[aria-pressed="true"]:not(:active) {
   color: var(--text-1);
   background: var(--selected);
-}
-/* Embolden in place. Changing font metrics would move the next segment or change the ellipsis. */
-.seg button[aria-pressed="true"],
-.group-row.selected :is(.clip, .group-short) {
-  text-shadow: 0 0 currentColor, 0 0 currentColor;
 }
 .toggle {
   height: var(--xl);
@@ -259,12 +255,12 @@ button {
   height: var(--lg);
   border-radius: var(--r-inline);
   background: var(--field-bg);
-  box-shadow: var(--field-hover);
+  box-shadow: var(--field-line);
   color: transparent;
   transition: background-color var(--touch), color var(--touch);
 }
 [role="checkbox"]:not(:disabled):hover .tick {
-  box-shadow: var(--field-focus);
+  box-shadow: var(--field-hover);
 }
 [role="checkbox"][aria-checked="true"] .tick {
   color: var(--surface-main);
@@ -368,13 +364,13 @@ summary .ic-chevron-right {
 .seg.mini button {
   height: var(--section);
 }
-/* A one-pixel inset follows a dense or clipped target without overlapping its neighbour. */
+/* Keep the full ring inside a dense or clipped target. */
 .seg button:focus-visible,
 .menu-item:focus-visible,
 .picker button:focus-visible,
 .decision-list button:focus-visible,
 .palette-entry:focus-visible {
-  outline-offset: calc(-1 * var(--stroke));
+  outline-offset: var(--focus-inside);
 }
 
 .field {
@@ -389,7 +385,7 @@ summary .ic-chevron-right {
 
 .field > .help {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .field .input {
@@ -491,8 +487,7 @@ summary .ic-chevron-right {
   align-items: center;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font: var(--item);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -514,7 +509,7 @@ summary .ic-chevron-right {
 
 .menu-item .right {
   font-size: var(--text-xs);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .menu-foot {
@@ -524,7 +519,7 @@ summary .ic-chevron-right {
   margin-top: var(--xs);
   border-top: var(--stroke) solid var(--line-faint);
   font-size: var(--text-xs);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* select: a trigger shaped like an input; its list floats under it at the same width */
@@ -548,7 +543,7 @@ summary .ic-chevron-right {
 }
 .select-trigger .select-chev {
   flex: none;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .select-trigger:is(:hover, [aria-expanded="true"]) .select-chev {
   color: var(--text-1);
@@ -595,7 +590,7 @@ summary .ic-chevron-right {
 }
 .select-menu .menu-item .desc {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .select-value {
   flex: 1;
@@ -621,7 +616,7 @@ summary .ic-chevron-right {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   line-height: 1;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .select-pop {
@@ -734,7 +729,7 @@ summary .ic-chevron-right {
   width: var(--section);
   height: var(--section);
   border-radius: 50%;
-  color: var(--text-4);
+  color: var(--text-3);
   font: var(--meta);
 }
 .field-help span {

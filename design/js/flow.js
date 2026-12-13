@@ -75,7 +75,7 @@
         { transform: `translate(${first.x - end.x}px,${first.y - end.y}px) scale(${first.width / end.width},1)` },
         { transform: "none" },
       ],
-      320,
+      "step",
       "ease",
     );
     seg.slide = run;

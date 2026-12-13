@@ -53,7 +53,7 @@
   }
 }
 .status-summary .status-slash {
-  color: var(--text-4);
+  color: var(--text-3);
   margin-inline: var(--hair);
 }
 
@@ -178,7 +178,7 @@
 
 .track--lg .lbl {
   font-size: var(--text-sm);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
   transition: color var(--step);
 }

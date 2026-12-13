@@ -22,7 +22,7 @@
 .collection > .folder-count {
   position: absolute;
   right: var(--panel-head);
-  color: var(--text-4);
+  color: var(--text-3);
   font: var(--meta);
   pointer-events: none;
 }
@@ -138,8 +138,8 @@
   display: grid;
   place-items: center;
   width: 30px;
-  height: 34px;
-  border-radius: 8px;
+  height: var(--regular);
+  border-radius: var(--r-card);
   background: var(--surface-float);
 }
 .organizer .hint {

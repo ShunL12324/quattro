@@ -174,7 +174,7 @@
 
 .team-surface small {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .member {
@@ -283,7 +283,7 @@
   margin-left: auto;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -294,7 +294,7 @@
   gap: var(--xs);
   margin-left: auto;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .member-summary .meta .alert {
@@ -315,7 +315,7 @@
 }
 
 .waiting-for {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .waiting-for.is-boss {
@@ -432,7 +432,7 @@
   scrollbar-width: thin;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .progress section {
@@ -507,7 +507,7 @@
 }
 
 .member-body .parts {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .member-body .parts b {
