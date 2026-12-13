@@ -13,12 +13,15 @@
   border-radius: var(--r-button);
   background: var(--selected);
 }
-.seg:has(.thumb) [aria-pressed="true"] {
-  background: transparent;
+/* Only the moving thumb paints the selection, even under a held pointer.
+   On departure and arrival, swap the fill in one frame and fade only the label. */
+.seg:has(> .thumb) > button[aria-pressed="true"]:not(:disabled) {
+  background-color: transparent;
   box-shadow: none;
 }
-.seg button {
-  transition-property: background-color, color;
+.seg:has(> .thumb) > button,
+.seg > button[aria-pressed="true"] {
+  transition-property: color;
 }
 .seg button:not(:disabled):active {
   background-color: var(--surface-press);
