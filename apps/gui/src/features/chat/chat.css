@@ -226,30 +226,50 @@
 
 /* ------------------------------------------------------------------ notices */
 
-/* from the app, not a voice in the conversation: centred and quiet (a day starts with one too) */
+/* from the app, not a voice in the conversation: quiet, one line, starting where the messages' text
+ * starts (past the 36 px portrait and its gap), so every notice's icon sits in the same column; a
+ * long one is cut and reads in full in its tip. A day starts with a centred one. */
+.notice,
+.wake-note {
+  --notice-indent: calc(var(--section) + var(--md) + var(--md));
+}
+
 .notice {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--xs) var(--tight);
+  gap: var(--tight);
   min-width: 0;
-  overflow-wrap: anywhere;
+  padding-inline-start: var(--notice-indent);
   outline: 0;
+}
+
+.notice.day {
+  justify-content: center;
+  padding-inline-start: 0;
 }
 
 .notice.alert {
   color: var(--danger);
 }
 
-/* a long notice wraps beside its icon, not below it */
+.notice > .svgbox > svg {
+  flex: none;
+}
+
 .notice-text {
   flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* what to do about it sits at the line's end, the same spot in every such row */
 .notice-acts {
   display: inline-flex;
+  flex: none;
   gap: var(--hair);
+  margin-left: auto;
 }
 
 .notice-acts .btn.mini {
@@ -257,13 +277,16 @@
   font: var(--meta);
 }
 
-/* a wake-up: one line, its note folded away */
+/* a wake-up: one line in the notices' column, its note folded away */
 .wake-note {
+  padding-inline-start: var(--notice-indent);
+  text-align: left;
   outline: 0;
 }
 
 .wake-note summary {
   max-width: 100%;
+  margin-inline-start: calc(-1 * var(--sm));
   border-radius: var(--r-button);
   cursor: pointer;
 }

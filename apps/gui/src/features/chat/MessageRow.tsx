@@ -14,6 +14,7 @@ import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { type Action, Actions as Menu } from "../../ui/Actions";
+import { tip } from "../../ui/tooltip";
 import { Decision } from "./Decision";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
@@ -164,10 +165,15 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
       className={`notice ${failedMember ? "alert" : ""}`}
       id={chatMessageId(groupId, m.id)}
       tabIndex={-1}
-      title={fullTime(m.created_at)}
     >
       <Icon name={noticeIcon(notice)} size={14} />
-      <span className="notice-text">{noticeText(m)}</span>
+      <span
+        className="notice-text"
+        {...tip(`${noticeText(m)}
+${fullTime(m.created_at)}`)}
+      >
+        {noticeText(m)}
+      </span>
       {failedMember && (
         <span className="notice-acts">
           <button type="button" className="btn mini ghost" onClick={() => actions.showMemberLog(failedMember)}>
