@@ -1,5 +1,6 @@
 {
   "action": {
+    "actions": "操作",
     "close": "关闭",
     "cancel": "取消",
     "save": "保存",
@@ -43,6 +44,9 @@
   },
   "status": {
     "working": "工作中"
+  },
+  "help": {
+    "about": "{{what}}说明"
   },
   "select": {
     "none": "未选择"
