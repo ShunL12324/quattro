@@ -47,7 +47,7 @@
       <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${name}`)}>
         <span class="task-title clip fill">${title}</span>
         ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
-        ${children ? `<small class="task-count">${children.length - remaining} / ${children.length}</small>` : ""}
+        ${children ? Q.tally(children.length - remaining, "task-count", children.length) : ""}
         <span class="line task-owner">${av(name, 19)}<small>${name}</small></span>
       </button>
       ${
@@ -115,7 +115,7 @@
           const list = items.filter((c) => c[3] === j);
           const visible = j === 2 && shown ? list.slice(0, shown) : list;
           return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""} ${list.length ? "" : "hidden"}>
-        <summary class="line section-title"><b>${stages[j][1]}</b><span class="count">${list.length}</span>${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
+        <summary class="line section-title"><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
         <div class="stack">${visible.map((c) => card(c, true, expanded)).join("")}${moreButton(list.length - visible.length)}</div></details>`;
         })
         .join("")}</section>`;
@@ -195,7 +195,7 @@
     row.classList.add("processing");
     button.innerHTML = i("check", 18);
     Q.iconMotion($("svg", button), true);
-    if (item[5]) $(".task-count", row).textContent = "3 / 3";
+    if (item[5]) $(".task-count", row).outerHTML = Q.tally(item[5].length, "task-count", item[5].length);
     await delay(310);
     if (!board.isConnected) return;
     // Gather the child labels under their parent without clipping the last line.
@@ -359,7 +359,7 @@
       ${
         children
           ? `<p>从群里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>
-            <section class="stack task-sec"><h4 class="line">子任务 · ${children.filter((c) => c[3] === 2).length} / ${children.length} ${Q.help("子任务", "子任务全部完成后，父任务自动完成。")}</h4>
+            <section class="stack task-sec"><h4 class="line">子任务${Q.tally(children.filter((c) => c[3] === 2).length, "task-count", children.length)} ${Q.help("子任务", "子任务全部完成后，父任务自动完成。")}</h4>
             <div class="detail-tasks">${children.map(card).join("")}</div></section>`
           : `<p>${flag === "受阻" ? "等待旧群数据的访问权限。" : "完成后在群内回报验证结果。"}</p>`
       }
