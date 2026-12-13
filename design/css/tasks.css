@@ -457,10 +457,6 @@
   padding: var(--xs) var(--sm);
   border-radius: var(--r-row);
 }
-.task-msg:hover,
-.task-link:hover {
-  background: var(--inset);
-}
 .task-link > small:first-child {
   min-width: 5em;
 }
@@ -538,9 +534,13 @@
   align-items: start;
   transition: background var(--fade);
 }
-.task-card:has(.task-body:hover),
+/* Paint the whole row once, including its leading status icon. */
+.task-card:has(> .task-body:not(:disabled):hover),
 .task-card.processing {
   background: var(--surface-hover);
+}
+.task-card:has(> .task-body:not(:disabled):active) {
+  background: var(--surface-press);
 }
 .processing .subtasks {
   pointer-events: none;
@@ -560,7 +560,7 @@
   padding: 0 var(--row-pad) 0 0;
   gap: var(--sm);
 }
-.task-body:not(:disabled):hover {
+.task-body:not(:disabled):is(:hover, :active) {
   background: none;
 }
 .task-body .task-title {
