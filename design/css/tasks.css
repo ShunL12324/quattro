@@ -42,11 +42,14 @@
   min-height: 0;
   overflow: clip;
   flex: none;
+  grid-template-rows: auto minmax(0, 1fr);
   max-height: 60%;
-  transition: max-height var(--shift) var(--flow);
 }
-.team-surface:has(.open) {
-  max-height: var(--team-cap, 60%);
+/* Size the viewport from collapsed rows only. Expanding a member can scroll the
+   list but cannot move the tabs. Leave room for a full card and one neighbour. */
+.team-surface > .team-list {
+  height: calc(max(6, var(--team-count)) * var(--panel-row) + var(--hair) + var(--panel-pad));
+  max-height: 100%;
 }
 .work-list {
   box-shadow: inset 0 var(--stroke) var(--line);
@@ -125,9 +128,14 @@
   outline-offset: var(--focus-inside);
 }
 /* An open row and its details are painted by the same surface. */
-.member.open .member-summary:not(:disabled):hover,
-.member.open .member-summary:not(:disabled):active {
+.member .member-summary:not(:disabled):is(:hover, :active) {
   background: transparent;
+}
+.member:not(.open):has(.member-summary:hover) {
+  background-color: var(--surface-hover);
+}
+.member:not(.open):has(.member-summary:active) {
+  background-color: var(--surface-press);
 }
 .member-summary b.clip {
   font: var(--item);
@@ -154,7 +162,7 @@
 .waiting-for:has(.ic-beacon) {
   color: var(--signal);
 }
-/* Each label occupies the portrait column. Text starts under the name. */
+/* Centre the action icon under the portrait. Text starts under the name. */
 .progress-now,
 .waiting-for {
   white-space: nowrap;
@@ -164,12 +172,12 @@
 .progress-now .action,
 .waiting-for {
   gap: var(--sm);
-  font: var(--emphasis);
+  font: var(--item);
   color: var(--text-1);
 }
 .progress-now .action > svg,
 .waiting-for > svg,
-.member-body .usage > .dim svg,
+.member-body .usage .dim svg,
 .member-tools > .run-stats > svg,
 .waiting .member-tools .btn > svg {
   margin-inline: calc((var(--member-size) - 14px) / 2);
@@ -238,11 +246,11 @@
   width: 100%;
   display: grid;
   grid-template-rows: 0fr;
+  overflow: clip;
   transition: grid-template-rows var(--shift) var(--flow);
 }
 .unfold > div {
   min-height: 0;
-  overflow: hidden;
 }
 .open .unfold {
   grid-template-rows: 1fr;
@@ -263,30 +271,17 @@
 .progress > * {
   flex: none;
 }
-.progress section {
-  display: grid;
-  grid-template-columns: var(--member-size) minmax(0, 1fr);
-  gap: var(--sm);
-  padding-right: var(--sm);
+.member-body .progress > :is(.changed, .recent) {
+  margin-inline: calc(var(--member-size) + var(--sm)) var(--sm);
 }
-.progress h4,
-.member-body .usage .spread b {
-  font: var(--panel-label);
-  color: var(--text-3);
-}
-.progress h4 {
-  position: sticky;
-  top: 0;
+.member-body .changed {
   align-self: start;
-  text-align: center;
-}
-.progress .clip {
   color: var(--text-2);
 }
 .recent .line {
   gap: var(--sm);
 }
-.recent .stack {
+.progress .recent {
   gap: var(--xs);
 }
 .member-tools {
@@ -315,14 +310,14 @@
   outline-offset: var(--focus-inside);
 }
 .member-body .usage {
-  gap: var(--sm);
-  padding: 0 var(--sm) var(--sm) calc(var(--member-size) + var(--sm));
+  gap: var(--xs);
+  padding: 0 var(--sm) 0 calc(var(--member-size) + var(--sm));
 }
-.member-body .usage > .dim {
+.member-body .usage .dim {
   gap: var(--sm);
   margin-left: calc(-1 * (var(--member-size) + var(--sm)));
 }
-.member-body .usage > .spread > span {
+.member-body .usage > .spread > span:last-child {
   color: var(--text-2);
 }
 .member-body .parts {
@@ -616,9 +611,6 @@ button.task-state:not(:disabled):hover {
 @media (max-height: 740px) {
   .team-surface > .section-title {
     min-height: 32px;
-  }
-  .team-list .usage {
-    gap: var(--xs);
   }
 }
 .subtasks > .line {
