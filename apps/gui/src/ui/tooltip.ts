@@ -17,6 +17,9 @@ function show(el: HTMLElement, delay = 0) {
   timer = window.setTimeout(() => {
     const tip = bubble!;
     if (!el.isConnected || !el.getClientRects().length || (delay && !el.matches(":hover"))) return hide();
+    // a tip that only repeats a label: shown while the label is cut off or hidden (a narrow rail)
+    const label = el.hasAttribute("data-tip-clipped") ? el.querySelector<HTMLElement>(".clip") : null;
+    if (label?.getClientRects().length && label.scrollWidth <= label.clientWidth) return hide();
     tip.textContent = el.getAttribute("aria-description");
     tip.showPopover();
     const r = el.getBoundingClientRect();
@@ -88,7 +91,10 @@ export function installTooltip() {
   window.addEventListener("blur", hide);
 }
 
-/** Props that give any element the shared tooltip: `<span {...tip(text)}>`. */
-export function tip(text: string) {
-  return { "data-tip": "", "aria-description": text };
+/** Props that give any element the shared tooltip: `<span {...tip(text)}>`. `clipped`: only while
+ *  the element's `.clip` label is cut off or hidden, for a tip that just repeats it. */
+export function tip(text: string, { clipped = false } = {}) {
+  return clipped
+    ? { "data-tip": "", "data-tip-clipped": "", "aria-description": text }
+    : { "data-tip": "", "aria-description": text };
 }
