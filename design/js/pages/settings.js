@@ -1,32 +1,29 @@
 (() => {
   const { $, i, av, tool, btn, toggle, row, seg, sheet, root } = Q;
-  const field = (title, value = "") => `<label class="stack">${title}<input class="input" value="${value}"></label>`;
+  const field = (title, value = "") => `<label class="field"><span class="lbl">${title}</span><input class="input" value="${value}"></label>`;
   const engines = [
     ["claude", "Claude Code", "可用"],
     ["codex", "Codex", "可用"],
     ["agy", "Antigravity", "未安装"],
   ];
-  const engineSelect = (current = "codex", action = "select") =>
-    seg(
-      engines.map(([k, n]) => [k, QEngines.engineMark(k, { size: 15 }) + n]),
-      current,
-      action,
-      "引擎",
-    );
+  const engineSelect = (current = "codex") =>
+    `<select class="input" aria-label="引擎" data-engine>${engines.map(([id, name, status]) =>
+      `<option value="${id}" ${current === id ? "selected" : ""} ${status !== "可用" ? "disabled" : ""}>${name}${status !== "可用" ? " · " + status : ""}</option>`,
+    ).join("")}</select>`;
   function memberSettings(name) {
     const [, , engine, model] = Q.team[name];
     return panel("成员设置",
-      row("引擎", engineSelect(engine, "memberEngine"), "切换会开始新会话"),
+      row("引擎", engineSelect(engine), "切换会开始新会话"),
       row("模型", `<select aria-label="模型" data-model><option>引擎默认</option><option selected>${model}</option></select>`),
       row("推理强度", '<select aria-label="推理强度" data-effort><option>默认</option><option>低</option><option>中</option><option>高</option></select>'),
-      `<div class="stack row-setting"><span class="line">自定义提示${Q.help("自定义提示", "每轮附加到系统提示后。例如，每轮结束时列出改动的文件。")}</span>
+      `<div class="spread row-setting"><span class="line">自定义提示${Q.help("自定义提示", "每轮附加到系统提示后。例如，每轮结束时列出改动的文件。")}</span>
        <textarea class="input" rows="2" aria-label="自定义提示"></textarea></div>`,
       row("会话", btn("新会话", "resetSession", "retry", "mini reset-session"), "新会话会清空上下文"),
       name === "lead" ? "" : row("群成员", btn("移出群", "removeMember", "trash", "mini ghost destructive")),
     );
   }
   function modelChanged(profile, engineChanged = false) {
-    const key = $('[data-act="memberEngine"][aria-pressed=true]', profile).dataset.key;
+    const key = $("[data-engine]", profile).value;
     const model = $("[data-model]", profile);
     if (engineChanged) {
       const example = Object.values(Q.team).find((person) => person[2] === key);
@@ -51,7 +48,7 @@
     }
   }
   const footer = (title, action = "confirm") =>
-    `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn(title, action, "", "primary")}</div>`;
+    `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn(title + Q.keycap("Enter", true), action, "", "primary", `data-submit aria-keyshortcuts="${Q.modifier}+Enter"`)}</div>`;
   const panel = (title, ...rows) => `<section class="block stack">${title ? `<h3>${title}</h3>` : ""}${rows.join("")}</section>`;
   function languageSelect() {
     const language = navigator.languages?.[0] || navigator.language;
@@ -100,7 +97,7 @@
           ...engines.map(([k, n, status]) =>
             row(
               `<span class="line">${QEngines.engineMark(k, { size: 16 })}${n}</span>`,
-              `<small${status === "可用" ? ' class="ok"' : ""}>${status}</small>`,
+              `<small>${status}</small>`,
             ),
           ),
         ),
@@ -127,8 +124,8 @@
     ],
     palette: () => [
       "搜索",
-      `<input class="input" placeholder="群、成员、消息、任务…" aria-label="搜索" data-filter>
-      <div class="stack">${[
+      `<input class="input" placeholder="群、成员、消息、任务…" aria-label="搜索" role="combobox" aria-expanded="true" data-filter>
+      <div class="stack" role="listbox">${[
         ["folder", "Quattro", "群", "chat"],
         ["person", "mira", "成员", "profile"],
         ["tasks", "#104 群资料库支持浏览、编辑和恢复版本", "任务", "task"],
@@ -137,7 +134,7 @@
       ]
         .map(
           ([ic, text, kind, act]) =>
-            `<button class="line palette-entry" data-act="${act}">${i(ic)}<span class="clip">${text}</span><small class="result-kind">${kind}</small></button>`,
+            `<button class="line palette-entry" role="option" tabindex="-1" data-act="${act}">${i(ic)}<span class="clip">${text}</span><small class="result-kind">${kind}</small></button>`,
         )
         .join("")}<small hidden>没有匹配的结果</small></div>`,
     ],
@@ -146,24 +143,27 @@
       `<div class="field">
         <div class="lbl line"><label for="new-dir">工作目录</label>${Q.help("工作目录", "成员在此开始工作。想先看方案，可以告诉负责人「先给方案，等我同意再改」。")}</div>
         <div class="input-row">
-          <input id="new-dir" class="input input--mono" placeholder="~/projects/…" required>
+          <input id="new-dir" class="input input--mono" placeholder="~/projects/…" required aria-describedby="dir-access" aria-errormessage="dir-error">
           <button class="btn" data-preview-dir title="预览中填入示例目录">${i("folder")}选择</button>
         </div>
-        <span class="help">成员也能读写本机其他目录。</span>
+        <span class="help line"><span id="dir-access">成员也能读写其他目录</span><span role="alert" class="alert" id="dir-error"></span></span>
       </div>
       <label class="field"><span class="lbl">群名</span><input class="input" data-group-name placeholder="默认取目录名"></label>` +
         panel(`<span class="line">负责人${Q.help("负责人", "负责接收消息、拆分任务和安排成员。可直接使用默认设置。")}</span>`,
-          `<div class="field"><span class="lbl line">${i("terminal")}引擎</span>${engineSelect("claude")}</div>`,
-          `<label class="field"><span class="lbl line">${i("dial")}模型</span><select class="input" data-lead-model></select></label>`,
-          `<div class="field"><span class="lbl line">${i("lamp")}推理强度${Q.help("推理强度", "越高越仔细，也越慢。不确定就用默认。")}</span>
-            ${seg([["default", "默认"], ["low", "低"], ["medium", "中"], ["high", "高"]], "default", "select", "推理强度")}
+          `<div class="field"><span class="lbl line">引擎</span>${engineSelect("claude")}</div>`,
+          `<label class="field"><span class="lbl line">模型</span><select class="input" data-lead-model></select></label>`,
+          `<div class="field"><span class="lbl line">推理强度${Q.help("推理强度", "越高越仔细，也越慢。不确定就用默认。")}</span>
+            <select class="input" data-effort aria-label="推理强度"><option>默认</option><option>低</option><option>中</option><option>高</option></select>
           </div>`,
         ),
       footer("建群"),
     ],
     recruit: () => [
       "添加成员",
-      `<div class="line">${av("tapir", 56)}<div class="fill">${field("名字", "rex")}</div></div>${field("职责", "自动化测试")}${engineSelect()}${row("模型", '<select aria-label="模型"><option>引擎默认</option><option>GPT-6.3 Astra</option></select>')}${footer("添加")}`,
+      `<div class="field"><span class="lbl">名字</span><div class="input-row">${av("tapir", 28)}<input class="input" aria-label="名字" value="rex"></div></div>
+       ${field("职责", "自动化测试")}<div class="field"><span class="lbl">引擎</span>${engineSelect()}</div>
+       <label class="field"><span class="lbl">模型</span><select class="input"><option>引擎默认</option><option>GPT-6.3 Astra</option></select></label>`,
+      footer("添加"),
     ],
     art: () => ["四季布偶.svg", sheet()],
     stop: () => ["停止本轮工作？", "已经写入的改动会保留。" + footer("停止")],
@@ -178,10 +178,12 @@
         `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("移出群", "confirm", "", "destructive")}</div>`,
     ],
     docMenu: (app) => ["资料操作", Q.docMenu(app)],
-    deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。" + footer("删除")],
+    deleteDoc: () => ["删除这份资料？", "删除后，群内成员将无法再从资料库打开它。",
+      `<div class="line"><span class="fill"></span>${btn("取消", "dismiss", "", "ghost")}${btn("删除", "confirm", "", "destructive")}</div>`],
     editDoc: (app) => [
       "编辑资料",
-      `<textarea class="input edit-doc">${Q.esc($(".doc-text", app).innerText)}</textarea>` + footer("保存"),
+      `<textarea class="input edit-doc">${Q.esc($(".doc-text", app).innerText)}</textarea>`,
+      footer("保存"),
     ],
     versions: () => [
       "版本记录",
@@ -192,8 +194,8 @@
       "新建资料",
       field("文件名", "协作约定.md") +
         field("摘要") +
-        '<textarea class="input" placeholder="Markdown 正文"></textarea>' +
-        footer("保存"),
+        '<textarea class="input" aria-label="正文" placeholder="Markdown 正文"></textarea>',
+      footer("保存"),
     ],
     invite: () => ["允许其他电脑连接", Q.invite() + btn("返回远程控制", "remote", "reply", "ghost")],
     pair: () => ["连接其他电脑", Q.pairing() + btn("返回远程控制", "remote", "reply", "ghost")],
@@ -209,10 +211,18 @@
     const model = $("[data-lead-model]", dialog);
     function syncDirectory() {
       create.disabled = !dir.value.trim();
+      dir.removeAttribute("aria-invalid");
+      $("#dir-error", dialog).textContent = "";
       dir.title = dir.value;
       name.placeholder = dir.value.trim().split(/[\\/]/).filter(Boolean).pop() || "默认取目录名";
     }
     dir.addEventListener("input", syncDirectory);
+    dir.addEventListener("blur", (e) => {
+      if (create.disabled && e.relatedTarget?.matches("[data-group-name], [data-engine], [data-lead-model], [data-effort]")) {
+        dir.setAttribute("aria-invalid", "true");
+        $("#dir-error", dialog).textContent = "请选择目录";
+      }
+    });
     $("[data-preview-dir]", dialog).addEventListener("click", () => {
       dir.value = "C:/Projects/design";
       syncDirectory();
@@ -220,21 +230,58 @@
       name.focus();
     });
     syncDirectory();
-    const resetEffort = () => Q.select($('[data-key="default"]', dialog));
+    const resetEffort = () => { $("[data-effort]", dialog).selectedIndex = 0; };
     function models(key) {
       const options = Object.values(Q.team).filter((p) => p[2] === key).map((p) => p[3]);
       model.replaceChildren(...Array.from(new Set(options), (label) => new Option(label)));
     }
-    const engine = $('.seg[aria-label="引擎"]', dialog);
-    models($('[aria-pressed="true"]', engine).dataset.key);
-    engine.addEventListener("click", (event) => {
-      const option = event.target.closest("button");
-      if (!option || option.getAttribute("aria-pressed") === "true") return;
-      models(option.dataset.key);
+    const engine = $("[data-engine]", dialog);
+    models(engine.value);
+    engine.addEventListener("change", () => {
+      models(engine.value);
       resetEffort();
     });
     model.addEventListener("change", resetEffort);
   }
+  function bindPalette(dialog) {
+    const field = $("[data-filter]", dialog);
+    const list = field.nextElementSibling;
+    const rows = Q.all(".palette-entry", list);
+    list.id = "results-" + ++paletteId;
+    field.setAttribute("aria-controls", list.id);
+    function pick(row) {
+      if (row) field.setAttribute("aria-activedescendant", row.id);
+      else field.removeAttribute("aria-activedescendant");
+      rows.forEach((item) => item.setAttribute("aria-selected", String(row === item)));
+      row?.scrollIntoView({ block: "nearest" });
+    }
+    rows.forEach((row, i) => {
+      row.id = list.id + "-" + i;
+      row.addEventListener("pointermove", () => {
+        if (row.getAttribute("aria-selected") !== "true") pick(row);
+      });
+    });
+    field.addEventListener("input", () => {
+      // Preserve the search field's position in the centered dialog as results shrink.
+      list.style.minHeight ||= list.offsetHeight + "px";
+      const query = field.value.trim().toLowerCase();
+      rows.forEach((row) => (row.hidden = !row.textContent.toLowerCase().includes(query)));
+      const first = rows.find((row) => !row.hidden);
+      list.lastElementChild.hidden = !!first;
+      pick(first);
+    });
+    field.addEventListener("keydown", (e) => {
+      if (e.isComposing || !["ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return;
+      const visible = rows.filter((row) => !row.hidden);
+      const index = visible.findIndex((row) => row.getAttribute("aria-selected") === "true");
+      if (index < 0) return;
+      e.preventDefault();
+      if (e.key === "Enter") visible[index].click();
+      else pick(visible[index + (e.key === "ArrowDown" ? 1 : -1)] || visible[index]);
+    });
+    pick(rows[0]);
+  }
+  let paletteId = 0;
   function modal(app, key) {
     const old = $(".shade:not(.leaving) .sheet-dialog", app);
     const start = old?.getBoundingClientRect().height;
@@ -243,7 +290,7 @@
     const [title, body, actions = ""] = dialogs[key](app);
     app.insertAdjacentHTML(
       "beforeend",
-      `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog">
+      `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog" data-dialog="${key}">
       <div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div><div class="stack">${body}</div>${actions}</div></div>`,
     );
     $(".canvas", app).inert = true;
@@ -251,6 +298,7 @@
     $(".chrome", app).inert = true;
     const dialog = $(".sheet-dialog", app);
     if (key === "new") bindNewGroup(dialog);
+    if (key === "palette") bindPalette(dialog);
     // Let the platform's scrollbar occupy the dialog padding, keeping the title
     // and fields aligned on both classic and overlay scrollbars.
     const scroller = $(":scope > .stack", dialog);
@@ -261,7 +309,8 @@
       Q.arrive($("h2", dialog), 12, 0);
     }
     Q.cascade(Q.all(":scope > .stack > *", dialog), 50);
-    ($("input", dialog) || $("button", dialog))?.focus({ preventScroll: true });
+    dialog.tabIndex = -1;
+    ($("input,textarea", dialog) || dialog).focus({ preventScroll: true });
   }
   Object.assign(Q, { modal, dialogs, memberSettings, modelChanged, editRole });
 })();

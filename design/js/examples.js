@@ -275,12 +275,12 @@
         break;
       case "copy": {
         const text = $(".text", b.closest(".message"));
-        copyValue(b, text.innerText, text);
+        copyValue(b.closest(".action-pop")?.previousElementSibling || b, text.innerText, text);
         break;
       }
       case "copySample": {
         const text = $("pre", b.closest(".snippet"));
-        copyValue(b, text.innerText, text);
+        copyValue(b.closest(".action-pop")?.previousElementSibling || b, text.innerText, text);
         break;
       }
       case "download":

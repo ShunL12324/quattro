@@ -1,11 +1,14 @@
 (() => {
   const { av, i, tool, btn, team, esc, metrics, activity } = Q;
   const ref = (id = 104, title = "群资料库") =>
-    btn(`#${id} ${title}`, "task", "stage-active", "ref", `data-id="${id}"`);
+    btn(`#${id} ${title}`, "task", "", "ref", `data-id="${id}"`);
   const quote = (text) => `<div class="quote line">${i("reply", 14)}<span class="clip">${text}</span></div>`;
   function message(name, body, time = "14:26", extra = "") {
     const own = name === "boss";
-    const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${tool("copy", "复制正文", "copy", "mini")}${extra.includes("sheet") ? tool("library", "把附件存入群资料", "save", "mini") : ""}</div>`;
+    const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${Q.actions("消息操作", [
+      ["复制正文", "copy", "copy", "C"],
+      ...(extra.includes("sheet") ? [["存入群资料", "save", "library", "S"]] : []),
+    ], true)}</div>`;
     return `<article class="message ${own ? "own" : ""}" data-name="${name}">
       ${own ? "" : av(name, 36)}<div class="message-in">
       ${own ? "" : `<div class="by line"><b>${name}</b><small class="sender-role">${team[name][1]}</small><time>${time}</time>${actions}</div>`}
@@ -88,7 +91,7 @@
       const subject = $("h3", pending[0]).textContent;
       button.classList.toggle("multiple", n > 1);
       button.innerHTML = i("beacon", 16) + (n > 1
-        ? `<span class="clip">待你决定</span><b>${n}</b>${i("chevron-down", 14)}`
+        ? `<span class="clip">待你决定</span><b class="pill count">${n}</b>${i("chevron-down", 14)}`
         : `<span class="clip">待你决定</span>${i("arrow-right", 14)}`);
       button.title = n > 1 ? `待你决定 · ${n} 条` : "待你决定 · " + subject;
       button.setAttribute("aria-label", button.title);
@@ -138,8 +141,8 @@
     const request = (index) => decision(answers?.has(index) ? "answered" : "open", index, answers?.get(index));
     return `<div class="history"><div class="stream">
       ${system("今天 · 14:10", "clock")}
-      <details class="wake-note"><summary>${i("wake", 14)}kai 继续 #103${i("chevron-right", 13)}</summary><p>14:11 定时唤醒 · 复查两台电脑上的资料版本。</p></details>
-      ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 <b>@mira</b> 和 <b>@kai</b> 分别验证。`, "14:12")}
+      <details class="wake-note"><summary>kai 继续 #103</summary><p>14:11 定时唤醒 · 复查两台电脑上的资料版本。</p></details>
+      ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 @mira 和 @kai 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
       ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入群资料", "save", "save-file mini")}</div>`)}
       ${page === "story" ? "" : system("mira 将「四季布偶.svg」存入群资料")}
@@ -148,7 +151,7 @@
           ? ""
           : message(
               "mira",
-              `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}，校验值一致。原消息里的附件也还在。`,
+              `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "", "ref")}，校验值一致。原消息里的附件也还在。`,
               "14:21",
               steps(
                 {
@@ -167,8 +170,8 @@
               ),
             )
       }
-      ${page === "story" ? "" : message("boss", `<b>@kai</b> 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
-      ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正用 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")} 验证 ${ref(103, "恢复指定版本")} 的同步结果。`, "14:25", steps(Q.runs.kai))}
+      ${page === "story" ? "" : message("boss", `@kai 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
+      ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正用 ${btn("四季布偶.svg", "libraryDoc", "", "ref")} 验证 ${ref(103, "恢复指定版本")} 的同步结果。`, "14:25", steps(Q.runs.kai))}
       ${page === "expandedNine" ? message("stella", "正在核对小窗口里的成员卡。", "14:26", steps(Q.runs.stella)) : ""}
       ${ask ? message("lead", request(0), "14:28") : ""}
       ${page === "decisionQueue" ? message("lead", request(1), "14:32") : ""}

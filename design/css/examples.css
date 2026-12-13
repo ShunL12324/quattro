@@ -29,22 +29,6 @@
   --label-space: 10em;
   --side: var(--control-pad);
 }
-.parcel {
-  position: fixed;
-  z-index: var(--z-toast);
-  border-radius: 14px;
-  pointer-events: none;
-  overflow: hidden;
-  box-shadow: var(--lift);
-  display: flex;
-  justify-content: space-evenly;
-  align-items: center;
-  background: var(--inset);
-}
-.parcel .av {
-  max-width: 20%;
-}
-
 .pairing {
   gap: var(--lg);
   padding: var(--sm) 0;
@@ -181,12 +165,8 @@
 }
 
 .verify-task {
-  grid-column: 2;
-  gap: var(--tight);
-  padding: 0 var(--row-pad) var(--task-pad) 0;
-}
-.verify-task small {
-  font: var(--meta);
+  grid-column: 3;
+  padding: var(--xs) var(--row-pad) var(--xs) 0;
 }
 .report-next {
   padding-inline: var(--row-pad);

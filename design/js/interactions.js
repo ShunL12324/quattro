@@ -59,6 +59,32 @@
   }, true);
   window.addEventListener("resize", hideTip);
   window.addEventListener("blur", hideTip);
+  // Native light dismissal and top-layer placement also work inside scroll masks.
+  function openActions(trigger) {
+    const menu = trigger.nextElementSibling;
+    // Register the trigger so light dismissal doesn't close and reopen it on a second press.
+    trigger.popoverTargetElement = menu;
+    if (menu.matches(":popover-open")) return closeActions(menu);
+    menu.onbeforetoggle = (e) => trigger.setAttribute("aria-expanded", String(e.newState === "open"));
+    menu.showPopover({ source: trigger });
+    const r = trigger.getBoundingClientRect();
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    const panel = trigger.closest(".panel")?.getBoundingClientRect();
+    const x = Math.max(panel ? panel.left + 8 : 8, r.right - w);
+    const y = r.bottom + h + 12 <= innerHeight ? r.bottom + 4 : r.top - h - 4;
+    menu.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + "px";
+    menu.style.top = Math.max(8, y) + "px";
+    menu.firstElementChild.focus({ preventScroll: true });
+  }
+  function closeActions(menu) {
+    menu.hidePopover();
+    menu.previousElementSibling.focus({ preventScroll: true });
+  }
+  document.addEventListener("scroll", (e) => {
+    const menu = $(".action-pop:popover-open");
+    if (menu && e.target.contains(menu.previousElementSibling)) menu.hidePopover();
+  }, true);
+  window.addEventListener("resize", () => $(".action-pop:popover-open")?.hidePopover());
   const now = Date.now();
   setInterval(() => {
     if (document.hidden) return;
@@ -127,12 +153,18 @@
     align();
   }
   addEventListener("resize", () => all(".team-list .open").forEach(fitMember));
-  function toast(app, text) {
+  function feedback(app, text, host) {
     if (!app) return;
-    $(".toast", app)?.remove();
-    app.insertAdjacentHTML("beforeend", `<div class="toast" role="status">${esc(text)}</div>`);
-    const el = $(".toast", app);
-    setTimeout(() => el.remove(), 2000);
+    const row = host || $(".chrome", app);
+    $(".inline-status", row)?.remove();
+    const note = document.createElement("span");
+    note.className = "inline-status clip";
+    note.setAttribute("role", "status");
+    note.textContent = text;
+    const spacer = $(":scope > .fill", row);
+    if (spacer) spacer.after(note);
+    else row.append(note);
+    setTimeout(() => note.remove(), 2000);
   }
   function failure(app, text) {
     if (!app) return;
@@ -256,9 +288,10 @@
     const install = $(".sheet-dialog [data-act=previewUpdate]", app);
     if (install) install.outerHTML = btn("检查更新", "updates", "retry", "mini");
     app.dataset.page = "chat";
-    toast(app, "更新演示结束，本机版本未改变");
+    feedback(app, "更新预览结束");
   }
   document.addEventListener("change", (e) => {
+    if (e.target.matches(".profile [data-engine]")) Q.modelChanged(e.target.closest(".profile-in"), true);
     if (e.target.matches("[data-model]")) Q.modelChanged(e.target.closest(".profile-in"));
     if (!e.target.matches("[data-locale]")) return;
     Q.prefs.locale = e.target.value;
@@ -267,19 +300,45 @@
   document.addEventListener("input", (e) => {
     const box = e.target.closest(".composer");
     if (box) inputState(box);
-    if (e.target.matches("[data-filter]")) {
-      const list = e.target.nextElementSibling;
-      // Preserve the search field's position in the centered dialog as results shrink.
-      list.style.minHeight ||= list.offsetHeight + "px";
-      all("button", list).forEach(
-        (el) => (el.hidden = !el.textContent.toLowerCase().includes(e.target.value.toLowerCase())),
-      );
-
-      list.lastElementChild.hidden = !!$("button:not([hidden])", list);
-    }
   });
   document.addEventListener("keydown", (e) => {
     const app = e.target.closest(".desktop") || $(".desktop");
+    const menu = e.target.closest(".action-pop");
+    if (menu) {
+      const items = all("button", menu);
+      const index = items.indexOf(e.target);
+      if (e.key === "Tab") {
+        closeActions(menu);
+        return;
+      }
+      if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      const key = e.key;
+      const choice = items.find((item) => item.getAttribute("aria-keyshortcuts") === key.toUpperCase());
+      if (choice) choice.click();
+      else if (key === "Escape") closeActions(menu);
+      else if (key === "Home") items[0].focus();
+      else if (key === "End") items.at(-1).focus();
+      else if (key === "ArrowUp" || key === "ArrowDown")
+        items[(index + items.length + (key === "ArrowDown" ? 1 : -1)) % items.length].focus();
+      else return;
+      e.preventDefault();
+      return;
+    }
+    if (e.shiftKey && e.key === "F10") {
+      const scope = e.target.closest(".message, .member, .library-list, .doc-reader, .group-fields, .row-setting");
+      const trigger = scope && $('[data-act="actions"]', scope);
+      if (trigger) {
+        e.preventDefault();
+        openActions(trigger);
+        return;
+      }
+    }
+    const form = e.target.closest(".sheet-dialog");
+    if (form && !e.isComposing && (e.ctrlKey || e.metaKey) && e.key === "Enter" && $("[data-submit]", form)) {
+      e.preventDefault();
+      $("[data-submit]", form).click();
+      return;
+    }
     if (e.key === "Escape") {
       if (bubble.matches(":popover-open")) return hideTip();
       if (e.target.closest(".decision-list:popover-open")) return;
@@ -323,6 +382,13 @@
     if (e.target.matches(".shade")) dismiss(app);
     if (!b) return;
     const { act, key, id } = b.dataset;
+    if (act === "actions") {
+      e.preventDefault();
+      return openActions(b);
+    }
+    const menu = b.closest(".action-pop");
+    if (menu) closeActions(menu);
+    if (act === "copy") return;
     const box = b.closest(".composer") || (app && $(".composer", app)),
       area = box && $("textarea", box);
     const member = b.closest("[data-name]");
@@ -385,12 +451,6 @@
           Q.arrive(notice);
         });
         break;
-      case "memberEngine":
-        if (b.getAttribute("aria-pressed") !== "true") {
-          select(b);
-          Q.modelChanged(member, true);
-        }
-        break;
       case "editRole":
         Q.editRole(b, member);
         break;
@@ -406,7 +466,7 @@
         }
         break;
       case "profile":
-        if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, b);
+        if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, menu?.previousElementSibling || (b.closest(".shade") && app.launcher) || b);
         go("member", app?.groupKey, member?.dataset.name);
         break;
       case "chat":
@@ -433,9 +493,16 @@
       case "closeFailure":
         b.closest(".failure").remove();
         break;
-      case "confirm":
+      case "confirm": {
+        const row = app.launcher?.closest(".library-actions, .doc-actions, .member-tools");
         dismiss(app);
-        toast(app, "已在预览中确认");
+        feedback(app, "预览已确认", row);
+        break;
+      }
+      case "copyCode":
+      case "copySample":
+      case "download":
+        // These controls give their own progress feedback in examples.js.
         break;
       case "panel":
         $(".panel", app).inert = app.classList.toggle("collapsed");
@@ -566,8 +633,8 @@
         }
         break;
       default:
-        if (app) toast(app, "设计预览 · 不会更改本机数据");
+        if (app) feedback(app, "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
     }
   });
-  Object.assign(Q, { show, answer, toast, failure, select, fitMember });
+  Object.assign(Q, { show, answer, feedback, failure, select, fitMember });
 })();

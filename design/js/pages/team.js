@@ -163,7 +163,7 @@
         live
           ? `<div class="unfold" ${open ? "" : "inert"}><div><div class="member-body stack">
         ${progress(name, run)}
-        <div class="line member-tools">${btn("详情", "profile", "", "mini ghost")}${btn("日志", "log", "terminal", "mini ghost")}<span class="fill"></span>${btn("停止本轮", "stop", "stop", "mini")}</div>
+        <div class="line member-tools">${Q.actions("成员操作", [["成员详情", "profile", "person", "D"], ["运行日志", "log", "terminal", "L"]])}<span class="fill"></span>${btn("停止本轮", "stop", "stop", "mini")}</div>
       </div></div></div>`
           : ""
       }
@@ -191,7 +191,7 @@
     const working = rows.filter(([, status]) => status === "live" || status === "busy").length;
     const waiting = rows.filter(([, status, data]) => status === "idle" && data?.waiting).length;
     const summary = [working && `工作中 ${working}`, waiting && `等待 ${waiting}`].filter(Boolean).join(" · ");
-    return `<div class="line section-title"><div class="line section-caption"><h3>成员</h3><small class="team-total">${rows.length}</small><small class="fill">${summary}</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
+    return `<div class="line section-title"><div class="line section-caption"><h3 title="共 ${rows.length} 人">成员</h3><small class="fill">${summary}</small></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
       <div class="team-list">${rows.map((row) => member(...row)).join("")}</div>`;
   }
   Object.assign(Q, { runs, waits, amount, duration, metrics, usage, progress, activity, currentActivity, member, members, roster });

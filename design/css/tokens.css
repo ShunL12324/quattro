@@ -18,7 +18,8 @@
   --line-faint: #ffffff0e;
   --line: #ffffff18;
   --line-strong: #ffffff42;
-  --focus: #eeeeee;
+  --focus: #919191;
+  --selected: #ffffff17;
   --signal: #efbe73;
   --signal-fill: #e1a546;
   --signal-soft: #eab25c16;
@@ -47,7 +48,8 @@
   --line-faint: #0000000b;
   --line: #00000016;
   --line-strong: #00000040;
-  --focus: #313131;
+  --focus: #747474;
+  --selected: #00000012;
   --signal: #77500d;
   --signal-fill: #ebb24f;
   --signal-soft: #edaf341a;
@@ -110,7 +112,7 @@
   --panel-row: 36px;
   --member-size: 28px;
   --member-active: 52px;
-  --rail-row: 38px;
+  --rail-row: var(--panel-row);
   --dialog-pad: var(--section);
   --control-pad: var(--md);
   --rail-pad: var(--md);

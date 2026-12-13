@@ -34,7 +34,7 @@
   const allCards = [...historyCards, ...cards[1][5]];
   const initialDone = () => new Set(allCards.filter((c) => c[3] === 2).map((c) => String(c[0])));
   const pageSize = 10;
-  function card([id, title, name, stage, flag, children], canFinish = false) {
+  function card([id, title, name, stage, flag, children], canFinish = false, demo = false) {
     const label = flag === "受阻" ? "bad" : flag === "待你决定" ? "need" : "";
     const done = stage === 2;
     const symbol = i(done ? "check" : "stage-" + stages[stage][0], done ? 18 : 21);
@@ -44,19 +44,15 @@
       `<button class="task-state" data-act="complete" title="演示完成 · ${text}" aria-label="演示完成 · ${text}">${html}</button>`;
     return `<article class="task-card ${done ? "done" : ""}" data-task="${id}">
       ${finish && !children ? action(symbol, title) : `<span class="task-state" title="${stages[stage][1]}">${symbol}</span>`}
-      <button class="task-body stack" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${name}`)}>
-        <span class="task-title">${title}</span>
-        <span class="line meta">
-          ${av(name, 19)}${name}
-          ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
-          <span class="fill"></span>
-          ${children ? `<span class="task-count">${children.length - remaining} / ${children.length}</span>` : ""}
-          <span class="task-id">#${id}</span>
-        </span>
+      <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${name}`)}>
+        <span class="task-title clip fill">${title}</span>
+        ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
+        ${children ? `<small class="task-count">${children.length - remaining} / ${children.length}</small>` : ""}
+        <span class="line task-owner">${av(name, 19)}<small>${name}</small></span>
       </button>
       ${
-        finish && id === 105
-          ? `<div class="verify-task spread"><small>验证附件可用性</small>${btn("开始验证", "verifyTask", "", "mini primary")}</div>`
+        demo && finish && id === 105
+          ? `<div class="verify-task">${btn("验证", "verifyTask", "", "mini ghost", 'title="验证附件可用性"')}</div>`
           : children && !done
             ? `<div class="subtasks">${children.filter((child) => child[3] !== 2)
                 .map(([num, text, who, state]) => {
@@ -112,7 +108,7 @@
     const n = items.filter((c) => c[3] === 2).length;
     const order = [1, 0, 2];
     const first = order.find((j) => items.some((c) => c[3] === j));
-    const progress = `<span class="board-head line"><small aria-live="polite"><span class="total">${n}</span> / ${items.length} 完成</small>${ring(items.length, n)}</span>`;
+    const progress = `<span class="board-head line" role="img" aria-label="已完成 ${n} / ${items.length}" title="已完成 ${n} / ${items.length}">${ring(items.length, n)}</span>`;
     return `<section class="board">
       ${order
         .map((j) => {
@@ -120,7 +116,7 @@
           const visible = j === 2 && shown ? list.slice(0, shown) : list;
           return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""} ${list.length ? "" : "hidden"}>
         <summary class="line section-title"><b>${stages[j][1]}</b><span class="count">${list.length}</span>${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
-        <div class="stack">${visible.map((c) => card(c, true)).join("")}${moreButton(list.length - visible.length)}</div></details>`;
+        <div class="stack">${visible.map((c) => card(c, true, expanded)).join("")}${moreButton(list.length - visible.length)}</div></details>`;
         })
         .join("")}</section>`;
   }
@@ -129,9 +125,11 @@
   function celebrate(board) {
     const head = $(".board-head", board);
     board.prepend(head);
-    const title = $("small", head);
-    title.textContent = "全部完成";
-    Q.arrive(title);
+    head.removeAttribute("role");
+    head.removeAttribute("aria-label");
+    head.removeAttribute("title");
+    head.insertAdjacentHTML("afterbegin", '<small role="status">全部完成</small>');
+    Q.arrive($("small", head));
     const dial = $(".dial", head);
     const full = 360 / dial.dataset.total + " 360";
     for (const part of all("circle:not(.track,.arc)", dial)) {
@@ -227,40 +225,15 @@
     if (!row.isConnected) return;
     // Move the real title to its final slot. Measure adjacent rows before
     // changing the DOM, then play the position differences back to zero.
-    const from = $(".task-state", row).getBoundingClientRect(),
-      to = dial.getBoundingClientRect();
-    const theta = ((n + 0.5) * Math.PI * 2) / total;
-    const dx = to.x + to.width * (0.5 + 0.425 * Math.sin(theta)) - from.x - from.width / 2;
-    const dy = to.y + to.height * (0.5 - 0.425 * Math.cos(theta)) - from.y - from.height / 2;
-    if (!Q.reduced()) {
-      const dot = document.createElement("span");
-      dot.className = "flight";
-      dot.innerHTML = i("check", 14);
-      dot.style.left = from.x + from.width / 2 - 9 + "px";
-      dot.style.top = from.y + from.height / 2 - 9 + "px";
-      document.body.append(dot);
-      const pass = animate(
-        dot,
-        [
-          { transform: "none" },
-          { transform: `translate(${dx * 0.35}px,${dy * 0.82}px) scale(.5)`, offset: 0.52 },
-          { transform: `translate(${dx}px,${dy}px) scale(.21)` },
-        ],
-        "shift",
-        "flow",
-      );
-      pass.onfinish = pass.oncancel = () => dot.remove();
-      await pass.finished;
-    }
-    if (!board.isConnected) return;
+    const progress = dial.closest(".board-head");
+    progress.title = `已完成 ${n + 1} / ${total}`;
+    progress.setAttribute("aria-label", progress.title);
     dial.dataset.done = n + 1;
     const arc = next.classList.contains("arc");
     const before = arc ? next.getAttribute("stroke-dasharray") : "0 360";
     if (arc) next.setAttribute("stroke-dasharray", 360 * (n + 1) / total + " 360");
     next.classList.add("earned");
-    Q.roll($(".total", board), n + 1);
     animate(next, [{ strokeDasharray: before }, { strokeDasharray: next.getAttribute("stroke-dasharray") }]);
-    animate(dial, [{ scale: "1" }, { scale: "1.12" }, { scale: "1" }], "step", "settle");
     board.classList.add("moving");
     const elements = all(".task-card,.stage summary", board).filter((el) => el.offsetHeight);
     const positions = elements.map((el) => el.getBoundingClientRect().top);
@@ -271,8 +244,7 @@
     if (n + 1 !== total && !$(".task-card", current)) {
       current.hidden = true;
       // Keep the total in the first visible section as stages empty out.
-      const progress = $(".board-head", current);
-      if (progress) $(".stage:not([hidden]) summary", board).lastElementChild.before(progress);
+      if (current.contains(progress)) $(".stage:not([hidden]) summary", board).lastElementChild.before(progress);
     }
     row.className = "task-card done landing";
     $(".task-state", row).outerHTML = `<span class="task-state">${i("check", 18)}</span>`;
@@ -283,20 +255,7 @@
     for (const [j, el] of elements.entries()) {
       const y = positions[j] - el.getBoundingClientRect().top;
       if (!y) continue;
-      if (el === row) {
-        const elevation = Q.token("lift");
-        animate(
-          row,
-          [
-            { translate: "0 " + y + "px", scale: "1", boxShadow: "none" },
-            { translate: "0 " + y + "px", scale: ".97", boxShadow: elevation, offset: 0.16 },
-            { translate: "none", scale: ".97", boxShadow: elevation, offset: 0.83 },
-            { translate: "none", scale: "1", boxShadow: "none" },
-          ],
-          460,
-          "flow",
-        );
-      } else animate(el, [{ translate: "0 " + y + "px" }, { translate: "none" }], "step", "ease");
+      animate(el, [{ translate: "0 " + y + "px" }, { translate: "none" }], "step", "ease");
     }
     if (!wasOpen)
       for (const el of all(".task-card:not(.landing)", done)) {

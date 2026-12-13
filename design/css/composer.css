@@ -3,16 +3,14 @@
 }
 .composer {
   background: var(--surface-panel);
-  border-radius: var(--r-block);
+  border-radius: var(--r-card);
   position: relative;
   padding: var(--md);
   transition: box-shadow var(--step);
-  box-shadow: var(--lift);
+  box-shadow: 0 0 0 var(--stroke) var(--line);
 }
 .composer:focus-within {
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    var(--shadow);
+  box-shadow: 0 0 0 var(--stroke) var(--line-strong);
 }
 .composer[data-compose="error"] {
   outline: 1px solid var(--danger);

@@ -24,19 +24,6 @@
   function streamText(message, start = 0) {
     if (reduced()) return;
     const body = $(".text", message);
-    const sources = all(".ref", body);
-    const by = $(".by", message);
-    const stack = document.createElement("span");
-    if (by && sources.length > 1) {
-      stack.className = "source-stack";
-      stack.setAttribute("aria-hidden", "true");
-      by.insertBefore(stack, $("time", by));
-      for (const source of sources) {
-        const chip = document.createElement("span");
-        chip.append($("svg", source).cloneNode(true));
-        stack.append(chip);
-      }
-    }
     const segmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
     let lag = start;
     for (const node of [...body.childNodes]) {
@@ -53,49 +40,6 @@
         }
       } else {
         reveal(node, lag);
-        if (node.matches(".ref")) {
-          const source = stack.children[sources.indexOf(node)];
-          const avatar = (source || $(".av", message))?.getBoundingClientRect();
-          const target = $("svg", node);
-          const rect = target?.getBoundingClientRect();
-          if (rect && avatar) {
-            const dx = avatar.x + avatar.width / 2 - rect.x - rect.width / 2;
-            const dy = avatar.y + avatar.height / 2 - rect.y - rect.height / 2;
-            if (source) {
-              const flight = animate(
-                source,
-                [{ translate: "none" }, { translate: `${-dx}px ${-dy}px`, opacity: 0, scale: ".68" }],
-                "shift",
-                "flow",
-                Math.max(0, lag - 195),
-              );
-              flight.onfinish = () => {
-                source.style.visibility = "hidden";
-                if (node === sources.at(-1)) stack.remove();
-              };
-            }
-            animate(
-              target,
-              [
-                { translate: `${dx * 0.3}px ${dy * 0.3}px`, scale: ".7" },
-                { translate: "none", scale: "1" },
-              ],
-              "shift",
-              "flow",
-              Math.max(0, lag - 90),
-            );
-          }
-          animate(
-            node,
-            [
-              { translate: "-14px 7px", scale: ".83" },
-              { translate: "none", scale: "1" },
-            ],
-            "shift",
-            "settle",
-            lag,
-          );
-        }
         lag += 100;
       }
     }
@@ -167,39 +111,6 @@
     Q.iconMotion($("svg", card), true);
   }
 
-  function carry(source, target) {
-    if (!source || !target || reduced()) return;
-    const start = source.getBoundingClientRect(),
-      goal = target.getBoundingClientRect();
-    const x = goal.x + goal.width / 2 - start.x - start.width / 2;
-    const y = goal.y + goal.height / 2 - start.y - start.height / 2;
-    const thumb = source.cloneNode(true);
-    thumb.className = "parcel";
-    thumb.setAttribute("aria-hidden", "true");
-    thumb.style.cssText = `left:${start.x}px;top:${start.y}px;width:${start.width}px;height:${start.height}px`;
-    document.body.append(thumb);
-    const a = animate(
-      thumb,
-      [
-        { transform: "none" },
-        { transform: `translate(${x * 0.28}px,${y * 0.32 - 42}px) scale(.62) rotate(-4deg)`, offset: 0.44 },
-        { transform: `translate(${x}px,${y}px) scale(${goal.width / start.width})` },
-      ],
-      520,
-      "flow",
-    );
-    a.onfinish = a.oncancel = () => thumb.remove();
-    animate(
-      target,
-      [
-        { opacity: 0, scale: ".6" },
-        { opacity: 1, scale: "1" },
-      ],
-      "step",
-      "settle",
-      490,
-    );
-  }
   async function storeFile(app, sheet) {
     if (!sheet || sheet.dataset.saving) return;
     sheet.dataset.saving = "true";
@@ -209,15 +120,14 @@
     if (!sheet.isConnected) return;
     const target = $(".doc-preview", app);
     if (!target) return;
-    carry($(".cast", sheet), target);
-    await delay(510);
-    if (!target.isConnected) return;
     const row = target.closest(".document");
-    animate(row, [{ background: token("surface-press") }, { background: "transparent" }], "shift");
     const label = $(".meta", row);
-    label.classList.add("ok");
-    label.innerHTML = i("check", 16) + "已存入群资料";
+    const original = label.innerHTML;
+    label.setAttribute("role", "status");
+    label.innerHTML = i("check", 16) + "已存入";
     Q.iconMotion($("svg", label), true);
+    await delay(1500);
+    label.innerHTML = original;
   }
 
   const latest = {
@@ -274,7 +184,7 @@
       append(
         Q.message(
           "mira",
-          `已存入 ${Q.btn("四季布偶.svg", "libraryDoc", "library", "ref")}。两台电脑的校验值一致。`,
+          `已存入 ${Q.btn("四季布偶.svg", "libraryDoc", "", "ref")}。两台电脑的校验值一致。`,
           "14:21",
         ),
       ),
@@ -292,5 +202,5 @@
     if (!(await wait(850))) return;
     $("[data-act=answer]", question)?.click();
   }
-  Object.assign(Q, { delay, finishMotion, streamText, verify, respond, carry, storeFile, updateRun, story });
+  Object.assign(Q, { delay, finishMotion, streamText, verify, respond, storeFile, updateRun, story });
 })();

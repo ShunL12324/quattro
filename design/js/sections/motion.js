@@ -4,7 +4,7 @@ Q.sections.motion = (el) => {
   const source = () =>
     Q.message(
       "mira",
-      `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "library", "ref")}。文件校验值一致，${Q.ref(105, "附件存入资料")} 已验证。`,
+      `在 MacBook 上打开了 ${btn("四季布偶.svg", "libraryDoc", "", "ref")}。文件校验值一致，${Q.ref(105, "附件存入资料")} 已验证。`,
       "14:21",
       Q.steps(Q.runs.mira, false),
     );
@@ -60,7 +60,7 @@ Q.sections.motion = (el) => {
     ),
     frame(
       "任务完成",
-      "点最后一项的圆环。确认勾选后，行收拢，勾飞入右上角的新一段。进度和两个分组的计数在落点一起更新。",
+      "点最后一项的圆环。勾选后子任务收拢，进度和两个分组的计数就地更新。",
       "tasks",
       () => Q.board(),
       [[400, (s) => $(".subtasks [data-act=complete]", s)?.click()]],
@@ -84,11 +84,10 @@ Q.sections.motion = (el) => {
     ),
     frame(
       "附件存入资料",
-      "保留原附件。缩略图走过两个位置的实际距离，缩小到资料行的图标，再落下确认标记。",
+      "保留原附件，存入成功时在资料行短暂显示确认标记。",
       "attachment",
       attachment,
       [
-        [320, (s) => Q.carry($(".cast", s), $(".doc-preview", s))],
         [
           860,
           (s) => {
@@ -136,7 +135,7 @@ Q.sections.motion = (el) => {
         },
       ],
     ]),
-    frame("切换页签", "下划线移向选择项，文字位置固定。内容沿切换方向交接。", "tabs", tab, [
+    frame("切换页签", "底色移向选择项，文字位置固定。内容沿切换方向交接。", "tabs", tab, [
       [
         420,
         (s) => {
@@ -169,7 +168,7 @@ Q.sections.motion = (el) => {
       .join("") +
     part(
       "时间与曲线",
-      "手势与轻触快速响应。开合用 flow，位移用 ease，开关和气泡用 settle。跨面板飞行 520 ms，图标的各笔依次跟随。",
+      "手势与轻触快速响应。开合用 flow，位移用 ease，开关和气泡用 settle。步骤与反馈在所在行内更新。",
       `<div class="plate stack">${["touch", "fade", "step", "shift", "beat", "ease", "flow", "settle"].map((key, j) => `<div class="spread"><b>${["触碰", "淡入淡出", "操作", "布局调整", "跟随间隔", "到位", "开合", "轻回弹"][j]}</b><code>${key}　${token(key)}</code></div>`).join("")}</div>`,
     );
   all(".scene", el).forEach((stage, j) => {
