@@ -96,5 +96,17 @@
     "default": "默认",
     "noEffort": "这个模型没有推理强度选项",
     "effortFieldHelp": "越高越仔细，也越慢；不确定就用默认"
+  },
+  "time": {
+    "for": {
+      "now": "刚刚",
+      "minutes_other": "{{count}} 分钟",
+      "hours_other": "{{count}} 小时"
+    },
+    "in": {
+      "now": "马上",
+      "minutes_other": "{{count}} 分钟后",
+      "hours_other": "{{count}} 小时后"
+    }
   }
 }

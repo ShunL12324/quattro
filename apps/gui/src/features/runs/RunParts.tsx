@@ -260,6 +260,12 @@ export function Progress({
   };
   return (
     <div ref={ref} className="progress">
+      <div className="line progress-now">
+        <NowLine action={current} now />
+        <span>
+          <Roll as="span" value={run.steps} /> {t("run.stepUnit", { count: run.steps })}
+        </span>
+      </div>
       {files && (
         <section className="changed">
           <h4>{t("run.usage.changed")}</h4>
