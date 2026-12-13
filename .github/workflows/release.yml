@@ -1,13 +1,35 @@
-# Push a tag vX.Y.Z (scripts/release.mjs does it) to build the desktop app (Windows x64, macOS Apple silicon) and
-# publish a GitHub release. The release carries latest.json, which installed apps read to update.
+# Builds the desktop app (Windows x64, macOS Apple silicon) for a tag vX.Y.Z and publishes a GitHub release.
+# The release carries latest.json, which installed apps read to update.
+#
+# scripts/release.mjs pushes the tag, then starts this workflow on master:
+#   gh workflow run release.yml --ref master -f tag=vX.Y.Z
+# It runs on master, not on the tag push, because GitHub scopes caches to the ref that saved them: a
+# cache saved by a tag run can never be read by the next tag, so every release compiled Rust from
+# scratch. Runs on master save and restore the same Rust cache.
+#
+# dry_run: builds and signs everything into a throwaway draft release (never published), checks the
+# assets and latest.json are there, then deletes the draft. For testing changes to this workflow.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v0.2.0 (ignored on a dry run)"
+        required: false
+      dry_run:
+        description: "Build and sign into a throwaway draft, then delete it"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+
+env:
+  # what is built: the tag, or on a dry run the commit the workflow was started on
+  SOURCE: ${{ inputs.dry_run && github.sha || inputs.tag }}
+  # the release's tag name; a dry run's draft never creates a tag
+  TAG: ${{ inputs.dry_run && format('dry-run-{0}', github.run_id) || inputs.tag }}
 
 jobs:
   draft:
@@ -16,18 +38,21 @@ jobs:
       id: ${{ steps.create.outputs.id }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
       - name: Check the tag matches the app version
+        if: ${{ !inputs.dry_run }}
         run: |
           version=$(jq -r .version apps/gui/src-tauri/tauri.conf.json)
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, app version $version"; exit 1; }
+          test "v$version" = "$TAG" || { echo "tag $TAG, app version $version"; exit 1; }
       - id: create
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # the id comes from the create call itself (a draft is not found by its tag right away)
           id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" --jq .id \
-            -f tag_name="$GITHUB_REF_NAME" -f name="Quattro $GITHUB_REF_NAME" \
-            -F draft=true -F generate_release_notes=true)
+            -f tag_name="$TAG" -f target_commitish="$(git rev-parse HEAD)" -f name="Quattro $TAG" \
+            -F draft=true -F generate_release_notes=${{ !inputs.dry_run }})
           test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
@@ -44,6 +69,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -73,14 +100,39 @@ jobs:
         with:
           projectPath: apps/gui
           releaseId: ${{ needs.draft.outputs.id }}
-          tagName: ${{ github.ref_name }}
+          tagName: ${{ env.TAG }}
           updaterJsonPreferNsis: true
           args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
 
   publish:
     needs: [draft, build]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest
+        run: gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
+
+  # a dry run: the draft must hold both signed installers and latest.json; then it is deleted either way
+  dry-run-check:
+    needs: [draft, build]
+    if: ${{ always() && inputs.dry_run && needs.draft.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ID: ${{ needs.draft.outputs.id }}
+    steps:
+      - name: List the draft's assets
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --jq '.[] | "\(.size)\t\(.name)"' | tee assets.txt
+          for pattern in '_x64-setup\.exe$' '_x64-setup\.exe\.sig$' '\.dmg$' '\.app\.tar\.gz$' '\.app\.tar\.gz\.sig$' '^latest\.json$'; do
+            cut -f2 assets.txt | grep -qE "$pattern" || { echo "missing: $pattern"; missing=1; }
+          done
+          test -z "$missing"
+      - name: Show latest.json
+        run: |
+          url=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --jq '.[] | select(.name == "latest.json") | .url')
+          gh api -H "Accept: application/octet-stream" "$url" | jq '{version, platforms: (.platforms | map_values({url, signature: (.signature | length)}))}'
+      - name: Delete the draft
+        if: always()
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$ID"
