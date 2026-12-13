@@ -89,54 +89,22 @@
   padding-bottom: var(--section);
 }
 
-/* ---- group settings (GroupSettings.tsx; design/css/pages.css .group-fields): no title under
- * the tab, the group's name first; labels quiet, values brighter, hints a step quieter */
-.pset {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lg);
-  min-width: 0;
-  padding: var(--sm) var(--row-pad) var(--md);
+/* ---- group settings (GroupSettings.tsx): the kit's .group-fields rows (label | field, the help or
+ * the error under the field); what the app adds is the short number field and its error */
+.group-fields .input--num {
+  width: 72px;
+  text-align: left;
 }
 
-.pset-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tight);
-  min-width: 0;
-}
-
-.pset .aset-row-title {
-  font: var(--item);
-  color: var(--text-3);
-}
-
-.pset :is(.input, .select-value) {
-  font: var(--item);
-  color: var(--text-2);
-}
-
-.pset .input--mono {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
-.pset .aset-row-help {
-  color: var(--text-4);
-}
-
-.pset-row .textarea {
-  min-height: 72px;
-}
-
-.pset-delete {
-  align-self: flex-start;
-  margin-left: calc(-1 * var(--control-pad));
-}
-
-.pset-delete:hover {
-  background: var(--danger-soft);
+.group-fields .field-error {
+  grid-column: 2;
+  font: var(--meta);
   color: var(--danger);
+}
+
+.group-fields > .pset-end {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--md);
 }
 
 /* ---- members (MemberList.tsx, design/css/tasks.css): one row each; a working member unfolds */
@@ -613,28 +581,4 @@
   font: var(--code);
   color: var(--text-2);
   overflow-wrap: anywhere;
-}
-
-/* short controls on the right of a group setting's row keep a steady width */
-.pset .row-setting > .input--num {
-  width: 72px;
-}
-
-.pset .row-setting > .aset-select {
-  width: 160px;
-}
-
-/* the short-control settings and the delete action are divided from what comes before */
-.pset > .pset-row:has(.row-setting),
-.pset > .pset-end {
-  border-top: var(--stroke) solid var(--line);
-  padding-top: var(--md);
-  margin-top: calc(-1 * var(--xs));
-}
-
-.pset .row-setting {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  margin: 0;
 }

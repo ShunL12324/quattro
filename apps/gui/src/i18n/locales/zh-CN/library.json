@@ -1,9 +1,7 @@
 {
   "loading": "正在读取…",
   "emptyTitle": "还没有资料",
-  "emptyNote": "把群里常用的说明和文件放在这里。",
   "listLabel_other": "共 {{count}} 份资料",
-  "organizeTitle_other": "整理资料（共 {{count}} 份）",
   "new": "新建资料",
   "addFile": "添加文件",
   "back": "资料",
@@ -46,5 +44,11 @@
   "removedN_other": "已移除 {{count}} 项",
   "undo": "撤销",
   "dragHint": "选择文件后，可拖到上方的文件夹。",
-  "moveOrRename": "移动或改名"
+  "moveOrRename": "移动或改名",
+  "newShort": "新建",
+  "newTitleCount_other": "新建资料 · 共 {{count}} 份",
+  "listActions": "资料操作",
+  "docActions": "文档操作",
+  "versionsLong": "版本记录",
+  "moveOrDelete": "改名、移动或删除"
 }

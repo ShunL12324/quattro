@@ -8,8 +8,8 @@
   "noPreview": "This file is too large or not text, so it isn't previewed here.",
   "download": "Download and open",
   "title": "Working folder",
-  "items_one": " item",
-  "items_other": " items",
+  "items_one": "{{count}} item",
+  "items_other": "{{count}} items",
   "pathLabel": "Current folder",
   "ancestors": "Parent folders"
 }

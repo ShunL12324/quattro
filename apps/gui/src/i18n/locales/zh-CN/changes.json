@@ -2,7 +2,7 @@
   "loading": "正在读取…",
   "back": "改动",
   "readFailed": "（读取失败：{{error}}）",
-  "allCommitted": "文件里的改动都已提交到 git",
+  "allCommitted": "已全部提交",
   "uncommittedSub": "{{repo}} · 还没提交",
   "aheadTitle": "{{repo}} 还没合入 {{base}} 的改动",
   "commitCount_other": "{{count}} 个提交",

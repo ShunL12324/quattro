@@ -10,5 +10,5 @@
   "title": "工作目录",
   "pathLabel": "当前文件夹",
   "ancestors": "上级文件夹",
-  "items_other": " 项"
+  "items_other": "{{count}} 项"
 }

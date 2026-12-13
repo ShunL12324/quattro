@@ -13,8 +13,10 @@ import { fileName, fileSize, fullTime, timeAgo } from "../../lib/format";
 import { addToLibrary } from "../../lib/library";
 import { openDownload } from "../../lib/reveal";
 import { actions, EMPTY, useStore } from "../../lib/store";
+import { Actions } from "../../ui/Actions";
 import { confirmAction } from "../../ui/confirmAction";
 import { Dialog } from "../../ui/Dialog";
+import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
 import { Organizer } from "./Organizer";
@@ -129,7 +131,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         key={d.name}
         type="button"
         className="document"
-        title={[d.name, d.summary, changed].filter(Boolean).join("\n")}
+        {...tip([d.name, d.summary, changed].filter(Boolean).join("\n"))}
         onClick={() => setOpen(d.name)}
       >
         {isImage(d.name) ? (
@@ -141,25 +143,13 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         )}
         <span className="doc-heading line">
           <b className="fill clip">{fileName(d.name)}</b>
-          <span className="meta clip">{changed}</span>
+          <span className="meta clip">{timeAgo(d.updated_at)}</span>
         </span>
-        {d.summary && <span className="doc-summary clip">{d.summary}</span>}
       </button>
     );
   };
-  // 新建资料 and 添加文件, the same kind of button wherever they show
-  const add = (cls: string) => (
-    <>
-      <button type="button" className={`btn ${cls}`} onClick={() => setSheet({ kind: "new" })}>
-        <Icon name="plus" size={14} />
-        {t("new")}
-      </button>
-      <button type="button" className={`btn ${cls}`} onClick={() => fileInput.current?.click()}>
-        <Icon name="attach" size={14} />
-        {t("addFile")}
-      </button>
-    </>
-  );
+  const create = () => setSheet({ kind: "new" });
+  const pickFile = () => fileInput.current?.click();
   const picker = (
     <input
       ref={fileInput}
@@ -180,8 +170,16 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       <div className="library-empty stack">
         <Icon name="library" size={24} />
         <h3>{t("emptyTitle")}</h3>
-        <small>{t("emptyNote")}</small>
-        <div className="line wrap">{add("mini")}</div>
+        <div className="line wrap">
+          <button type="button" className="btn mini" onClick={create}>
+            <Icon name="plus" size={14} />
+            {t("newShort")}
+          </button>
+          <button type="button" className="btn mini ghost" onClick={pickFile}>
+            <Icon name="attach" size={14} />
+            {t("addFile")}
+          </button>
+        </div>
         {picker}
         {dialogs}
       </div>
@@ -189,17 +187,23 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   return (
     <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: list.length })}>
       <div className="library-actions line">
-        {add("mini ghost")}
-        <span className="fill" />
         <button
           type="button"
           className="btn mini ghost"
-          title={t("organizeTitle", { count: list.length })}
-          onClick={() => setOrganizing(true)}
+          title={t("newTitleCount", { count: list.length })}
+          onClick={create}
         >
-          <Icon name="tasks" size={14} />
-          {t("organize")}
+          <Icon name="plus" size={14} />
+          {t("newShort")}
         </button>
+        <span className="fill" />
+        <Actions
+          label={t("listActions")}
+          items={[
+            { id: "add", label: t("addFile"), icon: "attach", key: "A", onSelect: pickFile },
+            { id: "organize", label: t("organize"), icon: "tasks", key: "O", onSelect: () => setOrganizing(true) },
+          ]}
+        />
         {picker}
       </div>
       {named.map((folder) => (
@@ -254,6 +258,7 @@ function DocView({
   }, [api, groupId, name, seq]);
 
   const ready = doc && !("error" in doc) ? doc : null;
+  const openIt = () => void openDownload(api.libraryRawUrl(groupId, name), fileName(name));
   // the document's actions sit in the top bar; its path, who changed it, when and its size under it
   return (
     <Detail
@@ -265,27 +270,27 @@ function DocView({
       tools={
         ready && (
           <>
-            {isMarkdown(name) && ready.text !== null && (
+            {isMarkdown(name) && ready.text !== null ? (
               <button type="button" className="btn mini ghost" onClick={onEdit}>
                 <Icon name="edit" size={14} />
                 {t("edit")}
               </button>
+            ) : (
+              <button type="button" className="btn mini ghost" onClick={openIt}>
+                <Icon name="external" size={14} />
+                {t("open")}
+              </button>
             )}
-            <button
-              type="button"
-              className="btn mini ghost"
-              onClick={() => void openDownload(api.libraryRawUrl(groupId, name), fileName(name))}
-            >
-              <Icon name="external" size={14} />
-              {t("open")}
-            </button>
-            <button type="button" className="btn mini ghost" onClick={onVersions}>
-              <Icon name="clock" size={14} />
-              {t("versions")}
-            </button>
-            <button type="button" className="tool mini" title={t("more")} aria-label={t("more")} onClick={onMore}>
-              <Icon name="more" size={15} />
-            </button>
+            <Actions
+              label={t("docActions")}
+              items={[
+                ...(isMarkdown(name) && ready.text !== null
+                  ? [{ id: "open", label: t("open"), icon: "external", key: "O", onSelect: openIt }]
+                  : []),
+                { id: "versions", label: t("versionsLong"), icon: "clock", key: "V", onSelect: onVersions },
+                { id: "more", label: t("moveOrDelete"), icon: "more", key: "M", onSelect: onMore },
+              ]}
+            />
           </>
         )
       }

@@ -10,6 +10,7 @@ import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../.
 import { timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { EMPTY, groupChanges, useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 import { Diff } from "./Diff";
 
@@ -132,7 +133,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
     <div className="changes">
       {roots.map((r, i) => (
         <section className="changes-root" key={r.path}>
-          {/* the repository, its branch and how many files are not committed, on one line */}
+          {/* the repository and its branch, on one line (the files below show what changed) */}
           <div className="branch-name" title={`${r.path} · ${t(`kind.${r.kind}`)}`}>
             <span className="repo clip">{r.name}</span>
             {r.branch && (
@@ -141,7 +142,6 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                 <span className="clip fill">{r.branch}</span>
               </>
             )}
-            {r.files.length > 0 && <small>{t("fileCount", { count: r.files.length })}</small>}
           </div>
           {/* said once, under the first repository, when every one is clean */}
           {!dirty.length && i === 0 && (
@@ -195,7 +195,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                   key={c.sha}
                   type="button"
                   className="file"
-                  title={`${c.subject} · ${ago(c)}`}
+                  {...tip(`${c.sha} · ${ago(c)}`)}
                   onClick={() =>
                     show({
                       title: () => c.subject,
@@ -206,7 +206,6 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                 >
                   <Icon name="branch" />
                   <span className="file-name">{c.subject}</span>
-                  <small className="mono">{c.sha}</small>
                 </button>
               ))}
             </>
