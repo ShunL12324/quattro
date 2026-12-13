@@ -1,3 +1,7 @@
+/* Both local previews use the same CJK subset as the desktop build.
+   The standalone kit stays independent of the app's asset paths. */
+@import "../../apps/gui/src/styles/fonts.css";
+
 #preview {
   height: 100dvh;
 }

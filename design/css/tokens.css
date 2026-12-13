@@ -11,23 +11,22 @@
   --surface-float: #292929;
   --field-bg: #202020;
   --field-active: #252525;
-  --field-edge: #ffffff21;
   --button-bg: #303030;
   --switch-off: #525252;
   --switch-thumb: #fafafa;
   --seg-track: #ffffff0a;
   --seg-face: #ffffff1c;
-  --float-edge: #ffffff24;
   --surface-hover: #ffffff0d;
   --surface-press: #ffffff24;
-  --text-1: #f5f5f5;
-  --text-2: #dbdbdb;
-  --text-3: #c2c2c2;
-  --text-4: #aaaaaa;
-  --line-faint: #ffffff0b;
-  --line: #ffffff19;
-  --line-strong: #ffffff42;
-  --focus: #ababab;
+  --text-1: #ececec;
+  --text-2: #a3a3a3;
+  --text-3: #8a8a8a;
+  --text-4: #737373;
+  --line-faint: #ffffff0d;
+  --line: #ffffff14;
+  --line-strong: #ffffff2e;
+  --focus: #ffffff59;
+  --focus-glow: #ffffff0d;
   --selected: #ffffff19;
   --signal: #efbe73;
   --signal-fill: #e1a546;
@@ -36,10 +35,9 @@
   --danger: #ffa5ac;
   --ok: #75d4a4;
   --inset: #272727;
-  --edge: #ffffff14;
   --shadow-tip: 0 2px 6px #00000029;
   --shadow: 0 2px 4px #00000024, 0 8px 20px #00000030;
-  --shadow-dialog: 0 4px 10px #00000026, 0 16px 44px #00000040;
+  --shadow-dialog: 0 16px 48px #00000066;
   --veil: #00000099;
 }
 [data-theme="paper"] {
@@ -52,23 +50,22 @@
   --surface-float: #ffffff;
   --field-bg: #ffffff;
   --field-active: #ffffff;
-  --field-edge: #00000026;
   --button-bg: #ffffff;
   --switch-off: #939393;
   --switch-thumb: #ffffff;
   --seg-track: #0000000b;
   --seg-face: #ffffff;
-  --float-edge: #0000001f;
   --surface-hover: #0000000a;
   --surface-press: #0000001f;
-  --text-1: #191919;
-  --text-2: #303030;
-  --text-3: #484848;
-  --text-4: #626262;
-  --line-faint: #0000000b;
-  --line: #00000017;
-  --line-strong: #00000040;
-  --focus: #636363;
+  --text-1: #1a1a1a;
+  --text-2: #5c5c5c;
+  --text-3: #6b6b6b;
+  --text-4: #8f8f8f;
+  --line-faint: #0000000a;
+  --line: #00000014;
+  --line-strong: #00000033;
+  --focus: #00000059;
+  --focus-glow: #0000000d;
   --selected: #00000014;
   --signal: #77500d;
   --signal-fill: #ebb24f;
@@ -77,7 +74,6 @@
   --danger: #a63144;
   --ok: #11764e;
   --inset: #f3f3f3;
-  --edge: #00000014;
   --shadow-tip: 0 2px 6px #00000010;
   --shadow: 0 2px 4px #00000009, 0 8px 20px #00000014;
   --shadow-dialog: 0 4px 10px #0000000d, 0 16px 44px #0000001c;
@@ -92,22 +88,23 @@
   --ease-enter: var(--ease);
   --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
   --scrim: var(--veil);
+  /* The bundled face only covers CJK. Keep native Apple fonts first and Segoe for Latin on Windows. */
   --font-sans:
-    "Segoe UI Variable", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC",
-    "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI Variable", "Segoe UI Variable Text",
+    "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono:
-    "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
-  /* The app has three sizes and two weights. Extra names are roles, never in-between sizes.
+    "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", monospace;
+  /* 400 is regular, 500 adds emphasis, and 600 is reserved for titles.
      Reserve a title for the current destination or dialog. See Layout in the handbook. */
   --text-xs: 12px;
   --text-sm: 14px;
   --text-title: 16px;
   --line-item: 20px;
-  --line-reading: 24px;
-  --weight-medium: 400;
+  --line-reading: 22px;
+  --weight-medium: 500;
   --meta: 400 var(--text-xs)/18px var(--font-sans);
   --item: 400 var(--text-sm)/var(--line-item) var(--font-sans);
-  --emphasis: 600 var(--text-sm)/var(--line-item) var(--font-sans);
+  --emphasis: var(--weight-medium) var(--text-sm)/var(--line-item) var(--font-sans);
   --reading: 400 var(--text-sm)/var(--line-reading) var(--font-sans);
   --title: 600 var(--text-title)/24px var(--font-sans);
   --code: 400 var(--text-xs)/18px var(--font-mono);
@@ -116,7 +113,7 @@
   --panel-title: var(--emphasis);
   --panel-label: var(--meta);
   --numbers: tabular-nums lining-nums;
-  /* Spacing follows the four-pixel grid, with half steps for dense rows. */
+  /* Use 4, 8, 12, 16, 24 or 32 for layout. Keep 6 and 10 inside controls. */
   --stroke: 1px;
   --hair: 2px;
   --xs: 4px;
@@ -133,7 +130,7 @@
   --panel-head: 40px;
   --panel-row: 36px;
   --member-size: 28px;
-  --member-active: 52px;
+  --member-active: var(--row);
   --rail-row: var(--panel-row);
   --dialog-pad: var(--section);
   --control-pad: var(--md);
@@ -141,21 +138,21 @@
   --chat-inset: var(--section);
   --list-gap: var(--xs);
   --task-indent: calc(var(--row-pad) + var(--xl) + var(--sm));
-  /* Radius A. Nested edges share their centre with the enclosing surface. */
+  /* Nested edges share their centre with the enclosing surface. */
   --r-inline: 4px;
-  --r-button: 6px;
-  --r-row: 6px;
-  --r-menu: 8px;
-  --r-card: 10px;
-  --r-block: 10px;
-  --r-modal: 12px;
+  --r-button: 8px;
+  --r-row: var(--r-button);
+  --r-card: 12px;
+  --r-menu: 10px;
+  --r-block: var(--r-card);
+  --r-modal: 14px;
   --seg-pad: 3px;
   --r-segment: calc(var(--r-button) - var(--seg-pad));
   --menu-pad: var(--xs);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
   --radius-pill: 999px;
   --compact: 28px;
-  --regular: 34px;
+  --regular: 32px;
   --row: 44px;
   --titlebar-h: 44px;
   --rail-w: clamp(176px, 16vw, 240px);
@@ -172,12 +169,12 @@
   --z-toast: 12;
   --highlight: 950ms;
   --touch: 90ms;
-  --fade: 160ms;
-  --step: 260ms;
-  --shift: 380ms;
+  --fade: 140ms;
+  --step: 200ms;
+  --shift: 260ms;
   --beat: 42ms;
   --ease: cubic-bezier(0.18, 0.8, 0.18, 1);
-  --settle: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --settle: cubic-bezier(0.22, 1, 0.36, 1);
   --flow: cubic-bezier(0.36, 0, 0.12, 1);
 }
 
@@ -185,11 +182,14 @@
    An inset hairline consumes no space. Only detached surfaces cast shadows. */
 :root,
 [data-theme] {
+  --edge: var(--line);
+  --field-edge: var(--line);
+  --float-edge: var(--line);
   --hairline: inset 0 0 0 var(--stroke) var(--edge);
   --field-line: inset 0 0 0 var(--stroke) var(--field-edge);
   --field-hover: inset 0 0 0 var(--stroke) var(--line-strong);
-  --field-focus: inset 0 0 0 var(--stroke) var(--focus);
-  --focus-ring: var(--stroke) solid var(--focus);
+  --field-focus: var(--field-hover), 0 0 0 3px var(--focus-glow);
+  --focus-ring: var(--hair) solid var(--focus);
   --float-line: 0 0 0 var(--stroke) var(--float-edge);
   --lift-tip: var(--float-line), var(--shadow-tip);
   --lift: var(--float-line), var(--shadow);

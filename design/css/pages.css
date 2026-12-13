@@ -11,6 +11,7 @@
 }
 .detail p,
 .md {
+  color: var(--text-1);
   line-height: var(--line-reading);
   overflow-wrap: anywhere;
 }
@@ -79,13 +80,13 @@
 }
 .panel-content .file,
 .listing summary {
-  color: var(--text-2);
+  color: var(--text-1);
   font: var(--item);
 }
 .panel-content .file > svg,
 .listing summary > svg,
 .document > svg {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .listing .listing {
   padding-left: var(--section);
@@ -151,7 +152,7 @@
 }
 .doc-heading b {
   font: var(--item);
-  color: var(--text-2);
+  color: var(--text-1);
 }
 .doc-heading .meta {
   flex: none;
@@ -168,7 +169,7 @@
   text-align: center;
 }
 .library-empty > svg {
-  color: var(--text-4);
+  color: var(--text-3);
   margin-bottom: var(--sm);
 }
 .library-empty .line {
@@ -196,7 +197,7 @@
   padding-top: var(--xs);
   gap: var(--sm);
   font: var(--reading);
-  color: var(--text-2);
+  color: var(--text-1);
   user-select: text;
 }
 /* Keep labels and values on the same two axes throughout a form. */
@@ -284,7 +285,7 @@
   gap: var(--setting-gap);
 }
 .block > h3 {
-  color: var(--text-4);
+  color: var(--text-3);
   font: var(--meta);
 }
 .block + .block {
