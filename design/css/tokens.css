@@ -130,7 +130,7 @@
   --panel-head: 40px;
   --panel-row: 36px;
   --member-size: 28px;
-  --member-active: var(--row);
+  --member-active: var(--panel-row);
   --rail-row: var(--panel-row);
   --dialog-pad: var(--section);
   --control-pad: var(--md);

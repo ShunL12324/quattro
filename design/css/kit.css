@@ -11,6 +11,8 @@
      Mark the committed option with aria-selected. Highlight the keyboard target with .active or .menu-hl.
      .kbd wraps a shortcut. .chip is a control-height plate, .pill is a compact badge.
    - .av uses --s for its size and .big at 40px and up. .track > .pips is the stage gauge.
+   - .task-ref keeps the number outside the truncated label. .event-line contains an
+     .event-text and optional .event-actions. Only fold plain events in .event-group.
    - .status-summary holds one count, a fraction (separate with .status-slash), or a set of
      .status-item spans, each with an empty [data-state="working"|"waiting"] before its count.
      The set has one tooltip and keyboard stop. Counts inside other controls have neither.

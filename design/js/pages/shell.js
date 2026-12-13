@@ -51,6 +51,7 @@
     ${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window")).join("")}</div>`;
   const pages = {
     chat: "工作中的群聊",
+    activity: "任务引用与群动态",
     story: "连续演示",
     expanded: "展开成员",
     expandedNine: "展开成员 · 9 人",

@@ -20,8 +20,8 @@
       bubble.textContent = el.getAttribute("aria-description");
       bubble.showPopover();
       const r = el.getBoundingClientRect(), w = bubble.offsetWidth, h = bubble.offsetHeight;
-      // Keep panel hints beside their fields, even at the edge of a narrow column.
-      const box = el.closest(".work-list, .sheet-dialog")?.getBoundingClientRect();
+      // Anchor hints inside the content column whenever there is room.
+      const box = el.closest(".work-list, .sheet-dialog, .stream, .team-list")?.getBoundingClientRect();
       const x = r.left + (r.width - w) / 2;
       const local = box && box.width >= w + 16 ? Math.max(box.left + 8, Math.min(box.right - w - 8, x)) : x;
       const y = r.bottom + h + 16 <= innerHeight ? r.bottom + 6 : r.top - h - 6;
@@ -49,7 +49,7 @@
     if (anchor?.contains(e.target)) hideTip();
   });
   document.addEventListener("click", (e) => {
-    const button = e.target.closest(".field-help");
+    const button = e.target.closest(".field-help, button.event-text");
     if (button) showTip(button);
     else if (e.target !== bubble) hideTip();
   });
@@ -90,7 +90,11 @@
     if (document.hidden) return;
     all(".working [data-seconds], .steps:has(.rhythm) [data-seconds], .profile [data-seconds]").forEach((el) => {
       if (el.closest('[data-away], [data-page="reconnecting"]')) return;
-      Q.roll(el, Q.duration(Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000)));
+      const seconds = Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000);
+      if (el.classList.contains("elapsed")) {
+        const text = Q.elapsed(seconds);
+        if (el.textContent !== text) el.textContent = text;
+      } else Q.roll(el, Q.duration(seconds));
     });
   }, 1000);
   // Reserve space for the fixed title, a neighbouring row and the task tabs.
@@ -469,6 +473,10 @@
         Q.verify(b, "正在重试", "已重试").then(() => {
           if (!b.isConnected) return;
           const notice = b.closest(".run-notice");
+          if (notice.classList.contains("event-line")) {
+            notice.outerHTML = Q.system("正在准备新一轮", "stage-active");
+            return;
+          }
           notice.innerHTML = `<span class="line dim" role="status">${i("stage-active")}正在准备新一轮</span>`;
           Q.arrive(notice);
         });

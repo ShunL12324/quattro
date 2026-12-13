@@ -1,7 +1,7 @@
 /* Stage pips, stage text, flags, work dots. */
 
 /* Member states, a labelled count, or a completed/total pair.
-   Only the live portrait animates. The summary stays still. */
+   State markers stay still, even while a member is working. */
 .status-summary {
   display: inline-flex;
   align-items: center;
@@ -29,25 +29,21 @@
   margin-inline: var(--sm) var(--xs);
   background: var(--line);
 }
-/* Use the same two marks in the summary and at the corner of each portrait. */
-:is(.working, .waiting) .portrait::after,
-.status-summary [data-state] {
+/* Keep the summary marks identical to the row's status. */
+:is(.status-summary, .member-state) [data-state] {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   box-sizing: border-box;
 }
-.working .portrait::after,
-.status-summary [data-state="working"] {
+:is(.status-summary, .member-state) [data-state="working"] {
   background: var(--text-1);
 }
-.waiting .portrait::after,
-.status-summary [data-state="waiting"] {
-  border: 1.5px solid var(--text-3);
+:is(.status-summary, .member-state) [data-state="waiting"] {
+  border: 1.5px solid currentColor;
 }
 @media (forced-colors: active) {
-  .working .portrait::after,
-  .status-summary [data-state="working"] {
+  :is(.status-summary, .member-state) [data-state="working"] {
     forced-color-adjust: none;
     background: CanvasText;
   }

@@ -109,84 +109,61 @@
   background: var(--selected);
   overflow: clip;
 }
-.member:not(.open) .when-open {
-  display: none;
-}
-.idle-role {
-  opacity: 0;
-  transition: opacity var(--touch);
-}
-.member-summary:is(:hover, :focus-visible) .idle-role {
-  opacity: 1;
-}
-.member-summary small:not(.idle-role) {
-  flex: none;
-}
-.open .member-summary .action {
-  color: var(--text-1);
-  font: var(--panel-title);
-}
-.open .member-summary .stack {
-  gap: var(--xs);
-}
 .member-summary {
   display: flex;
   align-items: center;
   gap: var(--sm);
-  padding: var(--xs) var(--panel-inset);
-  border-radius: inherit;
+  padding: 0 var(--panel-inset);
   flex: 1;
   text-align: left;
-  min-height: var(--panel-row);
+  height: var(--panel-row);
+  white-space: nowrap;
+  font: var(--meta);
+  color: var(--text-3);
 }
 .member-summary:focus-visible {
   outline-offset: var(--focus-inside);
 }
-.member-summary .stack {
-  gap: 0;
+/* An open row and its details are painted by the same surface. */
+.member.open .member-summary:not(:disabled):hover,
+.member.open .member-summary:not(:disabled):active {
+  background: transparent;
 }
 .member-summary b.clip {
   font: var(--item);
   color: var(--text-1);
 }
-.member-summary time {
-  margin-left: auto;
+.member-state {
+  display: inline-flex;
+  align-items: center;
   flex: none;
-  white-space: nowrap;
+  gap: var(--sm);
   font-variant-numeric: var(--numbers);
-}
-.member-summary .action,
-.waiting-for {
-  gap: var(--xs);
-  font: var(--item);
   color: var(--text-3);
 }
+.member-state time {
+  min-width: 4.75em;
+}
+.member-state.attention,
 .waiting-for:has(.ic-beacon) {
   color: var(--signal);
 }
-:is(.waiting, [data-status="live"]) .member-summary {
-  min-height: var(--member-active);
-  padding-block: var(--hair);
+.member-body .progress-now {
+  justify-content: space-between;
+  white-space: nowrap;
 }
-.member.open .member-summary {
-  padding: var(--md);
+.progress-now .action,
+.progress-now .action .clip,
+.waiting-for {
+  font: var(--item);
+  color: var(--text-1);
 }
-.portrait {
-  position: relative;
-  flex: none;
+.waiting-for {
+  align-items: start;
+  overflow-wrap: anywhere;
 }
-:is(.working, .waiting) .portrait:after {
-  content: "";
-  position: absolute;
-  bottom: 1px;
-  right: -1px;
-  box-shadow: 0 0 0 2px var(--surface-panel);
-}
-.waiting .portrait:after {
-  background: var(--surface-panel);
-}
-.working .portrait:after {
-  animation: breathe 2.4s ease-in-out infinite;
+.waiting-for svg {
+  margin-top: var(--xs);
 }
 .metrics {
   display: flex;
@@ -239,15 +216,6 @@
 }
 .command > :last-child:not(:only-child) {
   max-width: 70%;
-}
-.fold {
-  margin-left: auto;
-  flex: none;
-  color: var(--text-3);
-  transition: rotate var(--step) var(--flow);
-}
-.open .fold {
-  rotate: 180deg;
 }
 .unfold {
   width: 100%;
@@ -619,10 +587,6 @@ button.task-state:not(:disabled):hover {
 }
 
 @media (max-height: 740px) {
-  .team-list .member-summary {
-    min-height: var(--panel-row);
-    padding-block: var(--hair);
-  }
   .team-surface > .section-title {
     min-height: 32px;
   }
@@ -713,9 +677,6 @@ button.task-state:not(:disabled):hover {
   transition: color var(--step);
 }
 
-.member:not(.open) .member-summary:not(:hover, :focus-visible) .elapsed {
-  opacity: 0;
-}
 .member .run-stats .fill {
   text-align: start;
   font: var(--meta);

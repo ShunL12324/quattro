@@ -1,7 +1,22 @@
 (() => {
   const { av, i, tool, btn, team, esc, metrics, activity } = Q;
-  const ref = (id = 104, title = "群资料库") =>
-    btn(`#${id} ${title}`, "task", "", "ref", `data-id="${id}"`);
+  // Clip by grapheme first, then by available width. Keep the identifier intact.
+  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  function ref(id = 104, title = "群资料库支持浏览、编辑和恢复版本") {
+    const text = title.trim().replace(/\s+/g, " ");
+    let short = "";
+    let count = 0;
+    for (const { segment } of graphemes.segment(text)) {
+      if (++count > 20) break;
+      short += segment;
+    }
+    if (short.length < text.length) {
+      if (/[a-z]/i.test(text[short.length])) short = short.replace(/\s+[a-z]{1,6}$/i, "");
+      short = short.trimEnd() + "…";
+    }
+    return `<button class="task-ref" data-act="task" data-id="${id}" ${Q.tip(`#${id} ${title}`)}>
+      <span>#${id}</span>${short ? `<span class="clip">${esc(short)}</span>` : ""}</button>`;
+  }
   const quote = (text) => `<div class="quote line">${i("reply", 14)}<span class="clip">${text}</span></div>`;
   function message(name, body, time = "14:26", extra = "") {
     const own = name === "boss";
@@ -124,7 +139,49 @@
     app.checkPin = visibility;
     app.refreshDecisions();
   }
-  const system = (text, icon = "library") => `<div class="notice center">${i(icon, 14)}${text}</div>`;
+  // Dates and actionable failures bound runs of informational events.
+  function system(text, icon = "library", detail = text, failed = false) {
+    if (icon === "clock") return `<div class="notice day">${esc(text)}</div>`;
+    const label = failed ? `${esc(text)} <span class="alert">本轮失败</span>` : esc(text);
+    const controls = failed ? `<div class="event-actions line"><button data-act="log">看日志</button><button data-act="retryRun">重试</button></div>` : "";
+    return `<div class="event-line${failed ? " run-notice" : ""}">
+      <button class="event-text" ${Q.tip(detail)}>${i(icon, 14)}<span class="clip">${label}</span></button>${controls}
+    </div>`;
+  }
+  function events(items) {
+    const result = [], pending = [];
+    function flush() {
+      if (!pending.length) return;
+      const rows = pending.join("");
+      result.push(pending.length === 1 ? rows : `<details class="event-group">
+        <summary class="event-text">${i("steps", 14)}<span>${pending.length} 条动态</span>${i("chevron-right", 14)}</summary>
+        ${rows}</details>`);
+      pending.length = 0;
+    }
+    for (const args of items) {
+      const row = system(...args);
+      if (args[1] === "clock" || args[3]) {
+        flush();
+        result.push(row);
+      } else pending.push(row);
+    }
+    flush();
+    return result.join("");
+  }
+  function activityChat() {
+    return `<div class="history"><div class="stream">
+      ${message("lead", `${ref(104, "群资料库支持浏览、编辑、按文件夹整理和恢复历史版本")} 已经可以试用。${ref(108, "Sync library files across paired computers")} 还在验证。`, "14:12")}
+      ${system("kai 继续 #103", "wake", "14:13 定时唤醒 · kai 继续 #103，复查两台电脑上的资料版本。")}
+      ${message("iris", "附件已存好。我在另一台电脑上也打开了原图。", "14:17")}
+      ${events([
+        ["lead 邀请 otto 加入群", "person"],
+        ["iris 更新了群资料「尺寸说明」", "library", "iris 更新了群资料「尺寸说明」 · 补充了窄版海报的留白和导出尺寸。"],
+        ["mira 等待的任务 #103 已完成", "stage-done"],
+        ["kai", "warning", "kai 本轮失败 · 连接中断，未收到服务器响应。已保留历史消息和文件改动。", true],
+      ])}
+      ${message("lead", `先核对 ${ref(103, "恢复指定版本")} 的结果，再继续同步。`, "14:25")}
+    </div></div>`;
+  }
   const conversations = {
     海报与插画: ["海报的窄版也导出一份。", "窄版的标题已经改成两行，头像留白也调整好了。"],
     桌面自动化: ["把这两天的运行记录整理一下。", "昨天有两次重试，今天的四轮都跑完了。"],
@@ -137,11 +194,12 @@
       const [request, response] = conversations[group];
       return `<div class="history"><div class="stream">${system("今天 · 14:20", "clock")}${message("boss", request, "14:20")}${message("lead", response, "14:21", group === "轻舟工作室" ? sheet() : "")}</div></div>`;
     }
+    if (page === "activity") return activityChat();
     const ask = page === "decision" || page === "decisionQueue";
     const request = (index) => decision(answers?.has(index) ? "answered" : "open", index, answers?.get(index));
     return `<div class="history"><div class="stream">
       ${system("今天 · 14:10", "clock")}
-      <details class="wake-note"><summary>kai 继续 #103</summary><p>14:11 定时唤醒 · 复查两台电脑上的资料版本。</p></details>
+      ${system("kai 继续 #103", "wake", "14:11 定时唤醒 · 复查两台电脑上的资料版本。")}
       ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 @mira 和 @kai 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
       ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入群资料", "save", "save-file mini")}</div>`)}
@@ -220,6 +278,7 @@
     answerSummary,
     bindDecisions,
     system,
+    events,
     chat,
     picker,
     fileChip,
