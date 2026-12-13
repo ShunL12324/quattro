@@ -35,7 +35,15 @@ const ACTION_ICON: Record<Action["kind"], string> = {
 };
 
 /** A value whose changed digits roll in place (design/js/kit.js roll). */
-export function Roll({ value, as: Tag = "b" }: { value: string | number; as?: "b" | "time" }) {
+export function Roll({
+  value,
+  as: Tag = "b",
+  className,
+}: {
+  value: string | number;
+  as?: "b" | "time";
+  className?: string;
+}) {
   const ref = useRef<HTMLElement>(null);
   const text = String(value);
   useLayoutEffect(() => {
@@ -47,7 +55,7 @@ export function Roll({ value, as: Tag = "b" }: { value: string | number; as?: "b
     } else roll(el, text);
   }, [text]);
   // the text is written by the effect above: React keeps no children here
-  return <Tag ref={ref as never} />;
+  return <Tag ref={ref as never} className={className} />;
 }
 
 /** "8分 46秒", "45秒", "1时 3分" in the app's language. */
@@ -241,11 +249,6 @@ export function Progress({
     .slice(0, 3);
   const tokens = run.tokens;
   const ctx = run.context;
-  const amountLabel = tokens
-    ? `${amount(tokenSum(tokens))} ${t("run.tokenUnit")}`
-    : ctx
-      ? `${t("run.context")} ${contextShown(ctx)}`
-      : "";
   const files = run.files.map(fileName).join(" · ");
   const toggle = () => {
     const open = !details;
@@ -259,10 +262,7 @@ export function Progress({
     <div ref={ref} className="progress">
       {files && (
         <section className="changed">
-          <h4>
-            {t("run.usage.changed")}
-            <small>{run.files.length}</small>
-          </h4>
+          <h4>{t("run.usage.changed")}</h4>
           <span className="clip" title={run.files.join("\n")}>
             {files}
           </span>
@@ -270,10 +270,9 @@ export function Progress({
       )}
       {prior.length > 0 && (
         <section className="recent">
-          <h4>{t("run.usage.recent")}</h4>
+          <h4>{t("run.usage.prior")}</h4>
           {prior.map(({ a, seq }) => (
             <div key={seq} className="recent-step" title={`${t(`run.action.${a.kind}`)} ${a.target}`.trim()}>
-              <span className="seq">{seq}</span>
               <Icon name={ACTION_ICON[a.kind]} size={14} />
               {t(`run.action.${a.kind}`)}
               <span className="clip fill">{subject(a, false)}</span>
@@ -281,16 +280,15 @@ export function Progress({
           ))}
         </section>
       )}
-      {amountLabel ? (
+      {tokens || ctx ? (
         <>
           <button type="button" className="run-stats" aria-expanded={details} onClick={toggle}>
-            <ModelLabel m={m} />
-            <span className="fill" />
-            {amountLabel}
+            <span className="fill">{t("run.usage.modelUsage")}</span>
             <Icon name="chevron-right" size={14} />
           </button>
           {details && (
             <div className="usage">
+              <ModelLabel m={m} />
               {tokens && (
                 <>
                   <div className="usage-head">

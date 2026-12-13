@@ -225,7 +225,7 @@
 /* the open card clips its rows to its own corners, all four */
 .member.open {
   overflow: clip;
-  background: var(--inset);
+  background: var(--selected);
 }
 
 /* the retry of a failed member sits at the row's end */
@@ -275,7 +275,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--hair);
+  gap: 0;
   min-width: 0;
 }
 
@@ -351,7 +351,7 @@
 }
 
 .waiting-for {
-  color: var(--text-2);
+  color: var(--text-4);
 }
 
 .waiting-for.is-boss {

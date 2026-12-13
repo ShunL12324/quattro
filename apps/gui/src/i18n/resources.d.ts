@@ -288,7 +288,9 @@ export interface Resources {
         "files_one": "{{count}} file changed";
         "files_other": "{{count}} files changed";
         "recent": "Latest steps";
-        "changed": "Files changed";
+        "changed": "Changed";
+        "prior": "Before";
+        "modelUsage": "Model and usage";
       };
     };
     "decision": {
@@ -485,10 +487,10 @@ export interface Resources {
   "members": {
     "list": {
       "title": "Members";
-      "working_one": "{{count}} working";
-      "working_other": "{{count}} working";
-      "waiting_one": "{{count}} waiting";
-      "waiting_other": "{{count}} waiting";
+      "working_one": "Working {{count}}";
+      "working_other": "Working {{count}}";
+      "waiting_one": "Waiting {{count}}";
+      "waiting_other": "Waiting {{count}}";
       "count_one": "{{count}} member";
       "count_other": "{{count}} members";
       "add": "Add a member yourself (the lead usually recruits as needed)";
@@ -497,15 +499,16 @@ export interface Resources {
     };
     "waiting": {
       "card": "Waiting on #{{card}} {{what}}";
-      "other": "Waiting: {{what}}";
-      "wakeup": "Waiting to be woken";
+      "other": "Waits on {{what}}";
+      "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
       "boss": "Your call";
     };
     "live": {
       "profile": "Member details";
       "stop": "Stop turn";
-      "log": "View log";
+      "log": "Run log";
+      "actions": "Member actions";
     };
     "page": {
       "back": "Back to chat";

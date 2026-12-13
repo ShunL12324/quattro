@@ -11,6 +11,7 @@ import i18n from "../../i18n";
 import { errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { roleLabel, timeAgo } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { Actions } from "../../ui/Actions";
 import { useNow } from "../chat/runs";
 import { currentAction, useDuration, useLiveRun, useRunSeconds } from "../runs/format";
 import { NowLine, Progress, Roll } from "../runs/RunParts";
@@ -51,8 +52,7 @@ export function MemberList({
       {/* the title stays in view; only the rows below it scroll */}
       <div className="section-title">
         <div className="section-caption">
-          <h3>{t("list.title")}</h3>
-          <small>{t("list.count", { count: members.length })}</small>
+          <h3 title={t("list.count", { count: members.length })}>{t("list.title")}</h3>
           <small className="fill">
             {[
               working > 0 && t("list.working", { count: working }),
@@ -207,13 +207,25 @@ function MemberRow({
                 onResize={() => row.current && fit(row.current)}
               />
               <div className="member-tools">
-                <button type="button" className="btn mini ghost" onClick={() => actions.setView("member", m.name)}>
-                  {t("live.profile")}
-                </button>
-                <button type="button" className="btn mini ghost" onClick={() => actions.showMemberLog(m.name)}>
-                  <Icon name="terminal" size={14} />
-                  {t("live.log")}
-                </button>
+                <Actions
+                  label={t("live.actions")}
+                  items={[
+                    {
+                      id: "profile",
+                      label: t("live.profile"),
+                      icon: "person",
+                      key: "D",
+                      onSelect: () => actions.setView("member", m.name),
+                    },
+                    {
+                      id: "log",
+                      label: t("live.log"),
+                      icon: "terminal",
+                      key: "L",
+                      onSelect: () => actions.showMemberLog(m.name),
+                    },
+                  ]}
+                />
                 <span className="fill" />
                 <button type="button" className="btn mini" disabled={busy} onClick={() => void act("stop")}>
                   <Icon name="stop" size={14} />
@@ -274,7 +286,7 @@ function WaitedTime({ w }: { w: Waiting }) {
 /** How long a working member's turn has run; it ticks. */
 function RunTime({ run }: { run: Run }) {
   const duration = useDuration();
-  return <Roll as="time" value={duration(useRunSeconds(run))} />;
+  return <Roll as="time" className="elapsed" value={duration(useRunSeconds(run))} />;
 }
 
 /** Fits the open card (design/js/interactions.js fitMember): room is kept for the fixed title, a

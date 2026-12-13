@@ -114,7 +114,9 @@
       "files_one": "{{count}} file changed",
       "files_other": "{{count}} files changed",
       "recent": "Latest steps",
-      "changed": "Files changed"
+      "changed": "Changed",
+      "prior": "Before",
+      "modelUsage": "Model and usage"
     }
   },
   "decision": {
