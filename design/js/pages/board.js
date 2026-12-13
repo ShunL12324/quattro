@@ -108,14 +108,14 @@
     const n = items.filter((c) => c[3] === 2).length;
     const order = [1, 0, 2];
     const first = order.find((j) => items.some((c) => c[3] === j));
-    const progress = `<span class="board-head line" role="img" aria-label="已完成 ${n} / ${items.length}" title="已完成 ${n} / ${items.length}">${ring(items.length, n)}</span>`;
+    const progress = `<span class="board-head line">${ring(items.length, n)}</span>`;
     return `<section class="board">
       ${order
         .map((j) => {
           const list = items.filter((c) => c[3] === j);
           const visible = j === 2 && shown ? list.slice(0, shown) : list;
           return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""} ${list.length ? "" : "hidden"}>
-        <summary class="line section-title"><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
+        <summary class="line section-title" ${Q.tip(`总进度 · 已完成 ${n} / ${items.length}`)}><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
         <div class="stack">${visible.map((c) => card(c, true, expanded)).join("")}${moreButton(list.length - visible.length)}</div></details>`;
         })
         .join("")}</section>`;
@@ -125,9 +125,6 @@
   function celebrate(board) {
     const head = $(".board-head", board);
     board.prepend(head);
-    head.removeAttribute("role");
-    head.removeAttribute("aria-label");
-    head.removeAttribute("title");
     head.insertAdjacentHTML("afterbegin", '<small role="status">全部完成</small>');
     Q.arrive($("small", head));
     const dial = $(".dial", head);
@@ -226,8 +223,7 @@
     // Move the real title to its final slot. Measure adjacent rows before
     // changing the DOM, then play the position differences back to zero.
     const progress = dial.closest(".board-head");
-    progress.title = `已完成 ${n + 1} / ${total}`;
-    progress.setAttribute("aria-label", progress.title);
+    for (const label of all(".stage > summary", board)) label.setAttribute("aria-description", `总进度 · 已完成 ${n + 1} / ${total}`);
     dial.dataset.done = n + 1;
     const arc = next.classList.contains("arc");
     const before = arc ? next.getAttribute("stroke-dasharray") : "0 360";
@@ -352,7 +348,7 @@
     const done = stage === 2;
     const usage = taskUsage(num);
     return `<div class="detail stack task-detail">
-      <div class="spread">${btn("任务", "back", "reply", "ghost mini back")}<small>#${num}</small></div>
+      <div class="spread">${btn(i("arrow-right", 14) + "任务", "back", "", "ghost mini back")}<small>#${num}</small></div>
       <h2>${title}</h2>
       <div class="line">${av(owner, 24)}${owner}${QEngines.engineMark(Q.team[owner][2], { size: 12 })}<span class="fill"></span>
         <span class="line ${done ? "ok" : ""}">${i("stage-" + stages[stage][0], 16)}${stages[stage][1]}</span>${flag || ""}</div>

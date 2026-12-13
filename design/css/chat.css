@@ -42,8 +42,32 @@
   font: var(--item);
   margin-bottom: var(--xs);
 }
+.relay-origin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--panel-row);
+  height: var(--panel-row);
+}
+.relay-origin .group-icon svg {
+  width: var(--regular);
+  height: var(--regular);
+}
+.relay-badge {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: var(--lg);
+  height: var(--lg);
+  background: var(--surface-main);
+  color: var(--text-2);
+  border-radius: 50%;
+}
 .by b {
-  font: var(--emphasis);
+  font: var(--item);
   letter-spacing: -0.01em;
 }
 .by time {
@@ -238,9 +262,6 @@
   height: 108px;
   padding: var(--tight);
   background-color: var(--inset);
-  background-image: radial-gradient(var(--line) 0.85px, transparent 0.95px);
-  background-size: 12px 12px;
-  background-position: center;
 }
 .cast .av {
   max-width: 20%;
@@ -369,7 +390,7 @@
   overflow: hidden;
 }
 .decision h3 {
-  font: var(--emphasis);
+  font: var(--item);
 }
 .decision p {
   font: var(--reading);

@@ -15,18 +15,22 @@
       short = short.trimEnd() + "…";
     }
     return `<button class="task-ref" data-act="task" data-id="${id}" ${Q.tip(`#${id} ${title}`)}>
-      <span>#${id}</span>${short ? `<span class="clip">${esc(short)}</span>` : ""}</button>`;
+      <span>#${id}</span> ${short ? `<span class="clip">${esc(short)}</span>` : ""}</button>`;
   }
   const quote = (text) => `<div class="quote line">${i("reply", 14)}<span class="clip">${text}</span></div>`;
-  function message(name, body, time = "14:26", extra = "") {
-    const own = name === "boss";
+  function message(name, body, time = "14:26", extra = "", source = "") {
+    const own = !source && name === "boss";
+    const sender = source
+      ? `<button class="relay-origin" data-act="group" data-group="${esc(source)}" aria-label="打开来源群 ${esc(source)}" ${Q.tip("来自 " + source)}>
+          ${Q.groupIcon(source)}<span class="relay-badge">${i("link", 12)}</span></button>`
+      : own ? "" : av(name, 36);
     const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${Q.actions("消息操作", [
       ["复制正文", "copy", "copy", "C"],
       ...(extra.includes("sheet") ? [["存入群资料", "save", "library", "S"]] : []),
     ], true)}</div>`;
     return `<article class="message ${own ? "own" : ""}" data-name="${name}">
-      ${own ? "" : av(name, 36)}<div class="message-in">
-      ${own ? "" : `<div class="by line"><b>${name}</b><small class="sender-role">${team[name][1]}</small><time>${time}</time>${actions}</div>`}
+      ${sender}<div class="message-in">
+      ${own ? "" : `<div class="by line"><b>${esc(name)}</b><small class="clip${source ? "" : " sender-role"}">${source ? "来自 " + esc(source) : team[name][1]}</small><time>${time}</time>${actions}</div>`}
       <div class="text">${body}</div>${extra}
       ${own ? `<div class="receipt line">${actions}<time>${time}</time>${av("lead", 16)}<span class="seen">已读</span></div>` : ""}</div>
     </article>`;
@@ -194,6 +198,11 @@
       const [request, response] = conversations[group];
       return `<div class="history"><div class="stream">${system("今天 · 14:20", "clock")}${message("boss", request, "14:20")}${message("lead", response, "14:21", group === "轻舟工作室" ? sheet() : "")}</div></div>`;
     }
+    if (page === "relay") return `<div class="history"><div class="stream">
+      ${message("lead", "插画组已确认新版头像的导出尺寸。", "14:12")}
+      ${message("lead", "窄版海报和原图都已存入群资料，可以交给负责人复查了。", "14:18", "", "海报与插画")}
+      ${message("mira", "我核对一下窄版在小窗口里的显示。", "14:20", steps())}
+    </div></div>`;
     if (page === "activity") return activityChat();
     const ask = page === "decision" || page === "decisionQueue";
     const request = (index) => decision(answers?.has(index) ? "answered" : "open", index, answers?.get(index));
