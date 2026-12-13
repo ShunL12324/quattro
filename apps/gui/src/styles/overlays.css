@@ -101,31 +101,6 @@
   white-space: pre-wrap;
 }
 
-.aset-engine {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sm);
-}
-
-.aset-engine-st {
-  font: var(--meta);
-  color: var(--text-4);
-}
-
-.aset-engine-st.ok {
-  color: var(--ok);
-}
-
-.aset-link {
-  font: var(--meta);
-  color: var(--text-3);
-  text-decoration: underline;
-}
-
-.aset-link:hover {
-  color: var(--text-1);
-}
-
 .aset-back {
   display: flex;
 }
