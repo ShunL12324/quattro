@@ -101,9 +101,9 @@ Q.sections.motion = (el) => {
     ),
     frame(
       "成员工作中",
-      "姓名保留原位。新动作替换第二行，展开后可查看同一轮的步骤与用量。",
+      "收到新记录时，当前动作和累计数字一同更新。只滚动有变化的数位，减少动效时直接换值。",
       "counter",
-      () => member("kai", "live"),
+      () => member("kai", "live", { open: true }),
       [[520, Q.updateRun]],
     ),
     frame(

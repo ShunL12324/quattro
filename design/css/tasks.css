@@ -146,6 +146,7 @@
 }
 .member-state {
   display: inline-flex;
+  margin-left: auto;
   align-items: center;
   gap: var(--sm);
   font-variant-numeric: var(--numbers);
@@ -157,6 +158,26 @@
   margin-right: var(--sm);
   flex: none;
   text-align: right;
+}
+/* Hand the count to the pinned action on expand. Restore it after the fold closes. */
+.run-counts {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--xs);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  white-space: nowrap;
+}
+.progress-now .run-counts {
+  color: var(--text-2);
+}
+.member-state .run-counts {
+  margin-right: var(--xs);
+  transition: visibility 0s linear var(--shift);
+}
+.member.open .member-state .run-counts {
+  visibility: hidden;
+  transition-delay: 0s;
 }
 .member-state.attention,
 .waiting-for:has(.ic-beacon) {
@@ -245,11 +266,14 @@
 .unfold {
   width: 100%;
   display: grid;
+  /* Only the action text may truncate. Never let a long command widen the grid. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   overflow: clip;
   transition: grid-template-rows var(--shift) var(--flow);
 }
 .unfold > div {
+  min-width: 0;
   min-height: 0;
 }
 .open .unfold {
