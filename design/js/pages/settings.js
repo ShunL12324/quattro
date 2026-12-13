@@ -6,30 +6,43 @@
     ["codex", "Codex", "可用"],
     ["agy", "Antigravity", "未安装"],
   ];
-  const engineSelect = (current = "codex") =>
-    `<select class="input" aria-label="引擎" data-engine>${engines.map(([id, name, status]) =>
-      `<option value="${id}" ${current === id ? "selected" : ""} ${status !== "可用" ? "disabled" : ""}>${name}${status !== "可用" ? " · " + status : ""}</option>`,
-    ).join("")}</select>`;
+  const engineSelect = (current) => Q.choice("引擎",
+    engines.map(([id, name, status]) => ({
+      id, name, icon: QEngines.engineMark(id, { size: 16 }),
+      disabled: status !== "可用", note: true, tag: status === "可用" ? "" : status,
+    })), current, "data-engine");
+  function modelSelect(engine, current) {
+    const models = Object.values(Q.team).filter((p) => p[2] === engine).map((p) => p[3]);
+    const options = Array.from(new Set(models), (name, j) => ({ id: name, name, tag: j ? "" : "默认" }));
+    const source = engines.find(([id]) => id === engine)[1];
+    return Q.choice("模型", options, current, "data-model",
+      `<span role="status">来自 ${source}</span>${tool("retry", "刷新模型", "refreshModels", "mini")}`);
+  }
+  function effortSelect(engine) {
+    // Illustration only. In the app, levels and defaults come from the chosen model.
+    const levels = engine === "codex" ? ["默认", "低", "中", "高", "极高"] : ["默认", "低", "中", "高"];
+    return Q.choice("推理强度", levels.map((name) => ({ id: name, name })), "默认", "data-effort");
+  }
+  const setupFields = (engine) =>
+    `<div class="field"><span class="lbl">引擎</span>${engineSelect(engine)}</div>
+    <div class="field"><span class="lbl">模型</span>${modelSelect(engine)}</div>
+    <div class="field"><span class="lbl line">推理强度${Q.help("推理强度", "越高越仔细，也越慢。不确定就用默认。")}</span>${effortSelect(engine)}</div>`;
   function memberSettings(name) {
     const [, , engine, model] = Q.team[name];
     return panel("成员设置",
       row("引擎", engineSelect(engine), "切换会开始新会话"),
-      row("模型", `<select aria-label="模型" data-model><option>引擎默认</option><option selected>${model}</option></select>`),
-      row("推理强度", '<select aria-label="推理强度" data-effort><option>默认</option><option>低</option><option>中</option><option>高</option></select>'),
+      row("模型", modelSelect(engine, model)),
+      row("推理强度", effortSelect(engine)),
       `<div class="spread row-setting"><span class="line">自定义提示${Q.help("自定义提示", "每轮附加到系统提示后。例如，每轮结束时列出改动的文件。")}</span>
        <textarea class="input" rows="2" aria-label="自定义提示"></textarea></div>`,
       row("会话", btn("新会话", "resetSession", "retry", "mini reset-session"), "新会话会清空上下文"),
       name === "lead" ? "" : row("群成员", btn("移出群", "removeMember", "trash", "mini ghost destructive")),
     );
   }
-  function modelChanged(profile, engineChanged = false) {
-    const key = $("[data-engine]", profile).value;
-    const model = $("[data-model]", profile);
-    if (engineChanged) {
-      const example = Object.values(Q.team).find((person) => person[2] === key);
-      model.replaceChildren(new Option("引擎默认"), new Option(example[3]));
-    }
-    $("[data-effort]", profile).selectedIndex = 0;
+  function modelChanged(container, engineChanged = false) {
+    const engine = $("[data-engine]", container).value;
+    if (engineChanged) $("[data-model]", container).closest(".select").outerHTML = modelSelect(engine);
+    $("[data-effort]", container).closest(".select").outerHTML = effortSelect(engine);
   }
   function editRole(button, profile) {
     const label = $("[data-role]", profile);
@@ -53,10 +66,11 @@
   function languageSelect() {
     const language = navigator.languages?.[0] || navigator.language;
     const resolved = /^zh\b/i.test(language) ? "简体中文" : "English";
-    const choices = [["system", "跟随系统 · " + resolved], ["zh-CN", "简体中文"], ["en", "English"]];
-    return `<select data-locale aria-label="语言">${choices
-      .map(([key, name]) => `<option value="${key}" ${key === Q.prefs.locale ? "selected" : ""}>${name}</option>`)
-      .join("")}</select>`;
+    return Q.choice("语言", [
+      { id: "system", name: "跟随系统", tag: resolved, note: true },
+      { id: "zh-CN", name: "简体中文" },
+      { id: "en", name: "English" },
+    ], Q.prefs.locale, "data-locale");
   }
   const dialogs = {
     settings: (app) => [
@@ -65,7 +79,7 @@
         $(".release-note", app)
           ? btn("更新到 0.1.21", "previewUpdate", "download", "mini", $(".release-note", app).disabled ? "disabled" : "")
           : btn("检查更新", "updates", "retry", "mini"),
-      )) +
+      ), row("自动检查更新", toggle("自动检查更新", Q.prefs.autoUpdate, "autoUpdate"))) +
         panel(
           "外观",
           row("语言", languageSelect()),
@@ -83,8 +97,8 @@
             ),
           ),
           row(
-            `<span class="line">动效${Q.help("动效", "选择「减少」会关闭循环动画和大部分过渡。")}</span>`,
-            seg([["full", "完整"], ["reduce", "减少"]], root.dataset.motion, "motion", "动效"),
+            `<span class="line">减少动效${Q.help("减少动效", "关闭循环动画和大部分过渡，保留状态和操作结果。")}</span>`,
+            toggle("减少动效", Q.reduced(), "motion"),
           ),
         ) +
         panel(
@@ -106,7 +120,7 @@
       "远程控制",
       panel(
         "工作室 · Windows",
-        row("允许其他电脑连接", toggle("允许连接")),
+        row("允许其他电脑连接", toggle("允许连接", Q.prefs.allowRemote, "allowRemote")),
         row("已授权的设备", btn("生成连接码", "invite", "plus", "mini")),
         row("Shun 的 MacBook", btn("撤销授权", "revoke", "", "mini destructive", Q.tip("上次访问 · 今天 14:21"))),
       ) +
@@ -150,19 +164,14 @@
       </div>
       <label class="field"><span class="lbl">群名</span><input class="input" data-group-name placeholder="默认取目录名"></label>` +
         panel(`<span class="line">负责人${Q.help("负责人", "负责接收消息、拆分任务和安排成员。可直接使用默认设置。")}</span>`,
-          `<div class="field"><span class="lbl line">引擎</span>${engineSelect("claude")}</div>`,
-          `<label class="field"><span class="lbl line">模型</span><select class="input" data-lead-model></select></label>`,
-          `<div class="field"><span class="lbl line">推理强度${Q.help("推理强度", "越高越仔细，也越慢。不确定就用默认。")}</span>
-            <select class="input" data-effort aria-label="推理强度"><option>默认</option><option>低</option><option>中</option><option>高</option></select>
-          </div>`,
+          setupFields("claude"),
         ),
       footer("建群"),
     ],
     recruit: () => [
       "添加成员",
       `<div class="field"><span class="lbl">名字</span><div class="input-row">${av("tapir", 28)}<input class="input" aria-label="名字" value="rex"></div></div>
-       ${field("职责", "自动化测试")}<div class="field"><span class="lbl">引擎</span>${engineSelect()}</div>
-       <label class="field"><span class="lbl">模型</span><select class="input"><option>引擎默认</option><option>GPT-6.3 Astra</option></select></label>`,
+       ${field("职责", "自动化测试")}${setupFields("codex")}`,
       footer("添加"),
     ],
     art: () => ["四季布偶.svg", sheet()],
@@ -201,14 +210,15 @@
     pair: () => ["连接其他电脑", Q.pairing() + btn("返回远程控制", "remote", "reply", "ghost")],
     log: () => [
       "运行日志",
-      `<pre>14:17:06  read   attachments.ts\n14:18:42  test   pnpm test library\n14:19:03  edit   LibraryTab.tsx</pre>`,
+      seg([["steps", "步骤"], ["raw", "原文"]], "steps", "logView", "日志视图") +
+        `<div class="stack" data-log="steps">${Q.runs.mira.recent.map(Q.activity).join("")}</div>
+        <pre data-log="raw" hidden>${Q.runs.mira.recent.map(([kind, , file]) => Q.esc(kind + "   " + file)).join("\n")}</pre>`,
     ],
   };
   function bindNewGroup(dialog) {
     const dir = $("#new-dir", dialog);
     const name = $("[data-group-name]", dialog);
     const create = $('[data-act="confirm"]', dialog);
-    const model = $("[data-lead-model]", dialog);
     function syncDirectory() {
       create.disabled = !dir.value.trim();
       dir.removeAttribute("aria-invalid");
@@ -218,7 +228,7 @@
     }
     dir.addEventListener("input", syncDirectory);
     dir.addEventListener("blur", (e) => {
-      if (create.disabled && e.relatedTarget?.matches("[data-group-name], [data-engine], [data-lead-model], [data-effort]")) {
+      if (create.disabled && e.relatedTarget?.matches("[data-group-name], [data-engine], [data-model], [data-effort]")) {
         dir.setAttribute("aria-invalid", "true");
         $("#dir-error", dialog).textContent = "请选择目录";
       }
@@ -230,18 +240,6 @@
       name.focus();
     });
     syncDirectory();
-    const resetEffort = () => { $("[data-effort]", dialog).selectedIndex = 0; };
-    function models(key) {
-      const options = Object.values(Q.team).filter((p) => p[2] === key).map((p) => p[3]);
-      model.replaceChildren(...Array.from(new Set(options), (label) => new Option(label)));
-    }
-    const engine = $("[data-engine]", dialog);
-    models(engine.value);
-    engine.addEventListener("change", () => {
-      models(engine.value);
-      resetEffort();
-    });
-    model.addEventListener("change", resetEffort);
   }
   function bindPalette(dialog) {
     const field = $("[data-filter]", dialog);

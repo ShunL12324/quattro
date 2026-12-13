@@ -57,7 +57,7 @@
     const [old, next] = pair || ["setCurrent(versions[0]);", "if (versions.length) {\n  setCurrent(versions[0]);\n}"];
     const controls = seg(
       [
-        ["compare", "差异"],
+        ["compare", "对比"],
         ["before", "修改前"],
         ["after", "修改后"],
       ],
@@ -69,20 +69,21 @@
     <h2>${esc(pair ? id : "LibraryTab.tsx")}</h2>
     ${controls}
     <div class="spread"><small class="line"><span class="lines">${next.split("\n").length + (old ? 1 : 0)}</span> 行</small>
-    ${old ? btn("分栏", "split", "panel", "mini ghost", 'aria-pressed="false"') : ""}</div>
+    ${old && next ? `<span class="line meta">并排${Q.toggle("并排", false, "split")}</span>` : ""}</div>
     <pre><span class="removed alert" ${old ? "" : "hidden"}>${esc(old)}</span><span class="added ok">${esc(next)}</span></pre></div>`;
   }
   function codeTab(b) {
     const host = b.closest(".snippet");
     const mode = b.dataset.key;
     const split = $("[data-act=split]", host);
-    if (split) split.hidden = mode !== "compare";
+    if (split) split.parentElement.hidden = mode !== "compare";
     Q.select(b);
     const pre = $("pre", host);
     const old = $(".removed", host),
       next = $(".added", host);
     Q.morph(pre, () => {
       pre.classList.toggle("single", mode !== "compare");
+      pre.classList.toggle("split", mode === "compare" && split?.getAttribute("aria-checked") === "true");
       old.hidden = mode === "after" || !old.textContent;
       next.hidden = mode === "before";
     });
@@ -96,8 +97,7 @@
     const before = all("span", pre).map((s) => s.getBoundingClientRect());
     Q.morph(pre, () => {
       const split = pre.classList.toggle("split");
-      b.setAttribute("aria-pressed", split);
-      b.innerHTML = i("panel", 14) + (split ? "合并" : "分栏");
+      b.setAttribute("aria-checked", split);
     });
     all("span", pre).forEach((s, j) => {
       const now = s.getBoundingClientRect();

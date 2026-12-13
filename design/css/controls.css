@@ -30,7 +30,6 @@ button {
   border-radius: var(--r-button);
 }
 button:not(:disabled):hover,
-.btn:hover,
 summary:hover,
 .picker button.hover {
   background-color: var(--surface-hover);
@@ -69,8 +68,16 @@ summary:active {
   padding: 0 var(--control-pad);
 }
 .btn {
-  background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  font: var(--control);
+  color: var(--text-1);
+  background: var(--button-bg);
+  box-shadow: inset 0 0 0 var(--stroke) var(--field-edge), inset 0 var(--hair) var(--stroke) var(--control-glint);
+}
+.btn:not(:disabled, .ghost, .primary):hover {
+  background: color-mix(in srgb, var(--button-bg), var(--text-1) 6%);
+}
+.btn:not(:disabled, .ghost, .primary):active {
+  background: color-mix(in srgb, var(--button-bg), var(--text-1) 12%);
 }
 .btn.ghost,
 .btn.primary {
@@ -104,7 +111,7 @@ button {
 .tool.mini {
   height: var(--compact);
   font: var(--control);
-  border-radius: 8px;
+  border-radius: var(--r-button);
 }
 .tool.mini {
   width: var(--compact);
@@ -119,16 +126,16 @@ button {
 .btn.primary,
 .tool.primary {
   background: var(--text-1);
-  color: var(--surface-base);
+  color: var(--surface-main);
   font-weight: 600;
 }
 .primary:not(:disabled):hover {
   background: var(--text-2);
-  color: var(--surface-base);
+  color: var(--surface-main);
 }
 .primary:not(:disabled):active {
   background: var(--text-3);
-  color: var(--surface-base);
+  color: var(--surface-main);
 }
 .tag,
 .pill {
@@ -137,7 +144,7 @@ button {
   height: var(--xl);
   font: var(--meta);
   color: var(--text-2);
-  border-radius: 7px;
+  border-radius: var(--r-inline);
   gap: var(--xs);
 }
 .pill {
@@ -168,9 +175,24 @@ button {
   border-radius: var(--r-button);
   background: transparent;
 }
+/* Group mutually exclusive values in one shallow track. Page tabs stay on the pane. */
+.seg:not(.work-list > .seg) {
+  padding: 3px;
+  border-radius: var(--r-row);
+  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
+  background: var(--seg-track);
+}
+.seg:not(.work-list > .seg) :is(button[aria-pressed="true"]:not(:active), .thumb) {
+  background: var(--seg-face);
+  box-shadow: inset 0 0 0 var(--stroke) var(--edge), 0 var(--stroke) var(--hair) #00000014;
+}
+.seg:not(.work-list > .seg):has(.thumb) button[aria-pressed="true"]:not(:active) {
+  background: transparent;
+  box-shadow: none;
+}
 .seg button {
   height: var(--compact);
-  border-radius: 11px;
+  border-radius: var(--r-button);
   padding: 0 var(--sm);
   flex: 1;
   color: var(--text-3);
@@ -187,48 +209,102 @@ button {
   text-shadow: 0 0 currentColor, 0 0 currentColor;
 }
 .toggle {
-  height: var(--section);
-  width: 36px;
+  height: var(--xl);
+  width: var(--margin);
   flex: none;
-  background: var(--line-strong);
-  border-radius: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--switch-off);
+  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
   display: grid;
   align-items: center;
-  padding-inline: var(--xs);
+  padding-inline: var(--hair);
 }
 .toggle::before {
   content: "";
-  display: block;
-  width: 16px;
-  height: 16px;
+  width: var(--lg);
+  height: var(--lg);
   border-radius: 50%;
-  background: var(--surface-raised);
-  transition: transform var(--step) var(--settle);
+  background: var(--switch-thumb);
+  box-shadow: 0 var(--stroke) var(--hair) #0002;
+  transition: transform var(--step) var(--settle), background-color var(--touch);
 }
 .toggle[aria-checked="true"] {
   background: var(--text-1);
 }
 .toggle[aria-checked="true"]::before {
+  background: var(--surface-main);
   transform: translateX(var(--md));
 }
 .toggle:not(:disabled):hover {
-  background-color: var(--text-3);
+  background: color-mix(in srgb, var(--switch-off), var(--text-1) 15%);
 }
 .toggle[aria-checked="true"]:not(:disabled):hover {
   background: var(--text-2);
 }
+.toggle:not(:disabled):active {
+  background: var(--text-4);
+}
+.toggle[aria-checked="true"]:not(:disabled):active {
+  background: var(--text-3);
+}
+
+/* The whole file row is a checkbox target. The mark never shifts its label. */
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--lg);
+  height: var(--lg);
+  border-radius: var(--r-inline);
+  background: var(--field-bg);
+  box-shadow: inset 0 0 0 var(--stroke) var(--line-strong);
+  color: transparent;
+  transition: background-color var(--touch), color var(--touch);
+}
+[role="checkbox"]:not(:disabled):hover .tick {
+  box-shadow: inset 0 0 0 var(--stroke) var(--focus);
+}
+[role="checkbox"][aria-checked="true"] .tick {
+  color: var(--surface-main);
+  background: var(--text-1);
+}
 .input,
-select {
+select,
+.select-trigger {
   border-radius: var(--r-button);
-  padding: var(--tight) var(--control-pad);
-  background: var(--surface-hover);
+  padding: var(--tight) var(--row-pad);
+  color: var(--text-1);
+  background-color: var(--field-bg);
   height: var(--regular);
+  box-shadow: inset 0 0 0 var(--stroke) var(--field-edge);
+  transition: background-color var(--touch), box-shadow var(--touch);
+}
+.input::placeholder {
+  color: var(--text-4);
+}
+textarea.input {
+  height: auto;
+  padding-block: var(--sm);
+  line-height: var(--line-reading);
+  resize: vertical;
 }
 select option {
   background: var(--surface-raised);
 }
-.input[aria-invalid="true"] {
-  outline: 1px solid var(--danger);
+:is(.input, select):not(:disabled):hover,
+.select-trigger:not(:disabled):hover {
+  background-color: var(--field-active);
+  box-shadow: inset 0 0 0 var(--stroke) var(--line-strong);
+}
+:is(.input, select):not(:disabled):focus,
+.select-trigger[aria-expanded="true"]:not(:disabled) {
+  background-color: var(--field-active);
+  box-shadow: inset 0 0 0 var(--stroke) var(--focus);
+  outline: none;
+}
+.input[aria-invalid="true"]:not(:disabled),
+.input[aria-invalid="true"]:is(:hover, :focus) {
+  box-shadow: inset 0 0 0 var(--stroke) var(--danger);
 }
 details > summary {
   list-style: none;
@@ -281,20 +357,14 @@ summary .ic-chevron-right {
 }
 
 /* Field groups, compact segments and controls shared with native popovers. */
-.seg.mini {
-  padding: var(--hair);
-}
+
 .seg.mini button {
   height: var(--section);
 }
 .seg button:focus-visible {
   outline-offset: calc(-1 * var(--stroke));
 }
-:is(.input, select):focus:not([aria-invalid="true"]) {
-  background: var(--selected);
-  outline-color: var(--line-strong);
-  outline-offset: calc(-1 * var(--stroke));
-}
+
 .field {
   display: grid;
   gap: var(--tight);
@@ -363,10 +433,9 @@ summary .ic-chevron-right {
 /* popover menus: the only floating layer besides dialogs, so it gets a shadow */
 .menu {
   width: 340px;
-  padding: var(--tight);
+  padding: var(--xs);
   border-radius: var(--r-card);
   background: var(--surface-float);
-  outline: 1px solid var(--line);
   box-shadow: var(--lift);
   transform-origin: bottom left;
 }
@@ -392,9 +461,9 @@ summary .ic-chevron-right {
   grid-template-columns: auto 1fr auto;
   gap: var(--row-pad);
   align-items: center;
-  min-height: var(--regular);
-  padding: var(--tight) var(--sm);
-  border-radius: 12px;
+  min-height: var(--margin);
+  padding: var(--tight) var(--row-pad);
+  border-radius: var(--r-button);
   cursor: pointer;
 }
 
@@ -441,36 +510,74 @@ summary .ic-chevron-right {
 
 /* select: a trigger shaped like an input; its list floats under it at the same width */
 .select {
+  min-width: 0;
   position: relative;
   width: 100%;
 }
 
 .select-trigger {
   width: 100%;
-  height: var(--regular);
   display: flex;
   align-items: center;
   gap: var(--sm);
-  padding: 0 var(--sm) 0 var(--control-pad);
-  border: 0;
-  border-radius: var(--r-button);
-  background: var(--surface-hover);
-  color: var(--text-1);
+  justify-content: space-between;
   font: var(--control);
   text-align: left;
-  cursor: pointer;
-  transition: background-color var(--touch) var(--ease);
 }
-
-.select-trigger:not(:disabled):hover {
-  background: var(--surface-press);
+.select-trigger:not(:disabled):active {
+  background-color: var(--surface-press);
 }
-
-.select.open .select-trigger {
-  outline: var(--stroke) solid var(--focus);
-  outline-offset: 1px;
+.select-trigger .select-chev {
+  flex: none;
+  color: var(--text-4);
 }
-
+.select-trigger:is(:hover, [aria-expanded="true"]) .select-chev {
+  color: var(--text-1);
+}
+.select-menu .menu-item {
+  width: 100%;
+  text-align: left;
+  font: var(--item);
+}
+.select-menu .menu-item.active:not(:active) {
+  background: var(--selected);
+  color: var(--text-1);
+}
+.select-menu .menu-item:not(.active):hover {
+  background: none;
+}
+.select-menu .menu-item .nm {
+  font: var(--item);
+}
+.select-value > svg {
+  flex: none;
+}
+.select-menu .menu-item .right {
+  width: var(--lg);
+}
+.select-menu .menu-item[aria-disabled="true"] {
+  color: var(--text-4);
+  cursor: default;
+}
+.select-menu .menu-item[aria-disabled="true"] svg {
+  opacity: var(--disabled);
+}
+.select-menu .menu-item[aria-selected="false"] .right {
+  visibility: hidden;
+}
+.select-menu .menu-item[aria-selected="true"] .nm {
+  color: var(--text-1);
+}
+.select-menu .menu-foot .tool {
+  margin-left: auto;
+}
+.select-trigger[aria-expanded="true"] .select-chev {
+  rotate: 180deg;
+}
+.select-menu .menu-item .desc {
+  font: var(--meta);
+  color: var(--text-4);
+}
 .select-value {
   flex: 1;
   min-width: 0;
@@ -490,14 +597,12 @@ summary .ic-chevron-right {
 .select-tag {
   flex: none;
   align-self: center;
-  margin-left: var(--tight);
-  padding: var(--hair) var(--tight);
-  border-radius: var(--radius-pill);
+  margin-left: var(--sm);
+  padding: var(--hair) 0;
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   line-height: 1;
-  color: var(--text-3);
-  background: var(--surface-hover);
+  color: var(--text-4);
 }
 
 .select-pop {
@@ -625,7 +730,7 @@ summary .ic-chevron-right {
   inset: auto;
   margin: 0;
   max-width: min(288px, calc(100vw - 2 * var(--sm)));
-  padding: var(--sm) var(--md);
+  padding: var(--tight) var(--row-pad);
   border: none;
   border-radius: var(--r-button);
   color: var(--text-1);
@@ -660,7 +765,14 @@ summary .ic-chevron-right {
 }
 .action-pop .menu-item {
   width: 100%;
-  border-radius: var(--r-inline);
+  border-radius: var(--r-button);
+  text-align: left;
+}
+.action-pop .menu-item > svg {
+  color: var(--text-3);
+}
+.action-pop .menu-item.destructive {
+  color: var(--danger);
 }
 .action-pop .menu-item:focus-visible {
   background: var(--selected);

@@ -161,14 +161,27 @@ Q.sections.components = (el) => {
           `<div class="line wrap">${btn("恢复", "sample", "retry", "mini")}${tool("edit", "编辑", "sample", "mini")}${tool("trash", "删除", "sample", "mini")}${btn("保存中", "sample", "clock", "mini", "disabled")}</div>`,
         ) +
         sample(
-          "输入、分段选择与开关",
-          `<div class="line wrap"><input class="input" placeholder="输入名称"><input class="input" value="已存在的名字" aria-invalid="true">${Q.seg(
-            [
-              ["a", "本机"],
-              ["b", "远端"],
-            ],
-            "a",
-          )}${toggle("允许连接")}${toggle("暂停", false)}</div>`,
+          "单行和多行输入",
+          `<div class="stack"><input class="input" aria-label="群名" value="Quattro">
+            <input class="input" aria-label="重复的名称" value="已存在的名称" aria-invalid="true">
+            <textarea class="input" aria-label="自定义提示" rows="2" placeholder="自定义提示"></textarea></div>`,
+        ) +
+        pair(
+          sample("分段 · 左右键切换", Q.seg([["a", "对比"], ["b", "修改前"], ["c", "修改后"]], "a", "select", "内容")),
+          sample("下拉 · 方向键定位，回车确认", Q.choice("语言", [
+            { id: "system", name: "跟随系统", tag: "简体中文", note: true },
+            { id: "zh", name: "简体中文" },
+            { id: "en", name: "English" },
+          ], "system")),
+        ) +
+        pair(
+          sample("即时偏好", `<div class="spread">减少动效 ${toggle("减少动效", false)}</div>`),
+          sample("多选 · 勾选后再操作", `<button class="line" role="checkbox" aria-checked="true" data-act="toggle">
+            <span class="tick" aria-hidden="true">${i("check", 14)}</span>协作约定.md</button>`),
+        ) +
+        sample("提示与操作菜单",
+          `<div class="spread"><span class="line">接力上限${Q.help("接力上限", "你不在时，成员之间连续唤醒的次数。")}</span>
+          <div>${Q.actions("演示操作", [["复制", "sample", "copy", "C"], ["编辑", "sample", "edit", "E"]])}</div></div>`,
         ),
     );
 };

@@ -426,7 +426,7 @@ summary.steps-head:hover {
   height: auto;
   min-height: var(--row);
   padding-block: var(--sm);
-  border-radius: 12px;
+  border-radius: var(--r-button);
   background: transparent;
   text-align: left;
   white-space: normal;
@@ -581,7 +581,7 @@ summary.steps-head:hover {
   place-items: center;
   min-height: 108px;
   padding: var(--tight);
-  border-radius: 13px;
+  border-radius: var(--r-inline);
   overflow: hidden;
   background-color: var(--inset);
   background-image: radial-gradient(var(--line) 0.85px, transparent 0.95px);
@@ -640,7 +640,7 @@ summary.steps-head:hover {
   height: 24px;
   gap: var(--xs);
   padding: 0 var(--sm);
-  border-radius: 8px;
+  border-radius: var(--r-inline);
   vertical-align: calc(-1 * var(--hair));
   background: var(--inset);
   font: var(--control);

@@ -27,18 +27,16 @@
   }
   const countIn = (docs, dir) => docs.filter((d) => d.path && parent(d.path) === dir).length;
   function options(docs, dir) {
-    return [...folders(docs).add(dir)]
-      .map((d) => `<option value="${esc(d)}" ${d === dir ? "selected" : ""}>${esc(label(d))}</option>`)
-      .join("") + '<option value="+">新建文件夹…</option>';
+    const list = [...folders(docs).add(dir)].map((id) => ({ id, name: label(id), icon: i("folder", 16) }));
+    list.push({ id: "+", name: "新建文件夹…", icon: i("plus", 16) });
+    return Q.choice("目标文件夹", list, dir, Q.tip("选择要移入的文件夹，也可把资料拖到这里。"));
   }
   function organizer({ docs, last } = library()) {
     const dir = folders(docs).has(last) ? last : "";
     return `<div class="organizer stack">
    <div class="spread">${btn("资料", "back", "reply", "mini ghost back")}<small>整理资料</small></div>
    <div class="line collection" data-dir="${esc(dir)}">
-    ${i("folder", 21)}<span class="clip fill">${esc(label(dir))}</span>
-    <span class="folder-count">${countIn(docs, dir)}</span>${i("chevron-right", 14)}
-    <select aria-label="目标文件夹" ${Q.tip("选择要移入的文件夹，也可把资料拖到这里。")}>${options(docs, dir)}</select>
+    ${options(docs, dir)}<span class="folder-count">${countIn(docs, dir)}</span>
    </div>
    <form class="line new-folder" hidden>
     <input class="input fill" aria-label="新建文件夹" placeholder="新文件夹名" required>
@@ -48,8 +46,8 @@
     <span class="line">${btn("移入", "collect", "folder", "mini", "disabled")}${btn("移除", "discard", "trash", "mini", "disabled")}</span></div>
    <div class="batch-list">${docs.filter((d) => d.path)
      .map(
-       ({ id, path, size }) => `<div class="slot"><button draggable="true" class="line candidate" data-act="pickFile" data-id="${esc(id)}" title="${esc(path)}" aria-pressed="false">
-    <span class="tick">${i("check", 14)}</span>${i(id.endsWith(".svg") ? "image" : "file", 18)}
+       ({ id, path, size }) => `<div class="slot"><button draggable="true" role="checkbox" class="line candidate" data-act="pickFile" data-id="${esc(id)}" title="${esc(path)}" aria-checked="false">
+    <span class="tick" aria-hidden="true">${i("check", 14)}</span>${i(id.endsWith(".svg") ? "image" : "file", 18)}
     <span class="clip fill">${esc(path)}</span>
     <small>${size}</small></button></div>`,
      )
@@ -78,15 +76,16 @@
     const row = $(".collection", host);
     const { docs } = dataFor(host);
     row.dataset.dir = dir;
-    $(".clip", row).textContent = label(dir);
-    $("select", row).innerHTML = options(docs, dir);
+    const focused = row.contains(document.activeElement);
+    $(".select", row).outerHTML = options(docs, dir);
+    if (focused) $(".select-trigger", row).focus({ preventScroll: true });
     roll($(".folder-count", row), countIn(docs, dir));
     $(".new-folder", host).hidden = true;
     row.hidden = false;
     update(host);
   }
   document.addEventListener("change", (e) => {
-    if (!e.target.matches(".collection select")) return;
+    if (!e.target.matches(".collection .select-trigger")) return;
     const host = e.target.closest(".organizer");
     if (e.target.value !== "+") return destination(host, e.target.value);
     $(".collection", host).hidden = true;
@@ -98,7 +97,7 @@
   });
   function finishFolder(host, dir = $(".collection", host).dataset.dir) {
     destination(host, dir);
-    $(".collection select", host).focus({ preventScroll: true });
+    $(".collection .select-trigger", host).focus({ preventScroll: true });
   }
   document.addEventListener("submit", (e) => {
     if (!e.target.matches(".new-folder")) return;
@@ -114,7 +113,7 @@
     e.stopImmediatePropagation();
     finishFolder(e.target.closest(".organizer"));
   });
-  const chosen = (host) => all(".slot:not(.packed) [aria-pressed=true]", host);
+  const chosen = (host) => all(".slot:not(.packed) [aria-checked=true]", host);
   const movable = (host) => chosen(host).filter((b) => parent(entry(host, b).path) !== $(".collection", host).dataset.dir);
   // Keep the paper behind each label visible after the text fades. Reverse the
   // same path on undo, independently of the list's collapsing layout boxes.
@@ -148,8 +147,8 @@
     else hint(host, "");
   }
   function pick(b) {
-    const on = b.getAttribute("aria-pressed") !== "true";
-    b.setAttribute("aria-pressed", on);
+    const on = b.getAttribute("aria-checked") !== "true";
+    b.setAttribute("aria-checked", on);
     if (on) Q.iconMotion($("svg", b), true);
     update(b.closest(".organizer"));
   }
@@ -181,7 +180,7 @@
       const slot = item.parentElement;
       slot.classList.add("packed");
       item.inert = true;
-      item.setAttribute("aria-pressed", "false");
+      item.setAttribute("aria-checked", "false");
       if (!move || Q.reduced()) return;
       const here = positions[j];
       const card = document.createElement("span");
@@ -273,7 +272,7 @@
   document.addEventListener("dragstart", (e) => {
     const b = e.target.closest(".candidate");
     if (!b) return;
-    if (b.getAttribute("aria-pressed") === "false") pick(b);
+    if (b.getAttribute("aria-checked") === "false") pick(b);
     dragging = b.closest(".organizer");
     dragging.classList.add("dragging");
     e.dataTransfer.setData(

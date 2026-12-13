@@ -228,7 +228,7 @@
   gap: var(--md);
   padding: var(--md) var(--row-pad);
 }
-.group-fields :is(.input, select) {
+.group-fields :is(.input, .select) {
   font: var(--item);
   color: var(--text-1);
 }
@@ -269,7 +269,7 @@
   padding: var(--section);
   gap: var(--lg);
 }
-.profile-in .row-setting > :is(select, textarea) {
+.profile-in .row-setting > :is(.select, textarea) {
   width: min(52%, 310px);
 }
 .profile-in .row-setting > textarea {
@@ -331,7 +331,7 @@
   width: min(540px, 94%);
   min-height: 0;
   max-height: 88%;
-  border-radius: var(--r-card);
+  border-radius: var(--r-modal);
   padding: var(--dialog-pad);
   box-shadow:
     0 24px 84px #0002,
@@ -364,7 +364,7 @@
 .sheet-dialog .block:has(.field) {
   gap: var(--md);
 }
-.sheet-dialog .row-setting > .btn:not(.primary, .destructive, :hover) {
+.sheet-dialog .row-setting > .btn:not(.primary, .destructive, :hover, :active) {
   background: transparent;
   box-shadow: none;
 }
@@ -381,19 +381,19 @@
   flex: none;
 }
 .sheet-dialog .seg {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
-.sheet-dialog .row-setting > :is(.seg, [data-locale]) {
-  width: 216px;
+.sheet-dialog .row-setting > :is(.seg, .select) {
+  width: 252px;
   max-width: 100%;
   flex: none;
 }
 @media (max-width: 540px) {
-  .sheet-dialog .row-setting:has(> .seg, > [data-locale]) {
+  .sheet-dialog .row-setting:has(> .seg, > .select) {
     flex-direction: column;
     align-items: stretch;
   }
-  .sheet-dialog .row-setting > :is(.seg, [data-locale]) {
+  .sheet-dialog .row-setting > :is(.seg, .select) {
     width: 100%;
   }
 }
@@ -433,7 +433,7 @@ select {
 .doc-preview {
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--r-inline);
   width: var(--section);
   height: var(--section);
   background: var(--surface-hover);

@@ -291,8 +291,9 @@
     feedback(app, "更新预览结束");
   }
   document.addEventListener("change", (e) => {
-    if (e.target.matches(".profile [data-engine]")) Q.modelChanged(e.target.closest(".profile-in"), true);
-    if (e.target.matches("[data-model]")) Q.modelChanged(e.target.closest(".profile-in"));
+    if (e.target.matches("[data-engine], [data-model]")) {
+      Q.modelChanged(e.target.closest(".profile-in, .sheet-dialog"), e.target.hasAttribute("data-engine"));
+    }
     if (!e.target.matches("[data-locale]")) return;
     Q.prefs.locale = e.target.value;
     Q.toolbar?.();
@@ -402,6 +403,27 @@
       case "select":
         select(b);
         break;
+      case "autoUpdate":
+      case "allowRemote":
+        Q.prefs[act] = b.getAttribute("aria-checked") !== "true";
+        b.setAttribute("aria-checked", String(Q.prefs[act]));
+        break;
+      case "logView":
+        select(b);
+        all("[data-log]", b.closest(".sheet-dialog")).forEach((view) => (view.hidden = view.dataset.log !== key));
+        break;
+      case "refreshModels": {
+        const status = $('[role="status"]', b.parentElement);
+        if (status.dataset.pending) break;
+        const source = status.textContent;
+        status.dataset.pending = "true";
+        status.textContent = "已刷新";
+        Q.delay(1200).then(() => {
+          status.textContent = source;
+          delete status.dataset.pending;
+        });
+        break;
+      }
       case "toggle":
         b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true");
         break;
@@ -410,12 +432,12 @@
         root.dataset.motion = key || (Q.reduced() ? "full" : "reduce");
         // Restoring CSS animations must not replay the open dialog's entrance.
         Q.finishMotion();
-        select($(`.seg [data-act=motion][data-key="${root.dataset.motion}"]`));
+        all('.toggle[data-act="motion"]').forEach((el) => el.setAttribute("aria-checked", String(Q.reduced())));
         Q.toolbar?.();
         break;
       case "theme":
         Q.setTheme(key || (root.dataset.theme === "paper" ? "graphite" : "paper"));
-        select($(`.seg [data-act=theme][data-key="${Q.prefs.theme}"]`));
+        all(`.seg [data-act=theme][data-key="${Q.prefs.theme}"]`).forEach(select);
         Q.toolbar?.();
         break;
       case "expand": {
