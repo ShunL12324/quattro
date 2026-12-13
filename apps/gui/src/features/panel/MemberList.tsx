@@ -1,8 +1,8 @@
-// The members, one row each (design/js/pages/team.js members()): portrait, name, and role or what is
-// unusual. A working member's row reads its current action and the turn's counters, and unfolds (one
-// at a time) into the turn's usage, latest steps and its controls. An idle member that ended its turn
-// waiting for something (a wake-up, a card, a program it started) reads what it waits for instead of its role.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// The members, one row each (design/js/pages/team.js members()): portrait, name, and on the right
+// what is unusual. A working member's row shows its steps and tokens with the dot and the time, and
+// unfolds (one at a time) into its current action, which carries the counts while open, its earlier
+// steps, the tools and the folded usage. A waiting member unfolds into what it waits for.
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -15,8 +15,8 @@ import { Actions } from "../../ui/Actions";
 import { StatusSummary } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
-import { currentAction, useLiveRun } from "../runs/format";
-import { Progress } from "../runs/RunParts";
+import { countText, currentAction, useLiveRun } from "../runs/format";
+import { Progress, RunCounts } from "../runs/RunParts";
 
 export function MemberList({
   groupId,
@@ -61,7 +61,15 @@ export function MemberList({
           <Icon name="plus" size={15} />
         </button>
       </div>
-      <section ref={list} className="team-list" aria-label={t("list.title")} onScroll={edges}>
+      <section
+        ref={list}
+        className="team-list"
+        aria-label={t("list.title")}
+        onScroll={edges}
+        // the viewport is sized from the collapsed rows (at least six), so an opening card scrolls
+        // the list and never moves the tabs below (design/css/tasks.css)
+        style={{ "--team-count": members.length } as CSSProperties}
+      >
         {members.map((m) => (
           <MemberRow
             key={m.id}
@@ -114,7 +122,7 @@ function MemberRow({
     const watch = new ResizeObserver(refit);
     const panel = el.closest(".panel");
     if (panel) watch.observe(panel);
-    for (const part of el.querySelectorAll(".progress > *")) watch.observe(part);
+    for (const part of el.querySelectorAll(".member-body > *, .progress > *")) watch.observe(part);
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
@@ -136,10 +144,13 @@ function MemberRow({
   // one line for every state: name, then a dot (solid working, hollow waiting) and a rough time;
   // who it is and what it does are in the tip, the details when it unfolds
   const doing = current ? `${i18n.t(`chat:run.now.${current.kind}`)} ${current.target}`.trim() : "";
-  const hint = [m.name, role, engine, live ? doing : waiting ? waitingText(waiting) : ""].filter(Boolean).join(" · ");
+  const hint = [m.name, role, engine, live ? doing : waiting ? waitingText(waiting) : "", live ? countText(run) : ""]
+    .filter(Boolean)
+    .join(" · ");
   const state = waiting ? "waiting" : working ? "working" : "";
   const value = state ? (
     <span className={`member-state ${waiting?.kind === "boss" ? "attention" : ""}`}>
+      {live && <RunCounts run={run} inRow />}
       <span data-state={state} aria-hidden="true" />
       {live ? <Elapsed since={run.started_at} /> : waiting ? <WaitedTime w={waiting} /> : t("chat:run.preparing")}
     </span>
@@ -165,13 +176,14 @@ function MemberRow({
         </span>
         <b className="clip">{m.name}</b>
         {m.is_lead && <small>{t("common:role.lead")}</small>}
-        <span className="fill" />
+        {/* a state pushes itself to the end (.member-state); other values follow a filler */}
+        {!state && <span className="fill" />}
         {value}
       </button>
       {expandable && (
         <div className="unfold" inert={!shown}>
           <div>
-            <div className="member-body">
+            <div className="member-body stack">
               {live ? (
                 <Progress
                   m={m}
@@ -179,49 +191,54 @@ function MemberRow({
                   recent={recent}
                   current={current}
                   onResize={() => row.current && fit(row.current)}
+                  tools={
+                    <>
+                      <Actions
+                        label={t("live.actions")}
+                        compact
+                        items={[
+                          {
+                            id: "profile",
+                            label: t("live.profile"),
+                            icon: "person",
+                            key: "D",
+                            onSelect: () => actions.setView("member", m.name),
+                          },
+                          {
+                            id: "log",
+                            label: t("live.log"),
+                            icon: "terminal",
+                            key: "L",
+                            onSelect: () => actions.showMemberLog(m.name),
+                          },
+                        ]}
+                      />
+                      <button type="button" className="btn mini ghost" disabled={busy} onClick={() => void act("stop")}>
+                        <Icon name="stop" size={14} />
+                        {t("live.stop")}
+                      </button>
+                    </>
+                  }
                 />
               ) : (
                 waiting && (
-                  <div className="progress">
-                    <WaitingFor w={waiting} />
-                  </div>
+                  <>
+                    <div className="progress stack">
+                      <WaitingFor w={waiting} />
+                    </div>
+                    <div className="line member-tools">
+                      <button
+                        type="button"
+                        className="btn mini ghost"
+                        onClick={() => actions.setView("member", m.name)}
+                      >
+                        <Icon name="person" size={14} />
+                        {t("live.profile")}
+                      </button>
+                    </div>
+                  </>
                 )
               )}
-              <div className="member-tools">
-                {live && (
-                  <Actions
-                    label={t("live.actions")}
-                    items={[
-                      {
-                        id: "profile",
-                        label: t("live.profile"),
-                        icon: "person",
-                        key: "D",
-                        onSelect: () => actions.setView("member", m.name),
-                      },
-                      {
-                        id: "log",
-                        label: t("live.log"),
-                        icon: "terminal",
-                        key: "L",
-                        onSelect: () => actions.showMemberLog(m.name),
-                      },
-                    ]}
-                  />
-                )}
-                <span className="fill" />
-                {live ? (
-                  <button type="button" className="btn mini" disabled={busy} onClick={() => void act("stop")}>
-                    <Icon name="stop" size={14} />
-                    {t("live.stop")}
-                  </button>
-                ) : (
-                  <button type="button" className="btn mini" onClick={() => actions.setView("member", m.name)}>
-                    <Icon name="person" size={14} />
-                    {t("live.profile")}
-                  </button>
-                )}
-              </div>
             </div>
           </div>
         </div>
@@ -287,19 +304,16 @@ function Elapsed({ since }: { since: string }) {
   return <time className="elapsed">{rough(Math.max(0, Math.round((now - Date.parse(since)) / 1000)))}</time>;
 }
 
-/** Fits the open card (design/js/interactions.js fitMember): room is kept for the fixed title, a
- *  neighbouring row and the tabs below; when the card's details exceed that, only its middle scrolls.
- *  The team surface may grow (`--team-cap`) and the list scrolls with the unfolding card. */
+/** Fits the open card (design/js/interactions.js fitMember): the members' viewport keeps its size,
+ *  so the tabs never move; the card's middle scrolls when its details exceed the room left after a
+ *  neighbouring row (kept when there are more than six members), and the list scrolls with the
+ *  unfolding card so the card comes into view. */
 function fit(member: HTMLElement, follow = true) {
   const list = member.closest<HTMLElement>(".team-list");
-  const surface = list?.parentElement;
-  const panel = list?.closest<HTMLElement>(".panel");
-  const title = surface?.querySelector<HTMLElement>(":scope > .section-title");
   const fold = member.querySelector<HTMLElement>(".unfold");
   const body = member.querySelector<HTMLElement>(".member-body");
   const progress = member.querySelector<HTMLElement>(".progress");
-  if (!list || !surface || !panel || !title || !fold || !body || !progress) return;
-  const header = title.offsetHeight + (parseFloat(getComputedStyle(title).marginTop) || 0);
+  if (!list || !fold || !body || !progress) return;
   const style = getComputedStyle(list);
   const inset = parseFloat(style.paddingBlockStart) || 0;
   const bottom = parseFloat(style.paddingBlockEnd) || 0;
@@ -309,15 +323,24 @@ function fit(member: HTMLElement, follow = true) {
   const before = rows.slice(0, rows.indexOf(member));
   const offset = inset + before.reduce((s, row) => s + stride(row), 0);
   const neighbour = before[before.length - 1] ?? rows[1];
-  const reserve = neighbour ? stride(neighbour) : 0;
-  // the list mostly keeps to 60% of the column, and leaves at least 180 px for the work area
-  const limit = Math.floor(panel.clientHeight * 0.6);
-  const available = panel.clientHeight - 180 - header;
+  const cap = list.clientHeight;
+  const reserve = neighbour && rows.length > 6 ? stride(neighbour) : 0;
   const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-  progress.style.maxHeight = `${Math.max(80, available - fixed - reserve - fade - bottom)}px`;
+  let room = Math.max(80, cap - fixed - reserve - fade - bottom);
+  // with the usage open at the bottom, the scrolled middle starts at a whole step
+  if (progress.querySelector(".usage:not([hidden])") && progress.scrollHeight > room) {
+    const origin = progress.getBoundingClientRect().top - progress.scrollTop;
+    for (const step of progress.querySelectorAll<HTMLElement>(".recent .line, .member-tools")) {
+      const remaining = progress.scrollHeight - Math.round(step.getBoundingClientRect().top - origin);
+      if (remaining <= room) {
+        room = remaining;
+        break;
+      }
+    }
+  }
+  progress.style.maxHeight = `${room}px`;
   const bodyHeight = body.offsetHeight;
   const height = stride(member) + bodyHeight;
-  const cap = Math.min(available, Math.max(limit - header, height + reserve + fade + bottom));
   let start = 0;
   if (offset + height + bottom > cap) {
     start = offset;
@@ -327,25 +350,20 @@ function fit(member: HTMLElement, follow = true) {
     }
     start = Math.max(0, start - fade);
   }
-  const next = before.length ? 0 : reserve;
-  const visible = Math.min(cap, offset - start + height + next + bottom);
-  surface.style.setProperty("--team-cap", `${header + visible}px`);
   if (!follow) {
     list.scrollTop = start;
     return;
   }
-  // scroll with the expanding grid (an early scrollTo would clamp to the collapsed list's range);
-  // closing the usage can shrink the surface after the fold stops, which moves the scroll limit
+  // scroll with the expanding grid (an early scrollTo would clamp to the collapsed list's range)
   const from = list.scrollTop;
   const initial = fold.offsetHeight;
-  const moving = (el: HTMLElement, prop: string) =>
-    !reduced() && el.getAnimations().some((a) => (a as CSSTransition).transitionProperty === prop);
   const align = () => {
     if (!member.isConnected || !member.classList.contains("open")) return;
-    const folding = moving(fold, "grid-template-rows");
+    const folding =
+      !reduced() && fold.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "grid-template-rows");
     const fraction = folding && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
     list.scrollTop = from + (start - from) * fraction;
-    if (folding || moving(surface, "max-height")) requestAnimationFrame(align);
+    if (folding) requestAnimationFrame(align);
   };
   align();
 }

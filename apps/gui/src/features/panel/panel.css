@@ -9,22 +9,6 @@
   min-width: 0;
 }
 
-/* the members: as tall as they need, up to 60% of the column (an open member may take more) */
-.team-surface {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  flex: none;
-  min-height: 0;
-  max-height: 60%;
-  overflow: clip;
-  transition: max-height var(--shift) var(--flow);
-}
-
-/* an open member may take more of the column (the list sets --team-cap to what it needs) */
-.team-surface:has(.open) {
-  max-height: var(--team-cap, 60%);
-}
-
 .work-list {
   min-height: 0;
   padding: var(--panel-pad);
@@ -171,49 +155,18 @@
   color: var(--text-3);
 }
 
-.member {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  border-radius: var(--r-row);
-  transition: background-color var(--step);
-}
-
-/* the open card clips its rows to its own corners, all four */
-.member.open {
-  overflow: clip;
-  border-radius: var(--r-card);
-  background: var(--selected);
-}
-
 /* the retry of a failed member sits at the row's end */
 .member > .btn {
   margin-right: var(--row-pad);
 }
 
-/* a member is one line in every state (the kit's .member-summary: portrait, name, a dot and a rough
- * time on the right); what the app adds is the button reset, its hover/press fill and a name that
- * gives way first */
+/* the summary is a button: reset it; the kit paints the row (.member) on hover and press */
 .member-summary {
   min-width: 0;
   border: 0;
   border-radius: inherit;
   background: transparent;
   cursor: pointer;
-  transition: background-color var(--touch);
-}
-
-.member-summary:hover {
-  background: var(--surface-hover);
-}
-
-.member-summary:active {
-  background: var(--surface-press);
-}
-
-/* an open card is one surface: its row takes no hover or press fill of its own */
-.member.open .member-summary:is(:hover, :active) {
-  background: transparent;
 }
 
 .member-summary b.clip {
@@ -232,15 +185,20 @@
   color: var(--danger);
 }
 
-/* the waiting detail in the open card */
-.waiting-for {
-  display: flex;
-  gap: var(--xs);
-  min-width: 0;
-}
-
 .waiting-for > .svgbox {
   flex: none;
+}
+
+/* the kit centres these icons under the portrait (design/css/tasks.css `.progress-now .action > svg`
+ * …); the app draws an icon inside a .svgbox, which takes the portrait's width here */
+.progress-now .action > .svgbox,
+.waiting-for > .svgbox,
+.member-tools > .run-stats > .svgbox,
+.waiting .member-tools .btn > .svgbox {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--member-size);
 }
 
 .portrait {
@@ -256,97 +214,11 @@
   box-shadow: none;
 }
 
-.unfold {
-  display: grid;
-  grid-template-rows: 0fr;
-  width: 100%;
-  transition: grid-template-rows var(--shift) var(--flow);
-}
-
-.unfold > div {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.open .unfold {
-  grid-template-rows: 1fr;
-}
-
-.member-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--xs);
-  padding: 0 var(--md) var(--md);
-  opacity: 0;
-  translate: 0 calc(-1 * var(--sm));
-  transition:
-    opacity var(--step) var(--ease),
-    translate var(--step) var(--flow);
-}
-
-.member.open .member-body {
-  opacity: 1;
-  translate: none;
-}
-
-/* the middle: files changed, earlier steps, the model and the turn's amount; only it scrolls */
-.progress {
-  display: flex;
-  flex-direction: column;
-  gap: var(--md);
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--text-3);
-}
-
-.progress section {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.progress h4 {
-  margin: 0;
-  font: var(--panel-label);
-  color: var(--text-3);
-}
-
-.recent-step {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-  min-height: var(--section);
-  white-space: nowrap;
-}
-
-.recent-step > .svgbox {
-  flex: none;
-}
-
-.recent-step .seq {
-  flex: none;
-  min-width: 2ch;
-  text-align: right;
-}
-
+/* the usage toggle is a button: reset it; the kit sets its type and colour (.member-tools .run-stats) */
 .run-stats {
-  display: flex;
-  align-items: center;
-  padding: 0;
   border: 0;
   background: transparent;
-  font: inherit;
-  color: inherit;
   cursor: pointer;
-}
-
-.run-stats .model-label {
-  gap: var(--xs);
-  color: inherit;
 }
 
 /* the icon box is display: contents; the chevron itself turns */
@@ -356,77 +228,6 @@
 
 .run-stats[aria-expanded="true"] > .svgbox > svg {
   rotate: 90deg;
-}
-
-.member-body .usage {
-  gap: var(--tight);
-  padding: 0 0 var(--sm);
-}
-
-.member-body .usage-head b {
-  font: var(--panel-label);
-  color: var(--text-3);
-}
-
-.member-body .usage-head > span {
-  font: var(--item);
-  color: var(--text-2);
-}
-
-.member-body .parts {
-  color: var(--text-3);
-}
-
-.member-body .parts b {
-  font: var(--item);
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-}
-
-.member-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--hair);
-  margin-left: calc(-1 * var(--sm));
-}
-
-.member-tools .btn {
-  font-weight: 400;
-}
-
-.member-tools .btn:not(.ghost) {
-  background: var(--surface-panel);
-  box-shadow: none;
-}
-
-.member-tools .fill {
-  flex: 1;
-}
-
-@media (height <= 740px) {
-  .team-surface > .section-title {
-    min-height: var(--compact);
-  }
-
-  /* the model row stays in reach below three steps, at the same type sizes */
-  .team-list .member-body .progress {
-    gap: var(--sm);
-  }
-
-  .team-list .progress .changed {
-    flex-direction: row;
-    align-items: baseline;
-    gap: var(--sm);
-  }
-
-  .team-list .changed h4 {
-    flex: none;
-  }
-
-  .team-list .recent-step {
-    min-height: var(--line-item);
-  }
 }
 
 /* a value that cannot be changed here (a paired computer's folder): read-only, selectable to copy */

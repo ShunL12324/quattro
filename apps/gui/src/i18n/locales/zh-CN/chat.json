@@ -115,7 +115,14 @@
       "recent": "最近步骤",
       "changed": "改动",
       "prior": "之前",
-      "modelUsage": "模型与用量"
+      "modelUsage": "模型与用量",
+      "unreported": "暂未上报用量",
+      "priorSteps": "之前的步骤",
+      "changedCount_other": "已改动 {{count}} 个文件"
+    },
+    "nowShort": {
+      "think": "思考中",
+      "edit": "在改"
     }
   },
   "decision": {
