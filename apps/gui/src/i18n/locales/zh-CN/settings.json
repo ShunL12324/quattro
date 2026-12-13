@@ -27,10 +27,8 @@
     "theme": "主题",
     "dark": "深色",
     "light": "浅色",
-    "motion": "动效",
-    "motionHelp": "减少：去掉循环动画和大部分过渡",
-    "full": "完整",
-    "reduced": "减少"
+    "motionHelp": "关闭循环动画和大部分过渡，保留状态和操作结果。",
+    "reduceMotion": "减少动效"
   },
   "engines": {
     "title": "引擎",

@@ -116,57 +116,55 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     }
   };
   return (
-    <Dialog title={t("rail.search")} onClose={onClose}>
-      <div className="palette">
-        <input
-          className="input"
-          autoFocus
-          value={q}
-          placeholder={t("palette.placeholder")}
-          aria-label={t("rail.search")}
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-activedescendant={items[idx] ? `palette-${items[idx].key}` : undefined}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setSel(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-            if (!items.length) return;
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setSel(Math.min(idx + 1, items.length - 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setSel(Math.max(idx - 1, 0));
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              run(idx);
-            }
-          }}
-        />
-        <div id="palette-list" className="palette-list" role="listbox" ref={list}>
-          {items.map((it, i) => (
-            <button
-              key={it.key}
-              id={`palette-${it.key}`}
-              type="button"
-              role="option"
-              tabIndex={-1}
-              aria-selected={i === idx}
-              className={`palette-entry ${i === idx ? "on" : ""}`}
-              onMouseEnter={() => setSel(i)}
-              onClick={() => run(i)}
-            >
-              <Icon name={it.icon} size={16} />
-              <span className="clip">{it.label}</span>
-              <small>{it.kind}</small>
-            </button>
-          ))}
-          {!items.length && <small className="palette-none">{t("palette.noMatch")}</small>}
-        </div>
+    <Dialog title={t("rail.search")} onClose={onClose} name="palette">
+      <input
+        className="input"
+        autoFocus
+        value={q}
+        placeholder={t("palette.placeholder")}
+        aria-label={t("rail.search")}
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="palette-list"
+        aria-activedescendant={items[idx] ? `palette-${items[idx].key}` : undefined}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setSel(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+          if (!items.length) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setSel(Math.min(idx + 1, items.length - 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setSel(Math.max(idx - 1, 0));
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            run(idx);
+          }
+        }}
+      />
+      <div id="palette-list" className="stack" role="listbox" ref={list}>
+        {items.map((it, i) => (
+          <button
+            key={it.key}
+            id={`palette-${it.key}`}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={i === idx}
+            className="line palette-entry"
+            onMouseEnter={() => setSel(i)}
+            onClick={() => run(i)}
+          >
+            <Icon name={it.icon} size={16} />
+            <span className="clip">{it.label}</span>
+            <small className="result-kind">{it.kind}</small>
+          </button>
+        ))}
+        {!items.length && <small className="palette-none">{t("palette.noMatch")}</small>}
       </div>
     </Dialog>
   );

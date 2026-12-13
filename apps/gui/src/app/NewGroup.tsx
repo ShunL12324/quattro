@@ -1,5 +1,5 @@
-// New-group dialog (design/js/pages/settings.js new): working directory and name, then the lead's
-// engine, model and effort in its own block.
+// New-group dialog (design/js/pages/settings.js new): the folder with its access note, the name, then
+// the lead's engine, model and effort; labels in one column, the explanations behind their "?".
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +11,7 @@ import { errorText, inTauri } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
+import { DialogFoot, Field, Help } from "../ui/Form";
 /** The group's default name: the directory's last part (either separator, trailing ones ignored). */
 const dirName = (dir: string) => dir.trim().split(/[\\/]/).filter(Boolean).pop() ?? "";
 
@@ -36,7 +37,11 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
     }
   };
   const create = async () => {
-    if (!cwd.trim() || busy) return;
+    if (busy) return;
+    if (!cwd.trim()) {
+      setErr(t("newGroup.dir.required"));
+      return;
+    }
     setBusy(true);
     try {
       const g = await api.createGroup(name.trim() || dirName(cwd) || "group", cwd.trim(), {
@@ -66,24 +71,29 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       title={t("newGroup.title")}
+      name="new"
       onClose={onClose}
       foot={
-        <>
-          <button className="btn ghost" onClick={onClose}>
-            {t("common:action.cancel")}
-          </button>
-          <button className="btn primary" disabled={!cwd.trim() || busy} aria-busy={busy} onClick={create}>
-            {t("newGroup.create")}
-          </button>
-        </>
+        <DialogFoot
+          secondary={{ label: t("common:action.cancel"), onClick: onClose }}
+          primary={{ label: t("newGroup.create"), onClick: () => void create(), disabled: !cwd.trim(), busy }}
+        />
       }
     >
-      <label className="field">
-        <span className="lbl">{t("newGroup.dir.label")}</span>
+      <Field
+        label={t("newGroup.dir.label")}
+        htmlFor="new-dir"
+        help={t("newGroup.dir.help")}
+        note={t("newGroup.dir.access")}
+        error={err || null}
+      >
         <div className="input-row">
           <input
+            id="new-dir"
             className="input input--mono"
             autoFocus
+            required
+            aria-invalid={err ? true : undefined}
             value={cwd}
             // i18n-ignore: an example path, the same in every language
             placeholder="~/projects/…"
@@ -101,11 +111,10 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
             </button>
           )}
         </div>
-        <span className="help">{t("newGroup.dir.help")}</span>
-      </label>
-      <label className="field">
-        <span className="lbl">{t("newGroup.name.label")}</span>
+      </Field>
+      <Field label={t("newGroup.name.label")} htmlFor="new-name">
         <input
+          id="new-name"
           className="input"
           value={name}
           placeholder={dirName(cwd) || t("newGroup.name.placeholder")}
@@ -115,17 +124,14 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
           }}
           onKeyDown={onEnter}
         />
-      </label>
-      <section className="block" aria-label={t("common:role.lead")}>
-        <h3>{t("common:role.lead")}</h3>
-        <small className="aset-row-help">{t("newGroup.leadHint")}</small>
+      </Field>
+      <section className="block stack" aria-label={t("common:role.lead")}>
+        <h3 className="line">
+          {t("common:role.lead")}
+          <Help label={t("common:role.lead")} text={t("newGroup.leadHint")} />
+        </h3>
         <SetupFields value={lead} onChange={setLead} />
       </section>
-      {err && (
-        <div className="err-msg" role="alert">
-          {err}
-        </div>
-      )}
     </Dialog>
   );
 }

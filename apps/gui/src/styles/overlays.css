@@ -1,79 +1,5 @@
 /* Overlays: dialogs, palette, banner, toasts. */
 
-/* overlays */
-.dialog {
-  position: relative;
-  width: min(540px, 94vw);
-  border-radius: var(--r-modal);
-  background: var(--surface-main);
-  outline: 1px solid var(--line);
-  box-shadow:
-    0 24px 84px #0002,
-    0 3px 8px #0001;
-  display: flex;
-  flex-direction: column;
-  gap: var(--xl);
-  padding: var(--dialog-pad);
-  max-height: 88dvh;
-  max-width: calc(100vw - 16px);
-  min-width: 0;
-  animation: lift var(--step) var(--ease);
-}
-
-.dialog-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sm);
-  flex: none;
-}
-
-.dialog-head h4 {
-  margin: 0;
-  flex: 1;
-  font: var(--title);
-}
-
-/* the close button is a round, filled tool (design/css/pages.css .sheet-dialog > .spread .tool) */
-.dialog-head .tool {
-  border-radius: 50%;
-  background: var(--surface-hover);
-}
-
-.dialog-head .tool:hover {
-  background: var(--surface-press);
-}
-
-.dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lg);
-  min-height: 0;
-  overflow: hidden auto;
-
-  /* the scrollbar sits in the dialog padding: fields keep their alignment with the title */
-  scrollbar-gutter: stable both-edges;
-  padding: var(--xs);
-  margin: calc(-1 * var(--xs));
-}
-
-.dialog-foot {
-  display: flex;
-  gap: var(--sm);
-  justify-content: flex-end;
-  align-items: center;
-  flex: none;
-}
-
-.dialog-body > * {
-  min-width: 0;
-}
-
-.dialog-body .err-msg {
-  padding-right: 0;
-  overflow-wrap: anywhere;
-}
-
 .dialog-layer:not([open]) {
   display: none;
 }
@@ -101,54 +27,11 @@
   animation: appear var(--fade) var(--ease);
 }
 
-/* search (app/Palette.tsx): the field, then the matches; the keyboard's row is lit like a hovered one */
-.palette {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sm);
-}
-
-.palette-list {
-  display: flex;
-  flex-direction: column;
-  max-height: min(360px, 56dvh);
-  margin-inline: calc(-1 * var(--sm));
-  overflow-y: auto;
-}
-
-.palette-entry {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  width: 100%;
-  min-height: var(--row);
-  padding: var(--row-pad) var(--control-pad);
-  border: 0;
-  border-radius: var(--r-row);
-  background: transparent;
-  font: var(--item);
-  color: var(--text-2);
-  text-align: left;
-  cursor: pointer;
-}
-
-.palette-entry.on {
-  background: var(--surface-hover);
-  color: var(--text-1);
-}
-
 .palette-entry > .clip {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.palette-entry small {
-  flex: none;
-  margin-left: auto;
-  font: var(--meta);
-  color: var(--text-4);
 }
 
 .palette-none {
@@ -204,92 +87,6 @@
 
 /* ---- settings dialogs (app/Settings.tsx, app/Remote.tsx): design/css/pages.css blocks of
  * .row-setting rows, one view at a time */
-.aset-view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lg);
-  min-width: 0;
-}
-
-.block {
-  --setting-gap: var(--sm);
-
-  display: flex;
-  flex-direction: column;
-  gap: var(--setting-gap);
-  padding: var(--lg);
-  border-radius: var(--r-card);
-  background: var(--surface-raised);
-  min-width: 0;
-}
-
-.block > h3 {
-  margin: 0 0 var(--xs);
-  font: var(--item);
-  font-weight: 600;
-  color: var(--text-1);
-}
-
-.row-setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sm);
-  min-height: 48px;
-  padding: var(--sm) 0;
-  min-width: 0;
-}
-
-.dialog .block > .row-setting:last-child {
-  padding-bottom: 0;
-  min-height: 40px;
-}
-
-/* the divider sits midway between two rows */
-.row-setting + .row-setting {
-  margin-top: calc(-1 * var(--setting-gap));
-  border-top: 1px solid var(--line-faint);
-}
-
-.row-setting-txt {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.aset-row-title {
-  font: var(--control);
-  color: var(--text-1);
-}
-
-.aset-row-help,
-.aset-note {
-  font: var(--meta);
-  color: var(--text-4);
-  overflow-wrap: anywhere;
-}
-
-.aset-note {
-  margin: 0;
-}
-
-.row-setting > :is(.seg, .aset-select) {
-  width: 216px;
-  max-width: 100%;
-  flex: none;
-}
-
-@media (max-width: 540px) {
-  .row-setting:has(> .seg, > .aset-select) {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .row-setting > :is(.seg, .aset-select) {
-    width: 100%;
-  }
-}
 
 /* release notes of a waiting update */
 .aset-notes {

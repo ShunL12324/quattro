@@ -5,30 +5,34 @@ import { useTranslation } from "react-i18next";
 import { type Engine, errorText, type Member } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { Field } from "../../ui/Field";
+import { Help } from "../../ui/Form";
 import { EffortPicker, EnginePicker, ModelPicker } from "./setup";
-/** A setting (design/css/pages.css .row-setting): its name and help on the left, the control on the
- *  right; `wide` puts the control below, full width (a text area). */
-export function SettingRow({
-  k,
-  d,
-  children,
-  wide = false,
-}: {
-  k: string;
-  d?: string;
-  children: ReactNode;
-  wide?: boolean;
-}) {
+/** A setting (design/js/pages/detail.js row()): its name, with a short note under it when one is
+ *  needed, on the left; the control on the right. */
+export function SettingRow({ k, d, children }: { k: ReactNode; d?: string; children: ReactNode }) {
   return (
-    <div className={`row-setting ${wide ? "wide" : ""}`}>
-      <div className="row-text">
+    <div className="row-setting spread">
+      <div className="fill">
         {k}
-        {d && <small>{d}</small>}
+        {d && (
+          <>
+            <br />
+            <small>{d}</small>
+          </>
+        )}
       </div>
-      <div className="row-value">{children}</div>
+      {children}
     </div>
   );
 }
+
+/** A row's name with its "?" explanation. */
+const withHelp = (name: string, text: string) => (
+  <span className="line">
+    {name}
+    <Help label={name} text={text} />
+  </span>
+);
 
 /** Engine · model · effort · instructions for one member (saved as you change them). */
 export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member }) {
@@ -47,14 +51,14 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
       <SettingRow k={t("config.engine")} d={t("config.engineHelp")}>
         <EnginePicker value={m.engine} onChange={(e: Engine) => void save({ engine: e, model: "", effort: "" })} />
       </SettingRow>
-      <SettingRow k={t("config.model")} d={t("config.modelHelp")}>
+      <SettingRow k={t("config.model")}>
         <ModelPicker
           engine={m.engine}
           value={m.model}
           onChange={(model) => void save({ model: model ?? "", effort: "" })}
         />
       </SettingRow>
-      <SettingRow k={t("config.effort")} d={t("config.effortHelp")}>
+      <SettingRow k={withHelp(t("config.effort"), t("config.effortHelp"))}>
         <EffortPicker
           engine={m.engine}
           model={m.model}
@@ -62,7 +66,7 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
           onChange={(effort) => void save({ effort: effort ?? "" })}
         />
       </SettingRow>
-      <SettingRow k={t("config.instructions")} d={t("config.instructionsHelp")} wide>
+      <SettingRow k={withHelp(t("config.instructions"), t("config.instructionsHelp"))}>
         <Field
           area
           value={m.instructions}

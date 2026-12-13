@@ -1,11 +1,13 @@
-// Engine · model · reasoning effort pickers (lists come from ./models).
+// Engine · model · reasoning effort (design/js/pages/settings.js setupFields, control-choice): three
+// dropdowns. The engine's names are long and carry their state (not installed / unavailable), models
+// come from the engine and vary, efforts follow the model; so none of them is a segmented control.
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../../design";
-import { type Engine, ENGINES } from "../../lib/api";
-import { Label } from "../../ui/Label";
-import { Seg } from "../../ui/Seg";
+import { type Engine, ENGINES, type ModelInfo } from "../../lib/api";
+import { Field } from "../../ui/Form";
 import { Select } from "../../ui/Select";
+import { tip } from "../../ui/tooltip";
 import { effortLabel, useEngineStatus, useModels } from "./models";
 export interface Setup {
   engine: Engine;
@@ -18,50 +20,32 @@ export interface Setup {
 export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e: Engine) => void }) {
   const { t } = useTranslation("members");
   const status = useEngineStatus();
-  const note = (id: Engine) => {
+  const off = (id: Engine) => {
     const s = status.find((x) => x.id === id);
     return s && !s.available && s.error ? (s.missing ? t("setup.notInstalled") : t("setup.unavailable")) : null;
   };
-  // engines this machine cannot run: dimmed in the control and named once below it (labels stay short)
-  const off = ENGINES.filter(([id]) => note(id)).map(([id, n]) => `${n} ${note(id)}`);
   return (
-    <div className="engine-pick">
-      <Seg
-        fill
-        value={value}
-        onChange={onChange}
-        options={ENGINES.map(([id, n]) => ({
-          value: id,
-          label: (
-            <span className={note(id) ? "engine-opt engine-off" : "engine-opt"}>
-              <EngineMark id={id} color={id === value} />
-              {n}
-            </span>
-          ),
-        }))}
-      />
-      {off.length > 0 && (
-        // why (the daemon's first line of the probe error, on hover) and what to do
-        <span
-          className="engine-note"
-          title={
-            status
-              .filter((s) => !s.available && s.error)
-              .map((s) =>
-                t("setup.engineError", {
-                  engine: ENGINES.find(([id]) => id === s.id)?.[1] ?? s.id,
-                  error: s.error!.split("\n")[0],
-                }),
-              )
-              .join("\n") || undefined
-          }
-        >
-          {t("setup.engineNote", { engines: off.join(" · ") })}
-        </span>
-      )}
-    </div>
+    <Select
+      label={t("config.engine")}
+      value={value}
+      onChange={(id) => onChange(id as Engine)}
+      items={ENGINES.map(([id, n]) => ({
+        id,
+        label: n,
+        icon: <EngineMark id={id} size={16} />,
+        disabled: off(id) !== null && id !== value,
+        tag: off(id) ?? undefined,
+      }))}
+    />
   );
 }
+
+/** A model's display name: "Opus 5.5" where the engine's description starts with it, else its label
+ *  ("Opus") or id. */
+const modelName = (m: ModelInfo) => {
+  const first = m.description?.split(" · ")[0]?.trim();
+  return first && m.label && first.startsWith(m.label) && first.length <= 32 ? first : m.label || m.id;
+};
 
 export function ModelPicker({
   engine,
@@ -78,13 +62,13 @@ export function ModelPicker({
   const name = ENGINES.find((e) => e[0] === engine)?.[1];
   return (
     <Select
+      label={t("config.model")}
       value={value ?? def?.id ?? null}
       placeholder={loading ? t("setup.modelsLoading") : error ? t("setup.modelsRetry") : t("common:select.none")}
       onChange={(id) => onChange(id === def?.id ? null : id)}
       items={models.map((m) => ({
         id: m.id,
-        label: m.id,
-        desc: [m.label !== m.id ? m.label : "", m.description ?? ""].filter(Boolean).join(" · ") || undefined,
+        label: modelName(m),
         tag: m.default ? t("setup.default") : undefined,
       }))}
       empty={
@@ -99,14 +83,13 @@ export function ModelPicker({
       }
       foot={
         <>
-          <span className="model-src">
-            <EngineMark id={engine} size={12} />
+          <span className="model-src" role="status">
             {error ? (
-              <span className="t-danger" title={error}>
-                {error}
+              <span className="t-danger" {...tip(error)}>
+                {t("setup.modelsFailed")}
               </span>
             ) : (
-              <>{t("setup.modelsFrom", { engine: name ?? engine })}</>
+              t("setup.modelsFrom", { engine: name ?? engine })
             )}
           </span>
           <span className="fill" />
@@ -114,6 +97,7 @@ export function ModelPicker({
             type="button"
             className="tool mini"
             title={t("setup.reload")}
+            aria-label={t("setup.reload")}
             onMouseDown={(e) => e.preventDefault()}
             onClick={refresh}
           >
@@ -140,60 +124,45 @@ export function EffortPicker({
   const { models } = useModels(engine);
   const m = models.find((x) => x.id === model) ?? models.find((x) => x.default);
   const efforts = m?.efforts ?? [];
-  if (!efforts.length) return <span className="t4 small">{m ? t("setup.noEffort") : "—"}</span>;
-  // null = the model's default; the default level carries a corner dot (its name in the tooltip, so it
-  // cannot cover the compact segment's label) and picking it stores null
+  // no choice to make: the model has no effort levels
+  if (!efforts.length) return <small>{m ? t("setup.noEffort") : "—"}</small>;
+  // null = the model's default; picking the default level stores null
   const def = m?.default_effort && efforts.includes(m.default_effort) ? m.default_effort : null;
   const current = value && efforts.includes(value) ? value : (def ?? "default");
-  const count = efforts.length + (def ? 0 : 1);
-  const options = efforts.map((e) => ({
-    value: e,
-    label: (
-      <span className="effort-opt" title={e === def ? t("setup.default") : undefined}>
-        {effortLabel(e)}
-        {e === def && <span className="corner-dot" />}
-      </span>
-    ),
-  }));
+  const items = efforts.map((e) => ({ id: e, label: effortLabel(e), tag: e === def ? t("setup.default") : undefined }));
   return (
-    <div className={`effort-pick ${count >= 5 ? "effort-pick--dense" : ""}`}>
-      <Seg
-        fill
-        value={current}
-        onChange={(e: string) => onChange(e === def ? null : e)}
-        options={def ? options : [{ value: "default", label: <>{t("setup.default")}</> }, ...options]}
-      />
-    </div>
+    <Select
+      label={t("config.effort")}
+      value={current}
+      onChange={(e) => onChange(e === def || e === "default" ? null : e)}
+      items={def ? items : [{ id: "default", label: t("setup.default") }, ...items]}
+    />
   );
 }
 
-/** The three pickers stacked as form fields (dialogs). */
+/** The three pickers as form fields (new group, add member). */
 export function SetupFields({ value, onChange }: { value: Setup; onChange: (s: Setup) => void }) {
   const { t } = useTranslation("members");
   return (
     <>
-      <div className="field">
-        <Label icon="terminal">{t("config.engine")}</Label>
+      <Field label={t("config.engine")}>
         <EnginePicker value={value.engine} onChange={(engine) => onChange({ engine, model: null, effort: null })} />
-      </div>
-      <div className="field">
-        <Label icon="dial">{t("config.model")}</Label>
+      </Field>
+      <Field label={t("config.model")}>
         <ModelPicker
           engine={value.engine}
           value={value.model}
           onChange={(model) => onChange({ ...value, model, effort: null })}
         />
-      </div>
-      <div className="field">
-        <Label icon="lamp">{t("config.effort")}</Label>
+      </Field>
+      <Field label={t("config.effort")} help={t("setup.effortFieldHelp")}>
         <EffortPicker
           engine={value.engine}
           model={value.model}
           value={value.effort}
           onChange={(effort) => onChange({ ...value, effort })}
         />
-        <span className="help">{t("setup.effortFieldHelp")}</span>
-      </div>
+      </Field>
     </>
   );
 }

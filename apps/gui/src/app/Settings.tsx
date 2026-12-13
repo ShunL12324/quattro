@@ -11,22 +11,24 @@ import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
 import { fullTime } from "../lib/format";
 import { channelName, hoursUntil } from "../lib/im";
-import { type MotionPref, setPref, type ThemePref, usePrefs } from "../lib/prefs";
+import { setPref, type ThemePref, usePrefs } from "../lib/prefs";
 import { actions, useStore } from "../lib/store";
 import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate, useUpdate } from "../lib/updater";
 import { Dialog } from "../ui/Dialog";
+import { Help, Toggle } from "../ui/Form";
 import { Seg } from "../ui/Seg";
 import { Select } from "../ui/Select";
+import { tip } from "../ui/tooltip";
 import { RemoteView } from "./Remote";
-import { Row, Switch } from "./SettingsRow";
+import { Row } from "./SettingsRow";
 
-function UpdateRows({ version }: { version: string | null }) {
+function UpdateRows({ version, about }: { version: string | null; about: string }) {
   const { t } = useTranslation("settings");
   const state = useUpdate();
   const auto = useAutoUpdate();
   const busy = state.kind === "checking" || state.kind === "downloading" || state.kind === "restarting";
   const current = t("update.current", { version: version ?? "" });
-  if (!updatable) return <Row title={current} help={t("update.devBuild")} />;
+  if (!updatable) return <Row title={<span {...tip(`${t("update.devBuild")}\n${about}`)}>{current}</span>} />;
   const status =
     state.kind === "checking"
       ? t("update.status.checking")
@@ -43,9 +45,11 @@ function UpdateRows({ version }: { version: string | null }) {
               : state.kind === "failed"
                 ? t("update.status.failed", { error: state.error })
                 : t("update.status.never");
+  // only states worth reading stay on screen; "latest / never checked" are in the version's tip
+  const shown = ["ready", "downloading", "restarting", "failed", "checking"].includes(state.kind) ? status : undefined;
   return (
     <>
-      <Row title={current} help={status}>
+      <Row title={<span {...tip(`${status}\n${about}`)}>{current}</span>} help={shown}>
         {state.kind === "ready" || (state.kind === "failed" && state.update) ? (
           <button
             type="button"
@@ -62,10 +66,16 @@ function UpdateRows({ version }: { version: string | null }) {
         )}
       </Row>
       {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
-      <Row title={t("update.auto")} help={t("update.autoHelp")}>
-        <Switch on={auto} onChange={setAutoUpdate} label={t("update.auto")} />
+      <Row
+        title={
+          <span className="line">
+            {t("update.auto")}
+            <Help label={t("update.auto")} text={`${t("update.autoHelp")}\n${t("update.note")}`} />
+          </span>
+        }
+      >
+        <Toggle on={auto} onChange={setAutoUpdate} label={t("update.auto")} />
       </Row>
-      <p className="aset-note">{t("update.note")}</p>
     </>
   );
 }
@@ -180,7 +190,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
           {t("im.logout")}
         </button>
       </Row>
-      {ch.held > 0 && <p className="aset-note">{t("im.held", { count: ch.held })}</p>}
+      {ch.held > 0 && <small className="aset-note">{t("im.held", { count: ch.held })}</small>}
       <div className="aset-im-groups">
         <span className="aset-row-help">{t("im.groups")}</span>
         {on.length ? (
@@ -198,19 +208,9 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   );
 }
 
-function ImBlock() {
-  const { t } = useTranslation("settings");
+function ImRows() {
   const channels = useStore((s) => s.im);
-  if (!channels.length) return null;
-  return (
-    <section className="block">
-      <h3>{t("im.title")}</h3>
-      <p className="aset-note">{t("im.help")}</p>
-      {channels.map((c) => (
-        <ImChannel key={c.id} ch={c} />
-      ))}
-    </section>
-  );
+  return channels.map((c) => <ImChannel key={c.id} ch={c} />);
 }
 
 /** The dialog's sheet follows a change of view: it grows or shrinks from its old height, the
@@ -220,7 +220,7 @@ function useViewChange(view: string) {
   const height = useRef<number | null>(null);
   const shown = useRef(view);
   useLayoutEffect(() => {
-    const sheet = body.current?.closest<HTMLElement>(".dialog");
+    const sheet = body.current?.closest<HTMLElement>(".sheet-dialog");
     if (!sheet || !body.current) return;
     const before = height.current;
     height.current = sheet.offsetHeight;
@@ -228,7 +228,7 @@ function useViewChange(view: string) {
     shown.current = view;
     if (before !== null)
       animate(sheet, [{ height: `${before}px` }, { height: `${sheet.offsetHeight}px` }], "shift", "flow");
-    arrive(sheet.querySelector(".dialog-head h4"), 12, 0);
+    arrive(sheet.querySelector(".sheet-dialog > .spread h2"), 12, 0);
     cascade(body.current.children, 50);
   });
   return body;
@@ -244,6 +244,7 @@ export function Settings() {
   const [daemon, setDaemon] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
   const body = useViewChange(view);
+  const im = useStore((s) => s.im);
 
   useEffect(() => {
     if (inTauri) void import("@tauri-apps/api/app").then((m) => m.getVersion().then(setVersion));
@@ -263,8 +264,8 @@ export function Settings() {
 
   if (view === "remote")
     return (
-      <Dialog title={t("remote.title")} onClose={close}>
-        <div className="aset-view" ref={body}>
+      <Dialog title={t("remote.title")} onClose={close} name="remote">
+        <div className="aset-view stack" ref={body}>
           <RemoteView />
           <div className="aset-back">
             <button type="button" className="btn ghost" onClick={() => setView("main")}>
@@ -276,41 +277,29 @@ export function Settings() {
       </Dialog>
     );
 
+  const about = [
+    daemon ? `${t("about.daemon")} ${daemon} · ${api?.base.replace(/^https?:\/\//, "")}` : t("about.notConnected"),
+    REPO.replace(/^https:\/\//, ""),
+  ].join("\n");
   return (
-    <Dialog title={t("title")} onClose={close}>
-      <div className="aset-view" ref={body}>
-        <section className="block">
-          {/* i18n-ignore: the product's name */}
-          <h3>Quattro</h3>
-          <UpdateRows version={version} />
-          <Row
-            title={t("about.daemon")}
-            help={daemon ? `${daemon} · ${api?.base.replace(/^https?:\/\//, "")}` : t("about.notConnected")}
-          />
-          <Row title={t("about.source")}>
-            <a className="aset-link" href={REPO} target="_blank" rel="noreferrer" onClick={openExternal}>
-              {REPO.replace(/^https:\/\//, "")}
-            </a>
-          </Row>
+    <Dialog title={t("title")} onClose={close} name="settings">
+      <div className="aset-view stack" ref={body}>
+        <section className="block stack">
+          <UpdateRows version={version} about={about} />
         </section>
-        <section className="block">
+        <section className="block stack">
           <h3>{t("appearance.title")}</h3>
           <Row title={t("appearance.language")}>
-            <div className="aset-select">
-              <Select
-                value={prefs.locale}
-                onChange={(v) => setPref("locale", v as LocalePref)}
-                items={[
-                  {
-                    id: "system",
-                    label: t("appearance.followSystem"),
-                    tag: prefs.locale === "system" ? resolved : undefined,
-                  },
-                  // each language by its own name, never translated (a wrong pick can always be undone)
-                  ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
-                ]}
-              />
-            </div>
+            <Select
+              label={t("appearance.language")}
+              value={prefs.locale}
+              onChange={(v) => setPref("locale", v as LocalePref)}
+              items={[
+                { id: "system", label: t("appearance.followSystem"), tag: resolved },
+                // each language by its own name, never translated (a wrong pick can always be undone)
+                ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
+              ]}
+            />
           </Row>
           <Row title={t("appearance.theme")}>
             <Seg<ThemePref>
@@ -324,34 +313,42 @@ export function Settings() {
               ]}
             />
           </Row>
-          <Row title={t("appearance.motion")} help={t("appearance.motionHelp")}>
-            <Seg<MotionPref>
-              fill
-              value={prefs.motion}
-              onChange={(v) => setPref("motion", v)}
-              options={[
-                { value: "full", label: t("appearance.full") },
-                { value: "reduce", label: t("appearance.reduced") },
-              ]}
+          <Row
+            title={
+              <span className="line">
+                {t("appearance.reduceMotion")}
+                <Help label={t("appearance.reduceMotion")} text={t("appearance.motionHelp")} />
+              </span>
+            }
+          >
+            <Toggle
+              on={prefs.motion === "reduce"}
+              onChange={(on) => setPref("motion", on ? "reduce" : "full")}
+              label={t("appearance.reduceMotion")}
             />
           </Row>
         </section>
-        <section className="block">
-          <h3>{t("connections.title")}</h3>
-          <Row
-            title={t("remote.title")}
-            help={
-              host?.enabled ? t("connections.remoteOn", { count: host.devices.length }) : t("connections.remoteOff")
-            }
-          >
-            <button type="button" className="btn mini" onClick={() => setView("remote")}>
+        <section className="block stack">
+          <h3 className="line">
+            {t("connections.title")}
+            {im.length > 0 && <Help label={t("im.title")} text={t("im.help")} />}
+          </h3>
+          <Row title={t("remote.title")}>
+            <button
+              type="button"
+              className="btn mini"
+              onClick={() => setView("remote")}
+              {...tip(
+                host?.enabled ? t("connections.remoteOn", { count: host.devices.length }) : t("connections.remoteOff"),
+              )}
+            >
               <Icon name="link" size={14} />
               {t("connections.manage")}
             </button>
           </Row>
+          <ImRows />
         </section>
-        <ImBlock />
-        <section className="block">
+        <section className="block stack">
           <h3>{t("engines.title")}</h3>
           {ENGINES.map(([id, name]) => {
             const s = engines?.find((e) => e.id === id);
@@ -359,13 +356,13 @@ export function Settings() {
               <Row
                 key={id}
                 title={
-                  <span className="aset-engine">
+                  <span className="line">
                     <EngineMark id={id} size={16} color />
                     {name}
                   </span>
                 }
               >
-                <span className={`aset-engine-st ${s?.available ? "ok" : ""}`} title={s?.error ?? undefined}>
+                <small {...(s?.error ? tip(s.error) : {})}>
                   {engines === null
                     ? t("engines.checking")
                     : s?.available
@@ -373,7 +370,7 @@ export function Settings() {
                       : s?.missing
                         ? t("engines.missing")
                         : t("engines.unavailable")}
-                </span>
+                </small>
               </Row>
             );
           })}
@@ -384,10 +381,3 @@ export function Settings() {
 }
 
 const REPO = "https://github.com/ShunL12324/quattro";
-
-function openExternal(e: React.MouseEvent<HTMLAnchorElement>) {
-  if (!inTauri) return;
-  e.preventDefault();
-  const href = e.currentTarget.href;
-  void import("@tauri-apps/plugin-opener").then((m) => m.openUrl(href));
-}
