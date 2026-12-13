@@ -88,6 +88,17 @@ export function askPrompt(m: { text: string; ask?: { prompt: string; options: un
   return lines.slice(0, -n).join("\n").trimEnd();
 }
 
+/** A title cut to about `max` characters (whole code points), ending on a word for Latin text, with
+ *  an ellipsis when cut (design/js/pages/main.js ref()). */
+export function shortTitle(title: string, max = 20): string {
+  const text = title.trim().replace(/\s+/g, " ");
+  const chars = Array.from(text);
+  if (chars.length <= max) return text;
+  let short = chars.slice(0, max).join("");
+  if (/[a-z]/i.test(chars[max])) short = short.replace(/\s+[a-z]{1,6}$/i, "");
+  return `${short.trimEnd()}…`;
+}
+
 /** A message as one calm line of text for previews: no markdown syntax, optional @boss strip. */
 export const plain = (t: string, keepBoss = false) =>
   t
