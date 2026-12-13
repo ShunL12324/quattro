@@ -20,6 +20,11 @@
   margin-left: calc(-1 * var(--sm));
 }
 
+/* "← 任务": the arrow points back */
+.pdetail-back.back-arrow svg {
+  rotate: 180deg;
+}
+
 .pdetail-title {
   margin: 0;
   font: var(--heading);

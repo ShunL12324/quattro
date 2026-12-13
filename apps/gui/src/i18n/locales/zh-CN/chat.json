@@ -66,7 +66,9 @@
     "delivered": "已送达",
     "sent": "已发到那台电脑",
     "held": "等 {{computer}} 上线后送达",
-    "failed": "没送到：{{error}}"
+    "failed": "没送到：{{error}}",
+    "openNamed": "打开来源群 {{group}}",
+    "fromNamed": "来自 {{group}}"
   },
   "run": {
     "tokensTitle": "本轮共 {{n}} tokens",

@@ -5,7 +5,7 @@
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon } from "../design";
+import { Avatar, GroupMark, Icon } from "../design";
 import { useForms } from "../design/helpers";
 import { jumpToMessage } from "../lib/focus";
 import { plain } from "../lib/format";
@@ -77,7 +77,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     const go: Item[] = [
       ...groups.map((g) => ({
         key: `g${g.id}`,
-        icon: icon("folder"),
+        icon: <GroupMark id={g.id} />,
         label: g.name,
         kind: g.id === active ? t("palette.currentGroup") : kind.group,
         run: () => actions.open(g.id),
