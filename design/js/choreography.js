@@ -143,7 +143,7 @@
     if (action) {
       const member = action.closest(".member");
       const details = $(".run-stats", member)?.getAttribute("aria-expanded") === "true";
-      $(".progress", member).outerHTML = Q.progress("kai", latest, details);
+      $(".member-body", member).innerHTML = Q.progress("kai", latest, details);
       $(".member-summary", member).setAttribute("aria-description", Q.liveHint("kai", latest));
       if (member.classList.contains("open")) Q.fitMember(member);
       reveal($('[data-name="kai"] .progress-now .action', host));

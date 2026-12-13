@@ -68,22 +68,16 @@
 .work-list {
   overflow: clip;
 }
-.member {
-  transition: background-color 300ms cubic-bezier(0.4, 0, 0.4, 1);
+.member-summary b.clip {
+  transition: color var(--fade) var(--ease);
 }
+/* The grid reveals the body. Keep each line anchored to the name during reversal. */
 .member-body {
   opacity: 0;
-  translate: 0 -8px;
-  transition:
-    opacity var(--step) cubic-bezier(0.56, 0, 0.48, 1),
-    translate var(--step) var(--flow);
+  transition: opacity var(--fade) var(--ease);
 }
 .member.open .member-body {
   opacity: 1;
-  translate: none;
-  transition:
-    opacity var(--step) var(--ease) 60ms,
-    translate var(--step) var(--flow) 50ms;
 }
 @supports (interpolate-size: allow-keywords) {
   details:not(.moving *)::details-content {
