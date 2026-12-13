@@ -201,6 +201,9 @@ export interface Resources {
       "log": "View log";
       "more": "Show the full note";
       "less": "Hide the note";
+      "failed": "turn failed";
+      "events_one": "{{count}} event";
+      "events_other": "{{count}} events";
     };
     "composer": {
       "placeholder": "Message";
