@@ -27,6 +27,15 @@
   animation: appear var(--fade) var(--ease);
 }
 
+/* a search row's icon fills the kit's 20 px icon column (design/css/pages.css .palette-entry > svg);
+ * the app draws it inside a .svgbox, which takes no box of its own */
+.palette-entry > .svgbox > svg {
+  flex: none;
+  width: var(--xl);
+  padding-inline: var(--hair);
+  color: var(--text-3);
+}
+
 /* an operation's failure: stays until closed or replaced by the next one (design window.css .failure) */
 .failure {
   position: fixed;
