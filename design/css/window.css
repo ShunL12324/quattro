@@ -98,8 +98,7 @@
 .rail .rail-label {
   padding-right: var(--xs);
 }
-.rail :is(.search, .btn) > svg,
-.group-row .group-icon svg {
+.rail :is(.search, .btn) > svg {
   width: var(--lg);
   height: var(--lg);
 }
@@ -135,7 +134,14 @@
   margin: 0;
 }
 .group-row .group-icon {
+  /* Centre the 20px artwork on the same 16px axis as search and settings. */
+  width: var(--lg);
+  justify-content: center;
   color: var(--text-3);
+}
+.group-row .group-icon svg {
+  width: var(--xl);
+  height: var(--xl);
 }
 .group-row.selected,
 .group-row.selected:hover {
@@ -160,6 +166,10 @@
   place-items: center;
   color: var(--text-3);
   flex: none;
+}
+/* Dark ink cuts through the pastel fill. Paper keeps the SVG's original ink. */
+:root:not([data-theme="paper"]) .group-icon svg {
+  stroke: var(--surface-base);
 }
 .selected .group-icon,
 .group-head .group-icon {
@@ -325,9 +335,8 @@
     position: relative;
     padding-inline: 0;
   }
-  .rail .group-icon svg {
-    width: var(--xl);
-    height: var(--xl);
+  .rail .group-icon {
+    width: auto;
   }
   .rail .group-row:not(.selected):has(.pill)::after,
   .rail .update-dot {
