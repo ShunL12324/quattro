@@ -60,6 +60,7 @@ export function Panel({ groupId }: { groupId: number }) {
       </section>
       <section className="work-list">
         <Seg
+          fill
           className="panel-tabs"
           label={t("tabs.label")}
           value={tab}
