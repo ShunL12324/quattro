@@ -10,6 +10,7 @@ import { roleLabel } from "../../lib/format";
 import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { MessageRow, type Receipt } from "./MessageRow";
+import { MessageStream } from "./MessageStream";
 import { captureAnchor, restoreAnchor, type ScrollAnchor } from "./scrollAnchor";
 
 const INITIAL_ROWS = 4;
@@ -86,7 +87,6 @@ export function ChatView({ groupId }: { groupId: number }) {
     shown.findIndex((m) => m.id >= (firstId ?? initial ?? 0)),
   );
   const first = shown[start]?.id;
-  const beforePrepend = useRef<ScrollAnchor | undefined>(undefined);
 
   const scroller = useRef<HTMLDivElement>(null);
   const reading = useRef<ScrollAnchor>(null);
@@ -97,15 +97,10 @@ export function ChatView({ groupId }: { groupId: number }) {
     restoreAnchor(el, reading.current);
     return () => {
       reading.current = captureAnchor(el);
-      beforePrepend.current = undefined;
     };
   }, []);
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
-  useLayoutEffect(() => {
-    if (beforePrepend.current !== undefined && scroller.current) restoreAnchor(scroller.current, beforePrepend.current);
-    beforePrepend.current = undefined;
-  }, [first]);
   useEffect(() => {
     const el = scroller.current;
     const row = first === undefined ? null : document.getElementById(chatMessageId(groupId, first));
@@ -129,7 +124,6 @@ export function ChatView({ groupId }: { groupId: number }) {
             older = getState().messages[groupId]?.[0]?.id;
           }
           if (!active || older === undefined) return;
-          beforePrepend.current = captureAnchor(el);
           setFirstId(older);
         } catch (err) {
           if (active) actions.fail(errorText(err));
@@ -157,7 +151,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           if (e.currentTarget.scrollTop < 0 && firstId === null && first !== undefined) setFirstId(first);
         }}
       >
-        <div className="stream">
+        <MessageStream history={scroller} first={first} last={shown[shown.length - 1]?.id}>
           {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
           {shown.slice(start).map((m, i) => (
             <MessageRow
@@ -179,7 +173,7 @@ export function ChatView({ groupId }: { groupId: number }) {
               showsRun={lastOfRun.has(m.id)}
             />
           ))}
-        </div>
+        </MessageStream>
       </div>
       <Composer
         groupId={groupId}
