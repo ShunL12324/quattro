@@ -299,17 +299,27 @@
   }
 
   /* the side panel's column, on the same plane as the conversation (the panel draws the hairline
-   * between them); it fades and slides out as the column closes, keeping its width so nothing inside
-   * reflows */
+   * between them), keeping its width so nothing inside reflows. It stays against the window's right
+   * edge while the column opens, so a row comes in whole (a member's status with its name) instead
+   * of its right end last: an opaque plate slides in 48 px over the conversation's moving edge and
+   * its content fades in. Closing fades the whole column out as it slides away. */
   .panel-col {
     grid-column: 2;
     grid-row: 1;
+    justify-self: end;
+    position: relative;
+    z-index: 1;
     width: var(--panel-w);
     min-height: 0;
+    background: var(--surface-base);
     transition:
       opacity var(--fade),
       translate var(--shift) var(--flow),
       visibility var(--shift);
+  }
+
+  .canvas:not(.panel-off) .panel-col {
+    transition-property: translate, visibility;
   }
 
   .panel-off .panel-col {
@@ -319,11 +329,16 @@
     pointer-events: none;
   }
 
+  .panel-off .panel-col > .panel {
+    opacity: 0;
+  }
+
   /* the column is the grid item and slides; the kit's own placement and slide for .panel stay off */
   .panel-col > .panel {
     grid-area: auto;
     height: 100%;
     margin-left: 0;
+    transition: opacity var(--fade) var(--ease);
   }
 
   /* ------------------------------------------------------------------ group header */
