@@ -72,6 +72,34 @@
       { id: "en", name: "English" },
     ], Q.prefs.locale, "data-locale");
   }
+  function palette(app) {
+    const section = (label, rows) => rows.length ? `<div class="palette-group" role="group" aria-label="${label}">
+      <h3 aria-hidden="true">${label}</h3>${rows.join("")}</div>` : "";
+    const option = (icon, text, kind, act, attrs = "") =>
+      `<button class="line palette-entry" role="option" tabindex="-1" data-act="${act}" ${attrs}>
+        ${icon}<span class="clip fill">${Q.esc(text)}</span><small class="result-kind">${Q.esc(kind)}</small></button>`;
+    const messages = Q.all(".stream .message", app);
+    const groups = Q.all(".rail .group-row", app);
+    const body = [
+      section("前往", [
+        ...groups.map((row) => option(Q.groupIcon(row.dataset.group), $(".clip", row).textContent,
+          row.matches(".selected") ? "当前群" : "群", "group", `data-group="${Q.esc(row.dataset.group)}"`)),
+        option(i("library"), "群资料", "侧栏", "tab", 'data-key="library"'),
+        option(i("dial"), "远程控制", "设置", "remote"),
+      ]),
+      section("成员", Q.roster(app.dataset.page).map(([name]) => option(
+        av(name, 20), name === "lead" ? name : name + " · " + Q.team[name][1], name === "lead" ? "负责人" : "成员", "profile", `data-name="${name}"`))),
+      section("任务", Q.cards.map(([id, title, owner, stage]) => option(
+        i("tasks"), `#${id} ${title} · ${owner}`, Q.stages[stage][1], "task", `data-id="${id}"`))),
+      section("消息", messages.map((el, index) => option(
+        i("chat"), $(".text", el).textContent.trim().replace(/\s+/g, " "), el.dataset.name, "findMessage", `data-index="${index}"`))),
+    ];
+    const input = `<div class="palette-search line">${i("search", 18)}
+      <input placeholder="搜索群、成员、任务和消息" aria-label="搜索" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>`;
+    const hints = `<div class="palette-keys line">${Q.keycap("↑")}${Q.keycap("↓")}选择 ${Q.keycap("↵")}打开 <span class="fill"></span>${Q.keycap("Esc")}关闭</div>`;
+    return ["搜索", `<div class="palette-results stack" role="listbox" aria-label="搜索结果">${body.join("")}
+      <small class="center" role="status" hidden>没有匹配的结果</small></div>`, hints, input];
+  }
   const dialogs = {
     settings: (app) => [
       "设置",
@@ -104,7 +132,8 @@
         panel(
           "连接",
           row("远程控制", btn("管理", "remote", "link", "mini")),
-          row("微信与飞书", btn("连接", "channel", "plus", "mini")),
+          row(`<span class="line">微信<small>已连接</small></span>`, btn("退出登录", "logout", "", "mini secondary")),
+          row("飞书", btn("连接", "channel", "plus", "mini")),
         ) +
         panel(
           "本机引擎",
@@ -136,22 +165,8 @@
         ) +
         `<div class="spread">${btn("设置", "settings", "reply", "ghost")}${btn("连接其他电脑", "pair", "link", "primary")}</div>`,
     ],
-    palette: () => [
-      "搜索",
-      `<input class="input" placeholder="群、成员、消息、任务…" aria-label="搜索" role="combobox" aria-expanded="true" data-filter>
-      <div class="stack" role="listbox">${[
-        ["folder", "Quattro", "群", "chat"],
-        ["person", "mira", "成员", "profile"],
-        ["tasks", "#104 群资料库支持浏览、编辑和恢复版本", "任务", "task"],
-        ["library", "四季布偶.svg", "资料", "libraryDoc"],
-        ["dial", "远程控制", "设置", "remote"],
-      ]
-        .map(
-          ([ic, text, kind, act]) =>
-            `<button class="line palette-entry" role="option" tabindex="-1" data-act="${act}">${i(ic)}<span class="clip">${text}</span><small class="result-kind">${kind}</small></button>`,
-        )
-        .join("")}<small hidden>没有匹配的结果</small></div>`,
-    ],
+    palette,
+    logout: () => ["退出微信登录？", "退出后，群消息将不再同步到微信。", footer("退出登录")],
     new: () => [
       "新建群",
       `<div class="field">
@@ -243,7 +258,7 @@
   }
   function bindPalette(dialog) {
     const field = $("[data-filter]", dialog);
-    const list = field.nextElementSibling;
+    const list = $(".palette-results", dialog);
     const rows = Q.all(".palette-entry", list);
     list.id = "results-" + ++paletteId;
     field.setAttribute("aria-controls", list.id);
@@ -255,17 +270,52 @@
     }
     rows.forEach((row, i) => {
       row.id = list.id + "-" + i;
+      row.setAttribute("aria-label", $(".clip", row).textContent + " · " + $(".result-kind", row).textContent);
       row.addEventListener("pointermove", () => {
         if (row.getAttribute("aria-selected") !== "true") pick(row);
       });
     });
+    // Keep a copy of the original labels. Query strings never become regexes or HTML.
+    const entries = rows.map((row) => [$(".clip", row), $(".result-kind", row)].map((node) => ({
+      node, text: node.textContent, lower: node.textContent.toLowerCase(),
+    })));
+    function highlight({ node, text, lower }, query) {
+      node.textContent = text;
+      if (!query || !lower.includes(query)) return;
+      let start = 0;
+      node.replaceChildren();
+      for (let at = lower.indexOf(query); at >= 0; at = lower.indexOf(query, start)) {
+        const mark = document.createElement("mark");
+        mark.textContent = text.slice(at, at + query.length);
+        node.append(text.slice(start, at), mark);
+        start = at + query.length;
+      }
+      node.append(text.slice(start));
+    }
     field.addEventListener("input", () => {
-      // Preserve the search field's position in the centered dialog as results shrink.
-      list.style.minHeight ||= list.offsetHeight + "px";
       const query = field.value.trim().toLowerCase();
-      rows.forEach((row) => (row.hidden = !row.textContent.toLowerCase().includes(query)));
+      rows.forEach((row, i) => {
+        row.hidden = !entries[i].some(({ lower }) => lower.includes(query));
+        if (!row.hidden) for (const part of entries[i]) highlight(part, query);
+      });
+      for (const group of Q.all(".palette-group", list)) group.hidden = !$(".palette-entry:not([hidden])", group);
+      // When the match falls beyond the ellipsis, keep both the title's start and the hit.
+      const clipped = entries.filter(([{ node }]) => {
+        if (node.closest("[hidden]") || !query) return false;
+        const hit = $("mark", node);
+        return hit && hit.getBoundingClientRect().right > node.getBoundingClientRect().right;
+      });
+      for (const [{ node, text, lower }] of clipped) {
+        const at = lower.indexOf(query);
+        const prefix = Array.from(text.slice(0, at));
+        const space = Math.min(26, Math.floor(node.clientWidth / parseFloat(getComputedStyle(node).fontSize)) - query.length - 3);
+        const side = Math.max(2, Math.floor(space / 2));
+        if (prefix.length <= side * 2) continue;
+        node.firstChild.textContent = prefix.slice(0, side).join("").trimEnd() + "…" + prefix.slice(-side).join("");
+      }
       const first = rows.find((row) => !row.hidden);
       list.lastElementChild.hidden = !!first;
+      list.scrollTop = 0;
       pick(first);
     });
     field.addEventListener("keydown", (e) => {
@@ -284,12 +334,13 @@
     const old = $(".shade:not(.leaving) .sheet-dialog", app);
     const start = old?.getBoundingClientRect().height;
     if (!old) app.launcher = document.activeElement;
+    old?.stopEdges?.();
     Q.all(".shade", app).forEach((s) => s.remove());
-    const [title, body, actions = ""] = dialogs[key](app);
+    const [title, body, actions = "", search] = dialogs[key](app);
     app.insertAdjacentHTML(
       "beforeend",
       `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog" data-dialog="${key}">
-      <div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div><div class="stack">${body}</div>${actions}</div></div>`,
+      ${search || `<div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div>`}${search ? body : `<div class="stack">${body}</div>`}${actions}</div></div>`,
     );
     $(".canvas", app).inert = true;
     $(".rail", app).inert = true;
@@ -300,11 +351,24 @@
     // Let the platform's scrollbar occupy the dialog padding, keeping the title
     // and fields aligned on both classic and overlay scrollbars.
     const scroller = $(":scope > .stack", dialog);
+    function updateEdges() {
+      scroller.classList.toggle("scrolled", scroller.scrollTop > 1);
+      scroller.classList.toggle("more", scroller.scrollHeight - scroller.scrollTop > scroller.clientHeight + 1);
+    }
     scroller.style.setProperty("--scroll-inset", (scroller.offsetWidth - scroller.clientWidth) / 2 + "px");
+    const edges = new ResizeObserver(() => {
+      if (!dialog.isConnected) return edges.disconnect();
+      updateEdges();
+    });
+    edges.observe(scroller);
+    for (const child of scroller.children) edges.observe(child);
+    scroller.addEventListener("scroll", updateEdges);
+    dialog.stopEdges = () => edges.disconnect();
+    updateEdges();
     if (old) {
       dialog.parentElement.style.animation = dialog.style.animation = "none";
       Q.animate(dialog, [{ height: start + "px" }, { height: dialog.offsetHeight + "px" }], "shift", "flow");
-      Q.arrive($("h2", dialog), 12, 0);
+      if (!search) Q.arrive($("h2", dialog), 12, 0);
     }
     Q.cascade(Q.all(":scope > .stack > *", dialog), 50);
     dialog.tabIndex = -1;

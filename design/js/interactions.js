@@ -203,10 +203,12 @@
     const active = $("[aria-pressed=true]", seg);
     const next = $('[data-key="' + Q.panelKey(key) + '"]', seg);
     const body = $(".panel-content", app);
-    const back = app.classList.contains("wide") && !Q.wide(key);
-    const direction = back || (!Q.wide(key) && active.offsetLeft > next.offsetLeft) ? -1 : 1;
+    const inDetail = app.classList.contains("wide") || $(".task-detail", body);
+    const detail = Q.wide(key) || key === "task";
+    const back = inDetail && !detail;
+    const direction = back || (!detail && active.offsetLeft > next.offsetLeft) ? -1 : 1;
     app.panelPositions ??= {};
-    if (!app.classList.contains("wide")) app.panelPositions[active.dataset.key] = body.scrollTop;
+    if (!inDetail) app.panelPositions[active.dataset.key] = body.scrollTop;
     if (key === "board" && app.dataset.page === "historyBoard") {
       key = "historyBoard";
       id = app.doneShown;
@@ -224,8 +226,36 @@
       if (done === total) Q.celebrate($(".board", body));
     }
     if (back) next.focus({ preventScroll: true });
-    if (Q.wide(key)) $("button", body)?.focus({ preventScroll: true });
+    if (detail) $("button", body)?.focus({ preventScroll: true });
   }
+  // Scroll only the history. Keep the disclosure visible when its content is taller than the pane.
+  document.addEventListener("toggle", (e) => {
+    const steps = e.target;
+    if (!steps.matches("details.steps[open]")) return;
+    const history = steps.closest(".history");
+    if (!history) return;
+    // ::details-content can grow without a transition event. Match the revealed
+    // height on each frame and stop as soon as the content fits, or the user scrolls.
+    const cancel = new AbortController();
+    function stop() {
+      watch.disconnect();
+      cancel.abort();
+    }
+    const watch = new ResizeObserver(() => {
+      if (!steps.open || !steps.isConnected || !history.clientHeight) return stop();
+      const box = history.getBoundingClientRect(), row = steps.getBoundingClientRect();
+      const room = row.top - box.top - 44;
+      const delta = Math.min(row.bottom - box.bottom + 16, room);
+      // Read both edges before scrolling so they belong to the same coordinate space.
+      const revealed = row.bottom >= steps.lastElementChild.getBoundingClientRect().bottom - 1;
+      if (delta > 0) history.scrollTop += delta;
+      if (room < 1 || revealed) stop();
+    });
+    for (const type of ["wheel", "pointerdown", "keydown"]) {
+      history.addEventListener(type, stop, { passive: true, signal: cancel.signal });
+    }
+    watch.observe(steps);
+  }, true);
   function inputState(box) {
     if (box.closest("[data-away]") && box.dataset.compose === "error") box.dataset.compose = "empty";
     const area = $("textarea", box),
@@ -360,10 +390,10 @@
       if (bubble.matches(":popover-open")) return hideTip();
       if (e.target.closest(".decision-list:popover-open")) return;
       const picker = $(".picker");
-      if (picker) picker.remove();
-      else if (app && $(".shade", app)) dismiss(app);
+      if (app && $(".shade", app)) dismiss(app);
+      else if (picker) picker.remove();
       else if (app && Q.closeProfile(app)) return;
-      else if (app?.classList.contains("wide")) show(app, $(".seg [aria-pressed=true]", app).dataset.key);
+      else if (app && (app.classList.contains("wide") || $(".task-detail", app))) show(app, $(".work-list > .seg [aria-pressed=true]", app).dataset.key);
       else if (app) $(".member.open .member-summary", app)?.click();
     }
     if (e.target.matches(".composer textarea") && !e.isComposing) {
@@ -511,6 +541,17 @@
         if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, menu?.previousElementSibling || (b.closest(".shade") && app.launcher) || b);
         go("member", app?.groupKey, member?.dataset.name);
         break;
+      case "findMessage": {
+        const row = all(".stream .message", app)[Number(b.dataset.index)];
+        dismiss(app);
+        if (!row) break;
+        row.tabIndex = -1;
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
+        row.classList.add("flash");
+        row.addEventListener("animationend", () => row.classList.remove("flash"), { once: true });
+        break;
+      }
       case "chat":
         if (app && Q.closeProfile(app)) return;
         go("chat", app?.groupKey);
@@ -554,7 +595,7 @@
         show(app, Q.panelKey($(".panel .seg [aria-pressed=true]", app).dataset.key));
         break;
       case "tab":
-        if (b.getAttribute("aria-pressed") === "true" && !app?.classList.contains("wide")) break;
+        if (b.getAttribute("aria-pressed") === "true" && !app?.classList.contains("wide") && !$(".task-detail", app)) break;
         show(app, key);
         break;
       case "complete": {

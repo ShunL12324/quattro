@@ -51,9 +51,12 @@ h1 {
 h2 {
   font: var(--heading);
 }
-strong,
-b {
+strong {
   font-weight: var(--weight-medium);
+  color: var(--text-1);
+}
+b {
+  font-weight: 400;
   color: var(--text-1);
 }
 h3 {

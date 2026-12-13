@@ -83,3 +83,10 @@
 .snippet pre:not(.single) .added {
   background: color-mix(in srgb, var(--ok) 9%, transparent);
 }
+.file-items .file .ic-chevron-right {
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+.file-items .file:is(:hover, :focus-visible) .ic-chevron-right {
+  opacity: 1;
+}

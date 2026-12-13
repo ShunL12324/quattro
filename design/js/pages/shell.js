@@ -8,27 +8,28 @@
     ["周末读书会", ""],
     ["轻舟工作室", "12"],
   ];
-  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-  const shortName = (name) => Array.from(graphemes.segment(name), (x) => x.segment).slice(0, 2).join("");
+  // The fixture's initial positions stand in for immutable group ids.
+  const groupIcon = (name) => {
+    const id = groups.findIndex(([key]) => name === key);
+    return `<span class="group-icon">${QGroupMarks.svg(id < 0 ? name : id)}</span>`;
+  };
   function refreshGroupNames(app) {
     for (const row of Q.all(".rail .group-row", app)) {
       const name = app.groupPrefs.get(row.dataset.group)?.name;
       if (!name) continue;
       const badge = $(".pill", row)?.textContent;
       const here = row.dataset.group === app.groupKey;
-      row.title = $(".clip", row).textContent = name;
-      $(".group-short", row).textContent = shortName(name);
+      $(".clip", row).textContent = name;
+      row.setAttribute("aria-description", name);
       row.setAttribute("aria-label", name + (!here && badge ? " · " + badge : ""));
       if (here) $(".group-head h2", app).title = $(".group-head h2", app).textContent = name;
     }
   }
   function groupRow([name, badge], selected = false) {
-    const short = shortName(name);
     const decision = badge?.includes("决定");
     const attention = decision || badge === "@";
-    return `<button class="group-row line ${selected ? "selected" : ""}" ${selected ? 'aria-current="true"' : ""} data-act="group" data-group="${name}" title="${name}" aria-label="${name}${!selected && badge ? " · " + badge : ""}">
-      <span class="group-icon">${i("folder", 16)}</span>
-      <span class="group-short" aria-hidden="true">${short}</span>
+    return `<button class="group-row line ${selected ? "selected" : ""}" ${selected ? 'aria-current="true"' : ""} data-act="group" data-group="${name}" ${Q.tip(name)} aria-label="${Q.esc(name)}${!selected && badge ? " · " + badge : ""}">
+      ${groupIcon(name)}
       <span class="clip fill">${name}</span>
       ${badge ? `<span class="pill${attention ? " need" : ""}">${decision ? i("beacon", 14) : ""}${badge}</span>` : ""}
     </button>`;
@@ -52,6 +53,7 @@
   const pages = {
     chat: "工作中的群聊",
     activity: "任务引用与群动态",
+    relay: "来自其他群的消息",
     story: "连续演示",
     expanded: "展开成员",
     expandedNine: "展开成员 · 9 人",
@@ -110,7 +112,7 @@
   const panelKey = (page) =>
     ({ libraryFlat: "library", libraryEmpty: "library", libraryText: "library", groupRemote: "group", organize: "library", operationError: "library", diff: "changes", changesClean: "changes", preview: "files", libraryDoc: "library" })[page] ||
     (["changes", "files", "library", "group"].includes(page) ? page : "board");
-  const wide = (key) => ["task", "preview", "diff", "libraryDoc", "libraryText", "organize"].includes(key);
+  const wide = (key) => ["preview", "diff", "libraryDoc", "libraryText", "organize"].includes(key);
   function panel(page, library) {
     const content = page === "libraryText" ? panelContent("libraryDoc", "协作约定.md")
       : library ? panelContent("library", undefined, undefined, library)
@@ -130,7 +132,7 @@
     const remote = groups.slice(4).some((g) => g[0] === group);
     const waiting = inbox ? (inbox.page === "decisionQueue" ? 2 : 1) - inbox.answers.size : 0;
     const head = `<header class="group-head"><div class="heading-in line">
-      <span class="group-icon">${i("folder", 20)}</span>
+      ${groupIcon(group)}
       <div class="heading-copy line"><h2 class="clip" title="${Q.esc(group)}">${Q.esc(group)}</h2></div>
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
       <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel", "panel-toggle")}
@@ -238,5 +240,5 @@
     if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     return app;
   }
-  Object.assign(Q, { groups, groupRow, refreshGroupNames, pages, panelContent, panelKey, pageName, wide, mount });
+  Object.assign(Q, { groups, groupIcon, groupRow, refreshGroupNames, pages, panelContent, panelKey, pageName, wide, mount });
 })();

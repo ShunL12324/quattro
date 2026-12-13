@@ -135,7 +135,8 @@ export function ChangesTab({ groupId }: { groupId: number }) {
         <section className="changes-root" key={r.path}>
           {/* the repository and its branch, on one line (the files below show what changed) */}
           <div className="branch-name" title={`${r.path} · ${t(`kind.${r.kind}`)}`}>
-            <span className="repo clip">{r.name}</span>
+            {/* a worktree is named by its branch: say it once */}
+            {r.name !== r.branch && <span className="repo clip">{r.name}</span>}
             {r.branch && (
               <>
                 <Icon name="branch" size={14} />
@@ -204,7 +205,6 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                     })
                   }
                 >
-                  <Icon name="branch" />
                   <span className="file-name">{c.subject}</span>
                 </button>
               ))}
