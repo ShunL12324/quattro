@@ -12,6 +12,10 @@
     if (bubble.matches(":popover-open")) bubble.hidePopover();
     anchor = null;
   }
+  function updateTip(el, text) {
+    el.setAttribute("aria-description", text);
+    if (el === anchor && bubble.matches(":popover-open")) bubble.textContent = text;
+  }
   function showTip(el, delay = 0) {
     hideTip();
     anchor = el;
@@ -708,5 +712,5 @@
         if (app) feedback(app, "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
     }
   });
-  Object.assign(Q, { show, answer, feedback, failure, select, fitMember });
+  Object.assign(Q, { show, answer, feedback, failure, select, fitMember, updateTip });
 })();

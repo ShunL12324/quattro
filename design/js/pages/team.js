@@ -123,12 +123,20 @@
     <b>最近步骤</b>
     ${run.recent.map((a, j) => `<div class="line"><span class="seq">${run.steps - run.recent.length + j + 1}</span>${activity(a)}</div>`).join("")}
   </div>`;
+  // The compact total is for this turn alone. Missing usage is distinct from a reported zero.
+  const countHint = (run) => `${run.steps} 步 · ${run.tokens ? fmt(sum(run.tokens)) + " tokens" : "暂未上报用量"}`;
+  function runCounts(run, inRow = false) {
+    return `<span class="run-counts" ${inRow ? "" : `tabindex="0" ${Q.tip(countHint(run))}`}>
+      <span><span data-steps>${run.steps}</span> 步</span>${run.tokens
+        ? `<span aria-hidden="true">·</span><span data-tokens aria-label="${fmt(sum(run.tokens))} tokens">${amount(sum(run.tokens))}</span>`
+        : ""}</span>`;
+  }
   function progress(name, run, details = false) {
     // The specimen's last step is already the headline. Show its predecessors newest first.
     const prior = run.recent.slice(0, -1).reverse().slice(0, 3);
     const hasUsage = run.tokens || run.context;
     const files = run.files.join(" · ");
-    return `<div class="line progress-now">${currentActivity(run.recent.at(-1), true)}<span><span data-steps>${run.steps}</span> 步</span></div>
+    return `<div class="line progress-now">${currentActivity(run.recent.at(-1), true)}${runCounts(run)}</div>
       <div class="progress stack">
         ${files ? `<span class="changed" tabindex="0" ${Q.tip(files)}>已改动 ${run.files.length} 个文件</span>` : ""}
         ${prior.length ? `<div class="stack recent" role="list" aria-label="之前的步骤">
@@ -152,7 +160,7 @@
     review: { icon: "stage-review", label: "等负责人审核 #105", when: "3分钟前" },
     boss: { icon: "beacon", label: "待你决定 #111", when: "7分钟前" },
   };
-  const liveHint = (name, run) => [name, team[name][1], team[name][3], run.recent.at(-1).slice(1).join(" ").trim()].join(" · ");
+  const liveHint = (name, run) => [name, team[name][1], team[name][3], run.recent.at(-1).slice(1).join(" ").trim(), countHint(run)].join(" · ");
   function member(name, status = "idle", { open = false, run = runs[name], waiting } = {}) {
     const role = team[name][1],
       live = status === "live",
@@ -167,13 +175,13 @@
       <div class="line waiting-for">${i(wait.icon, 14)}<span>${esc(wait.label)}</span></div></div>
       <div class="line member-tools">${btn("成员详情", "profile", "person", "mini ghost")}</div>` : "";
     const value = state ? `<span class="member-state${wait?.icon === "beacon" ? " attention" : ""}">
-        <span data-state="${state}" aria-hidden="true"></span>${time}</span>`
+        ${live ? runCounts(run, true) : ""}<span data-state="${state}" aria-hidden="true"></span>${time}</span>`
       : status === "error" ? `<span class="line alert">${i("warning", 14)}上一轮出错</span>`
       : status === "stopped" ? "已停止" : "";
     return `<article class="member ${state} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
       <button class="member-summary" data-act="${expandable ? "expand" : "profile"}" ${expandable ? `aria-expanded="${open}"` : ""} ${Q.tip(title)}>
         <span class="portrait">${av(name, 28)}</span><b class="clip">${name}</b>
-        ${name === "lead" ? "<small>负责人</small>" : ""}<span class="fill"></span>${value}
+        ${name === "lead" ? "<small>负责人</small>" : ""}${state ? "" : '<span class="fill"></span>'}${value}
       </button>
       ${expandable ? `<div class="unfold" ${open ? "" : "inert"}><div><div class="member-body stack">
         ${detail}
@@ -185,6 +193,7 @@
     ...runs.mira,
     seconds: 420,
     steps: 30,
+    tokens: [14320, 1172390, 8670, 4620],
     files: [],
     recent: [
       ["terminal", "运行", "bash -lc 'git diff --stat || { echo retry; }'"],
@@ -194,6 +203,13 @@
     ],
   };
   function roster(page) {
+    if (page === "liveCounts") return [
+      ["lead", "idle"],
+      ["mira", "live", { run: thinking }],
+      ["kai", "live"],
+      ["iris", "live"],
+      ["otto", "idle", { waiting: waits.process }],
+    ];
     if (page === "started") return [["lead", "live", { open: true, run: justStarted }], ["otto", "idle"]];
     const rows = [
       ["lead", "idle"],
@@ -217,5 +233,5 @@
     return `<div class="line section-title"><div class="line section-caption"><h3 title="共 ${rows.length} 人">成员</h3>${Q.statusSummary(working, waiting)}</div>${tool("plus", "添加成员", "recruit", "mini")}</div>
       <div class="team-list" style="--team-count:${rows.length}">${rows.map((row) => member(...row)).join("")}</div>`;
   }
-  Object.assign(Q, { runs, waits, amount, duration, elapsed, metrics, usage, liveHint, progress, activity, currentActivity, member, members, roster });
+  Object.assign(Q, { runs, waits, amount, tokenSum: sum, countHint, duration, elapsed, metrics, usage, liveHint, progress, activity, currentActivity, member, members, roster });
 })();
