@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { useForms } from "../../design/helpers";
+import { iconMotion, useForms } from "../../design/helpers";
 import { animate, arrive, delay, reduced, roll, token } from "../../design/motion";
 import { type Card, type CardStatus, type Member } from "../../lib/api";
 import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
@@ -189,6 +189,8 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       for (const row of landed) {
         const was = before.get(+row.dataset.task!)!;
         if (was.subs) foldAway(row, was.subs.copy, was.subs.height);
+        // the stage mark turns into the check where it sits, as the row settles into 已完成
+        void delay(wait).then(() => iconMotion(row.querySelector(".task-state svg"), true));
       }
       // every row, the done one too, slides to its new place; nothing lifts or scales
       for (const [row, y] of moves) {
