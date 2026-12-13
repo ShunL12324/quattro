@@ -104,6 +104,20 @@ cargo test --workspace
 (cd apps/gui && pnpm check)
 ```
 
+Before a release, also run the layout check (about a minute):
+
+```sh
+(cd apps/gui && pnpm layout)
+```
+
+It builds the app, starts a throwaway daemon with sample data (its own folder and port; no engine
+ever runs), and visits the main screens in dark and light at 960×600 and 1440×900. It reports parts
+that should share an edge but don't, text that overflows or is cut without an ellipsis, overlapping
+siblings, rows off the 32/36/44 scale, icons off the centre of their text line and uneven corners.
+Each finding gets a cropped screenshot in `apps/gui/layout-report/report.md`. Screens and states
+live in `scripts/layout/scenarios.mjs`. It uses Chrome (or Edge) and the daemon from `QUATTRO_BIN`,
+`target/release` or `~/.quattro/bin`.
+
 ### Translations
 
 Text the app shows lives in `apps/gui/src/i18n/locales/<locale>/<area>.json`, one file per area of the app. English is the reference: it types every key, and `pnpm check` holds the other languages to the same keys, plural forms and placeholders. The check also fails on text a user reads that is written in the code.

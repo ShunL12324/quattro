@@ -1,0 +1,231 @@
+// The screens and states the layout check visits. A scenario is { name, run }: `run({ page, L })`
+// brings the app into its state and returns findings ({ check, detail, box }). `L(fn, ...args)` calls
+// a check from checks.js in the page; selectors are passed as strings and resolved there.
+// Add a scenario here for a new screen, or one that returns a finding when something moves
+// (a scroll anchor, a press) for a regression.
+
+const all = (root) => [
+  ["overflow", root],
+  ["overlap", root],
+];
+const ROW_SCALE = [32, 36, 44];
+
+/** Runs a list of [check, selector, ...args] over the page and returns their findings. */
+async function checks(page, list) {
+  return page.evaluate((list) => {
+    const out = [];
+    const pick = (sel) => [...document.querySelectorAll(sel)].filter(window.__layout.visible);
+    for (const [check, sel, ...args] of list) {
+      const els = pick(sel);
+      if (check === "overflow" || check === "overlap") for (const el of els) out.push(...window.__layout[check](el));
+      else out.push(...window.__layout[check](els, ...args));
+    }
+    return out;
+  }, list);
+}
+
+const tab = async (page, label) => {
+  await page.locator(".panel-tabs:visible [role=tab]").filter({ hasText: label }).first().click();
+  await page.waitForTimeout(350);
+};
+
+export const SCENARIOS = [
+  {
+    name: "members, one open while working",
+    run: async ({ page, working }) => {
+      await tab(page, "任务");
+      await page.locator(".member:visible").filter({ hasText: working }).locator(".member-summary").first().click();
+      await page.waitForTimeout(700);
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(250);
+      const rCard = await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--r-card").trim(),
+      );
+      return checks(page, [
+        ...all(".team-surface"),
+        ["corners", ".member.open", rCard],
+        // right column of the card: elapsed time, step count, usage chevron, stop
+        [
+          "edges",
+          ".member.open",
+          "right",
+          [
+            ".member-state time",
+            ".progress-now > :last-child",
+            ".run-stats > svg",
+            ".member-tools > .btn:last-of-type",
+          ],
+          "open member card, right edge",
+        ],
+        // left text column: name, what it does now, section titles and their content
+        [
+          "edges",
+          ".member.open",
+          "left",
+          [
+            ".member-summary b.clip",
+            ".progress-now .clip",
+            ".changed h4",
+            ".changed .clip",
+            ".recent h4",
+            ".run-stats .fill",
+          ],
+          "open member card, text left edge",
+        ],
+        ["rowHeights", ".member:not(.open) .member-summary", ROW_SCALE],
+        ["iconCentre", ".member-summary, .recent-step, .progress-now"],
+      ]);
+    },
+  },
+  {
+    name: "members, collapsed",
+    run: async ({ page }) => {
+      await page.keyboard.press("Escape");
+      for (const open of await page.locator(".member.open .member-summary:visible").all()) await open.click();
+      await page.waitForTimeout(400);
+      return checks(page, [
+        ...all(".team-surface"),
+        ["rowHeights", ".member-summary", ROW_SCALE],
+        ["iconCentre", ".member-summary"],
+      ]);
+    },
+  },
+  {
+    // Every tab's content starts at the same x: the text and icons of its first column (rows
+    // draw their hover fill from the tab strip's edge, so their ink sits one row inset in).
+    name: "right panel, five tabs share a left edge",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const starts = [];
+      for (const label of ["任务", "改动", "文件", "资料", "群设置"]) {
+        await tab(page, label);
+        starts.push(
+          await page.evaluate((label) => {
+            const L = window.__layout;
+            const strip = [...document.querySelectorAll(".panel-tabs")].find(L.visible);
+            const body = strip.parentElement;
+            const s = strip.getBoundingClientRect();
+            let min = Infinity;
+            let who = "";
+            const consider = (el, r) => {
+              if (r && r.top > s.bottom && r.width > 0 && r.left < min)
+                [min, who] = [r.left, `${el.tagName.toLowerCase()}.${el.className?.baseVal ?? el.className}`];
+            };
+            const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              if (!n.textContent.trim() || strip.contains(n) || !L.visible(n.parentElement)) continue;
+              const r = document.createRange();
+              r.selectNodeContents(n);
+              consider(
+                n.parentElement,
+                [...r.getClientRects()].find((x) => x.width > 0),
+              );
+            }
+            for (const svg of body.querySelectorAll("svg"))
+              if (L.visible(svg) && !strip.contains(svg)) consider(svg, L.ink(svg));
+            const b = body.getBoundingClientRect();
+            return {
+              label,
+              x: min,
+              who,
+              box: { x: b.left, y: b.top, width: b.width, height: Math.min(b.height, 260) },
+            };
+          }, label),
+        );
+        await snap(starts.slice(-1));
+        const here = await checks(page, [
+          ...all(".panel-col"),
+          ["rowHeights", ".task-body, .document, .file, .board-stage-title", ROW_SCALE],
+          ["iconCentre", ".task-body, .document, .file"],
+        ]);
+        out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
+      }
+      const counts = new Map();
+      for (const s of starts) counts.set(Math.round(s.x * 2) / 2, (counts.get(Math.round(s.x * 2) / 2) ?? 0) + 1);
+      const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      for (const s of starts)
+        if (Math.abs(s.x - common) > 0.5)
+          out.push({
+            check: "left edge",
+            detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common} (${s.who})`,
+            box: s.box,
+            png: s.png,
+          });
+      await tab(page, "任务");
+      return out;
+    },
+  },
+  {
+    name: "task detail",
+    run: async ({ page, snap }) => {
+      await tab(page, "任务");
+      await page.locator(".task-card:visible").first().click();
+      await page.waitForTimeout(600);
+      const out = await snap(await checks(page, all(".panel-col")));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      return out;
+    },
+  },
+  {
+    name: "chat: notices, decision, attachment, markdown",
+    run: async ({ page }) => {
+      const groups = page.locator(".event-group:visible summary");
+      for (const s of await groups.all()) await s.click();
+      await page.waitForTimeout(400);
+      return checks(page, [
+        ...all(".conversation"),
+        ["iconCentre", ".event-line, .event-group > summary"],
+        ["edges", ".event-line.run-notice", "right", [".event-actions"], "failure notice actions"],
+      ]);
+    },
+  },
+  {
+    name: "rail",
+    run: async ({ page }) =>
+      checks(page, [
+        ...all(".rail"),
+        ["rowHeights", ".rail .group-row", ROW_SCALE],
+        ["iconCentre", ".rail .group-row"],
+      ]),
+  },
+  {
+    name: "settings",
+    run: async ({ page, snap }) => {
+      await page.keyboard.press("Control+Comma");
+      await page.waitForTimeout(600);
+      const out = await snap(await checks(page, all(".sheet-dialog")));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      return out;
+    },
+  },
+  {
+    name: "new group",
+    run: async ({ page, snap }) => {
+      await page.keyboard.press("Control+n");
+      await page.waitForTimeout(600);
+      const out = await snap(await checks(page, all(".sheet-dialog")));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      return out;
+    },
+  },
+  {
+    name: "search",
+    run: async ({ page, snap }) => {
+      await page.keyboard.press("Control+k");
+      await page.waitForTimeout(600);
+      const out = await snap(
+        await checks(page, [
+          ...all(".sheet-dialog"),
+          ["rowHeights", ".palette-entry", ROW_SCALE],
+          ["iconCentre", ".palette-entry"],
+        ]),
+      );
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      return out;
+    },
+  },
+];

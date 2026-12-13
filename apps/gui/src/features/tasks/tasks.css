@@ -229,12 +229,6 @@
   pointer-events: none;
 }
 
-@media (max-height: 820px) {
-  .board-stage-title {
-    min-height: var(--compact);
-  }
-}
-
 /* ------------------------------------------------------------------ a card's detail */
 
 .task-who {

@@ -130,6 +130,12 @@
   color: var(--text-3);
 }
 
+/* the leading icon's drawing, not its blank margin, sits on the panel's text edge (the folder and
+ * file glyphs start 2 px into their box); layout is untouched */
+.file > .svgbox:first-child > svg {
+  translate: calc(-1 * var(--hair)) 0;
+}
+
 .file-name {
   flex: 1;
   min-width: 0;
