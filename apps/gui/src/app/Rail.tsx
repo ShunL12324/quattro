@@ -97,7 +97,8 @@ export function Rail() {
           {waiting > 1 ? t("rail.decideCount", { count: waiting }) : t("rail.decide")}
         </span>
       ) : mentioned ? (
-        <span className="pill" title={why.join(" · ")}>
+        // a mention of the boss needs the boss, like a decision: amber; plain unread stays grey
+        <span className="pill need" title={why.join(" · ")}>
           @
         </span>
       ) : unread > 0 ? (
