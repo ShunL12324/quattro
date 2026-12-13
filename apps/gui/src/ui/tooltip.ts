@@ -68,7 +68,9 @@ export function installTooltip() {
   document.addEventListener(
     "keydown",
     (e) => {
+      // Esc closes the tip only, not the dialog or menu under it (its keydown default is the cancel)
       if (e.key === "Escape" && bubble?.matches(":popover-open")) {
+        e.preventDefault();
         e.stopPropagation();
         hide();
       }

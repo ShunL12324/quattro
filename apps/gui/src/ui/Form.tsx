@@ -1,7 +1,7 @@
 // Small shared pieces of the design's forms (design.html#layout "choice controls", detail.js row):
 // the "?" help, the switch, a two-column row (label | control) with its inline error, and a
 // dialog's footer with the primary action bottom-right and its Ctrl/⌘ Enter keycap.
-import { type ReactNode, useId } from "react";
+import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../app/platform";
@@ -48,36 +48,40 @@ export function Toggle({
   );
 }
 
-/** label | control, the "?" beside the label, an error under the control (it never moves the row). */
-export function FormRow({
+/** A form field (design/css/pages.css .sheet-dialog .field): the label column, right-aligned, with
+ * its "?"; the control; and under it a short note or the field's error, in place. */
+export function Field({
   label,
+  htmlFor,
   help,
+  note,
   error,
   children,
-  wide = false,
 }: {
-  label: ReactNode;
+  label: string;
+  htmlFor?: string;
   help?: string;
+  note?: ReactNode;
   error?: string | null;
   children: ReactNode;
-  /** the control takes the row's full width under the label (multi-line text) */
-  wide?: boolean;
 }) {
-  const id = useId();
   return (
-    <div className={`row-setting form-row ${wide ? "wide" : ""}`}>
-      <span className="line form-label" id={id}>
-        {label}
-        {help && <Help label={typeof label === "string" ? label : ""} text={help} />}
+    <div className="field">
+      <span className="lbl line">
+        {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : label}
+        {help && <Help label={label} text={help} />}
       </span>
-      <div className="form-control" role="group" aria-labelledby={id}>
-        {children}
-        {error && (
-          <small className="field-error" role="alert">
-            {error}
-          </small>
-        )}
-      </div>
+      {children}
+      {(note || error) && (
+        <span className="help line">
+          {note && <span>{note}</span>}
+          {error && (
+            <span role="alert" className="alert">
+              {error}
+            </span>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -89,41 +93,29 @@ export interface FootAction {
   busy?: boolean;
 }
 
-/** A dialog's footer: the secondary action, then the primary one bottom-right with its keycap. */
-export function DialogFoot({
-  primary,
-  secondary,
-  extra,
-}: {
-  primary: FootAction;
-  secondary?: FootAction;
-  extra?: ReactNode;
-}) {
+/** A dialog's foot (design/js/pages/settings.js footer()): the secondary action, then the primary one
+ * with its Ctrl/⌘ Enter keycap; ui/Dialog puts them at the right end and runs the primary on Ctrl/⌘ Enter. */
+export function DialogFoot({ primary, secondary }: { primary: FootAction; secondary?: FootAction }) {
   return (
-    <div className="spread fill">
-      <span className="line">{extra}</span>
-      <span className="line">
-        {secondary && (
-          <button type="button" className="btn ghost" onClick={secondary.onClick} disabled={secondary.disabled}>
-            {secondary.label}
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn primary"
-          data-submit
-          onClick={primary.onClick}
-          disabled={primary.disabled || primary.busy}
-          aria-busy={primary.busy || undefined}
-          aria-keyshortcuts={isMac ? "Meta+Enter" : "Control+Enter"}
-        >
-          {primary.label}
-          <span className="line keys" aria-hidden="true">
-            <Key k={isMac ? "⌘" : "Ctrl"} />
-            <Key k="↵" />
-          </span>
+    <>
+      {secondary && (
+        <button type="button" className="btn ghost" onClick={secondary.onClick} disabled={secondary.disabled}>
+          {secondary.label}
         </button>
-      </span>
-    </div>
+      )}
+      <button
+        type="button"
+        className="btn primary"
+        data-submit
+        onClick={primary.onClick}
+        disabled={primary.disabled || primary.busy}
+        aria-busy={primary.busy || undefined}
+        aria-keyshortcuts={isMac ? "Meta+Enter" : "Control+Enter"}
+      >
+        {primary.label}
+        <Key k={isMac ? "⌘" : "Ctrl"} />
+        <Key k="↵" />
+      </button>
+    </>
   );
 }

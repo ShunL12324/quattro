@@ -43,10 +43,9 @@
     "current": "Current turn",
     "runLog": "Run log",
     "settings": "Member settings",
-    "role": "Role",
     "noRole": "Not set",
-    "edit": "Edit",
-    "viewLog": "View log"
+    "viewLog": "View log",
+    "editRole": "Edit role"
   },
   "run": {
     "status": {
@@ -60,7 +59,6 @@
     "engine": "Engine",
     "engineHelp": "Switching starts a new session",
     "model": "Model",
-    "modelHelp": "Listed by the engine itself",
     "effort": "Reasoning effort",
     "effortHelp": "Higher is slower, and more careful",
     "instructions": "Custom instructions",

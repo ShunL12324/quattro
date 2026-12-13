@@ -65,7 +65,7 @@ export interface Resources {
       };
     };
     "palette": {
-      "placeholder": "Search groups, members, tasks, or type a command";
+      "placeholder": "Groups, members, tasks, commands…";
       "noMatch": "No matches";
       "currentGroup": "Current group";
       "settings": "Settings";
@@ -87,15 +87,17 @@ export interface Resources {
       "title": "New group";
       "create": "Create";
       "dir": {
-        "label": "Project folder";
+        "label": "Folder";
         "pick": "Choose";
-        "help": "The team reads and writes files here. To see a plan before anything changes, say \"plan first, wait for my OK\" in the chat.";
+        "help": "Members start work here. To see a plan before anything changes, tell the lead \"plan first, wait for my OK\".";
+        "access": "Members can also read and write other folders";
+        "required": "Choose a folder";
       };
       "name": {
         "label": "Group name";
         "placeholder": "Defaults to the folder name";
       };
-      "leadHint": "Takes your messages, splits the work, recruits · defaults are fine";
+      "leadHint": "Takes your messages, splits the work and staffs it. The defaults are fine.";
     };
     "update": {
       "pill": "Update {{version}}";
@@ -534,10 +536,9 @@ export interface Resources {
       "current": "Current turn";
       "runLog": "Run log";
       "settings": "Member settings";
-      "role": "Role";
       "noRole": "Not set";
-      "edit": "Edit";
       "viewLog": "View log";
+      "editRole": "Edit role";
     };
     "run": {
       "status": {
@@ -551,7 +552,6 @@ export interface Resources {
       "engine": "Engine";
       "engineHelp": "Switching starts a new session";
       "model": "Model";
-      "modelHelp": "Listed by the engine itself";
       "effort": "Reasoning effort";
       "effortHelp": "Higher is slower, and more careful";
       "instructions": "Custom instructions";
@@ -701,10 +701,8 @@ export interface Resources {
       "theme": "Theme";
       "dark": "Dark";
       "light": "Light";
-      "motion": "Motion";
-      "motionHelp": "Reduced: no looping animations and fewer transitions";
-      "full": "Full";
-      "reduced": "Reduced";
+      "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
+      "reduceMotion": "Reduce motion";
     };
     "engines": {
       "title": "Engines";

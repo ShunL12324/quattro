@@ -1,5 +1,5 @@
-// Modal dialogs on the native <dialog> element, shaped like design/'s sheet dialog (design/css/pages.css
-// .shade, .sheet-dialog): a veil, a lifted sheet, its title, a scrolling body and an optional foot.
+// Modal dialogs on the native <dialog> element, drawn with design/'s sheet dialog (design/css/pages.css
+// .sheet-dialog, js/pages/settings.js modal()): the title row, a scrolling .stack and the foot line.
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -20,7 +20,7 @@ export function DialogLayer({
   useLayoutEffect(() => {
     const dialog = layer.current!;
     dialog.showModal();
-    dialog.querySelector<HTMLElement>(".dialog-body input, .dialog-body textarea")?.focus();
+    dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
     return () => dialog.close();
   }, []);
   return (
@@ -53,25 +53,42 @@ export function Dialog({
   children,
   foot,
   width,
+  name,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   foot?: ReactNode;
   width?: number;
+  /** data-dialog, for styles that belong to one dialog (design/css/pages.css [data-dialog=…]) */
+  name?: string;
 }) {
   const { t } = useTranslation();
+  const body = useRef<HTMLDivElement>(null);
+  // the platform's scrollbar sits in the dialog padding, so fields stay aligned with the title
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (el) el.style.setProperty("--scroll-inset", (el.offsetWidth - el.clientWidth) / 2 + "px");
+  });
   return (
     <DialogLayer title={title} onClose={onClose}>
-      <div className="dialog" style={width ? { width } : undefined}>
-        <div className="dialog-head">
-          <h4>{title}</h4>
-          <button className="tool" aria-label={t("action.close")} onClick={onClose}>
+      <div className="sheet-dialog" data-dialog={name} style={width ? { width } : undefined}>
+        <div className="spread">
+          <h2 className="clip">{title}</h2>
+          <button className="tool" aria-label={t("action.close")} title={t("action.close")} onClick={onClose}>
             <Icon name="close" size={18} />
           </button>
         </div>
-        <div className="dialog-body">{children}</div>
-        {foot && <div className="dialog-foot">{foot}</div>}
+        <div className="stack" ref={body}>
+          {children}
+        </div>
+        {/* the foot's actions sit at the right end (design/js/pages/settings.js footer()) */}
+        {foot && (
+          <div className="line">
+            <span className="fill" />
+            {foot}
+          </div>
+        )}
       </div>
     </DialogLayer>
   );
