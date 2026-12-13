@@ -6,10 +6,10 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { lib, useForms } from "../../design/helpers";
+import { useForms } from "../../design/helpers";
 import { animate, arrive, delay, reduced, roll, token } from "../../design/motion";
 import { type Card, type CardStatus, type Member } from "../../lib/api";
-import { actions, EMPTY, stageCards, useStore } from "../../lib/store";
+import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
 import { TaskRow } from "./TaskRow";
 
 /** The stages in the order the board shows them. */
@@ -29,20 +29,17 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const all = top.length > 0 && done === top.length;
   const board = useRef<HTMLElement>(null);
   useLanding(board, cards, stagesOpen.done);
-  // no title under the tab: how far the board is sits at the end of the first stage shown, or on
-  // its own line once every card is done
+  // one count for the board: a ring at the end of the first stage shown, its number in the tip;
+  // once every card is done it stands on its own line and says so
   const first = ORDER.find((st) => stageCards(cards, st).length > 0);
-  const progress = (
+  const doneText = t("boardProgress", { done, total: top.length });
+  const progress = all ? (
     <span className="board-head">
-      <small aria-live="polite">
-        {all ? (
-          t("allDone")
-        ) : (
-          <>
-            {t("doneLead")} <Count value={done} className="total" /> {t("doneTail", { total: top.length })}
-          </>
-        )}
-      </small>
+      <small role="status">{t("allDone")}</small>
+      <Dial total={top.length} done={done} />
+    </span>
+  ) : (
+    <span className="board-head" role="img" aria-label={doneText} title={doneText}>
       <Dial total={top.length} done={done} />
     </span>
   );
@@ -75,7 +72,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
                 ))}
                 {list.length > shown.length && (
                   <button type="button" className="task-more" onClick={() => actions.showMoreDone()}>
-                    {t("more")} <span>{t("moreLeft", { count: list.length - shown.length })}</span>
+                    {t("more", { count: Math.min(DONE_PAGE, list.length - shown.length) })}
                   </button>
                 )}
               </div>
@@ -192,31 +189,10 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       for (const row of landed) {
         const was = before.get(+row.dataset.task!)!;
         if (was.subs) foldAway(row, was.subs.copy, was.subs.height);
-        if (was.mark && dial) {
-          const from = was.mark;
-          void delay(folds ? FOLD : 0).then(() => fly(from, dial));
-        }
       }
+      // every row, the done one too, slides to its new place; nothing lifts or scales
       for (const [row, y] of moves) {
-        if (!y) continue;
-        if (landed.includes(row)) {
-          const lift = token("lift");
-          row.classList.add("landing");
-          const run = animate(
-            row,
-            [
-              { translate: `0 ${y}px`, scale: "1", boxShadow: "none" },
-              { translate: `0 ${y}px`, scale: ".97", boxShadow: lift, offset: 0.16 },
-              { translate: "none", scale: ".97", boxShadow: lift, offset: 0.83 },
-              { translate: "none", scale: "1", boxShadow: "none" },
-            ],
-            460,
-            "flow",
-            wait,
-          );
-          if (run) run.onfinish = run.oncancel = () => row.classList.remove("landing");
-          else row.classList.remove("landing");
-        } else animate(row, [{ translate: `0 ${y}px` }, { translate: "none" }], "step", "ease", wait);
+        if (y) animate(row, [{ translate: `0 ${y}px` }, { translate: "none" }], "step", "ease", wait);
       }
       if (dial) {
         const earned = dial.querySelectorAll(".earned");
@@ -224,11 +200,10 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
         void delay(wait).then(() => {
           if (last && !dial.querySelector(".ok"))
             animate(last, [{ strokeDasharray: "0 360" }, { strokeDasharray: last.getAttribute("stroke-dasharray")! }]);
-          animate(dial, [{ scale: "1" }, { scale: "1.12" }, { scale: "1" }], "step", "settle");
           const ok = dial.querySelector(".ok");
           if (ok) {
             animate(ok, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], "step", "ease", 160);
-            arrive(el.querySelector(".board-title h3"));
+            arrive(el.querySelector(".board-head small"));
           }
         });
       }
@@ -273,29 +248,4 @@ function foldAway(row: HTMLElement, copy: Node, height: number) {
   const fold = animate(list, [{ height: height + "px" }, { height: "0px" }], FOLD, "flow");
   if (fold) fold.onfinish = fold.oncancel = () => list.remove();
   else list.remove();
-}
-
-/** A check flying from a card's stage mark into the ring (design: `.flight`). */
-function fly(from: DOMRect, dial: SVGElement) {
-  const to = dial.getBoundingClientRect();
-  const dx = to.x + to.width / 2 - from.x - from.width / 2;
-  const dy = to.y + to.height / 2 - from.y - from.height / 2;
-  const dot = document.createElement("span");
-  dot.className = "flight";
-  dot.innerHTML = (lib("QIcons").icon as (n: string, o: object) => string)("check", { size: 14 });
-  dot.style.left = from.x + from.width / 2 - 9 + "px";
-  dot.style.top = from.y + from.height / 2 - 9 + "px";
-  document.body.append(dot);
-  const pass = animate(
-    dot,
-    [
-      { transform: "none" },
-      { transform: `translate(${dx * 0.35}px,${dy * 0.82}px) scale(.5)`, offset: 0.52 },
-      { transform: `translate(${dx}px,${dy}px) scale(.21)` },
-    ],
-    "shift",
-    "flow",
-  );
-  if (pass) pass.onfinish = pass.oncancel = () => dot.remove();
-  else dot.remove();
 }

@@ -1,13 +1,14 @@
-// A card on the board (design: `.task-card`): its stage mark, its title (two lines at most) and one
-// line of facts — who has it, what holds it up (受阻, 待你决定, the cards it waits on), a parent's
-// subtasks done, its number. A parent in progress lists its subtasks under it. A click opens the
-// card's detail.
+// A card on the board (design: `.task-card`): one row — its stage mark, its title, what holds it up
+// (受阻, 待你决定, the cards it waits on), a parent's subtasks done, and who has it. Its number, full
+// title and owner are in the row's tip. A parent in progress lists its unfinished subtasks under it.
+// A click opens the card's detail.
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 import { stageIcon } from "./stage";
 
 export function TaskRow({
@@ -31,6 +32,8 @@ export function TaskRow({
     return ids.length ? cards.filter((c) => ids.includes(c.id)) : [];
   }, [cards, card.children]);
   const kidsDone = kids.filter((k) => k.status === "done").length;
+  const open = kids.filter((k) => k.status !== "done");
+  const owner = card.assignee ?? t("unassigned");
   const waiting = done ? [] : (card.waiting_on ?? []);
 
   // a card pointed at (left its detail, or named elsewhere) comes into view
@@ -48,11 +51,20 @@ export function TaskRow({
       <span className="task-state" title={t(`common:stage.${card.status}`)}>
         {done ? <Icon name="check" size={18} /> : <Icon name={stageIcon(card)} size={21} />}
       </span>
-      <button type="button" className="task-body" onClick={() => actions.openCard(card.id)}>
-        <span className="task-title" title={card.title}>
-          {card.title}
-        </span>
-        <span className="task-meta">
+      <button
+        type="button"
+        className="task-body line"
+        onClick={() => actions.openCard(card.id)}
+        {...tip(`#${card.id}  ${card.title} · ${owner}`)}
+      >
+        <span className="task-title clip fill">{card.title}</span>
+        <TaskTags card={card} waiting={waiting} />
+        {kids.length > 0 && (
+          <small className="task-count">
+            {kidsDone} / {kids.length}
+          </small>
+        )}
+        <span className="line task-owner">
           {card.assignee ? (
             <>
               <Avatar
@@ -61,29 +73,16 @@ export function TaskRow({
                 size="sm"
                 typing={!done && busy.has(card.assignee)}
               />
-              <span
-                className="task-owner"
-                title={card.assignee in forms ? undefined : t("leftTitle", { name: card.assignee })}
-              >
-                {card.assignee}
-              </span>
+              <small>{card.assignee}</small>
             </>
           ) : (
-            <span className="task-owner none">{t("unassigned")}</span>
+            <small className="none">{owner}</small>
           )}
-          <TaskTags card={card} waiting={waiting} />
-          <span className="fill" />
-          {kids.length > 0 && (
-            <span className="task-count" title={t("progress", { done: kidsDone, total: kids.length })}>
-              {kidsDone} / {kids.length}
-            </span>
-          )}
-          <span className="task-id">#{card.id}</span>
         </span>
       </button>
-      {kids.length > 0 && !done && (
+      {open.length > 0 && !done && (
         <div className="subtasks">
-          {kids.map((k) => (
+          {open.map((k) => (
             <div className="subtask" key={k.id} data-sub={k.id}>
               <span className="task-state" title={t(`common:stage.${k.status}`)}>
                 <Icon name={stageIcon(k)} size={16} />
