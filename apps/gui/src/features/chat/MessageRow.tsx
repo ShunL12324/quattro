@@ -310,7 +310,7 @@ export const MessageRow = memo(function MessageRow({
       <article ref={row} className="message" tabIndex={-1} id={chatMessageId(groupId, m.id)}>
         {/* another group's lead: that group's mark, its lead's own name, where it came from */}
         {from ? (
-          <RelayAvatar group={from.group} />
+          <RelayAvatar from={from} groupId={groupId} />
         ) : (
           <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
         )}

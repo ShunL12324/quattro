@@ -8,13 +8,43 @@ import { fileName } from "../../lib/format";
 import { ActionLine, Roll, RunMetrics } from "../runs/RunParts";
 import { useNow } from "./runs";
 
+/** Brings an opened steps list into view as it grows (design/js/interactions.js, toggle): only the
+ *  history scrolls, only as far as needed, never past the line itself, and it stops as soon as the
+ *  list fits or the reader scrolls themselves. */
+function reveal(steps: HTMLDetailsElement) {
+  if (!steps.open) return;
+  const history = steps.closest<HTMLElement>(".history");
+  if (!history) return;
+  const composer = history.closest(".conversation")?.querySelector(".composer");
+  const cancel = new AbortController();
+  const stop = () => {
+    watch.disconnect();
+    cancel.abort();
+  };
+  const watch = new ResizeObserver(() => {
+    if (!steps.open || !steps.isConnected || !history.clientHeight) return stop();
+    const box = history.getBoundingClientRect();
+    const floor = Math.min(box.bottom, composer?.getBoundingClientRect().top ?? box.bottom);
+    const row = steps.getBoundingClientRect();
+    const room = row.top - box.top - 44;
+    const delta = Math.min(row.bottom - floor + 16, room);
+    const last = steps.lastElementChild?.getBoundingClientRect().bottom ?? row.bottom;
+    const revealed = row.bottom >= last - 1;
+    if (delta > 0) history.scrollTop += delta;
+    if (room < 1 || revealed) stop();
+  });
+  for (const type of ["wheel", "pointerdown", "keydown"])
+    history.addEventListener(type, stop, { passive: true, signal: cancel.signal });
+  watch.observe(steps);
+}
+
 export function Steps({ run }: { run: Run }) {
   const { t } = useTranslation("chat");
   const live = run.status === "running";
   const now = useNow(live);
   const recent = run.recent ?? [];
   return (
-    <details className="steps">
+    <details className="steps" onToggle={(e) => reveal(e.currentTarget)}>
       <summary className="steps-head" title={t("run.recent")}>
         {live ? (
           <span className="rhythm">

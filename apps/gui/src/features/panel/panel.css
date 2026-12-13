@@ -166,12 +166,6 @@
   min-width: 0;
 }
 
-.team-surface h3 {
-  margin: 0;
-  font: var(--panel-title);
-  color: var(--text-1);
-}
-
 .team-surface small {
   font: var(--meta);
   color: var(--text-3);

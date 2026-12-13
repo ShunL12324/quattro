@@ -14,6 +14,13 @@ export function Icon({ name, size = 16 }: { name: string; size?: number }) {
   return <Svg html={html} />;
 }
 
+/** A group's mark: one of the design's small pictures, chosen by a stable key (the group's id, or a
+ *  computer-and-group key for one this app does not list), never by its name. */
+export function GroupMark({ id }: { id: number | string }) {
+  const html = useMemo(() => (lib("QGroupMarks").svg as (k: number | string) => string)(id), [id]);
+  return <span className="group-icon" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
 export type EngineId = "claude" | "codex" | "agy";
 export function EngineMark({ id, size = 14, color = false }: { id: string; size?: number; color?: boolean }) {
   const html = useMemo(

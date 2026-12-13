@@ -42,6 +42,11 @@ Q.sections.icons = (el) => {
     ) +
     part(list.length + " 枚图标", "图标和动作按名称配对。图形回到原稿，状态另外通过文字、选中底和方向表达。", groups) +
     part(
+      "群图标",
+      "十二种轮廓与六种低饱和配色来自同一套图形。用电脑和群的固定编号选取，跨群消息、搜索和侧栏共用。群名变化时保持图标。多台电脑有同名群时，仍需保留来源电脑的名称。",
+      sample("窄栏 · 20 px", `<div class="line wrap">${Array.from({ length: 12 }, (_, j) => QGroupMarks.svg(j)).join("")}</div>`),
+    ) +
+    part(
       "四季布偶",
       "负责人固定为林鹿。其余成员从未分配的布偶中选取，按身份保存。小于 40 px 隐藏细针脚，保留主要轮廓。悬停头像能看到表情。",
       `<div class="plate glyphs">${QAvatars.FORM_IDS.map((n) => `<div class="glyph">${av(n, 58)}<small>${QAvatars.FORMS[n].cn}</small></div>`).join("")}</div>` +
