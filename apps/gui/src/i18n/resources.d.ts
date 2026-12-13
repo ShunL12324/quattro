@@ -201,7 +201,7 @@ export interface Resources {
       "less": "Hide the note";
     };
     "composer": {
-      "placeholder": "Say what you need — without @, it goes to the lead.";
+      "placeholder": "Message";
       "everyone": "Everyone (rarely needed)";
       "busy": "busy";
       "pastedImage": "pasted-image.png";
@@ -212,7 +212,7 @@ export interface Resources {
       "uploading": "Uploading {{percent}}%";
       "remove": "Remove";
       "attach": "Attach files (or drop / paste them)";
-      "mention": "Mention a member (@)";
+      "mention": "Mention a member (otherwise it goes to the lead)";
       "send": "Send · Enter (Shift+Enter for a new line)";
       "dropHint": "Drop to attach";
       "menuMention": "Mention a member · wakes them up";
@@ -299,12 +299,13 @@ export interface Resources {
       "options": "Options";
       "recommended": "Suggested";
       "otherReply": "Other reply";
-      "confirm": "Confirm answer";
+      "confirm": "Confirm";
       "sending": "Sending your answer";
       "reply": "Reply";
       "answered": "Answered";
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
+      "more": "Details";
     };
   };
   "common": {

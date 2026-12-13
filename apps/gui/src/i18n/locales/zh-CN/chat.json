@@ -26,7 +26,7 @@
     "less": "收起备注"
   },
   "composer": {
-    "placeholder": "说你要什么。不 @ 人就交给负责人。",
+    "placeholder": "发消息",
     "everyone": "全体成员（很少需要）",
     "busy": "忙",
     "pastedImage": "粘贴的图片.png",
@@ -37,7 +37,7 @@
     "uploading": "上传中 {{percent}}%",
     "remove": "移除",
     "attach": "附件（也可以拖入或粘贴）",
-    "mention": "提到成员 (@)",
+    "mention": "提及成员，默认发给负责人",
     "send": "发送 · Enter（Shift+Enter 换行）",
     "dropHint": "松开即可附加",
     "menuMention": "提到成员 · 会叫醒对方",
@@ -120,11 +120,12 @@
     "options": "选项",
     "recommended": "建议",
     "otherReply": "其他回复",
-    "confirm": "确认答复",
+    "confirm": "确认",
     "sending": "正在提交答复",
     "reply": "回复",
     "answered": "已答复",
     "answeredWith": "已答复 · {{choice}}",
-    "yourAnswer": "你的答复"
+    "yourAnswer": "你的答复",
+    "more": "查看说明"
   }
 }

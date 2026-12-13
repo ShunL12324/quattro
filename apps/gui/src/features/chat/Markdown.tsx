@@ -3,7 +3,6 @@ import { autolinksExtension } from "@tanstack/markdown/extensions/autolinks";
 import { renderMarkdownReact } from "@tanstack/markdown/react";
 import { Children, isValidElement, type ReactNode, useMemo } from "react";
 
-import { Icon } from "../../design";
 import i18n from "../../i18n";
 import { type Card, errorText, inTauri } from "../../lib/api";
 import { actions } from "../../lib/store";
@@ -132,8 +131,7 @@ function render(md: string, cards: Card[]): ReactNode {
               title={i18n.t("chat:markdown.openLibrary", { name })}
               onClick={() => actions.openLibrary(name)}
             >
-              <Icon name="library" size={14} />
-              <span className="ref-txt">{children}</span>
+              {children}
             </button>
           );
         }
@@ -150,13 +148,7 @@ function render(md: string, cards: Card[]): ReactNode {
               title={i18n.t("chat:markdown.openTask", { id: c.id, title: c.title })}
               onClick={() => actions.openCard(c.id)}
             >
-              <Icon
-                name={c.status === "done" ? "stage-done" : c.status === "doing" ? "stage-active" : "stage-queued"}
-                size={14}
-              />
-              <span className="ref-txt">
-                #{c.id} {c.title}
-              </span>
+              #{c.id} {c.title}
             </button>
           ) : (
             <>{children}</>
