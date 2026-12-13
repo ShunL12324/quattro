@@ -12,6 +12,9 @@ export type ScrollAnchor = { id: string; offset: number } | null;
 
 const reverse = (history: HTMLElement) => getComputedStyle(history).flexDirection === "column-reverse";
 
+/** Whether the browser's scroll anchoring holds the rows in view (the scroller then runs from the top). */
+export const anchors = (history: HTMLElement) => !reverse(history);
+
 /** Whether the newest message's end is in view. */
 export function atEnd(history: HTMLElement) {
   if (reverse(history)) return history.scrollTop >= -1;
@@ -41,7 +44,7 @@ export function captureAnchor(history: HTMLElement): ScrollAnchor {
 }
 
 export function restoreAnchor(history: HTMLElement, anchor: ScrollAnchor) {
-  // by id: an event line folded into 'N 条动态' since is a new element inside that group's line
+  // by id: an event line folded into a group of events since is a new element inside that group's line
   const found = anchor && history.querySelector(`#${CSS.escape(anchor.id)}`);
   const row = found?.closest(".stream > [id]");
   if (!anchor || !row) return toEnd(history);
