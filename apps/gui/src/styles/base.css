@@ -126,3 +126,13 @@ button.taskref {
 .t-danger {
   color: var(--danger);
 }
+
+/* A theme change cross-fades the whole window (lib/prefs.ts); colours change once, under the fade. */
+:root[data-swap="theme"]::view-transition-old(root),
+:root[data-swap="theme"]::view-transition-new(root) {
+  animation-duration: var(--fade);
+}
+
+:root[data-swap="theme"] * {
+  transition: none !important;
+}

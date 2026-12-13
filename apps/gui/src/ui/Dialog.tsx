@@ -4,7 +4,28 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
+import { reduced } from "../design/motion";
 import { useScrollEdges } from "./scrollEdges";
+
+/** A closing dialog fades out as a copy of its layer, left over the page for 90 ms (overlays.css
+ *  .dialog-layer.leaving): it takes no input, and fields keep what was typed in them. */
+function leaveLayer(dialog: HTMLDialogElement) {
+  if (reduced() || !dialog.isConnected) return;
+  const copy = document.createElement("div");
+  copy.className = `${dialog.className} outgoing leaving`;
+  copy.setAttribute("open", "");
+  copy.setAttribute("aria-hidden", "true");
+  for (const child of dialog.children) copy.append(child.cloneNode(true));
+  const typed = dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
+  copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea").forEach((field, i) => {
+    field.value = typed[i]?.value ?? "";
+  });
+  for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+  document.body.append(copy);
+  const done = () => copy.remove();
+  copy.addEventListener("animationend", done, { once: true });
+  setTimeout(done, 1000);
+}
 
 export function DialogLayer({
   title,
@@ -23,7 +44,10 @@ export function DialogLayer({
     const dialog = layer.current!;
     dialog.showModal();
     dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
-    return () => dialog.close();
+    return () => {
+      leaveLayer(dialog);
+      dialog.close();
+    };
   }, []);
   return (
     <dialog
