@@ -166,13 +166,6 @@
   min-width: 0;
 }
 
-/* a section's label, not a title: only the current page or dialog title is semibold */
-.team-surface h3 {
-  margin: 0;
-  font: var(--item);
-  color: var(--text-1);
-}
-
 .team-surface small {
   font: var(--meta);
   color: var(--text-3);
