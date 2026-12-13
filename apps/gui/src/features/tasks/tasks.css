@@ -111,7 +111,11 @@
 }
 
 .task-more:hover {
-  background: var(--inset);
+  background: var(--surface-hover);
+}
+
+.task-more:active {
+  background: var(--surface-press);
 }
 
 /* ------------------------------------------------------------------ a card */
@@ -119,6 +123,10 @@
 .task-card:has(> .task-body:hover),
 .task-card.marked {
   background: var(--surface-hover);
+}
+
+.task-card:has(> .task-body:active) {
+  background: var(--surface-press);
 }
 
 /* done is grey like every other stage: colour is kept for what needs the boss */
@@ -319,7 +327,12 @@
 
 .task-link:not(:disabled):hover,
 .task-msg:hover {
-  background: var(--inset);
+  background: var(--surface-hover);
+}
+
+.task-link:not(:disabled):active,
+.task-msg:active {
+  background: var(--surface-press);
 }
 
 .task-msg {
@@ -411,8 +424,12 @@
 }
 
 .fold-toggle:hover {
-  background: var(--inset);
+  background: var(--surface-hover);
   color: var(--text-1);
+}
+
+.fold-toggle:active {
+  background: var(--surface-press);
 }
 
 .fold-toggle svg {

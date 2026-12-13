@@ -96,11 +96,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
           }}
         />
       </Setting>
-      <Setting
-        label={t("settings.cwd")}
-        help={t("settings.cwdHint")}
-        note={remote ? t("settings.cwdRemote") : undefined}
-      >
+      <Setting label={t("settings.cwd")} help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}>
         {remote ? (
           <div className="pset-static mono">{group.cwd}</div>
         ) : (

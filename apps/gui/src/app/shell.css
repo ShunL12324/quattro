@@ -438,6 +438,10 @@
     background: var(--surface-hover);
   }
 
+  .decision-list button:active {
+    background: var(--surface-press);
+  }
+
   .decision-list time {
     flex: none;
     font: var(--meta);

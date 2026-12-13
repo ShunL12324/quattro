@@ -16,6 +16,7 @@ import { actions, EMPTY, useStore } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
 import { confirmAction } from "../../ui/confirmAction";
 import { Dialog } from "../../ui/Dialog";
+import { Tally } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
@@ -211,7 +212,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
           <summary className="line" title={folder}>
             <Icon name="folder" />
             <span className="clip">{folder}</span>
-            <small>{folders.get(folder)!.length}</small>
+            <Tally count={folders.get(folder)!.length} />
             <span className="fill" />
             <Icon name="chevron-right" size={14} />
           </summary>

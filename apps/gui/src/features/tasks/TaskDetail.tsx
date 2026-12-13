@@ -12,6 +12,7 @@ import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus"
 import { fullTime, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { Help } from "../../ui/Form";
+import { Tally } from "../../ui/Status";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
 import { relatedText, stageIcon } from "./stage";
@@ -107,7 +108,8 @@ export function TaskDetail({ card }: { card: Card }) {
         {kids.length > 0 && (
           <section className="task-sec">
             <h4 className="line">
-              {t("links.children")} · {kidsDone} / {kids.length}
+              {t("links.children")}
+              <Tally count={kidsDone} total={kids.length} className="task-count" />
               <Help label={t("links.children")} text={t("parentHint")} />
             </h4>
             <div className="detail-tasks">

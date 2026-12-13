@@ -161,14 +161,9 @@
 .team-surface .section-caption {
   display: flex;
   flex: 1;
-  align-items: baseline;
-  gap: var(--tight);
+  align-items: center;
+  gap: var(--sm);
   min-width: 0;
-}
-
-.team-surface .section-caption .fill {
-  flex: 1;
-  text-align: right;
 }
 
 .team-surface h3 {
@@ -193,6 +188,7 @@
 /* the open card clips its rows to its own corners, all four */
 .member.open {
   overflow: clip;
+  border-radius: var(--r-card);
   background: var(--selected);
 }
 

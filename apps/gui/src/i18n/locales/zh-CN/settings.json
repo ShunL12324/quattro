@@ -60,11 +60,12 @@
     "logout": "退出登录",
     "windowOpen": "推送窗口剩约 {{hours}} 小时 · 已用 {{sent}}/{{budget}}",
     "windowOpenFree": "推送窗口剩约 {{hours}} 小时",
-    "windowClosed": "推送窗口未开启：在{{channel}}给机器人发一条消息即可",
+    "windowClosed": "在{{channel}}给机器人发一条消息即可开启。",
     "held_other": "{{count}} 条推送暂存，等你在那边发消息后补发",
     "groups": "接入的群",
     "noGroups": "还没有群接入：在群设置里选，或在{{channel}}发 /list",
-    "focused": "当前"
+    "focused": "当前",
+    "windowClosedShort": "推送未开启"
   },
   "remote": {
     "title": "远程控制",

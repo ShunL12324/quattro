@@ -178,11 +178,17 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   }
 
   const hours = hoursUntil(ch.window_ends_at);
-  const status = !ch.window_open
-    ? t("im.windowClosed", { channel: name })
-    : ch.budget === null
-      ? t("im.windowOpenFree", { hours })
-      : t("im.windowOpen", { hours, sent: ch.sent, budget: ch.budget });
+  const status = !ch.window_open ? (
+    // closed: say so, and how to open it behind the "?"
+    <span className="line">
+      {t("im.windowClosedShort")}
+      <Help label={t("im.windowClosedShort")} text={t("im.windowClosed", { channel: name })} />
+    </span>
+  ) : ch.budget === null ? (
+    t("im.windowOpenFree", { hours })
+  ) : (
+    t("im.windowOpen", { hours, sent: ch.sent, budget: ch.budget })
+  );
   return (
     <div className="aset-im">
       <Row title={name} help={status}>

@@ -10,6 +10,7 @@ import { iconMotion, useForms } from "../../design/helpers";
 import { animate, arrive, delay, reduced, roll, token } from "../../design/motion";
 import { type Card, type CardStatus, type Member } from "../../lib/api";
 import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
+import { Tally } from "../../ui/Status";
 import { TaskRow } from "./TaskRow";
 
 /** The stages in the order the board shows them. */
@@ -61,7 +62,9 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
               onClick={() => actions.setStageOpen(st, !open)}
             >
               <b>{t(`common:stage.${st}`)}</b>
-              <Count value={list.length} className="board-count" />
+              <Tally count={list.length} className="count">
+                <Count value={list.length} className="board-count" />
+              </Tally>
               {st === first && !all && progress}
               <Icon name="chevron-right" size={14} />
             </button>

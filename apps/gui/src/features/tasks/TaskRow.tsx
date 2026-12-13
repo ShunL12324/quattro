@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { type Card } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
+import { Tally } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { stageIcon } from "./stage";
 
@@ -59,11 +60,7 @@ export function TaskRow({
       >
         <span className="task-title clip fill">{card.title}</span>
         <TaskTags card={card} waiting={waiting} />
-        {kids.length > 0 && (
-          <small className="task-count">
-            {kidsDone} / {kids.length}
-          </small>
-        )}
+        {kids.length > 0 && <Tally count={kidsDone} total={kids.length} className="task-count" />}
         <span className="line task-owner">
           {card.assignee ? (
             <>
