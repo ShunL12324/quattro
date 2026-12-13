@@ -3,7 +3,7 @@
 }
 .composer {
   background: var(--surface-panel);
-  border-radius: var(--r-card);
+  border-radius: var(--r-block);
   position: relative;
   padding: var(--md);
   transition: box-shadow var(--step);
@@ -67,7 +67,7 @@
   box-shadow: var(--lift);
   padding: var(--tight);
   width: min(288px, 100%);
-  border-radius: var(--r-card);
+  border-radius: var(--r-block);
   gap: var(--hair);
   z-index: var(--z-menu);
   animation: arrive var(--fade) var(--ease);

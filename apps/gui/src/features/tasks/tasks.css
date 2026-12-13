@@ -170,7 +170,7 @@
   flex: none;
   height: var(--xl);
   padding: 0 var(--sm);
-  border-radius: 7px;
+  border-radius: var(--r-inline);
   background: var(--surface-hover);
   font: var(--meta);
   color: var(--text-2);
@@ -205,7 +205,7 @@
   flex: 1;
   min-width: 0;
   padding: var(--xs) 0;
-  border-radius: 8px;
+  border-radius: var(--r-inline);
   font: var(--meta);
   color: var(--text-3);
   text-align: left;

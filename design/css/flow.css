@@ -10,7 +10,7 @@
   position: absolute;
   transform-origin: 0 50%;
   z-index: -1;
-  border-radius: 11px;
+  border-radius: var(--r-button);
   background: var(--selected);
 }
 .seg:has(.thumb) [aria-pressed="true"] {

@@ -24,12 +24,12 @@ window.Q = (() => {
       : btn("操作", "actions", "more", "mini ghost", `aria-label="${esc(label)}" ${attrs}`);
     return trigger + `<div class="menu action-pop" popover="auto" role="menu" aria-label="${esc(label)}">
       ${items.map(([text, act, icon, key]) =>
-        `<button class="menu-item" role="menuitem" tabindex="-1" data-act="${act}" aria-keyshortcuts="${key}">
+        `<button class="menu-item${act.startsWith("delete") ? " destructive" : ""}" role="menuitem" tabindex="-1" data-act="${act}" aria-keyshortcuts="${key}">
           ${i(icon)}<span class="nm">${text}</span>${keycap(key)}</button>`,
       ).join("")}</div>`;
   };
-  const toggle = (label, on = true) =>
-    `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="toggle"></button>`;
+  const toggle = (label, on = true, act = "toggle") =>
+    `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="${act}"></button>`;
   const seg = (items, current, action = "select", label = "") =>
     `<div class="seg"${label ? ` role="group" aria-label="${esc(label)}"` : ""}>${items.map(([key, name, icon]) => `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${name}</button>`).join("")}</div>`;
   const team = {

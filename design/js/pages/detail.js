@@ -101,9 +101,11 @@
         </div>
         <div class="field" data-local>
           <span class="lbl line">消息通道${Q.help("消息通道", "负责人可推送消息到你的手机。你在手机上的回复会进这个群。")}</span>
-          <select name="channel" aria-label="消息通道">
-            <option value="">不接入</option><option value="wechat">微信</option><option value="feishu">飞书 · 未登录</option>
-          </select>
+          ${Q.choice("消息通道", [
+            { id: "", name: "不接入" },
+            { id: "wechat", name: "微信" },
+            { id: "feishu", name: "飞书", tag: "未登录", note: true },
+          ], "", 'name="channel"')}
         </div>
         <div class="line" data-local><span class="fill"></span>${Q.actions("群操作", [["删除群…", "deleteGroup", "trash", "D"]])}</div>
       </div>
@@ -132,7 +134,8 @@
     }
     for (const input of Q.all("[name]", fields)) {
       const field = input.name;
-      input.value = values[field];
+      if (field === "channel") Q.setChoice(input, values[field]);
+      else input.value = values[field];
       if (field === "cwd") input.title = input.value;
       if (field === "budget") {
         input.oninput = () => {

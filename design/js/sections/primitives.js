@@ -107,7 +107,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "控件圆角",
-      "分区用直线。选中行与控件保留小圆角，输入区与弹窗用 18 px。浮层由一圈细边、近影和漫射阴影叠成。",
+      "分栏用直线。复选框和键帽 4 px，输入框、按钮和提示 6 px，列表行与分段底槽 8 px，菜单与卡片 10 px，输入区和消息气泡 12 px，弹窗 14 px。菜单内缩 4 px，选项用 6 px，内外圆心对齐。原生窗口外角由系统绘制。",
       sample("内外轮廓", grouping("r-inline r-button r-row r-card r-block r-modal", "corner")),
     ) +
     part(
