@@ -97,7 +97,11 @@
       const seconds = Number(el.dataset.seconds) + Math.floor((Date.now() - now) / 1000);
       if (el.classList.contains("elapsed")) {
         const text = Q.elapsed(seconds);
-        if (el.textContent !== text) el.textContent = text;
+        if (el.textContent !== text) {
+          const row = el.closest(".member-summary");
+          if (row) updateTip(row, row.getAttribute("aria-description").replace(Q.workDuration(el.textContent), Q.workDuration(text)));
+          el.textContent = text;
+        }
       } else Q.roll(el, Q.duration(seconds));
     });
   }, 1000);
