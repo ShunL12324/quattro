@@ -238,8 +238,10 @@
     color: var(--text-4);
   }
 
-  .group-icon {
-    color: var(--text-3);
+  /* a group's own mark, at the icon column's size in the rail (its colours are the drawing's) */
+  .rail .group-icon svg {
+    width: var(--lg);
+    height: var(--lg);
   }
 
   /* badges: a decision waiting (amber), an @, the unread count; the open group shows none */
@@ -570,7 +572,6 @@
     .rail .fill,
     .rail .pill,
     .rail small,
-    .rail .group-icon,
     .rail > .spread .btn > .clip,
     .rail-label.host-label > .clip,
     .rail-label .away-state {
@@ -583,10 +584,14 @@
       display: contents;
     }
 
-    .rail .group-short {
-      display: block;
-      font: var(--control);
-      white-space: nowrap;
+    /* the narrow rail keeps each group's mark, a little larger; the name is in the tip */
+    .rail .group-icon {
+      width: auto;
+    }
+
+    .rail .group-icon svg {
+      width: var(--xl);
+      height: var(--xl);
     }
 
     .search,
@@ -596,8 +601,9 @@
       padding-inline: 0;
     }
 
-    /* a decision waiting in another group: an amber dot on its row; the update's dot on 设置 */
-    .group-row:not(.selected):has(.pill.need)::after,
+    /* unread in another group: a grey dot on its row, amber when it needs the boss; the update's dot
+     * on 设置 */
+    .group-row:not(.selected):has(.pill)::after,
     .update-dot {
       position: absolute;
       top: var(--xs);
@@ -607,8 +613,13 @@
       border-radius: 50%;
     }
 
-    .group-row:not(.selected):has(.pill.need)::after {
+    .group-row:not(.selected):has(.pill)::after {
       content: "";
+      box-shadow: 0 0 0 var(--stroke) var(--surface-main);
+      background: var(--text-3);
+    }
+
+    .group-row:not(.selected):has(.pill.need)::after {
       background: var(--signal);
     }
 

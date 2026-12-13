@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../design";
+import { GroupMark, Icon } from "../design";
 import { animate } from "../design/motion";
 import type { Group, RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
@@ -16,8 +16,6 @@ import { isMac } from "./platform";
 
 const MOD = isMac ? "⌘" : "Ctrl";
 
-/** A group's first two characters: its mark in the narrow rail, where names are hidden. */
-const short = (name: string) => Array.from(name.trim()).slice(0, 2).join("");
 
 export function Rail() {
   const { t } = useTranslation("app");
@@ -124,12 +122,7 @@ export function Rail() {
         onFocus={() => !away && actions.prepareGroup(g.id)}
         onClick={() => void actions.open(g.id)}
       >
-        <span className="group-icon">
-          <Icon name="folder" size={16} />
-        </span>
-        <span className="group-short" aria-hidden="true">
-          {short(g.name)}
-        </span>
+        <GroupMark id={g.id} />
         <span className="clip fill">{g.name}</span>
         {badge}
       </button>

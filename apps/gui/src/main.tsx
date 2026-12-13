@@ -8,6 +8,7 @@ import "@design/js/lib/avatars.js";
 import "@design/js/lib/engines.js";
 import "@design/js/lib/logo.js";
 import "@design/js/lib/wordmark.js";
+import "@design/js/lib/groups.js";
 import "@design/js/icon-motion.js";
 
 import React from "react";
