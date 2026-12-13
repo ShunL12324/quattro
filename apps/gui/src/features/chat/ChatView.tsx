@@ -6,10 +6,11 @@ import { useTranslation } from "react-i18next";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId } from "../../lib/focus";
-import { roleLabel } from "../../lib/format";
+import { dayLabel, roleLabel } from "../../lib/format";
+import { noticeOf } from "../../lib/notice";
 import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
-import { MessageRow, type Receipt } from "./MessageRow";
+import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { MessageStream } from "./MessageStream";
 import { captureAnchor, restoreAnchor, type ScrollAnchor } from "./scrollAnchor";
 
@@ -153,26 +154,38 @@ export function ChatView({ groupId }: { groupId: number }) {
       >
         <MessageStream history={scroller} first={first} last={shown[shown.length - 1]?.id}>
           {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
-          {shown.slice(start).map((m, i) => (
-            <MessageRow
-              key={m.id}
-              m={m}
-              prev={i ? shown[start + i - 1] : undefined}
-              forms={forms}
-              role={roles[m.sender]}
-              names={names}
-              cards={cards}
-              groupId={groupId}
-              waiting={waiting.has(m.id)}
-              choice={choices.get(m.id)}
-              reply={replies.get(m.id)}
-              quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
-              readBy={receipts.get(m.id)?.read}
-              unreadBy={receipts.get(m.id)?.unread}
-              fresh={baseline !== null && m.id > baseline}
-              showsRun={lastOfRun.has(m.id)}
-            />
-          ))}
+          {/* runs of ordinary events fold into one 'N 条动态' line (design .event-group); a day, a
+           * message or a failure ends a run, and the first row shown is never folded (paging
+           * watches it) */}
+          {foldEvents(shown, start).map((part) => {
+            const one = (m: Message, i: number) => (
+              <MessageRow
+                key={m.id}
+                m={m}
+                prev={i ? shown[start + i - 1] : undefined}
+                forms={forms}
+                role={roles[m.sender]}
+                names={names}
+                cards={cards}
+                groupId={groupId}
+                waiting={waiting.has(m.id)}
+                choice={choices.get(m.id)}
+                reply={replies.get(m.id)}
+                quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
+                readBy={receipts.get(m.id)?.read}
+                unreadBy={receipts.get(m.id)?.unread}
+                fresh={baseline !== null && m.id > baseline}
+                showsRun={lastOfRun.has(m.id)}
+              />
+            );
+            return part.length === 1 ? (
+              one(part[0].m, part[0].i)
+            ) : (
+              <EventGroup key={`g${part[0].m.id}`} groupId={groupId} first={part[0].m.id} count={part.length}>
+                {part.map(({ m, i }) => one(m, i))}
+              </EventGroup>
+            );
+          })}
         </MessageStream>
       </div>
       <Composer
@@ -184,4 +197,29 @@ export function ChatView({ groupId }: { groupId: number }) {
       />
     </div>
   );
+}
+
+/** An ordinary event: an app notice that is not a failure (failures keep their actions in view). */
+const ordinary = (m: Message) => m.kind === "system" && noticeOf(m)?.code !== "turn_failed";
+
+/** The rows to draw from `start`, with consecutive ordinary events of one day gathered (2 or more). */
+function foldEvents(shown: Message[], start: number) {
+  const parts: { m: Message; i: number }[][] = [];
+  let run: { m: Message; i: number }[] = [];
+  const flush = () => {
+    if (run.length > 1) parts.push(run);
+    else for (const r of run) parts.push([r]);
+    run = [];
+  };
+  shown.slice(start).forEach((m, i) => {
+    const prev = i ? shown[start + i - 1] : undefined;
+    const startsDay = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
+    if (i > 0 && !startsDay && ordinary(m)) run.push({ m, i });
+    else {
+      flush();
+      parts.push([{ m, i }]);
+    }
+  });
+  flush();
+  return parts;
 }
