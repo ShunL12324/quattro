@@ -22,9 +22,27 @@ Q.sections.components = (el) => {
   } = Q;
   const pair = (...items) => `<div class="pair">${items.join("")}</div>`;
   const side = (label, body) => sample(label, `<div>${body}</div>`, "side");
+  const caption = (name, status) => `<div class="line section-caption"><h3>${name}</h3>${status}</div>`;
   const run = { ...Q.runs.mira, steps: 187, seconds: 4474, tokens: [84010, 1196210, 50345, 11021] };
   el.innerHTML =
     head("组件与状态", "这里的控件与桌面预览共用实现。展开成员、选一条回复或按 Tab 查看焦点。切换章节即可复位。") +
+    part(
+      "状态汇总",
+      "实心点表示工作中，空心点表示等待，与头像旁的标记一致。只显示非零人数，全部空闲时只留标题。整组共用一个焦点，悬停或按 Tab 看状态名称和人数。数字用 12 px，等宽对齐。标记静止，整组只读。",
+      pair(
+        sample("两种状态 · 全部空闲", `<div class="stack">${caption("成员", Q.statusSummary(1, 1))}${caption("成员", Q.statusSummary(0, 0))}</div>`),
+        sample("只有工作中 · 只有等待", `<div class="stack">${caption("成员", Q.statusSummary(12, 0))}${caption("成员", Q.statusSummary(0, 3))}</div>`),
+      ),
+    ) +
+    part(
+      "同一组件的计数用法",
+      "标题已经说明含义时只放数量。子任务用已完成数和总数，零进度也显示。计数跟随所在行，键盘只停在整行。看板总进度保留圆环，左栏的未读和提及沿用角标，接力上限仍可直接编辑。",
+      sample("任务分组 · 资料文件夹 · 子任务", `<div class="spread wrap">
+        <span class="line meta">已完成${Q.tally(123)}</span>
+        <span class="line">${i("folder")}设计${Q.tally(4)}</span>
+        <span class="line meta">子任务${Q.tally(0, "task-count", 3)}</span>
+      </div>`),
+    ) +
     part(
       "成员行",
       "空闲时一行 36 px，悬停或键盘聚焦显示职责，负责人常显。工作和等待都用两行 52 px，第二行是动作和目标或等待原因。工作时悬停、聚焦或展开才显示用时，等待时始终显示时间。窗口高度不超过 740 px 时分别为 36 和 44 px。出错直接给重试。",
@@ -99,7 +117,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "侧栏群行",
-      "36 px 行高。当前群用加粗名称和柔和底色标记，悬停只变底色。未读用数字，提及用 @。只有待决定用琥珀。群名截尾，悬停看全名。",
+      "36 px 行高。当前群用加粗名称和柔和底色标记，悬停只变底色。普通未读用灰色数字。提到你的 @ 和待决定用琥珀色，收起左栏时显示琥珀圆点。群名截尾，悬停看全名。",
       pair(
         side(
           "本机",

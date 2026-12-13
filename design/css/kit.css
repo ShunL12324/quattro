@@ -11,6 +11,9 @@
      Mark the committed option with aria-selected. Highlight the keyboard target with .active or .menu-hl.
      .kbd wraps a shortcut. .chip is a control-height plate, .pill is a compact badge.
    - .av uses --s for its size and .big at 40px and up. .track > .pips is the stage gauge.
+   - .status-summary holds one count, a fraction (separate with .status-slash), or a set of
+     .status-item spans, each with an empty [data-state="working"|"waiting"] before its count.
+     The set has one tooltip and keyboard stop. Counts inside other controls have neither.
    - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
      Use .cover for an absolute layer spanning its positioned container.
    - .message > .message-in > .text is the message body. .md is detail prose.

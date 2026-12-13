@@ -149,7 +149,7 @@
 .rail > .spread .btn {
   font-weight: 400;
 }
-.group-row .pill:not(.need) {
+.group-row .pill {
   min-width: calc(2ch + var(--lg));
 }
 .group-row.selected .pill {
