@@ -115,8 +115,9 @@ ever runs), and visits the main screens in dark and light at 960×600 and 1440×
 that should share an edge but don't, text that overflows or is cut without an ellipsis, overlapping
 siblings, rows off the 32/36/44 scale, icons off the centre of their text line and uneven corners.
 Each finding gets a cropped screenshot in `apps/gui/layout-report/report.md`. Screens and states
-live in `scripts/layout/scenarios.mjs`. It uses Chrome (or Edge) and the daemon from `QUATTRO_BIN`,
-`target/release` or `~/.quattro/bin`.
+live in `scripts/layout/scenarios.mjs`. It uses Chrome (or Edge) and the daemon from `QUATTRO_BIN`
+when set; otherwise whichever of `target/release` and `~/.quattro/bin` matches the app's version,
+or the newer of the two (it prints which one it took).
 
 ### Translations
 
