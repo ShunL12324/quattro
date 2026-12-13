@@ -109,7 +109,9 @@
       "context": "上下文",
       "files_other": "改动 {{count}} 个文件",
       "recent": "最近步骤",
-      "changed": "改动文件"
+      "changed": "改动",
+      "prior": "之前",
+      "modelUsage": "模型与用量"
     }
   },
   "decision": {

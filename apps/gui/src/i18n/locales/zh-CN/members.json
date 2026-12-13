@@ -1,24 +1,25 @@
 {
   "list": {
     "title": "成员",
-    "working_other": "{{count}} 人工作中",
-    "waiting_other": "{{count}} 人等待中",
-    "count_other": "{{count}} 人",
+    "working_other": "工作中 {{count}}",
+    "waiting_other": "等待 {{count}}",
+    "count_other": "共 {{count}} 人",
     "add": "手动添加成员（通常由负责人按需招募）",
     "error": "上一轮出错",
     "stopped": "已停止"
   },
   "waiting": {
     "card": "等 #{{card}}：{{what}}",
-    "other": "等待：{{what}}",
-    "wakeup": "等待唤醒",
+    "other": "等 {{what}}",
+    "wakeup": "等唤醒",
     "review": "等负责人审核",
     "boss": "待你决定"
   },
   "live": {
     "profile": "成员详情",
     "stop": "停止本轮",
-    "log": "查看日志"
+    "log": "运行日志",
+    "actions": "成员操作"
   },
   "page": {
     "back": "返回对话",
