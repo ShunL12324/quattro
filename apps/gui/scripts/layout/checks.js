@@ -1,0 +1,244 @@
+// Browser-side layout assertions (injected into the page as window.__layout). Each returns
+// findings: { check, detail, box: {x, y, width, height} } with the box in viewport pixels.
+(() => {
+  const TOL = 0.5;
+  const visible = (el) => {
+    if (!el || !el.getClientRects().length) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth)
+      return false;
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const c = getComputedStyle(n);
+      if (c.visibility === "hidden" || c.opacity === "0" || c.display === "none") return false;
+      if (n.inert || n.closest("[inert]")) return false;
+    }
+    return true;
+  };
+  const box = (r, pad = 0) => ({
+    x: r.left - pad,
+    y: r.top - pad,
+    width: r.width + 2 * pad,
+    height: r.height + 2 * pad,
+  });
+  const name = (el) => {
+    const cls =
+      typeof el.className === "string" ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+    const txt = (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 24);
+    return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""}${txt ? ` "${txt}"` : ""}`;
+  };
+  const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+  /** The rect of an element's ink: its text when it has any, else the element (icons, controls). */
+  const ink = (el) => {
+    if (el instanceof SVGSVGElement) return svgInk(el);
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    if (!rects.length || !(el.textContent || "").trim()) return el.getBoundingClientRect();
+    const left = Math.min(...rects.map((r) => r.left));
+    const right = Math.max(...rects.map((r) => r.right));
+    const top = Math.min(...rects.map((r) => r.top));
+    const bottom = Math.max(...rects.map((r) => r.bottom));
+    return new DOMRect(left, top, right - left, bottom - top);
+  };
+  /** An icon's drawn shapes, without the blank margin inside its viewBox. */
+  function svgInk(svg) {
+    const shapes = [...svg.querySelectorAll("path, circle, ellipse, rect, line, polyline, polygon")]
+      .map((s) => s.getBoundingClientRect())
+      .filter((r) => r.width > 0 || r.height > 0);
+    if (!shapes.length) return svg.getBoundingClientRect();
+    const left = Math.min(...shapes.map((r) => r.left));
+    const top = Math.min(...shapes.map((r) => r.top));
+    const right = Math.max(...shapes.map((r) => r.right));
+    const bottom = Math.max(...shapes.map((r) => r.bottom));
+    return new DOMRect(left, top, right - left, bottom - top);
+  }
+  const clips = (c) => /hidden|clip|auto|scroll/.test(c.overflowX) || /hidden|clip|auto|scroll/.test(c.overflowY);
+  const ellipsis = (el, c) =>
+    c.textOverflow === "ellipsis" || c.webkitLineClamp !== "none" || el.closest(".clip, [data-layout-clip]");
+
+  /** Text cut off by its own box without an ellipsis, or sticking out of the box that clips it. */
+  function overflow(root) {
+    const out = [];
+    for (const el of root.querySelectorAll("*")) {
+      if (!visible(el) || !ownText(el).length) continue;
+      const c = getComputedStyle(el);
+      if (el.closest("pre, code, textarea, input, [data-layout-ignore]")) continue;
+      if (
+        clips(c) &&
+        !ellipsis(el, c) &&
+        (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2)
+      ) {
+        if (!/auto|scroll/.test(c.overflowX + c.overflowY))
+          out.push({
+            check: "clipped",
+            detail: `${name(el)}: content ${el.scrollWidth}×${el.scrollHeight} in ${el.clientWidth}×${el.clientHeight}`,
+            box: box(el.getBoundingClientRect(), 4),
+          });
+        continue;
+      }
+      // text outside the nearest ancestor that clips or paints a surface
+      const t = ink(el);
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const pc = getComputedStyle(p);
+        const surface =
+          clips(pc) ||
+          pc.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+          pc.borderTopWidth !== "0px" ||
+          pc.boxShadow !== "none";
+        if (!surface) continue;
+        const pr = p.getBoundingClientRect();
+        if (t.right > pr.right + 1 || t.left < pr.left - 1) {
+          if (!ellipsis(el, c))
+            out.push({
+              check: "overflows",
+              detail: `${name(el)} sticks out of ${name(p)} by ${Math.round(Math.max(t.right - pr.right, pr.left - t.left))} px`,
+              box: box(pr, 4),
+            });
+        }
+        break;
+      }
+    }
+    return out;
+  }
+
+  /** In-flow siblings whose boxes overlap (flex and grid rows, lists). */
+  function overlap(root) {
+    const out = [];
+    const seen = new Set();
+    for (const parent of [root, ...root.querySelectorAll("*")]) {
+      // an icon's own shapes overlap by design
+      if (parent instanceof SVGElement) continue;
+      const kids = [...parent.children].filter((k) => {
+        if (!visible(k)) return false;
+        const c = getComputedStyle(k);
+        return (
+          !/absolute|fixed|sticky/.test(c.position) && c.display !== "contents" && !k.matches("[data-layout-ignore]")
+        );
+      });
+      for (let i = 0; i < kids.length; i++)
+        for (let j = i + 1; j < kids.length; j++) {
+          const a = kids[i].getBoundingClientRect();
+          const b = kids[j].getBoundingClientRect();
+          const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (w > 1 && h > 1) {
+            const key = name(kids[i]) + "|" + name(kids[j]);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push({
+              check: "overlap",
+              detail: `${name(kids[i])} and ${name(kids[j])} overlap ${Math.round(w)}×${Math.round(h)} px`,
+              box: box(
+                new DOMRect(
+                  Math.min(a.left, b.left),
+                  Math.min(a.top, b.top),
+                  Math.max(a.right, b.right) - Math.min(a.left, b.left),
+                  Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top),
+                ),
+                4,
+              ),
+            });
+          }
+        }
+    }
+    return out;
+  }
+
+  /** Rows on the height scale. */
+  function rowHeights(rows, scale) {
+    const out = [];
+    for (const el of rows) {
+      if (!visible(el)) continue;
+      const h = Math.round(el.getBoundingClientRect().height * 2) / 2;
+      if (!scale.includes(h))
+        out.push({
+          check: "row height",
+          detail: `${name(el)} is ${h} px (scale ${scale.join("/")})`,
+          box: box(el.getBoundingClientRect(), 2),
+        });
+    }
+    return out;
+  }
+
+  /** The first icon and the first line of text in a row share a vertical centre. */
+  function iconCentre(rows) {
+    const out = [];
+    for (const row of rows) {
+      if (!visible(row)) continue;
+      const icon = [...row.querySelectorAll("svg, img")].find(
+        (s) => visible(s) && s.getBoundingClientRect().width <= 28,
+      );
+      if (!icon) continue;
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      let line = null;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim() || !visible(n.parentElement)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        line = [...range.getClientRects()].find((r) => r.width > 0);
+        if (line) break;
+      }
+      if (!line) continue;
+      const ir = icon.getBoundingClientRect();
+      // text centre from the font's line box, not the glyphs
+      const diff = ir.top + ir.height / 2 - (line.top + line.height / 2);
+      if (Math.abs(diff) > 1)
+        out.push({
+          check: "icon centre",
+          detail: `${name(row)}: icon centre ${diff > 0 ? "below" : "above"} the first line by ${Math.abs(diff).toFixed(1)} px`,
+          box: box(row.getBoundingClientRect(), 2),
+        });
+    }
+    return out;
+  }
+
+  /** Within each container, the given parts share an edge (their ink, ±0.5 px). parts: selectors. */
+  function edges(containers, side, parts, label) {
+    const out = [];
+    for (const c of containers) {
+      if (!visible(c)) continue;
+      const found = [];
+      for (const sel of parts)
+        for (const el of c.querySelectorAll(sel)) if (visible(el)) found.push([sel, el, ink(el)]);
+      if (found.length < 2) continue;
+      const values = found.map(([, , r]) => (side === "left" ? r.left : r.right));
+      const ref = side === "left" ? Math.min(...values) : Math.max(...values);
+      const off = found.filter(([, , r]) => Math.abs((side === "left" ? r.left : r.right) - ref) > TOL);
+      if (off.length)
+        out.push({
+          check: `${side} edge`,
+          detail: `${label}: ${off.map(([sel, , r]) => `${sel} at ${(side === "left" ? r.left : r.right).toFixed(1)}`).join(", ")} vs ${ref.toFixed(1)} (${found
+            .filter((f) => !off.includes(f))
+            .map(([s]) => s)
+            .join(", ")})`,
+          box: box(c.getBoundingClientRect(), 2),
+        });
+    }
+    return out;
+  }
+
+  /** All four corners of each element have the same radius. */
+  function corners(els, expected) {
+    const out = [];
+    for (const el of els) {
+      if (!visible(el)) continue;
+      const c = getComputedStyle(el);
+      const radii = [
+        c.borderTopLeftRadius,
+        c.borderTopRightRadius,
+        c.borderBottomRightRadius,
+        c.borderBottomLeftRadius,
+      ];
+      if (new Set(radii).size > 1 || (expected && radii[0] !== expected))
+        out.push({
+          check: "corners",
+          detail: `${name(el)}: ${radii.join(" ")}${expected ? ` (want ${expected})` : ""}`,
+          box: box(el.getBoundingClientRect(), 4),
+        });
+    }
+    return out;
+  }
+
+  const $$ = (sel) => [...document.querySelectorAll(sel)].filter(visible);
+  window.__layout = { visible, ink, overflow, overlap, rowHeights, iconCentre, edges, corners, $$ };
+})();
