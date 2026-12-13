@@ -192,7 +192,12 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   return (
     <div className="aset-im">
       <Row title={name} help={status}>
-        <button type="button" className="btn mini" disabled={busy} onClick={() => void run(() => api!.imLogout(ch.id))}>
+        <button
+          type="button"
+          className="btn mini secondary"
+          disabled={busy}
+          onClick={() => void run(() => api!.imLogout(ch.id))}
+        >
           {t("im.logout")}
         </button>
       </Row>

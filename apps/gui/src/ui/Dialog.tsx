@@ -4,6 +4,8 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
+import { useScrollEdges } from "./scrollEdges";
+
 export function DialogLayer({
   title,
   onClose,
@@ -65,6 +67,7 @@ export function Dialog({
 }) {
   const { t } = useTranslation();
   const body = useRef<HTMLDivElement>(null);
+  useScrollEdges(body);
   // the platform's scrollbar sits in the dialog padding, so fields stay aligned with the title
   useLayoutEffect(() => {
     const el = body.current;

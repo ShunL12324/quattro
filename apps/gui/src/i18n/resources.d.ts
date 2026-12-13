@@ -65,7 +65,7 @@ export interface Resources {
       };
     };
     "palette": {
-      "placeholder": "Groups, members, tasks, commands…";
+      "placeholder": "Search groups, members, tasks and messages";
       "noMatch": "No matches";
       "currentGroup": "Current group";
       "settings": "Settings";
@@ -81,6 +81,18 @@ export interface Resources {
         "panel": "Panel";
         "settings": "Settings";
         "command": "Command";
+      };
+      "results": "Search results";
+      "section": {
+        "go": "Go to";
+        "members": "Members";
+        "tasks": "Tasks";
+        "messages": "Messages";
+      };
+      "keys": {
+        "select": "Select";
+        "open": "Open";
+        "close": "Close";
       };
     };
     "newGroup": {

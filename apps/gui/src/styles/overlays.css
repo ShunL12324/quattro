@@ -27,19 +27,6 @@
   animation: appear var(--fade) var(--ease);
 }
 
-.palette-entry > .clip {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.palette-none {
-  padding: var(--row-pad) var(--control-pad);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
 /* an operation's failure: stays until closed or replaced by the next one (design window.css .failure) */
 .failure {
   position: fixed;
