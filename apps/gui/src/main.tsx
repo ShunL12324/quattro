@@ -17,11 +17,13 @@ import App from "./app/App";
 import { initI18n } from "./i18n";
 import { initialPrefs, startPrefs } from "./lib/prefs";
 import { startUpdater } from "./lib/updater";
+import { installTooltip } from "./ui/tooltip";
 
 // theme and motion from the app settings (motion plays by default, whatever the OS says),
 // then the update check
 startPrefs();
 startUpdater();
+installTooltip();
 
 // the language's text is loaded before anything renders, so nothing shows untranslated
 void initI18n(initialPrefs().locale).then(() =>

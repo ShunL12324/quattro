@@ -307,6 +307,7 @@ export interface Resources {
   };
   "common": {
     "action": {
+      "actions": "Actions";
       "close": "Close";
       "cancel": "Cancel";
       "save": "Save";
@@ -350,6 +351,9 @@ export interface Resources {
     };
     "status": {
       "working": "Working";
+    };
+    "help": {
+      "about": "About {{what}}";
     };
     "select": {
       "none": "Not selected";

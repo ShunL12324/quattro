@@ -2,18 +2,7 @@
 // help under it on the left, its control on the right; rows in a block are divided by a hairline.
 import type { ReactNode } from "react";
 
-export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      className="toggle"
-      onClick={() => onChange(!on)}
-    />
-  );
-}
+export { Toggle as Switch } from "../ui/Form";
 
 export function Row({ title, help, children }: { title: ReactNode; help?: ReactNode; children?: ReactNode }) {
   return (
