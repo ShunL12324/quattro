@@ -2,7 +2,7 @@
   "loading": "Loading…",
   "back": "Changes",
   "readFailed": "(Couldn't load: {{error}})",
-  "allCommitted": "All changes in the files are committed to git",
+  "allCommitted": "All committed",
   "uncommittedSub": "{{repo}} · not committed",
   "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}",
   "commitCount_one": "{{count}} commit",

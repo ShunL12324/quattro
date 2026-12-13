@@ -9,6 +9,8 @@ export function Field({
   num = false,
   area = false,
   placeholder,
+  validate,
+  onError,
 }: {
   value: string;
   onSave: (v: string) => Promise<boolean> | void;
@@ -16,8 +18,19 @@ export function Field({
   num?: boolean;
   area?: boolean;
   placeholder?: string;
+  /** What is wrong with a value (null: nothing); a wrong value is not saved and stays to be fixed. */
+  validate?: (v: string) => string | null;
+  /** The current problem, to show beside the field (design: in-place feedback). */
+  onError?: (error: string | null) => void;
 }) {
   const [v, setV] = useState(value);
+  const [invalid, setInvalid] = useState(false);
+  const check = (next: string) => {
+    const problem = validate?.(next) ?? null;
+    setInvalid(!!problem);
+    onError?.(problem);
+    return !problem;
+  };
   // a new value from outside (saved elsewhere, reloaded) replaces the draft
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
@@ -26,6 +39,7 @@ export function Field({
   }
   const commit = async () => {
     const next = area ? v : v.trim();
+    if (!check(next)) return;
     if (next === value) {
       if (v !== value) setV(value);
       return;
@@ -59,7 +73,11 @@ export function Field({
       value={v}
       title={v || undefined}
       placeholder={placeholder}
-      onChange={(e) => setV(e.target.value)}
+      aria-invalid={invalid || undefined}
+      onChange={(e) => {
+        setV(e.target.value);
+        if (validate) check(e.target.value);
+      }}
       onBlur={() => void commit()}
       onKeyDown={(e) =>
         e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && e.currentTarget.blur()

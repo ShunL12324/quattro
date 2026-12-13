@@ -117,7 +117,7 @@ export interface Resources {
     "loading": "Loading…";
     "back": "Changes";
     "readFailed": "(Couldn't load: {{error}})";
-    "allCommitted": "All changes in the files are committed to git";
+    "allCommitted": "All committed";
     "uncommittedSub": "{{repo}} · not committed";
     "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
     "commitCount_one": "{{count}} commit";
@@ -425,19 +425,16 @@ export interface Resources {
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
     "download": "Download and open";
     "title": "Working folder";
-    "items_one": " item";
-    "items_other": " items";
+    "items_one": "{{count}} item";
+    "items_other": "{{count}} items";
     "pathLabel": "Current folder";
     "ancestors": "Parent folders";
   };
   "library": {
     "loading": "Loading…";
     "emptyTitle": "No documents yet";
-    "emptyNote": "Keep the group's notes and files here.";
     "listLabel_one": "{{count}} document";
     "listLabel_other": "{{count}} documents";
-    "organizeTitle_one": "Organize the library ({{count}} document)";
-    "organizeTitle_other": "Organize the library ({{count}} documents)";
     "new": "New document";
     "addFile": "Add a file";
     "back": "Library";
@@ -484,6 +481,13 @@ export interface Resources {
     "undo": "Undo";
     "dragHint": "Pick documents, then drag them onto the folder above.";
     "moveOrRename": "Move or rename";
+    "newShort": "New";
+    "newTitleCount_other": "New document · {{count}} in all";
+    "newTitleCount_one": "New document · {{count}} in all";
+    "listActions": "Library actions";
+    "docActions": "Document actions";
+    "versionsLong": "Versions";
+    "moveOrDelete": "Rename, move or delete";
   };
   "members": {
     "list": {
@@ -651,18 +655,21 @@ export interface Resources {
     };
     "settings": {
       "name": "Group name";
-      "cwd": "Project folder";
-      "cwdHint": "Members start working here; they can also read and write other folders on this computer when needed";
-      "chain": "Auto-handoff limit";
-      "chainHint": "While you're away, how many times in a row members may wake each other; at the limit they stop and wait for you";
+      "cwd": "Working folder";
+      "cwdHint": "Members start here and can also read and write other folders on this computer.";
+      "chain": "Relay limit";
+      "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.";
       "deleteTitle": "Delete the group {{name}}?";
       "deleteBody": "Its members, messages and board are deleted with it; the files in its folder are not touched.";
       "delete": "Delete this group";
-      "im": "IM channel";
-      "imHint": "The lead can push messages to your phone through it; what you send there goes into this group";
+      "im": "Message channel";
+      "imHint": "The lead can push messages to your phone. Your replies there come into this group.";
       "imNone": "None";
       "imLoggedOut": "logged out";
-      "cwdRemote": "On the computer the group lives on; it can be changed only there.";
+      "cwdRemote": "Change it on the computer the group runs on.";
+      "chainInvalid": "Enter a whole number, 0 or more";
+      "actions": "Group actions";
+      "deleteShort": "Delete group…";
     };
   };
   "settings": {

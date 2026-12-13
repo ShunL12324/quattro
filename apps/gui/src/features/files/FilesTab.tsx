@@ -6,11 +6,12 @@ import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { animate, arrive, cascade, roll } from "../../design/motion";
+import { animate, arrive, cascade } from "../../design/motion";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { fileSize } from "../../lib/format";
 import { openDownload, reveal } from "../../lib/reveal";
 import { useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 
 /** A file size with the locale's digits (the units are the same everywhere). */
@@ -80,7 +81,6 @@ function Browser({
 }) {
   const { t } = useTranslation("files");
   const host = useRef<HTMLDivElement>(null);
-  const count = useRef<HTMLSpanElement>(null);
   // where the last navigation came from: the path line grows or shrinks from its old width, the
   // folder name enters from the side it moved toward, the rows arrive one after another
   const moved = useRef<{ width: number; deeper: boolean } | null>(null);
@@ -102,21 +102,26 @@ function Browser({
     }
     cascade(el.querySelectorAll(".file-items > *"), 55);
   }, [dir, list]);
-  // the count rolls to the new number instead of being replaced
-  useEffect(() => {
-    if (count.current && list) roll(count.current, list.length);
-  }, [list]);
 
   const keys = dir ? dir.split("/") : [];
   const crumb = (label: string, path: string, title?: string) => (
-    <button key={path} type="button" className="crumb" title={title ?? label} onClick={() => go(path)}>
+    <button
+      key={path}
+      type="button"
+      className="crumb"
+      // the folder shown says where it is and how much is in it
+      {...(path === dir && list
+        ? tip(`${title ?? label} · ${t("items", { count: list.length })}`)
+        : { title: title ?? label })}
+      onClick={() => go(path)}
+    >
       {label}
     </button>
   );
   const path = (j: number) => keys.slice(0, j + 1).join("/");
   return (
     <div className="browser" ref={host}>
-      {/* where it is and how many items are here, on one line */}
+      {/* where it is; the full path and how many items are in the current folder's tip */}
       <div className="folder-head">
         <nav className="path-line" aria-label={t("pathLabel")}>
           {crumb(root, "", cwd)}
@@ -135,12 +140,6 @@ function Browser({
             </>
           )}
         </nav>
-        {list && (
-          <small>
-            <span className="quantity" ref={count} />
-            {t("items", { count: list.length })}
-          </small>
-        )}
       </div>
       {err ? (
         <div className="err-msg">{errorText(err) || t("readFailed")}</div>

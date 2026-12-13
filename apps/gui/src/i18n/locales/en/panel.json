@@ -9,17 +9,20 @@
   },
   "settings": {
     "name": "Group name",
-    "cwd": "Project folder",
-    "cwdHint": "Members start working here; they can also read and write other folders on this computer when needed",
-    "chain": "Auto-handoff limit",
-    "chainHint": "While you're away, how many times in a row members may wake each other; at the limit they stop and wait for you",
+    "cwd": "Working folder",
+    "cwdHint": "Members start here and can also read and write other folders on this computer.",
+    "chain": "Relay limit",
+    "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.",
     "deleteTitle": "Delete the group {{name}}?",
     "deleteBody": "Its members, messages and board are deleted with it; the files in its folder are not touched.",
     "delete": "Delete this group",
-    "im": "IM channel",
-    "imHint": "The lead can push messages to your phone through it; what you send there goes into this group",
+    "im": "Message channel",
+    "imHint": "The lead can push messages to your phone. Your replies there come into this group.",
     "imNone": "None",
     "imLoggedOut": "logged out",
-    "cwdRemote": "On the computer the group lives on; it can be changed only there."
+    "cwdRemote": "Change it on the computer the group runs on.",
+    "chainInvalid": "Enter a whole number, 0 or more",
+    "actions": "Group actions",
+    "deleteShort": "Delete group…"
   }
 }

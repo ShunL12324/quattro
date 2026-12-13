@@ -1,11 +1,8 @@
 {
   "loading": "Loading…",
   "emptyTitle": "No documents yet",
-  "emptyNote": "Keep the group's notes and files here.",
   "listLabel_one": "{{count}} document",
   "listLabel_other": "{{count}} documents",
-  "organizeTitle_one": "Organize the library ({{count}} document)",
-  "organizeTitle_other": "Organize the library ({{count}} documents)",
   "new": "New document",
   "addFile": "Add a file",
   "back": "Library",
@@ -51,5 +48,12 @@
   "removedN_other": "Removed {{count}} items",
   "undo": "Undo",
   "dragHint": "Pick documents, then drag them onto the folder above.",
-  "moveOrRename": "Move or rename"
+  "moveOrRename": "Move or rename",
+  "newShort": "New",
+  "newTitleCount_other": "New document · {{count}} in all",
+  "newTitleCount_one": "New document · {{count}} in all",
+  "listActions": "Library actions",
+  "docActions": "Document actions",
+  "versionsLong": "Versions",
+  "moveOrDelete": "Rename, move or delete"
 }
