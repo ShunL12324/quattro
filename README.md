@@ -131,5 +131,5 @@ The script:
 
 - Builds Windows x64 and macOS (Apple silicon), with the daemon bundled.
 - Signs the update packages.
-- On macOS, signs the app and its daemon with the Developer ID certificate and notarizes them, so folder permissions survive updates (secrets `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY`; without them the macOS build is only ad-hoc signed).
+- On macOS, signs the app and its daemon with the Developer ID certificate, so folder permissions survive updates, and notarizes them when Apple accepts the API key (a refused notarization is a warning; the signed build still ships) (secrets `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY`; without them the macOS build is only ad-hoc signed).
 - Publishes the release with the `latest.json` that installed apps check for updates.

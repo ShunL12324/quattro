@@ -90,12 +90,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: apps/gui
 
-      # macOS: sign the app and the daemon sidecar with the Developer ID identity and notarize them.
-      # An ad-hoc signature is only the build's hash, so macOS took every update for a new app and
-      # asked for folder access again; a Developer ID signature is "bundle id + team", the same in
-      # every version. Tauri imports the .p12 into a temporary keychain and notarizes with the App
-      # Store Connect API key. Without the secrets the build stays ad-hoc signed (with a warning).
-      - name: Apple signing and notarization
+      # macOS: sign the app and the daemon sidecar with the Developer ID identity, and notarize them
+      # when Apple accepts. An ad-hoc signature is only the build's hash, so macOS took every update
+      # for a new app and asked for folder access again; a Developer ID signature is "bundle id +
+      # team", the same in every version. Signing alone fixes that; notarization only spares a fresh
+      # download Gatekeeper's warning, so a notarization Apple refuses (e.g. an agreement to accept
+      # on the developer account) is a warning and the signed build still ships.
+      # Tauri imports the .p12 into a temporary keychain. Without the certificate the build stays
+      # ad-hoc signed (with a warning).
+      - name: Apple signing
+        id: apple
         if: runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -109,22 +113,57 @@ jobs:
             echo "::warning::APPLE_CERTIFICATE is not set: the macOS build is ad-hoc signed and not notarized"
             exit 0
           fi
-          for name in APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_PRIVATE_KEY; do
+          for name in APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY; do
             test -n "${!name}" || { echo "::error::secret $name is not set"; exit 1; }
           done
-          key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
-          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
           {
             echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
             echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
             echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
-            echo "APPLE_API_KEY=$APPLE_API_KEY"
-            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
-            echo "APPLE_API_KEY_PATH=$key"
             echo "APPLE_SIGNED=1"
           } >> "$GITHUB_ENV"
+          # notarize only with a complete API key that Apple's notary service answers to
+          if [ -z "$APPLE_API_KEY" ] || [ -z "$APPLE_API_ISSUER" ] || [ -z "$APPLE_API_PRIVATE_KEY" ]; then
+            echo "::warning::App Store Connect API key not set: the macOS build is signed but not notarized"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
+          if ! out=$(xcrun notarytool history --key "$key" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" 2>&1); then
+            echo "::warning::Apple's notary service refused the API key, so the macOS build is signed but not notarized: $(echo "$out" | head -1)"
+            exit 0
+          fi
+          echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+          echo "notarize=1" >> "$GITHUB_OUTPUT"
 
-      - uses: tauri-apps/tauri-action@v1
+      # the notarizing build; the API key is only in this step's environment, so the fallback below
+      # builds without it
+      - name: Build, sign and notarize
+        id: notarized
+        if: steps.apple.outputs.notarize == '1'
+        continue-on-error: true
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        with:
+          projectPath: apps/gui
+          releaseId: ${{ needs.draft.outputs.id }}
+          tagName: ${{ env.TAG }}
+          updaterJsonPreferNsis: true
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
+
+      - name: Notarization failed
+        if: steps.notarized.outcome == 'failure'
+        run: echo "::warning::notarization failed (see the step above); building again signed only"
+
+      - name: Build and sign
+        if: steps.apple.outputs.notarize != '1' || steps.notarized.outcome == 'failure'
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -139,7 +178,7 @@ jobs:
           args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
 
       # the signature macOS keys folder access to must name the team, not the build's hash, for the
-      # app and the daemon it installs to ~/.quattro/bin; the app must pass Gatekeeper, notarized
+      # app and for the daemon it installs to ~/.quattro/bin; a notarized app must pass Gatekeeper
       - name: Check the macOS signature
         if: runner.os == 'macOS' && env.APPLE_SIGNED == '1'
         run: |
@@ -150,8 +189,12 @@ jobs:
             echo "$bin: $req"
             echo "$req" | grep -q 'anchor apple generic' || { echo "::error::$bin is not Developer ID signed"; exit 1; }
           done
-          spctl --assess --type execute -vv "$app"
-          xcrun stapler validate "$app"
+          if [ "${{ steps.notarized.outcome }}" = success ]; then
+            spctl --assess --type execute -vv "$app"
+            xcrun stapler validate "$app"
+          else
+            echo "::warning::signed, not notarized"
+          fi
 
   publish:
     needs: [draft, build]
