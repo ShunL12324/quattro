@@ -13,6 +13,7 @@ import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
+import { type Action, Actions as Menu } from "../../ui/Actions";
 import { Decision } from "./Decision";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
@@ -20,25 +21,40 @@ import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
 import { useNear, useRun } from "./runs";
 import { Steps } from "./Steps";
 
-/** A message's actions (design .actions): reply, copy, keep its files in the library. */
-function Actions({ m, groupId }: { m: Message; groupId: number }) {
+/** A message's actions (design .actions): reply at hand; copying and keeping its files in the library
+ *  in its actions menu. A copy says so in place for a moment. */
+function MessageActions({ m, groupId }: { m: Message; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api);
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [copied, setCopied] = useState(0);
+  // the confirmation goes again after a moment (a second copy restarts it)
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(0), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(askPrompt(m));
-      setCopied(true);
-      clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1200);
+      setCopied((n) => n + 1);
     } catch (e) {
       actions.fail(String((e as Error).message || t("message.copyFailed")));
     }
   };
+  const items: Action[] = [
+    { id: "copy", label: t("message.copy"), icon: "copy", key: "C", onSelect: () => void copy() },
+  ];
+  if (m.attachments.length > 0 && api)
+    // its files kept in the group library (the library's notice in the chat confirms it)
+    items.push({
+      id: "save",
+      label: t("message.saveToLibrary"),
+      icon: "library",
+      key: "S",
+      onSelect: () => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e))),
+    });
   return (
-    <span className="actions" role="toolbar" aria-label={t("message.actions")}>
+    <span className="actions line" role="toolbar" aria-label={t("message.actions")}>
       <button
         type="button"
         className="tool mini"
@@ -48,26 +64,11 @@ function Actions({ m, groupId }: { m: Message; groupId: number }) {
       >
         <Icon name="reply" size={15} />
       </button>
-      <button
-        type="button"
-        className={`tool mini ${copied ? "done" : ""}`}
-        title={copied ? t("message.copied") : t("message.copy")}
-        aria-label={copied ? t("message.copied") : t("message.copy")}
-        onClick={copy}
-      >
-        <Icon name={copied ? "check" : "copy"} size={15} />
-      </button>
-      {m.attachments.length > 0 && api && (
-        // its files kept in the group library (the library's notice in the chat confirms it)
-        <button
-          type="button"
-          className="tool mini"
-          title={t("message.saveToLibrary")}
-          aria-label={t("message.saveToLibrary")}
-          onClick={() => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e)))}
-        >
-          <Icon name="library" size={15} />
-        </button>
+      <Menu label={t("message.actions")} items={items} compact />
+      {copied > 0 && (
+        <small className="copied" role="status">
+          {t("message.copied")}
+        </small>
       )}
     </span>
   );
@@ -151,14 +152,10 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   if (detail)
     return (
       <details ref={rowRef} className="wake-note" id={chatMessageId(groupId, m.id)} tabIndex={-1}>
-        <summary title={t(`notice.more`)}>
-          <Icon name={noticeIcon(notice)} size={14} />
-          <span>
-            {noticeText(m)} · <time dateTime={m.created_at}>{hhmm(m.created_at)}</time>
-          </span>
-          <Icon name="chevron-right" size={13} />
-        </summary>
-        <p>{detail}</p>
+        <summary title={t(`notice.more`)}>{noticeText(m)}</summary>
+        <p>
+          <time dateTime={m.created_at}>{hhmm(m.created_at)}</time> · {detail}
+        </p>
       </details>
     );
   return (
@@ -271,7 +268,7 @@ export const MessageRow = memo(function MessageRow({
                   : t("message.via", { channel: channelName(m.meta.via) })}
               </span>
             )}
-            <Actions m={m} groupId={groupId} />
+            <MessageActions m={m} groupId={groupId} />
             {time}
             {readBy !== undefined && (
               <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />
@@ -292,11 +289,11 @@ export const MessageRow = memo(function MessageRow({
         <div className="message-in">
           <div className="by">
             <b>{from ? from.lead : m.sender}</b>
-            {!from && role && <small className="clip">{role}</small>}
+            {!from && role && <small className="clip sender-role">{role}</small>}
             <RelayFrom m={m} groupId={groupId} />
             {m.meta?.im && <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>}
             {time}
-            <Actions m={m} groupId={groupId} />
+            <MessageActions m={m} groupId={groupId} />
           </div>
           {quote}
           {m.kind === "ask" ? (

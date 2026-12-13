@@ -14,6 +14,11 @@ import { askPrompt, plain } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { MarkdownBody } from "./Markdown";
 
+/** Supplementary text that can fold behind 查看说明: plain prose only. Anything with pictures, links,
+ *  lists or tables may carry the consequences or the evidence, so it stays in view (design: fold only a
+ *  clearly separate note, keep the whole text otherwise). */
+const foldable = (context: string) => !/!\[|\]\(|^\s*([-*+]|\d+[.)]|\|)\s/m.test(context);
+
 /** The question (its first line, or first question in it) and the context after it. */
 function split(prompt: string): [string, string] {
   const text = prompt.trim();
@@ -144,11 +149,22 @@ export function Decision({
       {ask ? (
         <>
           <h3>{plain(question, true)}</h3>
-          {context && (
-            <div className="decision-body">
-              <MarkdownBody text={context} names={names} cards={cards} />
-            </div>
-          )}
+          {context &&
+            (foldable(context) ? (
+              <details className="extra-info">
+                <summary className="line">
+                  <Icon name="chevron-right" size={14} />
+                  {t("decision.more")}
+                </summary>
+                <div className="decision-body">
+                  <MarkdownBody text={context} names={names} cards={cards} />
+                </div>
+              </details>
+            ) : (
+              <div className="decision-body">
+                <MarkdownBody text={context} names={names} cards={cards} />
+              </div>
+            ))}
           <div className="choices" inert={busy} role="radiogroup" aria-label={t("decision.options")}>
             {ask.options.map((o, i) => (
               <button

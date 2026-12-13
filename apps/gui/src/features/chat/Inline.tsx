@@ -63,8 +63,7 @@ export function InlineFile({ name, children }: { name: string; children: ReactNo
       title={t("file.open", { name: name.replace(/^\d{8}-\d{9}-/, "") })}
       onClick={open}
     >
-      <Icon name="file" size={14} />
-      <span className="ref-txt">{children}</span>
+      {children}
     </button>
   );
 }

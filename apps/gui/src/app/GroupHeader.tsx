@@ -155,10 +155,7 @@ function DecisionPin({ groupId }: { groupId: number }) {
     return (
       <button className="pin" title={label} aria-label={label} onClick={() => void jumpTo(groupId, ask.id)}>
         <Icon name="beacon" size={16} />
-        <span className="clip">
-          {needs}
-          <span className="pin-subject"> · {subject}</span>
-        </span>
+        <span className="clip">{needs}</span>
         <Icon name="arrow-right" size={14} />
       </button>
     );
@@ -176,7 +173,7 @@ function DecisionPin({ groupId }: { groupId: number }) {
       >
         <Icon name="beacon" size={16} />
         <span className="clip">{needs}</span>
-        <b>{waiting.length}</b>
+        <b className="pill count">{waiting.length}</b>
         <Icon name="chevron-down" size={14} />
       </button>
       <div

@@ -41,7 +41,7 @@ export function Roll({
   className,
 }: {
   value: string | number;
-  as?: "b" | "time";
+  as?: "b" | "time" | "span";
   className?: string;
 }) {
   const ref = useRef<HTMLElement>(null);

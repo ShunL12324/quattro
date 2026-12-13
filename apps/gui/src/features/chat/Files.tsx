@@ -72,13 +72,13 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
           {others.map((p) => (
             <button
               type="button"
-              className="btn ref"
+              className="btn mini"
               key={p}
               title={t("file.open", { name: p })}
               onClick={() => open(p)}
             >
               <Icon name="file" size={14} />
-              <span className="ref-txt">{fileName(p)}</span>
+              <span className="clip">{fileName(p)}</span>
             </button>
           ))}
         </div>

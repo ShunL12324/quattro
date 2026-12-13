@@ -108,8 +108,10 @@
   align-items: center;
 }
 
-.actions .tool.done {
-  color: var(--ok);
+/* a copy confirms where it happened, for a moment */
+.actions .copied {
+  font: var(--meta);
+  color: var(--text-4);
 }
 
 /* a message reached from elsewhere (a quote, the pin, the side panel) lights up once */
@@ -345,20 +347,24 @@ summary.steps-head:hover {
   color: var(--text-1);
 }
 
-/* a finished turn reads as one line of figures: no room kept for digits that no longer change */
-.steps-head .metrics :is(.metrics-amount, time) {
+/* the unfolded figures: the step count is already in the line above; one wrapping line, no columns */
+.steps-list .metrics {
+  flex-wrap: wrap;
+  justify-content: start;
+  min-width: 0;
+}
+
+.steps-list .metrics > span:first-child {
+  display: none;
+}
+
+.steps-list .metrics :is(.metrics-amount, time) {
   min-width: 0;
   text-align: left;
 }
 
-/* a running one keeps its columns while the digits tick */
-.steps-head:has(.rhythm) .metrics > span:nth-child(2) {
-  min-width: calc(80px + var(--md));
-}
-
-.steps-head:has(.rhythm) .metrics time {
-  min-width: 60px;
-  text-align: right;
+.steps-list .step-files {
+  overflow-wrap: anywhere;
 }
 
 .steps .metrics > span::after,
@@ -634,32 +640,31 @@ summary.steps-head:hover {
   background: var(--surface-raised);
 }
 
-/* a task, a library document or a file in the text (design .text .ref) */
+/* a task, a library document or a file in the text: a quiet underlined link in the line, not a chip
+ * (design .text .ref) */
 .btn.ref {
-  max-width: 100%;
-  height: 24px;
-  gap: var(--xs);
-  padding: 0 var(--sm);
-  border-radius: var(--r-inline);
-  vertical-align: calc(-1 * var(--hair));
-  background: var(--inset);
-  font: var(--control);
-  color: var(--text-1);
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  vertical-align: baseline;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  color: var(--text-2);
+  white-space: normal;
+  text-decoration: underline var(--line-strong);
+  text-underline-offset: 3px;
 }
 
 .btn.ref:hover {
-  background: var(--surface-hover);
-}
-
-.ref-txt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  background: transparent;
+  color: var(--text-1);
+  text-decoration-color: currentcolor;
 }
 
 .mention {
-  font-weight: 600;
   color: var(--text-1);
 }
 
