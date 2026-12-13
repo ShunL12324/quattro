@@ -12,7 +12,7 @@ import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/st
 import { Composer } from "./Composer";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { MessageStream } from "./MessageStream";
-import { captureAnchor, restoreAnchor, type ScrollAnchor } from "./scrollAnchor";
+import { atEnd, captureAnchor, restoreAnchor, type ScrollAnchor, toEnd } from "./scrollAnchor";
 
 const INITIAL_ROWS = 4;
 const OLDER_ROWS = 24;
@@ -100,6 +100,17 @@ export function ChatView({ groupId }: { groupId: number }) {
       reading.current = captureAnchor(el);
     };
   }, []);
+  // Following the newest message: when the rows at the end grow (a picture, a turn's steps), they stay
+  // in view. (Rows growing above the view hold still by themselves.)
+  const following = useRef(true);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const stream = el?.firstElementChild;
+    if (!el || !stream) return;
+    const follow = new ResizeObserver(() => following.current && toEnd(el));
+    follow.observe(stream);
+    return () => follow.disconnect();
+  }, []);
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
   useEffect(() => {
@@ -114,7 +125,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         loadingOlder.current = true;
         try {
           // Fill a short viewport in small batches. Paging back deliberately can reveal more.
-          const filling = el.scrollTop === 0;
+          const filling = atEnd(el);
           const count = filling ? INITIAL_ROWS : OLDER_ROWS;
           let older = shown[Math.max(0, start - count)]?.id;
           if (!start) {
@@ -132,7 +143,8 @@ export function ChatView({ groupId }: { groupId: number }) {
           loadingOlder.current = false;
         }
       },
-      { root: el },
+      // a screen ahead, so the next page is usually in before the reader reaches the top
+      { root: el, rootMargin: "100% 0px 0px 0px" },
     );
     // Observe the date divider at the beginning. A tall first message can fill the screen on its own.
     observer.observe(row.previousElementSibling ?? row);
@@ -148,8 +160,9 @@ export function ChatView({ groupId }: { groupId: number }) {
         className="history"
         ref={scroller}
         onScroll={(e) => {
-          // The bottom is zero in a reverse scroller. Keep the reader's rows when they move up.
-          if (e.currentTarget.scrollTop < 0 && firstId === null && first !== undefined) setFirstId(first);
+          following.current = atEnd(e.currentTarget);
+          // Keep the reader's rows when they move up.
+          if (!following.current && firstId === null && first !== undefined) setFirstId(first);
         }}
       >
         <MessageStream history={scroller} first={first} last={shown[shown.length - 1]?.id}>

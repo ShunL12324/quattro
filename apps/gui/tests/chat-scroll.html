@@ -3,7 +3,8 @@
   <meta charset="utf-8" />
   <title>Chat scroll regression</title>
 </head>
-<!-- Open /tests/chat-scroll.html on the GUI's Vite dev server. No daemon or group data is needed. -->
+<!-- Open /tests/chat-scroll.html on the GUI's Vite dev server. No daemon or group data is needed.
+     ?flow=reverse forces the reverse scroller (what browsers without scroll anchoring get). -->
 <output id="result">Running</output>
 <div style="height: 360px; width: 640px" class="main-body" id="root"></div>
 <script type="module">
@@ -11,11 +12,20 @@
   import { flushSync } from "react-dom";
   import { createRoot } from "react-dom/client";
   import { MessageStream } from "../src/features/chat/MessageStream.tsx";
+  import { atEnd, toEnd } from "../src/features/chat/scrollAnchor.ts";
   import "../src/styles/index.css";
 
+  const reverse = new URLSearchParams(location.search).get("flow") === "reverse";
   const root = createRoot(document.querySelector("#root"));
   const history = React.createRef();
-  const row = (id) => h("article", { key: id, id: "row-" + id, style: { height: 80 } }, "Message " + id);
+  const row = (id, height = 80) => h("article", { key: id, id: "row-" + id, style: { height } }, "Message " + id);
+  // an event line, alone or folded with the next ones into one 'N 条动态' line (as ChatView draws them)
+  const event = (id) => h("div", { key: id, id: "row-" + id, className: "event-line" }, "Event " + id);
+  const folded = (ids) =>
+    h("details", { key: "g" + ids[0], id: "row-" + ids[0] + "-events", className: "event-group" }, [
+      h("summary", { key: "s" }, ids.length + " events"),
+      ...ids.map(event),
+    ]);
   const picture = h("img", { loading: "lazy", alt: "Attachment" });
   const preview = h("button", { className: "sheet" }, h("span", { className: "sheet-preview" }, picture));
   const album = h("article", { key: 26, id: "row-26" }, preview, preview);
@@ -29,20 +39,22 @@
           { className: "conversation" },
           h(
             "div",
-            { className: "history", ref: history, style: { overflowAnchor: "none" } },
+            { className: "history", ref: history, style: reverse ? { flexDirection: "column-reverse" } : {} },
             h(MessageStream, { history, first: rows[0].key, last: rows[rows.length - 1].key }, rows),
           ),
         ),
       ),
     );
-  const top = () => document.querySelector("#row-25").getBoundingClientRect().top;
-  function expectClose(actual, expected, label) {
-    if (Math.abs(actual - expected) > 1) throw new Error(label + ": " + actual + " vs " + expected);
+  const frames = (n) => new Promise((done) => (n ? requestAnimationFrame(() => frames(n - 1).then(done)) : done()));
+  const topOf = (id) => document.querySelector("#row-" + id).getBoundingClientRect().top;
+  const top = () => topOf(25);
+  function expectClose(actual, expected, label, slack = 1) {
+    if (Math.abs(actual - expected) > slack) throw new Error(label + ": " + actual + " vs " + expected);
   }
   try {
     render(latest);
     const el = history.current;
-    el.scrollTop = -el.scrollHeight;
+    el.scrollTop = reverse ? -el.scrollHeight : 0;
     const before = top();
     render([...older, ...latest]);
     expectClose(top(), before, "First older page");
@@ -55,6 +67,7 @@
         await img.decode();
       }),
     );
+    await frames(2);
     expectClose(top(), before, "Two thumbnails decoded after paging");
     el.scrollTop -= 120;
     expectClose(top(), before + 120, "Reader moved up");
@@ -69,9 +82,38 @@
     expectClose(view.getBoundingClientRect().top, other.getBoundingClientRect().top, "Views share a track");
     expectClose(top(), before + 120, "Outgoing reading position during a group switch");
     other.remove();
-    el.scrollTop = 0;
-    render([...older, ...latest, row(29), row(30)]);
-    expectClose(el.scrollTop, 0, "Following newest");
+
+    const rows = [...older, ...latest, row(29)];
+    // Where the browser has scroll anchoring the conversation must scroll from the top (#374): Chromium
+    // runs a wheel's smooth scroll on the compositor in offsets from the top, so a reverse scroller
+    // jumped by a whole page when older rows arrived mid-scroll (native wheel input only: CDP's wheel
+    // does not animate). Anchoring alone, without MessageStream, holds the line when rows grow above it.
+    if (!reverse && CSS.supports("overflow-anchor", "auto")) {
+      const style = getComputedStyle(el);
+      if (style.flexDirection !== "column" || style.overflowAnchor === "none")
+        throw new Error("Scrolls from the top with anchoring: " + style.flexDirection + " " + style.overflowAnchor);
+      const line = top();
+      const stream = el.querySelector(".stream");
+      const extra = document.createElement("div");
+      extra.style.height = "500px";
+      stream.prepend(extra);
+      await frames(2);
+      expectClose(top(), line, "Rows grown above the line, held by anchoring");
+      extra.remove();
+      await frames(2);
+    }
+
+    // Paging back can fold the reader's top line, an event line that was the first row (never folded),
+    // into the group of event lines it now continues ('N 条动态'): a new element in that group's line.
+    render([event(201), folded([202, 203]), row(204), ...rows]);
+    el.scrollTop += topOf(201) - el.getBoundingClientRect().top - 10;
+    const line = topOf(201);
+    render([row(199), folded([200, 201, 202, 203]), row(204), ...rows]);
+    expectClose(topOf("200-events"), line, "The top line folded into its group");
+
+    toEnd(el);
+    render([...rows, row(30)]);
+    if (!atEnd(el)) throw new Error("Following newest: " + el.scrollTop);
     document.querySelector("#result").textContent = "PASS";
   } catch (error) {
     document.querySelector("#result").textContent = "FAIL " + error.message;
