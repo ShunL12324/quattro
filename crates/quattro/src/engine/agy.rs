@@ -19,11 +19,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
-use super::{Activity, Outcome, TurnCtx, edited_files, log, one_line, parse_json, str_at};
+use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, one_line, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
 
-/// A turn longer than this is stopped.
-const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// How long setup requests (initialize, session/new, …) may take.
 const ANSWER: Duration = Duration::from_secs(90);
 /// The text the agent is writing is reported at most this often.
@@ -314,8 +312,9 @@ async fn follow(
     // the agent has the prompt: it works on it until its first step shows
     let mut thinking = true;
     (ctx.activity)(Activity::thinking());
-    let deadline = tokio::time::sleep(MAX_TURN);
-    tokio::pin!(deadline);
+    let mut progress = Progress::new();
+    // tool calls started and not finished yet (by id): a command may run quietly for long
+    let mut open_tools: std::collections::HashSet<String> = std::collections::HashSet::new();
     loop {
         let incoming = async {
             match ctx.live.as_mut() {
@@ -330,11 +329,24 @@ async fn follow(
             }
             Some(msg) = incoming => {
                 log(ctx.log, &format!("--- live input ---\n{msg}"));
+                progress.saw();
                 answer = prompt(a, session, &msg)?;
             }
             Some(v) = updates.recv() => {
                 log(ctx.log, &v.to_string());
+                progress.saw();
                 let u = &v["params"]["update"];
+                if let Some(id) = str_at(u, "/toolCallId") {
+                    match str_at(u, "/status") {
+                        Some("completed" | "failed") => {
+                            open_tools.remove(id);
+                        }
+                        _ if str_at(u, "/sessionUpdate") == Some("tool_call") => {
+                            open_tools.insert(id.to_string());
+                        }
+                        _ => {}
+                    }
+                }
                 match str_at(u, "/sessionUpdate") {
                     Some("tool_call") => {
                         out.did_work = true;
@@ -406,9 +418,14 @@ async fn follow(
                 }
                 return Ok(out);
             }
-            _ = &mut deadline => {
+            _ = tokio::time::sleep_until(progress.deadline()) => {
+                // quiet, but a tool call still runs a command of the member: it goes on
+                if !open_tools.is_empty() && command_running(ctx.member).await {
+                    progress.saw();
+                    continue;
+                }
                 a.notify("session/cancel", json!({ "sessionId": session }));
-                out.error = Some(format!("the turn ran longer than {} minutes", MAX_TURN.as_secs() / 60));
+                out.error = Some(Progress::error());
                 return Ok(out);
             }
         }

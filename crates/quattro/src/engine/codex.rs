@@ -30,11 +30,9 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
-use super::{Activity, Outcome, TurnCtx, log, one_line, parse_json, str_at};
+use super::{Activity, Outcome, Progress, TurnCtx, command_running, log, one_line, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
 
-/// A turn longer than this is stopped.
-const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// How long the server may take to answer a request.
 const ANSWER: Duration = Duration::from_secs(90);
 /// How long a new server may take to listen.
@@ -466,11 +464,15 @@ async fn follow(
     turn: Option<String>,
 ) -> Result<Outcome> {
     let mut out = Outcome::default();
+    // a turn followed on from another daemon may be inside a step this one did not see start
+    let mut unseen_step = turn.is_some();
     let mut turn = match turn {
         Some(t) => t,
         None => start_turn(srv, ctx, thread, ctx.prompt).await?,
     };
-    let started = Instant::now();
+    let mut progress = Progress::new();
+    // steps started and not completed yet (by item id): a command may run quietly for long
+    let mut open_steps: HashSet<String> = HashSet::new();
     let mut stopping = false;
     let mut last_error: Option<String> = None;
     // the thread's token total at the last report: what this run used is what it grew by
@@ -492,6 +494,7 @@ async fn follow(
             }
             Some(text) = incoming => {
                 log(ctx.log, &format!("--- live input ---\n{text}"));
+                progress.saw();
                 let steer = json!({ "threadId": thread, "expectedTurnId": turn, "input": text_input(&text) });
                 if srv.call("turn/steer", steer).await.is_err() {
                     // the turn ended just now: the message starts the next one, which this run follows
@@ -501,10 +504,19 @@ async fn follow(
             ev = events.recv() => {
                 let Some(v) = ev else { bail!("codex app-server stopped during the turn") };
                 log(ctx.log, &v.to_string());
+                progress.saw();
                 let method = str_at(&v, "/method").unwrap_or("");
                 let p = &v["params"];
                 match method {
                     "item/started" | "item/completed" => {
+                        if let Some(id) = str_at(&p["item"], "/id") {
+                            if method == "item/completed" {
+                                unseen_step = false;
+                                open_steps.remove(id);
+                            } else if step(&p["item"]).is_some() {
+                                open_steps.insert(id.to_string());
+                            }
+                        }
                         if method == "item/started"
                             && let Some(files) = step(&p["item"])
                         {
@@ -545,9 +557,14 @@ async fn follow(
                     _ => {}
                 }
             }
-            _ = tokio::time::sleep(MAX_TURN.saturating_sub(started.elapsed())) => {
+            _ = tokio::time::sleep_until(progress.deadline()) => {
+                // quiet, but a step still runs a command of the member: it goes on
+                if (unseen_step || !open_steps.is_empty()) && command_running(ctx.member).await {
+                    progress.saw();
+                    continue;
+                }
                 let _ = srv.call("turn/interrupt", json!({ "threadId": thread, "turnId": turn })).await;
-                out.error = Some(format!("the turn ran longer than {} minutes", MAX_TURN.as_secs() / 60));
+                out.error = Some(Progress::error());
                 return Ok(out);
             }
         }

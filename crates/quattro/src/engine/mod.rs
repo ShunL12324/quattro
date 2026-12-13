@@ -289,6 +289,71 @@ pub(crate) fn edited_files(name: &str, input: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// A turn may run as long as it moves on (some agent modes work for a day). One that shows no sign
+/// of progress for this long is stopped: the agent or its connection hangs.
+pub(crate) const STALL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// When a turn last showed progress (output, a step, tokens, a message for it), and so when it
+/// counts as stalled ([`STALL`]).
+pub(crate) struct Progress {
+    last: tokio::time::Instant,
+}
+
+impl Progress {
+    pub(crate) fn new() -> Self {
+        Self::at(tokio::time::Instant::now())
+    }
+
+    fn at(now: tokio::time::Instant) -> Self {
+        Self { last: now }
+    }
+
+    /// The turn moved on just now.
+    pub(crate) fn saw(&mut self) {
+        self.saw_at(tokio::time::Instant::now());
+    }
+
+    fn saw_at(&mut self, now: tokio::time::Instant) {
+        self.last = self.last.max(now);
+    }
+
+    /// When the turn counts as stalled if nothing shows before.
+    pub(crate) fn deadline(&self) -> tokio::time::Instant {
+        self.last + STALL
+    }
+
+    pub(crate) fn stalled(&self) -> bool {
+        self.stalled_at(tokio::time::Instant::now())
+    }
+
+    fn stalled_at(&self, now: tokio::time::Instant) -> bool {
+        now >= self.deadline()
+    }
+
+    /// The wall-clock time of the last progress (to compare with file times).
+    pub(crate) fn last_seen(&self) -> std::time::SystemTime {
+        std::time::SystemTime::now() - self.last.elapsed()
+    }
+
+    /// Why a stalled turn was stopped.
+    pub(crate) fn error() -> String {
+        format!("no activity for {} minutes, so the turn was stopped", STALL.as_secs() / 60)
+    }
+}
+
+/// A tool command of the member still runs on this computer (a build, a test, a download, with
+/// everything it started): a quiet turn waiting on it is not stalled. Reads every process, so it is
+/// asked only once a turn has gone quiet.
+pub(crate) async fn command_running(member: &Member) -> bool {
+    let (group_id, name) = (member.group_id, member.name.clone());
+    tokio::task::spawn_blocking(move || {
+        let procs = crate::leftovers::processes();
+        crate::leftovers::found_older(&procs, group_id, u64::MAX).contains_key(&name)
+    })
+    .await
+    .unwrap_or(false)
+}
+
 /// Appends a line to a run's log.
 pub(crate) fn log(path: &Path, line: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
@@ -343,5 +408,31 @@ mod tests {
         let read = serde_json::json!({ "file_path": "C:/p/a.rs" });
         assert!(edited_files("Read", Some(&read)).is_empty());
         assert!(edited_files("Bash", Some(&serde_json::json!({ "command": "rm a" }))).is_empty());
+    }
+
+    /// A turn is stopped for going quiet, not for running long: steady progress for longer than
+    /// the old three-hour cap (a day here) never stalls it; silence past the limit does.
+    #[test]
+    fn a_turn_stalls_only_when_it_goes_quiet() {
+        use std::time::Duration;
+        let t0 = tokio::time::Instant::now();
+        let mut p = Progress::at(t0);
+        let step = Duration::from_secs(10 * 60);
+        let mut now = t0;
+        // a day of work with something every ten minutes
+        while now < t0 + Duration::from_secs(24 * 60 * 60) {
+            now += step;
+            assert!(!p.stalled_at(now), "stalled after {:?} of steady work", now - t0);
+            p.saw_at(now);
+        }
+        // a long quiet stretch (a build without output) that ends in time
+        assert!(!p.stalled_at(now + STALL - Duration::from_secs(1)));
+        // silence past the limit
+        assert!(p.stalled_at(now + STALL));
+        assert!(p.stalled_at(now + STALL + step));
+        // progress reported late (an earlier time) does not move the clock back
+        p.saw_at(now - step);
+        assert!(p.stalled_at(now + STALL));
+        assert_eq!(Progress::error(), "no activity for 60 minutes, so the turn was stopped");
     }
 }
