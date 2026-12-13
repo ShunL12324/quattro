@@ -11,6 +11,7 @@ import { animate, arrive, delay, reduced, roll, token } from "../../design/motio
 import { type Card, type CardStatus, type Member } from "../../lib/api";
 import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
 import { Tally } from "../../ui/Status";
+import { tip } from "../../ui/tooltip";
 import { TaskRow } from "./TaskRow";
 
 /** The stages in the order the board shows them. */
@@ -30,24 +31,19 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const all = top.length > 0 && done === top.length;
   const board = useRef<HTMLElement>(null);
   useLanding(board, cards, stagesOpen.done);
-  // one count for the board: a ring at the end of the first stage shown, its number in the tip;
-  // once every card is done it stands on its own line and says so
-  const first = ORDER.find((st) => stageCards(cards, st).length > 0);
+  // the board's total is in each stage title's tip (a stage's own count and its disclosure say
+  // enough on the row); once every card is done a line with the closed ring says so
   const doneText = t("boardProgress", { done, total: top.length });
-  const progress = all ? (
+  const progress = all && (
     <span className="board-head">
       <small role="status">{t("allDone")}</small>
-      <Dial total={top.length} done={done} />
-    </span>
-  ) : (
-    <span className="board-head" role="img" aria-label={doneText} title={doneText}>
       <Dial total={top.length} done={done} />
     </span>
   );
 
   return (
     <section className={`board ${all ? "all-done" : ""}`} ref={board}>
-      {all && progress}
+      {progress}
       {ORDER.map((st) => {
         const list = stageCards(cards, st);
         if (!list.length) return null;
@@ -60,12 +56,12 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
               className="board-stage-title"
               aria-expanded={open}
               onClick={() => actions.setStageOpen(st, !open)}
+              {...tip(doneText)}
             >
               <b>{t(`common:stage.${st}`)}</b>
               <Tally count={list.length} className="count">
                 <Count value={list.length} className="board-count" />
               </Tally>
-              {st === first && !all && progress}
               <Icon name="chevron-right" size={14} />
             </button>
             {open && (
