@@ -49,6 +49,20 @@
     pointer-events: none;
   }
 
+  /* One selection per frame. While the plate travels it is the only selection: the new segment
+   * draws no plate of its own, not even its press or hover colour. Plates swap instantly: the old
+   * segment's plate does not fade out behind the travelling one, and the new segment's own plate
+   * replaces the arriving one in the same frame. */
+  .seg:has(> .thumb) > button[aria-pressed="true"]:not(:disabled) {
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .seg:has(> .thumb) > button,
+  .seg > button[aria-pressed="true"] {
+    transition-property: color;
+  }
+
   /* inputs span their row outside a .field too; a textarea is an input that grows */
   .input {
     width: 100%;
