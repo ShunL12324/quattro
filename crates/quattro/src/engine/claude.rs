@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-use super::{Activity, Outcome, TurnCtx, edited_files, log, parse_json, str_at};
+use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
 
 /// How often the session's status and transcript are read while a turn runs.
@@ -44,8 +44,6 @@ const COMMAND: Duration = Duration::from_secs(3 * 60);
 /// How long a session started or woken by `claude --bg` may take to show up (a slow resume would
 /// otherwise be stopped and started again, and fail the same way).
 const COME_UP: Duration = Duration::from_secs(2 * 60);
-/// A turn longer than this is stopped.
-const MAX_TURN: Duration = Duration::from_secs(3 * 60 * 60);
 /// Longer prompts go to a file (Windows limits a command line to 32 K characters).
 const MAX_INLINE_PROMPT: usize = 12_000;
 
@@ -574,6 +572,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
     };
     report(offset, seen.working);
     let mut idle_since: Option<Instant> = None;
+    let mut progress = Progress::new();
     let mut path = transcript(session);
     let mut tick = tokio::time::interval(POLL);
     let mut checked_alive = Instant::now();
@@ -610,6 +609,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     log(ctx.log, &format!("--- could not give the session the message: {e:#} ---"));
                 }
                 idle_since = None;
+                progress.saw();
             }
             Some(event) = reported => {
                 if str_at(&event, "/session_id") != Some(session) {
@@ -617,6 +617,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 }
                 let name = str_at(&event, "/hook_event_name").unwrap_or_default();
                 log(ctx.log, &format!("--- {name} ---"));
+                progress.saw();
                 let failure = match name {
                     "UserPromptSubmit" => {
                         seen.working = true;
@@ -654,7 +655,9 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 if path.is_none() {
                     path = transcript(session);
                 }
-                catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
+                if catch_up(ctx, &path, &mut offset, &mut out, &mut seen) {
+                    progress.saw();
+                }
                 let mut status = live(session).map(|l| (l.status, l.pid));
                 // now and then: is the process behind the status file still there?
                 if checked_alive.elapsed() > Duration::from_secs(5) {
@@ -664,6 +667,9 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     }
                 }
                 let status = status.map(|(s, _)| s);
+                // the session runs a shell command (also one started before a handover, whose call
+                // this daemon did not see)
+                let in_shell = status.as_deref() == Some("shell");
                 match status.as_deref() {
                     Some("busy" | "shell") => {
                         seen.working = true;
@@ -712,9 +718,9 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     });
                     return out;
                 }
-                if started.elapsed() > MAX_TURN {
+                if progress.stalled() && !still_going(ctx, &path, &seen, in_shell, &mut progress).await {
                     let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
-                    out.error = Some(format!("the turn ran longer than {} minutes", MAX_TURN.as_secs() / 60));
+                    out.error = Some(Progress::error());
                     return out;
                 }
             }
@@ -732,6 +738,53 @@ struct Seen {
     /// Tokens counted so far per model response (the transcript writes one response as several
     /// entries, each with its usage).
     usage: std::collections::HashMap<String, Usage>,
+    /// Tool calls started and not answered yet (by id).
+    open_tools: std::collections::HashSet<String>,
+}
+
+/// A turn quiet for [`super::STALL`] that still goes on: a sub-agent writes its own transcript
+/// (next to the session's), or a tool call waits on a command of the member that still runs (a
+/// build, a test, a download).
+async fn still_going(
+    ctx: &TurnCtx<'_>,
+    path: &Option<PathBuf>,
+    seen: &Seen,
+    in_shell: bool,
+    progress: &mut Progress,
+) -> bool {
+    let since = progress.last_seen();
+    let going = path.as_deref().is_some_and(|p| written_since(&p.with_extension("").join("subagents"), since))
+        || ((in_shell || !seen.open_tools.is_empty()) && command_running(ctx.member).await);
+    if going {
+        progress.saw();
+    }
+    going
+}
+
+/// A file in the folder was written after `since`.
+fn written_since(dir: &Path, since: std::time::SystemTime) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    entries.flatten().any(|e| e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t > since))
+}
+
+/// Keeps track of the tool calls that have started and not been answered yet.
+fn track_tools(open: &mut std::collections::HashSet<String>, v: &Value) {
+    let blocks = v.pointer("/message/content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    for b in blocks {
+        match (str_at(v, "/type"), str_at(b, "/type")) {
+            (Some("assistant"), Some("tool_use")) => {
+                if let Some(id) = str_at(b, "/id") {
+                    open.insert(id.to_string());
+                }
+            }
+            (Some("user"), Some("tool_result")) => {
+                if let Some(id) = str_at(b, "/tool_use_id") {
+                    open.remove(id);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// No background task left running (the `background_tasks` a `Stop` hook reports).
@@ -744,12 +797,15 @@ fn nothing_running(tasks: Option<&Value>) -> bool {
     }
 }
 
-/// Reads what the transcript gained: into the run log, and what the agent is doing.
-fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &mut Outcome, seen: &mut Seen) {
-    let Some(p) = path else { return };
-    for line in read_new(p, offset) {
-        log(ctx.log, &line);
-        if let Some(v) = parse_json(&line) {
+/// Reads what the transcript gained: into the run log, and what the agent is doing. True when it
+/// gained anything.
+fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &mut Outcome, seen: &mut Seen) -> bool {
+    let Some(p) = path else { return false };
+    let lines = read_new(p, offset);
+    for line in &lines {
+        log(ctx.log, line);
+        if let Some(v) = parse_json(line) {
+            track_tools(&mut seen.open_tools, &v);
             for (name, input) in tool_calls(&v) {
                 (ctx.step)(edited_files(name, input));
             }
@@ -769,6 +825,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
             }
         }
     }
+    !lines.is_empty()
 }
 
 /// The turn is ending: from now on messages wait for the next one. Any that arrived just before
@@ -909,6 +966,21 @@ pub async fn forget(session: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A tool call is open from its `tool_use` until the `tool_result` that answers it: a quiet
+    /// turn waiting on one may still be going.
+    #[test]
+    fn open_tool_calls() {
+        let mut open = std::collections::HashSet::new();
+        let call = |id: &str| json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":id,"name":"Bash","input":{"command":"cargo build"}}]}});
+        let result = |id: &str| json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":id,"content":"ok"}]}});
+        track_tools(&mut open, &call("a"));
+        track_tools(&mut open, &call("b"));
+        track_tools(&mut open, &result("a"));
+        assert_eq!(open.iter().collect::<Vec<_>>(), ["b"]);
+        track_tools(&mut open, &result("b"));
+        assert!(open.is_empty());
+    }
 
     /// A failed command's telling line comes first (shown in the chat), the whole output after it.
     #[test]
