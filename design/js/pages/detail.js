@@ -35,7 +35,7 @@
         const rows = groups.get(dir);
         const label = Q.esc(dir.slice(0, -1));
         return `<details open class="library-folder">
-          <summary class="line" title="${label}">${i("folder")}<span class="clip">${label}</span><small>${rows.length}</small>
+          <summary class="line" title="${label}">${i("folder")}<span class="clip">${label}</span>${Q.tally(rows.length)}
           <span class="fill"></span>${i("chevron-right", 14)}</summary>
           <div class="stack listing">${rows.map(doc).join("")}</div></details>`;
       }).join("")}

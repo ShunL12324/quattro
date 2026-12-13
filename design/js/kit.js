@@ -8,6 +8,19 @@ window.Q = (() => {
   const brand = () => `<span class="brand">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>`;
   // Descriptions remain available to assistive technology even when the popover is closed.
   const tip = (text) => `data-tip aria-description="${esc(text)}"`;
+  // Adjacent headings name a count. A fraction carries its own meaning inside the task button.
+  const tally = (count, cls = "", total) => {
+    if (total == null) return `<span class="status-summary${cls ? ` ${cls}` : ""}">${count}</span>`;
+    return `<span class="status-summary ${cls}" role="img" aria-label="子任务已完成 ${count} 项，共 ${total} 项">${count}<span class="status-slash">/</span>${total}</span>`;
+  };
+  const statusSummary = (working, waiting) => {
+    const items = [["working", "工作中", working], ["waiting", "等待", waiting]].filter(([, , n]) => n > 0);
+    if (!items.length) return "";
+    const description = items.map(([, label, n]) => `${label} ${n} 人`).join("，");
+    return `<span class="status-summary" role="img" aria-label="成员状态" tabindex="0" ${tip(description)}>
+      ${items.map(([state, , n]) => `<span class="status-item"><span data-state="${state}"></span>${n}</span>`).join("")}
+    </span>`;
+  };
   const help = (label, text) =>
     `<button class="field-help center" type="button" aria-label="${esc(label)}说明" ${tip(text)}><span aria-hidden="true">?</span></button>`;
   const tool = (icon, label, act, cls = "", attrs = "") =>
@@ -110,6 +123,8 @@ window.Q = (() => {
     i,
     brand,
     tip,
+    tally,
+    statusSummary,
     help,
     tool,
     btn,

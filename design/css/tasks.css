@@ -90,11 +90,8 @@
 }
 .section-caption {
   flex: 1;
-  align-items: baseline;
-  gap: var(--tight);
-}
-.section-caption .fill {
-  text-align: right;
+  align-items: center;
+  gap: var(--sm);
 }
 .member .portrait .av {
   width: var(--member-size);
@@ -190,18 +187,12 @@
   position: absolute;
   bottom: 1px;
   right: -1px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
   box-shadow: 0 0 0 2px var(--surface-panel);
 }
 .waiting .portrait:after {
-  box-sizing: border-box;
-  border: 1.5px solid var(--text-3);
   background: var(--surface-panel);
 }
 .working .portrait:after {
-  background: var(--text-1);
   animation: breathe 2.4s ease-in-out infinite;
 }
 .metrics {
@@ -535,8 +526,6 @@
   font: inherit;
 }
 .stage .count {
-  color: var(--text-4);
-  font: var(--meta);
   margin-right: auto;
 }
 .stage > .stack {

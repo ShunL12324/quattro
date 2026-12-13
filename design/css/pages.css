@@ -109,9 +109,6 @@
 .library-actions > .btn:last-of-type {
   padding-right: var(--row-pad);
 }
-.library-folder > summary small {
-  flex: none;
-}
 .library-folder > .listing {
   position: relative;
 }
