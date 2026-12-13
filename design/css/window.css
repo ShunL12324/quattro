@@ -78,8 +78,9 @@
 .desktop:is([data-away], .reconnecting) .rhythm .ln {
   animation: none;
 }
-.desktop:is([data-away], .reconnecting) .working .member-state [data-state] {
-  background: var(--text-4);
+.desktop:is([data-away], .reconnecting) [data-state="working"] .ic-stage-active {
+  animation: none;
+  color: var(--text-4);
 }
 .rail {
   padding: 0 var(--gutter) var(--gutter);

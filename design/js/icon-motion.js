@@ -177,7 +177,8 @@
   };
 
   function play(svg) {
-    if (reduceMotion(svg)) return;
+    // A live activity arc already turns in CSS. Don't spin it twice on row hover.
+    if (reduceMotion(svg) || svg.matches('[data-state="working"] .ic-stage-active')) return;
     const recipe = recipeOf(svg);
     if (!recipe) return;
     for (const item of recipe) {
