@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { iconMotion, useForms } from "../../design/helpers";
-import { animate, arrive, delay, reduced, roll, token } from "../../design/motion";
+import { animate, arrive, delay, ms, reduced, roll } from "../../design/motion";
 import { type Card, type CardStatus, type Member } from "../../lib/api";
 import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
 import { Tally } from "../../ui/Status";
@@ -180,7 +180,7 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       const before = new Map(seen.current);
       const dial = el.querySelector<SVGElement>(".dial");
       const folds = landed.some((r) => before.get(+r.dataset.task!)?.subs);
-      const wait = (folds ? FOLD : 0) + parseFloat(token("shift"));
+      const wait = (folds ? FOLD : 0) + ms("shift");
       const moves: [HTMLElement, number][] = rows.flatMap((row) => {
         const was = before.get(+row.dataset.task!);
         return was ? [[row, was.top - row.getBoundingClientRect().top] as [HTMLElement, number]] : [];
