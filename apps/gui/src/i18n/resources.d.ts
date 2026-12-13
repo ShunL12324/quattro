@@ -245,6 +245,8 @@ export interface Resources {
       "sent": "Sent to that computer";
       "held": "Waits until {{computer}} is back";
       "failed": "Not delivered: {{error}}";
+      "openNamed": "Open the source group {{group}}";
+      "fromNamed": "From {{group}}";
     };
     "run": {
       "tokensTitle": "{{n}} tokens this turn";

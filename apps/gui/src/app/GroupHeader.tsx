@@ -4,7 +4,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../design";
+import { GroupMark, Icon } from "../design";
 import { arrive, reduced } from "../design/motion";
 import type { Message } from "../lib/api";
 import { chatMessageId, focusChatMessage } from "../lib/focus";
@@ -36,9 +36,7 @@ export function GroupHeader() {
   return (
     <header className="group-head">
       <div className="heading-in" ref={inner}>
-        <span className="group-icon">
-          <Icon name="folder" size={20} />
-        </span>
+        <GroupMark id={group.id} />
         <div className="heading-copy">
           <h2 className="clip" title={group.cwd}>
             {group.name}

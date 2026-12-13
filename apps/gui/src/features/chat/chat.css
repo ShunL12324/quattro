@@ -79,7 +79,7 @@
   outline: 0;
 }
 
-.message > :is(.av, .relay-av) {
+.message > .av {
   --s: 36px;
 }
 
@@ -714,17 +714,18 @@ summary.steps-head:active {
 
 /* ------------------------------------------------------------------ messages between groups */
 
-.relay-av {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--s, 28px);
-  height: var(--s, 28px);
-  border-radius: calc(var(--s, 28px) * 0.32);
-  font: var(--control);
-  color: var(--text-2);
-  background: var(--inset);
-  box-shadow: 0 0 0 1px var(--edge);
+/* where it came from: the kit's .relay-origin (that group's mark and a link badge); a button that
+ * draws no box of its own */
+.relay-origin {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  cursor: pointer;
+}
+
+.relay-origin:disabled {
+  cursor: default;
 }
 
 .relay-tag {
