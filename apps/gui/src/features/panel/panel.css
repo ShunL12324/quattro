@@ -1,6 +1,5 @@
-/* Side panel: two cards (members; tabs and their content), group settings. */
-
-/* the panel column holds two cards with a gutter between them (design/css/tasks.css) */
+/* Side panel: one column on the window's plane, split from the conversation and between members and
+ * tabs by hairlines (design/css/tasks.css); group settings. */
 .panel {
   position: relative;
 }
@@ -8,9 +7,6 @@
 .team-surface,
 .work-list {
   min-width: 0;
-  background: var(--surface-panel);
-  border-radius: var(--r-block);
-  box-shadow: 0 0 0 1px var(--edge);
 }
 
 /* the members: as tall as they need, up to 60% of the column (an open member may take more) */
@@ -56,55 +52,6 @@
   opacity: 0;
   transition-delay: 0ms;
   transition-duration: var(--touch);
-}
-
-/* ---- the tabs: words on one rule, the open one underlined (design .work-list > .seg) */
-.work-list > .panel-tabs {
-  flex: none;
-  margin-inline: var(--panel-inset);
-  padding: 0;
-  gap: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: inset 0 calc(-1 * var(--stroke)) var(--line);
-}
-
-.panel-tabs button {
-  flex: 1;
-  min-width: 0;
-  height: var(--panel-row);
-  padding: 0 var(--hair);
-  border-radius: var(--r-inline);
-  font: var(--control);
-  font-weight: 400;
-  color: var(--text-4);
-}
-
-/* longer words take the room they need */
-.panel-tabs:lang(en) button {
-  flex: 1 1 auto;
-}
-
-.panel-tabs button:hover,
-.panel-tabs button[aria-pressed="true"] {
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-1);
-}
-
-.panel-tabs:not(:has(.thumb)) button[aria-pressed="true"]::after,
-.panel-tabs .thumb::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: var(--hair);
-  border-radius: var(--radius-pill);
-  background: var(--text-1);
-}
-
-.panel-tabs .thumb {
-  background: transparent;
-  box-shadow: none;
 }
 
 .panel-tab-label {

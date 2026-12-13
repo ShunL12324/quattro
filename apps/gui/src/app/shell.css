@@ -296,14 +296,14 @@
     overflow: clip;
   }
 
-  /* the side panel: a transparent column (its cards are features/panel's), a gutter from the
-   * conversation; it fades and slides out as the column closes, keeping its width so nothing inside reflows */
+  /* the side panel's column, on the same plane as the conversation (the panel draws the hairline
+   * between them); it fades and slides out as the column closes, keeping its width so nothing inside
+   * reflows */
   .panel-col {
     grid-column: 2;
     grid-row: 1;
-    width: calc(var(--panel-w) - var(--gutter));
+    width: var(--panel-w);
     min-height: 0;
-    margin-left: var(--gutter);
     transition:
       opacity var(--fade),
       translate var(--shift) var(--flow),

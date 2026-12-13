@@ -20,7 +20,6 @@
   },
   "header": {
     "togglePanel": "收起 / 展开侧栏（{{keys}}）",
-    "subtitle": "群聊",
     "decisions": "待你决定 · {{count}} 条",
     "decisionList": "待你决定的问题"
   },
