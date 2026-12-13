@@ -125,6 +125,7 @@ The script:
 1. Sets the version everywhere.
 2. Commits.
 3. Tags `v0.2.0` and pushes the tag.
+4. Starts the Release workflow on master for that tag (`gh workflow run`, so the GitHub CLI must be signed in).
 
 [The Release workflow](.github/workflows/release.yml) then:
 
