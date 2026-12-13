@@ -8,14 +8,15 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { errorText, type Member, type Run, type Waiting } from "../../lib/api";
-import { roleLabel, timeAgo } from "../../lib/format";
+import { ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
+import { roleLabel } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
 import { StatusSummary } from "../../ui/Status";
+import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
-import { currentAction, useDuration, useLiveRun, useRunSeconds } from "../runs/format";
-import { NowLine, Progress, Roll } from "../runs/RunParts";
+import { currentAction, useLiveRun } from "../runs/format";
+import { Progress } from "../runs/RunParts";
 
 export function MemberList({
   groupId,
@@ -94,9 +95,10 @@ function MemberRow({
   const working = m.status === "working";
   const waiting = waitingOf(m);
   const { run, recent } = useLiveRun(groupId, m, open);
-  // a working member whose turn is known unfolds; any other row opens the member's page
+  // a working member whose turn is known, and a waiting one, unfold; any other row opens its page
   const live = working && run !== undefined;
-  const shown = live && open;
+  const expandable = live || !!waiting;
+  const shown = expandable && open;
   const row = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   useLayoutEffect(() => {
@@ -130,101 +132,95 @@ function MemberRow({
   };
   const role = roleLabel(m);
   const current = currentAction(m);
-  const special =
-    m.status === "error" ? (
-      <span className="alert">
-        <Icon name="warning" size={14} />
-        {t("list.error")}
-      </span>
-    ) : m.status === "stopped" ? (
-      t("list.stopped")
-    ) : working && !live ? (
-      t("chat:run.preparing")
-    ) : null;
-  // the lead always says so; an idle member's role shows on hover and focus
-  const identity = m.is_lead ? (
-    <small>{t("common:role.lead")}</small>
-  ) : m.status === "idle" && !waiting && role ? (
-    <small className="idle-role clip fill">{role}</small>
+  const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
+  // one line for every state: name, then a dot (solid working, hollow waiting) and a rough time;
+  // who it is and what it does are in the tip, the details when it unfolds
+  const doing = current ? `${i18n.t(`chat:run.now.${current.kind}`)} ${current.target}`.trim() : "";
+  const hint = [m.name, role, engine, live ? doing : waiting ? waitingText(waiting) : ""].filter(Boolean).join(" · ");
+  const state = waiting ? "waiting" : working ? "working" : "";
+  const value = state ? (
+    <span className={`member-state ${waiting?.kind === "boss" ? "attention" : ""}`}>
+      <span data-state={state} aria-hidden="true" />
+      {live ? <Elapsed since={run.started_at} /> : waiting ? <WaitedTime w={waiting} /> : t("chat:run.preparing")}
+    </span>
+  ) : m.status === "error" ? (
+    <span className="line alert">
+      <Icon name="warning" size={14} />
+      {t("list.error")}
+    </span>
+  ) : m.status === "stopped" ? (
+    <small>{t("list.stopped")}</small>
   ) : null;
   return (
-    <article
-      ref={row}
-      className={`member ${working ? "working" : ""} ${waiting ? "waiting" : ""} ${shown ? "open" : ""}`}
-      data-status={live ? "live" : m.status}
-    >
+    <article ref={row} className={`member ${state} ${shown ? "open" : ""}`} data-status={live ? "live" : m.status}>
       <button
         type="button"
         className="member-summary"
-        title={[m.name, role, waiting && waitingText(waiting)].filter(Boolean).join(" · ")}
-        aria-description={role || undefined}
-        aria-expanded={live ? shown : undefined}
-        onClick={live ? onToggle : () => actions.setView("member", m.name)}
+        aria-expanded={expandable ? shown : undefined}
+        onClick={expandable ? onToggle : () => actions.setView("member", m.name)}
+        {...tip(hint)}
       >
         <span className="portrait">
           <Avatar form={form} size="md" />
         </span>
-        <span className="member-text">
-          <span className="member-line">
-            <b className="clip">{m.name}</b>
-            {identity}
-            {live && shown && <small>{t("chat:run.steps", { count: run.steps })}</small>}
-            {live ? (
-              <RunTime run={run} />
-            ) : waiting ? (
-              <WaitedTime w={waiting} />
-            ) : (
-              special && <span className="meta">{special}</span>
-            )}
-          </span>
-          {live ? (
-            <span className="member-line">
-              <NowLine action={current} now={shown} />
-              <span className="fold">
-                <Icon name="chevron-down" size={14} />
-              </span>
-            </span>
-          ) : (
-            waiting && <WaitingFor w={waiting} />
-          )}
-        </span>
+        <b className="clip">{m.name}</b>
+        {m.is_lead && <small>{t("common:role.lead")}</small>}
+        <span className="fill" />
+        {value}
       </button>
-      {live && (
+      {expandable && (
         <div className="unfold" inert={!shown}>
           <div>
             <div className="member-body">
-              <Progress
-                m={m}
-                run={run}
-                recent={recent}
-                current={current}
-                onResize={() => row.current && fit(row.current)}
-              />
-              <div className="member-tools">
-                <Actions
-                  label={t("live.actions")}
-                  items={[
-                    {
-                      id: "profile",
-                      label: t("live.profile"),
-                      icon: "person",
-                      key: "D",
-                      onSelect: () => actions.setView("member", m.name),
-                    },
-                    {
-                      id: "log",
-                      label: t("live.log"),
-                      icon: "terminal",
-                      key: "L",
-                      onSelect: () => actions.showMemberLog(m.name),
-                    },
-                  ]}
+              {live ? (
+                <Progress
+                  m={m}
+                  run={run}
+                  recent={recent}
+                  current={current}
+                  onResize={() => row.current && fit(row.current)}
                 />
+              ) : (
+                waiting && (
+                  <div className="progress">
+                    <WaitingFor w={waiting} />
+                  </div>
+                )
+              )}
+              <div className="member-tools">
+                {live && (
+                  <Actions
+                    label={t("live.actions")}
+                    items={[
+                      {
+                        id: "profile",
+                        label: t("live.profile"),
+                        icon: "person",
+                        key: "D",
+                        onSelect: () => actions.setView("member", m.name),
+                      },
+                      {
+                        id: "log",
+                        label: t("live.log"),
+                        icon: "terminal",
+                        key: "L",
+                        onSelect: () => actions.showMemberLog(m.name),
+                      },
+                    ]}
+                  />
+                )}
                 <span className="fill" />
-                <button type="button" className="btn mini" disabled={busy} onClick={() => void act("stop")}>
-                  <Icon name="stop" size={14} />
-                  {t("live.stop")}
-                </button>
+                {live ? (
+                  <button type="button" className="btn mini" disabled={busy} onClick={() => void act("stop")}>
+                    <Icon name="stop" size={14} />
+                    {t("live.stop")}
+                  </button>
+                ) : (
+                  <button type="button" className="btn mini" onClick={() => actions.setView("member", m.name)}>
+                    <Icon name="person" size={14} />
+                    {t("live.profile")}
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -260,27 +256,35 @@ function waitingText(w: Waiting) {
   return w.what ? i18n.t("members:waiting.other", { what: w.what }) : i18n.t("members:waiting.wakeup");
 }
 
-/** The waiting line: what it waits for, with the kind's icon. */
+/** The waiting detail: what it waits for, with the kind's icon, in full. */
 function WaitingFor({ w }: { w: Waiting }) {
   return (
-    <span className={`waiting-for ${w.kind === "boss" ? "is-boss" : ""}`}>
+    <div className="line waiting-for">
       <Icon name={WAIT_ICON[w.kind] ?? "clock"} size={14} />
-      <span className="clip">{waitingText(w)}</span>
-    </span>
+      <span>{waitingText(w)}</span>
+    </div>
   );
 }
 
-/** Since when a member waits (a time wake-up: when it fires), on its first line. */
-function WaitedTime({ w }: { w: Waiting }) {
-  useNow(true, 15_000);
-  const when = w.until ? timeAgo(w.until) : timeAgo(w.since);
-  return when ? <time dateTime={w.until ?? w.since}>{when}</time> : null;
+/** A rough span: 刚刚, N 分钟, N 小时 (no ticking seconds in a list). */
+function rough(seconds: number, ahead = false) {
+  const key = seconds < 60 ? "now" : seconds < 3600 ? "minutes" : "hours";
+  const count = key === "minutes" ? Math.floor(seconds / 60) : Math.floor(seconds / 3600);
+  return i18n.t(`members:time.${ahead ? "in" : "for"}.${key}`, { count });
 }
 
-/** How long a working member's turn has run; it ticks. */
-function RunTime({ run }: { run: Run }) {
-  const duration = useDuration();
-  return <Roll as="time" className="elapsed" value={duration(useRunSeconds(run))} />;
+/** How long a waiting member has waited (a time wake-up: how long until it fires), by the minute. */
+function WaitedTime({ w }: { w: Waiting }) {
+  const now = useNow(true, 60_000);
+  const at = Date.parse(w.until ?? w.since);
+  const seconds = Math.max(0, Math.round(Math.abs(at - now) / 1000));
+  return <time dateTime={w.until ?? w.since}>{rough(seconds, !!w.until && at > now)}</time>;
+}
+
+/** How long a working member's turn has run, by the minute. */
+function Elapsed({ since }: { since: string }) {
+  const now = useNow(true, 60_000);
+  return <time className="elapsed">{rough(Math.max(0, Math.round((now - Date.parse(since)) / 1000)))}</time>;
 }
 
 /** Fits the open card (design/js/interactions.js fitMember): room is kept for the fixed title, a

@@ -23,7 +23,9 @@
   "notice": {
     "log": "看日志",
     "more": "显示完整备注",
-    "less": "收起备注"
+    "less": "收起备注",
+    "failed": "本轮失败",
+    "events_other": "{{count}} 条动态"
   },
   "composer": {
     "placeholder": "发消息",

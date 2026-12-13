@@ -201,6 +201,9 @@ export interface Resources {
       "log": "View log";
       "more": "Show the full note";
       "less": "Hide the note";
+      "failed": "turn failed";
+      "events_one": "{{count}} event";
+      "events_other": "{{count}} events";
     };
     "composer": {
       "placeholder": "Message";
@@ -601,6 +604,22 @@ export interface Resources {
       "default": "Default";
       "noEffort": "This model has no reasoning effort options";
       "effortFieldHelp": "Higher is more careful, and slower; if unsure, keep the default";
+    };
+    "time": {
+      "for": {
+        "now": "just now";
+        "minutes_one": "{{count}} min";
+        "minutes_other": "{{count}} min";
+        "hours_one": "{{count}} h";
+        "hours_other": "{{count}} h";
+      };
+      "in": {
+        "now": "soon";
+        "minutes_one": "in {{count}} min";
+        "minutes_other": "in {{count}} min";
+        "hours_one": "in {{count}} h";
+        "hours_other": "in {{count}} h";
+      };
     };
   };
   "notices": {

@@ -65,10 +65,11 @@
   contain-intrinsic-size: auto 96px;
 }
 
-/* The date divider is the paging sentinel. Keep its actual height even offscreen. */
-.stream > :is(.notice, .wake-note)[id] {
+/* The date divider is the paging sentinel and keeps its actual height even offscreen (it has no
+ * id); event lines and folded runs of them are one 28 px line until drawn. */
+.stream > :is(.event-line, .event-group)[id] {
   content-visibility: auto;
-  contain-intrinsic-size: auto 18px;
+  contain-intrinsic-size: auto var(--compact);
 }
 
 /* ------------------------------------------------------------------ messages */
@@ -232,83 +233,59 @@
 
 /* ------------------------------------------------------------------ notices */
 
-/* from the app, not a voice in the conversation: quiet, one line, starting where the messages' text
- * starts (past the 36 px portrait and its gap), so every notice's icon sits in the same column; a
- * long one is cut and reads in full in its tip. A day starts with a centred one. */
-.notice,
-.wake-note {
-  --notice-indent: calc(var(--section) + var(--md) + var(--md));
-}
-
-.notice {
-  display: flex;
-  align-items: center;
-  gap: var(--tight);
-  min-width: 0;
-  padding-inline-start: var(--notice-indent);
-  outline: 0;
-}
-
+/* events from the app are the kit's .event-line / .event-group (one quiet line from the text's
+ * start, the whole in the tip, a failure's actions at the end); what the app adds is the day line,
+ * the event rows' own focus outline and buttons that draw no box */
 .notice.day {
+  display: flex;
   justify-content: center;
-  padding-inline-start: 0;
-}
-
-.notice.alert {
-  color: var(--danger);
-}
-
-.notice > .svgbox > svg {
-  flex: none;
-}
-
-.notice-text {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* what to do about it sits at the line's end, the same spot in every such row */
-.notice-acts {
-  display: inline-flex;
-  flex: none;
-  gap: var(--hair);
-  margin-left: auto;
-}
-
-.notice-acts .btn.mini {
-  height: 22px;
-  font: var(--meta);
-}
-
-/* a wake-up: one line in the notices' column, its note folded away */
-.wake-note {
-  padding-inline-start: var(--notice-indent);
-  text-align: left;
   outline: 0;
 }
 
-.wake-note summary {
-  max-width: 100%;
-  margin-inline-start: calc(-1 * var(--sm));
-  border-radius: var(--r-button);
+:is(.event-line, .event-group) {
+  outline: 0;
+}
+
+:is(.event-text, .event-actions button) {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
   cursor: pointer;
 }
 
-.wake-note summary:hover {
+.event-text:hover,
+.event-actions button:hover {
   background: var(--surface-hover);
   color: var(--text-1);
 }
 
-.wake-note p {
-  margin: 0;
-  overflow-wrap: anywhere;
+.event-text:active,
+.event-actions button:active {
+  background: var(--surface-press);
 }
 
-.notice.flash,
-.wake-note.flash {
+.event-actions button {
+  border-radius: var(--r-inline);
+}
+
+.event-group > summary {
+  list-style: none;
+}
+
+.event-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.event-group > summary > .svgbox:last-child > svg {
+  transition: rotate var(--step) var(--flow);
+}
+
+.event-group[open] > summary > .svgbox:last-child > svg {
+  rotate: 90deg;
+}
+
+:is(.event-line, .event-group, .notice).flash {
   /* stylelint-disable-next-line quattro/design-tokens -- as .message.flash */
   animation: msg-flash 1.4s var(--ease);
 }
@@ -701,6 +678,32 @@ summary.steps-head:active {
 
 .mention {
   color: var(--text-1);
+}
+
+/* a task chip outside a message's .text (task detail, library, a decision's body) looks the same as
+ * the kit's .text .task-ref */
+:is(.md, .decision-body) .task-ref {
+  display: inline-flex;
+  gap: var(--xs);
+  max-width: min(100%, 20em);
+  align-items: baseline;
+  vertical-align: text-bottom;
+  padding: 0 var(--tight);
+  border: 0;
+  border-radius: var(--r-inline);
+  font: inherit;
+  white-space: nowrap;
+  color: var(--text-2);
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+
+:is(.md, .decision-body) .task-ref:hover {
+  background: var(--selected);
+}
+
+:is(.md, .decision-body) .task-ref:active {
+  background: var(--surface-press);
 }
 
 /* focus rings on the conversation's own controls */

@@ -1,7 +1,7 @@
 // One row of the conversation (design/js/pages/main.js message(), system()): a member's message with
 // its head line (name, role, time and actions on hover), the boss's bubble with its receipt line, or a
 // quiet centred notice. A day starts with its date.
-import { Fragment, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -138,8 +138,8 @@ function RunSummary({ groupId, runId, member }: { groupId: number; runId: number
 /** A row's element: an article, a notice or a folded wake-up note. */
 type RowEl = HTMLDivElement & HTMLDetailsElement;
 
-/** A notice from the app (design .notice): centred and quiet; a wake-up folds its note away
- *  (.wake-note); a failed turn keeps its next steps beside it. */
+/** An event from the app (design .event-line): its icon and one quiet line, the whole of it in the
+ *  tip (also on a click); a failed turn says so in red and keeps 看日志 / 重试 at the line's end. */
 function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: RefObject<RowEl | null> }) {
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api);
@@ -150,39 +150,36 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   const canRetry = useStore(
     (s) => !!failedMember && !!s.members[groupId]?.some((x) => x.name === failedMember && x.status === "error"),
   );
-  if (detail)
-    return (
-      <details ref={rowRef} className="wake-note" id={chatMessageId(groupId, m.id)} tabIndex={-1}>
-        <summary title={t(`notice.more`)}>{noticeText(m)}</summary>
-        <p>
-          <time dateTime={m.created_at}>{hhmm(m.created_at)}</time> · {detail}
-        </p>
-      </details>
-    );
+  const text = noticeText(m);
+  const when = hhmm(m.created_at);
+  const full = detail ? `${when} · ${text} · ${detail}` : `${text}\n${fullTime(m.created_at)}`;
   return (
     <div
       ref={rowRef}
-      className={`notice ${failedMember ? "alert" : ""}`}
+      className={`event-line ${failedMember ? "run-notice" : ""}`}
       id={chatMessageId(groupId, m.id)}
       tabIndex={-1}
     >
-      <Icon name={noticeIcon(notice)} size={14} />
-      <span
-        className="notice-text"
-        {...tip(`${noticeText(m)}
-${fullTime(m.created_at)}`)}
-      >
-        {noticeText(m)}
-      </span>
+      <button type="button" className="event-text" {...tip(full)}>
+        <Icon name={noticeIcon(notice)} size={14} />
+        <span className="clip">
+          {failedMember ? (
+            <>
+              {failedMember} <span className="alert">{t("notice.failed")}</span>
+            </>
+          ) : (
+            text
+          )}
+        </span>
+      </button>
       {failedMember && (
-        <span className="notice-acts">
-          <button type="button" className="btn mini ghost" onClick={() => actions.showMemberLog(failedMember)}>
+        <div className="event-actions line">
+          <button type="button" onClick={() => actions.showMemberLog(failedMember)}>
             {t("notice.log")}
           </button>
           {canRetry && api && (
             <button
               type="button"
-              className="btn mini ghost"
               onClick={() =>
                 void api.memberAction(groupId, failedMember, "retry").catch((e) => actions.fail(errorText(e)))
               }
@@ -190,9 +187,34 @@ ${fullTime(m.created_at)}`)}
               {t("common:action.retry")}
             </button>
           )}
-        </span>
+        </div>
       )}
     </div>
+  );
+}
+
+/** Consecutive ordinary events folded into one line, 'N 条动态 ›' (design .event-group). */
+export function EventGroup({
+  groupId,
+  first,
+  count,
+  children,
+}: {
+  groupId: number;
+  first: number;
+  count: number;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("chat");
+  return (
+    <details className="event-group" id={`${chatMessageId(groupId, first)}-events`}>
+      <summary className="event-text">
+        <Icon name="steps" size={14} />
+        <span>{t("notice.events", { count })}</span>
+        <Icon name="chevron-right" size={14} />
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -329,10 +351,7 @@ export const MessageRow = memo(function MessageRow({
   return (
     <Fragment>
       {day && (
-        <div className="notice day">
-          <Icon name="clock" size={14} />
-          {t("dayTime", { day: dayLabel(m.created_at), time: hhmm(m.created_at) })}
-        </div>
+        <div className="notice day">{t("dayTime", { day: dayLabel(m.created_at), time: hhmm(m.created_at) })}</div>
       )}
       {body}
     </Fragment>
