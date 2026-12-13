@@ -143,7 +143,8 @@ export function ChatView({ groupId }: { groupId: number }) {
           loadingOlder.current = false;
         }
       },
-      { root: el },
+      // a screen ahead, so the next page is usually in before the reader reaches the top
+      { root: el, rootMargin: "100% 0px 0px 0px" },
     );
     // Observe the date divider at the beginning. A tall first message can fill the screen on its own.
     observer.observe(row.previousElementSibling ?? row);
