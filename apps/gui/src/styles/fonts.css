@@ -1,0 +1,14 @@
+/* Chinese text face, bundled so Windows gets a real medium weight (Microsoft YaHei has only 400
+ * and 700) and tighter punctuation. A subset of Noto Sans SC (SIL OFL 1.1, NotoSansSC-OFL.txt):
+ * the common hanzi of GB2312 plus CJK punctuation and full-width forms, weights 400-600
+ * (scripts/subset-noto-sc.py). The unicode-range keeps Latin, digits and shared punctuation on
+ * the UI font; a rare hanzi outside the subset falls through to the next family of --font-sans.
+ * macOS lists PingFang SC before it in --font-sans (design/css/tokens.css), so this applies on Windows. */
+@font-face {
+  font-family: "Noto Sans SC";
+  src: url("../assets/fonts/NotoSansSC-subset.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF;
+}
