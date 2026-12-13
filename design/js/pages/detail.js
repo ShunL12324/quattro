@@ -168,16 +168,20 @@
       }
     }
   }
+  function branchLine(repo, branch, path) {
+    const caption = repo && repo !== branch ? `<span class="repo clip">${Q.esc(repo)}</span>` : "";
+    return `<div class="branch-name line meta" ${Q.tip(path + " · " + branch)}>
+      ${caption}${i("branch", 14)}<span class="clip fill">${Q.esc(branch)}</span>
+    </div>`;
+  }
   function changeList(clean) {
     return `<div class="stack listing change-list">
-      <div class="branch-name line meta">
-        <span class="repo clip" title="C:\\Projects\\quattro">quattro</span>${i("branch", 14)}
-        <span class="clip fill">${clean ? "master" : "q/104-library-tab"}</span>
-      </div>
+      ${branchLine("quattro", clean ? "master" : "q/104-library-tab", "C:\\Projects\\quattro")}
       ${clean ? `<div class="panel-note line">${i("check", 16)}已全部提交</div>`
         : file("LibraryTab.tsx", "file", "diff", "+54  −8") + file("library.css", "file", "diff", "+32  −2") + file("zh-CN.json", "file", "diff", "+18")}
       <h4>最近提交</h4>
-      ${file("支持浏览群资料", "branch", "diff", "", "a42f3c9")}${file("添加版本记录", "branch", "diff", "", "c8df972")}
+      ${file("支持浏览群资料", "", "diff", "", "a42f3c9")}${file("添加版本记录", "", "diff", "", "c8df972")}
+      ${clean ? "" : branchLine("q/105-save", "q/105-save", "C:\\Projects\\quattro.worktrees\\105-save") + file("library.css", "file", "diff", "+4  −2")}
     </div>`;
   }
   const content = (key, id, library) =>

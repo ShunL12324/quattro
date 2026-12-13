@@ -85,7 +85,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "中英文排版",
-      "正文用 14 px 常规字重，连续阅读行高 22 px，列表行高 20 px。时间和计数用 12 px 等宽数字。强调用 500，只有 16 px 标题使用 600。Windows 中文优先用内置思源黑体，生僻字回落到微软雅黑，西文用 Segoe UI。macOS 中文优先用苹方。",
+      "正文用 14 px 常规字重，连续阅读行高 22 px，列表行高 20 px。时间和计数用 12 px 等宽数字。姓名和表单标签用常规字重，行内强调用 500，只有当前页面或弹窗标题使用 600。Windows 中文优先用内置思源黑体，生僻字回落到微软雅黑，西文用 Segoe UI。macOS 中文优先用苹方。",
       `<div class="plate">${Object.entries({
         title: "新建群",
         emphasis: "正在编辑 LibraryTab.tsx",

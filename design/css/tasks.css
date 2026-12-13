@@ -77,7 +77,7 @@
 }
 .section-title h3 {
   margin: 0;
-  font: var(--panel-title);
+  font: var(--item);
   color: var(--text-1);
 }
 /* Only the rows scroll and fade. The member count and Add button stay in view. */
@@ -376,6 +376,10 @@
   white-space: nowrap;
   gap: var(--tight);
 }
+/* The stage count and disclosure suffice. Keep the final check for completion. */
+.stage .board-head {
+  display: none;
+}
 .board-head .dial {
   width: var(--lg);
   height: var(--lg);
@@ -399,6 +403,9 @@
 }
 .dial[data-done="0"] .arc {
   visibility: hidden;
+}
+.task-detail .back .ic-arrow-right {
+  rotate: 180deg;
 }
 .detail.task-detail {
   --setting-gap: var(--lg);

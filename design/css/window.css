@@ -154,9 +154,6 @@
 .group-row.selected .pill {
   display: none;
 }
-.group-short {
-  display: none;
-}
 .group-icon {
   display: grid;
   place-items: center;
@@ -316,8 +313,7 @@
   .rail .pill,
   .rail small,
   .rail .rail-label:not(.spread) > :not(svg),
-  .rail .settings-label,
-  .rail .group-icon {
+  .rail .settings-label {
     display: none;
   }
   .rail > .spread {
@@ -328,11 +324,11 @@
     position: relative;
     padding-inline: 0;
   }
-  .rail .group-short {
-    display: block;
-    font: var(--control);
+  .rail .group-icon svg {
+    width: var(--xl);
+    height: var(--xl);
   }
-  .rail .group-row:not(.selected):has(.pill.need)::after,
+  .rail .group-row:not(.selected):has(.pill)::after,
   .rail .update-dot {
     position: absolute;
     top: var(--xs);
@@ -341,8 +337,12 @@
     height: 6px;
     border-radius: 50%;
   }
-  .rail .group-row:not(.selected):has(.pill.need)::after {
+  .rail .group-row:not(.selected):has(.pill)::after {
     content: "";
+    box-shadow: 0 0 0 var(--stroke) var(--surface-main);
+    background: var(--text-3);
+  }
+  .rail .group-row:not(.selected):has(.pill.need)::after {
     background: var(--signal);
   }
   .rail .rail-label {
@@ -389,4 +389,9 @@
   .group-head small {
     display: none;
   }
+}
+/* The foreground surface owns the only title. */
+.desktop:is(:has(.shade), :has(.profile)) .group-head h2,
+.desktop:has(.shade) .profile-in h1 {
+  font-weight: 400;
 }

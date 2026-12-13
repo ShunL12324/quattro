@@ -11,6 +11,10 @@
      Mark the committed option with aria-selected. Highlight the keyboard target with .active or .menu-hl.
      .kbd wraps a shortcut. .chip is a control-height plate, .pill is a compact badge.
    - .av uses --s for its size and .big at 40px and up. .track > .pips is the stage gauge.
+   - .group-icon wraps QGroupMarks.svg(stableKey) from js/lib/groups.js. The same icon
+     appears under .relay-origin with a .relay-badge. Use the same key after renaming.
+   - .sheet-dialog[data-dialog="palette"] contains .palette-search, .palette-results.stack
+     and .palette-keys. Apply .more / .scrolled only to the dialog's scrolling .stack.
    - .task-ref keeps the number outside the truncated label. .event-line contains an
      .event-text and optional .event-actions. Only fold plain events in .event-group.
    - .status-summary holds one count, a fraction (separate with .status-slash), or a set of

@@ -5,7 +5,7 @@
   color: var(--text-2);
 }
 .detail h2 {
-  font: var(--emphasis);
+  font: var(--item);
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
@@ -54,6 +54,10 @@
   max-width: 42%;
   font: var(--item);
   color: var(--text-2);
+}
+.change-list .file + .branch-name {
+  margin-top: var(--sm);
+  box-shadow: inset 0 var(--stroke) var(--line);
 }
 .branch-name small {
   flex: none;
@@ -325,7 +329,7 @@
   gap: var(--xl);
   width: min(540px, 94%);
   min-height: 0;
-  max-height: 88%;
+  max-height: calc(100% - 2 * var(--section));
   border-radius: var(--r-modal);
   padding: var(--dialog-pad);
   box-shadow: var(--lift-dialog);
@@ -344,6 +348,31 @@
   padding: var(--xs);
   margin: calc(-1 * var(--xs));
   margin-inline: calc(-1 * (var(--xs) + var(--scroll-inset, 0px)));
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  overscroll-behavior: contain;
+}
+.sheet-dialog > .stack.more {
+  --fade-bottom: calc(var(--row) + var(--md));
+}
+.sheet-dialog > .stack.scrolled {
+  --fade-top: var(--section);
+}
+.sheet-dialog :is(.row-setting > .fill, .field > .lbl) {
+  font: var(--item);
+  color: var(--text-1);
+}
+.sheet-dialog[data-dialog="new"] .block {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--lg);
+}
+.sheet-dialog[data-dialog="new"] .block h3 {
+  width: var(--field-label, 104px);
+}
+.sheet-dialog[data-dialog="new"] .block h3 .line {
+  gap: var(--xs);
+  justify-content: end;
 }
 .sheet-dialog label.stack {
   gap: var(--tight);
@@ -356,7 +385,7 @@
 .sheet-dialog .block:has(.field) {
   gap: var(--md);
 }
-.sheet-dialog .row-setting > .btn:not(.primary, .destructive, :hover, :active) {
+.sheet-dialog .row-setting > .btn:not(.primary, .destructive, .secondary, :hover, :active) {
   background: transparent;
   box-shadow: none;
 }
@@ -404,14 +433,82 @@
   width: 84px;
   height: 84px;
 }
-.sheet-dialog .palette-entry {
-  width: 100%;
-  min-height: var(--panel-row);
-  text-align: left;
-  padding: var(--xs) var(--control-pad);
+/* Keep the input and key hints fixed as filtered groups appear and disappear. */
+.sheet-dialog[data-dialog="palette"] {
+  width: min(600px, 94%);
+  height: min(520px, calc(100% - 2 * var(--section)));
+  padding: 0;
+  gap: 0;
+  overflow: clip;
 }
-.palette-entry small {
-  margin-left: auto;
+.palette-search {
+  height: calc(var(--row) + var(--md));
+  padding-inline: var(--lg);
+  color: var(--text-3);
+}
+.palette-search input {
+  flex: 1;
+  outline: none;
+  font: var(--item);
+  color: var(--text-1);
+}
+.palette-search:focus-within {
+  box-shadow: inset 0 calc(-1 * var(--stroke)) var(--line-strong);
+}
+.sheet-dialog > .palette-results {
+  flex: 1;
+  gap: var(--md);
+  padding: var(--sm);
+  margin: 0;
+  scrollbar-width: thin;
+  scroll-padding-block: var(--section);
+}
+.palette-group h3 {
+  font: var(--meta);
+  color: var(--text-3);
+  margin: var(--xs) var(--md);
+}
+.palette-group .palette-entry {
+  width: 100%;
+  height: var(--panel-row);
+  text-align: left;
+  padding-inline: var(--md);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.palette-entry > svg {
+  padding-inline: var(--hair);
+  color: var(--text-3);
+}
+.palette-entry > :is(.av, .group-icon, svg, .svgbox) {
+  width: var(--xl);
+  flex: none;
+}
+.palette-entry .result-kind {
+  flex: 0 0 5em;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-entry mark {
+  background: var(--selected);
+  color: var(--text-1);
+  border-radius: var(--r-inline);
+}
+.palette-results > [role="status"] {
+  margin: auto;
+}
+.palette-keys {
+  border-top: var(--stroke) solid var(--line);
+  font: var(--meta);
+  color: var(--text-3);
+  padding-inline: var(--lg);
+  gap: var(--xs);
+  height: var(--row);
+}
+.palette-keys .kbd:nth-child(3) {
+  margin-left: var(--md);
 }
 .destructive {
   color: var(--danger);
@@ -440,10 +537,8 @@ select {
   background: var(--surface-press);
 }
 
-[data-dialog="palette"] .stack > .stack {
-  gap: 0;
-}
 .sheet-dialog .palette-entry[aria-selected="true"]:not(:active) {
+  color: var(--text-1);
   background: var(--selected);
 }
 

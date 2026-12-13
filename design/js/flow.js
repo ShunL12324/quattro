@@ -155,6 +155,7 @@
     const shade = $(".shade:not(.leaving)", app);
     if (!shade) return;
     const dialog = $(".sheet-dialog", shade);
+    dialog.stopEdges?.();
     animate(
       dialog,
       [{ transform: getComputedStyle(dialog).transform }, { transform: "translateY(10px) scale(.975)" }],
