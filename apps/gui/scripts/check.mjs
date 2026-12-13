@@ -6,6 +6,7 @@ const checks = {
   types: "tsc --noEmit",
   eslint: "eslint .",
   stylelint: 'stylelint "src/**/*.css"',
+  "stylelint design/": 'stylelint --config stylelint.design.config.mjs "../../design/css/*.css"',
   format: "prettier --check .",
   i18n: "node scripts/check-i18n.mjs",
   test: "vitest run",
