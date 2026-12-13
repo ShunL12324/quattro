@@ -802,12 +802,7 @@ export interface Resources {
   };
   "tasks": {
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
-    "allDone": "All tasks done";
-    "doneLead": "Done";
-    "doneTail": "of {{total}}";
-    "more": "Load more";
-    "moreLeft_one": "{{count}} more";
-    "moreLeft_other": "{{count}} more";
+    "allDone": "All done";
     "back": "Tasks";
     "unassigned": "Unassigned";
     "leftTitle": "{{name}} has left the group";
@@ -830,21 +825,26 @@ export interface Resources {
       "runs_other": "{{count}} turns";
       "parts": "input {{input}} · cache {{cached}} · output {{output}}";
     };
-    "cite": "Cite in chat";
+    "cite": "Cite";
     "complete": "Done";
     "reopen": "Reopen";
     "waitsOn": "waits on {{ids}}";
     "waitsOnTitle": "Can start once {{ids}} is done";
     "progress": "{{done}} of {{total}} subtasks done";
-    "parentHint": "A parent moves with its subtasks: in progress while any is, done when all are.";
+    "parentHint": "The parent is done when all its subtasks are.";
     "links": {
       "title": "Linked cards";
       "children": "Subtasks";
-      "parent": "Part of";
+      "parent": "Parent";
       "after": "Waits on";
       "unblocks": "Unblocks";
       "open": "Show this card";
       "gone": "(card removed)";
     };
+    "more_other": "{{count}} more";
+    "more_one": "{{count}} more";
+    "boardProgress": "{{done}} of {{total}} done";
+    "record": "Record";
+    "recordUsage": "Record and usage";
   };
 }

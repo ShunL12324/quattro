@@ -1,5 +1,5 @@
 /* The 任务 tab: the board and a card's detail (design/css/tasks.css: .board, .board-stage, .task-card,
-   .dial, .flight; the detail's frame is features/panel/Detail). */
+   .dial; the detail's frame is features/panel/Detail). */
 
 .task-tab {
   padding-top: 0;
@@ -36,7 +36,7 @@
 }
 
 .dial .ok {
-  color: var(--ok);
+  color: var(--text-3);
   stroke-width: 3;
   stroke-dasharray: 1;
 }
@@ -118,17 +118,19 @@
 
 .task-card:has(> .task-body:hover),
 .task-card.marked {
-  background: var(--inset);
+  background: var(--surface-hover);
 }
 
+/* done is grey like every other stage: colour is kept for what needs the boss */
 .done > .task-state,
 .task-state .ic-stage-done {
-  color: var(--ok);
+  color: var(--text-3);
 }
 
+/* one row: title, what holds it up, subtasks done, who has it (design .task-body) */
 .task-body {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   min-width: 0;
 }
 
@@ -136,31 +138,20 @@
   transition: color var(--step);
 }
 
-.task-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--tight);
-  min-width: 0;
-  font: var(--meta);
-  color: var(--text-3);
-}
-
 .task-owner {
+  flex: none;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.task-owner.none,
+.task-owner .none,
 .task-who .none {
   color: var(--text-4);
 }
 
-.task-count,
-.task-id {
+.task-count {
   flex: none;
   color: var(--text-4);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: var(--numbers);
 }
 
 .task-tag {
@@ -255,7 +246,7 @@
 }
 
 .task-stage-name.done {
-  color: var(--ok);
+  color: var(--text-3);
 }
 
 .task-detail {
@@ -319,7 +310,7 @@
 }
 
 .task-link.done svg:first-child {
-  color: var(--ok);
+  color: var(--text-3);
 }
 
 .task-link > svg:last-child {

@@ -11,6 +11,7 @@ import { type Card, type CardStatus, errorText, type Member, type Message } from
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
 import { fullTime, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
+import { Help } from "../../ui/Form";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
 import { relatedText, stageIcon } from "./stage";
@@ -105,8 +106,9 @@ export function TaskDetail({ card }: { card: Card }) {
 
         {kids.length > 0 && (
           <section className="task-sec">
-            <h4>
+            <h4 className="line">
               {t("links.children")} · {kidsDone} / {kids.length}
+              <Help label={t("links.children")} text={t("parentHint")} />
             </h4>
             <div className="detail-tasks">
               {kids.map((k) => (
@@ -118,36 +120,47 @@ export function TaskDetail({ card }: { card: Card }) {
 
         <CardLinks card={card} cards={cards} />
 
-        <Related card={card} messages={messages} />
+        {/* the messages about it and its record are a click away */}
+        <details className="extra-info">
+          <summary className="line">
+            <Icon name="chevron-right" size={14} />
+            {t("related")}
+          </summary>
+          <Related card={card} messages={messages} />
+        </details>
 
-        {card.usage && (
-          <section className="task-sec">
-            <h4>{t("usage.title")}</h4>
-            <div className="task-usage" title={t("usage.hint")}>
-              <span>
-                <b>{amount(card.usage.input + card.usage.cache_read + card.usage.cache_write + card.usage.output)}</b>{" "}
-                {t("usage.tokens")}
-              </span>
-              <span>{t("usage.runs", { count: card.usage.runs })}</span>
-              <span className="quiet">
-                {t("usage.parts", {
-                  input: amount(card.usage.input),
-                  cached: amount(card.usage.cache_read + card.usage.cache_write),
-                  output: amount(card.usage.output),
-                })}
-              </span>
-            </div>
-          </section>
-        )}
-
-        <dl className="task-facts">
-          <dt>{t("facts.created")}</dt>
-          <dd title={fullTime(card.created_at)}>
-            {card.created_by} · {hhmm(card.created_at)}
-          </dd>
-          <dt>{done ? t("facts.finished") : t("facts.updated")}</dt>
-          <dd title={fullTime(card.updated_at)}>{hhmm(card.updated_at)}</dd>
-        </dl>
+        <details className="extra-info">
+          <summary className="line">
+            <Icon name="chevron-right" size={14} />
+            {card.usage ? t("recordUsage") : t("record")}
+          </summary>
+          <div className="task-record">
+            {card.usage && (
+              <div className="task-usage" title={t("usage.hint")}>
+                <span>
+                  <b>{amount(card.usage.input + card.usage.cache_read + card.usage.cache_write + card.usage.output)}</b>{" "}
+                  {t("usage.tokens")}
+                </span>
+                <span>{t("usage.runs", { count: card.usage.runs })}</span>
+                <span className="quiet">
+                  {t("usage.parts", {
+                    input: amount(card.usage.input),
+                    cached: amount(card.usage.cache_read + card.usage.cache_write),
+                    output: amount(card.usage.output),
+                  })}
+                </span>
+              </div>
+            )}
+            <dl className="task-facts">
+              <dt>{t("facts.created")}</dt>
+              <dd title={fullTime(card.created_at)}>
+                {card.created_by} · {hhmm(card.created_at)}
+              </dd>
+              <dt>{done ? t("facts.finished") : t("facts.updated")}</dt>
+              <dd title={fullTime(card.updated_at)}>{hhmm(card.updated_at)}</dd>
+            </dl>
+          </div>
+        </details>
 
         <div className="task-actions">
           <button type="button" className="btn" onClick={cite}>
@@ -155,9 +168,7 @@ export function TaskDetail({ card }: { card: Card }) {
             {t("cite")}
           </button>
           <span className="fill" />
-          {kids.length > 0 ? (
-            <span className="quiet task-hint">{t("parentHint")}</span>
-          ) : !done ? (
+          {kids.length > 0 ? null : !done ? (
             <button type="button" className="btn ghost" disabled={moving} onClick={() => void move("done")}>
               <Icon name="check" size={14} />
               {t("complete")}
@@ -201,9 +212,6 @@ function Related({ card, messages }: { card: Card; messages: Message[] }) {
   const shown = all ? related : related.slice(0, RELATED_SHOWN);
   return (
     <section className="task-sec">
-      <h4>
-        {t("related")} <span className="quiet">{related.length}</span>
-      </h4>
       {related.length ? (
         <div className="task-msgs">
           {shown.map((m) => (
