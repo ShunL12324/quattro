@@ -15,7 +15,10 @@ Q.sections.primitives = (el) => {
     ["text-4", "注记"],
     ["line-faint", "内层线"],
     ["line", "分区线"],
-    ["line-strong", "输入框"],
+    ["edge", "固定卡片"],
+    ["field-edge", "输入框"],
+    ["line-strong", "指向输入框"],
+    ["float-edge", "浮层边缘"],
     ["selected", "选中"],
     ["focus", "焦点"],
     ["signal", "待决定"],
@@ -106,14 +109,29 @@ Q.sections.primitives = (el) => {
       sample("从相邻文字到章节", grouping("hair xs tight sm row-pad md lg xl section margin", "space")),
     ) +
     part(
-      "控件圆角",
-      "分栏用直线。复选框和键帽 4 px，输入框、按钮和提示 6 px，列表行与分段底槽 8 px，菜单与卡片 10 px，输入区和消息气泡 12 px，弹窗 14 px。菜单内缩 4 px，选项用 6 px，内外圆心对齐。原生窗口外角由系统绘制。",
-      sample("内外轮廓", grouping("r-inline r-button r-row r-card r-block r-modal", "corner")),
+      "圆角与间距",
+      "按钮、输入框和列表行 6 px，菜单和提示 8 px，卡片、输入区和面板 10 px，弹窗和窗口 12 px。原生窗口的外角由系统绘制。分段底槽内缩 3 px，选中项圆角 3 px。菜单内缩 4 px，高亮行圆角 4 px。附件卡内缩 6 px，预览圆角 4 px。三处的内外圆心都对齐。",
+      sample("内外轮廓", grouping("r-inline r-button r-row r-menu r-card r-modal", "corner")),
+    ) +
+    part(
+      "边界与焦点",
+      "分栏用 1 px 分隔线。行间只在需要分组时加更淡的细线。输入框在原位加深边线。按 Tab 时，独立控件的 1 px 焦点框向外留 2 px，紧邻的选项向内收 1 px，滚动区边缘的行向内收 2 px。错误输入保留红色边线和单独的焦点框。",
+      ["graphite", "paper"].map((theme) =>
+        `<div data-theme="${theme}" class="plate edge-demo">
+         <div class="edge-examples">${["常态","悬停","选中","按下"].map((label) => `<span>${label}</span>`).join("")}</div>
+         <div class="edge-examples">${["常态输入","悬停输入","正在输入","键盘焦点"].map((label) => `<span>${label}</span>`).join("")}</div>
+        </div>`,
+      ).join(""),
     ) +
     part(
       "表面和投影",
-      "主界面没有分区投影。附件、菜单与弹窗用投影提示层级。",
-      `<div class="plate stack"><div class="elevation center"><span>窗口</span><span>对话区</span><span>浮起的附件</span></div><code>${token("lift")}</code></div>`,
+      "分栏、消息、附件和决定卡只保留底色或单道细边。图上按钮和拖放缩略图只用 1 px 偏移、3 px 模糊的贴边影。提示贴近触发位置，菜单和浮动报错遮盖局部，弹窗覆盖整页。下方列出各层的实际阴影值。深浅两色使用相同的偏移与模糊范围，浅色下阴影更淡。",
+      ["graphite", "paper"].map((theme) =>
+        `<div data-theme="${theme}" class="plate stack elevation-demo">
+          <div class="elevation"><span>固定卡片</span><span>提示</span><span>菜单</span><span>弹窗</span></div>
+          ${["shadow-tip", "shadow", "shadow-dialog"].map((key, j) => `<div class="elevation-values"><small>${["提示", "菜单与报错", "弹窗"][j]}</small><code data-depth="${key}"></code></div>`).join("")}
+        </div>`,
+      ).join(""),
     ) +
     part(
       "遮挡顺序",
@@ -122,6 +140,9 @@ Q.sections.primitives = (el) => {
         "，完整隐藏的操作仍可通过键盘聚焦显示。",
       `<div class="plate stack">${["body", "sticky", "menu", "dialog", "toast"].map((key, j) => `<div class="spread"><span>${["正文", "吸顶", "菜单", "对话框", "提示"][j]}</span><small>--z-${key}　${token("z-" + key)}</small></div>`).join("")}</div>`,
     );
+  Q.all("[data-depth]", el).forEach((node) => {
+    node.textContent = getComputedStyle(node).getPropertyValue("--" + node.dataset.depth).trim();
+  });
   Q.all("[data-color]", el).forEach(
     (node) =>
       (node.textContent = getComputedStyle(node)

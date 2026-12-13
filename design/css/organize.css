@@ -80,7 +80,7 @@
   background: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
 }
 :where(.organizer) .slot .candidate:focus-visible {
-  outline-offset: -2px;
+  outline-offset: var(--focus-inside);
 }
 .candidate {
   position: absolute;
@@ -139,8 +139,7 @@
   place-items: center;
   width: 30px;
   height: 34px;
-  border-radius: var(--r-button);
-  box-shadow: var(--lift);
+  border-radius: 8px;
   background: var(--surface-float);
 }
 .organizer .hint {
