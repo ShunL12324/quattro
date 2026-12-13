@@ -125,10 +125,85 @@
 .receipt time {
   margin-right: var(--tight);
 }
-.notice {
+/* Task links share inline code's size. The number never joins the ellipsis. */
+.text .task-ref {
+  display: inline-flex;
+  gap: var(--xs);
+  max-width: min(100%, 20em);
+  align-items: baseline;
+  vertical-align: text-bottom;
+  padding: 0 var(--tight);
+  border-radius: var(--r-inline);
+  font: var(--meta);
+  white-space: nowrap;
+  color: var(--text-2);
+  background: var(--surface-hover);
+}
+.task-ref > :first-child {
+  flex: none;
+  font-variant-numeric: var(--numbers);
+}
+.text .task-ref:not(:disabled):hover {
+  background: var(--selected);
+}
+.text .task-ref:not(:disabled):active {
+  background: var(--surface-press);
+}
+.notice.day {
+  text-align: center;
   font: var(--meta);
   color: var(--text-3);
-  text-align: center;
+}
+.event-line,
+.event-group {
+  font: var(--meta);
+  color: var(--text-3);
+  min-width: 0;
+}
+.stream > :is(.event-line, .event-group) {
+  margin-inline-start: calc(var(--panel-row) + var(--md));
+}
+.stream > :is(.event-line, .event-group) + :is(.event-line, .event-group) {
+  margin-top: calc(var(--xs) - var(--section));
+}
+.event-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+}
+.event-text {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  min-width: 0;
+  max-width: 100%;
+  width: fit-content;
+  height: var(--compact);
+  margin-left: calc(-1 * var(--xs));
+  padding-inline: var(--xs);
+  white-space: nowrap;
+  border-radius: var(--r-inline);
+}
+.event-text :is(svg, .svgbox) {
+  flex: none;
+}
+.run-notice .event-text svg {
+  color: var(--danger);
+}
+.event-actions {
+  flex: none;
+  margin-left: auto;
+  gap: var(--xs);
+  color: var(--text-2);
+}
+.event-actions button {
+  min-height: var(--compact);
+  padding-inline: var(--sm);
+}
+@container (max-width: 610px) {
+  .stream > :is(.event-line, .event-group) {
+    margin-inline-start: calc(var(--panel-row) + var(--sm));
+  }
 }
 .sheet {
   position: relative;
@@ -211,21 +286,6 @@
 }
 .attachment .sheet {
   width: 100%;
-}
-.wake-note {
-  text-align: center;
-  color: var(--text-3);
-  font: var(--meta);
-}
-.wake-note summary {
-  display: inline-flex;
-  gap: var(--tight);
-  align-items: center;
-  padding: var(--xs) var(--sm);
-}
-.wake-note p {
-  color: var(--text-3);
-  padding: var(--tight) 0 0;
 }
 .attachment:is(:hover, :focus-within) .save-file {
   opacity: 1;
@@ -476,7 +536,7 @@
   }
 }
 
-:is(.message, .notice, .wake-note).flash {
+:is(.message, .notice, .event-line, .event-group).flash {
   animation: msg-flash var(--highlight) var(--ease);
 }
 @keyframes msg-flash {
