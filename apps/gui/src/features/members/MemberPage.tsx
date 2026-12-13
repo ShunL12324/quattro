@@ -181,7 +181,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     );
   };
   const runList = (
-    <div className="block runs">
+    <div className="block stack runs">
       <h3>{t("page.recentRuns")}</h3>
       {runs.map((r) => (
         <Fragment key={r.id}>
@@ -303,8 +303,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           )}
         </div>
         {(m.status === "error" || m.status === "stopped") && (
-          <div className="block">
-            <div className="row-setting">
+          <div className="block stack">
+            <div className="row-setting spread">
               <span className={`profile-state ${m.status === "error" ? "alert" : "dim"}`}>
                 <Icon name={m.status === "error" ? "warning" : "stop"} size={16} />
                 {m.status === "error" ? t("page.errored") : t("page.stopped")}
@@ -367,7 +367,7 @@ function CurrentRun({
   const { t } = useTranslation("members");
   const { run, recent } = useLiveRun(groupId, m, true);
   return (
-    <div className="block">
+    <div className="block stack">
       <div className="spread wrap">
         <h3>{t("page.current")}</h3>
         {run && <RunMetrics run={run} />}

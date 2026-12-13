@@ -31,11 +31,6 @@
   box-shadow: none;
 }
 
-.profile-head > .model-label {
-  flex: none;
-  max-width: 40%;
-}
-
 .profile-who {
   display: flex;
   flex: 1;
@@ -56,41 +51,6 @@
   color: var(--danger);
 }
 
-.profile .block {
-  --setting-gap: var(--sm);
-
-  display: flex;
-  flex-direction: column;
-  gap: var(--setting-gap);
-  padding: var(--lg);
-  border-radius: var(--r-block);
-  background: var(--surface-panel);
-  box-shadow: 0 0 0 1px var(--edge);
-}
-
-.profile h3 {
-  margin: 0;
-  font: var(--control);
-  font-weight: 600;
-  color: var(--text-1);
-}
-
-.profile .spread {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sm);
-  min-width: 0;
-}
-
-.profile .spread.wrap {
-  flex-wrap: wrap;
-}
-
-.profile .spread > h3 {
-  flex: 1;
-}
-
 .profile .block .usage {
   padding: var(--md);
   border-radius: var(--r-row);
@@ -104,48 +64,6 @@
 
 .profile .block > .action {
   font: var(--control);
-}
-
-/* a setting: name and help, its control at the end */
-.row-setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--lg);
-}
-
-.row-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.row-text small {
-  font: var(--meta);
-  color: var(--text-4);
-}
-
-.row-value {
-  display: flex;
-  flex: 0 1 55%;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-/* a text area takes the row's width below its name */
-.row-setting.wide {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--sm);
-}
-
-.row-setting.wide .row-value {
-  flex: none;
-}
-
-.row-value > :is(.input, .textarea, .seg, .select, .engine-pick, .effort-pick) {
-  width: 100%;
 }
 
 /* 新会话 keeps its width while it says 已开启新会话 */
@@ -337,57 +255,6 @@
 }
 
 /* ---- model pickers (setup.tsx, here and in the new-group dialog) */
-
-/* a segmented control in a form field fills it, like the inputs around it */
-.field .seg {
-  width: 100%;
-}
-
-:is(.row-value, .field) .seg button {
-  flex: 1 1 auto;
-  justify-content: center;
-  min-width: 0;
-  padding: 0 var(--sm);
-}
-
-/* with five or more levels the segments tighten, so longer English names fit */
-.effort-pick {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.effort-pick .seg {
-  max-width: 100%;
-}
-
-.effort-pick--dense .seg button {
-  padding: 0 var(--xs);
-  font-size: var(--text-xs);
-}
-
-.effort-opt {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-/* the default level among many: a dot at its corner (its name in the tooltip) instead of a tag
-   that would cover the neighbouring segment */
-.corner-dot {
-  position: absolute;
-  top: -3px;
-  right: -6px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--text-3);
-  pointer-events: none;
-}
-
-.seg button[aria-pressed="true"] .corner-dot {
-  background: var(--text-1);
-}
 
 /* a finished run's check is cut out of its disc (design/css/controls.css .ic-stage-done) */
 .run-row .ic-stage-done .draw {
