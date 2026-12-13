@@ -24,11 +24,13 @@
   }
   function groupRow([name, badge], selected = false) {
     const short = shortName(name);
+    const decision = badge?.includes("决定");
+    const attention = decision || badge === "@";
     return `<button class="group-row line ${selected ? "selected" : ""}" ${selected ? 'aria-current="true"' : ""} data-act="group" data-group="${name}" title="${name}" aria-label="${name}${!selected && badge ? " · " + badge : ""}">
       <span class="group-icon">${i("folder", 16)}</span>
       <span class="group-short" aria-hidden="true">${short}</span>
       <span class="clip fill">${name}</span>
-      ${badge ? (badge.includes("决定") ? `<span class="pill need">${i("beacon", 14)}${badge}</span>` : `<span class="pill">${badge}</span>`) : ""}
+      ${badge ? `<span class="pill${attention ? " need" : ""}">${decision ? i("beacon", 14) : ""}${badge}</span>` : ""}
     </button>`;
   }
   const hostLabel = (offline) =>
