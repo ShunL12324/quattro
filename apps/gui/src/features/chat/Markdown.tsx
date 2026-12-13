@@ -5,7 +5,9 @@ import { Children, isValidElement, type ReactNode, useMemo } from "react";
 
 import i18n from "../../i18n";
 import { type Card, errorText, inTauri } from "../../lib/api";
+import { shortTitle } from "../../lib/format";
 import { actions } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 import { InlineFile, InlineImage } from "./Inline";
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
@@ -142,13 +144,15 @@ function render(md: string, cards: Card[]): ReactNode {
         if (href.startsWith("card:")) {
           const c = cards.find((x) => x.id === +href.slice(5));
           return c ? (
+            // a small chip: the number always, the title cut to about 20 characters, the whole in the tip
             <button
               type="button"
-              className="btn ref taskref"
-              title={i18n.t("chat:markdown.openTask", { id: c.id, title: c.title })}
+              className="task-ref"
               onClick={() => actions.openCard(c.id)}
+              {...tip(`#${c.id} ${c.title}`)}
             >
-              #{c.id} {c.title}
+              <span>#{c.id}</span>
+              {c.title.trim() && <span className="clip">{shortTitle(c.title)}</span>}
             </button>
           ) : (
             <>{children}</>

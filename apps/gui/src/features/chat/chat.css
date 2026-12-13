@@ -703,6 +703,32 @@ summary.steps-head:active {
   color: var(--text-1);
 }
 
+/* a task chip outside a message's .text (task detail, library, a decision's body) looks the same as
+ * the kit's .text .task-ref */
+:is(.md, .decision-body) .task-ref {
+  display: inline-flex;
+  gap: var(--xs);
+  max-width: min(100%, 20em);
+  align-items: baseline;
+  vertical-align: text-bottom;
+  padding: 0 var(--tight);
+  border: 0;
+  border-radius: var(--r-inline);
+  font: inherit;
+  white-space: nowrap;
+  color: var(--text-2);
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+
+:is(.md, .decision-body) .task-ref:hover {
+  background: var(--selected);
+}
+
+:is(.md, .decision-body) .task-ref:active {
+  background: var(--surface-press);
+}
+
 /* focus rings on the conversation's own controls */
 :is(.quote, .sheet, .conversation .tool):focus-visible {
   outline: var(--focus-ring);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { askPrompt } from "./format";
+import { askPrompt, shortTitle } from "./format";
 
 describe("askPrompt", () => {
   const options = [
@@ -23,5 +23,21 @@ describe("askPrompt", () => {
 
   it("is the text for a message that is not a decision", () => {
     expect(askPrompt({ text: "hi", ask: null })).toBe("hi");
+  });
+});
+
+describe("shortTitle", () => {
+  it("keeps a short title whole", () => {
+    expect(shortTitle("  Release   v0.1.32 ")).toBe("Release v0.1.32");
+  });
+
+  it("cuts a long title and ends on a word for Latin text", () => {
+    expect(shortTitle("Sync library files across paired computers")).toBe("Sync library files…");
+  });
+
+  it("counts characters, not bytes, and adds the ellipsis", () => {
+    const cut = shortTitle("x".repeat(25));
+    expect(cut.endsWith("…")).toBe(true);
+    expect(Array.from(cut)).toHaveLength(21);
   });
 });
