@@ -13,7 +13,7 @@ import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { currentAction, useLiveRun, useRunSeconds } from "../runs/format";
-import { ActionLine, Duration, ModelLabel, RunMetrics, Usage } from "../runs/RunParts";
+import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { RunLog } from "./RunLog";
 
@@ -181,7 +181,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
     );
   };
   const runList = (
-    <div className="block runs">
+    <div className="block stack runs">
       <h3>{t("page.recentRuns")}</h3>
       {runs.map((r) => (
         <Fragment key={r.id}>
@@ -287,15 +287,24 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           <Avatar form={forms[m.name]} size="xl" />
           <div className="profile-who">
             <h1 className="clip">{m.name}</h1>
-            <span className="dim clip" title={role || undefined}>
-              {role}
-            </span>
+            {editingRole ? (
+              <Field value={m.role} placeholder={t("recruit.rolePlaceholder")} onSave={saveRole} />
+            ) : (
+              <span className="dim clip" title={role || undefined}>
+                {role || t("page.noRole")}
+              </span>
+            )}
           </div>
-          <ModelLabel m={m} />
+          {!editingRole && (
+            <button type="button" className="btn mini ghost" onClick={() => setEditingRole(true)}>
+              <Icon name="edit" size={14} />
+              {t("page.editRole")}
+            </button>
+          )}
         </div>
         {(m.status === "error" || m.status === "stopped") && (
-          <div className="block">
-            <div className="row-setting">
+          <div className="block stack">
+            <div className="row-setting spread">
               <span className={`profile-state ${m.status === "error" ? "alert" : "dim"}`}>
                 <Icon name={m.status === "error" ? "warning" : "stop"} size={16} />
                 {m.status === "error" ? t("page.errored") : t("page.stopped")}
@@ -310,18 +319,8 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         {m.status === "working" && (
           <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} onLog={showLog} />
         )}
-        <div className="block">
+        <div className="block stack">
           <h3>{t("page.settings")}</h3>
-          <SettingRow k={t("page.role")} d={editingRole ? undefined : role || t("page.noRole")} wide={editingRole}>
-            {editingRole ? (
-              <Field value={m.role} placeholder={t("recruit.rolePlaceholder")} onSave={saveRole} />
-            ) : (
-              <button type="button" className="btn mini" onClick={() => setEditingRole(true)}>
-                <Icon name="edit" size={14} />
-                {t("page.edit")}
-              </button>
-            )}
-          </SettingRow>
           <MemberConfigRows groupId={groupId} m={m} />
           <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
             <button
@@ -368,7 +367,7 @@ function CurrentRun({
   const { t } = useTranslation("members");
   const { run, recent } = useLiveRun(groupId, m, true);
   return (
-    <div className="block">
+    <div className="block stack">
       <div className="spread wrap">
         <h3>{t("page.current")}</h3>
         {run && <RunMetrics run={run} />}

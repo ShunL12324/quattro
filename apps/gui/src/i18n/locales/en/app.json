@@ -48,7 +48,7 @@
     }
   },
   "palette": {
-    "placeholder": "Search groups, members, tasks, or type a command",
+    "placeholder": "Groups, members, tasks, commands…",
     "noMatch": "No matches",
     "currentGroup": "Current group",
     "settings": "Settings",
@@ -70,15 +70,17 @@
     "title": "New group",
     "create": "Create",
     "dir": {
-      "label": "Project folder",
+      "label": "Folder",
       "pick": "Choose",
-      "help": "The team reads and writes files here. To see a plan before anything changes, say \"plan first, wait for my OK\" in the chat."
+      "help": "Members start work here. To see a plan before anything changes, tell the lead \"plan first, wait for my OK\".",
+      "access": "Members can also read and write other folders",
+      "required": "Choose a folder"
     },
     "name": {
       "label": "Group name",
       "placeholder": "Defaults to the folder name"
     },
-    "leadHint": "Takes your messages, splits the work, recruits · defaults are fine"
+    "leadHint": "Takes your messages, splits the work and staffs it. The defaults are fine."
   },
   "update": {
     "pill": "Update {{version}}",

@@ -11,6 +11,7 @@ import { hhmm, timeAgo } from "../lib/format";
 import { actions, useStore } from "../lib/store";
 import { confirmAction } from "../ui/confirmAction";
 import { Dialog } from "../ui/Dialog";
+import { Help } from "../ui/Form";
 import { Row, Switch } from "./SettingsRow";
 
 /** Runs an action of the section; its error shows as the app's toast. */
@@ -46,7 +47,14 @@ function HostPart() {
   const invite = host.invite && new Date(host.invite.expires_at).getTime() > now ? host.invite : null;
   return (
     <>
-      <Row title={t("remote.host.allow")} help={t("remote.host.allowHelp")}>
+      <Row
+        title={
+          <span className="line">
+            {t("remote.host.allow")}
+            <Help label={t("remote.host.allow")} text={t("remote.host.allowHelp")} />
+          </span>
+        }
+      >
         <Switch
           on={host.enabled}
           label={t("remote.host.allow")}
@@ -184,7 +192,6 @@ function GuestPart() {
   // the computers already linked sit under this part's own title, not under the host switch above
   return (
     <div className="remote-guest">
-      <small className="aset-row-help">{t("remote.guest.connectHelp")}</small>
       {hosts.length > 0 && (
         <div className="remote-list">
           {hosts.map((h) => (
@@ -267,13 +274,18 @@ export function RemoteView() {
   const { t } = useTranslation("settings");
   return (
     <>
-      <p className="aset-note">{t("remote.help")}</p>
-      <section className="block">
-        <h3>{t("remote.host.title")}</h3>
+      <section className="block stack">
+        <h3 className="line">
+          {t("remote.host.title")}
+          <Help label={t("remote.host.title")} text={t("remote.help")} />
+        </h3>
         <HostPart />
       </section>
-      <section className="block">
-        <h3>{t("remote.guest.title")}</h3>
+      <section className="block stack">
+        <h3 className="line">
+          {t("remote.guest.title")}
+          <Help label={t("remote.guest.title")} text={t("remote.guest.connectHelp")} />
+        </h3>
         <GuestPart />
       </section>
     </>

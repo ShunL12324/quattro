@@ -1,12 +1,14 @@
-// Add-member dialog (name validated like the daemon's valid_name).
+// Add-member dialog (design/js/pages/settings.js recruit): name with the portrait it will get, role,
+// then engine · model · effort. The name is validated like the daemon's valid_name, in place.
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Avatar } from "../../design";
 import { errorText } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
-import { Label } from "../../ui/Label";
+import { DialogFoot, Field } from "../../ui/Form";
 import { useDefaultEngine } from "./models";
 import { type Setup, SetupFields } from "./setup";
 export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
@@ -45,45 +47,46 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       void add();
     }
   };
+  const nameErr =
+    name && !nameOk ? (/^[a-z][a-z0-9_-]*$/.test(name) ? t("recruit.nameReserved") : t("recruit.nameRule")) : null;
   return (
     <Dialog
       title={t("recruit.title")}
+      name="recruit"
       onClose={onClose}
       foot={
-        <>
-          <button className="btn ghost" onClick={onClose}>
-            {t("common:action.cancel")}
-          </button>
-          <button className="btn primary" disabled={!nameOk || busy} aria-busy={busy} onClick={add}>
-            {t("recruit.add")}
-          </button>
-        </>
+        <DialogFoot
+          secondary={{ label: t("common:action.cancel"), onClick: onClose }}
+          primary={{ label: t("recruit.add"), onClick: () => void add(), disabled: !nameOk, busy }}
+        />
       }
     >
-      <label className="field">
-        <Label icon="person">{t("recruit.name")}</Label>
+      <Field
+        label={t("recruit.name")}
+        htmlFor="recruit-name"
+        help={t("recruit.nameHelp")}
+        error={nameErr ?? (err || null)}
+      >
+        <div className="input-row">
+          <Avatar seed={name || undefined} size="sm" />
+          <input
+            id="recruit-name"
+            className="input"
+            maxLength={24}
+            value={name}
+            aria-invalid={nameErr ? true : undefined}
+            placeholder={t("recruit.namePlaceholder")}
+            onChange={(e) => {
+              setName(e.target.value.toLowerCase());
+              setErr("");
+            }}
+            onKeyDown={onEnter}
+          />
+        </div>
+      </Field>
+      <Field label={t("recruit.role")} htmlFor="recruit-role">
         <input
-          className="input"
-          maxLength={24}
-          value={name}
-          placeholder={t("recruit.namePlaceholder")}
-          onChange={(e) => {
-            setName(e.target.value.toLowerCase());
-            setErr("");
-          }}
-          onKeyDown={onEnter}
-        />
-        {name && !nameOk ? (
-          <span className="help help--err">
-            {/^[a-z][a-z0-9_-]*$/.test(name) ? t("recruit.nameReserved") : t("recruit.nameRule")}
-          </span>
-        ) : (
-          <span className="help">{t("recruit.nameHelp")}</span>
-        )}
-      </label>
-      <label className="field">
-        <Label icon="edit">{t("recruit.role")}</Label>
-        <input
+          id="recruit-role"
           className="input"
           value={role}
           placeholder={t("recruit.rolePlaceholder")}
@@ -93,13 +96,8 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
           }}
           onKeyDown={onEnter}
         />
-      </label>
+      </Field>
       <SetupFields value={setup} onChange={setSetup} />
-      {err && (
-        <div className="err-msg" role="alert">
-          {err}
-        </div>
-      )}
     </Dialog>
   );
 }
