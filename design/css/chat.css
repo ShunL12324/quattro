@@ -74,7 +74,7 @@
 }
 .text {
   font: var(--reading);
-  color: var(--text-2);
+  color: var(--text-1);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -120,14 +120,14 @@
   justify-content: end;
   font: var(--meta);
   gap: var(--xs);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .receipt time {
   margin-right: var(--tight);
 }
 .notice {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
   text-align: center;
 }
 .sheet {
@@ -214,7 +214,7 @@
 }
 .wake-note {
   text-align: center;
-  color: var(--text-4);
+  color: var(--text-3);
   font: var(--meta);
 }
 .wake-note summary {
@@ -236,7 +236,7 @@
 }
 .steps {
   margin-top: var(--sm);
-  color: var(--text-4);
+  color: var(--text-3);
   width: fit-content;
   max-width: 100%;
 }
@@ -260,7 +260,7 @@
 .steps .metrics:has(+ .steps-files)::after,
 .steps .metrics > span::after {
   content: "·";
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .steps .metrics > span::after {
   margin-left: var(--sm);
@@ -295,7 +295,7 @@
 }
 .quote {
   font: var(--control);
-  color: var(--text-4);
+  color: var(--text-3);
   margin: var(--xs) 0 var(--tight);
 }
 .decision {
@@ -313,11 +313,11 @@
 }
 .decision p {
   font: var(--reading);
-  color: var(--text-3);
+  color: var(--text-1);
 }
 .decision .attention {
   font: var(--control);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 .decision.answered {
   font: var(--control);
@@ -375,7 +375,7 @@
 }
 .choice-letter {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
   width: var(--lg);
   text-align: center;
 }

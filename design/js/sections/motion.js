@@ -168,8 +168,8 @@ Q.sections.motion = (el) => {
       .join("") +
     part(
       "时间与曲线",
-      "手势与轻触快速响应。开合用 flow，位移用 ease，开关和气泡用 settle。步骤与反馈在所在行内更新。",
-      `<div class="plate stack">${["touch", "fade", "step", "shift", "beat", "ease", "flow", "settle"].map((key, j) => `<div class="spread"><b>${["触碰", "淡入淡出", "操作", "布局调整", "跟随间隔", "到位", "开合", "轻回弹"][j]}</b><code>${key}　${token(key)}</code></div>`).join("")}</div>`,
+      "淡入淡出 140 ms，位移 200 ms，开合 260 ms。分段选中块、开关与展开内容在终点平稳停住。减少动效时直接显示结果。",
+      `<div class="plate stack">${["touch", "fade", "step", "shift", "beat", "ease", "flow", "settle"].map((key, j) => `<div class="spread"><b>${["触碰", "淡入淡出", "操作", "布局调整", "跟随间隔", "到位", "开合", "平稳停止"][j]}</b><code>${key}　${token(key)}</code></div>`).join("")}</div>`,
     );
   all(".scene", el).forEach((stage, j) => {
     const button = $("[data-act=replay]", stage);

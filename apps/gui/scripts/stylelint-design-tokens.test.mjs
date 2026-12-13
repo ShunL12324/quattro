@@ -20,7 +20,7 @@ describe("quattro/design-tokens", { timeout: 30000 }, () => {
       animation: turn 0.9s linear infinite;
       mask-image: linear-gradient(#000, transparent);
     }
-    .b { border-radius: 8px; font-size: 12px; box-shadow: 0 1px 3px #0001; }`;
+    .b { border-radius: 4px; font-size: 12px; box-shadow: 0 1px 3px #0001; }`;
     expect(await problems(css)).toEqual([]);
   });
 

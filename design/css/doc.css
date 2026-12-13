@@ -82,7 +82,7 @@
 .eyebrow {
   font: var(--meta);
   letter-spacing: 0.14em;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .intro h1 {
   font-size: 40px;
@@ -367,7 +367,7 @@ td {
 }
 td:first-child,
 th {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 td:not(:first-child) {
   color: var(--text-3);
