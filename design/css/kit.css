@@ -27,7 +27,11 @@
      The body hosts .conversation or .profile. Use .main-card.blank-card without a header for .blank.
    - .panel contains .team-surface and .work-list. Keep the title outside the scrolling list:
      .team-surface > .section-title + .team-list.
-     .team-list > .member > .member-summary + .unfold, .work-list > .seg + .panel-content.
+     .team-list takes --team-count (all members, including idle rows). Its direct children
+     are .member > .member-summary + .unfold. Mount the full body before opening the fold.
+     A live .member-body stacks .progress-now above the scrollable .progress, which holds
+     .changed, .recent, .member-tools and optional .usage. Keep the outer tabs in
+     .work-list > .seg + .panel-content.
    Keep app navigation and preview action IDs out of selectors. See js/pages for markup.
 */
 @import "./tokens.css";

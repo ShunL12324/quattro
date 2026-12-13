@@ -90,8 +90,9 @@
     const tail = rest.replace(/["']$/, "").split(/[\s\\/]/).at(-1);
     return rest.length > 24 && tail ? esc(program + " … " + tail) : esc(program + " " + rest);
   }
-  function currentActivity([icon, label, target]) {
-    return `<span class="line action fill" ${Q.tip((label + " " + target).trim())}>${i(icon, 14)}<span class="clip">正在${esc(label)}${target ? " " + subject(icon, target, false) : ""}</span></span>`;
+  function currentActivity([icon, label, target], compact = false) {
+    const verb = compact && icon === "lamp" ? "思考中" : compact && icon === "edit" ? "在改" : "正在" + label;
+    return `<span class="line action fill" ${Q.tip((label + " " + target).trim())}>${i(icon, 14)}<span class="clip">${esc(verb)}${target ? " " + subject(icon, target, false) : ""}</span></span>`;
   }
   const elapsed = (seconds) => seconds < 60 ? "刚刚" : seconds < 3600
     ? `${Math.floor(seconds / 60)} 分钟` : `${Math.floor(seconds / 3600)} 小时`;
@@ -106,10 +107,11 @@
           : ""
     }
     <time data-seconds="${run.seconds}">${duration(run.seconds)}</time></span>`;
-  const counters = (run) => `
+  const counters = (run, name) => `
+    ${name && !run.tokens ? engine(name) : ""}
     ${
       run.tokens
-        ? `<div class="spread"><b>本轮用量</b><span>${fmt(sum(run.tokens))} tokens</span></div>
+        ? `<div class="spread">${name ? engine(name) : "<b>本轮用量</b>"}<span>${fmt(sum(run.tokens))} tokens</span></div>
       <div class="parts">${run.tokens.map((n, j) => (!n ? "" : `<span>${["新输入", "缓存读", "缓存写", "输出"][j]}<b>${fmt(n)}</b></span>`)).join("")}</div>`
         : ""
     }
@@ -125,14 +127,13 @@
     // The specimen's last step is already the headline. Show its predecessors newest first.
     const prior = run.recent.slice(0, -1).reverse().slice(0, 3);
     const hasUsage = run.tokens || run.context;
-    const files = esc(run.files.join(" · "));
-    return `<div class="line progress-now">${currentActivity(run.recent.at(-1))}<span><span data-steps>${run.steps}</span> 步</span></div>
+    const files = run.files.join(" · ");
+    return `<div class="line progress-now">${currentActivity(run.recent.at(-1), true)}<span><span data-steps>${run.steps}</span> 步</span></div>
       <div class="progress stack">
-        ${files ? `<section class="changed"><h4>改动</h4>
-          <span class="clip" title="${files}">${files}</span></section>` : ""}
-        ${prior.length ? `<section class="recent"><h4>之前</h4>
-          <div class="stack">${prior.map(([icon, label, target]) =>
-            `<div class="line" title="${esc(label + " " + target)}">${esc(label)}<span class="clip fill">${subject(icon, target, false)}</span></div>`).join("")}</div></section>` : ""}
+        ${files ? `<span class="changed" tabindex="0" ${Q.tip(files)}>已改动 ${run.files.length} 个文件</span>` : ""}
+        ${prior.length ? `<div class="stack recent" role="list" aria-label="之前的步骤">
+          ${prior.map(([icon, label, target]) =>
+            `<div class="line" role="listitem" title="${esc(label + " " + target)}">${esc(label)}<span class="clip fill">${subject(icon, target, false)}</span></div>`).join("")}</div>` : ""}
         ${hasUsage ? "" : engine(name)}
         <div class="line member-tools">
           ${hasUsage ? `<button class="line run-stats" data-act="usage" aria-expanded="${details}">
@@ -141,7 +142,7 @@
           ${Q.actions("成员操作", [["成员详情", "profile", "person", "D"], ["运行日志", "log", "terminal", "L"]], true)}
           ${btn("停止本轮", "stop", "stop", "mini ghost")}
         </div>
-        ${hasUsage ? `<div class="stack usage" ${details ? "" : "hidden"}>${engine(name)}${counters(run)}</div>` : ""}
+        ${hasUsage ? `<div class="stack usage" ${details ? "" : "hidden"}>${counters(run, name)}</div>` : ""}
       </div>`;
   }
   const waits = {
@@ -214,7 +215,7 @@
     const working = rows.filter(([, status]) => status === "live" || status === "busy").length;
     const waiting = rows.filter(([, status, data]) => status === "idle" && data?.waiting).length;
     return `<div class="line section-title"><div class="line section-caption"><h3 title="共 ${rows.length} 人">成员</h3>${Q.statusSummary(working, waiting)}</div>${tool("plus", "添加成员", "recruit", "mini")}</div>
-      <div class="team-list">${rows.map((row) => member(...row)).join("")}</div>`;
+      <div class="team-list" style="--team-count:${rows.length}">${rows.map((row) => member(...row)).join("")}</div>`;
   }
   Object.assign(Q, { runs, waits, amount, duration, elapsed, metrics, usage, liveHint, progress, activity, currentActivity, member, members, roster });
 })();

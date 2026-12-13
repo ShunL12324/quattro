@@ -71,13 +71,15 @@
 .member-summary b.clip {
   transition: color var(--fade) var(--ease);
 }
-/* The grid reveals the body. Keep each line anchored to the name during reversal. */
+/* The grid clips the last lines on close. Do not fade a still-open card to
+   an empty surface or slide its content separately from the surrounding rows. */
 .member-body {
-  opacity: 0;
-  transition: opacity var(--fade) var(--ease);
+  opacity: 0.5;
+  transition: opacity var(--touch) var(--ease);
 }
 .member.open .member-body {
   opacity: 1;
+  transition-duration: var(--fade);
 }
 @supports (interpolate-size: allow-keywords) {
   details:not(.moving *)::details-content {
