@@ -8,7 +8,7 @@
     const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${tool("copy", "复制正文", "copy", "mini")}${extra.includes("sheet") ? tool("library", "把附件存入群资料", "save", "mini") : ""}</div>`;
     return `<article class="message ${own ? "own" : ""}" data-name="${name}">
       ${own ? "" : av(name, 36)}<div class="message-in">
-      ${own ? "" : `<div class="by line"><b>${name}</b><small>${team[name][1]}</small><time>${time}</time>${actions}</div>`}
+      ${own ? "" : `<div class="by line"><b>${name}</b><small class="sender-role">${team[name][1]}</small><time>${time}</time>${actions}</div>`}
       <div class="text">${body}</div>${extra}
       ${own ? `<div class="receipt line">${actions}<time>${time}</time>${av("lead", 16)}<span class="seen">已读</span></div>` : ""}</div>
     </article>`;
@@ -18,10 +18,13 @@
     <span class="line meta">${i("image", 16)}<span class="filename">四季布偶.svg</span><span class="fill"></span>82 KB</span>
   </button>`;
   const steps = (run = Q.runs.mira, live = true) => `<details class="steps">
-    <summary class="line">${live ? `<span class="rhythm line meta">${i("steps", 16)}进行中</span>` : i("steps", 16)}
-      ${metrics(run)}${run.files.length ? `<span class="steps-files meta">${run.files.length} 个文件</span>` : ""}${i("chevron-right", 14)}
+    <summary class="line meta">${live ? `<span class="rhythm line">${i("steps", 16)}进行中</span>` : i("steps", 16)}
+      <span><span data-steps>${run.steps}</span> 步</span>${i("chevron-right", 14)}
     </summary>
-    <div class="stack">${run.recent.map(activity).join("")}</div></details>`;
+    <div class="stack">
+      <div class="line wrap">${metrics(run)}${run.files.length ? `<span class="steps-files meta">${run.files.length} 个文件</span>` : ""}</div>
+      ${run.files.length ? `<small class="step-files">${esc(run.files.join(" · "))}</small>` : ""}
+      ${run.recent.map(activity).join("")}</div></details>`;
   const requests = [
     {
       question: "同名附件存入资料库时，怎么处理？",
@@ -48,9 +51,10 @@
       state === "answered"
         ? answerSummary(index, label ?? choices[0])
         : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
-      <h3>${question}</h3><p>${context}</p>
+      <h3>${question}</h3>
+      ${context ? `<details class="extra-info"><summary class="line">${i("chevron-right", 14)}查看说明</summary><p>${context}</p></details>` : ""}
       <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${String.fromCharCode(65 + j)}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}" aria-pressed="false"`)).join("")}
-      <div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认答复", "answer", "send", "primary", "disabled")}</div></div>`
+      <div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认", "answer", "send", "primary", "disabled")}</div></div>`
     }
     </div>`;
   }
@@ -85,7 +89,7 @@
       button.classList.toggle("multiple", n > 1);
       button.innerHTML = i("beacon", 16) + (n > 1
         ? `<span class="clip">待你决定</span><b>${n}</b>${i("chevron-down", 14)}`
-        : `<span class="clip">待你决定<span class="pin-subject"> · ${esc(subject)}</span></span>${i("arrow-right", 14)}`);
+        : `<span class="clip">待你决定</span>${i("arrow-right", 14)}`);
       button.title = n > 1 ? `待你决定 · ${n} 条` : "待你决定 · " + subject;
       button.setAttribute("aria-label", button.title);
       button.popoverTargetElement = n > 1 ? list : null;
@@ -134,7 +138,7 @@
     const request = (index) => decision(answers?.has(index) ? "answered" : "open", index, answers?.get(index));
     return `<div class="history"><div class="stream">
       ${system("今天 · 14:10", "clock")}
-      <details class="wake-note"><summary>${i("wake", 14)}kai 按约定醒来，继续 #card-103 · 14:11${i("chevron-right", 13)}</summary><p>复查两台电脑上的资料版本。</p></details>
+      <details class="wake-note"><summary>${i("wake", 14)}kai 继续 #103${i("chevron-right", 13)}</summary><p>14:11 定时唤醒 · 复查两台电脑上的资料版本。</p></details>
       ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 <b>@mira</b> 和 <b>@kai</b> 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
       ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入群资料", "save", "save-file mini")}</div>`)}
@@ -175,7 +179,7 @@
     `<div class="picker stack">${roster
       .map(
         ([n], j) =>
-          `<button class="line ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${n}</b><small>${team[n][1]}</small></button>`,
+          `<button class="line ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${n}</b><small class="picker-role">${team[n][1]}</small></button>`,
       )
       .join("")}</div>`;
   const fileChip = () =>
@@ -195,8 +199,8 @@
       attached = state === "attached";
     return `<div class="composer" data-compose="${state}">
       <div class="staged line">${attached ? fileChip() : ""}</div>
-      <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息，按 @ 提及成员"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
-      <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员", "at", "", off || pending ? "disabled" : "")}
+      <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
+      <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员，默认发给负责人", "at", "", off || pending ? "disabled" : "")}
       <span class="fill"></span><span class="target line meta clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + (draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
       ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "primary" : "", off || pending || (!draft && !attached) ? "disabled" : "")}</div>
       ${state === "mention" ? picker() : ""}

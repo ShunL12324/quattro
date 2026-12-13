@@ -44,21 +44,21 @@
       `<button class="task-state" data-act="complete" title="演示完成 · ${text}" aria-label="演示完成 · ${text}">${html}</button>`;
     return `<article class="task-card ${done ? "done" : ""}" data-task="${id}">
       ${finish && !children ? action(symbol, title) : `<span class="task-state" title="${stages[stage][1]}">${symbol}</span>`}
-      <button class="task-body stack" data-act="task" data-id="${id}">
-        <span class="task-title" title="${title}">${title}</span>
+      <button class="task-body stack" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${name}`)}>
+        <span class="task-title">${title}</span>
         <span class="line meta">
           ${av(name, 19)}${name}
           ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
           <span class="fill"></span>
           ${children ? `<span class="task-count">${children.length - remaining} / ${children.length}</span>` : ""}
-          #${id}
+          <span class="task-id">#${id}</span>
         </span>
       </button>
       ${
         finish && id === 105
           ? `<div class="verify-task spread"><small>验证附件可用性</small>${btn("开始验证", "verifyTask", "", "mini primary")}</div>`
           : children && !done
-            ? `<div class="subtasks">${children
+            ? `<div class="subtasks">${children.filter((child) => child[3] !== 2)
                 .map(([num, text, who, state]) => {
                   const mark = i("stage-" + stages[state][0], 16);
                   return `<div class="line">${finish && state === 1 ? action(mark, text) : mark}
@@ -92,7 +92,7 @@
     return [id, title, owner, done ? 2 : stage === 2 ? 1 : stage, done || unblocked ? "" : flag, kids];
   };
   function moreButton(n) {
-    return n > 0 ? btn(`加载更多 <small>还有 ${n} 个</small>`, "moreTasks", "", "ghost task-more") : "";
+    return n > 0 ? btn(`再看 ${Math.min(pageSize, n)} 项`, "moreTasks", "", "ghost task-more") : "";
   }
   function moreTasks(b) {
     const app = b.closest(".desktop");
@@ -112,7 +112,7 @@
     const n = items.filter((c) => c[3] === 2).length;
     const order = [1, 0, 2];
     const first = order.find((j) => items.some((c) => c[3] === j));
-    const progress = `<span class="board-head line"><small aria-live="polite">已完成 <span class="total">${n}</span> / ${items.length} 项</small>${ring(items.length, n)}</span>`;
+    const progress = `<span class="board-head line"><small aria-live="polite"><span class="total">${n}</span> / ${items.length} 完成</small>${ring(items.length, n)}</span>`;
     return `<section class="board">
       ${order
         .map((j) => {
@@ -130,7 +130,7 @@
     const head = $(".board-head", board);
     board.prepend(head);
     const title = $("small", head);
-    title.textContent = "全部任务已完成";
+    title.textContent = "全部完成";
     Q.arrive(title);
     const dial = $(".dial", head);
     const full = 360 / dial.dataset.total + " 360";
@@ -347,7 +347,7 @@
         <small>${label}</small>${i("stage-" + stages[stage][0], 16)}
         <span class="clip fill">${title}</span><small>#${id}</small>${i("chevron-right", 14)}</button>`);
     }
-    if (cards[1][5].some((c) => c[0] === num)) link("所属父任务", 104);
+    if (cards[1][5].some((c) => c[0] === num)) link("父任务", 104);
     for (const [before, after] of dependencies) {
       if (num === after) link("前置", before);
       if (num === before) link("后续", after);
@@ -391,6 +391,7 @@
   function taskDetail(id, finished = initialDone()) {
     const [num, title, owner, stage, flag, children] = taskById(id, finished);
     const done = stage === 2;
+    const usage = taskUsage(num);
     return `<div class="detail stack task-detail">
       <div class="spread">${btn("任务", "back", "reply", "ghost mini back")}<small>#${num}</small></div>
       <h2>${title}</h2>
@@ -399,18 +400,20 @@
       ${
         children
           ? `<p>从群里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>
-            <section class="stack task-sec"><h4>子任务 · ${children.filter((c) => c[3] === 2).length} / ${children.length}</h4>
+            <section class="stack task-sec"><h4 class="line">子任务 · ${children.filter((c) => c[3] === 2).length} / ${children.length} ${Q.help("子任务", "子任务全部完成后，父任务自动完成。")}</h4>
             <div class="detail-tasks">${children.map(card).join("")}</div></section>`
-          : `<p>${flag === "受阻" ? "等待旧群数据的访问权限。" : "由 " + owner + " 负责，完成后在群内回报验证结果。"}</p>`
+          : `<p>${flag === "受阻" ? "等待旧群数据的访问权限。" : "完成后在群内回报验证结果。"}</p>`
       }
       ${links(num, finished)}
-      <section class="stack task-sec"><h4>相关消息</h4><div class="task-messages" data-id="${num}"></div></section>
-      ${taskUsage(num)}
+      <details class="extra-info"><summary class="line">${i("chevron-right", 14)}相关消息</summary>
+        <div class="task-messages" data-id="${num}"></div></details>
+      <details class="extra-info"><summary class="line">${i("chevron-right", 14)}${usage ? "记录与用量" : "任务记录"}</summary>
+        <div class="stack">${usage}
       <dl class="task-facts"><dt>建卡</dt><dd>lead · 10:15</dd>
-        <dt>${done ? "完成" : "更新"}</dt><dd>${done ? "14:26" : "14:25"}</dd></dl>
+        <dt>${done ? "完成" : "更新"}</dt><dd>${done ? "14:26" : "14:25"}</dd></dl></div></details>
       <div class="task-actions spread wrap">
-        ${btn("在对话中引用", "cite", "hash", "", `data-id="${num}"`)}
-        ${children ? "<small>子任务全部完成后，父任务自动完成。</small>" :
+        ${btn("引用", "cite", "hash", "", `data-id="${num}"`)}
+        ${children ? "" :
           btn(done ? "重新打开" : "完成", "taskStatus", done ? "retry" : "check", "ghost task-status", `data-id="${num}"`)}
       </div>
     </div>`;

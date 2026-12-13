@@ -1,5 +1,64 @@
 (() => {
   const { $, all, i, btn, tool, esc, animate, root } = Q;
+  // One top-layer tooltip for the desktop and handbook, including clipped and scrollable panels.
+  const bubble = document.createElement("div");
+  bubble.className = "info-tip";
+  bubble.popover = "manual";
+  bubble.setAttribute("role", "tooltip");
+  document.body.append(bubble);
+  let anchor, timer;
+  function hideTip() {
+    clearTimeout(timer);
+    if (bubble.matches(":popover-open")) bubble.hidePopover();
+    anchor = null;
+  }
+  function showTip(el, delay = 0) {
+    hideTip();
+    anchor = el;
+    timer = setTimeout(() => {
+      if (!el.isConnected || !el.getClientRects().length || (delay && !el.matches(":hover"))) return hideTip();
+      bubble.textContent = el.getAttribute("aria-description");
+      bubble.showPopover();
+      const r = el.getBoundingClientRect(), w = bubble.offsetWidth, h = bubble.offsetHeight;
+      // Keep panel hints beside their fields, even at the edge of a narrow column.
+      const box = el.closest(".work-list, .sheet-dialog")?.getBoundingClientRect();
+      const x = r.left + (r.width - w) / 2;
+      const local = box && box.width >= w + 16 ? Math.max(box.left + 8, Math.min(box.right - w - 8, x)) : x;
+      const y = r.bottom + h + 16 <= innerHeight ? r.bottom + 6 : r.top - h - 6;
+      bubble.style.left = Math.max(8, Math.min(innerWidth - w - 8, local)) + "px";
+      bubble.style.top = Math.max(8, y) + "px";
+    }, delay);
+  }
+  document.addEventListener("pointerover", (e) => {
+    const el = e.target.closest("[data-tip]");
+    if (e.pointerType === "touch" || el === anchor) return;
+    if (el) showTip(el, 350);
+    else if (e.target === bubble) clearTimeout(timer);
+  });
+  document.addEventListener("pointerout", (e) => {
+    if (!anchor || anchor.contains(e.relatedTarget) || e.relatedTarget === bubble) return;
+    if (!anchor.contains(e.target) && e.target !== bubble) return;
+    clearTimeout(timer);
+    timer = setTimeout(hideTip, 120);
+  });
+  document.addEventListener("focusin", (e) => {
+    const el = e.target.closest("[data-tip]");
+    if (el && e.target.matches(":focus-visible")) showTip(el);
+  });
+  document.addEventListener("focusout", (e) => {
+    if (anchor?.contains(e.target)) hideTip();
+  });
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".field-help");
+    if (button) showTip(button);
+    else if (e.target !== bubble) hideTip();
+  });
+  // Ignore background chat scrolls and the scroll into view that precedes keyboard focus.
+  document.addEventListener("scroll", (e) => {
+    if (anchor && e.target.contains(anchor) && bubble.matches(":popover-open")) hideTip();
+  }, true);
+  window.addEventListener("resize", hideTip);
+  window.addEventListener("blur", hideTip);
   const now = Date.now();
   setInterval(() => {
     if (document.hidden) return;
@@ -222,6 +281,7 @@
   document.addEventListener("keydown", (e) => {
     const app = e.target.closest(".desktop") || $(".desktop");
     if (e.key === "Escape") {
+      if (bubble.matches(":popover-open")) return hideTip();
       if (e.target.closest(".decision-list:popover-open")) return;
       const picker = $(".picker");
       if (picker) picker.remove();

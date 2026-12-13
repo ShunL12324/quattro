@@ -6,6 +6,10 @@ window.Q = (() => {
     String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const i = (name, size = 16) => (name ? QIcons.icon(name, { size }) : "");
   const brand = () => `<span class="brand">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>`;
+  // Descriptions remain available to assistive technology even when the popover is closed.
+  const tip = (text) => `data-tip aria-description="${esc(text)}"`;
+  const help = (label, text) =>
+    `<button class="field-help center" type="button" aria-label="${esc(label)}说明" ${tip(text)}><span aria-hidden="true">?</span></button>`;
   const tool = (icon, label, act, cls = "", attrs = "") =>
     `<button class="tool ${cls}" title="${label}" aria-label="${label}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 15 : 18)}</button>`;
   const btn = (text, act, icon, cls = "", attrs = "") =>
@@ -91,6 +95,8 @@ window.Q = (() => {
     esc,
     i,
     brand,
+    tip,
+    help,
     tool,
     btn,
     toggle,

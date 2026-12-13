@@ -415,3 +415,7 @@
     display: none;
   }
 }
+
+.rail .search:not(:hover, :focus-visible) .shortcut {
+  opacity: 0;
+}

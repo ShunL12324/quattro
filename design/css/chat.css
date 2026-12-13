@@ -483,3 +483,23 @@
     background: transparent;
   }
 }
+
+.message:not(:hover, :focus-within) .sender-role,
+.picker button:not(.hover, :hover, :focus-visible) .picker-role {
+  opacity: 0;
+}
+.steps .step-files {
+  overflow-wrap: anywhere;
+}
+.steps > .stack .metrics {
+  flex-wrap: wrap;
+  justify-content: start;
+  min-width: 0;
+}
+.steps > .stack .metrics > span:first-child {
+  display: none;
+}
+.steps > .stack .metrics > span:nth-child(2),
+.steps > .stack .metrics time {
+  min-width: 0;
+}

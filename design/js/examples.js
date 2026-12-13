@@ -9,7 +9,7 @@
     <label class="code-entry"><input aria-label="12 位连接码" autocapitalize="characters" autocomplete="off" spellcheck="false" />
      <span class="cells" aria-hidden="true">${[...code].map((_, i) => `<span class="cell ${i ? "" : "current"}"></span>`).join("")}</span>
     </label>
-    <div class="spread wrap"><span class="code-state line" role="status">输入另一台电脑上显示的 12 位连接码</span>
+    <div class="spread wrap"><span class="code-state line" role="status">输入另一台电脑的连接码</span>
     ${btn("填入示例", "fillCode", "", "mini")}</div>
    </section>`;
   }

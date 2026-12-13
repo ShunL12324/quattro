@@ -38,7 +38,7 @@
    <div class="line collection" data-dir="${esc(dir)}">
     ${i("folder", 21)}<span class="clip fill">${esc(label(dir))}</span>
     <span class="folder-count">${countIn(docs, dir)}</span>${i("chevron-right", 14)}
-    <select aria-label="目标文件夹" title="选择移入的位置">${options(docs, dir)}</select>
+    <select aria-label="目标文件夹" ${Q.tip("选择要移入的文件夹，也可把资料拖到这里。")}>${options(docs, dir)}</select>
    </div>
    <form class="line new-folder" hidden>
     <input class="input fill" aria-label="新建文件夹" placeholder="新文件夹名" required>
@@ -54,7 +54,7 @@
     <small>${size}</small></button></div>`,
      )
      .join("") || "<small>暂无资料</small>"}</div>
-   <small class="hint" role="status">选择资料后，可拖到上方的文件夹。</small>
+   <small class="hint" role="status" hidden></small>
    </div>`;
   }
   const dataFor = (host) => ((host.closest(".desktop") || host).library ??= library());
@@ -71,6 +71,7 @@
   function hint(host, text, error = false) {
     const note = $(".hint", host);
     note.classList.toggle("alert", error);
+    note.hidden = !text;
     note.textContent = text;
   }
   function destination(host, dir) {
@@ -144,7 +145,7 @@
     $(".batch-head", host).classList.toggle("active", !!n);
     if (naming) hint(host, "首次移入资料时创建文件夹。");
     else if (skipped) hint(host, skipped === n ? "所选资料都在这个文件夹里。" : `移入时会跳过已在此处的 ${skipped} 项。`);
-    else hint(host, "选择资料后，可拖到上方的文件夹。");
+    else hint(host, "");
   }
   function pick(b) {
     const on = b.getAttribute("aria-pressed") !== "true";

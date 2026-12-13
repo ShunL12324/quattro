@@ -601,3 +601,48 @@ summary .ic-chevron-right {
   align-items: center;
   gap: var(--tight);
 }
+
+/* Contextual help never contributes a line to a label or changes the field's hit area. */
+.field-help {
+  flex: none;
+  width: var(--section);
+  height: var(--section);
+  border-radius: 50%;
+  color: var(--text-4);
+  font: var(--meta);
+}
+.field-help span {
+  width: var(--lg);
+  height: var(--lg);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--stroke) var(--line-strong);
+  line-height: var(--lg);
+}
+.info-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(288px, calc(100vw - 2 * var(--sm)));
+  padding: var(--sm) var(--md);
+  border: none;
+  border-radius: var(--r-button);
+  color: var(--text-1);
+  background: var(--surface-float);
+  box-shadow: var(--lift);
+  font: var(--meta);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.extra-info > summary {
+  width: fit-content;
+  min-height: var(--compact);
+  gap: var(--xs);
+  font: var(--item);
+  color: var(--text-3);
+  padding-inline: var(--xs);
+  margin-left: calc(-1 * var(--xs));
+}
+.extra-info > summary + * {
+  margin-top: var(--sm);
+}
