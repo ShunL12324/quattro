@@ -197,18 +197,14 @@
   margin-right: var(--row-pad);
 }
 
+/* a member is one line in every state (the kit's .member-summary: portrait, name, a dot and a rough
+ * time on the right); what the app adds is the button reset, its hover/press fill and a name that
+ * gives way first */
 .member-summary {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--sm);
   min-width: 0;
-  min-height: var(--panel-row);
-  padding: var(--xs) var(--row-pad);
   border: 0;
   border-radius: inherit;
   background: transparent;
-  text-align: left;
   cursor: pointer;
   transition: background-color var(--touch);
 }
@@ -221,124 +217,33 @@
   background: var(--surface-press);
 }
 
-.member-summary:focus-visible {
-  outline-offset: -2px;
-}
-
-/* working and waiting rows say what on a second line */
-:is(.waiting, [data-status="live"]) > .member-summary {
-  min-height: var(--member-active);
-  padding-block: var(--tight);
-}
-
-.member.open .member-summary {
-  padding: var(--md);
-}
-
-.member-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0;
-  min-width: 0;
-}
-
-.open .member-text {
-  gap: var(--xs);
-}
-
-.member-line {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-}
-
-.member-line:first-child {
-  align-items: baseline;
-}
-
 .member-summary b.clip {
-  font: var(--item);
-  color: var(--text-1);
+  min-width: 0;
 }
 
-/* an idle member's name steps back; the role shows on hover and focus */
-.member[data-status="idle"]:not(.waiting) b.clip {
-  font-weight: 400;
-  color: var(--text-2);
-}
-
-.member-summary:is(:hover, :focus-visible) .idle-role {
-  opacity: 1;
-}
-
-.member-summary small:not(.idle-role) {
+.member-summary small {
   flex: none;
 }
 
-/* the time sits at the first line's end */
-.member-summary time {
-  flex: none;
-  margin-left: auto;
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--text-3);
-  white-space: nowrap;
-}
-
-.member-summary .meta {
+.member-summary .alert {
   display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--xs);
-  margin-left: auto;
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.member-summary .meta .alert {
-  display: inline-flex;
   align-items: center;
   gap: var(--xs);
   color: var(--danger);
 }
 
-.member-summary .action,
+/* the waiting detail in the open card */
 .waiting-for {
   display: flex;
-  align-items: center;
   gap: var(--xs);
   min-width: 0;
-  font: var(--item);
-  color: var(--text-3);
 }
 
-.waiting-for {
-  color: var(--text-3);
-}
-
-.waiting-for.is-boss {
-  color: var(--signal);
-}
-
-.member-summary .action > .svgbox,
 .waiting-for > .svgbox {
   flex: none;
 }
 
-/* the open card's headline: what the member is doing now; its name steps back */
-.open .member-summary .action {
-  font: var(--panel-title);
-  color: var(--text-1);
-}
-
-.open .member-summary b.clip {
-  font: var(--control);
-  color: var(--text-3);
-}
-
-/* the portrait and, while working, a breathing dot at its corner */
 .portrait {
   position: relative;
   flex: none;
@@ -350,43 +255,6 @@
 
   background: transparent;
   box-shadow: none;
-}
-
-:is(.working, .waiting) .portrait::after {
-  content: "";
-  position: absolute;
-  right: -1px;
-  bottom: 1px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--surface-panel);
-}
-
-.working .portrait::after {
-  background: var(--text-1);
-  animation: member-breathe 2.4s ease-in-out infinite;
-}
-
-/* waiting: a still, hollow dot in the same place (working breathes a solid one) */
-.waiting .portrait::after {
-  box-sizing: border-box;
-  border: 1.5px solid var(--text-3);
-  background: var(--surface-panel);
-}
-
-@keyframes member-breathe {
-  50% {
-    scale: 0.72;
-  }
-}
-
-.fold {
-  display: flex;
-}
-
-.open .fold {
-  rotate: 180deg;
 }
 
 .unfold {
@@ -538,15 +406,6 @@
 }
 
 @media (height <= 740px) {
-  .team-list .member-summary {
-    min-height: var(--margin);
-    padding-block: var(--hair);
-  }
-
-  .team-list :is(.waiting, [data-status="live"]) > .member-summary {
-    min-height: var(--row);
-  }
-
   .team-surface > .section-title {
     min-height: var(--compact);
   }
