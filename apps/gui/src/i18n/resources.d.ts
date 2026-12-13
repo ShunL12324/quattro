@@ -878,7 +878,7 @@ export interface Resources {
     };
     "more_other": "{{count}} more";
     "more_one": "{{count}} more";
-    "boardProgress": "{{done}} of {{total}} done";
+    "boardProgress": "Overall · {{done}} of {{total}} done";
     "record": "Record";
     "recordUsage": "Record and usage";
   };

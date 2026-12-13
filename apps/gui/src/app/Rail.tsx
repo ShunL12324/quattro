@@ -16,7 +16,6 @@ import { isMac } from "./platform";
 
 const MOD = isMac ? "⌘" : "Ctrl";
 
-
 export function Rail() {
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);

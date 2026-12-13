@@ -602,9 +602,6 @@ summary.steps-head:active {
   border-radius: var(--r-inline);
   overflow: hidden;
   background-color: var(--inset);
-  background-image: radial-gradient(var(--line) 0.85px, transparent 0.95px);
-  background-position: center;
-  background-size: 12px 12px;
 }
 
 .sheet-preview img {
