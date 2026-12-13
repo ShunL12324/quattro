@@ -1,6 +1,6 @@
 // Cuts a release: node scripts/release.mjs <version>
-// Sets the version everywhere it is written, commits, tags vX.Y.Z and pushes; the tag starts the
-// Release workflow (.github/workflows/release.yml).
+// Sets the version everywhere it is written, commits, tags vX.Y.Z and pushes, then starts the Release
+// workflow (.github/workflows/release.yml) on master for that tag (needs the GitHub CLI, gh).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -40,4 +40,9 @@ git("add", "-A");
 git("commit", "-m", `release v${version}`);
 git("tag", `v${version}`);
 execFileSync("git", ["push", "--atomic", "origin", "HEAD", `v${version}`], { cwd: root, stdio: "inherit" });
+// on master, not the tag: that is where the workflow's build cache lives
+execFileSync("gh", ["workflow", "run", "release.yml", "--ref", "master", "-f", `tag=v${version}`], {
+  cwd: root,
+  stdio: "inherit",
+});
 console.log(`v${version} pushed; the Release workflow builds and publishes it.`);
