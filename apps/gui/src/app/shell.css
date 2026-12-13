@@ -299,13 +299,19 @@
   }
 
   /* the side panel's column, on the same plane as the conversation (the panel draws the hairline
-   * between them); it fades and slides out as the column closes, keeping its width so nothing inside
-   * reflows */
+   * between them). The column grows and pushes the conversation; the panel inside keeps its full
+   * width from the first frame and stays against the right edge, so the column uncovers it from the
+   * left: a row's right end (a member's status) is there from the start and nothing inside reflows.
+   * It fades and slides 48 px as the column opens and closes. Menus and tips are popovers, outside
+   * the clip. */
   .panel-col {
     grid-column: 2;
     grid-row: 1;
-    width: var(--panel-w);
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
     min-height: 0;
+    overflow: clip;
     transition:
       opacity var(--fade),
       translate var(--shift) var(--flow),
@@ -321,7 +327,9 @@
 
   /* the column is the grid item and slides; the kit's own placement and slide for .panel stay off */
   .panel-col > .panel {
+    flex: none;
     grid-area: auto;
+    width: var(--panel-w);
     height: 100%;
     margin-left: 0;
   }

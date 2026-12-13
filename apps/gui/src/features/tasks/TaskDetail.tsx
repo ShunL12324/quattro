@@ -10,7 +10,7 @@ import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
 import { fullTime, hhmm } from "../../lib/format";
-import { actions, EMPTY, useStore } from "../../lib/store";
+import { actions, EMPTY, getState, useStore } from "../../lib/store";
 import { Help } from "../../ui/Form";
 import { Tally } from "../../ui/Status";
 import { MarkdownBody } from "../chat/Markdown";
@@ -68,6 +68,10 @@ export function TaskDetail({ card }: { card: Card }) {
       wide={false}
       back={t("back")}
       onBack={() => actions.closeTask()}
+      leavesBack={() => {
+        const s = getState();
+        return s.taskDetail === null && s.panelTab === "tasks" && s.active === card.group_id;
+      }}
       title={card.title}
       tools={<small className="task-id">#{card.id}</small>}
       sub={

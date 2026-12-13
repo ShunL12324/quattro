@@ -144,3 +144,51 @@ export function finishMotion() {
     if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
   }
 }
+
+/**
+ * What leaves stays drawn for its exit: a copy of `el` at its place on screen, inside a clipping box
+ * over `frame` (a shallow copy of `frame`, so the copy keeps the variables and look it inherits
+ * there), plays the CSS exit animation `cls` and is removed when it ends. The copy takes no input
+ * and replays none of its own entrances (`.outgoing`). Nothing under reduced motion.
+ */
+export function leaveCopy(el: HTMLElement | null | undefined, frame: HTMLElement | null | undefined, cls: string) {
+  const host = frame?.parentElement;
+  if (!el || !frame || !host || reduced()) return;
+  const f = frame.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const box = frame.cloneNode(false) as HTMLElement;
+  box.removeAttribute("id");
+  box.removeAttribute("role");
+  box.setAttribute("aria-hidden", "true");
+  Object.assign(box.style, {
+    position: "absolute",
+    width: `${f.width}px`,
+    height: `${f.height}px`,
+    margin: "0",
+    overflow: "hidden",
+    pointerEvents: "none",
+    zIndex: "1",
+  });
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.hidden = false;
+  for (const node of [copy, ...copy.querySelectorAll("[id]")]) node.removeAttribute("id");
+  Object.assign(copy.style, {
+    position: "absolute",
+    left: `${r.left - f.left}px`,
+    top: `${r.top - f.top}px`,
+    width: `${r.width}px`,
+    margin: "0",
+  });
+  copy.classList.add("outgoing", cls);
+  box.append(copy);
+  host.append(box);
+  // placed over the frame, measured from the box's own containing block
+  const cb = (box.offsetParent as HTMLElement | null) ?? document.body;
+  const c = cb.getBoundingClientRect();
+  box.style.left = `${f.left - c.left - cb.clientLeft}px`;
+  box.style.top = `${f.top - c.top - cb.clientTop}px`;
+  const done = () => box.remove();
+  copy.addEventListener("animationend", done, { once: true });
+  // a missed animationend (the window hidden mid-way) never leaves the copy behind
+  setTimeout(done, 1000);
+}

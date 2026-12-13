@@ -33,9 +33,17 @@ const light = matchMedia("(prefers-color-scheme: light)");
 function apply() {
   const root = document.documentElement;
   const paper = prefs.theme === "paper" || (prefs.theme === "system" && light.matches);
-  if (paper) root.dataset.theme = "paper";
-  else delete root.dataset.theme;
   root.dataset.motion = prefs.motion;
+  if ((root.dataset.theme === "paper") === paper) return;
+  const swap = () => {
+    if (paper) root.dataset.theme = "paper";
+    else delete root.dataset.theme;
+  };
+  // A new theme restyles the whole window in one long frame. Cross-fade the old picture into the
+  // new one (140 ms, base.css :root[data-swap]) so no half-old, half-new frame is ever shown.
+  if (prefs.motion === "reduce" || !document.startViewTransition) return swap();
+  root.dataset.swap = "theme";
+  void document.startViewTransition(swap).finished.finally(() => delete root.dataset.swap);
 }
 
 /** The saved preferences, as read at startup (the language is loaded from them before the first render). */
