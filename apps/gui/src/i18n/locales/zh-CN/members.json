@@ -69,7 +69,7 @@
     "nameReserved": "这个名字已保留",
     "nameRule": "以小写字母开头，只用小写字母、数字、- _",
     "nameHelp": "大家用 @名字 叫醒它",
-    "role": "角色",
+    "role": "职责",
     "rolePlaceholder": "一句话：它负责什么"
   },
   "runLog": {
