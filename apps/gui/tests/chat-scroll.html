@@ -1,0 +1,80 @@
+<!doctype html>
+<head>
+  <meta charset="utf-8" />
+  <title>Chat scroll regression</title>
+</head>
+<!-- Open /tests/chat-scroll.html on the GUI's Vite dev server. No daemon or group data is needed. -->
+<output id="result">Running</output>
+<div style="height: 360px; width: 640px" class="main-body" id="root"></div>
+<script type="module">
+  import React, { createElement as h } from "react";
+  import { flushSync } from "react-dom";
+  import { createRoot } from "react-dom/client";
+  import { MessageStream } from "../src/features/chat/MessageStream.tsx";
+  import "../src/styles/index.css";
+
+  const root = createRoot(document.querySelector("#root"));
+  const history = React.createRef();
+  const row = (id) => h("article", { key: id, id: "row-" + id, style: { height: 80 } }, "Message " + id);
+  const picture = h("img", { loading: "lazy", alt: "Attachment" });
+  const preview = h("button", { className: "sheet" }, h("span", { className: "sheet-preview" }, picture));
+  const album = h("article", { key: 26, id: "row-26" }, preview, preview);
+  const latest = [row(25), album, row(27), row(28)];
+  const older = Array.from({ length: 24 }, (_, index) => row(index + 1));
+  const render = (rows) =>
+    flushSync(() =>
+      root.render(
+        h(
+          "div",
+          { className: "conversation" },
+          h(
+            "div",
+            { className: "history", ref: history, style: { overflowAnchor: "none" } },
+            h(MessageStream, { history, first: rows[0].key, last: rows[rows.length - 1].key }, rows),
+          ),
+        ),
+      ),
+    );
+  const top = () => document.querySelector("#row-25").getBoundingClientRect().top;
+  function expectClose(actual, expected, label) {
+    if (Math.abs(actual - expected) > 1) throw new Error(label + ": " + actual + " vs " + expected);
+  }
+  try {
+    render(latest);
+    const el = history.current;
+    el.scrollTop = -el.scrollHeight;
+    const before = top();
+    render([...older, ...latest]);
+    expectClose(top(), before, "First older page");
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"/>';
+    await Promise.all(
+      [...el.querySelectorAll("img")].map(async (img) => {
+        // Trigger the delayed response deterministically, independent of the browser's lazy-load distance.
+        img.loading = "eager";
+        img.src = "data:image/svg+xml," + encodeURIComponent(svg);
+        await img.decode();
+      }),
+    );
+    expectClose(top(), before, "Two thumbnails decoded after paging");
+    el.scrollTop -= 120;
+    expectClose(top(), before + 120, "Reader moved up");
+    render([...older, ...latest, row(29)]);
+    expectClose(top(), before + 120, "A live message arrived");
+    // Activity can reveal the other conversation before disconnecting this one.
+    const other = document.createElement("div");
+    other.className = "conversation";
+    other.textContent = "Short conversation";
+    const view = el.parentElement;
+    view.before(other);
+    expectClose(view.getBoundingClientRect().top, other.getBoundingClientRect().top, "Views share a track");
+    expectClose(top(), before + 120, "Outgoing reading position during a group switch");
+    other.remove();
+    el.scrollTop = 0;
+    render([...older, ...latest, row(29), row(30)]);
+    expectClose(el.scrollTop, 0, "Following newest");
+    document.querySelector("#result").textContent = "PASS";
+  } catch (error) {
+    document.querySelector("#result").textContent = "FAIL " + error.message;
+    throw error;
+  }
+</script>

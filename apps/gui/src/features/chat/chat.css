@@ -18,6 +18,12 @@
   container-type: inline-size;
 }
 
+/* During an Activity switch both views may briefly participate in layout. Give them the
+ * same track so saving the outgoing view's reading position uses its normal height. */
+.main-body > .conversation {
+  grid-area: 1 / 1;
+}
+
 /* design .history: it fades out under the group header and into the dock */
 .history {
   display: flex;
@@ -610,10 +616,11 @@ summary.steps-head:active {
   margin: var(--sm) 0;
 }
 
+/* Reserve the image track before lazy decoding, including for inline and uploaded images. */
 .sheet-preview {
   display: grid;
+  grid-template-rows: 268px;
   place-items: center;
-  min-height: 108px;
   padding: var(--tight);
   border-radius: var(--r-inline);
   overflow: hidden;
@@ -626,7 +633,7 @@ summary.steps-head:active {
 .sheet-preview img {
   display: block;
   max-width: 100%;
-  max-height: 268px;
+  max-height: 100%;
   margin: 0;
   border-radius: var(--r-inline);
   object-fit: contain;
