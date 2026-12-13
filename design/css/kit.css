@@ -18,7 +18,8 @@
    - .task-ref keeps the number outside the truncated label. .event-line contains an
      .event-text and optional .event-actions. Only fold plain events in .event-group.
    - .status-summary holds one count, a fraction (separate with .status-slash), or a set of
-     .status-item spans, each with an empty [data-state="working"|"waiting"] before its count.
+     .status-item spans, each with [data-state="working"|"waiting"] containing the 16px
+     stage-active or clock icon before its count. Use the same mark before .member-state time.
      The set has one tooltip and keyboard stop. Counts inside other controls have neither.
    - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
      Use .cover for an absolute layer spanning its positioned container.

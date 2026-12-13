@@ -148,7 +148,7 @@
   display: inline-flex;
   margin-left: auto;
   align-items: center;
-  gap: var(--sm);
+  gap: var(--xs);
   font-variant-numeric: var(--numbers);
   color: var(--text-3);
 }
@@ -171,8 +171,17 @@
 .progress-now .run-counts {
   color: var(--text-2);
 }
+.member-state time {
+  min-width: 3.5em;
+  text-align: end;
+  color: inherit;
+}
+/* Reserve a suffix column only for rosters with a scheduled wake-up. */
+.team-list:has(time[data-until]) .member-state time {
+  min-width: 4.5em;
+}
 .member-state .run-counts {
-  margin-right: var(--xs);
+  margin-right: var(--sm);
   transition: visibility 0s linear var(--shift);
 }
 .member.open .member-state .run-counts {

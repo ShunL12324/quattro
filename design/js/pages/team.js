@@ -160,22 +160,27 @@
     review: { icon: "stage-review", label: "等负责人审核 #105", when: "3分钟前" },
     boss: { icon: "beacon", label: "待你决定 #111", when: "7分钟前" },
   };
-  const liveHint = (name, run) => [name, team[name][1], team[name][3], run.recent.at(-1).slice(1).join(" ").trim(), countHint(run)].join(" · ");
+  const workDuration = (text) => text === "刚刚" ? "刚开始工作" : `已工作 ${text}`;
+  const liveHint = (name, run) => [name, team[name][1], team[name][3],
+    workDuration(elapsed(run.seconds)), run.recent.at(-1).slice(1).join(" ").trim(), countHint(run)].join(" · ");
   function member(name, status = "idle", { open = false, run = runs[name], waiting } = {}) {
     const role = team[name][1],
       live = status === "live",
       busy = status === "busy",
       wait = status === "idle" && waiting,
       expandable = live || wait;
-    const title = live ? liveHint(name, run) : [name, role, team[name][3], wait?.label, wait?.when].filter(Boolean).join(" · ");
+    const durationText = wait && wait.when.replace(/前$/, "").replace(/(\d)(分钟|小时|天)/, "$1 $2");
+    const scheduled = wait && durationText.endsWith("后");
+    const waitHint = wait && (scheduled ? `${durationText}唤醒` : `已等 ${durationText}`);
+    const title = live ? liveHint(name, run) : [name, role, team[name][3], wait?.label, waitHint].filter(Boolean).join(" · ");
     const state = wait ? "waiting" : live || busy ? "working" : "";
     const time = live ? `<time class="elapsed" data-seconds="${run.seconds}">${elapsed(run.seconds)}</time>`
-      : wait ? `<time>${esc(wait.when.replace("前", "").replace("分钟", " 分钟"))}</time>` : "准备中";
+      : wait ? `<time${scheduled ? " data-until" : ""}>${esc(durationText)}</time>` : "准备中";
     const detail = live ? progress(name, run) : wait ? `<div class="progress stack">
       <div class="line waiting-for">${i(wait.icon, 14)}<span>${esc(wait.label)}</span></div></div>
       <div class="line member-tools">${btn("成员详情", "profile", "person", "mini ghost")}</div>` : "";
     const value = state ? `<span class="member-state${wait?.icon === "beacon" ? " attention" : ""}">
-        ${live ? runCounts(run, true) : ""}<span data-state="${state}" aria-hidden="true"></span>${time}</span>`
+        ${live ? runCounts(run, true) : ""}${Q.statusMark(state)}${time}</span>`
       : status === "error" ? `<span class="line alert">${i("warning", 14)}上一轮出错</span>`
       : status === "stopped" ? "已停止" : "";
     return `<article class="member ${state} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
@@ -233,5 +238,5 @@
     return `<div class="line section-title"><div class="line section-caption"><h3 title="共 ${rows.length} 人">成员</h3>${Q.statusSummary(working, waiting)}</div>${tool("plus", "添加成员", "recruit", "mini")}</div>
       <div class="team-list" style="--team-count:${rows.length}">${rows.map((row) => member(...row)).join("")}</div>`;
   }
-  Object.assign(Q, { runs, waits, amount, tokenSum: sum, countHint, duration, elapsed, metrics, usage, liveHint, progress, activity, currentActivity, member, members, roster });
+  Object.assign(Q, { runs, waits, amount, tokenSum: sum, countHint, duration, elapsed, metrics, usage, workDuration, liveHint, progress, activity, currentActivity, member, members, roster });
 })();
