@@ -90,6 +90,40 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: apps/gui
 
+      # macOS: sign the app and the daemon sidecar with the Developer ID identity and notarize them.
+      # An ad-hoc signature is only the build's hash, so macOS took every update for a new app and
+      # asked for folder access again; a Developer ID signature is "bundle id + team", the same in
+      # every version. Tauri imports the .p12 into a temporary keychain and notarizes with the App
+      # Store Connect API key. Without the secrets the build stays ad-hoc signed (with a warning).
+      - name: Apple signing and notarization
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::warning::APPLE_CERTIFICATE is not set: the macOS build is ad-hoc signed and not notarized"
+            exit 0
+          fi
+          for name in APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_PRIVATE_KEY; do
+            test -n "${!name}" || { echo "::error::secret $name is not set"; exit 1; }
+          done
+          key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
+          {
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            echo "APPLE_API_KEY=$APPLE_API_KEY"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+            echo "APPLE_API_KEY_PATH=$key"
+            echo "APPLE_SIGNED=1"
+          } >> "$GITHUB_ENV"
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -103,6 +137,21 @@ jobs:
           tagName: ${{ env.TAG }}
           updaterJsonPreferNsis: true
           args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
+
+      # the signature macOS keys folder access to must name the team, not the build's hash, for the
+      # app and the daemon it installs to ~/.quattro/bin; the app must pass Gatekeeper, notarized
+      - name: Check the macOS signature
+        if: runner.os == 'macOS' && env.APPLE_SIGNED == '1'
+        run: |
+          app="target/${{ matrix.target }}/release/bundle/macos/Quattro.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          for bin in "$app" "$app/Contents/MacOS/quattro"; do
+            req=$(codesign -d -r- "$bin" 2>&1 | grep designated)
+            echo "$bin: $req"
+            echo "$req" | grep -q 'anchor apple generic' || { echo "::error::$bin is not Developer ID signed"; exit 1; }
+          done
+          spctl --assess --type execute -vv "$app"
+          xcrun stapler validate "$app"
 
   publish:
     needs: [draft, build]
