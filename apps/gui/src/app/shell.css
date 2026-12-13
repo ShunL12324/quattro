@@ -174,7 +174,7 @@
   /* the shortcut as a key cap */
   .search small {
     flex: none;
-    color: var(--text-4);
+    color: var(--text-3);
   }
 
   /* groups scroll; room for the focus ring inside the scroll area */
@@ -239,7 +239,7 @@
   }
 
   .group-icon {
-    color: var(--text-4);
+    color: var(--text-3);
   }
 
   /* badges: a decision waiting (amber), an @, the unread count; the open group shows none */
@@ -256,7 +256,7 @@
     background: var(--surface-hover);
     color: var(--text-2);
     font: var(--meta);
-    font-weight: 600;
+    font-weight: var(--weight-medium);
     font-variant-numeric: var(--numbers);
     white-space: nowrap;
   }
@@ -357,7 +357,7 @@
   .group-head .host-label {
     flex: none;
     font: var(--meta);
-    color: var(--text-4);
+    color: var(--text-3);
   }
 
   .group-head .host-label {
@@ -433,8 +433,8 @@
     cursor: pointer;
   }
 
+  /* the keyboard keeps the kit's ring (drawn inside); hover and focus share the fill */
   .decision-list button:is(:hover, :focus-visible) {
-    outline: 0;
     background: var(--surface-hover);
   }
 
@@ -446,7 +446,7 @@
     flex: none;
     font: var(--meta);
     font-variant-numeric: var(--numbers);
-    color: var(--text-4);
+    color: var(--text-3);
   }
 
   @container (max-width: 610px) {

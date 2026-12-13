@@ -79,7 +79,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
         { opacity: 0.85, transform: `translateY(${(j + 1) * 10}px) scaleX(${1 - 0.045 * (j + 1)})` },
         { opacity: 0, transform: "translateY(0) scaleX(.87)" },
       ];
-      const run = animate(paper, back ? frames.reverse() : frames, 400, "flow");
+      const run = animate(paper, back ? frames.reverse() : frames, "shift", "flow");
       if (run) run.onfinish = run.oncancel = () => paper.remove();
       else paper.remove();
     });
