@@ -161,9 +161,6 @@
   font: var(--meta);
   color: var(--text-3);
 }
-.library-list .document:not(:disabled):hover {
-  background: var(--inset);
-}
 .library-empty {
   padding: var(--margin) var(--row-pad);
   align-items: center;

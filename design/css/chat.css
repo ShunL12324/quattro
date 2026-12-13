@@ -430,7 +430,7 @@
   text-align: left;
   border-radius: var(--r-menu-item);
 }
-.decision-list button:is(:hover, :focus-visible) {
+.decision-list button:focus-visible:not(:active) {
   background: var(--surface-hover);
 }
 .replying[data-ask="true"] {
