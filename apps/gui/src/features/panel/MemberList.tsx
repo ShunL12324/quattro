@@ -12,7 +12,7 @@ import { ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { roleLabel } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
-import { StatusSummary } from "../../ui/Status";
+import { StatusMark, StatusSummary } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
 import { countText, currentAction, useLiveRun } from "../runs/format";
@@ -144,14 +144,24 @@ function MemberRow({
   // one line for every state: name, then a dot (solid working, hollow waiting) and a rough time;
   // who it is and what it does are in the tip, the details when it unfolds
   const doing = current ? `${i18n.t(`chat:run.now.${current.kind}`)} ${current.target}`.trim() : "";
-  const hint = [m.name, role, engine, live ? doing : waiting ? waitingText(waiting) : "", live ? countText(run) : ""]
+  // the marks are icons only: the tip says what they mean ("已工作 8 分钟", "已等 5 小时", "8 分钟后唤醒")
+  const now = useNow(live || !!waiting, 60_000);
+  const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
+  const hint = [
+    m.name,
+    role,
+    engine,
+    since,
+    live ? doing : waiting ? waitingText(waiting) : "",
+    live ? countText(run) : "",
+  ]
     .filter(Boolean)
     .join(" · ");
   const state = waiting ? "waiting" : working ? "working" : "";
   const value = state ? (
     <span className={`member-state ${waiting?.kind === "boss" ? "attention" : ""}`}>
       {live && <RunCounts run={run} inRow />}
-      <span data-state={state} aria-hidden="true" />
+      <StatusMark state={state} />
       {live ? <Elapsed since={run.started_at} /> : waiting ? <WaitedTime w={waiting} /> : t("chat:run.preparing")}
     </span>
   ) : m.status === "error" ? (
@@ -295,7 +305,28 @@ function WaitedTime({ w }: { w: Waiting }) {
   const now = useNow(true, 60_000);
   const at = Date.parse(w.until ?? w.since);
   const seconds = Math.max(0, Math.round(Math.abs(at - now) / 1000));
-  return <time dateTime={w.until ?? w.since}>{rough(seconds, !!w.until && at > now)}</time>;
+  const ahead = !!w.until && at > now;
+  // a wake-up still to come reserves the "后" column for the whole list (design/css/tasks.css)
+  return (
+    <time dateTime={w.until ?? w.since} data-until={ahead ? "" : undefined}>
+      {rough(seconds, ahead)}
+    </time>
+  );
+}
+
+/** "已工作 8 分钟" (or that it just started), for the row's tip. */
+function workedText(since: string, now: number) {
+  const seconds = Math.max(0, Math.round((now - Date.parse(since)) / 1000));
+  return seconds < 60 ? i18n.t("members:time.justStarted") : i18n.t("members:time.worked", { time: rough(seconds) });
+}
+
+/** "已等 5 小时", or "8 分钟后唤醒" for a wake-up still to come, for the row's tip. */
+function waitedText(w: Waiting, now: number) {
+  const at = Date.parse(w.until ?? w.since);
+  const seconds = Math.max(0, Math.round(Math.abs(at - now) / 1000));
+  return w.until && at > now
+    ? i18n.t("members:time.wakes", { time: rough(seconds, true) })
+    : i18n.t("members:time.waited", { time: rough(seconds) });
 }
 
 /** How long a working member's turn has run, by the minute. */

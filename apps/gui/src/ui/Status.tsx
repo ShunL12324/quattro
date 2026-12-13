@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../design";
 import { tip } from "./tooltip";
 
 /** One count (a stage, a folder), or done / total (subtasks). `children` replaces the number, for a
@@ -29,8 +30,18 @@ export function Tally({
   );
 }
 
-/** How many members work and wait: a solid dot and a hollow one, like beside their portraits; what
- *  they mean in the tip. Nothing when all are idle. */
+/** A member's state as a 16 px mark (design/js/kit.js statusMark()): the turning activity arc while it
+ *  works, a clock while it waits. The same mark heads the counts and each row's time. */
+export function StatusMark({ state }: { state: "working" | "waiting" }) {
+  return (
+    <span data-state={state} aria-hidden="true">
+      <Icon name={state === "working" ? "stage-active" : "clock"} size={16} />
+    </span>
+  );
+}
+
+/** How many members work and wait: the same marks as beside their times; what they mean in the tip.
+ *  Nothing when all are idle. */
 export function StatusSummary({ working, waiting }: { working: number; waiting: number }) {
   const { t } = useTranslation("common");
   const items = (
@@ -45,7 +56,7 @@ export function StatusSummary({ working, waiting }: { working: number; waiting: 
     <span className="status-summary" role="img" aria-label={description} tabIndex={0} {...tip(description)}>
       {items.map(([state, n]) => (
         <span key={state} className="status-item">
-          <span data-state={state} />
+          <StatusMark state={state} />
           {n}
         </span>
       ))}
