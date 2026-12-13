@@ -145,6 +145,9 @@ export function seed(d) {
     fs.writeFileSync(f, text);
     d.cli(who, ["say", ...g, "--file", f, ...extra]);
   };
+  // an earlier history, so scrolling up pages older messages in (scenario "chat: scrolling up")
+  for (let i = 1; i <= 60; i++)
+    say(i % 2 ? "kai" : "mira", `较早的第 ${i} 条：${"进度记录，".repeat(1 + (i % 6) * 8)}完。`);
   say("mira", `#${plain} 开始做了，先把附件按钮放进消息菜单。`);
   const img = path.join(scratch, "四季布偶.png");
   fs.writeFileSync(img, png(480, 270));
