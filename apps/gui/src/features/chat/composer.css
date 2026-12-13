@@ -53,13 +53,13 @@
 }
 
 .reply-ctx b {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--text-1);
 }
 
 .reply-ctx .q {
   margin-left: var(--tight);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* ------------------------------------------------------------------ staged files */
@@ -92,7 +92,7 @@
 .file-chip small {
   flex: none;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .file-chip.error small {
@@ -185,7 +185,7 @@
 .composer-target {
   margin-right: var(--sm);
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .composer[data-compose="error"] .composer-target {
@@ -281,7 +281,7 @@
 
 .picker-item b {
   flex: none;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 .picker-item b.clip {
@@ -290,7 +290,7 @@
 
 .picker-item small {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .picker-item .picker-right {

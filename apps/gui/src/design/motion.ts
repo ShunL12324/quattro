@@ -1,7 +1,8 @@
 // Motion primitives of the design system (design/js/kit.js, flow.js, choreography.js), typed for
 // the app. Native Web Animations timed by the CSS motion tokens of design/css/tokens.css:
-//   durations  --touch 90 · --fade 160 · --step 260 · --shift 380 · --beat 42 (stagger)
-//   easings    --ease (arrive, settle without overshoot) · --settle (one soft overshoot) · --flow (travel)
+//   durations  --touch 90 · --fade 140 · --step 200 · --shift 260 · --beat 42 (stagger)
+//   easings    --ease (arrive) · --settle (settle in, no overshoot) · --flow (travel)
+// Nothing springs back past its end: no overshoot curves anywhere.
 // Reduced motion is the app's motion setting (<html data-motion>, "full" by default), not the OS.
 
 export type Duration = "touch" | "fade" | "step" | "shift" | number;

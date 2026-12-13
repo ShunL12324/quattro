@@ -49,7 +49,7 @@
   padding: calc(2 * var(--margin)) 0;
   text-align: center;
   font: var(--item);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* rows out of view are not laid out or painted (a long conversation opens and scrolls as fast as a
@@ -90,7 +90,7 @@
 
 .by small {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .by :is(.actions, .im-tag, .relay-tag) {
@@ -100,7 +100,7 @@
 .message time:not(.metrics time) {
   flex: none;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
   font-variant-numeric: var(--numbers);
 }
 
@@ -112,7 +112,7 @@
 /* a copy confirms where it happened, for a moment */
 .actions .copied {
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* a message reached from elsewhere (a quote, the pin, the side panel) lights up once */
@@ -355,7 +355,7 @@
   align-items: center;
   gap: 0 var(--sm);
   width: fit-content;
-  min-height: 26px;
+  min-height: var(--compact);
   margin-left: calc(-1 * var(--xs));
   padding-inline: var(--xs);
   border-radius: var(--r-button);
@@ -398,7 +398,7 @@ summary.steps-head:active {
 .steps .metrics > span::after,
 .steps .metrics:has(+ .steps-files)::after {
   content: "·";
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .steps-list {
@@ -486,7 +486,7 @@ summary.steps-head:active {
 .choices small {
   flex: none;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .decision-foot {
@@ -556,7 +556,7 @@ summary.steps-head:active {
 .answer-options small {
   margin-left: var(--sm);
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .answer-given {
@@ -566,7 +566,7 @@ summary.steps-head:active {
 .answer-given > small {
   display: block;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* ------------------------------------------------------------------ attachments, chips */
@@ -644,7 +644,7 @@ summary.steps-head:active {
   min-width: 0;
   padding: var(--row-pad) var(--tight) var(--xs);
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .sheet-name {
@@ -698,8 +698,8 @@ summary.steps-head:active {
 
 /* focus rings on the conversation's own controls */
 :is(.quote, .sheet, .conversation .tool):focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
 }
 
 /* ------------------------------------------------------------------ messages between groups */
@@ -781,7 +781,7 @@ summary.steps-head:active {
 }
 
 .relay-why {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .relay-target--failed .relay-why {
@@ -876,11 +876,11 @@ summary.steps-head:active {
 }
 
 :is(.text, .md, .decision-body) li::marker {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 :is(.text, .md, .decision-body) :is(strong, b) {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--text-1);
 }
 

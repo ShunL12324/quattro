@@ -9,18 +9,16 @@ Q.sections.primitives = (el) => {
     ["surface-float", "菜单"],
     ["surface-hover", "悬停"],
     ["surface-press", "按下"],
-    ["text-1", "标题"],
-    ["text-2", "正文"],
-    ["text-3", "次要"],
-    ["text-4", "注记"],
+    ["text-1", "正文与姓名"],
+    ["text-2", "辅助信息"],
+    ["text-3", "时间与计数"],
+    ["text-4", "占位与禁用"],
     ["line-faint", "内层线"],
-    ["line", "分区线"],
-    ["edge", "固定卡片"],
-    ["field-edge", "输入框"],
-    ["line-strong", "指向输入框"],
-    ["float-edge", "浮层边缘"],
+    ["line", "常规边线"],
+    ["line-strong", "强调边线"],
+    ["focus-glow", "输入光晕"],
     ["selected", "选中"],
-    ["focus", "焦点"],
+    ["focus", "键盘焦点"],
     ["signal", "待决定和提到你的 @"],
     ["signal-fill", "计数底"],
     ["danger", "错误"],
@@ -77,7 +75,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "中性灰阶",
-      "文字按 OKLCH 明度分四级，标出百分比。深色每级相差约 8，浅色约 9.5。R、G、B 三通道相等，色度为零，没有色相。",
+      "正文和姓名用第一级，辅助信息用第二级，时间、职责和数量用第三级。第四级只用于占位和禁用。下图标出各级文字的 OKLCH 明度。底色和文字都保持中性灰。",
       `<div class="plate stack ramps">${ramp("深色文字", field("graphite"))}${ramp("浅色文字", field("paper"))}</div>`,
     ) +
     part(
@@ -87,7 +85,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "中英文排版",
-      "全应用只用 12、14、16 px，字重只用 400 和 600。14 px 用于正文和操作，12 px 用于注记，16 px 只命名独立页面或弹窗。Windows 使用 Segoe UI 和微软雅黑，macOS 使用系统字体和苹方。路径与代码使用等宽字体，macOS 优先使用 SF Mono 或 Menlo。时间和计数使用等宽数字。",
+      "正文用 14 px 常规字重，连续阅读行高 22 px，列表行高 20 px。时间和计数用 12 px 等宽数字。强调用 500，只有 16 px 标题使用 600。Windows 中文优先用内置思源黑体，生僻字回落到微软雅黑，西文用 Segoe UI。macOS 中文优先用苹方。",
       `<div class="plate">${Object.entries({
         title: "新建群",
         emphasis: "正在编辑 LibraryTab.tsx",
@@ -105,17 +103,17 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "间距以 4 px 为基准，紧凑行按 2 px 微调。右侧面板外留 10 px，行内补 6 px，首行、头像和列表起点统一在 16 px。决定卡片内边距 20 px，弹窗 24 px。",
-      sample("从相邻文字到章节", grouping("hair xs tight sm row-pad md lg xl section margin", "space")),
+      "布局间距用 4、8、12、16、24 或 32 px。6 和 10 px 留给控件内部。常规控件高 32 px，单行列表高 36 px，双行列表高 44 px。右栏内容起点统一在 16 px。",
+      sample("从相邻文字到章节", grouping("xs sm md lg section margin", "space")),
     ) +
     part(
       "圆角与间距",
-      "按钮、输入框和列表行 6 px，菜单和提示 8 px，卡片、输入区和面板 10 px，弹窗和窗口 12 px。原生窗口的外角由系统绘制。分段底槽内缩 3 px，选中项圆角 3 px。菜单内缩 4 px，高亮行圆角 4 px。附件卡内缩 6 px，预览圆角 4 px。三处的内外圆心都对齐。",
-      sample("内外轮廓", grouping("r-inline r-button r-row r-menu r-card r-modal", "corner")),
+      "A+ 圆角分五档。行内标签 4 px，按钮、输入框和列表行 8 px，菜单和提示 10 px，卡片与输入区 12 px，弹窗 14 px。原生窗口外角由系统绘制。内层圆角减去内缩距离，分段选中块为 5 px，菜单项和附件预览为 6 px。",
+      sample("内外轮廓", grouping("r-inline r-button r-menu r-card r-modal", "corner")),
     ) +
     part(
       "边界与焦点",
-      "分栏用 1 px 分隔线。行间只在需要分组时加更淡的细线。输入框在原位加深边线。按 Tab 时，独立控件的 1 px 焦点框向外留 2 px，紧邻的选项向内收 1 px，滚动区边缘的行向内收 2 px。错误输入保留红色边线和单独的焦点框。",
+      "分组间用弱线，分栏、输入框、卡片和浮层共用常规线，指向输入框时用强线。输入时在强线外加 3 px 淡光晕。按 Tab 时，独立按钮的 2 px 焦点框向外留 2 px，紧邻选项的焦点框向内收 2 px。错误输入保留红色边线。",
       ["graphite", "paper"].map((theme) =>
         `<div data-theme="${theme}" class="plate edge-demo">
          <div class="edge-examples">${["常态","悬停","选中","按下"].map((label) => `<span>${label}</span>`).join("")}</div>
@@ -125,7 +123,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "表面和投影",
-      "分栏、消息、附件和决定卡只保留底色或单道细边。图上按钮和拖放缩略图只用 1 px 偏移、3 px 模糊的贴边影。提示贴近触发位置，菜单和浮动报错遮盖局部，弹窗覆盖整页。下方列出各层的实际阴影值。深浅两色使用相同的偏移与模糊范围，浅色下阴影更淡。",
+      "分栏、消息、附件和决定卡只保留底色或单道细边。图上按钮和拖放缩略图只用 1 px 偏移、3 px 模糊的贴边影。提示贴近触发位置，菜单和浮动报错遮盖局部，弹窗覆盖整页。下方列出各层的实际阴影值。深色弹窗的投影向下偏移 16 px，模糊范围 48 px。浅色弹窗沿用较淡的双层投影。",
       ["graphite", "paper"].map((theme) =>
         `<div data-theme="${theme}" class="plate stack elevation-demo">
           <div class="elevation"><span>固定卡片</span><span>提示</span><span>菜单</span><span>弹窗</span></div>

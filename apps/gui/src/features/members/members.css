@@ -88,7 +88,7 @@
   align-items: center;
   gap: var(--sm);
   width: 100%;
-  min-height: 34px;
+  min-height: var(--panel-row);
   padding: var(--tight) var(--row-pad);
   border: 0;
   border-radius: var(--r-button);
@@ -127,7 +127,7 @@
 .run-row small {
   flex: none;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .run-row small.run-error {
@@ -139,7 +139,7 @@
 .runs-quiet {
   padding: var(--tight) var(--row-pad);
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .runs-more {
@@ -198,7 +198,7 @@
   display: flex;
   align-items: center;
   height: 1lh;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* the text always takes the second column, even when a step has no icon */
