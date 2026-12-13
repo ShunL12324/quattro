@@ -107,6 +107,10 @@
       "now": "马上",
       "minutes_other": "{{count}} 分钟后",
       "hours_other": "{{count}} 小时后"
-    }
+    },
+    "justStarted": "刚开始工作",
+    "worked": "已工作 {{time}}",
+    "waited": "已等 {{time}}",
+    "wakes": "{{time}}唤醒"
   }
 }

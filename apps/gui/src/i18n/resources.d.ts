@@ -642,6 +642,10 @@ export interface Resources {
         "hours_one": "in {{count}} h";
         "hours_other": "in {{count}} h";
       };
+      "justStarted": "Just started";
+      "worked": "Working for {{time}}";
+      "waited": "Waiting for {{time}}";
+      "wakes": "Wakes {{time}}";
     };
   };
   "notices": {
