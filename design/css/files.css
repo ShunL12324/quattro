@@ -36,18 +36,19 @@
 }
 .ancestors > .stack {
   position: absolute;
-  top: calc(100% + var(--tight));
+  top: calc(100% + var(--menu-pad));
   left: calc(-1 * var(--section));
-  padding: var(--tight);
+  padding: var(--menu-pad);
   min-width: 120px;
   box-shadow: var(--lift);
   background: var(--surface-float);
-  border-radius: var(--r-row);
+  border-radius: var(--r-menu);
   gap: var(--hair);
   animation: arrive var(--step) var(--ease);
 }
 .ancestors .btn {
   justify-content: start;
+  border-radius: var(--r-menu-item);
 }
 .file-items {
   padding-top: var(--xs);

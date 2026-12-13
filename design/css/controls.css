@@ -41,8 +41,8 @@ summary:active {
   background-color: var(--surface-press);
 }
 :where(:focus-visible) {
-  outline: var(--stroke) solid var(--focus);
-  outline-offset: 1px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
 }
 :disabled {
   opacity: var(--disabled);
@@ -71,7 +71,7 @@ summary:active {
   font: var(--control);
   color: var(--text-1);
   background: var(--button-bg);
-  box-shadow: inset 0 0 0 var(--stroke) var(--field-edge), inset 0 var(--hair) var(--stroke) var(--control-glint);
+  box-shadow: var(--field-line);
 }
 .btn:not(:disabled, .ghost, .primary):hover {
   background: color-mix(in srgb, var(--button-bg), var(--text-1) 6%);
@@ -177,14 +177,17 @@ button {
 }
 /* Group mutually exclusive values in one shallow track. Page tabs stay on the pane. */
 .seg:not(.work-list > .seg) {
-  padding: 3px;
-  border-radius: var(--r-row);
-  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
+  padding: var(--seg-pad);
+  border-radius: var(--r-button);
+  box-shadow: var(--hairline);
   background: var(--seg-track);
+}
+.seg:not(.work-list > .seg) :is(button, .thumb) {
+  border-radius: var(--r-segment);
 }
 .seg:not(.work-list > .seg) :is(button[aria-pressed="true"]:not(:active), .thumb) {
   background: var(--seg-face);
-  box-shadow: inset 0 0 0 var(--stroke) var(--edge), 0 var(--stroke) var(--hair) #00000014;
+  box-shadow: var(--hairline);
 }
 .seg:not(.work-list > .seg):has(.thumb) button[aria-pressed="true"]:not(:active) {
   background: transparent;
@@ -199,7 +202,7 @@ button {
   font: var(--control);
   gap: var(--xs);
 }
-.seg button[aria-pressed="true"] {
+.seg button[aria-pressed="true"]:not(:active) {
   color: var(--text-1);
   background: var(--selected);
 }
@@ -214,7 +217,7 @@ button {
   flex: none;
   border-radius: var(--radius-pill);
   background: var(--switch-off);
-  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
+  box-shadow: var(--hairline);
   display: grid;
   align-items: center;
   padding-inline: var(--hair);
@@ -225,7 +228,6 @@ button {
   height: var(--lg);
   border-radius: 50%;
   background: var(--switch-thumb);
-  box-shadow: 0 var(--stroke) var(--hair) #0002;
   transition: transform var(--step) var(--settle), background-color var(--touch);
 }
 .toggle[aria-checked="true"] {
@@ -257,12 +259,12 @@ button {
   height: var(--lg);
   border-radius: var(--r-inline);
   background: var(--field-bg);
-  box-shadow: inset 0 0 0 var(--stroke) var(--line-strong);
+  box-shadow: var(--field-hover);
   color: transparent;
   transition: background-color var(--touch), color var(--touch);
 }
 [role="checkbox"]:not(:disabled):hover .tick {
-  box-shadow: inset 0 0 0 var(--stroke) var(--focus);
+  box-shadow: var(--field-focus);
 }
 [role="checkbox"][aria-checked="true"] .tick {
   color: var(--surface-main);
@@ -276,7 +278,7 @@ select,
   color: var(--text-1);
   background-color: var(--field-bg);
   height: var(--regular);
-  box-shadow: inset 0 0 0 var(--stroke) var(--field-edge);
+  box-shadow: var(--field-line);
   transition: background-color var(--touch), box-shadow var(--touch);
 }
 .input::placeholder {
@@ -294,17 +296,22 @@ select option {
 :is(.input, select):not(:disabled):hover,
 .select-trigger:not(:disabled):hover {
   background-color: var(--field-active);
-  box-shadow: inset 0 0 0 var(--stroke) var(--line-strong);
+  box-shadow: var(--field-hover);
 }
 :is(.input, select):not(:disabled):focus,
 .select-trigger[aria-expanded="true"]:not(:disabled) {
   background-color: var(--field-active);
-  box-shadow: inset 0 0 0 var(--stroke) var(--focus);
+  box-shadow: var(--field-focus);
   outline: none;
 }
 .input[aria-invalid="true"]:not(:disabled),
 .input[aria-invalid="true"]:is(:hover, :focus) {
   box-shadow: inset 0 0 0 var(--stroke) var(--danger);
+}
+/* Keep the error edge visible while indicating focus independently. */
+.input[aria-invalid="true"]:not(:disabled):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
 }
 details > summary {
   list-style: none;
@@ -330,7 +337,7 @@ summary .ic-chevron-right {
 .btn[data-status="busy"] {
   background: var(--surface-panel);
   color: var(--text-1);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  box-shadow: var(--field-hover);
 }
 .btn[data-status="busy"] .ic-stage-active {
   animation: turn 840ms linear infinite;
@@ -361,7 +368,12 @@ summary .ic-chevron-right {
 .seg.mini button {
   height: var(--section);
 }
-.seg button:focus-visible {
+/* A one-pixel inset follows a dense or clipped target without overlapping its neighbour. */
+.seg button:focus-visible,
+.menu-item:focus-visible,
+.picker button:focus-visible,
+.decision-list button:focus-visible,
+.palette-entry:focus-visible {
   outline-offset: calc(-1 * var(--stroke));
 }
 
@@ -430,11 +442,18 @@ summary .ic-chevron-right {
   line-height: 1;
 }
 
-/* popover menus: the only floating layer besides dialogs, so it gets a shadow */
+/* Small controls floating directly above artwork or a drag target need only
+   a contact shadow. Use the local colour scheme even on mixed-theme pages. */
+.save-file,
+.paper-flight {
+  box-shadow: var(--float-line), 0 1px 3px light-dark(#0001, #0002);
+}
+
+/* Use one edge on the floating shell. Inset rows leave a clear gutter for focus. */
 .menu {
   width: 340px;
-  padding: var(--xs);
-  border-radius: var(--r-card);
+  padding: var(--menu-pad);
+  border-radius: var(--r-menu);
   background: var(--surface-float);
   box-shadow: var(--lift);
   transform-origin: bottom left;
@@ -449,7 +468,7 @@ summary .ic-chevron-right {
   left: 0;
   right: 0;
   top: 0;
-  border-radius: var(--r-button);
+  border-radius: var(--r-menu-item);
   background: var(--surface-hover);
   pointer-events: none;
 }
@@ -463,7 +482,7 @@ summary .ic-chevron-right {
   align-items: center;
   min-height: var(--margin);
   padding: var(--tight) var(--row-pad);
-  border-radius: var(--r-button);
+  border-radius: var(--r-menu-item);
   cursor: pointer;
 }
 
@@ -503,7 +522,7 @@ summary .ic-chevron-right {
   gap: var(--md);
   padding: var(--sm) var(--sm) var(--xs);
   margin-top: var(--xs);
-  border-top: 1px solid var(--line-faint);
+  border-top: var(--stroke) solid var(--line-faint);
   font-size: var(--text-xs);
   color: var(--text-4);
 }
@@ -722,7 +741,7 @@ summary .ic-chevron-right {
   width: var(--lg);
   height: var(--lg);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 var(--stroke) var(--line-strong);
+  box-shadow: var(--field-hover);
   line-height: var(--lg);
 }
 .info-tip {
@@ -732,10 +751,10 @@ summary .ic-chevron-right {
   max-width: min(288px, calc(100vw - 2 * var(--sm)));
   padding: var(--tight) var(--row-pad);
   border: none;
-  border-radius: var(--r-button);
+  border-radius: var(--r-menu);
   color: var(--text-1);
   background: var(--surface-float);
-  box-shadow: var(--lift);
+  box-shadow: var(--lift-tip);
   font: var(--meta);
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -765,7 +784,7 @@ summary .ic-chevron-right {
 }
 .action-pop .menu-item {
   width: 100%;
-  border-radius: var(--r-button);
+  border-radius: var(--r-menu-item);
   text-align: left;
 }
 .action-pop .menu-item > svg {
@@ -776,10 +795,23 @@ summary .ic-chevron-right {
 }
 .action-pop .menu-item:focus-visible {
   background: var(--selected);
-  outline-offset: calc(-1 * var(--stroke));
 }
 .action-pop .kbd {
   color: var(--text-3);
   font-family: var(--font-sans);
   background: var(--surface-hover);
+}
+
+/* Native high-contrast modes suppress box shadows. Preserve keyboard feedback. */
+@media (forced-colors: active) {
+  :is(.btn:not(.ghost), .input, .select-trigger, .tick, .toggle, .composer, .sheet-dialog, .menu, .info-tip) {
+    outline: var(--stroke) solid ButtonBorder;
+    outline-offset: calc(-1 * var(--stroke));
+  }
+  :is(.input, select):not(:disabled):focus-visible,
+  .select-trigger[aria-expanded="true"]:not(:disabled),
+  :is(button, summary, a, [tabindex]):focus-visible,
+  .composer:has(textarea:focus-visible) {
+    outline: var(--hair) solid Highlight;
+  }
 }
