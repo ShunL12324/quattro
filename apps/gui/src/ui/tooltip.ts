@@ -85,3 +85,8 @@ export function installTooltip() {
   window.addEventListener("resize", hide);
   window.addEventListener("blur", hide);
 }
+
+/** Props that give any element the shared tooltip: `<span {...tip(text)}>`. */
+export function tip(text: string) {
+  return { "data-tip": "", "aria-description": text };
+}
