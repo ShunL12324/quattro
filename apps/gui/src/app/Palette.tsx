@@ -205,11 +205,20 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     sizes.observe(el);
     return () => sizes.disconnect();
   }, []);
+  // How many characters to keep on each side of the cut before the first hit (0: no cut). The hit
+  // and a little after it (about two characters and the ellipsis) must fit, so the cut is measured.
   const side = (label: string) => {
     const at = label.toLowerCase().indexOf(term);
-    if (!term || at < 0 || !box || textWidth(label.slice(0, at + term.length), box.font) <= box.width) return 0;
-    const room = Math.min(26, Math.floor(box.width / box.em) - term.length - 3);
-    return Math.max(2, Math.floor(room / 2));
+    if (!term || at < 0 || !box) return 0;
+    const hit = label.slice(at, at + term.length);
+    const room = box.width - 2 * box.em;
+    if (textWidth(label.slice(0, at) + hit, box.font) <= room) return 0;
+    const before = Array.from(label.slice(0, at));
+    for (let keep = Math.min(26, Math.ceil(before.length / 2) - 1); keep > 1; keep--) {
+      const cut = `${before.slice(0, keep).join("").trimEnd()}…${before.slice(-keep).join("")}`;
+      if (textWidth(cut + hit, box.font) <= room) return keep;
+    }
+    return 1;
   };
 
   // the row picked with the keyboard stays in view; a new search starts at the top
