@@ -73,8 +73,8 @@
   background: var(--surface-press);
 }
 .btn.focused {
-  outline: var(--stroke) solid var(--focus);
-  outline-offset: 1px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
 }
 .handbook .intro {
   margin-bottom: calc(2 * var(--section));
@@ -435,23 +435,87 @@ tr:last-child td {
   padding: calc(2 * var(--section)) var(--md) var(--md);
   line-height: 1.6;
 }
+.edge-demo,
+.elevation-demo {
+  background: var(--surface-main);
+  color: var(--text-2);
+  border-radius: var(--r-card);
+}
+.edge-examples,
 .elevation {
-  background: var(--surface-base);
-  border-radius: 18px;
-  padding: var(--section);
-  min-height: 150px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--md);
+}
+.edge-examples + .edge-examples {
+  margin-top: var(--lg);
+}
+.edge-examples span,
+.elevation span {
+  display: grid;
+  place-items: center;
+  height: var(--regular);
+  font: var(--control);
+  border-radius: var(--r-button);
+}
+.edge-examples:first-child span:nth-child(2) {
+  background: var(--surface-hover);
+}
+.edge-examples:first-child span:nth-child(3) {
+  background: var(--selected);
+}
+.edge-examples:first-child span:nth-child(4) {
+  background: var(--surface-press);
+}
+.edge-examples + .edge-examples span {
+  background: var(--field-bg);
+  box-shadow: var(--field-line);
+}
+.edge-examples + .edge-examples span:nth-child(2) {
+  box-shadow: var(--field-hover);
+}
+.edge-examples + .edge-examples span:nth-child(3) {
+  box-shadow: var(--field-focus);
+}
+.edge-examples + .edge-examples span:last-child {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
+  background: var(--button-bg);
+}
+.elevation {
+  gap: var(--lg);
+  padding: var(--lg) var(--sm) var(--margin);
 }
 .elevation span {
-  padding: var(--section);
-  border-radius: 16px;
-  text-align: center;
+  height: 64px;
+  border-radius: var(--r-menu);
+  background: var(--surface-float);
+}
+.elevation span:first-child {
+  border-radius: var(--r-card);
+  background: var(--surface-panel);
+  box-shadow: var(--hairline);
 }
 .elevation span:nth-child(2) {
-  background: var(--surface-main);
+  box-shadow: var(--lift-tip);
+}
+.elevation span:nth-child(3) {
+  box-shadow: var(--lift);
 }
 .elevation span:last-child {
-  background: var(--surface-panel);
-  box-shadow: var(--lift);
+  border-radius: var(--r-modal);
+  background: var(--surface-main);
+  box-shadow: var(--lift-dialog);
+}
+.elevation-values {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--sm);
+  align-items: baseline;
+}
+.elevation-values code {
+  font: var(--code);
+  overflow-wrap: anywhere;
 }
 @media (max-width: 820px) {
   #guide {

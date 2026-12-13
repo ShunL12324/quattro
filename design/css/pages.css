@@ -257,7 +257,7 @@
 .row-setting + .row-setting {
   /* Put the divider midway between the two controls. */
   margin-top: calc(-1 * var(--setting-gap));
-  border-top: 1px solid var(--line-faint);
+  border-top: var(--stroke) solid var(--line-faint);
 }
 .profile {
   overflow: auto;
@@ -333,11 +333,8 @@
   max-height: 88%;
   border-radius: var(--r-modal);
   padding: var(--dialog-pad);
-  box-shadow:
-    0 24px 84px #0002,
-    0 3px 8px #0001;
+  box-shadow: var(--lift-dialog);
   background: var(--surface-main);
-  outline: 1px solid var(--line);
   animation: lift var(--step) var(--ease);
   min-width: 0;
 }
@@ -456,9 +453,10 @@ select {
 }
 
 .library-list .document[data-tip]:focus-visible {
-  outline-offset: calc(-1 * var(--hair));
+  outline-offset: var(--focus-inside);
 }
 
+/* The initial focus target is the dialog itself, not an actionable field. */
 .sheet-dialog:focus {
-  outline: var(--stroke) solid var(--line);
+  outline: none;
 }

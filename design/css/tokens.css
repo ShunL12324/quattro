@@ -17,18 +17,18 @@
   --switch-thumb: #fafafa;
   --seg-track: #ffffff0a;
   --seg-face: #ffffff1c;
-  --control-glint: #ffffff0d;
-  --surface-hover: #ffffff0e;
-  --surface-press: #ffffff18;
+  --float-edge: #ffffff24;
+  --surface-hover: #ffffff0d;
+  --surface-press: #ffffff24;
   --text-1: #f5f5f5;
   --text-2: #dbdbdb;
   --text-3: #c2c2c2;
   --text-4: #aaaaaa;
-  --line-faint: #ffffff0e;
-  --line: #ffffff18;
+  --line-faint: #ffffff0b;
+  --line: #ffffff19;
   --line-strong: #ffffff42;
-  --focus: #919191;
-  --selected: #ffffff17;
+  --focus: #ababab;
+  --selected: #ffffff19;
   --signal: #efbe73;
   --signal-fill: #e1a546;
   --signal-soft: #eab25c16;
@@ -36,8 +36,10 @@
   --danger: #ffa5ac;
   --ok: #75d4a4;
   --inset: #272727;
-  --edge: #ffffff0f;
-  --shadow: 0 1px 3px #0002, 0 10px 28px #0002;
+  --edge: #ffffff14;
+  --shadow-tip: 0 2px 6px #00000029;
+  --shadow: 0 2px 4px #00000024, 0 8px 20px #00000030;
+  --shadow-dialog: 0 4px 10px #00000026, 0 16px 44px #00000040;
   --veil: #00000099;
 }
 [data-theme="paper"] {
@@ -56,18 +58,18 @@
   --switch-thumb: #ffffff;
   --seg-track: #0000000b;
   --seg-face: #ffffff;
-  --control-glint: #ffffff70;
+  --float-edge: #0000001f;
   --surface-hover: #0000000a;
-  --surface-press: #00000014;
+  --surface-press: #0000001f;
   --text-1: #191919;
   --text-2: #303030;
   --text-3: #484848;
   --text-4: #626262;
   --line-faint: #0000000b;
-  --line: #00000016;
+  --line: #00000017;
   --line-strong: #00000040;
-  --focus: #747474;
-  --selected: #00000012;
+  --focus: #636363;
+  --selected: #00000014;
   --signal: #77500d;
   --signal-fill: #ebb24f;
   --signal-soft: #edaf341a;
@@ -75,8 +77,10 @@
   --danger: #a63144;
   --ok: #11764e;
   --inset: #f3f3f3;
-  --edge: #0000000d;
-  --shadow: 0 1px 3px #00000009, 0 8px 24px #00000008;
+  --edge: #00000014;
+  --shadow-tip: 0 2px 6px #00000010;
+  --shadow: 0 2px 4px #00000009, 0 8px 20px #00000014;
+  --shadow-dialog: 0 4px 10px #0000000d, 0 16px 44px #0000001c;
   --veil: #00000055;
 }
 :root {
@@ -137,12 +141,18 @@
   --chat-inset: var(--section);
   --list-gap: var(--xs);
   --task-indent: calc(var(--row-pad) + var(--xl) + var(--sm));
+  /* Radius A. Nested edges share their centre with the enclosing surface. */
   --r-inline: 4px;
   --r-button: 6px;
-  --r-row: 8px;
+  --r-row: 6px;
+  --r-menu: 8px;
   --r-card: 10px;
-  --r-block: 12px;
-  --r-modal: 14px;
+  --r-block: 10px;
+  --r-modal: 12px;
+  --seg-pad: 3px;
+  --r-segment: calc(var(--r-button) - var(--seg-pad));
+  --menu-pad: var(--xs);
+  --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
   --radius-pill: 999px;
   --compact: 28px;
   --regular: 34px;
@@ -152,7 +162,8 @@
   --panel-w: clamp(330px, 27vw, 396px);
   --measure: 716px;
   --gutter: var(--md);
-  --lift: 0 0 0 1px var(--edge), var(--shadow);
+  --focus-gap: var(--hair);
+  --focus-inside: calc(-1 * var(--hair));
   --disabled: 0.42;
   --z-body: 0;
   --z-sticky: 1;
@@ -168,4 +179,19 @@
   --ease: cubic-bezier(0.18, 0.8, 0.18, 1);
   --settle: cubic-bezier(0.22, 1.12, 0.36, 1);
   --flow: cubic-bezier(0.36, 0, 0.12, 1);
+}
+
+/* Recompute these aliases inside nested theme previews as well as the window.
+   An inset hairline consumes no space. Only detached surfaces cast shadows. */
+:root,
+[data-theme] {
+  --hairline: inset 0 0 0 var(--stroke) var(--edge);
+  --field-line: inset 0 0 0 var(--stroke) var(--field-edge);
+  --field-hover: inset 0 0 0 var(--stroke) var(--line-strong);
+  --field-focus: inset 0 0 0 var(--stroke) var(--focus);
+  --focus-ring: var(--stroke) solid var(--focus);
+  --float-line: 0 0 0 var(--stroke) var(--float-edge);
+  --lift-tip: var(--float-line), var(--shadow-tip);
+  --lift: var(--float-line), var(--shadow);
+  --lift-dialog: var(--float-line), var(--shadow-dialog);
 }

@@ -108,6 +108,7 @@
   transition: background var(--step);
 }
 .member.open {
+  border-radius: var(--r-card);
   background: var(--selected);
   overflow: clip;
 }
@@ -146,7 +147,7 @@
   min-height: var(--panel-row);
 }
 .member-summary:focus-visible {
-  outline-offset: -2px;
+  outline-offset: var(--focus-inside);
 }
 .member-summary .stack {
   gap: 0;
@@ -339,7 +340,7 @@
   color: inherit;
 }
 .run-stats:focus-visible {
-  outline-offset: -2px;
+  outline-offset: var(--focus-inside);
 }
 .run-stats[aria-expanded="true"] .ic-chevron-right {
   rotate: 90deg;
@@ -629,7 +630,7 @@ button.task-state:not(:disabled):hover {
   font-weight: 400;
   min-height: var(--panel-row);
   padding: var(--xs) 0;
-  border-radius: 8px;
+  border-radius: var(--r-row);
 }
 .task-count {
   margin-right: var(--hair);

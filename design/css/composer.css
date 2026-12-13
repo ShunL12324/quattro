@@ -7,13 +7,21 @@
   position: relative;
   padding: var(--md);
   transition: box-shadow var(--step);
-  box-shadow: 0 0 0 var(--stroke) var(--line);
+  box-shadow: var(--field-line);
 }
-.composer:focus-within {
-  box-shadow: 0 0 0 var(--stroke) var(--line-strong);
+.composer:hover {
+  box-shadow: var(--field-hover);
 }
-.composer[data-compose="error"] {
-  outline: 1px solid var(--danger);
+.composer:has(textarea:focus) {
+  box-shadow: var(--field-focus);
+}
+.composer[data-compose="error"],
+.composer[data-compose="error"]:has(textarea:focus) {
+  box-shadow: inset 0 0 0 var(--stroke) var(--danger);
+}
+.composer[data-compose="error"]:has(textarea:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
 }
 .composer[data-compose="error"] .target {
   color: var(--danger);
@@ -65,14 +73,15 @@
   left: 0;
   background: var(--surface-float);
   box-shadow: var(--lift);
-  padding: var(--tight);
+  padding: var(--menu-pad);
   width: min(288px, 100%);
-  border-radius: var(--r-block);
+  border-radius: var(--r-menu);
   gap: var(--hair);
   z-index: var(--z-menu);
   animation: arrive var(--fade) var(--ease);
 }
 .picker button {
+  border-radius: var(--r-menu-item);
   padding: var(--sm) var(--row-pad);
 }
 @container (max-width:610px) {
