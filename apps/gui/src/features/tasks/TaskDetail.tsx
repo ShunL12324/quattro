@@ -65,6 +65,7 @@ export function TaskDetail({ card }: { card: Card }) {
 
   return (
     <Detail
+      wide={false}
       back={t("back")}
       onBack={() => actions.closeTask()}
       title={card.title}

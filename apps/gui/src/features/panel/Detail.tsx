@@ -1,6 +1,8 @@
 // A detail inside a side-panel tab (a diff, a file, a library document), design/'s `.detail`: a way
 // back with optional tools beside it, a title, a quiet line under it, the body, then its actions.
-// It arrives from the side it was opened toward; while it is open the panel is wider; Esc goes back.
+// It arrives from the side it was opened toward; Esc goes back. A wide detail (a diff, a file, a
+// document) widens the panel while open; a task's detail opens in the panel's own width, so the
+// conversation does not move.
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import { Icon } from "../../design";
@@ -15,6 +17,7 @@ export function Detail({
   tools,
   actions,
   className = "",
+  wide = true,
   children,
 }: {
   /** Where going back returns to, e.g. "改动". */
@@ -28,15 +31,19 @@ export function Detail({
   actions?: ReactNode;
   /** A variant of the frame (the library's reader: `doc-reader`). */
   className?: string;
+  /** Whether the panel widens while it is open (a task's detail does not). */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    store.setPanelWide(true);
+    if (wide) store.setPanelWide(true);
     backRef.current?.focus({ preventScroll: true });
-    return () => store.setPanelWide(false);
-  }, []);
+    return () => {
+      if (wide) store.setPanelWide(false);
+    };
+  }, [wide]);
   useLayoutEffect(() => {
     arrive(root.current, 20, 0);
   }, []);
@@ -50,8 +57,14 @@ export function Detail({
   return (
     <div className={`pdetail ${className}`} ref={root}>
       <div className="pdetail-bar">
-        <button ref={backRef} type="button" className="btn mini ghost pdetail-back" onClick={onBack}>
-          <Icon name="reply" size={14} />
+        {/* in place it reads "← 任务"; a wide detail goes back with the reply arrow */}
+        <button
+          ref={backRef}
+          type="button"
+          className={`btn mini ghost pdetail-back ${wide ? "" : "back-arrow"}`}
+          onClick={onBack}
+        >
+          <Icon name={wide ? "reply" : "arrow-right"} size={14} />
           {back}
         </button>
         <span className="fill" />

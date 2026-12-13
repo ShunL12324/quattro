@@ -38,7 +38,7 @@
     "gone": "（卡已删除）"
   },
   "more_other": "再看 {{count}} 项",
-  "boardProgress": "已完成 {{done}} / {{total}}",
+  "boardProgress": "总进度 · 已完成 {{done}} / {{total}}",
   "record": "任务记录",
   "recordUsage": "记录与用量"
 }

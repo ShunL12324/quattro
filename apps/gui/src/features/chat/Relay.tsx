@@ -4,11 +4,11 @@
 // there opens with a click when this app shows it.
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../../design";
-import { groupMark } from "../../design/helpers";
+import { GroupMark, Icon } from "../../design";
 import type { Message, RelayState } from "../../lib/api";
 import { findGroup, slug } from "../../lib/relay";
 import { actions, useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 
 /** A group name that opens the group when this app shows it. */
 function GroupLink({
@@ -37,12 +37,26 @@ function GroupLink({
   );
 }
 
-/** The avatar of another group's lead: that group's mark. */
-export function RelayAvatar({ group }: { group: string }) {
+/** Where a message from another group came from: that group's mark with a link badge, its name in the
+ *  tip; a click opens the group when this app shows it. */
+export function RelayAvatar({ from, groupId }: { from: { group: string; computer: string | null }; groupId: number }) {
+  const { t } = useTranslation("chat");
+  const target = useStore((s) => findGroup(s, groupId, from.group, from.computer)?.id);
+  const where = from.computer ? `${from.group} · ${from.computer}` : from.group;
   return (
-    <span className="relay-av" aria-hidden>
-      {groupMark(group)}
-    </span>
+    <button
+      type="button"
+      className="relay-origin"
+      aria-label={t("relay.openNamed", { group: where })}
+      disabled={target === undefined}
+      onClick={() => target !== undefined && void actions.open(target)}
+      {...tip(t("relay.fromNamed", { group: where }))}
+    >
+      <GroupMark id={target ?? `${from.computer ?? ""}:${from.group}`} />
+      <span className="relay-badge">
+        <Icon name="link" size={12} />
+      </span>
+    </button>
   );
 }
 
