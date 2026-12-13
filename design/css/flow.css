@@ -11,8 +11,7 @@
   transform-origin: 0 50%;
   z-index: -1;
   border-radius: 11px;
-  background: var(--surface-float);
-  box-shadow: 0 1px 3px #0001;
+  background: var(--selected);
 }
 .seg:has(.thumb) [aria-pressed="true"] {
   background: transparent;
@@ -32,7 +31,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--surface-raised);
+  background: var(--selected);
   border-radius: inherit;
 }
 /* A profile opened in place overlays the retained chat inside the same card. */
@@ -65,29 +64,6 @@
 }
 .work-list {
   overflow: clip;
-}
-.source-stack {
-  display: flex;
-  pointer-events: none;
-  flex: none;
-}
-.source-stack > span {
-  display: grid;
-  place-items: center;
-  margin-right: calc(-1 * var(--xs));
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--surface-float);
-  box-shadow: 0 0 0 2px var(--surface-main);
-  color: var(--text-2);
-}
-.source-stack > span:last-child {
-  margin-right: 0;
-}
-.source-stack svg {
-  width: 13px;
-  height: 13px;
 }
 .member {
   transition: background-color 300ms cubic-bezier(0.4, 0, 0.4, 1);

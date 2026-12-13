@@ -34,7 +34,7 @@
   const hostLabel = (offline) =>
     `${i("link", 14)}<span class="clip">Shun 的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
   const rail = (active, empty, offline, waiting, update) => `<aside class="rail stack">
-    <button class="search line" data-act="palette" aria-label="搜索" aria-keyshortcuts="Control+K">${i("search", 17)}<span class="fill">搜索</span><small class="shortcut">Ctrl K</small></button>
+    <button class="search line" data-act="palette" aria-label="搜索" aria-keyshortcuts="${Q.modifier}+K">${i("search", 17)}<span class="fill">搜索</span></button>
     <div class="rail-content fill">
       <div class="spread rail-label">群 ${tool("plus", "新建群", "new", "mini")}</div>
       ${empty ? "" : groups.map((g, j) => {

@@ -15,10 +15,10 @@
   }
   function listing({ docs } = Q.library()) {
     const items = docs.filter((d) => d.path);
-    const add = (cls) => btn("新建", "createDoc", "plus", cls) + btn("添加文件", "upload", "attach", cls);
+    const add = () => btn("新建", "createDoc", "plus", "mini") + btn("添加文件", "upload", "attach", "mini ghost");
     if (!items.length) return `<div class="library-empty stack">
       ${i("library", 24)}<h3>还没有资料</h3>
-      <div class="line wrap">${add("mini")}</div></div>`;
+      <div class="line wrap">${add()}</div></div>`;
     const groups = new Map();
     for (const item of items) {
       const dir = Q.parentFolder(item.path);
@@ -28,8 +28,8 @@
     const folders = [...groups.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b, "zh-CN"));
     return `<div class="library-list listing stack" role="group" aria-label="共 ${items.length} 份资料">
       <div class="library-actions line">
-        ${add("mini ghost")}<span class="fill"></span>
-        ${btn("整理", "organize", "tasks", "mini ghost", `title="整理资料（共 ${items.length} 份）"`)}
+        ${btn("新建", "createDoc", "plus", "mini ghost", `title="新建资料 · 共 ${items.length} 份"`)}<span class="fill"></span>
+        ${Q.actions("资料操作", [["添加文件", "upload", "attach", "A"], ["整理", "organize", "tasks", "O"]])}
       </div>
       ${folders.map((dir) => {
         const rows = groups.get(dir);
@@ -76,9 +76,11 @@
     const changed = Q.esc([item.by, item.time, item.size].filter(Boolean).join(" · "));
     return `<div class="detail doc-reader stack" data-doc="${Q.esc(id)}">
       <div class="doc-actions line">${back("资料")}<span class="fill"></span>
-        ${text ? btn("编辑", "editDoc", "edit", "mini ghost") : ""}
-        ${btn("打开", text ? "external" : "art", "external", "mini ghost")}
-        ${btn("版本", "versions", "clock", "mini ghost")}${tool("more", "更多操作", "docMenu", "mini")}</div>
+        ${text ? btn("编辑", "editDoc", "edit", "mini ghost") : btn("打开", "art", "external", "mini ghost")}
+        ${Q.actions("文档操作", [
+          ...(text ? [["打开", "external", "external", "O"]] : []),
+          ["版本记录", "versions", "clock", "V"], ["改名、移动或删除", "docMenu", "more", "M"],
+        ])}</div>
       <div class="doc-source stack"><h2>${Q.esc(item.path)}</h2><small>${changed}</small></div>
       ${text ? `<div class="doc-text stack"><h3>${text[0]}</h3><p>${text[1]}</p><p>${text[2]}</p></div>` : sheet()}
     </div>`;
@@ -86,23 +88,24 @@
   function groupSettings() {
     return `<div class="stack listing group-settings">
       <div class="stack group-fields">
-        <label class="stack">群名<input class="input" name="name" required></label>
-        <div class="stack">
-          <span class="line">工作目录${Q.help("工作目录", "成员在此开始工作，也能读写本机其他目录。")}</span>
+        <label class="field"><span class="lbl">群名</span><input class="input" name="name" required></label>
+        <div class="field">
+          <span class="lbl line">工作目录${Q.help("工作目录", "成员在此开始工作，也能读写本机其他目录。")}</span>
           <input class="input directory" name="cwd" aria-label="工作目录" required spellcheck="false">
-          <small hidden>请在群所在的电脑上修改。</small>
+          <small class="help" hidden>请在群所在的电脑上修改。</small>
         </div>
-        <div class="stack">
-          <div class="spread"><span class="line">接力上限${Q.help("接力上限", "你不在时，成员之间可以连续唤醒的次数。达到上限就停下等你。")}</span>
-            <input class="input" inputmode="numeric" aria-label="接力上限" name="budget"></div>
+        <div class="field">
+          <span class="lbl line">接力上限${Q.help("接力上限", "你不在时，成员之间可连续唤醒的次数。达到上限就停下等你。")}</span>
+          <input class="input" inputmode="numeric" aria-label="接力上限" name="budget" aria-errormessage="budget-error">
+          <span role="alert" id="budget-error" class="alert"></span>
         </div>
-        <div class="stack" data-local>
-          <div class="spread"><span class="line">消息通道${Q.help("消息通道", "负责人可推送消息到你的手机。你在手机上的回复会进这个群。")}</span>
-            <select name="channel" aria-label="消息通道">
-              <option value="">不接入</option><option value="wechat">微信</option><option value="feishu">飞书 · 未登录</option>
-            </select></div>
+        <div class="field" data-local>
+          <span class="lbl line">消息通道${Q.help("消息通道", "负责人可推送消息到你的手机。你在手机上的回复会进这个群。")}</span>
+          <select name="channel" aria-label="消息通道">
+            <option value="">不接入</option><option value="wechat">微信</option><option value="feishu">飞书 · 未登录</option>
+          </select>
         </div>
-        <div data-local>${btn("删除群", "deleteGroup", "trash", "ghost destructive")}</div>
+        <div class="line" data-local><span class="fill"></span>${Q.actions("群操作", [["删除群…", "deleteGroup", "trash", "D"]])}</div>
       </div>
     </div>`;
   }
@@ -131,7 +134,15 @@
       const field = input.name;
       input.value = values[field];
       if (field === "cwd") input.title = input.value;
+      if (field === "budget") {
+        input.oninput = () => {
+          const invalid = !/^\d+$/.test(input.value.trim()) || !Number.isSafeInteger(Number(input.value));
+          input.setAttribute("aria-invalid", String(invalid));
+          $("#budget-error", fields).textContent = invalid ? "请输入非负整数" : "";
+        };
+      }
       const commit = () => {
+        if (input.getAttribute("aria-invalid") === "true") return;
         let value = input.value.trim();
         if (field === "budget" && value) {
           const n = Number(value);

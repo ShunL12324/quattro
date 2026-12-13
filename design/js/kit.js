@@ -14,6 +14,20 @@ window.Q = (() => {
     `<button class="tool ${cls}" title="${label}" aria-label="${label}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 15 : 18)}</button>`;
   const btn = (text, act, icon, cls = "", attrs = "") =>
     `<button class="btn ${cls}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 14 : 16)}${text}</button>`;
+  const modifier = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+  const keycap = (key, mod = false) => `<kbd aria-hidden="true" class="kbd">${mod ? (modifier === "Meta" ? "⌘ " : "Ctrl ") : ""}${esc(key)}</kbd>`;
+  // Short keys are scoped to their open menu. There are no global letter shortcuts.
+  const actions = (label, items, compact = false) => {
+    const attrs = 'aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10"';
+    const trigger = compact
+      ? tool("more", label, "actions", "mini", attrs)
+      : btn("操作", "actions", "more", "mini ghost", `aria-label="${esc(label)}" ${attrs}`);
+    return trigger + `<div class="menu action-pop" popover="auto" role="menu" aria-label="${esc(label)}">
+      ${items.map(([text, act, icon, key]) =>
+        `<button class="menu-item" role="menuitem" tabindex="-1" data-act="${act}" aria-keyshortcuts="${key}">
+          ${i(icon)}<span class="nm">${text}</span>${keycap(key)}</button>`,
+      ).join("")}</div>`;
+  };
   const toggle = (label, on = true) =>
     `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="toggle"></button>`;
   const seg = (items, current, action = "select", label = "") =>
@@ -100,6 +114,9 @@ window.Q = (() => {
     tool,
     btn,
     toggle,
+    keycap,
+    actions,
+    modifier,
     seg,
     team,
     av,

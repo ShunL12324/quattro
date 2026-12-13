@@ -106,7 +106,7 @@
 .doc-actions > .back {
   padding-left: var(--row-pad);
 }
-.library-actions > :last-child {
+.library-actions > .btn:last-of-type {
   padding-right: var(--row-pad);
 }
 .library-folder > summary small {
@@ -129,11 +129,12 @@
   align-items: start;
   width: 100%;
   min-height: var(--panel-row);
-  padding: var(--row-pad);
-  border-radius: var(--r-row);
+  padding: var(--xs) var(--row-pad);
+  border-radius: var(--r-button);
   background: transparent;
   text-align: start;
   gap: var(--xs) var(--sm);
+  align-content: center;
 }
 .document > :first-child {
   justify-self: center;
@@ -152,8 +153,8 @@
   align-items: baseline;
 }
 .doc-heading b {
-  font: var(--emphasis);
-  color: var(--text-1);
+  font: var(--item);
+  color: var(--text-2);
 }
 .doc-heading .meta {
   flex: none;
@@ -204,49 +205,54 @@
   color: var(--text-2);
   user-select: text;
 }
-.group-fields {
-  gap: var(--lg);
-  padding: var(--sm) var(--row-pad) var(--md);
-  font: var(--item);
+/* Keep labels and values on the same two axes throughout a form. */
+:is(.group-fields, .sheet-dialog) .field {
+  grid-template-columns: var(--field-label, 104px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--xs) var(--md);
+}
+:is(.group-fields, .sheet-dialog) .field .lbl {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--xs);
   color: var(--text-3);
 }
-.group-fields > .stack {
-  gap: var(--tight);
+:is(.group-fields, .sheet-dialog) .field .help {
+  grid-column: 2;
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
-.group-fields .input {
-  min-width: 0;
+.group-fields {
+  --field-label: 84px;
+  gap: var(--md);
+  padding: var(--md) var(--row-pad);
 }
 .group-fields :is(.input, select) {
   font: var(--item);
-  color: var(--text-2);
+  color: var(--text-1);
 }
 .group-fields .directory {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
   overflow-wrap: anywhere;
   user-select: text;
 }
 .group-fields [name="budget"] {
+  grid-area: 1 / 2;
   width: 72px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
-.group-fields [name="channel"] {
-  width: min(160px, 55%);
+.group-fields [role="alert"] {
+  grid-area: 1 / 2;
+  margin-left: 80px;
+  font: var(--meta);
+  pointer-events: none;
 }
-.group-fields .stack + .stack:has(.spread),
-.group-fields > div[data-local] {
+.group-fields > div:last-child:not(.field) {
   border-top: var(--stroke) solid var(--line);
   padding-top: var(--md);
-  margin-top: calc(-1 * var(--xs));
-}
-.group-fields .btn.destructive {
-  margin-left: calc(-1 * var(--control-pad));
-  color: var(--danger);
 }
 .row-setting {
-  min-height: 48px;
-  padding: var(--sm) 0;
+  min-height: var(--panel-head);
+  padding: var(--xs) 0;
 }
 .row-setting + .row-setting {
   /* Put the divider midway between the two controls. */
@@ -263,24 +269,12 @@
   padding: var(--section);
   gap: var(--lg);
 }
-.profile-in .row-setting > select {
-  width: min(40%, 216px);
+.profile-in .row-setting > :is(select, textarea) {
+  width: min(52%, 310px);
 }
 .profile-in .row-setting > textarea {
   min-height: 72px;
   resize: vertical;
-}
-.profile-in .row-setting:has(.seg) {
-  flex-wrap: wrap;
-}
-.profile-in .row-setting:has(.seg) > .fill {
-  min-width: 132px;
-}
-.profile-in .row-setting .seg {
-  max-width: 100%;
-}
-.profile-in .row-setting .seg button {
-  flex: 1 1 auto;
 }
 .profile-in .btn.destructive {
   color: var(--danger);
@@ -293,15 +287,18 @@
 }
 .block {
   --setting-gap: var(--sm);
-  padding: var(--lg);
-  background: var(--surface-raised);
-  border-radius: var(--r-block);
   gap: var(--setting-gap);
 }
+.block > h3 {
+  color: var(--text-4);
+  font: var(--meta);
+}
+.block + .block {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--lg);
+}
 .block .usage {
-  background: var(--surface-hover);
-  border-radius: var(--r-row);
-  padding: var(--md);
+  padding-block: var(--sm);
   font: var(--control);
 }
 .profile .parts b {
@@ -334,7 +331,7 @@
   width: min(540px, 94%);
   min-height: 0;
   max-height: 88%;
-  border-radius: var(--r-modal);
+  border-radius: var(--r-card);
   padding: var(--dialog-pad);
   box-shadow:
     0 24px 84px #0002,
@@ -364,9 +361,24 @@
   line-height: var(--line-reading);
   resize: vertical;
 }
-.sheet-dialog .block {
-  border-radius: var(--r-card);
-  gap: var(--setting-gap);
+.sheet-dialog .block:has(.field) {
+  gap: var(--md);
+}
+.sheet-dialog .row-setting > .btn:not(.primary, .destructive, :hover) {
+  background: transparent;
+  box-shadow: none;
+}
+.sheet-dialog .primary .kbd {
+  background: transparent;
+  color: inherit;
+  font: var(--meta);
+  opacity: .7;
+}
+.sheet-dialog .field .input-row .input {
+  flex: 1;
+}
+.sheet-dialog .field .input-row .btn {
+  flex: none;
 }
 .sheet-dialog .seg {
   flex-wrap: wrap;
@@ -402,8 +414,9 @@
 }
 .sheet-dialog .palette-entry {
   width: 100%;
+  min-height: var(--panel-row);
   text-align: left;
-  padding: var(--row-pad) var(--control-pad);
+  padding: var(--xs) var(--control-pad);
 }
 .palette-entry small {
   margin-left: auto;
@@ -425,36 +438,27 @@ select {
   height: var(--section);
   background: var(--surface-hover);
 }
-.sheet-dialog .block,
-.profile .block {
-  background: var(--surface-panel);
-  box-shadow: 0 0 0 1px var(--edge);
-}
-.detail .block {
-  background: var(--inset);
-}
-.sheet-dialog .block h3 {
-  margin-bottom: var(--xs);
-}
-.sheet-dialog .block > .row-setting:last-child {
-  padding-bottom: 0;
-  min-height: 40px;
-}
 .sheet-dialog > .spread h2 {
   font: var(--title);
 }
 .sheet-dialog > .spread .tool {
   border-radius: 50%;
-  background: var(--surface-hover);
 }
 .sheet-dialog > .spread .tool:active {
   background: var(--surface-press);
 }
 
-.palette-entry:not(:hover, :focus-visible, .hover) .result-kind {
-  opacity: 0;
+[data-dialog="palette"] .stack > .stack {
+  gap: 0;
+}
+.sheet-dialog .palette-entry[aria-selected="true"]:not(:active) {
+  background: var(--selected);
 }
 
 .library-list .document[data-tip]:focus-visible {
   outline-offset: calc(-1 * var(--hair));
+}
+
+.sheet-dialog:focus {
+  outline: var(--stroke) solid var(--line);
 }

@@ -73,7 +73,7 @@
   background: var(--surface-press);
 }
 .btn.focused {
-  outline: 2px solid var(--focus);
+  outline: var(--stroke) solid var(--focus);
   outline-offset: 1px;
 }
 .handbook .intro {
@@ -325,8 +325,8 @@
 .layout-model {
   display: grid;
   grid-template-columns: var(--left) 1fr var(--right);
-  background: var(--surface-base);
-  border-radius: var(--r-card);
+  background: var(--surface-main);
+  border: var(--stroke) solid var(--line);
   overflow: hidden;
   text-align: center;
 }
@@ -340,20 +340,18 @@
   display: grid;
   align-content: space-between;
   height: 188px;
-  background: var(--surface-main);
-  border-radius: var(--r-card) 0 0 0;
-}
-.layout-model > div:last-child {
-  background: var(--surface-panel);
-  border-radius: 0;
+  border-left: var(--stroke) solid var(--line);
 }
 .layout-model > div:not(:first-child) span {
-  background: var(--surface-raised);
   padding: var(--row-pad);
+  background: var(--surface-panel);
   border-radius: var(--r-button);
 }
 .layout-model > div:last-child span {
   height: 88px;
+  border-radius: 0;
+  border-top: var(--stroke) solid var(--line);
+  background: none;
 }
 table {
   width: 100%;

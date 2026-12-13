@@ -4,8 +4,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--gutter);
-  margin-left: var(--gutter);
+  border-left: var(--stroke) solid var(--line);
   transition:
     opacity var(--fade),
     translate var(--shift) var(--flow),
@@ -19,13 +18,10 @@
 }
 .collapsed .panel {
   overflow: clip;
-  margin: 0;
+  border: 0;
 }
 .team-surface,
 .work-list {
-  background: var(--surface-panel);
-  border-radius: var(--r-block);
-  box-shadow: 0 0 0 1px var(--edge);
   min-width: 0;
 }
 .team-list,
@@ -34,7 +30,7 @@
   container-type: inline-size;
   min-height: 0;
 }
-/* Fade the scrolling content and keep the rounded panel edge opaque. */
+/* Fade only the scrollable rows. */
 .team-list {
   --team-fade: var(--panel-pad);
   overflow: auto;
@@ -53,6 +49,7 @@
   max-height: var(--team-cap, 60%);
 }
 .work-list {
+  box-shadow: inset 0 var(--stroke) var(--line);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -111,7 +108,7 @@
   transition: background var(--step);
 }
 .member.open {
-  background: var(--inset);
+  background: var(--selected);
   overflow: clip;
 }
 .member:not(.open) .when-open {
@@ -152,7 +149,7 @@
   outline-offset: -2px;
 }
 .member-summary .stack {
-  gap: var(--hair);
+  gap: 0;
 }
 .member-summary b.clip {
   font: var(--item);
@@ -171,10 +168,7 @@
 .waiting-for {
   gap: var(--xs);
   font: var(--item);
-  color: var(--text-3);
-}
-.waiting-for {
-  color: var(--text-2);
+  color: var(--text-4);
 }
 .waiting-for:has(.ic-beacon) {
   color: var(--signal);
@@ -404,41 +398,15 @@
 }
 .work-list > .seg {
   flex: none;
-  margin-inline: var(--row-pad);
   padding: 0;
-  gap: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: inset 0 calc(-1 * var(--stroke)) var(--line);
+  margin-bottom: var(--xs);
 }
 .work-list > .seg button {
-  position: relative;
-  padding: 0 var(--hair);
-  height: var(--panel-row);
-  color: var(--text-4);
-  border-radius: var(--r-inline);
+  padding-inline: var(--hair);
+  height: var(--regular);
 }
 .work-list > .seg:lang(en) button {
   flex: 1 1 auto;
-}
-.work-list > .seg button[aria-pressed="true"],
-.work-list > .seg button:hover {
-  background: transparent;
-  color: var(--text-1);
-  box-shadow: none;
-}
-.work-list > .seg:not(:has(.thumb)) button[aria-pressed="true"]::after,
-.work-list > .seg .thumb::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: var(--hair);
-  border-radius: var(--radius-pill);
-  background: var(--text-1);
-}
-.work-list > .seg .thumb {
-  background: transparent;
-  box-shadow: none;
 }
 @container (max-width:318px) {
   .metrics {
@@ -474,7 +442,7 @@
   stroke-linecap: round;
 }
 .dial .earned {
-  color: var(--ok);
+  color: var(--text-3);
 }
 .dial[data-done="0"] .arc {
   visibility: hidden;
@@ -505,7 +473,7 @@
   min-width: 5em;
 }
 .task-link .ic-stage-done {
-  color: var(--ok);
+  color: var(--text-3);
 }
 .task-msg {
   gap: var(--hair);
@@ -574,22 +542,21 @@
   gap: 0;
 }
 .task-card {
-  --task-pad: var(--tight);
   display: grid;
-  grid-template-columns: calc(var(--row-pad) + var(--section)) minmax(0, 1fr);
-  border-radius: var(--r-row);
+  grid-template-columns: calc(var(--row-pad) + var(--section)) minmax(0, 1fr) auto;
+  border-radius: var(--r-button);
   align-items: start;
   transition: background var(--fade);
 }
 .task-card:has(.task-body:hover),
 .task-card.processing {
-  background: var(--inset);
+  background: var(--surface-hover);
 }
 .processing .subtasks {
   pointer-events: none;
 }
 .processing .task-state {
-  color: var(--ok);
+  color: var(--text-3);
 }
 .processing .task-body {
   position: relative;
@@ -599,23 +566,30 @@
   width: 100%;
   text-align: left;
   border-radius: inherit;
-  padding: var(--task-pad) var(--row-pad) var(--task-pad) 0;
-  gap: var(--xs);
+  height: var(--panel-row);
+  padding: 0 var(--row-pad) 0 0;
+  gap: var(--sm);
 }
 .task-body:not(:disabled):hover {
   background: none;
 }
-.task-body .meta {
-  gap: var(--tight);
-}
-.task-title {
+.task-body .task-title {
   font: var(--item);
   color: var(--text-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+}
+.task-body :is(.task-count, .task-owner, .tag) {
+  flex: none;
+}
+.task-body .task-owner {
+  gap: var(--xs);
+}
+.task-body .task-owner small {
+  display: none;
+}
+@container (min-width: 410px) {
+  .task-body .task-owner small {
+    display: inline;
+  }
 }
 .done .task-title {
   color: var(--text-4);
@@ -626,26 +600,26 @@
   color: var(--text-3);
   width: var(--compact);
   height: var(--compact);
-  margin: calc(var(--task-pad) - var(--xs)) 0 0 calc(var(--row-pad) - var(--tight));
+  margin: var(--xs) 0 0 calc(var(--row-pad) - var(--tight));
   border-radius: 50%;
 }
 button.task-state:not(:disabled):hover,
 .done .task-state,
 .subtasks .ic-stage-done {
-  color: var(--ok);
+  color: var(--text-3);
 }
 button.task-state:not(:disabled):hover {
   box-shadow: 0 0 0 2px var(--edge);
 }
 .task-state .ic-check {
-  background: var(--ok);
-  color: var(--surface-panel);
+  background: var(--selected);
+  color: var(--text-3);
   border-radius: 50%;
   padding: var(--hair);
 }
 .subtasks {
   grid-column: 2;
-  margin: 0 var(--row-pad) var(--sm) 0;
+  margin: 0 var(--row-pad) 0 0;
 }
 .subtasks button {
   width: 100%;
@@ -653,29 +627,17 @@ button.task-state:not(:disabled):hover {
   color: var(--text-3);
   font: var(--control);
   font-weight: 400;
-  min-height: var(--compact);
+  min-height: var(--panel-row);
   padding: var(--xs) 0;
   border-radius: 8px;
 }
 .task-count {
   margin-right: var(--hair);
 }
-.flight {
-  position: fixed;
-  pointer-events: none;
-  z-index: var(--z-toast);
-  width: 18px;
-  height: 18px;
-  background: var(--ok);
-  border-radius: 50%;
-  color: var(--surface-panel);
-  display: grid;
-  place-items: center;
-  transform-origin: center;
-}
+
 @media (max-height: 740px) {
   .team-list .member-summary {
-    min-height: var(--margin);
+    min-height: var(--panel-row);
     padding-block: var(--hair);
   }
   .team-list :is(.waiting, [data-status="live"]) .member-summary {
@@ -761,7 +723,7 @@ button.task-state:not(:disabled):hover {
   pointer-events: none;
 }
 .board .landing .task-state {
-  color: var(--ok);
+  color: var(--text-3);
 }
 .board .landing .task-title {
   color: var(--text-1);
@@ -771,8 +733,7 @@ button.task-state:not(:disabled):hover {
   transition: color var(--step);
 }
 
-.member:not(.open) .member-summary:not(:hover, :focus-visible) .elapsed,
-.task-body[data-tip]:not(:hover, :focus-visible) .task-id {
+.member:not(.open) .member-summary:not(:hover, :focus-visible) .elapsed {
   opacity: 0;
 }
 .member .run-stats .fill {

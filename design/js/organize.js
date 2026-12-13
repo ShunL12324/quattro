@@ -337,7 +337,7 @@
     const title = $(".panel-content [data-doc] h2", app);
     title.textContent = path;
     Q.dismiss(app);
-    Q.toast(app, "资料路径已更新");
+    Q.feedback(app, "已更新", $(".doc-actions", app));
   });
   Object.assign(Q, { organizer, library, docMenu, parentFolder: parent, basename });
 })();

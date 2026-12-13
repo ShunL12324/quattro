@@ -50,9 +50,6 @@
   margin-left: var(--hair);
 }
 .by .actions,
-.by .source-stack {
-  align-self: center;
-}
 .message time:not(.metrics time),
 .actions {
   opacity: 0;
@@ -82,15 +79,22 @@
   text-wrap: pretty;
 }
 .text .ref {
-  font: var(--control);
-  height: 24px;
-  gap: var(--xs);
-  padding: 0 var(--sm);
-  border-radius: 8px;
-  /* Match the center of the 24px chip to the 24px CJK line box. */
-  vertical-align: calc(-1 * var(--hair));
-  background: var(--inset);
+  display: inline;
+  vertical-align: baseline;
+  padding: 0;
+  border-radius: 0;
+  font: inherit;
+  color: var(--text-2);
+  white-space: normal;
+  background: transparent;
+  box-shadow: none;
+  text-decoration: underline var(--line-strong);
+  text-underline-offset: 3px;
+}
+.text .ref:hover {
   color: var(--text-1);
+  text-decoration-color: currentColor;
+  background: transparent;
 }
 .message.own {
   justify-content: flex-end;
@@ -359,15 +363,17 @@
   text-align: left;
   white-space: normal;
 }
-.choices .btn[data-choice]:is(:hover, [aria-pressed="true"]) {
-  background: var(--inset);
+.choices .btn[data-choice]:hover {
+  background: var(--surface-hover);
   color: var(--text-1);
 }
 .choices .btn[data-choice]:active {
   background: var(--surface-press);
 }
 .choices .btn[data-choice][aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1.5px var(--text-1);
+  background: var(--selected);
+  box-shadow: none;
+  color: var(--text-1);
 }
 .choice-letter {
   font: var(--meta);

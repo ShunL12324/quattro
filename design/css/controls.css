@@ -42,7 +42,7 @@ summary:active {
   background-color: var(--surface-press);
 }
 :where(:focus-visible) {
-  outline: 2px solid var(--focus);
+  outline: var(--stroke) solid var(--focus);
   outline-offset: 1px;
 }
 :disabled {
@@ -149,12 +149,14 @@ button {
   background: var(--signal-soft);
   color: var(--signal);
 }
-.pill.count {
+/* Only a pending decision count can use the solid signal. Unread counts are neutral. */
+.pin .pill.count {
   background: var(--signal-fill);
   color: #191919;
+  padding-inline: var(--tight);
 }
 .tag.bad {
-  color: var(--danger);
+  color: var(--text-3);
 }
 .seg {
   position: relative;
@@ -162,9 +164,9 @@ button {
   display: flex;
   align-items: center;
   gap: var(--hair);
-  padding: var(--xs);
-  border-radius: var(--r-row);
-  background: var(--inset);
+  padding: var(--hair);
+  border-radius: var(--r-button);
+  background: transparent;
 }
 .seg button {
   height: var(--compact);
@@ -177,8 +179,7 @@ button {
 }
 .seg button[aria-pressed="true"] {
   color: var(--text-1);
-  background: var(--surface-float);
-  box-shadow: 0 1px 3px #0001;
+  background: var(--selected);
 }
 /* Embolden in place. Changing font metrics would move the next segment or change the ellipsis. */
 .seg button[aria-pressed="true"],
@@ -286,12 +287,13 @@ summary .ic-chevron-right {
 .seg.mini button {
   height: var(--section);
 }
-.seg:has(button:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
 .seg button:focus-visible {
-  outline: none;
+  outline-offset: calc(-1 * var(--stroke));
+}
+:is(.input, select):focus:not([aria-invalid="true"]) {
+  background: var(--selected);
+  outline-color: var(--line-strong);
+  outline-offset: calc(-1 * var(--stroke));
 }
 .field {
   display: grid;
@@ -465,7 +467,7 @@ summary .ic-chevron-right {
 }
 
 .select.open .select-trigger {
-  outline: 2px solid var(--focus);
+  outline: var(--stroke) solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -645,4 +647,27 @@ summary .ic-chevron-right {
 }
 .extra-info > summary + * {
   margin-top: var(--sm);
+}
+
+.action-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: none;
+  width: min(212px, calc(100vw - 2 * var(--sm)));
+  color: var(--text-2);
+  font: var(--item);
+}
+.action-pop .menu-item {
+  width: 100%;
+  border-radius: var(--r-inline);
+}
+.action-pop .menu-item:focus-visible {
+  background: var(--selected);
+  outline-offset: calc(-1 * var(--stroke));
+}
+.action-pop .kbd {
+  color: var(--text-3);
+  font-family: var(--font-sans);
+  background: var(--surface-hover);
 }

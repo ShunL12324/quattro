@@ -2,9 +2,9 @@ Q.sections.primitives = (el) => {
   const { head, part, sample, token } = Q;
   const colors = [
     ["surface-sunken", "凹槽"],
-    ["surface-base", "窗口"],
-    ["surface-main", "对话"],
-    ["surface-panel", "面板"],
+    ["surface-base", "衬底"],
+    ["surface-main", "三栏"],
+    ["surface-panel", "输入区"],
     ["surface-raised", "卡片"],
     ["surface-float", "菜单"],
     ["surface-hover", "悬停"],
@@ -16,6 +16,7 @@ Q.sections.primitives = (el) => {
     ["line-faint", "内层线"],
     ["line", "分区线"],
     ["line-strong", "输入框"],
+    ["selected", "选中"],
     ["focus", "焦点"],
     ["signal", "待决定"],
     ["signal-fill", "计数底"],
@@ -78,7 +79,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "色彩与层次",
-      "窗口、对话区、侧面板和控件依次分出色阶。纸白的浮层靠细边和遮罩与白卡分离。悬停与按下使用半透明叠色。指向色样可查看变量名。",
+      "三栏共用底色。浮层靠细边和遮罩与页面分离。悬停与按下使用半透明叠色。指向色样可查看变量名。",
       themes,
     ) +
     part(
@@ -101,17 +102,17 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "间距以 4 px 为基准，紧凑行按 2 px 微调。右侧面板外留 10 px，行内补 6 px，页签底线、首行、头像和列表起点统一在 16 px。决定卡片内边距 20 px，弹窗 24 px。",
+      "间距以 4 px 为基准，紧凑行按 2 px 微调。右侧面板外留 10 px，行内补 6 px，首行、头像和列表起点统一在 16 px。决定卡片内边距 20 px，弹窗 24 px。",
       sample("从相邻文字到章节", grouping("hair xs tight sm row-pad md lg xl section margin", "space")),
     ) +
     part(
-      "同心圆角",
-      "内圆角等于外圆角减去内缩。成员区 24 减 10 得 14，附件 18 减 5 得 13。浮层由一圈细边、近影和漫射阴影叠成。",
+      "控件圆角",
+      "分区用直线。选中行与控件保留小圆角，输入区与弹窗用 18 px。浮层由一圈细边、近影和漫射阴影叠成。",
       sample("内外轮廓", grouping("r-inline r-button r-row r-card r-block r-modal", "corner")),
     ) +
     part(
       "表面和投影",
-      "窗口衬底、对话区和右侧面板用明度分层。只有浮起的附件、菜单和输入框需要投影。",
+      "主界面没有分区投影。附件、菜单与弹窗用投影提示层级。",
       `<div class="plate stack"><div class="elevation center"><span>窗口</span><span>对话区</span><span>浮起的附件</span></div><code>${token("lift")}</code></div>`,
     ) +
     part(
