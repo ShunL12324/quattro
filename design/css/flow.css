@@ -68,22 +68,18 @@
 .work-list {
   overflow: clip;
 }
-.member {
-  transition: background-color 300ms cubic-bezier(0.4, 0, 0.4, 1);
+.member-summary b.clip {
+  transition: color var(--fade) var(--ease);
 }
+/* The grid clips the last lines on close. Do not fade a still-open card to
+   an empty surface or slide its content separately from the surrounding rows. */
 .member-body {
-  opacity: 0;
-  translate: 0 -8px;
-  transition:
-    opacity var(--step) cubic-bezier(0.56, 0, 0.48, 1),
-    translate var(--step) var(--flow);
+  opacity: 0.5;
+  transition: opacity var(--touch) var(--ease);
 }
 .member.open .member-body {
   opacity: 1;
-  translate: none;
-  transition:
-    opacity var(--step) var(--ease) 60ms,
-    translate var(--step) var(--flow) 50ms;
+  transition-duration: var(--fade);
 }
 @supports (interpolate-size: allow-keywords) {
   details:not(.moving *)::details-content {
