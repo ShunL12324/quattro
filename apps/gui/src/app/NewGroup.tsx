@@ -126,9 +126,12 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
         />
       </Field>
       <section className="block stack" aria-label={t("common:role.lead")}>
-        <h3 className="line">
-          {t("common:role.lead")}
-          <Help label={t("common:role.lead")} text={t("newGroup.leadHint")} />
+        {/* the group's heading sits in the label column (design/css/pages.css [data-dialog="new"]) */}
+        <h3>
+          <span className="line">
+            {t("common:role.lead")}
+            <Help label={t("common:role.lead")} text={t("newGroup.leadHint")} />
+          </span>
         </h3>
         <SetupFields value={lead} onChange={setLead} />
       </section>
