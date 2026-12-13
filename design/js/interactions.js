@@ -122,7 +122,19 @@
     const progress = $(".progress", member);
     const body = $(".member-body", member);
     const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-    progress.style.maxHeight = Math.max(80, available - fixed - reserve - fade - bottom) + "px";
+    let room = Math.max(80, available - fixed - reserve - fade - bottom);
+    // When usage opens at the bottom, start the viewport at a whole step.
+    if ($(".usage:not([hidden])", progress) && progress.scrollHeight > room) {
+      const origin = progress.getBoundingClientRect().top - progress.scrollTop;
+      for (const step of all(".recent .line, .member-tools", progress)) {
+        const remaining = progress.scrollHeight - Math.round(step.getBoundingClientRect().top - origin);
+        if (remaining <= room) {
+          room = remaining;
+          break;
+        }
+      }
+    }
+    progress.style.maxHeight = room + "px";
     const bodyHeight = body.offsetHeight;
     const height = stride(member) + bodyHeight;
     const cap = Math.min(available, Math.max(limit - header, height + reserve + fade + bottom));
@@ -459,9 +471,9 @@
       case "usage": {
         const expanded = b.getAttribute("aria-expanded") !== "true";
         b.setAttribute("aria-expanded", expanded);
-        b.nextElementSibling.hidden = !expanded;
+        const progress = $(".progress", member);
+        $(".usage", progress).hidden = !expanded;
         if (app) fitMember(member);
-        const progress = b.closest(".progress");
         progress.scrollTop = expanded ? progress.scrollHeight : 0;
         break;
       }

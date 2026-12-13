@@ -133,33 +133,50 @@
   font: var(--item);
   color: var(--text-1);
 }
+.member.open .member-summary b.clip {
+  color: var(--text-2);
+}
 .member-state {
   display: inline-flex;
   align-items: center;
-  flex: none;
   gap: var(--sm);
   font-variant-numeric: var(--numbers);
   color: var(--text-3);
 }
-.member-state time {
-  min-width: 4.75em;
+/* Match the text edge of the mini stop button. Its hit area extends one inset further. */
+.member-state,
+.progress-now > :last-child {
+  margin-right: var(--sm);
+  flex: none;
+  text-align: right;
 }
 .member-state.attention,
 .waiting-for:has(.ic-beacon) {
   color: var(--signal);
 }
-.member-body .progress-now {
-  justify-content: space-between;
+/* Each label occupies the portrait column. Text starts under the name. */
+.progress-now,
+.waiting-for {
   white-space: nowrap;
+  color: var(--text-3);
+  font: var(--meta);
 }
 .progress-now .action,
-.progress-now .action .clip,
 .waiting-for {
-  font: var(--item);
+  gap: var(--sm);
+  font: var(--emphasis);
   color: var(--text-1);
+}
+.progress-now .action > svg,
+.waiting-for > svg,
+.member-body .usage > .dim svg,
+.member-tools > .run-stats > svg,
+.waiting .member-tools .btn > svg {
+  margin-inline: calc((var(--member-size) - 14px) / 2);
 }
 .waiting-for {
   align-items: start;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .waiting-for svg {
@@ -231,85 +248,88 @@
   grid-template-rows: 1fr;
 }
 .member-body {
-  padding: 0 var(--md) var(--md);
-  gap: var(--xs);
-}
-.member-tools {
-  gap: var(--hair);
-  flex-wrap: wrap;
-  margin-left: calc(-1 * var(--sm));
-}
-.member-tools .btn:not(.ghost) {
-  background: var(--surface-panel);
-  box-shadow: none;
-}
-.member-tools .btn {
-  font-weight: 400;
+  padding: 0 var(--panel-inset) var(--panel-inset);
+  gap: var(--sm);
 }
 .member-body .progress {
   font: var(--meta);
   color: var(--text-3);
-  gap: var(--md);
+  gap: var(--sm);
   overflow-y: auto;
-  scrollbar-width: thin;
+  /* An optional scrollbar must not move the end column on short screens. */
+  scrollbar-width: none;
   font-variant-numeric: var(--numbers);
 }
 .progress > * {
   flex: none;
 }
 .progress section {
-  gap: var(--xs);
+  display: grid;
+  grid-template-columns: var(--member-size) minmax(0, 1fr);
+  gap: var(--sm);
+  padding-right: var(--sm);
 }
 .progress h4,
 .member-body .usage .spread b {
   font: var(--panel-label);
   color: var(--text-3);
 }
-.progress h4 small {
-  margin-left: var(--xs);
+.progress h4 {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  text-align: center;
 }
 .progress .clip {
   color: var(--text-2);
-  font: var(--item);
-}
-.recent .seq {
-  min-width: 2ch;
-  text-align: right;
 }
 .recent .line {
   gap: var(--sm);
-  min-height: var(--section);
 }
-.run-stats {
-  border-radius: 0;
-  min-height: var(--regular);
+.recent .stack {
   gap: var(--xs);
-  white-space: nowrap;
+}
+.member-tools {
+  gap: var(--xs);
   border-top: var(--stroke) solid var(--line);
+  padding-top: var(--xs);
 }
-.run-stats .dim {
-  gap: var(--xs);
-  color: inherit;
+.member-tools .btn,
+.member-tools .run-stats {
+  font: var(--meta);
+  color: var(--text-2);
 }
-.run-stats:focus-visible {
-  outline-offset: var(--focus-inside);
+.waiting .member-tools .btn {
+  gap: var(--sm);
+  padding-left: 0;
+}
+.member-tools .run-stats {
+  min-height: var(--compact);
+  padding-right: var(--sm);
+  white-space: nowrap;
 }
 .run-stats[aria-expanded="true"] .ic-chevron-right {
   rotate: 90deg;
 }
+.member-tools > button:focus-visible {
+  outline-offset: var(--focus-inside);
+}
 .member-body .usage {
-  gap: var(--tight);
-  padding: 0 0 var(--sm);
+  gap: var(--sm);
+  padding: 0 var(--sm) var(--sm) calc(var(--member-size) + var(--sm));
+}
+.member-body .usage > .dim {
+  gap: var(--sm);
+  margin-left: calc(-1 * (var(--member-size) + var(--sm)));
 }
 .member-body .usage > .spread > span {
   color: var(--text-2);
-  font: var(--item);
 }
 .member-body .parts {
   color: var(--text-3);
 }
 .member-body .parts b {
-  font: var(--item);
+  font: var(--meta);
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
@@ -593,21 +613,6 @@ button.task-state:not(:disabled):hover {
   .team-list .usage {
     gap: var(--xs);
   }
-  /* Keep the model row in reach below three steps, without reducing type size. */
-  .team-list .member-body .progress {
-    gap: var(--sm);
-  }
-  .team-list .progress .changed {
-    flex-direction: row;
-    align-items: baseline;
-    gap: var(--sm);
-  }
-  .team-list .changed h4 {
-    flex: none;
-  }
-  .team-list .recent .line {
-    min-height: var(--line-item);
-  }
 }
 .subtasks > .line {
   gap: var(--sm);
@@ -675,10 +680,4 @@ button.task-state:not(:disabled):hover {
 }
 .board .task-title {
   transition: color var(--step);
-}
-
-.member .run-stats .fill {
-  text-align: start;
-  font: var(--meta);
-  color: var(--text-3);
 }
