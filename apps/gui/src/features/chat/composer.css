@@ -212,8 +212,13 @@
   color: var(--surface-base);
 }
 
-.composer .send.primary:not(:disabled):is(:hover, :active) {
+.composer .send.primary:not(:disabled):hover {
   background: var(--text-2);
+  color: var(--surface-base);
+}
+
+.composer .send.primary:not(:disabled):active {
+  background: var(--text-3);
   color: var(--surface-base);
 }
 

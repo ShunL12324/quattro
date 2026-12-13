@@ -19,7 +19,10 @@
   box-shadow: none;
 }
 .seg button {
-  transition-property: color, scale;
+  transition-property: background-color, color;
+}
+.seg button:not(:disabled):active {
+  background-color: var(--surface-press);
 }
 .rail-content {
   isolation: isolate;

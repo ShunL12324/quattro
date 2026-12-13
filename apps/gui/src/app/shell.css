@@ -222,7 +222,6 @@
   .group-row.selected:hover {
     background: transparent;
     color: var(--text-1);
-    font-weight: 600;
   }
 
   .group-row.selected::before {

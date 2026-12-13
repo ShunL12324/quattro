@@ -66,12 +66,11 @@
   transition-duration: var(--fade);
 }
 .btn.hover {
-  background: var(--surface-press);
+  background: var(--surface-hover);
   color: var(--text-1);
 }
 .btn.pressed {
-  background: var(--line-strong);
-  translate: 0 1px;
+  background: var(--surface-press);
 }
 .btn.focused {
   outline: 2px solid var(--focus);
