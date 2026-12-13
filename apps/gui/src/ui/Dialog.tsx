@@ -33,6 +33,14 @@ export function DialogLayer({
         onClose();
       }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => {
+        // Ctrl/⌘ Enter runs the dialog's primary action (ui/Form DialogFoot), as its keycap says
+        if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter" || e.nativeEvent.isComposing) return;
+        const submit = layer.current?.querySelector<HTMLButtonElement>("[data-submit]:not(:disabled)");
+        if (!submit) return;
+        e.preventDefault();
+        submit.click();
+      }}
     >
       {children}
     </dialog>
