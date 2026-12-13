@@ -9,9 +9,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
-import { build, preview } from "vite";
-
 import { findBinary, freePort, startDaemon } from "./daemon.mjs";
 import { install } from "./overlay.mjs";
 import { SCENARIOS } from "./scenarios.mjs";
@@ -20,6 +17,17 @@ import { seed } from "./seed.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.resolve(here, "../..");
 const repo = path.resolve(app, "../..");
+
+// the dev dependencies this needs; a checkout that has not installed them gets told how
+let chromium, build, preview;
+try {
+  ({ chromium } = await import("playwright-core"));
+  ({ build, preview } = await import("vite"));
+} catch (e) {
+  if (e.code !== "ERR_MODULE_NOT_FOUND") throw e;
+  console.error(`pnpm layout: ${e.message.split("\n")[0]}\nRun \`pnpm install\` in ${app} first.`);
+  process.exit(2);
+}
 const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : undefined;
@@ -41,7 +49,10 @@ if (!flag("--no-build")) {
   await build({ root: app, logLevel: "warn" });
   console.log(`built (${secs()})`);
 }
-const daemon = await startDaemon(findBinary(repo));
+const appVersion = JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8")).version;
+const picked = findBinary(repo, appVersion);
+console.log(`daemon binary: ${picked.bin} (${picked.version}; ${picked.note})`);
+const daemon = await startDaemon(picked.bin);
 let server;
 let browser;
 const findings = [];
