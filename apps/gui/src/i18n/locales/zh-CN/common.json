@@ -54,5 +54,10 @@
   "listSeparator": "、",
   "channel": {
     "wechat": "微信"
+  },
+  "tally": {
+    "fraction": "已完成 {{count}} 项，共 {{total}} 项",
+    "working_other": "工作中 {{count}} 人",
+    "waiting_other": "等待 {{count}} 人"
   }
 }

@@ -371,6 +371,10 @@ summary.steps-head:hover {
   color: var(--text-1);
 }
 
+summary.steps-head:active {
+  background: var(--surface-press);
+}
+
 /* the unfolded figures: the step count is already in the line above; one wrapping line, no columns */
 .steps-list .metrics {
   flex-wrap: wrap;

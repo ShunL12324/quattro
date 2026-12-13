@@ -12,6 +12,7 @@ import { errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { roleLabel, timeAgo } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
+import { StatusSummary } from "../../ui/Status";
 import { useNow } from "../chat/runs";
 import { currentAction, useDuration, useLiveRun, useRunSeconds } from "../runs/format";
 import { NowLine, Progress, Roll } from "../runs/RunParts";
@@ -53,14 +54,7 @@ export function MemberList({
       <div className="section-title">
         <div className="section-caption">
           <h3 title={t("list.count", { count: members.length })}>{t("list.title")}</h3>
-          <small className="fill">
-            {[
-              working > 0 && t("list.working", { count: working }),
-              waiting > 0 && t("list.waiting", { count: waiting }),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </small>
+          <StatusSummary working={working} waiting={waiting} />
         </div>
         <button className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
           <Icon name="plus" size={15} />

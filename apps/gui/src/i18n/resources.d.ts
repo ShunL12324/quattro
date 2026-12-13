@@ -367,6 +367,13 @@ export interface Resources {
     "channel": {
       "wechat": "WeChat";
     };
+    "tally": {
+      "fraction": "{{count}} of {{total}} done";
+      "working_one": "{{count}} working";
+      "working_other": "{{count}} working";
+      "waiting_one": "{{count}} waiting";
+      "waiting_other": "{{count}} waiting";
+    };
   };
   "errors": {
     "library_too_large": "Library files can be up to 64 MiB. Send larger files as attachments.";
@@ -740,6 +747,7 @@ export interface Resources {
       "groups": "Groups on it";
       "noGroups": "No group yet: pick one in a group's settings, or send /list in {{channel}}";
       "focused": "current";
+      "windowClosedShort": "Push is off";
     };
     "remote": {
       "title": "Remote control";

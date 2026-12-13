@@ -65,7 +65,8 @@
     "held_other": "{{count}} pushes held until you write there",
     "groups": "Groups on it",
     "noGroups": "No group yet: pick one in a group's settings, or send /list in {{channel}}",
-    "focused": "current"
+    "focused": "current",
+    "windowClosedShort": "Push is off"
   },
   "remote": {
     "title": "Remote control",

@@ -54,5 +54,12 @@
   "listSeparator": ", ",
   "channel": {
     "wechat": "WeChat"
+  },
+  "tally": {
+    "fraction": "{{count}} of {{total}} done",
+    "working_one": "{{count}} working",
+    "working_other": "{{count}} working",
+    "waiting_one": "{{count}} waiting",
+    "waiting_other": "{{count}} waiting"
   }
 }
