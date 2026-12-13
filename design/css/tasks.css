@@ -622,11 +622,6 @@ button.task-state:not(:disabled):hover {
   height: 20px;
   padding: 0;
 }
-@media (max-height: 820px) {
-  .stage .section-title {
-    min-height: var(--compact);
-  }
-}
 .panel-content,
 .team-list {
   --fade-top: 0px;
