@@ -217,6 +217,11 @@
   background: var(--surface-press);
 }
 
+/* an open card is one surface: its row takes no hover or press fill of its own */
+.member.open .member-summary:is(:hover, :active) {
+  background: transparent;
+}
+
 .member-summary b.clip {
   min-width: 0;
 }
