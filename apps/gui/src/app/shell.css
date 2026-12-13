@@ -355,6 +355,12 @@
     font: var(--heading);
   }
 
+  /* One title per screen: an open dialog owns it, the page's title behind it goes regular
+   * (design/css/window.css .desktop:has(.shade)). */
+  :root:has(.dialog-layer[open]) :is(.group-head h2, .profile h1) {
+    font-weight: 400;
+  }
+
   .group-head small,
   .group-head .host-label {
     flex: none;

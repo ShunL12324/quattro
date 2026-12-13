@@ -5,9 +5,9 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { useTranslation } from "react-i18next";
 
 import { GroupMark, Icon } from "../design";
-import { arrive, reduced } from "../design/motion";
+import { arrive } from "../design/motion";
 import type { Message } from "../lib/api";
-import { chatMessageId, focusChatMessage } from "../lib/focus";
+import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
 import { actions, EMPTY, useStore } from "../lib/store";
 import { isMac } from "./platform";
@@ -80,16 +80,6 @@ const scroller = (groupId: number) => document.querySelector<HTMLElement>(`[data
 function subjectOf(ask: Message) {
   const source = askPrompt(ask);
   return plain(source.split("\n").find((line) => line.trim()) ?? source);
-}
-
-/** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */
-async function jumpTo(groupId: number, id: number) {
-  const target = await focusChatMessage(groupId, id, reduced() ? "instant" : "smooth");
-  if (target) {
-    target.classList.remove("flash");
-    void target.offsetWidth;
-    target.classList.add("flash");
-  }
 }
 
 /**

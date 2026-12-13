@@ -1,3 +1,4 @@
+import { reduced } from "../design/motion";
 import { errorText } from "./api";
 import { actions, getState } from "./store";
 
@@ -29,4 +30,14 @@ export async function focusChatMessage(groupId: number, id: number, behavior: Sc
   row.focus({ preventScroll: true });
   row.scrollIntoView({ block: "center", behavior });
   return row;
+}
+
+/** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */
+export async function jumpToMessage(groupId: number, id: number) {
+  const target = await focusChatMessage(groupId, id, reduced() ? "instant" : "smooth");
+  if (target) {
+    target.classList.remove("flash");
+    void target.offsetWidth;
+    target.classList.add("flash");
+  }
 }
