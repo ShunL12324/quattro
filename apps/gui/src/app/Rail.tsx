@@ -11,6 +11,7 @@ import { focusComposer } from "../lib/focus";
 import { setPref } from "../lib/prefs";
 import { actions, getState, useStore } from "../lib/store";
 import { useUpdate } from "../lib/updater";
+import { tip } from "../ui/tooltip";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
 
@@ -89,17 +90,17 @@ export function Rail() {
     // one badge, the most pressing: a decision, then an @, then the unread count
     const badge =
       waiting > 0 ? (
-        <span className="pill need" title={why.join(" · ")}>
+        <span className="pill need" {...tip(why.join(" · "))}>
           <Icon name="beacon" size={14} />
           {waiting > 1 ? t("rail.decideCount", { count: waiting }) : t("rail.decide")}
         </span>
       ) : mentioned ? (
         // a mention of the boss needs the boss, like a decision: amber; plain unread stays grey
-        <span className="pill need" title={why.join(" · ")}>
+        <span className="pill need" {...tip(why.join(" · "))}>
           @
         </span>
       ) : unread > 0 ? (
-        <span className="pill" title={why.join(" · ")}>
+        <span className="pill" {...tip(why.join(" · "))}>
           {unread > 99 ? "99+" : unread}
         </span>
       ) : null;
@@ -109,7 +110,7 @@ export function Rail() {
         data-group={g.id}
         aria-current={here ? "true" : undefined}
         className={`group-row ${here ? "selected" : ""} ${away ? "away" : ""}`}
-        title={g.name}
+        {...tip(g.name, { clipped: true })}
         aria-label={[g.name, ...why].join(" · ")}
         onPointerEnter={(e) => {
           if (e.pointerType === "mouse" && !away) {
@@ -133,7 +134,7 @@ export function Rail() {
       <button
         className="search"
         aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-        title={`${t("rail.search")} · ${MOD} K`}
+        {...tip(`${t("rail.search")} · ${MOD} K`)}
         onClick={() => setPalette(true)}
       >
         <Icon name="search" size={16} />
@@ -144,7 +145,7 @@ export function Rail() {
           <span className="clip fill">{t("rail.groups")}</span>
           <button
             className="tool mini"
-            title={t("rail.newGroup", { keys: `${MOD} N` })}
+            {...tip(t("rail.newGroup", { keys: `${MOD} N` }))}
             aria-label={t("rail.newGroup", { keys: `${MOD} N` })}
             onClick={() => actions.newGroup(true)}
           >
@@ -164,12 +165,12 @@ export function Rail() {
         <button
           className="btn ghost"
           onClick={() => actions.appSettings(true)}
-          title={t("rail.settingsKeys", { keys: `${MOD} ,` })}
+          {...tip(t("rail.settingsKeys", { keys: `${MOD} ,` }))}
         >
           <Icon name="dial" size={16} />
           <span className="clip settings-label">{t("rail.settings")}</span>
           {update.kind === "ready" && (
-            <span className="update-dot" title={t("rail.updateReady", { version: update.update.version })} />
+            <span className="update-dot" {...tip(t("rail.updateReady", { version: update.update.version }))} />
           )}
         </button>
         <ThemeSwitch />
@@ -193,7 +194,7 @@ function ThemeSwitch() {
   return (
     <button
       className="tool"
-      title={t("rail.theme")}
+      {...tip(t("rail.theme"))}
       aria-label={t("rail.theme")}
       onClick={() => setPref("theme", document.documentElement.dataset.theme === "paper" ? "dark" : "paper")}
     >
@@ -206,7 +207,7 @@ function ThemeSwitch() {
 function RailHost({ host, children }: { host: RemoteHost; children: React.ReactNode }) {
   return (
     <>
-      <div className="rail-label host-label line" title={host.address}>
+      <div className="rail-label host-label line" {...tip(host.address)}>
         <HostLabel host={host} />
       </div>
       {children}
