@@ -81,10 +81,26 @@ try {
     await page.locator(".stream:visible > [id]").first().waitFor();
     await page.waitForTimeout(800);
     await page.addScriptTag({ path: path.join(here, "checks.js") });
+    const clipOf = (box) => {
+      const x = Math.max(0, Math.floor(box.x));
+      const y = Math.max(0, Math.floor(box.y));
+      return {
+        x,
+        y,
+        width: Math.max(8, Math.min(cfg.w - x, Math.ceil(box.width))),
+        height: Math.max(8, Math.min(cfg.h - y, Math.ceil(box.height))),
+      };
+    };
+    /** Captures each finding's crop now, for scenarios that move on before they return. */
+    const snap = async (list) => {
+      for (const f of list)
+        if (f.box && !f.png) f.png = await page.screenshot({ clip: clipOf(f.box) }).catch(() => null);
+      return list;
+    };
     for (const s of scenarios) {
       let found;
       try {
-        found = await s.run({ page, ...live });
+        found = await s.run({ page, snap, ...live });
       } catch (e) {
         found = [{ check: "scenario failed", detail: String(e.message).split("\n")[0] }];
       }
@@ -92,17 +108,12 @@ try {
         const n = findings.length + 1;
         let shot = null;
         if (f.box) {
-          const x = Math.max(0, Math.floor(f.box.x));
-          const y = Math.max(0, Math.floor(f.box.y));
-          const clip = {
-            x,
-            y,
-            width: Math.max(8, Math.min(cfg.w - x, Math.ceil(f.box.width))),
-            height: Math.max(8, Math.min(cfg.h - y, Math.ceil(f.box.height))),
-          };
           shot = `${String(n).padStart(3, "0")}.png`;
-          await page.screenshot({ path: path.join(out, shot), clip }).catch(() => (shot = null));
+          const png = f.png ?? (await page.screenshot({ clip: clipOf(f.box) }).catch(() => null));
+          if (png) fs.writeFileSync(path.join(out, shot), png);
+          else shot = null;
         }
+        delete f.png;
         findings.push({ config: tag, scenario: s.name, ...f, shot });
       }
     }

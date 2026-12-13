@@ -94,7 +94,7 @@ export const SCENARIOS = [
     // Every tab's content starts at the same x: the text and icons of its first column (rows
     // draw their hover fill from the tab strip's edge, so their ink sits one row inset in).
     name: "right panel, five tabs share a left edge",
-    run: async ({ page }) => {
+    run: async ({ page, snap }) => {
       const out = [];
       const starts = [];
       for (const label of ["任务", "改动", "文件", "资料", "群设置"]) {
@@ -132,18 +132,13 @@ export const SCENARIOS = [
             };
           }, label),
         );
-        out.push(...(await checks(page, all(".panel-col"))).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
-        out.push(
-          ...(
-            await checks(page, [
-              ["rowHeights", ".task-body, .document, .file, .board-stage-title", ROW_SCALE],
-              ["iconCentre", ".task-body, .document, .file"],
-            ])
-          ).map((x) => ({
-            ...x,
-            detail: `${label}: ${x.detail}`,
-          })),
-        );
+        await snap(starts.slice(-1));
+        const here = await checks(page, [
+          ...all(".panel-col"),
+          ["rowHeights", ".task-body, .document, .file, .board-stage-title", ROW_SCALE],
+          ["iconCentre", ".task-body, .document, .file"],
+        ]);
+        out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
       }
       const counts = new Map();
       for (const s of starts) counts.set(Math.round(s.x * 2) / 2, (counts.get(Math.round(s.x * 2) / 2) ?? 0) + 1);
@@ -154,6 +149,7 @@ export const SCENARIOS = [
             check: "left edge",
             detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common} (${s.who})`,
             box: s.box,
+            png: s.png,
           });
       await tab(page, "任务");
       return out;
@@ -161,11 +157,11 @@ export const SCENARIOS = [
   },
   {
     name: "task detail",
-    run: async ({ page }) => {
+    run: async ({ page, snap }) => {
       await tab(page, "任务");
       await page.locator(".task-card:visible").first().click();
       await page.waitForTimeout(600);
-      const out = await checks(page, all(".panel-col"));
+      const out = await snap(await checks(page, all(".panel-col")));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
@@ -195,10 +191,10 @@ export const SCENARIOS = [
   },
   {
     name: "settings",
-    run: async ({ page }) => {
+    run: async ({ page, snap }) => {
       await page.keyboard.press("Control+Comma");
       await page.waitForTimeout(600);
-      const out = await checks(page, all(".sheet-dialog"));
+      const out = await snap(await checks(page, all(".sheet-dialog")));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
@@ -206,10 +202,10 @@ export const SCENARIOS = [
   },
   {
     name: "new group",
-    run: async ({ page }) => {
+    run: async ({ page, snap }) => {
       await page.keyboard.press("Control+n");
       await page.waitForTimeout(600);
-      const out = await checks(page, all(".sheet-dialog"));
+      const out = await snap(await checks(page, all(".sheet-dialog")));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
@@ -217,14 +213,16 @@ export const SCENARIOS = [
   },
   {
     name: "search",
-    run: async ({ page }) => {
+    run: async ({ page, snap }) => {
       await page.keyboard.press("Control+k");
       await page.waitForTimeout(600);
-      const out = await checks(page, [
-        ...all(".sheet-dialog"),
-        ["rowHeights", ".palette-entry", ROW_SCALE],
-        ["iconCentre", ".palette-entry"],
-      ]);
+      const out = await snap(
+        await checks(page, [
+          ...all(".sheet-dialog"),
+          ["rowHeights", ".palette-entry", ROW_SCALE],
+          ["iconCentre", ".palette-entry"],
+        ]),
+      );
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
