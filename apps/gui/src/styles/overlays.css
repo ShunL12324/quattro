@@ -37,7 +37,7 @@
 .palette-none {
   padding: var(--row-pad) var(--control-pad);
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* an operation's failure: stays until closed or replaced by the next one (design window.css .failure) */
@@ -176,7 +176,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--tight);
-  height: 24px;
+  height: var(--section);
   padding: 0 var(--sm);
   border-radius: var(--radius-pill);
   background: var(--line-faint);
@@ -255,7 +255,7 @@
 
 .viewer-zoom {
   min-width: 56px;
-  height: 28px;
+  height: var(--compact);
   margin-right: var(--xs);
   padding: 0 var(--row-pad);
   border: 0;
@@ -340,7 +340,7 @@
   display: flex;
   align-items: center;
   gap: var(--sm);
-  min-height: 48px;
+  min-height: var(--row);
   padding: var(--sm) 0;
   font: var(--control);
 }
@@ -363,7 +363,7 @@
   flex: 1;
   min-width: 0;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .remote-dot {

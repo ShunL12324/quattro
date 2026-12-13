@@ -9,7 +9,7 @@
   gap: var(--md);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -79,7 +79,7 @@
 }
 
 .usage b {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--text-1);
 }
 

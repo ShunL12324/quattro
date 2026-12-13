@@ -46,7 +46,7 @@
 
 :is(.branch-name, .panel-note) > .svgbox {
   flex: none;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* the recent commits under their own label, set apart by a rule */
@@ -69,7 +69,7 @@
   padding: var(--sm) var(--row-pad) var(--xs);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
   overflow-wrap: anywhere;
 }
 
@@ -98,7 +98,7 @@
   min-height: var(--compact);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .diff {
@@ -157,13 +157,13 @@
 .diff > .diff-hunk {
   padding-block: 0;
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .diff > .diff-file {
   padding-block: var(--xs) 0;
   font: var(--code);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--text-1);
 }
 
@@ -174,5 +174,5 @@
 .diff-empty {
   padding: var(--md);
   font: var(--meta);
-  color: var(--text-4);
+  color: var(--text-3);
 }
