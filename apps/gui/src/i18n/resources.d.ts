@@ -37,7 +37,6 @@ export interface Resources {
     };
     "header": {
       "togglePanel": "Show / hide the side panel ({{keys}})";
-      "subtitle": "Group chat";
       "decisions": "Your call · {{count}} waiting";
       "decisionList": "Questions waiting on you";
     };

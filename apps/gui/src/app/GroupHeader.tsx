@@ -14,7 +14,6 @@ import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
 
 export function GroupHeader() {
-  const { t } = useTranslation("app");
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
   const view = useStore((s) => s.view);
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
@@ -44,7 +43,6 @@ export function GroupHeader() {
           <h2 className="clip" title={group.cwd}>
             {group.name}
           </h2>
-          {chat && !host && <small>{t("header.subtitle")}</small>}
         </div>
         {host && (
           // a paired computer's group: which computer, and whether it can be reached now

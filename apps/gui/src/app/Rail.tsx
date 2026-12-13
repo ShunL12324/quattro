@@ -136,10 +136,15 @@ export function Rail() {
   };
   return (
     <aside className="rail">
-      <button className="search" onClick={() => setPalette(true)}>
+      {/* the shortcut is announced, and shown in the palette's own hint; not printed in the rail */}
+      <button
+        className="search"
+        aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
+        title={`${t("rail.search")} · ${MOD} K`}
+        onClick={() => setPalette(true)}
+      >
         <Icon name="search" size={16} />
         <span className="clip fill">{t("rail.search")}</span>
-        <small>{`${MOD} K`}</small>
       </button>
       <div className="rail-content" ref={list}>
         <div className="rail-label spread">
