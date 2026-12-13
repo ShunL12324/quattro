@@ -1,7 +1,8 @@
-/* Every stylesheet, in cascade order. First the design system's kit (design/css/kit.css), read in
+/* Every stylesheet, in cascade order. First the bundled Chinese face (fonts.css), then the design system's kit (design/css/kit.css), read in
  * place from the repo's design/ folder into the `design` layer; the app's refinements of kit
  * components join that layer (controls, identity, gauge, shell). Then the app's own screens,
  * unlayered. Imported once by main.tsx. */
+@import "./fonts.css";
 @import "@design/css/kit.css" layer(design);
 @import "./base.css";
 @import "./controls.css";
