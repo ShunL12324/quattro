@@ -14,7 +14,7 @@
 }
 /* Reserve the longest state label, a 16px icon and the control's normal gap. */
 .btn:is([data-act="copyCode"], [data-act="copySample"], [data-act="reconnect"], [data-act="devices"],
-        [data-act="verifyTask"], [data-act="updates"], [data-act="download"], [data-act="answer"]) {
+        [data-act="verifyTask"], [data-act="updates"], [data-act="download"]) {
   --label-space: 3em;
   --side: var(--sm);
   width: calc(2 * var(--side) + var(--lg) + var(--tight) + var(--label-space));
@@ -24,10 +24,6 @@
 }
 .btn[data-act="updates"] {
   --label-space: 5em;
-}
-.btn[data-act="answer"] {
-  --label-space: 6em;
-  --side: var(--control-pad);
 }
 .btn[data-act="download"] {
   --label-space: 10em;
