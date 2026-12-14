@@ -571,7 +571,8 @@
         show(app, Q.panelKey($(".panel .seg [aria-pressed=true]", app).dataset.key));
         break;
       case "tab":
-        if (b.getAttribute("aria-pressed") === "true" && !app?.classList.contains("wide") && !$(".task-detail", app)) break;
+        if (!app) return select(b);
+        if (b.getAttribute("aria-pressed") === "true" && !app.classList.contains("wide") && !$(".task-detail", app)) break;
         show(app, key);
         break;
       case "complete": {

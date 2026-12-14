@@ -46,7 +46,10 @@ window.Q = (() => {
   const toggle = (label, on = true, act = "toggle") =>
     `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="${act}"></button>`;
   const seg = (items, current, action = "select", label = "") =>
-    `<div class="seg"${label ? ` role="group" aria-label="${esc(label)}"` : ""}>${items.map(([key, name, icon]) => `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${name}</button>`).join("")}</div>`;
+    `<div class="seg"${label ? ` role="group" aria-label="${esc(label)}"` : ""}>${items.map(([key, name, icon]) => {
+      const text = action === "tab" ? `<span class="panel-tab-label" data-label="${esc(name)}">${esc(name)}</span>` : name;
+      return `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${text}</button>`;
+    }).join("")}</div>`;
   const team = {
     lead: ["director", "负责人", "claude", "Opus 5.5"],
     mira: ["hedgehog", "桌面应用", "claude", "Sonnet 5.5"],

@@ -5,7 +5,9 @@
    Class contract for both renderers
    - Actions: .btn with .primary, .ghost, .destructive and/or .mini. Icon only: .tool[.mini].
    - Input: .field wraps the label, .input and help. .input--mono / .input--num modify .input.
-     .seg[.mini] buttons use aria-pressed. The work-list tabs omit the track.
+     .seg[.mini] buttons use aria-pressed. In .work-list each button wraps a
+     .panel-tab-label[data-label] repeating its text to reserve the selected width.
+     Slide the underline between labels, keeping the full button hit targets.
      .toggle (switch) and [role="checkbox"] > .tick use aria-checked on the button.
    - Floating UI: .menu > .menu-list > .menu-item, .select > .select-trigger + .select-pop.
      Mark the committed option with aria-selected. Highlight the keyboard target with .active or .menu-hl.

@@ -199,6 +199,7 @@ Q.sections.components = (el) => {
             <input class="input" aria-label="重复的名称" value="已存在的名称" aria-invalid="true">
             <textarea class="input" aria-label="自定义提示" rows="2" placeholder="自定义提示"></textarea></div>`,
         ) +
+        side("右栏页签 · 仅当前页有下划线，左右键切换", `<div class="work-list">${Q.tabs("board")}</div>`) +
         pair(
           sample("分段 · 左右键切换", Q.seg([["a", "对比"], ["b", "修改前"], ["c", "修改后"]], "a", "select", "内容")),
           sample("下拉 · 方向键定位，回车确认", Q.choice("语言", [

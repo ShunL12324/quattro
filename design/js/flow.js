@@ -57,13 +57,14 @@
     if (!seg) return;
     const old = $("[aria-pressed=true]", seg);
     if (old === button) return;
-    const first = ($(".thumb", seg) || old).getBoundingClientRect();
+    const anchor = (item) => $(".panel-tab-label", item) || item;
+    const first = ($(".thumb", seg) || anchor(old)).getBoundingClientRect();
     old.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-pressed", "true");
     seg.slide?.cancel();
     $(".thumb", seg)?.remove();
     if (reduced() || !button.offsetWidth) return;
-    const end = button.getBoundingClientRect();
+    const end = anchor(button).getBoundingClientRect();
     const bounds = seg.getBoundingClientRect();
     const bg = document.createElement("span");
     bg.className = "thumb";
