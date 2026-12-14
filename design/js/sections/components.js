@@ -22,21 +22,12 @@ Q.sections.components = (el) => {
   } = Q;
   const pair = (...items) => `<div class="pair">${items.join("")}</div>`;
   const side = (label, body) => sample(label, `<div>${body}</div>`, "side");
-  const caption = (name, status) => `<div class="line section-caption"><h3>${name}</h3>${status}</div>`;
   const run = { ...Q.runs.mira, steps: 187, seconds: 4474, tokens: [84010, 1196210, 50345, 11021] };
   el.innerHTML =
     head("组件与状态", "这里的控件与桌面预览共用实现。展开成员、选一条回复或按 Tab 查看焦点。切换章节即可复位。") +
     part(
-      "状态汇总",
-      "进度环表示工作中，时钟表示等待。图标和成员行一致，只显示非零人数。全部空闲时只留标题。整组只读，共用一个焦点，悬停或按 Tab 看状态名称和人数。数字用 12 px，等宽对齐。减少动效或连接中断时进度环静止。",
-      pair(
-        sample("两种状态 · 全部空闲", `<div class="stack">${caption("成员", Q.statusSummary(1, 1))}${caption("成员", Q.statusSummary(0, 0))}</div>`),
-        sample("只有工作中 · 只有等待", `<div class="stack">${caption("成员", Q.statusSummary(12, 0))}${caption("成员", Q.statusSummary(0, 3))}</div>`),
-      ),
-    ) +
-    part(
-      "同一组件的计数用法",
-      "标题已经说明含义时只放数量。子任务用已完成数和总数，零进度也显示。计数跟随所在行，键盘只停在整行。看板总进度保留圆环，左栏的未读和提及沿用角标，接力上限仍可直接编辑。",
+      "列表计数",
+      "任务分组和资料文件夹显示数量。子任务用已完成数和总数，零进度也显示。计数跟随所在行，键盘只停在整行。",
       sample("任务分组 · 资料文件夹 · 子任务", `<div class="spread wrap">
         <span class="line meta">已完成${Q.tally(123)}</span>
         <span class="line">${i("folder")}设计${Q.tally(4)}</span>
@@ -45,7 +36,7 @@ Q.sections.components = (el) => {
     ) +
     part(
       "成员行",
-      "每人一行 36 px。点击任一行或用键盘确认，均在原处展开，再按一次收起。工作时显示本轮步数和累计 token，进度环旁显示本轮用时，每分钟刷新。负责人常显。失败或停止后可从成员详情重试。",
+      "每人一行 36 px。点击任一行或用键盘确认，均在原处展开，再按一次收起。进度环表示工作中，时钟表示等待。时间每分钟刷新，工作时另有步数和累计 token。负责人常显。失败或停止后可从成员详情重试。",
       pair(
         side(
           "常态与工作中",

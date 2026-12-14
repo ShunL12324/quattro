@@ -20,10 +20,9 @@
      and .palette-keys. Apply .more / .scrolled only to the dialog's scrolling .stack.
    - .task-ref keeps the number outside the truncated label. .event-line contains an
      .event-text and optional .event-actions. Only fold plain events in .event-group.
-   - .status-summary holds one count, a fraction (separate with .status-slash), or a set of
-     .status-item spans, each with [data-state="working"|"waiting"] containing the 16px
-     stage-active or clock icon before its count. Use the same mark before .member-state time.
-     The set has one tooltip and keyboard stop. Counts inside other controls have neither.
+   - .status-summary holds one count or a fraction separated with .status-slash.
+     In .member-state use [data-state="working"|"waiting"] with the 16px stage-active
+     or clock icon before the time. Keep the header free of member counters.
    - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
      Use .cover for an absolute layer spanning its positioned container.
    - .message > .message-in > .text is the message body. .md is detail prose.
