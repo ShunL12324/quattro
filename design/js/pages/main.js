@@ -58,16 +58,21 @@
       context: "建议先迁移最近一个月的附件，确认文件能正常打开后，再处理更早的记录。",
       choices: ["先迁移最近一个月", "迁移全部附件", "只保存新附件"],
     },
+    {
+      question: "迁入的附件放在哪个文件夹？",
+      choices: [],
+    },
   ];
   function answerSummary(index, label) {
     const { question, context, choices } = requests[index];
     return `<details><summary class="line">${i("check", 18)}<span class="clip fill" role="status">已答复 · ${esc(label)}</span>${i("chevron-right", 14)}</summary>
-      <div class="stack answer-body"><h3>${question}</h3><p>${context}</p>
-      <ol type="A">${choices.map((c, j) => `<li>${c}${j ? "" : "（建议）"}</li>`).join("")}</ol>
-      <p>你的答复　${esc(label)}</p></div></details>`;
+      <div class="stack answer-body"><h3>${question}</h3>${context ? `<p>${context}</p>` : ""}
+      ${choices.length ? `<ol type="A">${choices.map((c, j) => `<li>${c}${j ? "" : "（建议）"}</li>`).join("")}</ol>` : ""}
+      <div class="answer-given"><small>你的答复</small><p>${esc(label)}</p></div></div></details>`;
   }
   function decision(state = "open", index = 0, label) {
     const { question, context, choices } = requests[index];
+    const prompt = choices.length ? "其他回复" : "回复";
     return `<div class="decision stack ${state}" data-state="${state}" data-request="${index}" tabindex="-1">
     ${
       state === "answered"
@@ -76,7 +81,10 @@
       <h3>${question}</h3>
       ${context ? `<details class="extra-info"><summary class="line">${i("chevron-right", 14)}查看说明</summary><p>${context}</p></details>` : ""}
       <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${String.fromCharCode(65 + j)}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}" aria-pressed="false"`)).join("")}
-      <div class="spread">${btn("其他回复", "reply", "reply", "ghost")}${btn("确认", "answer", "send", "primary", "disabled")}</div></div>`
+      <div class="decision-foot line">
+        <textarea class="input decision-reply" rows="1" aria-label="${prompt}" placeholder="${prompt}"></textarea>
+        ${btn("确认", "answer", "send", "primary", "disabled")}
+      </div></div>`
     }
     </div>`;
   }

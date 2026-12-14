@@ -269,7 +269,13 @@
       else $(".picker button:not([hidden])", box).classList.add("hover");
     }
   }
-  const answer = Q.respond;
+  function updateDecision(source) {
+    const card = source.closest(".decision");
+    const reply = $(".decision-reply", card);
+    if (source !== reply) reply.value = "";
+    for (const choice of all("[data-choice]", card)) choice.setAttribute("aria-pressed", choice === source);
+    $("[data-act=answer]", card).disabled = source === reply && !reply.value.trim();
+  }
   function send(box, app) {
     const area = $("textarea", box),
       text = area.value.trim(),
@@ -281,8 +287,6 @@
       area.focus({ preventScroll: true });
       return;
     }
-    const decision = $(".replying", box)?.request;
-    if (decision?.isConnected && text) answer(decision, text);
     const stream = app && $(".stream", app);
     const previous = stream?.lastElementChild,
       top = previous?.getBoundingClientRect().top;
@@ -333,6 +337,7 @@
     Q.toolbar?.();
   });
   document.addEventListener("input", (e) => {
+    if (e.target.matches(".decision-reply")) return updateDecision(e.target);
     const box = e.target.closest(".composer");
     if (box) inputState(box);
   });
@@ -392,6 +397,11 @@
         list.forEach((b) => b.classList.remove("hover"));
         list[(cur + list.length + (e.key === "ArrowDown" ? 1 : -1)) % list.length].classList.add("hover");
       }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches(".decision-reply")) {
+      e.preventDefault();
+      if (e.target.value.trim()) $("[data-act=answer]", e.target.closest(".decision")).click();
+      return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches(".composer textarea")) {
       e.preventDefault();
@@ -604,34 +614,21 @@
       case "question":
         app.jumpToDecision(b.dataset.index);
         break;
-      case "choose": {
-        const d = b.closest(".decision");
-        all("[data-choice]", d).forEach((x) => x.setAttribute("aria-pressed", x === b));
-        $("[data-act=answer]", d).disabled = false;
+      case "choose":
+        updateDecision(b);
         break;
-      }
-      case "answer": {
-        const card = b.closest(".decision");
-        const choice = $("[aria-pressed=true]", card).dataset.choice;
-        answer(b, Q.requests[card.dataset.request].choices[choice]);
+      case "answer":
+        Q.respond(b);
         break;
-      }
       case "reply": {
         if (!box) return go("decision");
         const name = member?.dataset.name || "lead";
         $(".replying", box)?.remove();
         $(".staged", box).insertAdjacentHTML(
           "afterbegin",
-          `<span class="replying line meta" data-name="${name}" data-ask="${!!b.closest(".decision")}">回复 ${name}${tool("close", "取消回复", "remove", "mini")}</span>`,
+          `<span class="replying line meta" data-name="${name}">回复 ${name}${tool("close", "取消回复", "remove", "mini")}</span>`,
         );
-        const reply = $(".replying", box);
-        reply.request = b.closest(".decision");
-        if (reply.request) {
-          const subject = $("h3", reply.request).textContent;
-          reply.title = subject;
-          $("button", reply).insertAdjacentHTML("beforebegin", `<span class="clip"> · ${esc(subject)}</span>`);
-        }
-        Q.arrive(reply, 0, 8);
+        Q.arrive($(".replying", box), 0, 8);
         area.focus();
         break;
       }
@@ -696,5 +693,5 @@
         if (app) feedback(app, "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
     }
   });
-  Object.assign(Q, { show, answer, feedback, failure, select, fitMember, updateTip });
+  Object.assign(Q, { show, feedback, failure, select, fitMember, updateTip });
 })();

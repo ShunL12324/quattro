@@ -64,24 +64,24 @@
     Q.iconMotion($("svg", button), true);
   }
 
-  async function respond(node, label) {
-    const card = node.closest(".decision"),
+  async function respond(button) {
+    const card = button.closest(".decision"),
       app = card.closest(".desktop");
     if (!card.classList.contains("open")) return;
+    const index = Number(card.dataset.request);
+    const choice = $("[data-choice][aria-pressed=true]", card);
+    const reply = $(".decision-reply", card);
+    const label = choice ? Q.requests[index].choices[choice.dataset.choice] : reply.value.trim();
+    if (!label) return;
     card.classList.remove("open");
     card.setAttribute("aria-busy", "true");
     card.inert = true;
-    const button = $("[data-act=answer]", card);
-    if (node === button) {
-      await verify(button, "正在提交答复", "已答复");
-      await delay(300);
-    }
+    await verify(button, "正在提交答复", "已答复");
+    await delay(300);
     if (!card.isConnected) return;
-    const index = Number(card.dataset.request);
     app?.inbox?.answers.set(index, label);
-    const start = card.offsetHeight,
-      chosen = $("[aria-pressed=true]", card);
-    const old = chosen?.getBoundingClientRect();
+    const start = card.offsetHeight;
+    const old = (choice || reply).getBoundingClientRect();
     card.className = "decision answered";
     card.dataset.state = "answered";
     card.removeAttribute("aria-busy");
@@ -89,7 +89,7 @@
     card.innerHTML = Q.answerSummary(index, label);
     app?.refreshDecisions?.();
     const dest = $(".line", card);
-    const dy = old ? old.top - dest.getBoundingClientRect().top : 0;
+    const dy = old.top - dest.getBoundingClientRect().top;
     animate(
       card,
       [
