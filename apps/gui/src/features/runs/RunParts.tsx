@@ -2,7 +2,7 @@
 // team.js: metrics(), activity(), usage()): counters whose digits roll, the action line (replaced in
 // place when it changes), the unfolded usage and the model a member runs on. Data: ./format.
 
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../../design";
@@ -261,50 +261,22 @@ export function RunCounts({ run, inRow = false }: { run: Run; inRow?: boolean })
   );
 }
 
-/** The open member card's body (design/js/pages/team.js progress()): the current action with the
- *  counts, pinned; under it, scrolling, the files changed (the list in the tip), the steps before the
- *  current one (newest first, at most three), the tools, and the folded model and usage. */
-export function Progress({
-  m,
-  run,
-  recent,
-  current,
-  tools,
-  onResize,
-}: {
-  m: Member;
-  run: Run;
-  recent: Action[] | null;
-  current: Action | null;
-  /** the card's actions menu and stop, at the end of the tools row */
-  tools: ReactNode;
-  onResize: () => void;
-}) {
+/** The open working card's middle (design/js/pages/team.js progress()): the current action with the
+ *  counts, pinned; under it, scrolling, the files changed (the list in the tip) and the steps before the
+ *  current one (newest first, at most three). The model and context row and the tools follow it. */
+export function Progress({ run, recent, current }: { run: Run; recent: Action[] | null; current: Action | null }) {
   const { t } = useTranslation("chat");
-  const [details, setDetails] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const list = recent ?? [];
   // the last step is the headline when it is the current one
   const shown = sameAction(list[list.length - 1], current) ? list.slice(0, -1) : list;
   const prior = shown.slice(-3).reverse();
-  const tokens = run.tokens;
-  const ctx = run.context;
-  const usage = !!(tokens || ctx);
-  const toggle = () => {
-    const open = !details;
-    setDetails(open);
-    requestAnimationFrame(() => {
-      onResize();
-      if (ref.current) ref.current.scrollTop = open ? ref.current.scrollHeight : 0;
-    });
-  };
   return (
     <>
       <div className="line progress-now">
         <NowLine action={current} now compact />
         <RunCounts run={run} />
       </div>
-      <div ref={ref} className="progress stack">
+      <div className="progress stack">
         {run.files.length > 0 && (
           <span className="changed" tabIndex={0} {...tip(run.files.map(fileName).join("\n"))}>
             {t("run.usage.changedCount", { count: run.files.length })}
@@ -320,42 +292,49 @@ export function Progress({
             ))}
           </div>
         )}
-        {!usage && <ModelLabel m={m} />}
-        <div className="line member-tools">
-          {usage && (
-            <button type="button" className="line run-stats" aria-expanded={details} onClick={toggle}>
-              <Icon name="chevron-right" size={14} />
-              {t("run.usage.modelUsage")}
-            </button>
-          )}
-          <span className="fill" />
-          {tools}
-        </div>
-        {usage && (
-          <div className="stack usage" hidden={!details}>
-            {tokens ? (
-              <>
-                <div className="spread">
-                  <ModelLabel m={m} />
-                  <span>{t("run.usage.tokens", { n: exact(tokenSum(tokens)) })}</span>
-                </div>
-                <div className="parts">
-                  {PARTS.filter((k) => tokens[k] > 0).map((k) => (
-                    <span key={k}>
-                      {t(`run.usage.${k}`)}
-                      <b>{exact(tokens[k])}</b>
-                    </span>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <ModelLabel m={m} />
-            )}
-            {ctx && <ContextLine ctx={ctx} />}
-          </div>
-        )}
       </div>
     </>
+  );
+}
+
+/** The card's model and context, always shown (design/css/tasks.css .member-model): the engine mark
+ *  under the portrait, the model's name from the name's edge, and on the right a thin bar with
+ *  used / size; only the amount used when the size is unknown, a dash when nothing is known. One tip
+ *  holds the full model and the exact values. `last`: the context is the previous turn's. */
+export function ModelRow({
+  m,
+  context,
+  last = false,
+}: {
+  m: Member;
+  context: Run["context"] | undefined;
+  last?: boolean;
+}) {
+  const { t } = useTranslation("chat");
+  const { models } = useModels(m.engine);
+  const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
+  const model = m.model ? models.find((x) => x.id === m.model) : models.find((x) => x.default);
+  const name = model?.label ?? m.model ?? engine;
+  const word = t("run.usage.context");
+  const value = context
+    ? context.size
+      ? `${amount(context.used)} / ${amount(context.size)}`
+      : `${word} ${amount(context.used)}`
+    : `${word} —`;
+  const which = last ? t("run.usage.lastContext") : word;
+  const hint = [
+    m.model ? `${engine} · ${m.model}` : engine,
+    context ? `${which} ${exact(context.used)}${context.size ? ` / ${exact(context.size)}` : ""}` : `${which} —`,
+  ].join("\n");
+  return (
+    <div className="line member-model" tabIndex={0} {...tip(hint)}>
+      <EngineMark id={m.engine} size={14} />
+      <span className="clip fill">{name}</span>
+      {context?.size ? (
+        <span className="context-bar" style={{ "--percent": contextShown(context) } as CSSProperties} />
+      ) : null}
+      <span className="context-value">{value}</span>
+    </div>
   );
 }
 
@@ -371,18 +350,5 @@ function ContextLine({ ctx }: { ctx: NonNullable<Run["context"]> }) {
       {exact(ctx.used)}
       {ctx.size ? ` / ${exact(ctx.size)}` : ""}
     </div>
-  );
-}
-
-/** Engine mark and the model's name (the engine's default model when none is set). */
-export function ModelLabel({ m }: { m: Member }) {
-  const { models } = useModels(m.engine);
-  const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
-  const model = m.model ? models.find((x) => x.id === m.model) : models.find((x) => x.default);
-  return (
-    <span className="line dim model-label" title={m.model ? `${engine} · ${m.model}` : engine}>
-      <EngineMark id={m.engine} size={14} />
-      <span className="clip">{model?.label ?? m.model ?? engine}</span>
-    </span>
   );
 }

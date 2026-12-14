@@ -1,7 +1,9 @@
 // The members, one row each (design/js/pages/team.js members()): portrait, name, and on the right
-// what is unusual. A working member's row shows its steps and tokens with the dot and the time, and
-// unfolds (one at a time) into its current action, which carries the counts while open, its earlier
-// steps, the tools and the folded usage. A waiting member unfolds into what it waits for.
+// what is unusual. A working member's row shows its steps and tokens with its mark and time. Every row
+// unfolds in place (one at a time): a working member into its current action, which carries the
+// counts while open, and its earlier steps; any other into its role and what it waits for or how long
+// it has been idle. Every card ends with the model and context and 成员详情 (the member's page, run
+// log included); a working card also with 停止本轮.
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,12 +13,11 @@ import i18n from "../../i18n";
 import { ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { roleLabel } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
-import { Actions } from "../../ui/Actions";
 import { StatusMark, StatusSummary } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
-import { countText, currentAction, useLiveRun } from "../runs/format";
-import { Progress, RunCounts } from "../runs/RunParts";
+import { countText, currentAction, useLastRun, useLiveRun } from "../runs/format";
+import { ModelRow, Progress, RunCounts } from "../runs/RunParts";
 
 export function MemberList({
   groupId,
@@ -103,10 +104,10 @@ function MemberRow({
   const working = m.status === "working";
   const waiting = waitingOf(m);
   const { run, recent } = useLiveRun(groupId, m, open);
-  // a working member whose turn is known, and a waiting one, unfold; any other row opens its page
+  // every row unfolds; a working member whose turn is known shows that turn
   const live = working && run !== undefined;
-  const expandable = live || !!waiting;
-  const shown = expandable && open;
+  const shown = open;
+  const last = useLastRun(groupId, m, open && !live);
   const row = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   useLayoutEffect(() => {
@@ -145,7 +146,7 @@ function MemberRow({
   // who it is and what it does are in the tip, the details when it unfolds
   const doing = current ? `${i18n.t(`chat:run.now.${current.kind}`)} ${current.target}`.trim() : "";
   // the marks are icons only: the tip says what they mean ("已工作 8 分钟", "已等 5 小时", "8 分钟后唤醒")
-  const now = useNow(live || !!waiting, 60_000);
+  const now = useNow(open || live || !!waiting, 60_000);
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
   const hint = [
     m.name,
@@ -174,85 +175,70 @@ function MemberRow({
   ) : null;
   return (
     <article ref={row} className={`member ${state} ${shown ? "open" : ""}`} data-status={live ? "live" : m.status}>
-      <button
-        type="button"
-        className="member-summary"
-        aria-expanded={expandable ? shown : undefined}
-        onClick={expandable ? onToggle : () => actions.setView("member", m.name)}
-        {...tip(hint)}
-      >
+      <button type="button" className="member-summary" aria-expanded={shown} onClick={onToggle} {...tip(hint)}>
         <span className="portrait">
           <Avatar form={form} size="md" />
         </span>
         <b className="clip">{m.name}</b>
+        {/* an open card that is not working names the role beside the name (the lead's included) */}
         {m.is_lead && <small>{t("common:role.lead")}</small>}
+        {shown && !live && m.role && <small className="member-role clip">{m.role}</small>}
         {/* a state pushes itself to the end (.member-state); other values follow a filler */}
         {!state && <span className="fill" />}
         {value}
       </button>
-      {expandable && (
-        <div className="unfold" inert={!shown}>
-          <div>
-            <div className="member-body stack">
-              {live ? (
-                <Progress
-                  m={m}
-                  run={run}
-                  recent={recent}
-                  current={current}
-                  onResize={() => row.current && fit(row.current)}
-                  tools={
-                    <>
-                      <Actions
-                        label={t("live.actions")}
-                        compact
-                        items={[
-                          {
-                            id: "profile",
-                            label: t("live.profile"),
-                            icon: "person",
-                            key: "D",
-                            onSelect: () => actions.setView("member", m.name),
-                          },
-                          {
-                            id: "log",
-                            label: t("live.log"),
-                            icon: "terminal",
-                            key: "L",
-                            onSelect: () => actions.showMemberLog(m.name),
-                          },
-                        ]}
-                      />
-                      <button type="button" className="btn mini ghost" disabled={busy} onClick={() => void act("stop")}>
-                        <Icon name="stop" size={14} />
-                        {t("live.stop")}
-                      </button>
-                    </>
-                  }
-                />
-              ) : (
-                waiting && (
-                  <>
-                    <div className="progress stack">
-                      <WaitingFor w={waiting} />
-                    </div>
-                    <div className="line member-tools">
-                      <button
-                        type="button"
-                        className="btn mini ghost"
-                        onClick={() => actions.setView("member", m.name)}
-                      >
-                        <Icon name="person" size={14} />
-                        {t("live.profile")}
-                      </button>
-                    </div>
-                  </>
-                )
+      <div className="unfold" inert={!shown}>
+        <div>
+          <div className="member-body stack">
+            {live ? (
+              <Progress run={run} recent={recent} current={current} />
+            ) : (
+              <div className="progress stack">
+                {waiting ? (
+                  <WaitingFor w={waiting} />
+                ) : (
+                  <div className="line member-idle">
+                    {m.status === "error"
+                      ? t("list.error")
+                      : m.status === "stopped"
+                        ? t("list.stopped")
+                        : working
+                          ? t("chat:run.preparing")
+                          : last?.ended_at
+                            ? t("idle.since", {
+                                time: rough(Math.max(0, (now - Date.parse(last.ended_at)) / 1000)),
+                              })
+                            : t("idle.plain")}
+                  </div>
+                )}
+              </div>
+            )}
+            {/* the previous turn's context, unless the engine or the session has changed since */}
+            <ModelRow
+              m={m}
+              last={!live}
+              context={live ? run.context : last && last.engine === m.engine && m.session_id ? last.context : null}
+            />
+            <div className="line member-tools">
+              <button
+                type="button"
+                className="btn mini ghost member-details"
+                onClick={() => actions.setView("member", m.name)}
+              >
+                <Icon name="person" size={14} />
+                {t("live.profile")}
+              </button>
+              <span className="fill" />
+              {live && (
+                <button type="button" className="btn mini ghost" disabled={busy} onClick={() => void act("stop")}>
+                  <Icon name="stop" size={14} />
+                  {t("live.stop")}
+                </button>
               )}
             </div>
           </div>
         </div>
-      )}
+      </div>
       {m.status === "error" && (
         <button type="button" className="btn mini" disabled={busy} onClick={() => void act("retry")}>
           <Icon name="retry" size={14} />
@@ -357,19 +343,7 @@ function fit(member: HTMLElement, follow = true) {
   const cap = list.clientHeight;
   const reserve = neighbour && rows.length > 6 ? stride(neighbour) : 0;
   const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-  let room = Math.max(80, cap - fixed - reserve - fade - bottom);
-  // with the usage open at the bottom, the scrolled middle starts at a whole step
-  if (progress.querySelector(".usage:not([hidden])") && progress.scrollHeight > room) {
-    const origin = progress.getBoundingClientRect().top - progress.scrollTop;
-    for (const step of progress.querySelectorAll<HTMLElement>(".recent .line, .member-tools")) {
-      const remaining = progress.scrollHeight - Math.round(step.getBoundingClientRect().top - origin);
-      if (remaining <= room) {
-        room = remaining;
-        break;
-      }
-    }
-  }
-  progress.style.maxHeight = `${room}px`;
+  progress.style.maxHeight = `${Math.max(20, cap - fixed - reserve - fade - bottom)}px`;
   const bodyHeight = body.offsetHeight;
   const height = stride(member) + bodyHeight;
   let start = 0;

@@ -185,3 +185,23 @@ export const countText = (run: Run) =>
       ? i18n.t("chat:run.usage.tokens", { n: exact(tokenSum(run.tokens)) })
       : i18n.t("chat:run.usage.unreported")
   }`;
+
+/** A member's latest turn while its card is open and it is not working: the context it left and when
+ *  it ended (for "已空闲 18 分钟"). undefined until read; null when it has none. */
+export function useLastRun(groupId: number, m: Member, on: boolean) {
+  const api = useStore((s) => s.api)!;
+  const [last, setLast] = useState<{ key: string; run: Run | null } | null>(null);
+  const key = `${groupId}:${m.name}:${m.status}`;
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    api.runs(groupId, m.name, undefined, 1).then(
+      (runs) => live && setLast({ key, run: runs[0] ?? null }),
+      () => live && setLast({ key, run: null }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, groupId, m.name, on, key]);
+  return last && last.key === key ? last.run : undefined;
+}

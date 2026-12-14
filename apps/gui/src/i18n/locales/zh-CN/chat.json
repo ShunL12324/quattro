@@ -118,7 +118,8 @@
       "modelUsage": "模型与用量",
       "unreported": "暂未上报用量",
       "priorSteps": "之前的步骤",
-      "changedCount_other": "已改动 {{count}} 个文件"
+      "changedCount_other": "已改动 {{count}} 个文件",
+      "lastContext": "上一轮上下文"
     },
     "nowShort": {
       "think": "思考中",
