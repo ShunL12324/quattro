@@ -129,7 +129,7 @@ function MemberRow({
       watch.disconnect();
     };
   }, [shown]);
-  const act = async (a: "stop" | "retry") => {
+  const act = async (a: "stop") => {
     setBusy(true);
     try {
       await api.memberAction(groupId, m.name, a);
@@ -182,7 +182,9 @@ function MemberRow({
         <b className="clip">{m.name}</b>
         {m.is_lead && <small>{t("common:role.lead")}</small>}
         {/* an open card that is not working names the role beside the name (shown only open) */}
-        {!live && m.role && <small className="member-role clip">{m.role}</small>}
+        {!live && m.role && !(m.is_lead && m.role === t("common:role.lead")) && (
+          <small className="member-role clip">{m.role}</small>
+        )}
         {/* a state pushes itself to the end (.member-state); other values follow a filler */}
         {!state && <span className="fill" />}
         {value}
@@ -216,8 +218,11 @@ function MemberRow({
             {/* the previous turn's context, unless the engine or the session has changed since */}
             <ModelRow
               m={m}
-              last={!live}
-              context={live ? run.context : last && last.engine === m.engine && m.session_id ? last.context : null}
+              last={!working}
+              // preparing a turn shows no figure rather than the previous turn's
+              context={
+                live ? run.context : !working && last && last.engine === m.engine && m.session_id ? last.context : null
+              }
             />
             <div className="line member-tools">
               <button
@@ -229,7 +234,8 @@ function MemberRow({
                 {t("live.profile")}
               </button>
               <span className="fill" />
-              {live && (
+              {/* a turn being prepared can be stopped too, as on the member page */}
+              {working && (
                 <button type="button" className="btn mini ghost" disabled={busy} onClick={() => void act("stop")}>
                   <Icon name="stop" size={14} />
                   {t("live.stop")}
@@ -239,12 +245,6 @@ function MemberRow({
           </div>
         </div>
       </div>
-      {m.status === "error" && (
-        <button type="button" className="btn mini" disabled={busy} onClick={() => void act("retry")}>
-          <Icon name="retry" size={14} />
-          {t("common:action.retry")}
-        </button>
-      )}
     </article>
   );
 }
