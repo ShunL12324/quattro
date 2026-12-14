@@ -57,7 +57,7 @@ Q.sections.icons = (el) => {
     ) +
     part(
       "引擎标识",
-      "沿用三个官方图形。选择引擎时保留品牌色，成员资料里跟随文字色。",
+      "沿用三个官方图形。右侧示例是成员卡里的 14 px 标识，Claude 用橙色，Codex 跟随模型名称的文字色，Antigravity 保留蓝色渐变。",
       `<div class="plate stack">${[
         ["claude", "Claude Code"],
         ["codex", "Codex"],
@@ -65,7 +65,7 @@ Q.sections.icons = (el) => {
       ]
         .map(
           ([id, label]) =>
-            `<div class="line type-row">${QEngines.engineMark(id, { size: 24, mode: "color" })}${label}<span class="fill"></span>${QEngines.engineMark(id, { size: 16 })}</div>`,
+            `<div class="line type-row">${QEngines.engineMark(id, { size: 24, mode: "color" })}${label}<span class="fill"></span><span style="color:var(--text-2)">${QEngines.engineMark(id, { size: 14, mode: "color" })}</span></div>`,
         )
         .join("")}</div>`,
     );

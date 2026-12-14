@@ -345,9 +345,6 @@
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
 }
-.member-model > svg {
-  color: var(--text-3);
-}
 .member-model .context-bar {
   flex: none;
   width: 4em;
