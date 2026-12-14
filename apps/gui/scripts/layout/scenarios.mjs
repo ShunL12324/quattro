@@ -177,6 +177,8 @@ export const SCENARIOS = [
         ...all(".conversation"),
         ["iconCentre", ".event-line, .event-group > summary"],
         ["edges", ".event-line.run-notice", "right", [".event-actions"], "failure notice actions"],
+        // a row's hover and press fill has the row radius (boss #6120: an event line's was square)
+        ["corners", ".event-text, .group-row", "8px"],
       ]);
     },
   },

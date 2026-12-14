@@ -56,6 +56,8 @@
     relay: "来自其他群的消息",
     story: "连续演示",
     expanded: "展开成员",
+    idleMember: "展开成员 · 空闲",
+    waitingMember: "展开成员 · 等待",
     expandedNine: "展开成员 · 9 人",
     thinking: "展开成员 · 思考",
     started: "展开成员 · 刚刚开始",

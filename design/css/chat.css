@@ -206,7 +206,7 @@
   margin-left: calc(-1 * var(--xs));
   padding-inline: var(--xs);
   white-space: nowrap;
-  border-radius: var(--r-inline);
+  border-radius: var(--r-row);
 }
 .event-text :is(svg, .svgbox) {
   flex: none;

@@ -144,8 +144,9 @@
     app.refreshDecisions();
   }
   // Dates and actionable failures bound runs of informational events.
-  function system(text, icon = "library", detail = text, failed = false) {
-    if (icon === "clock") return `<div class="notice day">${esc(text)}</div>`;
+  // icon "day" is the date line; a wake-up is "clock"
+  function system(text, icon = "bell", detail = text, failed = false) {
+    if (icon === "day") return `<div class="notice day">${esc(text)}</div>`;
     const label = failed ? `${esc(text)} <span class="alert">本轮失败</span>` : esc(text);
     const controls = failed ? `<div class="event-actions line"><button data-act="log">看日志</button><button data-act="retryRun">重试</button></div>` : "";
     return `<div class="event-line${failed ? " run-notice" : ""}">
@@ -158,13 +159,13 @@
       if (!pending.length) return;
       const rows = pending.join("");
       result.push(pending.length === 1 ? rows : `<details class="event-group">
-        <summary class="event-text">${i("steps", 14)}<span>${pending.length} 条动态</span>${i("chevron-right", 14)}</summary>
+        <summary class="event-text">${i("bell", 14)}<span>${pending.length} 条动态</span>${i("chevron-right", 14)}</summary>
         ${rows}</details>`);
       pending.length = 0;
     }
     for (const args of items) {
       const row = system(...args);
-      if (args[1] === "clock" || args[3]) {
+      if (args[1] === "day" || args[3]) {
         flush();
         result.push(row);
       } else pending.push(row);
@@ -175,12 +176,12 @@
   function activityChat() {
     return `<div class="history"><div class="stream">
       ${message("lead", `${ref(104, "群资料库支持浏览、编辑、按文件夹整理和恢复历史版本")} 已经可以试用。${ref(108, "Sync library files across paired computers")} 还在验证。`, "14:12")}
-      ${system("kai 继续 #103", "wake", "14:13 定时唤醒 · kai 继续 #103，复查两台电脑上的资料版本。")}
+      ${system("kai 继续 #103", "clock", "14:13 定时唤醒 · kai 继续 #103，复查两台电脑上的资料版本。")}
       ${message("iris", "附件已存好。我在另一台电脑上也打开了原图。", "14:17")}
       ${events([
-        ["lead 邀请 otto 加入群", "person"],
-        ["iris 更新了群资料「尺寸说明」", "library", "iris 更新了群资料「尺寸说明」 · 补充了窄版海报的留白和导出尺寸。"],
-        ["mira 等待的任务 #103 已完成", "stage-done"],
+        ["lead 邀请 otto 加入群", "recruit"],
+        ["iris 更新了群资料「尺寸说明」", "file", "iris 更新了群资料「尺寸说明」 · 补充了窄版海报的留白和导出尺寸。"],
+        ["mira 等待的任务 #103 已完成", "tasks"],
         ["kai", "warning", "kai 本轮失败 · 连接中断，未收到服务器响应。已保留历史消息和文件改动。", true],
       ])}
       ${message("lead", `先核对 ${ref(103, "恢复指定版本")} 的结果，再继续同步。`, "14:25")}
@@ -196,7 +197,7 @@
   function chat(page, group, answers) {
     if (conversations[group]) {
       const [request, response] = conversations[group];
-      return `<div class="history"><div class="stream">${system("今天 · 14:20", "clock")}${message("boss", request, "14:20")}${message("lead", response, "14:21", group === "轻舟工作室" ? sheet() : "")}</div></div>`;
+      return `<div class="history"><div class="stream">${system("今天 · 14:20", "day")}${message("boss", request, "14:20")}${message("lead", response, "14:21", group === "轻舟工作室" ? sheet() : "")}</div></div>`;
     }
     if (page === "relay") return `<div class="history"><div class="stream">
       ${message("lead", "插画组已确认新版头像的导出尺寸。", "14:12")}
@@ -207,12 +208,12 @@
     const ask = page === "decision" || page === "decisionQueue";
     const request = (index) => decision(answers?.has(index) ? "answered" : "open", index, answers?.get(index));
     return `<div class="history"><div class="stream">
-      ${system("今天 · 14:10", "clock")}
-      ${system("kai 继续 #103", "wake", "14:11 定时唤醒 · 复查两台电脑上的资料版本。")}
+      ${system("今天 · 14:10", "day")}
+      ${system("kai 继续 #103", "clock", "14:11 定时唤醒 · 复查两台电脑上的资料版本。")}
       ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 @mira 和 @kai 分别验证。`, "14:12")}
       ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
       ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入群资料", "save", "save-file mini")}</div>`)}
-      ${page === "story" ? "" : system("mira 将「四季布偶.svg」存入群资料")}
+      ${page === "story" ? "" : system("mira 将「四季布偶.svg」存入群资料", "file")}
       ${
         page === "story"
           ? ""

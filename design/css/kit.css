@@ -31,8 +31,10 @@
      .team-surface > .section-title + .team-list.
      .team-list takes --team-count (all members, including idle rows). Its direct children
      are .member > .member-summary + .unfold. Mount the full body before opening the fold.
-     A live .member-body stacks .progress-now above the scrollable .progress, which holds
-     .changed, .recent, .member-tools and optional .usage. Keep the outer tabs in
+     Every .member-summary toggles its own .unfold. A .member-body stacks a live
+     .progress-now, optional scrollable .progress (history or status), .member-model
+     and .member-tools. Keep .member-details at the start of the tools and only add
+     stop for a working member. The log belongs to .profile. Keep the outer tabs in
      .work-list > .seg + .panel-content.
    Keep app navigation and preview action IDs out of selectors. See js/pages for markup.
 */
