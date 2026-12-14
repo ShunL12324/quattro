@@ -467,6 +467,18 @@
 .choices small {
   margin-left: auto;
 }
+.decision-foot > textarea.decision-reply {
+  flex: 1;
+  min-height: var(--regular);
+  max-height: calc(var(--regular) + 3 * var(--line-item));
+  padding-block: var(--tight);
+  font: var(--control);
+  field-sizing: content;
+  resize: none;
+}
+.decision-foot > .btn {
+  align-self: flex-end;
+}
 .pin {
   color: var(--signal);
   background: var(--signal-soft);
@@ -510,10 +522,6 @@
 }
 .decision-list button:focus-visible:not(:active) {
   background: var(--surface-hover);
-}
-.replying[data-ask="true"] {
-  max-width: 100%;
-  white-space: nowrap;
 }
 .inspecting .pin {
   display: none;
