@@ -117,7 +117,11 @@
     $(".profile.leaving", app)?.remove();
     if ($(".profile", app)) return;
     app.origin = button;
-    $(".main-body", canvas).insertAdjacentHTML("beforeend", Q.profile(name || "mira"));
+    const row = Q.roster(app.dataset.page).find(([id]) => id === name);
+    const member = button?.closest(".member");
+    const status = member?.dataset.status || row?.[1];
+    const run = member?.liveRun || row?.[2]?.run;
+    $(".main-body", canvas).insertAdjacentHTML("beforeend", Q.profile(name || "mira", status, run));
     canvas.classList.add("inspecting");
     all(".conversation,.panel,[data-act=panel]", canvas).forEach((node) => (node.inert = true));
     const profile = $(".profile", canvas);

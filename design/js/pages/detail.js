@@ -200,24 +200,39 @@
       group: groupSettings,
       groupRemote: groupSettings,
     })[key]?.();
-  function profile(n, page) {
-    const failed = page === "memberError", stopped = page === "memberStopped";
-    const run = !failed && !stopped && n !== "iris" && runs[n];
+  function runLog(title, run, current = false) {
+    const raw = run.recent.map(([kind, action, target]) => [kind, action, target].filter(Boolean).join("  ")).join("\n");
+    return `<details class="extra-info profile-log"${current ? " open" : ""}>
+      <summary class="line">${i("chevron-right", 14)}${title}${current ? metrics(run) : ""}</summary>
+      <div class="stack">
+        ${Q.seg([["steps", "步骤"], ["raw", "原文"]], "steps", "logView", "日志视图")}
+        <div data-log="steps">${usage(run)}</div>
+        <pre data-log="raw" hidden>${Q.esc(raw)}</pre>
+      </div>
+    </details>`;
+  }
+  function profile(n, page, active) {
+    const failed = page === "memberError" || page === "error", stopped = page === "memberStopped" || page === "stopped";
+    const run = (page === "live" || page === "member") && (active || runs[n]);
+    const previous = {
+      steps: 18, tokens: [5812, 42860, 0, 2350], files: ["library.css"],
+      recent: [["edit", "编辑", "library.css"], ["terminal", "运行", "pnpm lint"]],
+    };
     return `<div class="profile"><div class="profile-in stack" data-name="${n}">
       <div class="line">${tool("reply", "返回对话", "chat")}${av(n, 56)}<div class="fill"><h1>${n}</h1><span class="dim" data-role>${team[n][1]}</span></div>${btn("编辑职责", "editRole", "edit", "mini ghost")}</div>
       ${failed || stopped ? `<div class="spread block run-notice">
         <span class="line ${failed ? "alert" : "dim"}" role="status">${i(failed ? "warning" : "stop")}${failed ? "上一轮出错" : "已停止"}</span>
         ${btn("重试", "retryRun", "retry", "mini retry-run")}</div>` : ""}
-      ${run ? `<div class="stack block">
-        <div class="line">${Q.currentActivity(run.recent.at(-1))}${btn("日志", "log", "terminal", "mini")}${btn("停止本轮", "stop", "stop", "mini")}</div>
-        <details class="extra-info"><summary class="line">${i("chevron-right", 14)}运行详情</summary>
-          <div class="stack">${metrics(run)}${usage(run)}</div></details></div>` : ""}
-      ${Q.memberSettings(n)}
-      <div class="stack block"><h3>最近运行</h3>
-        ${failed || stopped ? file(failed ? "今天 14:24　连接中断" : "今天 14:24　已停止", failed ? "warning" : "stop", "log", "", "查看日志") : ""}
-        ${file("今天 13:42　6分 12秒", "stage-done", "log", "", "18 步 · 查看日志")}
-        ${file("今天 10:26　1分 39秒", "stage-done", "log", "", "7 步 · 查看日志")}
+      ${run ? `<div class="line block">${Q.currentActivity(run.recent.at(-1))}${btn("停止本轮", "stop", "stop", "mini")}</div>` : ""}
+      <div class="stack block"><h3>运行日志</h3>
+        ${run ? runLog("本轮", run, true) : ""}
+        ${failed || stopped ? runLog(failed ? "今天 14:24　连接中断" : "今天 14:24　已停止", {
+          recent: [["terminal", "运行", "pnpm test"], [failed ? "warning" : "stop", failed ? "连接中断" : "已停止", ""]],
+          files: [], steps: 2,
+        }) : ""}
+        ${runLog("今天 13:42　6 分 12 秒 · 18 步", previous)}
       </div>
+      ${Q.memberSettings(n)}
     </div></div>`;
   }
   function empty(page) {

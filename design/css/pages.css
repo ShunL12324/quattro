@@ -300,6 +300,22 @@
   padding-block: var(--sm);
   font: var(--control);
 }
+.profile-log > summary {
+  width: 100%;
+  min-height: var(--panel-row);
+  margin: 0;
+  color: var(--text-2);
+}
+.profile-log .metrics {
+  margin-left: auto;
+}
+.profile-log .seg {
+  align-self: start;
+}
+.profile-log pre {
+  margin: 0;
+  overflow: auto;
+}
 .profile .parts b {
   font: var(--item);
 }

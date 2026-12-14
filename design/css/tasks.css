@@ -114,6 +114,7 @@
 }
 .member-summary {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--sm);
   padding: 0 var(--panel-inset);
@@ -144,6 +145,19 @@
 .member.open .member-summary b.clip {
   color: var(--text-2);
 }
+.member-summary .member-role {
+  flex-shrink: 2;
+  font: var(--meta);
+  color: var(--text-3);
+}
+.member:not(.open) .member-role,
+.member.open .member-outcome {
+  display: none;
+}
+.member-outcome {
+  margin-left: auto;
+  margin-right: var(--sm);
+}
 .member-state {
   display: inline-flex;
   margin-left: auto;
@@ -154,7 +168,8 @@
 }
 /* Match the text edge of the mini stop button. Its hit area extends one inset further. */
 .member-state,
-.progress-now > :last-child {
+.progress-now > :last-child,
+.member-model .context-value {
   margin-right: var(--sm);
   flex: none;
   text-align: right;
@@ -207,9 +222,8 @@
 }
 .progress-now .action > svg,
 .waiting-for > svg,
-.member-body .usage .dim svg,
-.member-tools > .run-stats > svg,
-.waiting .member-tools .btn > svg {
+.member-model > svg,
+.member-details > svg {
   margin-inline: calc((var(--member-size) - 14px) / 2);
 }
 .waiting-for {
@@ -290,7 +304,7 @@
 }
 .member-body {
   padding: 0 var(--panel-inset) var(--panel-inset);
-  gap: var(--sm);
+  gap: var(--tight);
 }
 .member-body .progress {
   font: var(--meta);
@@ -317,49 +331,45 @@
 .progress .recent {
   gap: var(--xs);
 }
+.member-idle {
+  margin-inline: calc(var(--member-size) + var(--sm)) var(--sm);
+  font: var(--item);
+  color: var(--text-2);
+}
+/* Keep the model, context and controls pinned below the scrollable history. */
+.member-model {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--sm);
+  color: var(--text-2);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  white-space: nowrap;
+}
+.member-model > svg {
+  color: var(--text-3);
+}
+.member-model .context-bar {
+  flex: none;
+  width: 4em;
+  overflow: hidden;
+}
+.member-model .context-value {
+  color: var(--text-3);
+}
 .member-tools {
   gap: var(--xs);
-  border-top: var(--stroke) solid var(--line);
-  padding-top: var(--xs);
 }
-.member-tools .btn,
-.member-tools .run-stats {
+.member-tools .btn {
   font: var(--meta);
   color: var(--text-2);
 }
-.waiting .member-tools .btn {
+.member-tools .member-details {
   gap: var(--sm);
   padding-left: 0;
 }
-.member-tools .run-stats {
-  min-height: var(--compact);
-  padding-right: var(--sm);
-  white-space: nowrap;
-}
-.run-stats[aria-expanded="true"] .ic-chevron-right {
-  rotate: 90deg;
-}
+.member-model:focus-visible,
 .member-tools > button:focus-visible {
   outline-offset: var(--focus-inside);
-}
-.member-body .usage {
-  gap: var(--xs);
-  padding: 0 var(--sm) 0 calc(var(--member-size) + var(--sm));
-}
-.member-body .usage .dim {
-  gap: var(--sm);
-  margin-left: calc(-1 * (var(--member-size) + var(--sm)));
-}
-.member-body .usage > .spread > span:last-child {
-  color: var(--text-2);
-}
-.member-body .parts {
-  color: var(--text-3);
-}
-.member-body .parts b {
-  font: var(--meta);
-  color: var(--text-2);
-  overflow-wrap: anywhere;
 }
 .usage {
   gap: var(--sm);
