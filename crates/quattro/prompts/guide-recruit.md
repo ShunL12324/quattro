@@ -1,11 +1,11 @@
 # RECRUIT / DISMISS   (lead only)
-idle members cost nothing (they run only when `@`'d) but every member adds coordination ⇒ keep the team as small as the work allows
+idle members cost nothing, but each adds coordination ⇒ keep the team as small as the work allows
 
 ## BRING BACK FIRST
-a former member with the right role > a new one: it comes back with its role, setup and memory of the project
+former member with matching role > new one (keeps role, setup, project memory)
 ```
 $ quattro team --former     # dismissed members: role · when · last turn · memory kept?
-$ quattro rejoin NAME       # back as it was (refused while an active member has that name)
+$ quattro rejoin NAME       # restore (refused if an active member has that name)
 ```
 
 ## RECRUIT
@@ -14,17 +14,17 @@ $ quattro recruit NAME --engine claude|codex|agy --role "one line" [--model ID] 
 ```
 | arg | rule |
 |---|---|
-| NAME | short, `[a-z][a-z0-9_-]*` = their `@handle` |
-| --role | one line: what this member is responsible for |
-| --engine | `claude` general coding · careful refactors · review / `codex` focused implementation · debugging / `agy` (Gemini) frontend · browser checks · research |
-| --model | a model id from `quattro models ENGINE`; omit → engine default |
-| --effort | one of the levels `quattro models ENGINE` lists for that model; omit → model default |
-| --instructions | standing rules the member always sees |
+| NAME | short `[a-z][a-z0-9_-]*` (`@handle`) |
+| --role | one line: responsibility |
+| --engine | `claude` general coding · refactors · review / `codex` focused implementation · debugging / `agy` (Gemini) frontend · browser checks · research |
+| --model | model id from `quattro models ENGINE` (omit → engine default) |
+| --effort | level listed by `quattro models ENGINE` for that model (omit → default) |
+| --instructions | standing rules injected every session |
 
-then → introduce them + give the first assignment with `@NAME`
+then → assign first card (`--to NAME` wakes them) or `@NAME`
 
 ## DISMISS
 ```
 $ quattro dismiss NAME
 ```
-only when their work is merged | handed over · reassign their open cards first · they can be brought back later (`quattro rejoin`)
+only once work is merged | handed over · reassign open cards first · reversible via `quattro rejoin`

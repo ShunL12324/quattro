@@ -968,27 +968,27 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
     let db = app.db();
     let st = db.channel_state(cid).ok()?;
     let reachable = if st.auth.is_none() || st.stale {
-        "logged out: pushes are not delivered"
+        "logged out (pushes blocked)"
     } else if can_push(&st, ch.as_ref()) {
         "pushes go out"
     } else {
-        "pushes are held until the boss writes on it again"
+        "pushes held until boss writes on IM"
     };
     let budget = ch
         .caps()
         .pushes_per_inbound
-        .map(|b| format!(", {} of {b} pushes left for the boss's last message", (i64::from(b) - st.sent).max(0)))
+        .map(|b| format!(", {}/{b} pushes left for the boss's last message", (i64::from(b) - st.sent).max(0)))
         .unwrap_or_default();
     let boss = if away {
         format!(
-            "AWAY ON {} (the boss's latest message here came from it). The boss reads only what you push: every answer or report to the boss goes with `--im` (a plain `quattro say` is not seen)",
+            "AWAY ON {} → answers/reports to boss MUST use `--im` (plain `say` is unseen)",
             ch.name().to_uppercase()
         )
     } else {
-        "at the desktop app (the boss's latest message here came from the app; see ## Boss when that is another computer)".to_string()
+        "at desktop app (see `## Boss` if remote)".to_string()
     };
     Some(format!(
-        "## IM\n- this group is on {} ({reachable}{budget}; plain text{})\n- boss: {boss}\n",
+        "## IM\n- {}: {reachable}{budget}; plain text{}\n- boss: {boss}\n",
         ch.name(),
         if ch.caps().plain_text { "" } else { " or markdown" }
     ))
