@@ -2,6 +2,8 @@
 // changed files and tokens) and a failed turn's notice. They are laid over the throwaway daemon's
 // real answers in the browser, so every other part of the data stays real.
 const WORKING = "mira";
+/** A finished turn laid under one member message: its run line and unfolded panel. */
+const FINISHED = 9002;
 
 const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 
@@ -36,6 +38,7 @@ export function runningRun(group, member) {
 export async function install(page, { groupId }) {
   let group = null;
   let working = null;
+  let finished = null;
   await page.route(
     (url) => url.pathname === `/api/groups/${groupId}` && url.searchParams.has("conversation"),
     async (route) => {
@@ -47,6 +50,15 @@ export async function install(page, { groupId }) {
           ? (working = { ...m, status: "working", waiting: null, action: { kind: "run", target: "pnpm check" } })
           : m,
       );
+      // a member's message with an attachment ends a finished turn, so its run line and panel show
+      const said = [...body.messages].reverse();
+      const ended =
+        said.find((m) => m.kind === "chat" && m.sender !== "boss" && m.attachments?.length) ??
+        said.find((m) => m.kind === "chat" && m.sender !== "boss");
+      if (ended) {
+        ended.run_id = FINISHED;
+        finished = ended.sender;
+      }
       const last = body.messages.at(-1);
       body.messages.push({
         id: last.id + 1,
@@ -74,6 +86,24 @@ export async function install(page, { groupId }) {
     async (route) => {
       if (!group || !working) return route.fallback();
       await route.fulfill({ json: [runningRun(group, working)] });
+    },
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/runs/${FINISHED}`),
+    async (route) => {
+      if (!group) return route.fallback();
+      const member = { id: 0, name: finished ?? WORKING, engine: "claude" };
+      const run = runningRun(group, member);
+      await route.fulfill({
+        json: {
+          ...run,
+          id: FINISHED,
+          status: "ok",
+          ended_at: new Date().toISOString(),
+          steps: 1,
+          recent: run.recent.slice(-1),
+        },
+      });
     },
   );
   return { working: WORKING };

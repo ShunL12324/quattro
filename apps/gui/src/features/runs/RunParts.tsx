@@ -335,7 +335,8 @@ export function ModelRow({
       tabIndex={0}
       {...tip(`${m.model ?? name} · ${which} ${amounts}`)}
     >
-      <EngineMark id={m.engine} size={14} />
+      {/* the engine in its own colours, so it reads as that engine at 14 px (boss #6169) */}
+      <EngineMark id={m.engine} size={14} color />
       <span className="clip fill">{name}</span>
       {context?.size ? (
         <span className="context-bar" style={{ "--percent": contextShown(context) } as CSSProperties} />
