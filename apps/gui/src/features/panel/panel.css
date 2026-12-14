@@ -190,8 +190,7 @@
 .progress-now .action > .svgbox,
 .waiting-for > .svgbox,
 .member-model > .svgbox,
-.member-tools > .run-stats > .svgbox,
-.waiting .member-tools .btn > .svgbox {
+.member-tools > .run-stats > .svgbox {
   display: grid;
   flex: none;
   place-items: center;

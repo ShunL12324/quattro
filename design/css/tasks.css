@@ -219,8 +219,7 @@
 }
 .progress-now .action > svg,
 .waiting-for > svg,
-.member-model > svg,
-.member-details > svg {
+.member-model > svg {
   margin-inline: calc((var(--member-size) - 14px) / 2);
 }
 .waiting-for {
@@ -357,9 +356,11 @@
   font: var(--meta);
   color: var(--text-2);
 }
+/* The button keeps its own padding on both sides of its fill (lib button-padding). It shifts out
+   instead, so its 14px icon centres under the portrait and its label starts under the name. */
 .member-tools .member-details {
-  gap: var(--sm);
-  padding-left: 0;
+  margin-left: calc((var(--member-size) - 14px) / 2 - var(--sm));
+  gap: calc((var(--member-size) - 14px) / 2 + var(--sm));
 }
 .member-model:focus-visible,
 .member-tools > button:focus-visible {
