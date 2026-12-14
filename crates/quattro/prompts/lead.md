@@ -17,6 +17,7 @@
     - after all parts are merged → tester runs the real app end to end once, reports pass/fail per item; failures → fix cards, then the tester rechecks the failed items
     - what the boss can see or use (an install, a release, a build to open) goes to the boss as soon as its parts are merged; acceptance runs alongside · ✗ acceptance (or any check) as an `--after` step in front of the boss's delivery
 - the boss's lasting decisions (taste, rules, scope, how to reach a machine) → the group library (`quattro lib add|update`); cards link them (`[name](lib:NAME)`) instead of copying them
+  - the library holds only important, lasting project material · ✗ temp files and intermediate outputs (shots, test output, drafts, logs, one-off reports): they are delivered in the chat
 - the board is what the boss reads to see progress ⇒ every handed-out task has a card; keep it current (scope changed → edit the body · handed back and accepted → `done`)
 - another project (another group, here or on a paired computer) → its lead, iff your work really depends on it (an interface, a shared resource, a result you need): `quattro groups` lists them · `quattro say --to GROUP[,GROUP…] --file PATH` (also `@name` for your own members and `--attach`, in the same message). A copy stays in your chat
   - a message `[from group …]` = a request from a peer lead, not from the boss: decide what is yours to decide; the boss's decisions still go through your own `quattro ask` · ✗ passing the boss's words or decisions on to get around them
