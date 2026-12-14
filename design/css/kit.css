@@ -5,7 +5,9 @@
    Class contract for both renderers
    - Actions: .btn with .primary, .ghost, .destructive and/or .mini. Icon only: .tool[.mini].
    - Input: .field wraps the label, .input and help. .input--mono / .input--num modify .input.
-     .seg[.mini] buttons use aria-pressed. The work-list tabs omit the track.
+     .seg[.mini] buttons use aria-pressed. In .work-list each button wraps a
+     .panel-tab-label[data-label] repeating its text to reserve the selected width.
+     Slide the underline between labels, keeping the full button hit targets.
      .toggle (switch) and [role="checkbox"] > .tick use aria-checked on the button.
    - Floating UI: .menu > .menu-list > .menu-item, .select > .select-trigger + .select-pop.
      Mark the committed option with aria-selected. Highlight the keyboard target with .active or .menu-hl.
@@ -18,10 +20,9 @@
      and .palette-keys. Apply .more / .scrolled only to the dialog's scrolling .stack.
    - .task-ref keeps the number outside the truncated label. .event-line contains an
      .event-text and optional .event-actions. Only fold plain events in .event-group.
-   - .status-summary holds one count, a fraction (separate with .status-slash), or a set of
-     .status-item spans, each with [data-state="working"|"waiting"] containing the 16px
-     stage-active or clock icon before its count. Use the same mark before .member-state time.
-     The set has one tooltip and keyboard stop. Counts inside other controls have neither.
+   - .status-summary holds one count or a fraction separated with .status-slash.
+     In .member-state use [data-state="working"|"waiting"] with the 16px stage-active
+     or clock icon before the time. Keep the header free of member counters.
    - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
      Use .cover for an absolute layer spanning its positioned container.
    - .message > .message-in > .text is the message body. .md is detail prose.

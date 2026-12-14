@@ -1,4 +1,4 @@
-// Side panel, as design/ composes it: two cards. The members on top (MemberList.tsx); below, five
+// Side panel: the members on top (MemberList.tsx); below, five
 // tabs — 任务, 改动, 文件, 资料, 群设置 — each scrolling on its own. Decisions waiting on the boss
 // are not here: the pin beside the group title and the card in the conversation hold them.
 import { useEffect, useRef, useState } from "react";
@@ -65,10 +65,17 @@ export function Panel({ groupId }: { groupId: number }) {
           label={t("tabs.label")}
           value={tab}
           onChange={(v) => actions.showTab(v)}
-          options={TABS.filter((v) => v !== "changes" || hasChanges).map((v) => ({
-            value: v,
-            label: <span className="panel-tab-label">{t(`tabs.${v}`)}</span>,
-          }))}
+          options={TABS.filter((v) => v !== "changes" || hasChanges).map((v) => {
+            const label = t(`tabs.${v}`);
+            return {
+              value: v,
+              label: (
+                <span className="panel-tab-label" data-label={label}>
+                  {label}
+                </span>
+              ),
+            };
+          })}
         />
         <div ref={body} className="panel-tab" role="tabpanel" aria-label={t(`tabs.${tab}`)} onScroll={edges}>
           {tab === "tasks" && <TasksTab groupId={groupId} />}
