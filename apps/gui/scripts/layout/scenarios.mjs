@@ -38,12 +38,13 @@ export const SCENARIOS = [
       await page.waitForTimeout(700);
       await page.mouse.move(2, 2);
       await page.waitForTimeout(250);
-      const rCard = await page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue("--r-card").trim(),
+      // the open card keeps the row's corners (boss #6227)
+      const rRow = await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--r-row").trim(),
       );
       return checks(page, [
         ...all(".team-surface"),
-        ["corners", ".member.open", rCard],
+        ["corners", ".member.open", rRow],
         // right column of the card: elapsed time, step count, usage chevron, stop
         [
           "edges",

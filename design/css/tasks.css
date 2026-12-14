@@ -108,7 +108,6 @@
   transition: background var(--step);
 }
 .member.open {
-  border-radius: var(--r-card);
   background: var(--selected);
   overflow: clip;
 }
