@@ -296,6 +296,44 @@
     return out;
   }
 
+  /** Each element (or, for a full-width line, what it holds) is centred in its closest `within`, ±1 px. */
+  function centred(els, within) {
+    const out = [];
+    for (const el of els) {
+      const frame = el.closest(within);
+      if (!visible(el) || !frame) continue;
+      // a full-width line is measured by what it holds; a narrower element by itself
+      const own = el.getBoundingClientRect();
+      const f = frame.getBoundingClientRect();
+      const parts =
+        own.width < f.width - 1 ? [own] : [...el.children].filter(visible).map((c) => c.getBoundingClientRect());
+      if (!parts.length) continue;
+      const left = Math.min(...parts.map((r) => r.left));
+      const right = Math.max(...parts.map((r) => r.right));
+      const off = (left + right) / 2 - (f.left + f.right) / 2;
+      if (Math.abs(off) > 1)
+        out.push({
+          check: "centred",
+          detail: `${name(el)}: ${off.toFixed(1)} px off the centre of ${within}`,
+          box: box(el.getBoundingClientRect(), 4),
+        });
+    }
+    return out;
+  }
+
   const $$ = (sel) => [...document.querySelectorAll(sel)].filter(visible);
-  window.__layout = { visible, ink, overflow, overlap, rowHeights, iconCentre, edges, blockEdges, axis, corners, $$ };
+  window.__layout = {
+    visible,
+    ink,
+    overflow,
+    overlap,
+    rowHeights,
+    iconCentre,
+    edges,
+    blockEdges,
+    axis,
+    corners,
+    centred,
+    $$,
+  };
 })();

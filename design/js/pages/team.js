@@ -252,9 +252,7 @@
   }
   function members(page) {
     const rows = roster(page);
-    const working = rows.filter(([, status]) => status === "live" || status === "busy").length;
-    const waiting = rows.filter(([, status, data]) => status === "idle" && data?.waiting).length;
-    return `<div class="line section-title"><div class="line section-caption"><h3 title="共 ${rows.length} 人">成员</h3>${Q.statusSummary(working, waiting)}</div>${tool("plus", "添加成员", "recruit", "mini")}</div>
+    return `<div class="line section-title"><div class="line section-caption"><h3 title="共 ${rows.length} 人">成员</h3></div>${tool("plus", "添加成员", "recruit", "mini")}</div>
       <div class="team-list" style="--team-count:${rows.length}">${rows.map((row) => member(...row)).join("")}</div>`;
   }
   Object.assign(Q, { runs, waits, amount, tokenSum: sum, countHint, duration, elapsed, metrics, usage, workDuration, liveHint, memberModel, progress, activity, currentActivity, member, members, roster });

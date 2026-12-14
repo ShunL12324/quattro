@@ -1,10 +1,9 @@
-// Counts as a component, not bare text (design/js/kit.js tally(), statusSummary(); gauge.css
-// .status-summary): one count, a fraction, or the members' working / waiting set with one tip.
+// Counts as a component, not bare text (design/js/kit.js tally(); gauge.css .status-summary): one
+// count or a fraction; and a member's working / waiting mark.
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { tip } from "./tooltip";
 
 /** One count (a stage, a folder), or done / total (subtasks). `children` replaces the number, for a
  *  count that rolls in place. */
@@ -36,30 +35,6 @@ export function StatusMark({ state }: { state: "working" | "waiting" }) {
   return (
     <span data-state={state} aria-hidden="true">
       <Icon name={state === "working" ? "stage-active" : "clock"} size={16} />
-    </span>
-  );
-}
-
-/** How many members work and wait: the same marks as beside their times; what they mean in the tip.
- *  Nothing when all are idle. */
-export function StatusSummary({ working, waiting }: { working: number; waiting: number }) {
-  const { t } = useTranslation("common");
-  const items = (
-    [
-      ["working", working],
-      ["waiting", waiting],
-    ] as const
-  ).filter(([, n]) => n > 0);
-  if (!items.length) return null;
-  const description = items.map(([state, n]) => t(`tally.${state}`, { count: n })).join(t("listSeparator"));
-  return (
-    <span className="status-summary" role="img" aria-label={description} tabIndex={0} {...tip(description)}>
-      {items.map(([state, n]) => (
-        <span key={state} className="status-item">
-          <StatusMark state={state} />
-          {n}
-        </span>
-      ))}
     </span>
   );
 }

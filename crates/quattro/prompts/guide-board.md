@@ -45,5 +45,6 @@ quattro card unlink ID --after A           # ID no longer waits on A
 ## RULES
 - start → `move doing`. hand back → commit · branch in body · `@lead`
 - woken by "#card-A is done … you can start #card-B" = the go for #B: start it, or tell the lead why not
-- body = what someone picking it up needs: goal · constraints · branch · open questions
+- body = a brief one person can finish alone from: goal · done when (how it is verified) · inputs (paths, branch, lib links) · out of scope · open questions. info found missing later → edit the body, not only the chat
+- split only into independent parts; coupled work → one card. two open cards never change the same files → order them with `--after`
 - cite cards as `#card-ID`
