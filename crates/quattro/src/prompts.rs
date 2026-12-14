@@ -27,8 +27,7 @@ impl Vars<'_> {
     fn render(&self, template: &str) -> String {
         let lead_topics = if self.member.is_lead { "|recruit" } else { "" };
         // the lead has the card basics in its own rules (lead.md ## BOARD)
-        let board_guide =
-            if self.member.is_lead { "before cards beyond the basics in ## BOARD" } else { "before touching cards" };
+        let board_guide = if self.member.is_lead { "beyond ## BOARD" } else { "before touching cards" };
         template
             .replace("{{name}}", &self.member.name)
             .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
@@ -53,11 +52,12 @@ pub fn worktrees_dir(cwd: &str) -> String {
 pub fn system(v: &Vars) -> String {
     let mut s = v.render(PLAYBOOK);
     if v.member.is_lead {
+        s.push('\n');
         s.push_str(&v.render(LEAD));
     }
     let custom = v.member.instructions.trim();
     if !custom.is_empty() {
-        s.push_str("\n## Standing instructions from the boss\n\n");
+        s.push_str("\n## Standing instructions\n\n");
         s.push_str(custom);
         s.push('\n');
     }
@@ -116,7 +116,8 @@ pub fn format_team_with(team: &[Member], more: impl Fn(&Member) -> (String, Stri
             (other, _) => other.to_string(),
         };
         let (inside, after) = more(m);
-        s.push_str(&format!("- {} ({}{lead}): {} [{state}{inside}]{after}\n", m.name, m.engine, m.role));
+        let role = if m.role.trim().is_empty() { String::new() } else { format!(": {}", m.role.trim()) };
+        s.push_str(&format!("- {} ({}{lead}){role} [{state}{inside}]{after}\n", m.name, m.engine));
     }
     s
 }
@@ -163,12 +164,12 @@ pub fn waits(c: &Card) -> String {
 
 /// Messages for a member that arrive while its turn is running (engines that take input mid-turn).
 pub fn live(messages: &[Message]) -> String {
-    let mut s = String::from("[quattro] New messages for you while you work (oldest first):\n");
+    let mut s = String::from("[quattro] New messages while you work (oldest first):\n");
     for m in messages {
         s.push_str(&format_message(m, true));
         s.push('\n');
     }
-    s.push_str("\nAnswer in the chat with `quattro say` (that is all anyone sees), then carry on or change course.\n");
+    s.push_str("\nReply via `quattro say` (only it is visible), then continue or adjust.\n");
     s
 }
 
@@ -200,10 +201,7 @@ pub fn wake(w: &Wake) -> String {
         s.push('\n');
     }
     if w.omitted > 0 {
-        s.push_str(&format!(
-            "({} older unseen messages are not shown; `quattro read --before {}` shows them.)\n",
-            w.omitted, w.omitted_before
-        ));
+        s.push_str(&format!("({} older unseen; `quattro read --before {}`)\n", w.omitted, w.omitted_before));
     }
     if let Some(im) = &w.im {
         s.push('\n');
@@ -211,7 +209,7 @@ pub fn wake(w: &Wake) -> String {
     }
     if let Some(d) = &w.boss_on {
         s.push_str(&format!(
-            "\n## Boss\n- on {d}, through remote control (the boss's latest message came from it): paths on this computer do not open there; what the boss should see goes into the chat as links or attachments\n"
+            "\n## Boss\n- on {d}, through remote control: local paths do not open there; share files via chat links or --attach\n"
         ));
     }
     if let Some(lib) = &w.library {
@@ -224,9 +222,7 @@ pub fn wake(w: &Wake) -> String {
             s.push_str(&format!("- {}\n", format_card(c, w.cards)));
         }
     }
-    s.push_str(
-        "\nDecide what to do now. Others only see what you post with `quattro say`; your final answer is not shown to anyone.\n",
-    );
+    s.push_str("\nDecide what to do now. Only `quattro say` is visible to others; your final answer is not.\n");
     s
 }
 
@@ -275,8 +271,9 @@ mod tests {
             let m = member(lead);
             let s = system(&Vars { member: &m, group: &g, scratch: "/s" });
             assert!(!s.contains("{{"), "unfilled placeholder (lead: {lead})");
-            // the lead has the card basics inline; members read the board guide first
+            // the lead has the card basics and lead-only sections inline; members read the board guide first
             assert_eq!(s.contains("## BOARD"), lead);
+            assert_eq!(s.contains("## ASKING THE BOSS"), lead);
             assert_eq!(s.contains("`quattro guide board` before touching cards"), !lead);
         }
     }
