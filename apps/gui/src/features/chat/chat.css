@@ -481,9 +481,22 @@ summary.steps-head:active {
 
 .decision-foot {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--sm);
+}
+
+/* 其他回复 typed in the card (stella #6247, #6258; the kit's .decision-reply, drop this once it is
+ * in): control type on a 20 px line, 6 px above and below, so one line is 32 px; it grows to four
+ * lines (92 px), then scrolls; its bottom stays level with 确认 */
+.decision-foot > textarea.input.decision-reply {
+  flex: 1;
+  min-width: 0;
+  max-height: calc(4 * var(--line-item) + 2 * var(--tight));
+  padding-block: var(--tight);
+  font: var(--control);
+  resize: none;
+  field-sizing: content;
 }
 
 /* 确认答复 before an option is picked: an outline, not a faded fill */
