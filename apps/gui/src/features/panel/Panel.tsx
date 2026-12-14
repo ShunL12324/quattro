@@ -1,7 +1,10 @@
 // Side panel: the members on top (MemberList.tsx); below, five
 // tabs — 任务, 改动, 文件, 资料, 群设置 — each scrolling on its own. Decisions waiting on the boss
 // are not here: the pin beside the group title and the card in the conversation hold them.
-import { useEffect, useRef, useState } from "react";
+// Every tab stays rendered (React's Activity hides the others and pauses their effects), so a switch
+// only shows what is already there: the same folder, scroll and open detail as when it was left;
+// a tab's data is read again in the background when it shows.
+import { Activity, memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
@@ -20,22 +23,78 @@ import { MemberList } from "./MemberList";
 const TABS: PanelTab[] = ["tasks", "changes", "files", "library", "settings"];
 
 export function Panel({ groupId }: { groupId: number }) {
-  const { t } = useTranslation(["panel", "common"]);
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const forms = useForms(members);
+  const [adding, setAdding] = useState(false);
+  return (
+    <aside className="panel">
+      <section className="team-surface">
+        <MemberList groupId={groupId} members={members} forms={forms} onAdd={() => setAdding(true)} />
+      </section>
+      <WorkList groupId={groupId} />
+      {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
+    </aside>
+  );
+}
+
+/** The tabs and their content; a switch renders only this, not the members above. */
+function WorkList({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("panel");
   const hasChanges = useStore((s) => !!groupChanges(s, groupId)?.roots.length);
   const selected = useStore((s) => s.panelTab);
   const tab = selected === "changes" && !hasChanges ? "tasks" : selected;
   const changesSeq = useStore((s) => s.changesSeq);
-  const [adding, setAdding] = useState(false);
+  const shown = TABS.filter((v) => v !== "changes" || hasChanges);
+  return (
+    <section className="work-list">
+      <Seg
+        fill
+        className="panel-tabs"
+        label={t("tabs.label")}
+        value={tab}
+        onChange={(v) => actions.showTab(v)}
+        options={shown.map((v) => {
+          const label = t(`tabs.${v}`);
+          return {
+            value: v,
+            label: (
+              <span className="panel-tab-label" data-label={label}>
+                {label}
+              </span>
+            ),
+          };
+        })}
+      />
+      {shown.map((v) => (
+        <Activity key={v} mode={v === tab ? "visible" : "hidden"}>
+          <TabPane tab={v} label={t(`tabs.${v}`)} groupId={groupId} seq={v === "changes" ? changesSeq : 0} />
+        </Activity>
+      ))}
+    </section>
+  );
+}
+
+/** One tab in its own scroller; its edges fade only where there is more to scroll to. Memoized, so a
+ *  switch renders no tab again (`seq`: the 改动 list's reopen count, which starts it afresh). */
+const TabPane = memo(function TabPane({
+  tab,
+  label,
+  groupId,
+  seq,
+}: {
+  tab: PanelTab;
+  label: string;
+  groupId: number;
+  seq: number;
+}) {
   const body = useRef<HTMLDivElement>(null);
-  // the tab's edges fade only where there is more to scroll to
   const edges = () => {
     const el = body.current;
     if (!el) return;
     el.classList.toggle("scrolled", el.scrollTop > 1);
     el.classList.toggle("more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
   };
+  // (runs again each time the tab shows: Activity pauses effects while it is hidden)
   useEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -52,44 +111,18 @@ export function Panel({ groupId }: { groupId: number }) {
       watch.disconnect();
       swaps.disconnect();
     };
-  }, [tab, groupId]);
+  }, []);
   return (
-    <aside className="panel">
-      <section className="team-surface">
-        <MemberList groupId={groupId} members={members} forms={forms} onAdd={() => setAdding(true)} />
-      </section>
-      <section className="work-list">
-        <Seg
-          fill
-          className="panel-tabs"
-          label={t("tabs.label")}
-          value={tab}
-          onChange={(v) => actions.showTab(v)}
-          options={TABS.filter((v) => v !== "changes" || hasChanges).map((v) => {
-            const label = t(`tabs.${v}`);
-            return {
-              value: v,
-              label: (
-                <span className="panel-tab-label" data-label={label}>
-                  {label}
-                </span>
-              ),
-            };
-          })}
-        />
-        <div ref={body} className="panel-tab" role="tabpanel" aria-label={t(`tabs.${tab}`)} onScroll={edges}>
-          {tab === "tasks" && <TasksTab groupId={groupId} />}
-          {tab === "changes" && <ChangesTab key={`${groupId}:${changesSeq}`} groupId={groupId} />}
-          {tab === "files" && <FilesTab groupId={groupId} />}
-          {tab === "library" && <LibraryTab groupId={groupId} />}
-          {tab === "settings" && (
-            <div className="ptab-body">
-              <GroupSettings groupId={groupId} />
-            </div>
-          )}
+    <div ref={body} className="panel-tab" role="tabpanel" aria-label={label} onScroll={edges}>
+      {tab === "tasks" && <TasksTab groupId={groupId} />}
+      {tab === "changes" && <ChangesTab key={seq} groupId={groupId} />}
+      {tab === "files" && <FilesTab groupId={groupId} />}
+      {tab === "library" && <LibraryTab groupId={groupId} />}
+      {tab === "settings" && (
+        <div className="ptab-body">
+          <GroupSettings groupId={groupId} />
         </div>
-      </section>
-      {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
-    </aside>
+      )}
+    </div>
   );
-}
+});
