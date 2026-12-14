@@ -1,6 +1,6 @@
 /* Stage pips, stage text, flags, work dots. */
 
-/* Member states, a labelled count, or a completed/total pair. */
+/* A labelled count or a completed/total pair. */
 .status-summary {
   display: inline-flex;
   align-items: center;
@@ -16,20 +16,8 @@
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
 }
-.status-summary .status-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--xs);
-}
-.status-summary .status-item + .status-item::before {
-  content: "";
-  width: var(--stroke);
-  height: var(--md);
-  margin-inline: var(--sm) var(--xs);
-  background: var(--line);
-}
-/* The same activity and clock glyphs accompany counts and times. */
-:is(.status-summary, .member-state) [data-state] {
+/* Member rows show their own activity or wait icon beside the time. */
+.member-state [data-state] {
   display: inline-flex;
   align-items: center;
   flex: none;
@@ -39,7 +27,7 @@
   color: inherit;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.status-summary, .member-state) [data-state="working"] .ic-stage-active {
+  .member-state [data-state="working"] .ic-stage-active {
     animation: turn 1.4s linear infinite;
   }
 }
