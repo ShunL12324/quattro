@@ -680,7 +680,11 @@ summary.steps-head:active {
   text-decoration-color: currentcolor;
 }
 
+/* an @name in a sent message is the same chip as in the composer: a tint 4 px past the text */
 .mention {
+  padding: 0 var(--xs);
+  border-radius: var(--r-inline);
+  background: var(--surface-press);
   color: var(--text-1);
 }
 
