@@ -80,10 +80,16 @@
         : `<div class="line"><span class="attention line">${i("beacon", 16)}待你决定</span></div>
       <h3>${question}</h3>
       ${context ? `<details class="extra-info"><summary class="line">${i("chevron-right", 14)}查看说明</summary><p>${context}</p></details>` : ""}
-      <div class="choices stack">${choices.map((c, j) => btn(`<span class="choice-letter">${String.fromCharCode(65 + j)}</span>${c}${j ? "" : "<small>建议</small>"}`, "choose", "", "", `data-choice="${j}" aria-pressed="false"`)).join("")}
+      <div class="decision-answers">
+      ${choices.length ? `<div class="choices">${choices.map((c, j) =>
+        btn(`<span class="choice-letter">${String.fromCharCode(65 + j)}</span><span class="choice-label">${c}</span>${j ? "" : "<small>建议</small>"}
+          <span class="choice-mark" aria-hidden="true">${i("check")}</span>`, "choose", "", "choice", `data-choice="${j}" aria-pressed="false"`),
+      ).join("")}</div>` : ""}
       <div class="decision-foot line">
-        <textarea class="input decision-reply" rows="1" aria-label="${prompt}" placeholder="${prompt}"></textarea>
-        ${btn("确认", "answer", "send", "primary", "disabled")}
+        <label class="decision-entry">${i("edit")}
+          <textarea class="decision-reply" rows="1" aria-label="${prompt}" placeholder="${prompt}"></textarea>
+        </label>
+        ${btn("确认", "answer", "send", "", "disabled")}
       </div></div>`
     }
     </div>`;

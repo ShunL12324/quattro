@@ -438,63 +438,6 @@ summary.steps-head:active {
   color: var(--text-2);
 }
 
-.choices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sm);
-}
-
-.choices .choice {
-  justify-content: start;
-  gap: var(--sm);
-  height: auto;
-  min-height: var(--row);
-  padding-block: var(--sm);
-  border-radius: var(--r-button);
-  background: transparent;
-  text-align: left;
-  white-space: normal;
-}
-
-.choices .choice:is(:hover, [aria-checked="true"]) {
-  background: var(--inset);
-  color: var(--text-1);
-}
-
-.choices .choice[aria-checked="true"] {
-  box-shadow: inset 0 0 0 1.5px var(--text-1);
-}
-
-.choice-letter {
-  flex: none;
-}
-
-.choice-label {
-  min-width: 0;
-}
-
-.choices small {
-  flex: none;
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.decision-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sm);
-}
-
-/* 确认答复 before an option is picked: an outline, not a faded fill */
-.decision-foot .btn:disabled {
-  opacity: 1;
-  background: transparent;
-  color: var(--text-4);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font-weight: 400;
-}
-
 .decision[aria-busy="true"] .ic-stage-active {
   animation: q-spin 0.9s linear infinite;
 }

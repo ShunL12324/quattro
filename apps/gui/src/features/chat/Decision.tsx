@@ -148,30 +148,33 @@ export function Decision({
   };
   const foot = (
     <div className="decision-foot" inert={busy}>
-      <textarea
-        ref={entry}
-        className="input decision-reply"
-        rows={1}
-        value={text}
-        placeholder={t(ask ? "decision.otherReply" : "decision.reply")}
-        aria-label={t(ask ? "decision.otherReply" : "decision.reply")}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (e.target.value) setPicked(null);
-          // grows with what is typed, up to four lines (then it scrolls); also where field-sizing is
-          // not supported
-          const el = e.target;
-          el.style.height = "";
-          el.style.height = `${el.scrollHeight}px`;
-        }}
-        onKeyDown={(e) => {
-          // Enter sends, Shift+Enter is a new line; never while an input method is choosing a word
-          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-          e.preventDefault();
-          if (words) void confirm();
-        }}
-      />
-      <button type="button" className="btn primary" disabled={!ready} onClick={confirm}>
+      <label className="decision-entry">
+        <Icon name="edit" />
+        <textarea
+          ref={entry}
+          className="decision-reply"
+          rows={1}
+          value={text}
+          placeholder={t(ask ? "decision.otherReply" : "decision.reply")}
+          aria-label={t(ask ? "decision.otherReply" : "decision.reply")}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (e.target.value) setPicked(null);
+            // grows with what is typed, up to four lines (then it scrolls); also where field-sizing is
+            // not supported
+            const el = e.target;
+            el.style.height = "";
+            el.style.height = `${el.scrollHeight}px`;
+          }}
+          onKeyDown={(e) => {
+            // Enter sends, Shift+Enter is a new line; never while an input method is choosing a word
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (words) void confirm();
+          }}
+        />
+      </label>
+      <button type="button" className="btn" disabled={!ready} onClick={confirm}>
         <Icon name={busy ? "stage-active" : "send"} size={16} />
         {busy ? t("decision.sending") : t("decision.confirm")}
       </button>
@@ -203,34 +206,39 @@ export function Decision({
                 <MarkdownBody text={context} names={names} cards={cards} />
               </div>
             ))}
-          <div className="choices" inert={busy} role="radiogroup" aria-label={t("decision.options")}>
-            {ask.options.map((o, i) => (
-              <button
-                key={o.id}
-                type="button"
-                role="radio"
-                className="btn choice"
-                aria-checked={picked === o.id}
-                onClick={() => {
-                  setPicked(o.id);
-                  setText("");
-                  entry.current?.style.removeProperty("height");
-                }}
-              >
-                <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
-                <span className="choice-label">{o.label}</span>
-                {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-              </button>
-            ))}
+          <div className="decision-answers">
+            <div className="choices" inert={busy} role="radiogroup" aria-label={t("decision.options")}>
+              {ask.options.map((o, i) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  className="btn choice"
+                  aria-checked={picked === o.id}
+                  onClick={() => {
+                    setPicked(o.id);
+                    setText("");
+                    entry.current?.style.removeProperty("height");
+                  }}
+                >
+                  <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
+                  <span className="choice-label">{o.label}</span>
+                  {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+                  <span className="choice-mark" aria-hidden="true">
+                    <Icon name="check" />
+                  </span>
+                </button>
+              ))}
+            </div>
+            {foot}
           </div>
-          {foot}
         </>
       ) : (
         <>
           <div className="decision-text">
             <MarkdownBody text={m.text} names={names} cards={cards} />
           </div>
-          {foot}
+          <div className="decision-answers">{foot}</div>
         </>
       )}
     </section>

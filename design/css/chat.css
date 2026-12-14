@@ -424,60 +424,120 @@
 .answer-body p:last-child {
   white-space: pre-wrap;
 }
+/* Options and free text share the same leading column and text edge. */
+.decision-answers,
 .choices {
-  margin-top: var(--xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--xs);
+}
+.decision-answers {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--sm);
+}
+.choices .choice,
+.decision-entry {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: var(--sm);
+  min-height: var(--panel-row);
+  height: auto;
+  padding-inline: var(--md);
+  background: transparent;
+  box-shadow: none;
+  border-radius: var(--r-row);
   font: var(--control);
 }
-.choices .btn[data-choice] {
-  min-height: var(--row);
-  height: auto;
+.choices .choice {
   padding-block: var(--sm);
-  gap: var(--sm);
-  justify-content: start;
-  background: transparent;
-  border-radius: var(--r-button);
   text-align: left;
   white-space: normal;
 }
-.choices .btn[data-choice]:hover {
+.choices .choice:not(:disabled):hover,
+.decision-entry:hover {
   background: var(--surface-hover);
-  color: var(--text-1);
 }
-.choices .btn[data-choice]:active {
+.choices .choice:not(:disabled):is([aria-pressed="true"], [aria-checked="true"]),
+.decision-entry:focus-within {
+  background: var(--selected);
+}
+.choices .choice:not(:disabled):active {
   background: var(--surface-press);
 }
-.choices .btn[data-choice][aria-pressed="true"] {
-  background: var(--selected);
-  box-shadow: none;
-  color: var(--text-1);
-}
 .choice-letter {
+  flex: none;
+  width: var(--lg);
   font: var(--meta);
   color: var(--text-3);
-  width: var(--lg);
   text-align: center;
 }
-.choices .btn:disabled {
-  background: transparent;
-  color: var(--text-4);
-  box-shadow: var(--hairline);
-  opacity: 1;
-  font-weight: 400;
+.choice-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .choices small {
-  margin-left: auto;
+  flex: none;
 }
-.decision-foot > textarea.decision-reply {
+.choice-mark {
+  margin-left: auto;
+  visibility: hidden;
+}
+.choice:is([aria-pressed="true"], [aria-checked="true"]) .choice-mark {
+  visibility: visible;
+}
+.decision-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+}
+.decision-entry {
   flex: 1;
-  min-height: var(--regular);
-  max-height: calc(var(--regular) + 3 * var(--line-item));
-  padding-block: var(--tight);
+  min-width: 0;
+  cursor: text;
+  color: var(--text-3);
+  transition: background-color var(--touch);
+}
+.decision-entry:focus-within {
+  box-shadow: var(--field-focus);
+  color: var(--text-1);
+}
+.decision-entry svg {
+  align-self: flex-start;
+  margin-top: var(--row-pad);
+}
+.decision-reply {
+  flex: 1;
+  min-height: var(--panel-row);
+  max-height: calc(var(--panel-row) + 3 * var(--line-item));
+  padding-block: var(--sm);
   font: var(--control);
+  color: var(--text-1);
   field-sizing: content;
   resize: none;
+  outline: none;
 }
-.decision-foot > .btn {
-  align-self: flex-end;
+.decision-reply::placeholder {
+  color: var(--text-3);
+}
+.decision-foot .btn {
+  background: var(--surface-hover);
+  box-shadow: none;
+}
+.decision-foot .btn:disabled {
+  color: var(--text-4);
+  opacity: 1;
+}
+.decision-foot .btn:not(:disabled):hover {
+  background: var(--selected);
+}
+.decision-foot .btn:not(:disabled):active {
+  background: var(--surface-press);
+}
+@media (forced-colors: active) {
+  .decision-entry:focus-within {
+    outline: var(--hair) solid Highlight;
+  }
 }
 .pin {
   color: var(--signal);
