@@ -11,7 +11,7 @@ import { chatMessageId, focusChatMessage } from "../../lib/focus";
 import { askPrompt, dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
-import { noticeDetail, noticeIcon, noticeOf, noticeText } from "../../lib/notice";
+import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { type Action, Actions as Menu } from "../../ui/Actions";
 import { tip } from "../../ui/tooltip";
@@ -138,8 +138,8 @@ function RunSummary({ groupId, runId, member }: { groupId: number; runId: number
 /** A row's element: an article, a notice or a folded wake-up note. */
 type RowEl = HTMLDivElement & HTMLDetailsElement;
 
-/** An event from the app (design .event-line): its icon and one quiet line, the whole of it in the
- *  tip (also on a click); a failed turn says so in red and keeps 看日志 / 重试 at the line's end. */
+/** An event from the app (design .event-line): an icon for its kind and one quiet line; its kind in
+ *  words and the whole of it in the tip (also on a click); a failed turn says so in red and keeps 看日志 / 重试 at the line's end. */
 function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: RefObject<RowEl | null> }) {
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api);
@@ -152,7 +152,9 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   );
   const text = noticeText(m);
   const when = hhmm(m.created_at);
-  const full = detail ? `${when} · ${text} · ${detail}` : `${text}\n${fullTime(m.created_at)}`;
+  // the tip names the kind of event first (派发任务 · 20:09), then says it in full
+  const kind = noticeKind(notice);
+  const full = detail ? `${kind} · ${when}\n${text} · ${detail}` : `${kind} · ${fullTime(m.created_at)}\n${text}`;
   return (
     <div
       ref={rowRef}
@@ -209,7 +211,7 @@ export function EventGroup({
   return (
     <details className="event-group" id={`${chatMessageId(groupId, first)}-events`}>
       <summary className="event-text">
-        <Icon name="steps" size={14} />
+        <Icon name="bell" size={14} />
         <span>{t("notice.events", { count })}</span>
         <Icon name="chevron-right" size={14} />
       </summary>
