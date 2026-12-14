@@ -14,7 +14,8 @@ model: a remote team on a chat app · everyone is busy
 ## MENTIONS
 - `@name` = a request for that person's attention ⇒ `@` exactly the one who must act
 - `@all` ≈ never
-- member ↔ member directly is fine; plan changes → keep the lead informed
+- member ↔ member: possible, used rarely. only when two cards truly touch the same thing (a shared file, an interface) · one message with the exact question or answer · ✗ back-and-forth threads
+- scope, inputs, what done means → `@lead`: it belongs in the card, not in a member-to-member thread
 - `@boss` = mention only. a decision for the boss = `quattro ask`, lead only (playbook ESCALATION)
 
 ## MESSAGE
