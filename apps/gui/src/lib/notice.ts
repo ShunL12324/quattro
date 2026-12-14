@@ -71,7 +71,7 @@ const NOTICES: {
       i18n.t("notices:member_rejoined", { by: who(by), member, context: memory ? undefined : "fresh" }),
   },
   chain_paused: {
-    icon: "lamp",
+    icon: "pause",
     text: ({ count }) => i18n.t("notices:chain_paused", { count }),
   },
   turn_failed: {
@@ -79,14 +79,14 @@ const NOTICES: {
     text: ({ member, error }) => i18n.t("notices:turn_failed", { member, error }),
   },
   card_ready: {
-    icon: "baton",
+    icon: "tasks",
     text: ({ done, card, title, member }) =>
       member
         ? i18n.t("notices:card_ready", { done, card, title, member })
         : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
   },
   card_assigned: {
-    icon: "baton",
+    icon: "tasks",
     text: ({ card, title, member }) => i18n.t("notices:card_assigned", { card, title, member }),
   },
   card_children_done: {
@@ -98,7 +98,7 @@ const NOTICES: {
     text: ({ member }) => i18n.t("notices:reloaded", { member }),
   },
   library_renamed: {
-    icon: "edit",
+    icon: "file",
     text: ({ by, from, to }) => i18n.t("notices:library_renamed", { by: who(by), from, to }),
   },
   library_moved_to: {
@@ -111,7 +111,7 @@ const NOTICES: {
     text: ({ by, count }) => i18n.t("notices:library_batch_moved", { by: who(by), count }),
   },
   library_batch_renamed: {
-    icon: "edit",
+    icon: "file",
     text: ({ by, count }) => i18n.t("notices:library_batch_renamed", { by: who(by), count }),
   },
   library_batch_removed: {
@@ -119,7 +119,7 @@ const NOTICES: {
     text: ({ by, count }) => i18n.t("notices:library_batch_removed", { by: who(by), count }),
   },
   library_batch_recovered: {
-    icon: "retry",
+    icon: "file",
     text: ({ by, count }) => i18n.t("notices:library_batch_recovered", { by: who(by), count }),
   },
   library_batch_organized: {
@@ -135,7 +135,7 @@ const NOTICES: {
         : i18n.t("notices:library_added_file", { by: who(by), name }),
   },
   library_updated: {
-    icon: "edit",
+    icon: "file",
     text: ({ by, name, summary }) =>
       summary
         ? i18n.t("notices:library_updated", { by: who(by), name, summary })
@@ -156,7 +156,7 @@ const NOTICES: {
   // a member's own wake-up (`quattro wake`): its note is written for itself (paths, numbers), so the
   // line says only who is back and on which card; the note, and when or why it fired, on demand
   wake_time: {
-    icon: "wake",
+    icon: "clock",
     text: ({ member, note }) => {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_back_card", { member, card }) : i18n.t("notices:wake_back", { member });
@@ -167,7 +167,7 @@ const NOTICES: {
         : i18n.t("notices:wake_time", { member, id, note, set, due }),
   },
   wake_condition: {
-    icon: "wake",
+    icon: "clock",
     text: ({ member, note }) => {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_met_card", { member, card }) : i18n.t("notices:wake_met", { member });
@@ -184,7 +184,7 @@ const NOTICES: {
     detail: ({ member, id, note, why }) => i18n.t("notices:wake_failed", { member, id, note, why }),
   },
   library_restored: {
-    icon: "retry",
+    icon: "file",
     text: ({ by, name }) => i18n.t("notices:library_restored", { by: who(by), name }),
   },
 };
@@ -232,4 +232,7 @@ export function noticeDetail(n: Notice | null): string | null {
 }
 
 /** A notice's icon: what happened, at a glance. */
-export const noticeIcon = (n: Notice | null) => (n ? NOTICES[n.code].icon : "lamp");
+export const noticeIcon = (n: Notice | null) => (n ? NOTICES[n.code].icon : "bell");
+
+/** What kind of event a notice is, in words (派发任务, 定时叫醒 …): the first line of its tip. */
+export const noticeKind = (n: Notice | null) => i18n.t(`notices:kind.${n ? n.code : "plain"}`);

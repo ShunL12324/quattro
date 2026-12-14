@@ -650,7 +650,7 @@ export interface Resources {
   };
   "notices": {
     "relay_failed": "Could not receive the message from {{group}} on {{computer}}: {{reason}}. It remains queued for retry.";
-    "card_assigned": "@{{member}} #card-{{card}} {{title}}";
+    "card_assigned": "To {{member}}: #card-{{card}} {{title}}";
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
@@ -695,6 +695,35 @@ export interface Resources {
     "wake_met_card": "{{member}} is back on #card-{{card}}: what it was waiting for happened";
     "wake_lost": "{{member}}'s wake-up can no longer be checked";
     "wake_lost_card": "{{member}}'s wake-up for #card-{{card}} can no longer be checked";
+    "kind": {
+      "relay_failed": "Message from another group not received";
+      "member_joined": "Member joined";
+      "member_left": "Member left";
+      "member_rejoined": "Member back in the group";
+      "chain_paused": "Team paused";
+      "turn_failed": "Turn failed";
+      "card_ready": "Task ready";
+      "card_assigned": "Task assigned";
+      "card_children_done": "All subtasks done";
+      "reloaded": "Reloaded";
+      "library_renamed": "Library: renamed";
+      "library_moved_to": "Library: moved";
+      "library_batch_moved": "Library: moved";
+      "library_batch_renamed": "Library: renamed";
+      "library_batch_removed": "Library: removed";
+      "library_batch_recovered": "Library: recovered";
+      "library_batch_organized": "Library: organized";
+      "library_added": "Library: added";
+      "library_updated": "Library: updated";
+      "library_removed": "Library: removed";
+      "library_restored": "Library: version restored";
+      "leftovers_on_done": "Left something running";
+      "leftovers_on_dismiss": "Left something running";
+      "wake_time": "Timed wake-up";
+      "wake_condition": "Wake-up on a condition";
+      "wake_failed": "Wake-up lost";
+      "plain": "System notice";
+    };
   };
   "panel": {
     "tabs": {

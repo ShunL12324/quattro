@@ -137,14 +137,14 @@ Q.sections.components = (el) => {
       "头像 36 px，正文 14/22。任务用 12 px 浅底标签，保留编号，标题最多约 20 个字，悬停或聚焦看全名。回复摘要与运行步骤各自占一行。职责、时间和操作随悬停或焦点出现，最后一条自己发的消息保留已读。阶梯表示运行步骤，进行中亮度轮换，完成后静止。附件用纯色底。展开步骤时只滚动对话到足以看见新内容，已在视野里时不动。仅有文件改动时追加分隔点和文件数。",
       sample(
         "回复、代码、附件与已读",
-        `<div class="stack">${message("iris", `已整理到 ${ref()}，原文件名是 <code>四季布偶.svg</code>。`, "14:17", sheet())}${Q.system("mira 将附件存入群资料")}${message("boss", "@mira 验证一下旧版本。")}${message("mira", "正在检查两个版本的内容。", "14:28", steps())}</div>`,
+        `<div class="stack">${message("iris", `已整理到 ${ref()}，原文件名是 <code>四季布偶.svg</code>。`, "14:17", sheet())}${Q.system("mira 将附件存入群资料", "file")}${message("boss", "@mira 验证一下旧版本。")}${message("mira", "正在检查两个版本的内容。", "14:28", steps())}</div>`,
       ),
     ) +
     part(
       "群动态",
       "图标对齐正文起点，说明用 12 px 三级灰，最多一行。悬停、键盘聚焦或点按看全文。相邻的普通动态按日期分组收起，失败单独显示并保留操作。日期分隔、消息和失败会中断分组。",
-      sample("唤醒、连续动态与失败", `<div class="stack">${Q.system("kai 继续 #103", "wake", "定时唤醒 · 复查资料版本。")}
-        ${Q.events([["lead 邀请 otto 加入群", "person"], ["iris 更新了群资料「尺寸说明」", "library"], ["mira 等待的任务 #103 已完成", "stage-done"]])}
+      sample("唤醒、连续动态与失败", `<div class="stack">${Q.system("kai 继续 #103", "clock", "定时唤醒 · 复查资料版本。")}
+        ${Q.events([["lead 邀请 otto 加入群", "recruit"], ["iris 更新了群资料「尺寸说明」", "file"], ["mira 等待的任务 #103 已完成", "tasks"]])}
         ${Q.system("kai", "warning", "kai 本轮失败 · 连接中断。", true)}</div>`),
     ) +
     part(
