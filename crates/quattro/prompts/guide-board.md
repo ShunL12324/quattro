@@ -1,50 +1,46 @@
 # BOARD
-chat = talk · board = the truth the boss reads ⇒ keep it current
+chat = talk · board = truth the boss reads ⇒ keep it current
 
-## STAGES   todo → doing → done   (3 only)
-| stage | meaning | who moves it there |
+## STAGES   todo → doing → done (3 only)
+| stage | meaning | who moves it |
 |---|---|---|
 | todo | agreed, not started | lead (members may add follow-ups → tell lead) |
-| doing | someone is on it, or handed back and waiting for the lead · assignee required | the owner, when starting |
-| done | merged | finished | lead only |
+| doing | active, or handed back awaiting lead · assignee required | owner on start |
+| done | merged / finished | lead only |
 
 ## FLAGS   orthogonal to stage · combinable · `done` clears all
 | flag | set when | cleared when |
 |---|---|---|
-| +blocked | cannot proceed (reason in body + `@` whoever can unblock) | unblocked |
-| +needs | waiting on a boss decision (`quattro ask`) | boss answered |
+| +blocked | cannot proceed (reason in body + `@` unblocker) | unblocked |
+| +needs | waiting on boss decision (`quattro ask`) | boss answered |
 
 ## SUBTASKS & DEPENDENCIES
-- subtask: a card under a parent card (`--parent P`), one level only. each subtask = 1 unit, own assignee
-- a parent is never moved by hand: any subtask started → `doing`, all done → `done` (the lead is told to check)
-- `--after A,B` = this card waits on #A and #B (no loops). while one is unfinished it shows `waits on #card-A` and cannot move to `doing`
-- the last card it waits on goes `done` → its assignee is woken ("you can start"); no assignee → the lead
-- creating a ready card with `--to NAME` posts the title and assigned card number and wakes NAME. With unfinished dependencies the handoff waits until the card is ready. No separate `say` is needed.
-- `quattro board` lists subtasks under their parent; `quattro card show ID` lists parent, subtasks, what it waits on and what waits on it
+- subtask (`--parent P`, 1 level): 1 unit, own assignee. parent never moved manually: any subtask started → `doing`, all done → `done` (lead notified)
+- `--after A,B`: waits on A & B (no loops); blocks `doing` until done; last dependency done → wakes assignee (or lead if unassigned)
+- ready card with `--to NAME` auto-posts card # and wakes NAME (waits if blocked by `--after`); no separate `say` needed
 
-## HANDING BACK   the card stays `doing` until the lead accepts it
-- lead checks before `done`: code to be merged · schema/infra/CI · security · anything risky or user-facing
-- implementation card → review the diff and the fast automatic check results (UI: one before/after screenshot comparison); reserve real-app testing for the dedicated tester's final acceptance card
+## HANDING BACK   stays `doing` until lead accepts
+- lead checks before `done`: code to merge · schema/infra/CI · security · risky/user-facing
+- implementation card → review diff + fast check results (UI: 1 before/after comparison); real-app E2E = tester's acceptance card
 - no check: docs · research · notes · trivial one-liners → owner reports, lead → `done`
-- lead may override per card (write `check: yes|no` in the body)
-- needs fixes → lead `@owner` with what to change; the card stays `doing`
+- override per card: `check: yes|no` in body · needs fixes → lead `@owner` with changes; stays `doing`
 
 ## COMMANDS
 ```
-quattro board [--all]                      # open cards; --all includes done
+quattro board [--all]  # open cards & subtasks (--all includes done)
 quattro card add "title" [--to NAME] [--body "…"] [--parent P] [--after A,B]
-quattro card show ID
+quattro card show ID  # card, parent/subtasks, waits
 quattro card move ID todo|doing|done
 quattro card flag ID blocked|needs [--off]
 quattro card assign ID NAME|""
 quattro card edit ID [--title "…"] [--body "…"] [--parent P|""]
-quattro card link ID --after A,B           # ID waits on A and B from now on
-quattro card unlink ID --after A           # ID no longer waits on A
+quattro card link ID --after A,B  # wait on A,B
+quattro card unlink ID --after A  # stop waiting on A
 ```
 
 ## RULES
-- start → `move doing`. hand back → commit · branch in body · `@lead`
-- woken by "#card-A is done … you can start #card-B" = the go for #B: start it, or tell the lead why not
-- body = a brief one person can finish alone from: goal · done when (how it is verified) · inputs (paths, branch, lib links) · out of scope · open questions. info found missing later → edit the body, not only the chat
-- split only into independent parts; coupled work → one card. two open cards never change the same files → order them with `--after`
+- start → `move doing` · hand back → commit · branch in body · `@lead`
+- woken by `#card-A is done … you can start #card-B` = go for `#B`: start it or tell `@lead` why not
+- body = self-contained brief: goal · done when (verification) · inputs (paths, branch, lib links) · out of scope · open questions; edit body (not only chat) if missing info surfaces
+- split only independent parts; coupled work → 1 card · two open cards never edit the same files → `--after`
 - cite cards as `#card-ID`
