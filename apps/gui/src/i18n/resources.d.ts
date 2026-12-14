@@ -315,6 +315,9 @@ export interface Resources {
         "changedCount_one": "{{count}} file changed";
         "changedCount_other": "{{count}} files changed";
         "lastContext": "Last turn's context";
+        "turnContext": "This turn's context";
+        "noData": "no data yet";
+        "modelContext": "Model and context";
       };
       "nowShort": {
         "think": "Thinking";
@@ -651,6 +654,8 @@ export interface Resources {
     "idle": {
       "since": "Idle for {{time}}";
       "plain": "Idle";
+      "justNow": "Just went idle";
+      "preparing": "Preparing the turn";
     };
   };
   "notices": {
