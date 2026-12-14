@@ -180,7 +180,7 @@
     const title = live ? liveHint(name, run) : [name, role, team[name][3], wait?.label, waitHint].filter(Boolean).join(" · ");
     const state = wait ? "waiting" : working ? "working" : "";
     const time = live ? `<time class="elapsed" data-seconds="${run.seconds}">${elapsed(run.seconds)}</time>`
-      : wait ? `<time${scheduled ? " data-until" : ""}>${esc(durationText)}</time>` : "准备中";
+      : wait ? `<time>${esc(durationText)}</time>` : `<span class="member-preparing">准备中</span>`;
     const idle = last?.idle == null ? "空闲" : last.idle < 60 ? "刚刚空闲" : `已空闲 ${elapsed(last.idle)}`;
     const note = busy ? "正在准备本轮" : status === "error" ? "上一轮出错" : status === "stopped" ? "已停止" : idle;
     const detail = live ? progress(run) : `<div class="progress stack">

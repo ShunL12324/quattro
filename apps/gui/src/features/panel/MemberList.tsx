@@ -160,7 +160,13 @@ function MemberRow({
     <span className={`member-state ${waiting?.kind === "boss" ? "attention" : ""}`}>
       {live && <RunCounts run={run} inRow />}
       <StatusMark state={state} />
-      {live ? <Elapsed since={run.started_at} /> : waiting ? <WaitedTime w={waiting} /> : t("chat:run.preparing")}
+      {live ? (
+        <Elapsed since={run.started_at} />
+      ) : waiting ? (
+        <WaitedTime w={waiting} />
+      ) : (
+        <span className="member-preparing">{t("chat:run.preparing")}</span>
+      )}
     </span>
   ) : m.status === "error" || m.status === "stopped" ? (
     // the row's outcome; the open card says it in its body instead (design/css/tasks.css)
@@ -289,12 +295,7 @@ function WaitedTime({ w }: { w: Waiting }) {
   const at = Date.parse(w.until ?? w.since);
   const seconds = Math.max(0, Math.round(Math.abs(at - now) / 1000));
   const ahead = !!w.until && at > now;
-  // a wake-up still to come reserves the "后" column for the whole list (design/css/tasks.css)
-  return (
-    <time dateTime={w.until ?? w.since} data-until={ahead ? "" : undefined}>
-      {rough(seconds, ahead)}
-    </time>
-  );
+  return <time dateTime={w.until ?? w.since}>{rough(seconds, ahead)}</time>;
 }
 
 /** "已工作 8 分钟" (or that it just started), for the row's tip. */
