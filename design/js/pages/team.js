@@ -135,7 +135,7 @@
     const details = used == null ? "暂无数据" : fmt(used) + (known ? ` / ${fmt(size)}` : "") + " tokens";
     const value = known ? `${amount(used)} / ${amount(size)}` : `上下文 ${used == null ? "—" : amount(used)}`;
     return `<div class="line member-model" role="group" aria-label="模型与上下文" tabindex="0" ${Q.tip(`${model} · ${label} ${details}`)}>
-      ${QEngines.engineMark(engine, { size: 14 })}<span class="clip fill">${esc(model)}</span>
+      ${QEngines.engineMark(engine, { size: 14, mode: "color" })}<span class="clip fill">${esc(model)}</span>
       ${known ? `<span class="context-bar" aria-hidden="true" style="--percent:${context(usageContext)}"></span>` : ""}
       <span class="context-value">${value}</span>
     </div>`;
