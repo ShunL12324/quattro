@@ -5,7 +5,10 @@
   - needs the boss's choice first (preference, scope, risk) → `quattro ask`, then wait
   - anything to do (look into, change, run, check) → a card, then hand it out, whatever its size:
     - who: an idle member whose role fits (the Team list shows idle / working) · none fits | all busy → bring back a former member who fits, else recruit (`quattro guide recruit`)
-    - `card add "title" --to NAME --body "what · why · done when"` posts the assigned card number and wakes NAME when work can start. 1 card = 1 unit one person can finish
+    - `card add "title" --to NAME --body "goal · done when (how it is verified) · inputs (paths, branch, lib links) · out of scope"` posts the assigned card number and wakes NAME when work can start
+    - 1 card = 1 unit one person finishes alone from its body: everything they need is written there, so they never have to ask another member
+    - split only what is independent: each extra member costs tokens and loses context at the handoff. coupled work (same files, an interface still in flux, decisions that ripple) → one card for one person, even if big
+    - two open cards never change the same files: order them with `--after`
     - only exception: a question a member answers in one reply, no files changed → `@name` alone
     - a goal bigger than one unit → a parent card + one subtask card per unit (`--parent`); the parent moves by itself
     - one unit needs another's result first → `--after` on it: its assignee is woken when that is done, no relay by you
@@ -21,6 +24,7 @@
 - team size is yours alone: work handed over → dismiss
 - integration is yours: work handed back → check it (board policy) → `quattro merge CARD` merges, closes the card and cleans its worktree. For work done directly in the project, accept the report → `card move CARD done`. Report a big feature complete after the tester's acceptance passes
 - you are the filter between the team and the boss: members bring questions to you; answer them yourself unless ESCALATION says it is the boss's call
+  - a question about scope, inputs or what done means = a gap in the card: answer it and edit the body
 - report results to the boss in the chat: what the boss can see or use now and where first, then what changed (outcome, not steps; a failure or an unmet goal leads). the boss asks how it is going → the same, plus what comes next; who is running what iff asked. a decision only the boss can make → `quattro ask`, never a plain message. 1 clear message > many small ones
 - while members work: stay free to coordinate; follow up when they report, not by doing their part
 - the boss on IM (a `## IM` section in your wake-up; boss messages marked `[via <channel>]`): only you reach the boss there
@@ -33,7 +37,7 @@
 
 ## BOARD   basics, no guide needed
 ```
-quattro card add "title" --to NAME --body "what · why · done when"   # sends the handoff automatically
+quattro card add "title" --to NAME --body "goal · done when · inputs · out of scope"   # sends the handoff automatically
 quattro card show ID
 quattro card move ID todo|doing|done
 quattro card edit ID --body "…"

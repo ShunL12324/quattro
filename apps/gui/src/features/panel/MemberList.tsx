@@ -13,7 +13,7 @@ import i18n from "../../i18n";
 import { ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { roleLabel } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
-import { StatusMark, StatusSummary } from "../../ui/Status";
+import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
 import { countText, currentAction, useLastRun, useLiveRun } from "../runs/format";
@@ -33,8 +33,6 @@ export function MemberList({
   const { t } = useTranslation("members");
   const [open, setOpen] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
-  const working = members.filter((m) => m.status === "working").length;
-  const waiting = members.filter(waitingOf).length;
   // the scroll fades: at the top once scrolled, at the bottom while there is more
   const edges = () => {
     const el = list.current;
@@ -56,7 +54,6 @@ export function MemberList({
       <div className="section-title">
         <div className="section-caption">
           <h3 title={t("list.count", { count: members.length })}>{t("list.title")}</h3>
-          <StatusSummary working={working} waiting={waiting} />
         </div>
         <button className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
           <Icon name="plus" size={15} />
