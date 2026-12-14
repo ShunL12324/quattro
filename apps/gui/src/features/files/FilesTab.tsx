@@ -38,7 +38,11 @@ export function FilesTab({ groupId }: { groupId: number }) {
   const read = useCallback(
     (d: string) =>
       api.tree(groupId, d).then(
-        (list) => (setEntries((e) => ({ ...e, [d]: list })), setErr(null)),
+        // an unchanged folder keeps its list, so its rows are not drawn again
+        (list) => (
+          setEntries((e) => (JSON.stringify(e[d]) === JSON.stringify(list) ? e : { ...e, [d]: list })),
+          setErr(null)
+        ),
         (e) => setErr(e),
       ),
     [api, groupId],
