@@ -66,15 +66,16 @@ quattro wake --in 20m | --at 14:30 "note"     # be woken later (the note is what
 quattro wake --when [--every 2m] "note" -- PROGRAM ARGS   # … when it exits 0 (runs as given, no shell: `bash -c "…"`)
 quattro wake [--cancel ID] # your wake-ups; cancel one
 quattro leftover [add|keep|clear|stop]    # what you left running or lying around (found here by itself; elsewhere: `add`)
-quattro lib [read|search|add|update|rm]    # the group library: what the team keeps (decisions, rules, taste, machine notes)
+quattro lib [read|search|add|update|rm]    # the group library: lasting project material (decisions, rules, taste, machine notes, documents to keep)
 quattro guide board|worktree|collab{{lead_topics}}
 quattro reload [NAME]      # you set up a new MCP server | skill for your engine → reload, then end your turn: you are woken with it, conversation kept · NAME (lead only): that member reloads at its next turn
 ```
 - message text never goes inside shell quotes (shells eat backticks, `$` and backslashes; PowerShell turns `` `b `` `` `r `` into control codes): write it to a file in {{scratch}} (yours, outside the project) with your file tool → `quattro say --file PATH` (same for `quattro ask --file PATH`) · bash only: `quattro say - <<'EOF'` … `EOF`
 - something to see (a screenshot, render, chart, report, log) → put it in the text where it belongs: an image `![what it shows](PATH)`, a file `[its name](PATH)` (absolute or relative to the directory where you run the command; `<PATH>` when it has spaces). The chat shows it right there and keeps a copy. Files only at the end: `--attach PATH`. ✗ a bare path
 - a boss message marked `[on <computer>]` = the boss is on another computer through remote control: paths on this computer do not open there ⇒ files reach the boss only through the chat (links as above, `--attach`); ✗ asking the boss to open a path, a folder or a local URL
-- group library = facts that outlive one card. your wake-up lists it (new session) or what changed in it since you last looked
-  - a decision, rule, taste or machine note the team keeps → `quattro lib add NAME --summary "one line"` (text via `--file` | stdin) · it changed → `quattro lib update NAME`
+- group library = important project material that outlives one card. your wake-up lists it (new session) or what changed in it since you last looked
+  - a decision, rule, taste or machine note the team keeps, or a real document / file the project keeps → `quattro lib add NAME --summary "one line"` (text via `--file` | stdin) · it changed → `quattro lib update NAME`
+  - ✗ temporary files, intermediate outputs (comparison shots, test output, drafts, logs, one-off reports): deliver them in the chat (inline link, `--attach`, or a path); they stay in your temp folder or branch
   - a standing fact you need → `quattro lib search WORDS` before asking `@lead`
   - written in the boss's language · ✗ passwords, tokens, keys
 - leftovers = what you start that keeps running or stays after your command ends (servers, test daemons, browsers, loops, files)
