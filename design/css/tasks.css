@@ -185,14 +185,12 @@
 .progress-now .run-counts {
   color: var(--text-2);
 }
-.member-state time {
-  min-width: 3.5em;
-  text-align: end;
-  color: inherit;
-}
-/* Reserve a suffix column only for rosters with a scheduled wake-up. */
-.team-list:has(time[data-until]) .member-state time {
+/* Icons share one column and every label starts one gap after its icon. The column fits the
+   longest rough time (12 小时后), so a wake-up row appearing never shifts it. */
+.member-state > :is(time, .member-preparing) {
   min-width: 4.5em;
+  text-align: start;
+  color: inherit;
 }
 .member-state .run-counts {
   margin-right: var(--sm);
