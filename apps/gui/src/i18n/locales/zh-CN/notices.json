@@ -1,6 +1,6 @@
 {
   "relay_failed": "未能接收来自 {{computer}} 上 {{group}} 群的消息：{{reason}}。消息仍在队列中，会重试。",
-  "card_assigned": "@{{member}} #card-{{card}} {{title}}",
+  "card_assigned": "派给 {{member}}：#card-{{card}} {{title}}",
   "member_joined": "{{by}} 把 {{member}}（{{setup}}）加入了群：{{role}}",
   "member_joined_plain": "{{by}} 把 {{member}}（{{setup}}）加入了群",
   "member_left": "{{by}} 让 {{member}} 离开了群",
@@ -36,5 +36,34 @@
   "wake_met": "{{member}} 等的事有结果了，醒来继续",
   "wake_met_card": "{{member}} 等的事有结果了，醒来继续 #card-{{card}}",
   "wake_lost": "{{member}} 的叫醒没法再检查了",
-  "wake_lost_card": "{{member}} 为 #card-{{card}} 设的叫醒没法再检查了"
+  "wake_lost_card": "{{member}} 为 #card-{{card}} 设的叫醒没法再检查了",
+  "kind": {
+    "relay_failed": "跨群消息未送达",
+    "member_joined": "成员加入",
+    "member_left": "成员离开",
+    "member_rejoined": "成员回到群",
+    "chain_paused": "团队暂停",
+    "turn_failed": "本轮失败",
+    "card_ready": "任务已就绪",
+    "card_assigned": "派发任务",
+    "card_children_done": "子任务全部完成",
+    "reloaded": "重新加载",
+    "library_renamed": "资料改名",
+    "library_moved_to": "资料移动",
+    "library_batch_moved": "资料移动",
+    "library_batch_renamed": "资料改名",
+    "library_batch_removed": "资料删除",
+    "library_batch_recovered": "资料恢复",
+    "library_batch_organized": "资料整理",
+    "library_added": "资料添加",
+    "library_updated": "资料更新",
+    "library_removed": "资料删除",
+    "library_restored": "资料恢复版本",
+    "leftovers_on_done": "留下未清理的东西",
+    "leftovers_on_dismiss": "留下未清理的东西",
+    "wake_time": "定时叫醒",
+    "wake_condition": "条件叫醒",
+    "wake_failed": "叫醒失效",
+    "plain": "系统提示"
+  }
 }

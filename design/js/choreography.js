@@ -134,6 +134,7 @@
     ...Q.runs.kai,
     steps: 10,
     tokens: [824, 69572, 0, 3004],
+    context: [33724, 258400],
     recent: [...Q.runs.kai.recent.slice(1), ["search", "查看", "restore.log"]],
   };
   function updateRun(host) {
@@ -146,10 +147,12 @@
     // Keep the rolling digits, keyboard focus and open controls mounted during this update.
     for (const member of all('.member[data-name="kai"][data-status="live"]', host)) {
       const next = document.createElement("template");
-      next.innerHTML = Q.progress("kai", latest);
-      for (const part of [".progress-now .action", ".recent", ".usage"]) {
+      member.liveRun = latest;
+      next.innerHTML = Q.progress(latest) + Q.memberModel("kai", latest.context, true);
+      for (const part of [".progress-now .action", ".recent", ".member-model"]) {
         $(part, member).innerHTML = $(part, next.content).innerHTML;
       }
+      Q.updateTip($(".member-model", member), $(".member-model", next.content).getAttribute("aria-description"));
       const action = $(".progress-now .action", member);
       Q.updateTip(action, $(".progress-now .action", next.content).getAttribute("aria-description"));
       Q.updateTip($(".progress-now .run-counts", member), Q.countHint(latest));
