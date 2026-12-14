@@ -72,6 +72,15 @@ export const SCENARIOS = [
           ],
           "open member card, text left edge",
         ],
+        // the open card's icons (the engine mark included) sit on the portrait's axis and draw something
+        // (boss #6169: the engine mark looked blank)
+        [
+          "axis",
+          ".member.open",
+          ".portrait",
+          [".member-model svg", ".progress-now .action svg", ".waiting-for svg"],
+          "open member card",
+        ],
         ["rowHeights", ".member:not(.open) .member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary, .recent-step, .progress-now"],
       ]);
@@ -172,6 +181,8 @@ export const SCENARIOS = [
     run: async ({ page }) => {
       const groups = page.locator(".event-group:visible summary");
       for (const s of await groups.all()) await s.click();
+      // a finished turn's run line, unfolded (overlay.mjs lays one under a member's message)
+      for (const s of await page.locator(".message details.steps:not([open]) > summary:visible").all()) await s.click();
       await page.waitForTimeout(400);
       return checks(page, [
         ...all(".conversation"),
@@ -179,6 +190,12 @@ export const SCENARIOS = [
         ["edges", ".event-line.run-notice", "right", [".event-actions"], "failure notice actions"],
         // a row's hover and press fill has the row radius (boss #6120: an event line's was square)
         ["corners", ".event-text, .group-row", "8px"],
+        // every part of a message starts at its text edge, painted boxes included (boss #6169, #6191)
+        [
+          "blockEdges",
+          ".message:not(.own) > .message-in",
+          ["details.steps > summary", "details.steps > .steps-list", ".files > *"],
+        ],
       ]);
     },
   },
