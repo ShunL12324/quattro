@@ -1,5 +1,5 @@
 (() => {
-  const { i, tool, btn, team, av, engine, esc } = Q;
+  const { i, tool, btn, team, av, esc } = Q;
   // The four counters are disjoint, including the cached input.
   const runs = {
     stella: {
@@ -107,14 +107,9 @@
           : ""
     }
     <time data-seconds="${run.seconds}">${duration(run.seconds)}</time></span>`;
-  const counters = (run, name) => `
-    ${name && !run.tokens ? engine(name) : ""}
-    ${
-      run.tokens
-        ? `<div class="spread">${name ? engine(name) : "<b>本轮用量</b>"}<span>${fmt(sum(run.tokens))} tokens</span></div>
-      <div class="parts">${run.tokens.map((n, j) => (!n ? "" : `<span>${["新输入", "缓存读", "缓存写", "输出"][j]}<b>${fmt(n)}</b></span>`)).join("")}</div>`
-        : ""
-    }
+  const counters = (run) => `
+    ${run.tokens ? `<div class="spread"><b>本轮用量</b><span>${fmt(sum(run.tokens))} tokens</span></div>
+      <div class="parts">${run.tokens.map((n, j) => (!n ? "" : `<span>${["新输入", "缓存读", "缓存写", "输出"][j]}<b>${fmt(n)}</b></span>`)).join("")}</div>` : ""}
     ${run.context ? `<div class="line">上下文 <span class="fill">${run.context[1] ? `<span class="context-bar" style="--percent:${context(run.context)}"></span>` : ""}</span>${fmt(run.context[0])}${run.context[1] ? ` / ${fmt(run.context[1])}` : ""}</div>` : ""}`;
   const filesChanged = (run) => run.files.length
     ? `<div class="line changed"><span>改动 ${run.files.length} 个文件</span><span class="clip fill" title="${esc(run.files.join(" · "))}">${esc(run.files.join(" · "))}</span></div>` : "";
@@ -131,28 +126,38 @@
         ? `<span aria-hidden="true">·</span><span data-tokens aria-label="${fmt(sum(run.tokens))} tokens">${amount(sum(run.tokens))}</span>`
         : ""}</span>`;
   }
-  function progress(name, run, details = false) {
-    // The specimen's last step is already the headline. Show its predecessors newest first.
+  // Never turn an unknown context limit into an empty gauge.
+  function memberModel(name, usageContext, live) {
+    const [, , engine, model] = team[name];
+    const [used, size] = usageContext || [];
+    const known = used != null && size > 0;
+    const label = live ? "本轮上下文" : "上一轮上下文";
+    const details = used == null ? "暂无数据" : fmt(used) + (known ? ` / ${fmt(size)}` : "") + " tokens";
+    const value = known ? `${amount(used)} / ${amount(size)}` : `上下文 ${used == null ? "—" : amount(used)}`;
+    return `<div class="line member-model" role="group" aria-label="模型与上下文" tabindex="0" ${Q.tip(`${model} · ${label} ${details}`)}>
+      ${QEngines.engineMark(engine, { size: 14 })}<span class="clip fill">${esc(model)}</span>
+      ${known ? `<span class="context-bar" aria-hidden="true" style="--percent:${context(usageContext)}"></span>` : ""}
+      <span class="context-value">${value}</span>
+    </div>`;
+  }
+  function progress(run) {
     const prior = run.recent.slice(0, -1).reverse().slice(0, 3);
-    const hasUsage = run.tokens || run.context;
     const files = run.files.join(" · ");
     return `<div class="line progress-now">${currentActivity(run.recent.at(-1), true)}${runCounts(run)}</div>
-      <div class="progress stack">
+      ${files || prior.length ? `<div class="progress stack">
         ${files ? `<span class="changed" tabindex="0" ${Q.tip(files)}>已改动 ${run.files.length} 个文件</span>` : ""}
         ${prior.length ? `<div class="stack recent" role="list" aria-label="之前的步骤">
           ${prior.map(([icon, label, target]) =>
             `<div class="line" role="listitem" title="${esc(label + " " + target)}">${esc(label)}<span class="clip fill">${subject(icon, target, false)}</span></div>`).join("")}</div>` : ""}
-        ${hasUsage ? "" : engine(name)}
-        <div class="line member-tools">
-          ${hasUsage ? `<button class="line run-stats" data-act="usage" aria-expanded="${details}">
-            ${i("chevron-right", 14)}模型与用量</button>` : ""}
-          <span class="fill"></span>
-          ${Q.actions("成员操作", [["成员详情", "profile", "person", "D"], ["运行日志", "log", "terminal", "L"]], true)}
-          ${btn("停止本轮", "stop", "stop", "mini ghost")}
-        </div>
-        ${hasUsage ? `<div class="stack usage" ${details ? "" : "hidden"}>${counters(run, name)}</div>` : ""}
-      </div>`;
+      </div>` : ""}`;
   }
+  // Idle examples draw on the most recent turn of the same session, if available.
+  const lastTurns = {
+    lead: { idle: 18 * 60, context: [61340, null] },
+    iris: { idle: 11 * 60, context: runs.iris.context },
+    otto: { idle: 44 * 60, context: [32854, 258400] },
+    rex: { idle: 2 * 3600, context: [46600, 128000] },
+  };
   const waits = {
     process: { icon: "process", label: "等 cargo build", when: "12分钟前" },
     card: { icon: "clock", label: "等 #104：群资料库支持浏览、编辑和恢复版本", when: "5分钟前" },
@@ -163,35 +168,42 @@
   const workDuration = (text) => text === "刚刚" ? "刚开始工作" : `已工作 ${text}`;
   const liveHint = (name, run) => [name, team[name][1], team[name][3],
     workDuration(elapsed(run.seconds)), run.recent.at(-1).slice(1).join(" ").trim(), countHint(run)].join(" · ");
-  function member(name, status = "idle", { open = false, run = runs[name], waiting } = {}) {
+  function member(name, status = "idle", { open = false, run = runs[name], waiting, last = lastTurns[name] } = {}) {
     const role = team[name][1],
       live = status === "live",
       busy = status === "busy",
-      wait = status === "idle" && waiting,
-      expandable = live || wait;
+      working = live || busy,
+      wait = status === "idle" && waiting;
     const durationText = wait && wait.when.replace(/前$/, "").replace(/(\d)(分钟|小时|天)/, "$1 $2");
     const scheduled = wait && durationText.endsWith("后");
     const waitHint = wait && (scheduled ? `${durationText}唤醒` : `已等 ${durationText}`);
     const title = live ? liveHint(name, run) : [name, role, team[name][3], wait?.label, waitHint].filter(Boolean).join(" · ");
-    const state = wait ? "waiting" : live || busy ? "working" : "";
+    const state = wait ? "waiting" : working ? "working" : "";
     const time = live ? `<time class="elapsed" data-seconds="${run.seconds}">${elapsed(run.seconds)}</time>`
       : wait ? `<time${scheduled ? " data-until" : ""}>${esc(durationText)}</time>` : "准备中";
-    const detail = live ? progress(name, run) : wait ? `<div class="progress stack">
-      <div class="line waiting-for">${i(wait.icon, 14)}<span>${esc(wait.label)}</span></div></div>
-      <div class="line member-tools">${btn("成员详情", "profile", "person", "mini ghost")}</div>` : "";
+    const idle = last?.idle == null ? "空闲" : last.idle < 60 ? "刚刚空闲" : `已空闲 ${elapsed(last.idle)}`;
+    const note = busy ? "正在准备本轮" : status === "error" ? "上一轮出错" : status === "stopped" ? "已停止" : idle;
+    const detail = live ? progress(run) : `<div class="progress stack">
+      ${wait ? `<div class="line waiting-for">${i(wait.icon, 14)}<span>${esc(wait.label)}</span></div>`
+        : `<span class="member-idle">${note}</span>`}</div>`;
     const value = state ? `<span class="member-state${wait?.icon === "beacon" ? " attention" : ""}">
         ${live ? runCounts(run, true) : ""}${Q.statusMark(state)}${time}</span>`
-      : status === "error" ? `<span class="line alert">${i("warning", 14)}上一轮出错</span>`
-      : status === "stopped" ? "已停止" : "";
+      : status === "error" || status === "stopped" ? `<span class="line member-outcome${status === "error" ? " alert" : ""}">${i(status === "error" ? "warning" : "stop", 14)}${note}</span>` : "";
     return `<article class="member ${state} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
-      <button class="member-summary" data-act="${expandable ? "expand" : "profile"}" ${expandable ? `aria-expanded="${open}"` : ""} ${Q.tip(title)}>
+      <button class="member-summary" data-act="expand" aria-expanded="${open}" ${Q.tip(title)}>
         <span class="portrait">${av(name, 28)}</span><b class="clip">${name}</b>
-        ${name === "lead" ? "<small>负责人</small>" : ""}${state ? "" : '<span class="fill"></span>'}${value}
+        ${name === "lead" ? "<small>负责人</small>" : !working ? `<small class="member-role clip">${esc(role)}</small>` : ""}
+        ${value}
       </button>
-      ${expandable ? `<div class="unfold" ${open ? "" : "inert"}><div><div class="member-body stack">
+      <div class="unfold" ${open ? "" : "inert"}><div><div class="member-body stack">
         ${detail}
-      </div></div></div>` : ""}
-      ${status === "error" ? btn("重试", "retry", "retry", "mini") : ""}
+        ${memberModel(name, working ? (live && run.context) : last?.context, working)}
+        <div class="line member-tools">
+          ${btn("成员详情", "profile", "person", "mini ghost member-details")}
+          <span class="fill"></span>
+          ${working ? btn("停止本轮", "stop", "stop", "mini ghost") : ""}
+        </div>
+      </div></div></div>
     </article>`;
   }
   const thinking = {
@@ -208,6 +220,13 @@
     ],
   };
   function roster(page) {
+    if (page === "idleMember" || page === "waitingMember") return [
+      ["lead", "idle"],
+      ["mira", "live"],
+      ["otto", "idle", { open: page === "idleMember" }],
+      ["iris", "idle", { waiting: waits.card, open: page === "waitingMember" }],
+      ["kai", "live"],
+    ];
     if (page === "liveCounts") return [
       ["lead", "idle"],
       ["mira", "live", { run: thinking }],
@@ -238,5 +257,5 @@
     return `<div class="line section-title"><div class="line section-caption"><h3 title="共 ${rows.length} 人">成员</h3>${Q.statusSummary(working, waiting)}</div>${tool("plus", "添加成员", "recruit", "mini")}</div>
       <div class="team-list" style="--team-count:${rows.length}">${rows.map((row) => member(...row)).join("")}</div>`;
   }
-  Object.assign(Q, { runs, waits, amount, tokenSum: sum, countHint, duration, elapsed, metrics, usage, workDuration, liveHint, progress, activity, currentActivity, member, members, roster });
+  Object.assign(Q, { runs, waits, amount, tokenSum: sum, countHint, duration, elapsed, metrics, usage, workDuration, liveHint, memberModel, progress, activity, currentActivity, member, members, roster });
 })();

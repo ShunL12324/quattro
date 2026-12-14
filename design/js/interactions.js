@@ -124,20 +124,11 @@
     const reserve = neighbour && rows.length > 6 ? stride(neighbour) : 0;
     const progress = $(".progress", member);
     const body = $(".member-body", member);
-    const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-    let room = Math.max(80, cap - fixed - reserve - fade - bottom);
-    // When usage opens at the bottom, start the viewport at a whole step.
-    if ($(".usage:not([hidden])", progress) && progress.scrollHeight > room) {
-      const origin = progress.getBoundingClientRect().top - progress.scrollTop;
-      for (const step of all(".recent .line, .member-tools", progress)) {
-        const remaining = progress.scrollHeight - Math.round(step.getBoundingClientRect().top - origin);
-        if (remaining <= room) {
-          room = remaining;
-          break;
-        }
-      }
+    if (progress) {
+      const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
+      const room = Math.max(20, cap - fixed - reserve - fade - bottom);
+      progress.style.maxHeight = room + "px";
     }
-    progress.style.maxHeight = room + "px";
     const bodyHeight = body.offsetHeight;
     const height = stride(member) + bodyHeight;
     let start = 0;
@@ -453,7 +444,7 @@
         break;
       case "logView":
         select(b);
-        all("[data-log]", b.closest(".sheet-dialog")).forEach((view) => (view.hidden = view.dataset.log !== key));
+        all("[data-log]", b.closest(".sheet-dialog, .profile-log")).forEach((view) => (view.hidden = view.dataset.log !== key));
         break;
       case "refreshModels": {
         const status = $('[role="status"]', b.parentElement);
@@ -495,18 +486,6 @@
         }
         break;
       }
-      case "usage": {
-        const expanded = b.getAttribute("aria-expanded") !== "true";
-        b.setAttribute("aria-expanded", expanded);
-        const progress = $(".progress", member);
-        $(".usage", progress).hidden = !expanded;
-        if (app) fitMember(member);
-        progress.scrollTop = expanded ? progress.scrollHeight : 0;
-        break;
-      }
-      case "retry":
-        member.outerHTML = Q.member(member.dataset.name, "busy");
-        break;
       case "retryRun":
         if (b.dataset.status) break;
         Q.verify(b, "正在重试", "已重试").then(() => {
