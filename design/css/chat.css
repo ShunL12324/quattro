@@ -184,8 +184,11 @@
   color: var(--text-3);
   min-width: 0;
 }
-.stream > :is(.event-line, .event-group) {
-  margin-inline-start: calc(var(--panel-row) + var(--md));
+/* events from the app sit centred in the conversation, apart from the messages' text column */
+.event-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .stream > :is(.event-line, .event-group) + :is(.event-line, .event-group) {
   margin-top: calc(var(--xs) - var(--section));
@@ -193,6 +196,7 @@
 .event-line {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--sm);
 }
 .event-text {
@@ -203,10 +207,10 @@
   max-width: 100%;
   width: fit-content;
   height: var(--compact);
-  margin-left: calc(-1 * var(--xs));
-  padding-inline: var(--xs);
+  padding-inline: var(--sm);
   white-space: nowrap;
-  border-radius: var(--r-row);
+  /* a capsule: its hover fill reads as rounded even where the fill is faint */
+  border-radius: calc(var(--compact) / 2);
 }
 .event-text :is(svg, .svgbox) {
   flex: none;
@@ -216,18 +220,12 @@
 }
 .event-actions {
   flex: none;
-  margin-left: auto;
   gap: var(--xs);
   color: var(--text-2);
 }
 .event-actions button {
   min-height: var(--compact);
   padding-inline: var(--sm);
-}
-@container (max-width: 610px) {
-  .stream > :is(.event-line, .event-group) {
-    margin-inline-start: calc(var(--panel-row) + var(--sm));
-  }
 }
 .sheet {
   position: relative;
