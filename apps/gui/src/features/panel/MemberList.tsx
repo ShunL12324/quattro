@@ -165,14 +165,14 @@ function MemberRow({
       <StatusMark state={state} />
       {live ? <Elapsed since={run.started_at} /> : waiting ? <WaitedTime w={waiting} /> : t("chat:run.preparing")}
     </span>
-  ) : m.status === "error" ? (
-    <span className="line alert">
-      <Icon name="warning" size={14} />
-      {t("list.error")}
+  ) : m.status === "error" || m.status === "stopped" ? (
+    // the row's outcome; the open card says it in its body instead (design/css/tasks.css)
+    <span className={`line member-outcome ${m.status === "error" ? "alert" : ""}`}>
+      <Icon name={m.status === "error" ? "warning" : "stop"} size={14} />
+      {t(m.status === "error" ? "list.error" : "list.stopped")}
     </span>
-  ) : m.status === "stopped" ? (
-    <small>{t("list.stopped")}</small>
   ) : null;
+  const idleFor = last?.ended_at ? Math.max(0, (now - Date.parse(last.ended_at)) / 1000) : null;
   return (
     <article ref={row} className={`member ${state} ${shown ? "open" : ""}`} data-status={live ? "live" : m.status}>
       <button type="button" className="member-summary" aria-expanded={shown} onClick={onToggle} {...tip(hint)}>
@@ -180,9 +180,9 @@ function MemberRow({
           <Avatar form={form} size="md" />
         </span>
         <b className="clip">{m.name}</b>
-        {/* an open card that is not working names the role beside the name (the lead's included) */}
         {m.is_lead && <small>{t("common:role.lead")}</small>}
-        {shown && !live && m.role && <small className="member-role clip">{m.role}</small>}
+        {/* an open card that is not working names the role beside the name (shown only open) */}
+        {!live && m.role && <small className="member-role clip">{m.role}</small>}
         {/* a state pushes itself to the end (.member-state); other values follow a filler */}
         {!state && <span className="fill" />}
         {value}
@@ -197,19 +197,19 @@ function MemberRow({
                 {waiting ? (
                   <WaitingFor w={waiting} />
                 ) : (
-                  <div className="line member-idle">
+                  <span className="member-idle">
                     {m.status === "error"
                       ? t("list.error")
                       : m.status === "stopped"
                         ? t("list.stopped")
                         : working
-                          ? t("chat:run.preparing")
-                          : last?.ended_at
-                            ? t("idle.since", {
-                                time: rough(Math.max(0, (now - Date.parse(last.ended_at)) / 1000)),
-                              })
-                            : t("idle.plain")}
-                  </div>
+                          ? t("idle.preparing")
+                          : idleFor === null
+                            ? t("idle.plain")
+                            : idleFor < 60
+                              ? t("idle.justNow")
+                              : t("idle.since", { time: rough(idleFor) })}
+                  </span>
                 )}
               </div>
             )}
@@ -330,7 +330,7 @@ function fit(member: HTMLElement, follow = true) {
   const fold = member.querySelector<HTMLElement>(".unfold");
   const body = member.querySelector<HTMLElement>(".member-body");
   const progress = member.querySelector<HTMLElement>(".progress");
-  if (!list || !fold || !body || !progress) return;
+  if (!list || !fold || !body) return;
   const style = getComputedStyle(list);
   const inset = parseFloat(style.paddingBlockStart) || 0;
   const bottom = parseFloat(style.paddingBlockEnd) || 0;
@@ -342,8 +342,9 @@ function fit(member: HTMLElement, follow = true) {
   const neighbour = before[before.length - 1] ?? rows[1];
   const cap = list.clientHeight;
   const reserve = neighbour && rows.length > 6 ? stride(neighbour) : 0;
-  const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-  progress.style.maxHeight = `${Math.max(20, cap - fixed - reserve - fade - bottom)}px`;
+  // only the history scrolls; a card without one is all fixed
+  const fixed = stride(member) + body.offsetHeight - (progress?.offsetHeight ?? 0);
+  if (progress) progress.style.maxHeight = `${Math.max(20, cap - fixed - reserve - fade - bottom)}px`;
   const bodyHeight = body.offsetHeight;
   const height = stride(member) + bodyHeight;
   let start = 0;

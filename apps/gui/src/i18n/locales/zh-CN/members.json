@@ -115,6 +115,8 @@
   },
   "idle": {
     "since": "已空闲 {{time}}",
-    "plain": "空闲"
+    "plain": "空闲",
+    "justNow": "刚刚空闲",
+    "preparing": "正在准备本轮"
   }
 }

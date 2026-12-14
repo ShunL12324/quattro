@@ -119,7 +119,10 @@
       "unreported": "暂未上报用量",
       "priorSteps": "之前的步骤",
       "changedCount_other": "已改动 {{count}} 个文件",
-      "lastContext": "上一轮上下文"
+      "lastContext": "上一轮上下文",
+      "turnContext": "本轮上下文",
+      "noData": "暂无数据",
+      "modelContext": "模型与上下文"
     },
     "nowShort": {
       "think": "思考中",

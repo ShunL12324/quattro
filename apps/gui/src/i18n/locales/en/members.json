@@ -124,6 +124,8 @@
   },
   "idle": {
     "since": "Idle for {{time}}",
-    "plain": "Idle"
+    "plain": "Idle",
+    "justNow": "Just went idle",
+    "preparing": "Preparing the turn"
   }
 }

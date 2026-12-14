@@ -276,23 +276,26 @@ export function Progress({ run, recent, current }: { run: Run; recent: Action[] 
         <NowLine action={current} now compact />
         <RunCounts run={run} />
       </div>
-      <div className="progress stack">
-        {run.files.length > 0 && (
-          <span className="changed" tabIndex={0} {...tip(run.files.map(fileName).join("\n"))}>
-            {t("run.usage.changedCount", { count: run.files.length })}
-          </span>
-        )}
-        {prior.length > 0 && (
-          <div className="stack recent" role="list" aria-label={t("run.usage.priorSteps")}>
-            {prior.map((a, j) => (
-              <div key={j} className="line" role="listitem" title={`${t(`run.action.${a.kind}`)} ${a.target}`.trim()}>
-                {t(`run.action.${a.kind}`)}
-                <span className="clip fill">{subject(a, false)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {/* the history scrolls; a turn with none yet has no middle */}
+      {(run.files.length > 0 || prior.length > 0) && (
+        <div className="progress stack">
+          {run.files.length > 0 && (
+            <span className="changed" tabIndex={0} {...tip(run.files.map(fileName).join("\n"))}>
+              {t("run.usage.changedCount", { count: run.files.length })}
+            </span>
+          )}
+          {prior.length > 0 && (
+            <div className="stack recent" role="list" aria-label={t("run.usage.priorSteps")}>
+              {prior.map((a, j) => (
+                <div key={j} className="line" role="listitem" title={`${t(`run.action.${a.kind}`)} ${a.target}`.trim()}>
+                  {t(`run.action.${a.kind}`)}
+                  <span className="clip fill">{subject(a, false)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -312,22 +315,26 @@ export function ModelRow({
 }) {
   const { t } = useTranslation("chat");
   const { models } = useModels(m.engine);
-  const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
   const model = m.model ? models.find((x) => x.id === m.model) : models.find((x) => x.default);
-  const name = model?.label ?? m.model ?? engine;
+  const name = model?.label ?? m.model ?? ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
   const word = t("run.usage.context");
   const value = context
     ? context.size
       ? `${amount(context.used)} / ${amount(context.size)}`
       : `${word} ${amount(context.used)}`
     : `${word} —`;
-  const which = last ? t("run.usage.lastContext") : word;
-  const hint = [
-    m.model ? `${engine} · ${m.model}` : engine,
-    context ? `${which} ${exact(context.used)}${context.size ? ` / ${exact(context.size)}` : ""}` : `${which} —`,
-  ].join("\n");
+  const which = t(last ? "run.usage.lastContext" : "run.usage.turnContext");
+  const amounts = context
+    ? t("run.usage.tokens", { n: `${exact(context.used)}${context.size ? ` / ${exact(context.size)}` : ""}` })
+    : t("run.usage.noData");
   return (
-    <div className="line member-model" tabIndex={0} {...tip(hint)}>
+    <div
+      className="line member-model"
+      role="group"
+      aria-label={t("run.usage.modelContext")}
+      tabIndex={0}
+      {...tip(`${m.model ?? name} · ${which} ${amounts}`)}
+    >
       <EngineMark id={m.engine} size={14} />
       <span className="clip fill">{name}</span>
       {context?.size ? (
