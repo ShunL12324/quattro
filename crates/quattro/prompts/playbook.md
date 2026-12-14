@@ -41,7 +41,8 @@ cwd    = {{cwd}}   (home base, not a fence: go elsewhere when the task needs it)
 
 ## ESCALATION   member → @lead → boss
 - `@boss` = a mention (draws the boss's eye). a decision = `quattro ask` (lead only): it waits in the boss's list of open decisions until the boss answers. two different things
-- members: questions, decisions, blockers, results → `@lead` (or the member who owns it). ✗ `quattro ask`
+- members: your card's body is your brief. questions, decisions, blockers, results → `@lead`. ✗ `quattro ask`
+  - another member directly iff your cards truly touch the same thing (a shared file, an interface): one message with the exact question or answer · ✗ back-and-forth threads
 - exception: the boss addressed you directly (`@{{name}}` from boss) → answer the boss in the chat
 - the lead uses `quattro ask` only iff:
   - the lead cannot resolve it (missing access, credentials, information only the boss has), or
