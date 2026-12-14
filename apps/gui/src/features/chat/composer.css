@@ -145,10 +145,15 @@
   pointer-events: none;
 }
 
+/* a token reads as a chip: its tint reaches 4 px past the text on each side and 2 px above and
+ * below. The padding is taken back by a negative margin, so the mirror's text stays under the
+ * textarea's and neither the caret nor the baseline moves. */
 .composer-mirror :is(.tok-at, .tok-task) {
+  margin-inline: calc(-1 * var(--hair));
+  padding-inline: var(--hair);
   border-radius: var(--r-inline);
   background: var(--surface-press);
-  box-shadow: 0 0 0 2px var(--surface-press);
+  box-shadow: 0 0 0 var(--hair) var(--surface-press);
 }
 
 .composer-textarea {
