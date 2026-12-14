@@ -198,8 +198,12 @@
     for (const c of containers) {
       if (!visible(c)) continue;
       const found = [];
-      for (const sel of parts)
-        for (const el of c.querySelectorAll(sel)) if (visible(el)) found.push([sel, el, ink(el)]);
+      // a part written "box:<selector>" is measured by its box instead of its ink
+      for (const sel of parts) {
+        const byBox = sel.startsWith("box:");
+        for (const el of c.querySelectorAll(byBox ? sel.slice(4) : sel))
+          if (visible(el)) found.push([sel, el, byBox ? el.getBoundingClientRect() : ink(el)]);
+      }
       if (found.length < 2) continue;
       const values = found.map(([, , r]) => (side === "left" ? r.left : r.right));
       const ref = side === "left" ? Math.min(...values) : Math.max(...values);
@@ -321,6 +325,66 @@
     return out;
   }
 
+  /** A button's icon and text keep at least `min` px from the left and right edges of its box, so a
+   *  fill never starts right at the ink (boss #6485, lib button-padding). Text cut by an ellipsis
+   *  counts up to where it is cut. Skipped: inline text links, and icon-only buttons whose icon is
+   *  centred (tool squares). A candidate is marked `data-layout-pad`; the scenario then hovers it
+   *  and keeps the finding only when the button itself paints a fill (`painted`), since some row
+   *  buttons hand their hover fill to a padded parent. */
+  let padSeq = 0;
+  function padded(els, min = 4) {
+    const out = [];
+    for (const el of els) {
+      if (!visible(el) || getComputedStyle(el).display === "inline") continue;
+      const r = el.getBoundingClientRect();
+      // the box a part is cut by: its nearest clipping ancestor inside the button, else the button
+      const cut = (node) => {
+        for (let p = node.parentElement; p && p !== el; p = p.parentElement)
+          if (clips(getComputedStyle(p))) return p.getBoundingClientRect();
+        return r;
+      };
+      const clamp = (part, c) => {
+        const left = Math.max(part.left, c.left);
+        return new DOMRect(left, part.top, Math.max(0, Math.min(part.right, c.right) - left), part.height);
+      };
+      const icons = [...el.querySelectorAll("svg")].filter(visible).map((svg) => clamp(svgInk(svg), cut(svg)));
+      const text = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim() || !visible(n.parentElement)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const c = cut(n);
+        text.push(...[...range.getClientRects()].filter((q) => q.width > 0).map((q) => clamp(q, c)));
+      }
+      const parts = [...icons, ...text].filter((q) => q.width > 0);
+      if (!parts.length) continue;
+      const left = Math.min(...parts.map((q) => q.left)) - r.left;
+      const right = r.right - Math.max(...parts.map((q) => q.right));
+      if (!text.length && Math.abs(left - right) <= 1) continue;
+      if (Math.min(left, right) < min - TOL) {
+        const pad = ++padSeq;
+        el.dataset.layoutPad = String(pad);
+        out.push({
+          check: "button padding",
+          detail: `${name(el)}: ink ${left.toFixed(1)} px from the left edge, ${right.toFixed(1)} px from the right (min ${min})`,
+          box: box(r, 4),
+          pad,
+        });
+      }
+    }
+    return out;
+  }
+
+  /** Whether an element paints a plate of its own right now: a fill, a border or a shadow. */
+  function painted(el) {
+    const c = getComputedStyle(el);
+    const clear = (v) => v === "transparent" || /[,/]\s*0\)$/.test(v);
+    return (
+      !clear(c.backgroundColor) || c.boxShadow !== "none" || (c.borderLeftWidth !== "0px" && !clear(c.borderLeftColor))
+    );
+  }
+
   const $$ = (sel) => [...document.querySelectorAll(sel)].filter(visible);
   window.__layout = {
     visible,
@@ -334,6 +398,8 @@
     axis,
     corners,
     centred,
+    padded,
+    painted,
     $$,
   };
 })();

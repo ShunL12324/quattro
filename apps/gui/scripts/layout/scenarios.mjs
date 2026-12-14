@@ -4,15 +4,17 @@
 // Add a scenario here for a new screen, or one that returns a finding when something moves
 // (a scroll anchor, a press) for a regression.
 
+// every scenario also sweeps its buttons for ink that touches the button's edge (lib button-padding)
 const all = (root) => [
   ["overflow", root],
   ["overlap", root],
+  ["padded", `${root} :is(.btn, .tool, button)`],
 ];
 const ROW_SCALE = [32, 36, 44];
 
 /** Runs a list of [check, selector, ...args] over the page and returns their findings. */
 async function checks(page, list) {
-  return page.evaluate((list) => {
+  const found = await page.evaluate((list) => {
     const out = [];
     const pick = (sel) => [...document.querySelectorAll(sel)].filter(window.__layout.visible);
     for (const [check, sel, ...args] of list) {
@@ -22,6 +24,37 @@ async function checks(page, list) {
     }
     return out;
   }, list);
+  return confirmPadding(page, found);
+}
+
+/** Keeps a "button padding" finding only when the button paints its own plate at rest or under
+ *  the pointer (a row button may hand its hover fill to a padded parent). */
+async function confirmPadding(page, found) {
+  const out = [];
+  for (const f of found) {
+    if (f.pad === undefined) {
+      out.push(f);
+      continue;
+    }
+    const sel = `[data-layout-pad="${f.pad}"]`;
+    const paints = () => page.evaluate((sel) => window.__layout.painted(document.querySelector(sel)), sel);
+    let hit = await paints();
+    if (!hit) {
+      await page.hover(sel, { timeout: 2000 }).catch(() => {});
+      await page.waitForTimeout(150);
+      hit = await paints();
+      // capture the crop while the fill shows
+      if (hit) {
+        const { x, y, width, height } = f.box;
+        const clip = { x: Math.max(0, x), y: Math.max(0, y), width, height };
+        f.png = await page.screenshot({ clip }).catch(() => null);
+      }
+      await page.mouse.move(2, 2);
+    }
+    delete f.pad;
+    if (hit) out.push(f);
+  }
+  return out;
 }
 
 const tab = async (page, label) => {
@@ -51,7 +84,8 @@ export const SCENARIOS = [
           ".member.open",
           "right",
           [
-            ".member-state time",
+            // the time is a fixed, left-aligned column (#card-485): its box edge lines up, not its ink
+            "box:.member-state time",
             ".progress-now > :last-child",
             ".run-stats > svg",
             ".member-tools > .btn:last-of-type",
@@ -79,7 +113,7 @@ export const SCENARIOS = [
           "axis",
           ".member.open",
           ".portrait",
-          [".member-model svg", ".progress-now .action svg", ".waiting-for svg"],
+          [".member-model svg", ".progress-now .action svg", ".waiting-for svg", ".member-details svg"],
           "open member card",
         ],
         ["rowHeights", ".member:not(.open) .member-summary", ROW_SCALE],
