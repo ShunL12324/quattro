@@ -38,12 +38,6 @@
   transition-duration: var(--touch);
 }
 
-.panel-tab-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* the open tab: it scrolls on its own; an edge fades only while there is more beyond it */
 .panel-tab {
   --row-pad: var(--panel-inset);

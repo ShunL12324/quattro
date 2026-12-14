@@ -1,6 +1,5 @@
-// Segmented control (design/css/controls.css .seg, design/js/flow.js select()): the selected
-// segment paints its own plate; on a change a temporary plate travels from the old segment to the
-// new one (a FLIP of position and width), then gives way to the selected segment's own plate.
+// The moving selection uses the label bounds for panel underlines and the whole button
+// for segmented plates. The kit hands the paint back to the active item on arrival.
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { animate } from "../design/motion";
@@ -36,14 +35,17 @@ export function Seg<T extends string>({
     const before = shown.current;
     shown.current = value;
     if (!seg || before === value) return;
-    const pick = (v: string) => seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
-    const btn = pick(value);
-    // from a plate still on its way, else from the segment selected before
+    const pick = (v: string) => {
+      const button = seg.querySelector<HTMLElement>(`button[data-v="${CSS.escape(v)}"]`);
+      return button?.querySelector<HTMLElement>(".panel-tab-label") ?? button;
+    };
+    const target = pick(value);
+    // A second press continues from the in-flight indicator.
     const moving = seg.querySelector<HTMLElement>(":scope > .thumb");
     const first = (moving ?? pick(before))?.getBoundingClientRect();
     seg.querySelectorAll(":scope > .thumb").forEach((t) => t.remove());
-    if (!btn || !first?.width || !btn.offsetWidth) return;
-    const end = btn.getBoundingClientRect();
+    if (!target || !first?.width || !target.offsetWidth) return;
+    const end = target.getBoundingClientRect();
     const bounds = seg.getBoundingClientRect();
     const plate = document.createElement("span");
     plate.className = "thumb";
