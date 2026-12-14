@@ -65,7 +65,7 @@
   max-width: 70%;
 }
 
-:is(.action, .usage, .model-label) .clip {
+:is(.action, .usage) .clip {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -118,14 +118,4 @@
   height: 4px;
   border-radius: 4px;
   background: var(--text-3);
-}
-
-/* engine mark and model name */
-.model-label {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-  color: var(--text-3);
-  white-space: nowrap;
 }

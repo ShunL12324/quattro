@@ -112,5 +112,9 @@
     "worked": "已工作 {{time}}",
     "waited": "已等 {{time}}",
     "wakes": "{{time}}唤醒"
+  },
+  "idle": {
+    "since": "已空闲 {{time}}",
+    "plain": "空闲"
   }
 }

@@ -314,6 +314,7 @@ export interface Resources {
         "priorSteps": "Earlier steps";
         "changedCount_one": "{{count}} file changed";
         "changedCount_other": "{{count}} files changed";
+        "lastContext": "Last turn's context";
       };
       "nowShort": {
         "think": "Thinking";
@@ -646,6 +647,10 @@ export interface Resources {
       "worked": "Working for {{time}}";
       "waited": "Waiting for {{time}}";
       "wakes": "Wakes {{time}}";
+    };
+    "idle": {
+      "since": "Idle for {{time}}";
+      "plain": "Idle";
     };
   };
   "notices": {

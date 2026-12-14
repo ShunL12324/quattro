@@ -193,6 +193,7 @@
  * …); the app draws an icon inside a .svgbox, which takes the portrait's width here */
 .progress-now .action > .svgbox,
 .waiting-for > .svgbox,
+.member-model > .svgbox,
 .member-tools > .run-stats > .svgbox,
 .waiting .member-tools .btn > .svgbox {
   display: grid;

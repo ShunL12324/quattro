@@ -121,5 +121,9 @@
     "worked": "Working for {{time}}",
     "waited": "Waiting for {{time}}",
     "wakes": "Wakes {{time}}"
+  },
+  "idle": {
+    "since": "Idle for {{time}}",
+    "plain": "Idle"
   }
 }
