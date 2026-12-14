@@ -217,6 +217,63 @@
     return out;
   }
 
+  /** Every block of a message starts at the message's text edge, measured on its painted box (a hover
+   *  plate, a card, a panel): the by-line, quote, text, attachments, the run line and its unfolded
+   *  panel. `blocks`: selectors inside each message's column, besides its direct children. */
+  function blockEdges(columns, blocks) {
+    const out = [];
+    for (const col of columns) {
+      if (!visible(col)) continue;
+      const ref = col.getBoundingClientRect().left + parseFloat(getComputedStyle(col).paddingLeft || "0");
+      const parts = [...col.children, ...blocks.flatMap((sel) => [...col.querySelectorAll(sel)])].filter(visible);
+      const off = parts.filter((el) => Math.abs(el.getBoundingClientRect().left - ref) > TOL);
+      if (off.length)
+        out.push({
+          check: "block edge",
+          detail: `message blocks off the text edge ${ref.toFixed(1)}: ${off
+            .map((el) => `${name(el)} at ${el.getBoundingClientRect().left.toFixed(1)}`)
+            .join(", ")}`,
+          box: box(col.getBoundingClientRect(), 2),
+        });
+    }
+    return out;
+  }
+
+  /** Within each container, the drawn ink of each `parts` icon is centred on `ref` (±1 px), and the
+   *  icon actually draws something. */
+  function axis(containers, ref, parts, label) {
+    const out = [];
+    for (const c of containers) {
+      if (!visible(c)) continue;
+      const r = c.querySelector(ref);
+      if (!r || !visible(r)) continue;
+      const rb = r.getBoundingClientRect();
+      const centre = rb.left + rb.width / 2;
+      for (const sel of parts)
+        for (const el of c.querySelectorAll(sel)) {
+          if (!visible(el)) continue;
+          const drawn = el.querySelectorAll("path, circle, rect, polygon, ellipse, line, polyline").length;
+          if (!drawn) {
+            out.push({
+              check: "icon drawn",
+              detail: `${label}: ${sel} draws nothing`,
+              box: box(el.getBoundingClientRect(), 4),
+            });
+            continue;
+          }
+          const i = svgInk(el);
+          const at = i.left + i.width / 2;
+          if (Math.abs(at - centre) > 1)
+            out.push({
+              check: "icon axis",
+              detail: `${label}: ${sel} centred at ${at.toFixed(1)} vs ${ref} at ${centre.toFixed(1)}`,
+              box: box(el.getBoundingClientRect(), 4),
+            });
+        }
+    }
+    return out;
+  }
+
   /** All four corners of each element have the same radius. */
   function corners(els, expected) {
     const out = [];
@@ -265,5 +322,18 @@
   }
 
   const $$ = (sel) => [...document.querySelectorAll(sel)].filter(visible);
-  window.__layout = { visible, ink, overflow, overlap, rowHeights, iconCentre, edges, corners, centred, $$ };
+  window.__layout = {
+    visible,
+    ink,
+    overflow,
+    overlap,
+    rowHeights,
+    iconCentre,
+    edges,
+    blockEdges,
+    axis,
+    corners,
+    centred,
+    $$,
+  };
 })();

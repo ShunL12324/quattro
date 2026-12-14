@@ -325,7 +325,6 @@
   flex-wrap: wrap;
   gap: 0 var(--sm);
   padding-inline: var(--xs);
-  margin-left: calc(-1 * var(--xs));
 }
 .steps .metrics > span:nth-child(2) {
   min-width: calc(80px + var(--md));
