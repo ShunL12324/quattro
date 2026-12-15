@@ -1,14 +1,20 @@
+/* Library organizer kit primitives (「银雕」). Owned by slice D8 (#card-558). */
+:root {
+  --organizer-row: 46px;
+  --organizer-flight-w: 30px;
+}
+
 .organizer {
-  gap: var(--md);
-  padding: var(--sm) var(--row-pad);
+  gap: var(--u5);
+  padding: var(--u4) var(--row-pad);
 }
 .organizer .collection,
 .candidate {
-  padding: 0 var(--md);
+  padding: 0 var(--u5);
   text-align: left;
   width: 100%;
-  border-radius: var(--r-row);
-  height: 46px;
+  border-radius: var(--r2);
+  height: var(--organizer-row);
   gap: var(--row-pad);
 }
 .organizer .collection {
@@ -30,7 +36,7 @@
   pointer-events: none;
 }
 .new-folder {
-  height: 46px;
+  height: var(--organizer-row);
 }
 .doc-move {
   align-items: flex-end;
@@ -65,7 +71,7 @@
 }
 :where(.organizer) .slot {
   position: relative;
-  height: 46px;
+  height: var(--organizer-row);
   transition: height 430ms var(--flow);
 }
 :where(.organizer) .slot:has(.paper-layer) {
@@ -119,28 +125,29 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: var(--text-1);
-  color: var(--surface-panel);
-  padding: 0 var(--sm) 0 var(--md);
-  border-radius: var(--r-row);
+  background: var(--key);
+  color: var(--on-key);
+  padding: 0 var(--u4) 0 var(--u5);
+  border-radius: var(--r2);
 }
 .batch-undo .btn.ghost {
-  color: var(--text-1);
-  background: var(--surface-panel);
+  color: var(--ink);
+  background: var(--layer);
 }
 .batch-undo .btn.ghost:hover {
-  background: var(--inset);
+  background: var(--surface-lift);
 }
 .paper-flight {
   position: fixed;
-  z-index: 20;
+  z-index: var(--z-toast);
   pointer-events: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: var(--regular);
-  border-radius: var(--r-card);
-  background: var(--surface-float);
+  width: var(--organizer-flight-w);
+  height: var(--hit);
+  border-radius: var(--r3);
+  background: var(--float);
+  box-shadow: var(--overlay);
 }
 .organizer .hint {
   padding: var(--xs) 0;
