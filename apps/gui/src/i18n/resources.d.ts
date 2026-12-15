@@ -157,6 +157,12 @@ export interface Resources {
       "openExternal": "Open with the system's app";
       "failed": "This image could not be loaded";
     };
+    "inbox": {
+      "loading": "Loading pending decisions…";
+      "emptyTitle": "All caught up";
+      "emptyBody": "New decisions from any group will appear here.";
+      "openInGroup": "Open {{group}} for context";
+    };
   };
   "changes": {
     "loading": "Loading…";
@@ -361,7 +367,7 @@ export interface Resources {
       "waiting": "Your call";
       "options": "Options";
       "recommended": "Suggested";
-      "otherReply": "Other reply";
+      "otherReply": "Or type another reply…";
       "confirm": "Confirm";
       "sending": "Sending your answer";
       "reply": "Reply";
