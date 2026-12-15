@@ -10,6 +10,7 @@ import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
 import { animate, reveal } from "../../design/motion";
 import { type Card, errorText, type Message } from "../../lib/api";
+import { sizesItself } from "../../lib/fieldSizing";
 import { askPrompt, plain } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { MarkdownBody } from "./Markdown";
@@ -160,8 +161,9 @@ export function Decision({
           onChange={(e) => {
             setText(e.target.value);
             if (e.target.value) setPicked(null);
-            // grows with what is typed, up to four lines (then it scrolls); also where field-sizing is
-            // not supported
+            // grows with what is typed, up to four lines (then it scrolls); by script only where
+            // field-sizing is not supported
+            if (sizesItself) return;
             const el = e.target;
             el.style.height = "";
             el.style.height = `${el.scrollHeight}px`;

@@ -10,11 +10,22 @@ export type Easing = "ease" | "settle" | "flow";
 
 const root = () => document.documentElement;
 
-/** The current value of a design token (`token("step")` → "260ms"). */
-export const token = (name: string) =>
-  getComputedStyle(root())
-    .getPropertyValue("--" + name)
-    .trim();
+// The motion tokens are static on :root (design/css/tokens.css), so each is read once. A read right
+// after a commit forced a style recalc of the whole page before every animation (#card-498). An
+// empty value (stylesheet not applied yet) is not kept.
+const tokens = new Map<string, string>();
+
+/** The value of a design token (`token("step")` → "260ms"). */
+export const token = (name: string) => {
+  let value = tokens.get(name);
+  if (value === undefined) {
+    value = getComputedStyle(root())
+      .getPropertyValue("--" + name)
+      .trim();
+    if (value) tokens.set(name, value);
+  }
+  return value;
+};
 
 /** Whether the app's motion setting is "reduce". */
 export const reduced = () => root().dataset.motion === "reduce";

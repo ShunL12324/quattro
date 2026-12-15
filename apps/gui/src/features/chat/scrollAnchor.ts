@@ -10,7 +10,17 @@
 /** The message row the reader sees at the top of the view, by element id, and its distance from the top. */
 export type ScrollAnchor = { id: string; offset: number } | null;
 
-const reverse = (history: HTMLElement) => getComputedStyle(history).flexDirection === "column-reverse";
+// The direction comes from a static CSS rule, so it is read once per scroller: a computed-style read on
+// every scroll event forced a style recalc of the whole conversation (#card-498).
+const direction = new WeakMap<HTMLElement, boolean>();
+function reverse(history: HTMLElement) {
+  let reversed = direction.get(history);
+  if (reversed === undefined) {
+    reversed = getComputedStyle(history).flexDirection === "column-reverse";
+    direction.set(history, reversed);
+  }
+  return reversed;
+}
 
 /** Whether the browser's scroll anchoring holds the rows in view (the scroller then runs from the top). */
 export const anchors = (history: HTMLElement) => !reverse(history);

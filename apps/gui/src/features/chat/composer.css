@@ -137,10 +137,12 @@
   overflow-wrap: anywhere;
 }
 
+/* the mirror keeps the textarea's scrollbar gutter, so both wrap the text at the same width */
 .composer-mirror {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  scrollbar-gutter: stable;
   color: transparent;
   pointer-events: none;
 }
