@@ -185,6 +185,9 @@ export interface Resources {
     "recentCommits": "Recent commits";
     "noDiff": "No differences";
     "noFileInVersion": "File not present in this version";
+    "showAllLines_one": "Show all {{count}} line";
+    "showAllLines_other": "Show all {{count}} lines";
+    "truncated": "Diff was truncated.";
     "kind": {
       "repo": "Repo";
       "nested": "Nested repo";

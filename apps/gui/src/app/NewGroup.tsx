@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { GroupMark, Icon } from "../design";
 import { useDefaultEngine } from "../features/members/models";
 import { type Setup, SetupFields } from "../features/members/setup";
-import { errorText, inTauri } from "../lib/api";
+import { errorText, inTauri, isRemote } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
@@ -74,7 +74,14 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const previewKey = name.trim() || dirName(cwd) || "new-group";
+  // Preview the mark the created local group will receive (stable while typing, keyed by id).
+  const nextGroupId = useStore((s) => {
+    let max = 0;
+    for (const g of s.groups) {
+      if (!isRemote(g.id) && g.id > max) max = g.id;
+    }
+    return max + 1;
+  });
 
   return (
     <Dialog
@@ -91,7 +98,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       <div className="dialog-form">
         <div className="new-heading">
           <span className="group-emblem group-emblem--lg" aria-hidden="true">
-            <GroupMark id={previewKey} />
+            <GroupMark id={nextGroupId} />
           </span>
           <div className="fill">
             <Field label={t("newGroup.name.label")} htmlFor="new-name">
