@@ -881,6 +881,14 @@ export interface Resources {
       "theme": "Theme";
       "dark": "Dark";
       "light": "Light";
+      "uiSize": "UI font size";
+      "uiSizeHelp": "Scale rail, panels and controls ({{min}}–{{max}} px, default {{def}} px)";
+      "chatSize": "Chat message font size";
+      "chatSizeHelp": "Scale message bodies, markdown and code in chat ({{min}}–{{max}} px, default {{def}} px)";
+      "decreaseSize": "Decrease {{label}}";
+      "increaseSize": "Increase {{label}}";
+      "resetSize": "Reset {{label}} to default ({{px}} px)";
+      "pxUnit": "px";
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
       "reduceMotion": "Reduce motion";
     };

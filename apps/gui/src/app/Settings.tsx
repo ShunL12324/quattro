@@ -10,7 +10,19 @@ import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
 import { fullTime } from "../lib/format";
 import { channelName, hoursUntil } from "../lib/im";
-import { type NotifyPref, setPref, type ThemePref, usePrefs } from "../lib/prefs";
+import {
+  CHAT_SIZE_MAX,
+  CHAT_SIZE_MIN,
+  clampFontSize,
+  DEFAULT_CHAT_SIZE,
+  DEFAULT_UI_SIZE,
+  type NotifyPref,
+  setPref,
+  type ThemePref,
+  UI_SIZE_MAX,
+  UI_SIZE_MIN,
+  usePrefs,
+} from "../lib/prefs";
 import { actions, type SettingsSection, useStore } from "../lib/store";
 import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate, useUpdate } from "../lib/updater";
 import { DialogLayer } from "../ui/Dialog";
@@ -60,6 +72,107 @@ function ThemeCards({ value, onChange }: { value: ThemePref; onChange: (v: Theme
           </span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Pixel stepper + numeric input (UI font size / chat message font size, applied live). */
+function PxStepper({
+  label,
+  value,
+  min,
+  max,
+  defaultValue,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  defaultValue: number;
+  onChange: (next: number) => void;
+}) {
+  const { t } = useTranslation("settings");
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? String(value);
+
+  const commit = (raw: string) => {
+    setDraft(null);
+    if (!raw.trim()) return;
+    onChange(clampFontSize(raw, min, max, value));
+  };
+
+  const step = (delta: number) => {
+    setDraft(null);
+    onChange(clampFontSize(value + delta, min, max, value));
+  };
+
+  return (
+    <div className="px-control">
+      {value !== defaultValue && (
+        <button
+          type="button"
+          className="ib mini px-reset"
+          aria-label={t("appearance.resetSize", { label, px: defaultValue })}
+          {...tip(t("appearance.resetSize", { label, px: defaultValue }))}
+          onClick={() => {
+            setDraft(null);
+            onChange(defaultValue);
+          }}
+        >
+          <Icon name="retry" size={14} />
+        </button>
+      )}
+      <div className="px-stepper">
+        <button
+          type="button"
+          className="px-step"
+          disabled={value <= min}
+          aria-label={t("appearance.decreaseSize", { label })}
+          onClick={() => step(-1)}
+        >
+          <Icon name="minus" size={14} />
+        </button>
+        <label className="px-field">
+          <input
+            type="number"
+            className="px-value"
+            min={min}
+            max={max}
+            step={1}
+            inputMode="numeric"
+            aria-label={label}
+            value={shown}
+            onChange={(e) => {
+              const next = e.target.value;
+              setDraft(next);
+              const parsed = Number(next);
+              if (/^\d+$/.test(next) && parsed >= min && parsed <= max) onChange(parsed);
+            }}
+            onBlur={(e) => commit(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit(e.currentTarget.value);
+              } else if (e.key === "Escape") {
+                setDraft(null);
+              }
+            }}
+          />
+          <span className="px-unit" aria-hidden="true">
+            {t("appearance.pxUnit")}
+          </span>
+        </label>
+        <button
+          type="button"
+          className="px-step"
+          disabled={value >= max}
+          aria-label={t("appearance.increaseSize", { label })}
+          onClick={() => step(1)}
+        >
+          <Icon name="plus" size={14} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -502,6 +615,36 @@ export function Settings() {
                       // each language by its own name, never translated (a wrong pick can always be undone)
                       ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
                     ]}
+                  />
+                </Row>
+                <Row
+                  title={t("appearance.uiSize")}
+                  help={t("appearance.uiSizeHelp", { min: UI_SIZE_MIN, max: UI_SIZE_MAX, def: DEFAULT_UI_SIZE })}
+                >
+                  <PxStepper
+                    label={t("appearance.uiSize")}
+                    value={prefs.uiSize}
+                    min={UI_SIZE_MIN}
+                    max={UI_SIZE_MAX}
+                    defaultValue={DEFAULT_UI_SIZE}
+                    onChange={(v) => setPref("uiSize", v)}
+                  />
+                </Row>
+                <Row
+                  title={t("appearance.chatSize")}
+                  help={t("appearance.chatSizeHelp", {
+                    min: CHAT_SIZE_MIN,
+                    max: CHAT_SIZE_MAX,
+                    def: DEFAULT_CHAT_SIZE,
+                  })}
+                >
+                  <PxStepper
+                    label={t("appearance.chatSize")}
+                    value={prefs.chatSize}
+                    min={CHAT_SIZE_MIN}
+                    max={CHAT_SIZE_MAX}
+                    defaultValue={DEFAULT_CHAT_SIZE}
+                    onChange={(v) => setPref("chatSize", v)}
                   />
                 </Row>
                 <Row title={t("appearance.reduceMotion")} help={t("appearance.motionHelp")}>
