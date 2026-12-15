@@ -12,23 +12,33 @@ export function focusComposer() {
 
 export const chatMessageId = (groupId: number, id: number) => `g${groupId}-m${id}`;
 
-/** Reveal a quoted message, decision or task reference, even outside the mounted history. */
+/** Each open conversation's way to bring one of its messages into its drawn rows (its list is virtual:
+ *  only the rows near the view are in the page). */
+const revealers = new Map<number, (id: number) => Promise<HTMLElement | null>>();
+export function registerReveal(groupId: number, reveal: (id: number) => Promise<HTMLElement | null>) {
+  revealers.set(groupId, reveal);
+  return () => {
+    if (revealers.get(groupId) === reveal) revealers.delete(groupId);
+  };
+}
+
+/** Reveal a quoted message, decision or task reference, even outside the loaded history. */
 export async function focusChatMessage(groupId: number, id: number, behavior: ScrollBehavior) {
-  const find = () => document.getElementById(chatMessageId(groupId, id));
-  let row = find();
-  if (!row) {
+  let row = document.getElementById(chatMessageId(groupId, id));
+  if (row) row.scrollIntoView({ block: "center", behavior });
+  else {
     try {
+      // older pages first when it is further back than the loaded history
       await actions.loadThrough(groupId, id);
     } catch (err) {
       actions.fail(errorText(err));
       return;
     }
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    row = find();
+    if (getState().active !== groupId) return;
+    row = (await revealers.get(groupId)?.(id)) ?? null;
   }
   if (!row || getState().active !== groupId || getState().view !== "chat") return;
   row.focus({ preventScroll: true });
-  row.scrollIntoView({ block: "center", behavior });
   return row;
 }
 
