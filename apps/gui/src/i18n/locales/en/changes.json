@@ -79,5 +79,10 @@
     "openDiff": "View diff",
     "actions": "Commit actions",
     "worktreeTitle": "{{branch}} · {{owner}}"
-  }
+  },
+  "viewDiff": "View diff",
+  "copyPath": "Copy path",
+  "copySha": "Copy commit SHA",
+  "copyCommit": "Copy commit message",
+  "changeActions": "Change actions"
 }

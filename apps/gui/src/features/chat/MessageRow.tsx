@@ -13,7 +13,8 @@ import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
-import { type Action, Actions as Menu } from "../../ui/Actions";
+import { type Action, ContextMenu } from "../../ui/Actions";
+import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { Decision } from "./Decision";
 import { Files } from "./Files";
@@ -22,40 +23,17 @@ import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
 import { useNear, useRun } from "./runs";
 import { Steps } from "./Steps";
 
-/** A message's actions (design .actions): reply at hand; copying and keeping its files in the library
- *  in its actions menu. A copy says so in place for a moment. */
-function MessageActions({ m, groupId }: { m: Message; groupId: number }) {
-  const { t } = useTranslation(["chat", "common"]);
-  const api = useStore((s) => s.api);
-  const [copied, setCopied] = useState(0);
-  // the confirmation goes again after a moment (a second copy restarts it)
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(0), 1200);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(askPrompt(m));
-      setCopied((n) => n + 1);
-    } catch (e) {
-      actions.fail(String((e as Error).message || t("message.copyFailed")));
-    }
-  };
-  const items: Action[] = [
-    { id: "copy", label: t("message.copy"), icon: "copy", key: "C", onSelect: () => void copy() },
-  ];
-  if (m.attachments.length > 0 && api)
-    // its files kept in the group library (the library's notice in the chat confirms it)
-    items.push({
-      id: "save",
-      label: t("message.saveToLibrary"),
-      icon: "library",
-      key: "S",
-      onSelect: () => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e))),
-    });
+/** Primary hover action (reply) + transient copied confirmation, kept inside the row's own space.
+ *  Secondary actions (copy, save to library, view member profile) live in the row's right-click menu. */
+function MessageActions({ m, groupId, copied }: { m: Message; groupId: number; copied: number }) {
+  const { t } = useTranslation("chat");
   return (
     <span className="actions line" role="toolbar" aria-label={t("message.actions")}>
+      {copied > 0 && (
+        <small className="copied" role="status">
+          {t("message.copied")}
+        </small>
+      )}
       <button
         type="button"
         className="tool mini"
@@ -65,12 +43,6 @@ function MessageActions({ m, groupId }: { m: Message; groupId: number }) {
       >
         <Icon name="reply" size={15} />
       </button>
-      <Menu label={t("message.actions")} items={items} compact />
-      {copied > 0 && (
-        <small className="copied" role="status">
-          {t("message.copied")}
-        </small>
-      )}
     </span>
   );
 }
@@ -157,12 +129,50 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   // the tip names the kind of event first (派发任务 · 20:09), then says it in full
   const kind = noticeKind(notice);
   const full = detail ? `${kind} · ${when}\n${text} · ${detail}` : `${kind} · ${fullTime(m.created_at)}\n${text}`;
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const menuItems: Action[] = [];
+  if (failedMember) {
+    menuItems.push({
+      id: "log",
+      label: t("notice.log"),
+      icon: "run",
+      onSelect: () => actions.showMemberLog(failedMember),
+    });
+    if (canRetry && api) {
+      menuItems.push({
+        id: "retry",
+        label: t("common:action.retry"),
+        icon: "retry",
+        onSelect: () => void api.memberAction(groupId, failedMember, "retry").catch((e) => actions.fail(errorText(e))),
+      });
+    }
+  }
+  menuItems.push({
+    id: "copy",
+    label: t("message.copy"),
+    icon: "copy",
+    key: "C",
+    separatorBefore: menuItems.length > 0,
+    onSelect: () =>
+      void navigator.clipboard
+        .writeText(detail ? `${text} · ${detail}` : text)
+        .catch((e) => actions.fail(String((e as Error).message || t("message.copyFailed")))),
+  });
   return (
     <div
       ref={rowRef}
       className={`event-line${failedMember ? " run-notice" : ""}${tone ? ` tone-${tone}` : ""}`}
       id={chatMessageId(groupId, m.id)}
       tabIndex={-1}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenuPos({ x: e.clientX, y: e.clientY });
+      }}
+      onKeyDown={(e) => {
+        if (!isContextMenuKey(e)) return;
+        e.preventDefault();
+        setMenuPos(anchorFromElement(e.currentTarget));
+      }}
     >
       <button type="button" className="event-text" {...tip(full)}>
         <Icon name={noticeIcon(notice)} size={15} />
@@ -194,6 +204,17 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
             </button>
           )}
         </div>
+      )}
+      {menuPos && (
+        <ContextMenu
+          label={t("message.actions")}
+          items={menuItems}
+          pos={menuPos}
+          onClose={(refocus) => {
+            setMenuPos(null);
+            if (refocus) rowRef.current?.focus({ preventScroll: true });
+          }}
+        />
       )}
     </div>
   );
@@ -268,7 +289,15 @@ export const MessageRow = memo(function MessageRow({
 }) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
+  const api = useStore((s) => s.api);
   const row = useRef<RowEl>(null);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(0), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
   useLayoutEffect(() => {
     // once: a row drawn again as it scrolls back into view does not arrive again
     if (fresh && !arrived.has(`${groupId}:${m.id}`)) {
@@ -284,6 +313,75 @@ export const MessageRow = memo(function MessageRow({
     </time>
   );
 
+  const copyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(askPrompt(m));
+      setCopied((n) => n + 1);
+    } catch (e) {
+      actions.fail(String((e as Error).message || t("message.copyFailed")));
+    }
+  };
+
+  const openContext = (e: React.MouseEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest("input, textarea")) return;
+    e.preventDefault();
+    setMenuPos({ x: e.clientX, y: e.clientY });
+  };
+
+  const keyContext = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!isContextMenuKey(e)) return;
+    if ((e.target as HTMLElement).closest("input, textarea")) return;
+    e.preventDefault();
+    setMenuPos(anchorFromElement(e.currentTarget));
+  };
+
+  const contextItems: Action[] = [
+    {
+      id: "reply",
+      label: t("message.reply"),
+      icon: "reply",
+      key: "R",
+      onSelect: () => actions.reply(groupId, m.id),
+    },
+    {
+      id: "copy",
+      label: t("message.copy"),
+      icon: "copy",
+      key: "C",
+      onSelect: () => void copyMessage(),
+    },
+  ];
+  if (m.attachments.length > 0 && api) {
+    contextItems.push({
+      id: "save",
+      label: t("message.saveToLibrary"),
+      icon: "library",
+      key: "S",
+      onSelect: () => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e))),
+    });
+  }
+  if (m.sender !== "boss" && !from) {
+    contextItems.push({
+      id: "member",
+      label: t("message.viewMember"),
+      icon: "person",
+      separatorBefore: true,
+      onSelect: () => actions.setView("member", m.sender),
+    });
+  }
+
+  const contextMenu = menuPos && (
+    <ContextMenu
+      label={t("message.actions")}
+      items={contextItems}
+      pos={menuPos}
+      onClose={(refocus) => {
+        setMenuPos(null);
+        if (refocus) row.current?.focus({ preventScroll: true });
+      }}
+    />
+  );
+
   let body;
   if (m.kind === "system") {
     body = <Notice m={m} groupId={groupId} rowRef={row} />;
@@ -294,10 +392,13 @@ export const MessageRow = memo(function MessageRow({
         className={`message own ${earlier ? "earlier" : ""}`}
         tabIndex={-1}
         id={chatMessageId(groupId, m.id)}
+        onContextMenu={openContext}
+        onKeyDown={keyContext}
       >
         <div className="message-in">
           {quote}
           <div className="own-row">
+            <MessageActions m={m} groupId={groupId} copied={copied} />
             <div className="own-content">
               {m.text && (
                 <div className="text bubble">
@@ -310,7 +411,6 @@ export const MessageRow = memo(function MessageRow({
             <Avatar form="wheel" title={t("common:role.you")} />
           </div>
           <div className="receipt">
-            <MessageActions m={m} groupId={groupId} />
             {m.meta?.via && (
               <span className="im-tag">
                 {m.meta.voice
@@ -324,11 +424,19 @@ export const MessageRow = memo(function MessageRow({
             )}
           </div>
         </div>
+        {contextMenu}
       </article>
     );
   } else {
     body = (
-      <article ref={row} className="message" tabIndex={-1} id={chatMessageId(groupId, m.id)}>
+      <article
+        ref={row}
+        className="message"
+        tabIndex={-1}
+        id={chatMessageId(groupId, m.id)}
+        onContextMenu={openContext}
+        onKeyDown={keyContext}
+      >
         {/* another group's lead: that group's mark, its lead's own name, where it came from */}
         {from ? (
           <RelayAvatar from={from} groupId={groupId} />
@@ -342,7 +450,7 @@ export const MessageRow = memo(function MessageRow({
             <RelayFrom m={m} groupId={groupId} />
             {m.meta?.im && <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>}
             {time}
-            <MessageActions m={m} groupId={groupId} />
+            <MessageActions m={m} groupId={groupId} copied={copied} />
           </div>
           {quote}
           {m.kind === "ask" ? (
@@ -358,6 +466,7 @@ export const MessageRow = memo(function MessageRow({
           <RelayTo m={m} groupId={groupId} />
           {showsRun && m.run_id && <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />}
         </div>
+        {contextMenu}
       </article>
     );
   }

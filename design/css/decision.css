@@ -73,13 +73,13 @@
 
 .decision-body {
   margin-top: var(--u4);
-  font: var(--label);
+  font: var(--chat-sub);
   color: var(--muted);
 }
 
 .decision-text {
   margin-top: var(--u3);
-  font: var(--body);
+  font: var(--chat);
   color: var(--body-ink);
 }
 

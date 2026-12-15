@@ -13,7 +13,8 @@
     "via": "via {{channel}}",
     "viaVoice": "{{channel}} voice",
     "pushedTo": "Sent to {{channel}}",
-    "saveToLibrary": "Save the attached files to the group library"
+    "saveToLibrary": "Save the attached files to the group library",
+    "viewMember": "View member profile"
   },
   "readMark": {
     "read": "Read",
@@ -60,7 +61,11 @@
   },
   "file": {
     "open": "{{name}} · click to open",
-    "save": "Save to the group library"
+    "save": "Save to the group library",
+    "preview": "Preview image",
+    "openExternal": "Open externally",
+    "copyPath": "Copy path",
+    "actions": "Attachment actions"
   },
   "markdown": {
     "openTask": "Open task #{{id}} {{title}}",

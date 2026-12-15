@@ -55,6 +55,10 @@
     "theme": "切换主题",
     "updateReady": "有新版本 {{version}}",
     "hostRevoked": "已被移除",
+    "openGroup": "打开群组",
+    "renameGroup": "重命名",
+    "groupNameRequired": "请输入群名",
+    "groupActions": "群操作",
     "hostState": {
       "connecting": "连接中…",
       "waiting_approval": "等待允许",

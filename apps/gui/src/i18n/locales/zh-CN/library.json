@@ -53,5 +53,7 @@
   "moveOrDelete": "改名、移动或删除",
   "filter": "筛选资料",
   "noMatch": "没有符合的资料",
-  "current": "当前"
+  "current": "当前",
+  "copyLink": "复制资料链接",
+  "openExternal": "用系统应用打开"
 }

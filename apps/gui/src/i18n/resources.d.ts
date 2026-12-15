@@ -74,6 +74,10 @@ export interface Resources {
       "theme": "Switch theme";
       "updateReady": "Update {{version}} is ready";
       "hostRevoked": "Removed";
+      "openGroup": "Open group";
+      "renameGroup": "Rename";
+      "groupNameRequired": "Please enter a group name";
+      "groupActions": "Group actions";
       "hostState": {
         "connecting": "Connecting…";
         "waiting_approval": "Waiting";
@@ -251,6 +255,11 @@ export interface Resources {
       "actions": "Commit actions";
       "worktreeTitle": "{{branch}} · {{owner}}";
     };
+    "viewDiff": "View diff";
+    "copyPath": "Copy path";
+    "copySha": "Copy commit SHA";
+    "copyCommit": "Copy commit message";
+    "changeActions": "Change actions";
   };
   "chat": {
     "emptyTitle": "Start the conversation";
@@ -268,6 +277,7 @@ export interface Resources {
       "viaVoice": "{{channel}} voice";
       "pushedTo": "Sent to {{channel}}";
       "saveToLibrary": "Save the attached files to the group library";
+      "viewMember": "View member profile";
     };
     "readMark": {
       "read": "Read";
@@ -315,6 +325,10 @@ export interface Resources {
     "file": {
       "open": "{{name}} · click to open";
       "save": "Save to the group library";
+      "preview": "Preview image";
+      "openExternal": "Open externally";
+      "copyPath": "Copy path";
+      "actions": "Attachment actions";
     };
     "markdown": {
       "openTask": "Open task #{{id}} {{title}}";
@@ -541,6 +555,8 @@ export interface Resources {
     "copyPath": "Copy path";
     "copied": "Copied";
     "readOnly": "Read-only";
+    "openPreview": "Open preview";
+    "fileActions": "File actions";
   };
   "library": {
     "loading": "Loading…";
@@ -603,6 +619,8 @@ export interface Resources {
     "filter": "Filter documents";
     "noMatch": "No matching documents";
     "current": "Current";
+    "copyLink": "Copy library link";
+    "openExternal": "Open externally";
   };
   "members": {
     "list": {
@@ -629,6 +647,7 @@ export interface Resources {
       "stop": "Stop turn";
       "log": "Run log";
       "actions": "Member actions";
+      "mention": "Mention @{{name}}";
     };
     "page": {
       "gone": "This member has left the group; its runs are below.";
@@ -896,6 +915,14 @@ export interface Resources {
       "theme": "Theme";
       "dark": "Dark";
       "light": "Light";
+      "uiSize": "UI font size";
+      "uiSizeHelp": "Scale rail, panels and controls ({{min}}–{{max}} px, default {{def}} px)";
+      "chatSize": "Chat message font size";
+      "chatSizeHelp": "Scale message bodies, markdown and code in chat ({{min}}–{{max}} px, default {{def}} px)";
+      "decreaseSize": "Decrease {{label}}";
+      "increaseSize": "Increase {{label}}";
+      "resetSize": "Reset {{label}} to default ({{px}} px)";
+      "pxUnit": "px";
       "motionHelp": "Turns off looping animations and most transitions. States and results still show.";
       "reduceMotion": "Reduce motion";
     };

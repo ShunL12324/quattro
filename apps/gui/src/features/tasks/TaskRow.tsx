@@ -10,6 +10,7 @@ import { type Card, errorText, type Member } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
+import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { type RingTone, TaskRing, TreeJoint } from "./TaskRing";
 
@@ -267,10 +268,9 @@ export function TaskRow({
             if (e.key === "F2") {
               e.preventDefault();
               startRename();
-            } else if (e.shiftKey && e.key === "F10") {
+            } else if (isContextMenuKey(e)) {
               e.preventDefault();
-              const r = e.currentTarget.getBoundingClientRect();
-              setMenu({ cardId: card.id, pos: { x: r.right - 8, y: r.bottom + 4 }, returnEl: e.currentTarget });
+              setMenu({ cardId: card.id, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
             }
           }}
           {...tip(`#${card.id}  ${card.title} · ${owner}`)}
@@ -341,12 +341,9 @@ export function TaskRow({
                   })}
                   onClick={() => actions.openCard(k.id)}
                   onKeyDown={(e) => {
-                    if (e.nativeEvent.isComposing) return;
-                    if (e.shiftKey && e.key === "F10") {
-                      e.preventDefault();
-                      const r = e.currentTarget.getBoundingClientRect();
-                      setMenu({ cardId: k.id, pos: { x: r.right - 8, y: r.bottom + 4 }, returnEl: e.currentTarget });
-                    }
+                    if (!isContextMenuKey(e)) return;
+                    e.preventDefault();
+                    setMenu({ cardId: k.id, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
                   }}
                 >
                   <span className="child-ring" aria-hidden="true">
