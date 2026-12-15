@@ -1,6 +1,7 @@
 /* Linked views for the file browser, code changes and member usage. */
 (() => {
   const { $, all, btn, tool, i, seg, roll, arrive, animate, esc } = Q;
+  Q.icons ??= window.QIcons?.ICONS ?? {};
   const tree = {
     quattro: ["apps", "crates", "design", "Cargo.toml", "README.md"],
     apps: ["gui"],
@@ -12,10 +13,29 @@
     design: ["brand", "design.html"],
     brand: ["四季布偶.svg"],
   };
-  function folder(path = "quattro") {
+  // The file tree: a folder opens under its row (a guide line down its contents); the path above is
+  // the row last chosen, its middle folders folded into a menu when deep.
+  const isDir = (k) => Object.hasOwn(tree, k);
+  const glyph = (k, open) =>
+    isDir(k) ? (open ? "folder-open" : "folder") : k.endsWith(".svg") ? "image" : /\.(tsx?|css|toml)$/.test(k) ? "code" : "file";
+  function rows(path, depth, open) {
+    const items = tree[path.split("/").at(-1)];
+    if (!items.length) return `<small class="file-empty tree-note" style="--depth:${depth}">空文件夹</small>`;
+    return items
+      .map((k) => {
+        const at = `${path}/${k}`;
+        const expanded = isDir(k) && open.has(at);
+        const act = isDir(k) ? "folderIn" : k.startsWith("library.") || k.endsWith("tsx") ? "diff" : "preview";
+        return `<button class="file line tree-row" role="treeitem" style="--depth:${depth}" data-id="${k}" data-path="${at}" data-act="${act}" ${isDir(k) ? `aria-expanded="${expanded}"` : ""}>
+     ${isDir(k) ? i("chevron-right", 12) : '<span class="tree-gap"></span>'}${i(glyph(k, expanded) in Q.icons ? glyph(k, expanded) : isDir(k) ? "folder" : "file", 16)}<span class="clip fill">${k}</span></button>${
+       expanded ? `<div class="tree-group" role="group" style="--depth:${depth}">${rows(at, depth + 1, open)}</div>` : ""
+     }`;
+      })
+      .join("");
+  }
+  function folder(path = "quattro", open = new Set()) {
     const keys = path.split("/");
-    const items = tree[keys.at(-1)];
-    const crumb = (k, j) => btn(k, "folderIn", "", "ghost mini", `data-path="${keys.slice(0, j + 1).join("/")}" ${j === keys.length - 1 ? Q.tip(`${path} · ${items.length} 项`) : ""}`);
+    const crumb = (k, j) => btn(k, "folderIn", "", "ghost mini", `data-crumb data-path="${keys.slice(0, j + 1).join("/")}"`);
     const menu =
       keys.length > 2
         ? `<details class="ancestors"><summary class="center" aria-label="上级文件夹">${i("more")}</summary><div class="stack">${keys
@@ -23,34 +43,28 @@
             .map((k, j) => crumb(k, j + 1))
             .join("")}</div></details>`
         : "";
-    const rows = items
-      .map((k) => {
-        const isDir = Object.hasOwn(tree, k);
-        return `<button class="file line" data-id="${k}" data-path="${path}/${k}" data-act="${isDir ? "folderIn" : k.startsWith("library.") || k.endsWith("tsx") ? "diff" : "preview"}">
-     ${i(isDir ? "folder" : k.endsWith("svg") ? "image" : "file")}<span class="clip fill">${k}</span>${isDir ? i("chevron-right", 14) : ""}</button>`;
-      })
-      .join("");
-    return `<div class="folder-head spread"><div class="path-line line" aria-label="工作目录">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div></div>
-    <div class="file-items stack">${rows || '<small class="panel-note">空文件夹</small>'}</div>`;
+    return `<div class="folder-head spread"><div class="path-line line" aria-label="当前位置">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div></div>
+    <div class="file-items file-tree stack" role="tree" aria-label="项目文件">${rows("quattro", 0, open)}</div>`;
   }
+  const opened = new WeakMap();
   function browser() {
     return `<div class="browser stack" data-path="quattro"><div class="folder-view">${folder()}</div></div>`;
   }
   function navigate(b) {
     const host = b.closest(".browser");
     const path = b.dataset.path;
-    if (path === host.dataset.path) return;
-    const direction = path.length > host.dataset.path.length ? 1 : -1;
+    const open = opened.get(host) ?? new Set();
+    opened.set(host, open);
+    // a part of the path opens that folder and those above it; a folder row opens or closes
+    if (b.hasAttribute("data-crumb")) for (let p = path; p.includes("/"); p = p.slice(0, p.lastIndexOf("/"))) open.add(p);
+    else if (open.has(path)) open.delete(path);
+    else open.add(path);
     host.dataset.path = path;
     const dest = $(".folder-view", host);
-    const prev = $(".path-line", dest);
-    const current = prev.getBoundingClientRect();
-    dest.innerHTML = folder(path);
-    const bar = $(".path-line", dest);
-    const keys = path.split("/");
-    animate(bar, [{ width: current.width + "px" }, { width: bar.offsetWidth + "px" }], "step", "ease");
-    if (keys.length > 1) arrive(bar.lastElementChild, 12 * direction, 0);
-    Q.cascade(all(".file-items > *", host), 55);
+    dest.innerHTML = folder(path, open);
+    const row = $(`.tree-row[data-path="${CSS.escape(path)}"]`, dest);
+    row?.setAttribute("aria-current", "true");
+    if (open.has(path) && row?.nextElementSibling?.matches(".tree-group")) arrive(row.nextElementSibling, 0, -4);
     host.closest(".panel-content")?.refreshEdges?.();
   }
   function diff(id, pair) {

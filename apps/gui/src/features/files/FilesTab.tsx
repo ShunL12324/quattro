@@ -1,37 +1,86 @@
-// The 文件 tab (design/js/inspect.js browser): the group's folder, one folder at a time. A path line
-// leads back up (the middle folders fold into a menu when deep), the folder's entries are listed
-// below and are read again after each turn, so what the team adds shows up. A file opens as a preview.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+// The 文件 tab (design/js/inspect.js browser): the group's folder as a tree. A folder opens in place
+// under its row (a guide line runs down its contents); the path of the row last chosen sits above,
+// each part leading back to that folder (the middle ones fold into a menu when deep). The folders
+// shown are read again after each turn, so what the team adds shows up. A file opens as a preview:
+// its path, the text with line numbers, and what it is (kind, size, read-only).
+import { type CSSProperties, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { animate, arrive, cascade } from "../../design/motion";
+import { lib } from "../../design/helpers";
+import { arrive } from "../../design/motion";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { fileSize } from "../../lib/format";
 import { openDownload, reveal } from "../../lib/reveal";
-import { useStore } from "../../lib/store";
+import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 
 /** A file size with the locale's digits (the units are the same everywhere). */
 const size = (n: number | null) => (n === null ? "" : fileSize(n));
-const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(name);
+const ext = (name: string) => /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? "";
+const isImage = (name: string) => /^(png|jpe?g|gif|webp|bmp|svg|ico)$/.test(ext(name));
+/** Source files, by extension, with the name of their language (a kind the preview names). */
+const LANGUAGES: Record<string, string> = {
+  ts: "TypeScript",
+  tsx: "TypeScript",
+  js: "JavaScript",
+  jsx: "JavaScript",
+  mjs: "JavaScript",
+  cjs: "JavaScript",
+  json: "JSON",
+  rs: "Rust",
+  py: "Python",
+  go: "Go",
+  java: "Java",
+  kt: "Kotlin",
+  swift: "Swift",
+  c: "C",
+  h: "C",
+  cpp: "C++",
+  cs: "C#",
+  css: "CSS",
+  html: "HTML",
+  vue: "Vue",
+  sh: "Shell",
+  ps1: "PowerShell",
+  toml: "TOML",
+  yaml: "YAML",
+  yml: "YAML",
+  sql: "SQL",
+  md: "Markdown",
+};
+/** An icon of the design's set by name, else the fallback (a set without that drawing). */
+const glyph = (name: string, fallback: string) =>
+  name in (lib("QIcons") as { ICONS: object }).ICONS ? name : fallback;
+const entryIcon = (e: TreeEntry, open: boolean) =>
+  e.dir
+    ? open
+      ? glyph("folder-open", "folder")
+      : "folder"
+    : isImage(e.name)
+      ? "image"
+      : LANGUAGES[ext(e.name)] && ext(e.name) !== "md"
+        ? glyph("code", "file")
+        : "file";
 /** The last part of a folder path (the group's folder shows under its own name). */
 const baseName = (p: string) =>
   p
     .replace(/[\\/]+$/, "")
     .split(/[\\/]/)
     .pop() || p;
+const parentOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
 export function FilesTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation("files");
   const api = useStore((s) => s.api)!;
   const runSeq = useStore((s) => s.runSeq);
   const cwd = useStore((s) => s.groups.find((g) => g.id === groupId)?.cwd ?? "");
-  // the folder shown ("" = the group's folder) and the entries read so far, per folder
-  const [dir, setDir] = useState("");
+  // the entries read so far per folder ("" = the group's folder), the folders open, the row chosen
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const [current, setCurrent] = useState("");
   const [err, setErr] = useState<unknown>(null);
   const [file, setFile] = useState<TreeEntry | null>(null);
 
@@ -41,91 +90,160 @@ export function FilesTab({ groupId }: { groupId: number }) {
         // an unchanged folder keeps its list, so its rows are not drawn again
         (list) => (
           setEntries((e) => (JSON.stringify(e[d]) === JSON.stringify(list) ? e : { ...e, [d]: list })),
-          setErr(null)
+          d === "" && setErr(null)
         ),
-        (e) => setErr(e),
+        (e) => d === "" && setErr(e),
       ),
     [api, groupId],
   );
-  // the folder shown, read again after every turn (the team may have added or removed files)
+  // the group's folder and every folder open, read again after every turn (the team may have added
+  // or removed files)
+  const shown = useRef(open);
   useEffect(() => {
-    void read(dir);
-  }, [read, dir, runSeq]);
+    shown.current = open;
+  }, [open]);
+  useEffect(() => {
+    for (const d of ["", ...shown.current]) void read(d);
+  }, [read, runSeq]);
+
+  const toggle = (dir: string) => {
+    setCurrent(dir);
+    setOpen((o) => {
+      const next = new Set(o);
+      if (next.has(dir)) next.delete(dir);
+      else {
+        next.add(dir);
+        void read(dir);
+      }
+      return next;
+    });
+  };
+  // a part of the path: that folder chosen, open, with every folder above it
+  const reach = (dir: string) => {
+    setCurrent(dir);
+    setOpen((o) => {
+      const next = new Set(o);
+      for (let d = dir; d; d = parentOf(d)) {
+        if (!next.has(d)) void read(d);
+        next.add(d);
+      }
+      return next;
+    });
+  };
 
   if (file) return <Preview groupId={groupId} entry={file} cwd={cwd} onBack={() => setFile(null)} />;
   return (
-    <Browser
+    <Tree
       root={baseName(cwd) || t("title")}
       cwd={cwd}
-      dir={dir}
-      list={entries[dir]}
+      entries={entries}
+      open={open}
+      current={current}
       err={err}
-      onDir={setDir}
-      onFile={setFile}
+      onToggle={toggle}
+      onReach={reach}
+      onFile={(e) => (setCurrent(e.path), setFile(e))}
     />
   );
 }
 
-function Browser({
+function Tree({
   root,
   cwd,
-  dir,
-  list,
+  entries,
+  open,
+  current,
   err,
-  onDir,
+  onToggle,
+  onReach,
   onFile,
 }: {
   root: string;
   cwd: string;
-  dir: string;
-  list: TreeEntry[] | undefined;
+  entries: Record<string, TreeEntry[]>;
+  open: ReadonlySet<string>;
+  current: string;
   err: unknown;
-  onDir: (dir: string) => void;
+  onToggle: (dir: string) => void;
+  onReach: (dir: string) => void;
   onFile: (e: TreeEntry) => void;
 }) {
   const { t } = useTranslation("files");
   const host = useRef<HTMLDivElement>(null);
-  // where the last navigation came from: the path line grows or shrinks from its old width, the
-  // folder name enters from the side it moved toward, the rows arrive one after another
-  const moved = useRef<{ width: number; deeper: boolean } | null>(null);
-  const go = (next: string) => {
-    if (next === dir) return;
-    const bar = host.current?.querySelector(".path-line");
-    moved.current = { width: bar?.getBoundingClientRect().width ?? 0, deeper: next.length > dir.length };
-    onDir(next);
-  };
+  // a folder just opened: its contents arrive under it (once read), the row chosen comes into view
+  const opened = useRef<string | null>(null);
   useLayoutEffect(() => {
-    const m = moved.current;
     const el = host.current;
-    if (!m || !el || list === undefined) return;
-    moved.current = null;
-    const bar = el.querySelector<HTMLElement>(".path-line");
-    if (bar) {
-      animate(bar, [{ width: `${m.width}px` }, { width: `${bar.offsetWidth}px` }]);
-      if (dir) arrive(bar.lastElementChild, 12 * (m.deeper ? 1 : -1), 0);
-    }
-    cascade(el.querySelectorAll(".file-items > *"), 55);
-  }, [dir, list]);
+    if (!el) return;
+    const row = el.querySelector<HTMLElement>(`[data-path="${CSS.escape(current)}"]`);
+    row?.scrollIntoView({ block: "nearest" });
+    const dir = opened.current;
+    if (dir === null || !entries[dir]) return;
+    opened.current = null;
+    arrive(row?.nextElementSibling?.matches(".tree-group") ? row.nextElementSibling : null, 0, -4);
+  }, [current, open, entries]);
 
-  const keys = dir ? dir.split("/") : [];
-  const crumb = (label: string, path: string, title?: string) => (
-    <button
-      key={path}
-      type="button"
-      className="crumb"
-      // the folder shown says where it is and how much is in it
-      {...(path === dir && list
-        ? tip(`${title ?? label} · ${t("items", { count: list.length })}`)
-        : { title: title ?? label })}
-      onClick={() => go(path)}
-    >
+  // the path of the row chosen: its folder for a file, itself for a folder
+  const at = current && !open.has(current) && !entries[current] ? parentOf(current) : current;
+  const keys = at ? at.split("/") : [];
+  const path = (j: number) => keys.slice(0, j + 1).join("/");
+  const crumb = (label: string, to: string, title?: string) => (
+    <button key={to} type="button" className="crumb" title={title ?? label} onClick={() => onReach(to)}>
       {label}
     </button>
   );
-  const path = (j: number) => keys.slice(0, j + 1).join("/");
+
+  const rows = (dir: string, depth: number) => {
+    const list = entries[dir];
+    if (list === undefined)
+      return (
+        <small className="file-empty tree-note" style={{ "--depth": depth } as CSSProperties}>
+          {t("loading")}
+        </small>
+      );
+    if (!list.length)
+      return (
+        <small className="file-empty tree-note" style={{ "--depth": depth } as CSSProperties}>
+          {dir ? t("emptyFolder") : t("emptyRoot")}
+        </small>
+      );
+    return list.map((e) => {
+      const isOpen = e.dir && open.has(e.path);
+      return (
+        <Fragment key={e.path}>
+          <button
+            type="button"
+            role="treeitem"
+            className="file tree-row"
+            style={{ "--depth": depth } as CSSProperties}
+            data-path={e.path}
+            aria-expanded={e.dir ? isOpen : undefined}
+            aria-current={e.path === current || undefined}
+            title={e.path}
+            onClick={() => {
+              if (!e.dir) return onFile(e);
+              if (!isOpen) opened.current = e.path;
+              onToggle(e.path);
+            }}
+          >
+            {e.dir ? <Icon name="chevron-right" size={12} /> : <span className="tree-gap" />}
+            <Icon name={entryIcon(e, !!isOpen)} size={16} />
+            <span className="file-name">{e.name}</span>
+            {!e.dir && <small>{size(e.size)}</small>}
+          </button>
+          {isOpen && (
+            <div className="tree-group" role="group" style={{ "--depth": depth } as CSSProperties}>
+              {rows(e.path, depth + 1)}
+            </div>
+          )}
+        </Fragment>
+      );
+    });
+  };
+
   return (
     <div className="browser" ref={host}>
-      {/* where it is; the full path and how many items are in the current folder's tip */}
+      {/* where the row chosen is; the full path in each part's tip */}
       <div className="folder-head">
         <nav className="path-line" aria-label={t("pathLabel")}>
           {crumb(root, "", cwd)}
@@ -140,35 +258,16 @@ function Browser({
           {keys.length > 0 && (
             <>
               <Icon name="chevron-right" size={13} />
-              {crumb(keys[keys.length - 1], dir)}
+              {crumb(keys[keys.length - 1], at)}
             </>
           )}
         </nav>
       </div>
       {err ? (
         <div className="err-msg">{errorText(err) || t("readFailed")}</div>
-      ) : list === undefined ? (
-        <div className="panel-quiet">{t("loading")}</div>
       ) : (
-        <div className="file-items" role="list" aria-label={t("treeLabel")}>
-          {list.length ? (
-            list.map((e) => (
-              <button
-                key={e.path}
-                type="button"
-                role="listitem"
-                className="file"
-                title={e.path}
-                onClick={() => (e.dir ? go(e.path) : onFile(e))}
-              >
-                <Icon name={e.dir ? "folder" : isImage(e.name) ? "image" : "file"} />
-                <span className="file-name">{e.name}</span>
-                {e.dir ? <Icon name="chevron-right" size={14} /> : <small>{size(e.size)}</small>}
-              </button>
-            ))
-          ) : (
-            <small className="file-empty">{dir ? t("emptyFolder") : t("emptyRoot")}</small>
-          )}
+        <div className="file-items file-tree" role="tree" aria-label={t("treeLabel")}>
+          {rows("", 0)}
         </div>
       )}
     </div>
@@ -189,6 +288,7 @@ function Preview({
   const { t } = useTranslation(["files", "common"]);
   const api = useStore((s) => s.api)!;
   const [data, setData] = useState<FilePreview | { error: unknown } | null>(null);
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
     let live = true;
     api.file(groupId, entry.path).then(
@@ -199,14 +299,44 @@ function Preview({
       live = false;
     };
   }, [api, groupId, entry.path]);
-  const dir = entry.path.includes("/") ? entry.path.slice(0, entry.path.lastIndexOf("/")) : "";
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const dir = parentOf(entry.path);
+  const full = `${cwd.replace(/[\\/]+$/, "")}/${entry.path}`;
   const remote = isRemote(groupId);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(full);
+      setCopied(true);
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  };
+  const text = data && !("error" in data) ? data.text : null;
+  // what it is: the language (by extension), its size, and that it is read here only
+  const kind = [LANGUAGES[ext(entry.name)], size(data && !("error" in data) ? data.size : entry.size), t("readOnly")]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <Detail
       back={t("back")}
       onBack={onBack}
       title={entry.name}
-      sub={[dir.split("/").join(" / "), size(entry.size)].filter(Boolean).join(" · ")}
+      sub={[baseName(cwd), ...(dir ? dir.split("/") : [])].join(" / ")}
+      tools={
+        <button
+          type="button"
+          className="tool mini"
+          aria-label={t("copyPath")}
+          {...tip(copied ? t("copied") : `${t("copyPath")} · ${full}`)}
+          onClick={() => void copy()}
+        >
+          <Icon name={copied ? "check" : "copy"} size={15} />
+        </button>
+      }
       actions={
         // a paired computer's file is not on this one: it comes over to Downloads and opens there
         remote ? (
@@ -220,7 +350,7 @@ function Preview({
           </button>
         ) : (
           inTauri && (
-            <button type="button" className="btn" onClick={() => reveal(`${cwd.replace(/[\\/]+$/, "")}/${entry.path}`)}>
+            <button type="button" className="btn" onClick={() => reveal(full)}>
               <Icon name="folder" />
               {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
             </button>
@@ -232,11 +362,25 @@ function Preview({
         <div className="panel-quiet">{t("loading")}</div>
       ) : "error" in data ? (
         <div className="err-msg">{errorText(data.error)}</div>
-      ) : data.text === null ? (
+      ) : text === null ? (
         <div className="panel-quiet">{t("noPreview")}</div>
       ) : (
-        <pre className="file-text">{data.text}</pre>
+        <Source text={text} />
       )}
+      {data !== null && !("error" in data) && <small className="file-kind">{kind}</small>}
     </Detail>
+  );
+}
+
+/** A file's text with its line numbers in a column that stays put while the text scrolls sideways. */
+function Source({ text }: { text: string }) {
+  const lines = text.replace(/\n$/, "").split("\n");
+  return (
+    <div className="file-source">
+      <pre className="file-lines" aria-hidden>
+        {lines.map((_, i) => i + 1).join("\n")}
+      </pre>
+      <pre className="file-text">{lines.join("\n")}</pre>
+    </div>
   );
 }
