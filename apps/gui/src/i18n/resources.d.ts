@@ -789,6 +789,28 @@ export interface Resources {
   };
   "settings": {
     "title": "Settings";
+    "sections": {
+      "nav": "Settings sections";
+      "appearance": "Appearance & language";
+      "notifications": "Notifications";
+      "channels": "Message channels";
+      "remote": "Paired computers";
+      "updates": "Updates";
+      "about": "About";
+      "engines": "Engines";
+    };
+    "notifications": {
+      "title": "Notifications";
+      "level": "Desktop notifications";
+      "all": "All messages";
+      "allHelp": "Send desktop notifications for new messages";
+      "mentions": "Mentions only";
+      "mentionsHelp": "Notify when @mentioned or asked to decide";
+      "mute": "Mute";
+      "muteHelp": "Keep unread badges without desktop notifications";
+      "sound": "Sound";
+      "soundHelp": "Play the system sound with desktop notifications";
+    };
     "update": {
       "title": "Updates";
       "devBuild": "Development builds don't check for updates. In an installed release, you can check for and install new versions here.";
@@ -825,18 +847,22 @@ export interface Resources {
       "available": "Available";
       "missing": "Not installed";
       "unavailable": "Unavailable";
+      "recheck": "Check again";
     };
     "about": {
       "title": "About";
-      "app": "App";
+      "tagline": "Work with AI agents together in groups.";
+      "desktop": "Desktop";
+      "app": "App version";
       "browser": "(browser)";
-      "daemon": "Daemon";
+      "daemon": "Daemon version";
       "notConnected": "Not connected";
-      "source": "Source";
+      "source": "Repository";
     };
     "im": {
       "title": "IM channels";
       "help": "Chat with your groups from your phone: the lead pushes what needs you; what you send goes into the group.";
+      "empty": "No message channels available.";
       "login": "Log in with a QR code";
       "loggedOut": "Not logged in";
       "stale": "The login expired: scan again";
