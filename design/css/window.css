@@ -30,10 +30,21 @@
   font: var(--control);
 }
 
+/* Windows: no caption band of its own. The window buttons share the column headers' one row, after a
+ * short divider, held at the window's right edge (they stay put when the right panel folds); the
+ * header that ends under them keeps their room clear (vega option A, q/607-caption, #610). */
 .desktop.has-caption {
-  /* Windows caption buttons occupy the top 24 px; each column has its own 44 px header row below. */
-  --ledge: calc(var(--u8) + var(--row));
-  --caption: var(--u8);
+  --ledge: var(--row-l);
+  --caption: 0px;
+  --caption-gap: var(--u5);
+  --caption-key: var(--hit-l);
+  --caption-end: var(--u4);
+  --caption-width: calc(3 * var(--caption-key) + var(--caption-end));
+  --caption-reserve: calc(var(--caption-width) + 2 * var(--caption-gap) + var(--stroke));
+}
+
+.desktop.has-caption.no-panel {
+  --caption-offset: calc(var(--caption-reserve) + var(--u4));
 }
 
 .desktop.is-mac:not(:has(.chrome--fullscreen)) {
@@ -141,6 +152,35 @@
   background: var(--danger-close);
 }
 
+.desktop.has-caption .windows {
+  top: 0;
+  right: var(--caption-end);
+  height: 100%;
+  pointer-events: none;
+}
+
+.desktop.has-caption .windows::before {
+  content: "";
+  width: var(--stroke);
+  height: var(--u6);
+  margin-right: var(--caption-gap);
+  background: var(--edge);
+}
+
+.desktop.has-caption .windows .ib {
+  width: var(--caption-key);
+  height: var(--hit);
+  min-height: var(--hit);
+  border-radius: var(--r2);
+  color: var(--muted);
+  pointer-events: auto;
+}
+
+.desktop.has-caption .windows .ib:not(:last-child):hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
 /* Right-panel toggle positioned at the dock's left edge (40926a7 & #7387) */
 .desktop > .dock-toggle {
   position: absolute;
@@ -154,6 +194,25 @@
 
 .desktop.no-panel > .dock-toggle {
   right: calc(var(--frame-inset) + var(--u5));
+}
+
+.desktop.has-caption.no-panel > .dock-toggle {
+  right: calc(var(--frame-inset) + var(--caption-offset));
+}
+
+/* the right panel folded: the header that now ends under the window buttons keeps clear of them */
+.desktop.has-caption.no-panel {
+  --head-reserve: calc(var(--caption-offset) + var(--row));
+}
+
+.desktop.has-caption.no-panel .reader-head {
+  padding-right: var(--head-reserve);
+}
+
+@media (min-width: 2100px) {
+  .desktop.has-caption.no-panel .columns.reading > .chat-pane {
+    --head-reserve: var(--page-pad);
+  }
 }
 
 .release-note {
@@ -685,8 +744,8 @@
   .desktop.no-panel .columns.reading > .reader {
     border-radius: 0 var(--r4) var(--r4) 0;
   }
-  .columns.reading > .chat-pane .group-head {
-    padding-right: var(--u7);
+  .columns.reading > .chat-pane {
+    --head-reserve: var(--u7);
   }
 }
 
@@ -706,8 +765,21 @@
   display: flex;
   align-items: center;
   gap: var(--u3);
-  width: 100%;
   min-width: 0;
+}
+
+/* The conversation's header: the title starts on the conversation's column (chat.css .heading-in,
+ * .stream), and the row stops short of what sits at the pane's right end (the panel toggle, or the
+ * window buttons with the panel folded): --head-reserve. */
+.chat-pane > .group-head {
+  padding-inline: 0;
+}
+
+.chat-pane > .group-head > .heading-in {
+  --column: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
+  width: min(var(--column), calc((100% + var(--column)) / 2 - var(--head-reserve, var(--row-xl))));
+  margin-left: calc((100% - var(--column)) / 2);
+  margin-right: 0;
 }
 
 .group-head h2 {
