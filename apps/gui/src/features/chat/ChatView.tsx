@@ -4,7 +4,7 @@
 // anchored to its end: it opens at the newest message and follows new ones while the reader is there;
 // older pages arriving above and rows growing out of view keep the reader's rows where they are.
 import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
@@ -23,6 +23,14 @@ const PAGE_AHEAD = 12;
 const PAGE = 50;
 /** The kit's space under the last message (.stream padding-bottom, --lg). */
 const PAD_END = 16;
+/** How long after the last scroller resize to keep re-pinning while wrapped rows finish measuring. */
+const RESIZE_SETTLE_MS = 160;
+/** Grace window after user scroll input where resize adjustment holds off so smooth scrolls stay intact (#374). */
+const USER_SCROLL_GRACE_MS = 200;
+/** Grace window after a programmatic reveal so a concurrent resize never fights its scroll or retry (#560). */
+const REVEAL_GRACE_MS = 1000;
+/** Keys that scroll the history list directly. */
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 
 /** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
  *  again with its rows' real heights. */
@@ -111,13 +119,32 @@ export function ChatView({ groupId }: { groupId: number }) {
   const scroller = useRef<HTMLDivElement>(null);
   // the scroller's width as the list last saw it (reading the element's would lay the page out)
   const width = useRef(700);
+  // first estimates for unmeasured rows, frozen per row so a width change does not jump the unmounted
+  // spacer (.vspace) by thousands of pixels before those rows are ever drawn (#560)
+  const estimates = useRef(new Map<string, number>());
+  const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
+  const estimateSize = useCallback(
+    (i: number) => {
+      const row = rows[i];
+      const key = `${groupId}:${row.key}`;
+      const measured = heights.get(key);
+      if (measured !== undefined) return measured;
+      let est = estimates.current.get(key);
+      if (est === undefined) {
+        est = estimateRow(row, width.current);
+        estimates.current.set(key, est);
+      }
+      return est;
+    },
+    [groupId, rows],
+  );
   // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    getItemKey: (i) => rows[i].key,
-    estimateSize: (i) => heights.get(`${groupId}:${rows[i].key}`) ?? estimateRow(rows[i], width.current),
+    getItemKey,
+    estimateSize,
     measureElement: (el, entry, instance) => {
       const h = measureElement(el, entry, instance);
       const key = `${groupId}:${(el as HTMLElement).dataset.key}`;
@@ -125,6 +152,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       // switch, which keeps the heights it had
       if (h === 0) return heights.get(key) ?? h;
       heights.set(key, h);
+      estimates.current.delete(key);
       return h;
     },
     overscan: OVERSCAN,
@@ -141,26 +169,198 @@ export function ChatView({ groupId }: { groupId: number }) {
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
   if (virtualizer.scrollRect?.width) width.current = virtualizer.scrollRect.width;
   const atEnd = useRef(true);
+  // the reading row and its offset from the scroller's top, kept from virtualizer state (no DOM reads)
+  // so a width change can restore the reader's place if Chromium drops scroll anchoring on resize
+  const anchor = useRef<{ key: string; top: number } | null>(null);
+  // settled (atEnd, anchor) from the previous completed rendering frame: promoted in a macrotask
+  // after ResizeObserver runs, so a scroll event + flushSync commit fired earlier in the same frame
+  // as a width change cannot overwrite the pre-resize state before ResizeObserver sees it
+  const committed = useRef<{ atEnd: boolean; anchor: { key: string; top: number } | null }>({
+    atEnd: true,
+    anchor: null,
+  });
+  const commitTimer = useRef(0);
+  const resizing = useRef<{ mode: "end" } | { mode: "row"; key: string; top: number } | null>(null);
+  const lastSize = useRef<{ width: number; height: number } | null>(null);
+  const holdUntil = useRef(-Infinity);
+  const revealing = useRef(0);
+  const cancelResize = useRef<(() => void) | null>(null);
+  const scheduleResizeSync = useRef<(() => void) | null>(null);
+
+  const scheduleCommit = useCallback(() => {
+    if (commitTimer.current) return;
+    commitTimer.current = window.setTimeout(() => {
+      commitTimer.current = 0;
+      if (resizing.current) return;
+      committed.current = { atEnd: atEnd.current, anchor: anchor.current };
+    }, 0);
+  }, []);
+
+  const recordAnchor = useCallback(() => {
+    const offset = virtualizer.scrollOffset ?? 0;
+    const list = virtualizer.getVirtualItems();
+    const hit = list.find((it) => it.end - offset > 40) ?? list.find((it) => it.end - offset > 0);
+    if (hit) {
+      anchor.current = { key: String(hit.key), top: hit.start - offset };
+      scheduleCommit();
+    }
+  }, [virtualizer, scheduleCommit]);
+
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    let raf = 0;
+    let settle = 0;
+    const clearTimers = () => {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      if (settle) {
+        window.clearTimeout(settle);
+        settle = 0;
+      }
+      if (commitTimer.current) {
+        window.clearTimeout(commitTimer.current);
+        commitTimer.current = 0;
+      }
+    };
+    const cancel = () => {
+      resizing.current = null;
+      clearTimers();
+    };
+    const sync = () => {
+      raf = 0;
+      const state = resizing.current;
+      if (!state) return;
+      if (state.mode === "end") {
+        atEnd.current = true;
+        el.style.overflowAnchor = "none";
+        const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+        if (gap > 0.5 || !virtualizer.isAtEnd(1)) virtualizer.scrollToEnd();
+        return;
+      }
+      const stream = el.firstElementChild;
+      let rowEl: HTMLElement | null = null;
+      if (stream) {
+        for (let child = stream.firstElementChild; child; child = child.nextElementSibling) {
+          if ((child as HTMLElement).dataset.key === state.key) {
+            rowEl = child as HTMLElement;
+            break;
+          }
+        }
+      }
+      if (rowEl) {
+        const drift = rowEl.getBoundingClientRect().top - el.getBoundingClientRect().top - state.top;
+        if (Math.abs(drift) > 0.5) el.scrollTop = Math.max(0, el.scrollTop + drift);
+      } else {
+        const idx = latest.current.findIndex((r) => r.key === state.key);
+        if (idx >= 0) {
+          const info = virtualizer.getOffsetForIndex(idx, "start");
+          if (info) el.scrollTop = Math.max(0, info[0] - state.top);
+        }
+      }
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
+    };
+    const onUserInput = () => {
+      holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
+      if (resizing.current) cancel();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEYS.has(e.key)) onUserInput();
+    };
     // after the list's own scroll handler (added before this one): its offset is current, and reading
-    // it lays nothing out
+    // it lays nothing out (#498)
     const follow = () => {
+      if (resizing.current?.mode === "end") return;
       const offset = virtualizer.scrollOffset ?? 0;
       const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= 2;
-      if (end === atEnd.current) return;
-      atEnd.current = end;
-      el.style.overflowAnchor = end ? "none" : "auto";
+      if (end !== atEnd.current) {
+        atEnd.current = end;
+        el.style.overflowAnchor = end ? "none" : "auto";
+        scheduleCommit();
+      }
+      if (!end && !resizing.current) recordAnchor();
     };
+    const ro = new ResizeObserver((entries) => {
+      const box = entries[entries.length - 1]?.contentRect;
+      if (!box || box.width === 0 || box.height === 0) return;
+      const prev = lastSize.current;
+      lastSize.current = { width: box.width, height: box.height };
+      if (!prev) return;
+      const widthChanged = Math.abs(box.width - prev.width) > 0.01;
+      const heightChanged = Math.abs(box.height - prev.height) > 0.01;
+      if (!widthChanged && !heightChanged) return;
+      if (revealing.current > 0 || performance.now() < holdUntil.current) return;
+      if (!resizing.current) {
+        const base = committed.current;
+        if (base.atEnd) {
+          resizing.current = { mode: "end" };
+          atEnd.current = true;
+          el.style.overflowAnchor = "none";
+        } else if (widthChanged) {
+          const saved = base.anchor;
+          if (saved) {
+            anchor.current = saved;
+            resizing.current = { mode: "row", key: saved.key, top: saved.top };
+          } else {
+            recordAnchor();
+            if (anchor.current) resizing.current = { mode: "row", key: anchor.current.key, top: anchor.current.top };
+          }
+        }
+      }
+      if (!resizing.current) return;
+      // defer layout writes to the next frame so ResizeObserver never loops (#7d6008d)
+      schedule();
+      if (settle) window.clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        settle = 0;
+        const done = resizing.current;
+        if (!done) return;
+        sync();
+        resizing.current = null;
+        if (done.mode === "end") {
+          committed.current = { atEnd: true, anchor: null };
+        } else {
+          anchor.current = { key: done.key, top: done.top };
+          committed.current = { atEnd: false, anchor: anchor.current };
+        }
+      }, RESIZE_SETTLE_MS);
+    });
+    ro.observe(el);
+    cancelResize.current = cancel;
+    scheduleResizeSync.current = schedule;
     el.addEventListener("scroll", follow, { passive: true });
-    return () => el.removeEventListener("scroll", follow);
-  }, [virtualizer]);
+    el.addEventListener("wheel", onUserInput, { passive: true });
+    el.addEventListener("touchstart", onUserInput, { passive: true });
+    el.addEventListener("pointerdown", onUserInput, { passive: true });
+    el.addEventListener("keydown", onKeyDown, { passive: true });
+    return () => {
+      clearTimers();
+      ro.disconnect();
+      cancelResize.current = null;
+      scheduleResizeSync.current = null;
+      el.removeEventListener("scroll", follow);
+      el.removeEventListener("wheel", onUserInput);
+      el.removeEventListener("touchstart", onUserInput);
+      el.removeEventListener("pointerdown", onUserInput);
+      el.removeEventListener("keydown", onKeyDown);
+    };
+  }, [virtualizer, recordAnchor, scheduleCommit]);
   const items = virtualizer.getVirtualItems();
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
   // stream's own padding, part of the list's total as paddingEnd)
   const before = items[0]?.start ?? 0;
   const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
+
+  // Keep the saved reading row current after settled commits, and re-sync after commits that land
+  // while a width change is settling.
+  useLayoutEffect(() => {
+    if (resizing.current) scheduleResizeSync.current?.();
+    else if (!atEnd.current) recordAnchor();
+  });
 
   // Activity disconnects layout effects before hiding this group and reconnects them on return: the
   // reading position (or being at the newest message) is kept across the switch.
@@ -175,7 +375,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     return () => {
       // from the list's own state: the element may already be hidden (no size, no offset)
       const offset = virtualizer.scrollOffset ?? 0;
-      const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= 2;
+      const end = atEnd.current || virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= 2;
       reading.current = { end, offset };
     };
   }, [virtualizer]);
@@ -203,7 +403,16 @@ export function ChatView({ groupId }: { groupId: number }) {
   // A message asked for from elsewhere (a quote, the pin, the palette): its row is brought into the
   // drawn range; a folded event opens its run.
   useEffect(
-    () => registerReveal(groupId, (id) => reveal(virtualizer, latest.current, id, groupId)),
+    () =>
+      registerReveal(groupId, (id) => {
+        cancelResize.current?.();
+        holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
+        revealing.current += 1;
+        return reveal(virtualizer, latest.current, id, groupId).finally(() => {
+          revealing.current = Math.max(0, revealing.current - 1);
+          holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
+        });
+      }),
     [groupId, virtualizer],
   );
 
