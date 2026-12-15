@@ -1,5 +1,5 @@
-/* The 文件 tab (design/css/inspect.css .browser, pages.css .file): one folder at a time under a
- * path line; a file as a read-only preview. */
+/* The 文件 tab (design/css/files.css .browser, .file-tree; pages.css .file): the group's folder as a
+ * tree under the path of the row chosen; a file as a read-only preview. */
 .browser {
   display: flex;
   flex-direction: column;
@@ -125,6 +125,26 @@
   color: var(--text-1);
 }
 
+/* a tree row sits one level further in per depth (the kit's .tree-row, design/css/files.css; the
+ * row's own padding above would undo it) */
+.file.tree-row {
+  padding-left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent));
+}
+
+/* the row chosen; a folder's glyph a step brighter than a file's, its chevron a step quieter */
+.file.tree-row[aria-current="true"] {
+  background: var(--selected);
+  color: var(--text-1);
+}
+
+.file.tree-row > .svgbox:first-child {
+  color: var(--text-4);
+}
+
+.file.tree-row[aria-expanded] > .svgbox:nth-child(2) {
+  color: var(--text-2);
+}
+
 .file > :is(svg, .svgbox) {
   flex: none;
   color: var(--text-3);
@@ -157,16 +177,4 @@
   color: var(--text-3);
 }
 
-/* a file's text, as it is (design/css/base.css pre) */
-.file-text {
-  margin: 0;
-  max-height: 60vh;
-  overflow: auto;
-  padding: var(--md);
-  border-radius: var(--r-row);
-  background: var(--surface-sunken);
-  font: var(--code);
-  color: var(--text-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+/* a file's text, its numbers and what it is: the kit's .file-source and .file-kind (design/css/files.css) */

@@ -467,6 +467,9 @@ export interface Resources {
     "items_other": "{{count}} items";
     "pathLabel": "Current folder";
     "ancestors": "Parent folders";
+    "copyPath": "Copy path";
+    "copied": "Copied";
+    "readOnly": "Read-only";
   };
   "library": {
     "loading": "Loading…";
