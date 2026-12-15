@@ -103,7 +103,7 @@ export function TaskDetail({ card }: { card: Card }) {
         {card.body.trim() ? (
           <Fold>
             <div className="md">
-              <MarkdownBody text={card.body} names={names} cards={cards} />
+              <MarkdownBody text={card.body} names={names} />
             </div>
           </Fold>
         ) : (

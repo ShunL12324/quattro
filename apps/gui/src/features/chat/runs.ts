@@ -48,18 +48,37 @@ export function useRun(groupId: number, runId: number | null | undefined, member
   return live ?? cached ?? null;
 }
 
+/** One observer per scroller for every row waiting to near its view (a long chat has hundreds). */
+const watchers = new WeakMap<Element, { io: IntersectionObserver; calls: Map<Element, () => void> }>();
+function watchNear(root: Element, el: Element, near: () => void) {
+  let w = watchers.get(root);
+  if (!w) {
+    const calls = new Map<Element, () => void>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) calls.get(e.target)?.();
+      },
+      { root, rootMargin: "100% 0px" },
+    );
+    watchers.set(root, (w = { io, calls }));
+  }
+  const { io, calls } = w;
+  calls.set(el, near);
+  io.observe(el);
+  return () => {
+    calls.delete(el);
+    io.unobserve(el);
+  };
+}
+
 /** Whether an element inside the conversation's scroller is within a screen of its view (once true, stays). */
 export function useNear(ref: RefObject<Element | null>, enabled: boolean) {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (!enabled || near || !el) return;
-    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), {
-      root: el.closest(".history"),
-      rootMargin: "100% 0px",
-    });
-    io.observe(el);
-    return () => io.disconnect();
+    const root = el?.closest(".history");
+    if (!enabled || near || !el || !root) return;
+    return watchNear(root, el, () => setNear(true));
   }, [ref, enabled, near]);
   return near;
 }
