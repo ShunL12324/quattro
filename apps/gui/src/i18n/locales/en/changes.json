@@ -65,5 +65,10 @@
     "compare": "Diff",
     "before": "Before",
     "after": "After"
-  }
+  },
+  "viewDiff": "View diff",
+  "copyPath": "Copy path",
+  "copySha": "Copy commit SHA",
+  "copyCommit": "Copy commit message",
+  "changeActions": "Change actions"
 }

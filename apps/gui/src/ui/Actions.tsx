@@ -270,6 +270,7 @@ function ActionMenuPop({
         popover="manual"
         role="menu"
         aria-label={label}
+        onContextMenu={(e) => e.preventDefault()}
         onBlur={handleMenuBlur}
         onKeyDown={(e) => {
           const rows = [...(menu.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];

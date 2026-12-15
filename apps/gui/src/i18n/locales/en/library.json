@@ -58,5 +58,7 @@
   "moveOrDelete": "Rename, move or delete",
   "filter": "Filter documents",
   "noMatch": "No matching documents",
-  "current": "Current"
+  "current": "Current",
+  "copyLink": "Copy library link",
+  "openExternal": "Open externally"
 }

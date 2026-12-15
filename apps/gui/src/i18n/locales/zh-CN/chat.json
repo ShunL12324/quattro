@@ -13,7 +13,8 @@
     "via": "来自{{channel}}",
     "viaVoice": "{{channel}}语音",
     "pushedTo": "已推{{channel}}",
-    "saveToLibrary": "把附件存入群资料"
+    "saveToLibrary": "把附件存入群资料",
+    "viewMember": "查看成员资料"
   },
   "readMark": {
     "read": "已读",
@@ -58,7 +59,11 @@
   },
   "file": {
     "open": "{{name}} · 点击打开",
-    "save": "存入群资料"
+    "save": "存入群资料",
+    "preview": "预览图片",
+    "openExternal": "用系统应用打开",
+    "copyPath": "复制路径",
+    "actions": "附件操作"
   },
   "markdown": {
     "openTask": "查看任务 #{{id}} {{title}}",

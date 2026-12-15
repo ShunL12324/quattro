@@ -116,14 +116,12 @@
 .by time {
   margin-left: var(--u1);
 }
+/* Single primary hover action (reply) + transient copied status, kept inside the row's own space. */
 .actions {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: var(--u1);
-  padding: var(--u1);
-  border-radius: var(--r2);
-  background: var(--float);
-  box-shadow: var(--overlay);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--short) var(--ease);
@@ -131,23 +129,32 @@
 .by .actions {
   margin-left: auto;
 }
-.message:is(:hover, :focus-within) .actions {
+.own-row > .actions {
+  align-self: center;
+}
+.message:is(:hover, :focus-within) .actions,
+.actions:has(.copied) {
   opacity: 1;
   pointer-events: auto;
 }
 .actions .tool.mini {
   width: var(--hit-s);
   height: var(--hit-s);
+  color: var(--dim);
+}
+.actions .tool.mini:hover {
+  color: var(--ink);
 }
 .actions .copied {
   padding-inline: var(--u2);
   font: var(--micro);
   color: var(--good);
+  white-space: nowrap;
 }
+/* Earlier boss messages keep only a quiet in-flow timestamp so they never collide with the next row. */
 .stream .own.earlier .receipt {
-  position: absolute;
-  bottom: calc(-1 * var(--row-gap));
-  right: 0;
+  min-height: 0;
+  margin-top: var(--u1);
 }
 .stream .own.earlier .receipt :is(.av, .seen, .read-mark) {
   display: none;
@@ -223,14 +230,11 @@
   display: flex;
   align-items: center;
   justify-content: end;
-  min-height: var(--hit-s);
+  min-height: var(--line-micro);
   margin-top: var(--u2);
   font: var(--micro);
   gap: var(--u3);
   color: var(--dim);
-}
-.receipt .actions {
-  margin-right: var(--u1);
 }
 .read-mark {
   display: inline-flex;
@@ -556,31 +560,12 @@
 .sheet:hover .av {
   transform: translateY(-4px) scale(1.08);
 }
-.save-file {
-  position: absolute;
-  top: var(--u4);
-  right: var(--u4);
-  background: var(--float);
-  box-shadow: var(--raised);
-  opacity: 0;
-  translate: 0 4px;
-  transition:
-    opacity var(--short),
-    translate var(--move) var(--ease);
-}
 .attachment {
   position: relative;
   width: min(380px, 100%);
 }
 .attachment .sheet {
   width: 100%;
-}
-.attachment:is(:hover, :focus-within) .save-file {
-  opacity: 1;
-  translate: none;
-}
-.save-file:not(:disabled):hover {
-  background: var(--surface-lift);
 }
 .steps {
   margin-top: var(--u3);
