@@ -7,10 +7,12 @@ import { useTranslation } from "react-i18next";
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type ChangeRoot, type Commit, inTauri, isRemote } from "../../lib/api";
+import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
-import { EMPTY, groupChanges, useStore } from "../../lib/store";
+import { actions, EMPTY, groupChanges, useStore } from "../../lib/store";
+import { type Action, ContextMenu } from "../../ui/Actions";
+import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 import { DiffView } from "./Diff";
@@ -139,6 +141,11 @@ export function ChangesTab({ groupId }: { groupId: number }) {
   const [diffErr, setDiffErr] = useState<unknown>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [rowMenu, setRowMenu] = useState<{
+    items: Action[];
+    pos: { x: number; y: number };
+    returnEl: HTMLButtonElement | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -225,6 +232,38 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                     const letter = statusLetter(f.status);
                     const statusKey = statusOf(f.status);
                     const itemKey = `${r.path}:file:${f.status}:${f.path}`;
+                    const openFileDiff = () =>
+                      show({
+                        key: itemKey,
+                        title: () => f.path,
+                        sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
+                        branch: r.branch || r.name,
+                        base: r.base,
+                        filePath: f.path,
+                        load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
+                        reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
+                      });
+                    const fileMenu = (): Action[] => [
+                      { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openFileDiff },
+                      {
+                        id: "copy-path",
+                        label: t("copyPath"),
+                        icon: "copy",
+                        onSelect: () =>
+                          void navigator.clipboard.writeText(f.path).catch((e) => actions.fail(errorText(e))),
+                      },
+                      ...(f.status !== "D" && inTauri && !isRemote(groupId)
+                        ? [
+                            {
+                              id: "reveal",
+                              label: isMac ? t("common:action.revealMac") : t("common:action.reveal"),
+                              icon: "folder",
+                              separatorBefore: true,
+                              onSelect: () => void reveal(joinPath(r.path, f.path)),
+                            },
+                          ]
+                        : []),
+                    ];
                     return (
                       <button
                         key={itemKey}
@@ -232,18 +271,24 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                         className="file change-row"
                         aria-current={open?.key === itemKey ? "page" : undefined}
                         title={f.path}
-                        onClick={() =>
-                          show({
-                            key: itemKey,
-                            title: () => f.path,
-                            sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
-                            branch: r.branch || r.name,
-                            base: r.base,
-                            filePath: f.path,
-                            load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
-                            reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
-                          })
-                        }
+                        onClick={openFileDiff}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setRowMenu({
+                            items: fileMenu(),
+                            pos: { x: e.clientX, y: e.clientY },
+                            returnEl: e.currentTarget,
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (!isContextMenuKey(e)) return;
+                          e.preventDefault();
+                          setRowMenu({
+                            items: fileMenu(),
+                            pos: anchorFromElement(e.currentTarget),
+                            returnEl: e.currentTarget,
+                          });
+                        }}
                       >
                         <span
                           className="change-status"
@@ -258,12 +303,9 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                     );
                   })}
 
-                  {r.ahead.length > 0 && (
-                    <button
-                      type="button"
-                      className="file change-row"
-                      aria-current={open?.key === `${r.path}:ahead` ? "page" : undefined}
-                      onClick={() =>
+                  {r.ahead.length > 0 &&
+                    (() => {
+                      const openAheadDiff = () =>
                         show({
                           key: `${r.path}:ahead`,
                           title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
@@ -273,20 +315,74 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                           commits: r.ahead,
                           aheadLabel: () => aheadCount(r, "ahead"),
                           load: async () => (await api.diff(groupId, r.path, "ahead")).text,
-                        })
-                      }
-                    >
-                      <Icon name="branch" size={14} />
-                      <span className="file-name">{aheadCount(r, "ahead")}</span>
-                      <Icon name="chevron-right" size={14} />
-                    </button>
-                  )}
+                        });
+                      const aheadMenu = (): Action[] => [
+                        { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openAheadDiff },
+                      ];
+                      return (
+                        <button
+                          type="button"
+                          className="file change-row"
+                          aria-current={open?.key === `${r.path}:ahead` ? "page" : undefined}
+                          onClick={openAheadDiff}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setRowMenu({
+                              items: aheadMenu(),
+                              pos: { x: e.clientX, y: e.clientY },
+                              returnEl: e.currentTarget,
+                            });
+                          }}
+                          onKeyDown={(e) => {
+                            if (!isContextMenuKey(e)) return;
+                            e.preventDefault();
+                            setRowMenu({
+                              items: aheadMenu(),
+                              pos: anchorFromElement(e.currentTarget),
+                              returnEl: e.currentTarget,
+                            });
+                          }}
+                        >
+                          <Icon name="branch" size={14} />
+                          <span className="file-name">{aheadCount(r, "ahead")}</span>
+                          <Icon name="chevron-right" size={14} />
+                        </button>
+                      );
+                    })()}
 
                   {r.recent.length > 0 && (
                     <>
                       <h4>{t("recentCommits")}</h4>
                       {r.recent.map((c) => {
                         const itemKey = `${r.path}:commit:${c.sha}`;
+                        const openCommitDiff = () =>
+                          show({
+                            key: itemKey,
+                            title: () => c.subject,
+                            sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
+                            branch: r.branch || r.name,
+                            base: r.base,
+                            load: async () => (await api.diff(groupId, r.path, c.sha)).text,
+                          });
+                        const commitMenu = (): Action[] => [
+                          { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openCommitDiff },
+                          {
+                            id: "copy-sha",
+                            label: t("copySha"),
+                            icon: "copy",
+                            onSelect: () =>
+                              void navigator.clipboard.writeText(c.sha).catch((e) => actions.fail(errorText(e))),
+                          },
+                          {
+                            id: "copy-msg",
+                            label: t("copyCommit"),
+                            icon: "quote",
+                            onSelect: () =>
+                              void navigator.clipboard
+                                .writeText(`${c.sha} ${c.subject}`)
+                                .catch((e) => actions.fail(errorText(e))),
+                          },
+                        ];
                         return (
                           <button
                             key={itemKey}
@@ -294,16 +390,24 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                             className="file change-row"
                             aria-current={open?.key === itemKey ? "page" : undefined}
                             {...tip(`${c.sha} · ${ago(c)}`)}
-                            onClick={() =>
-                              show({
-                                key: itemKey,
-                                title: () => c.subject,
-                                sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
-                                branch: r.branch || r.name,
-                                base: r.base,
-                                load: async () => (await api.diff(groupId, r.path, c.sha)).text,
-                              })
-                            }
+                            onClick={openCommitDiff}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              setRowMenu({
+                                items: commitMenu(),
+                                pos: { x: e.clientX, y: e.clientY },
+                                returnEl: e.currentTarget,
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (!isContextMenuKey(e)) return;
+                              e.preventDefault();
+                              setRowMenu({
+                                items: commitMenu(),
+                                pos: anchorFromElement(e.currentTarget),
+                                returnEl: e.currentTarget,
+                              });
+                            }}
                           >
                             <span className="file-name">{c.subject}</span>
                           </button>
@@ -318,6 +422,19 @@ export function ChangesTab({ groupId }: { groupId: number }) {
         })}
         {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
       </div>
+
+      {rowMenu && (
+        <ContextMenu
+          label={t("changeActions")}
+          items={rowMenu.items}
+          pos={rowMenu.pos}
+          onClose={(refocus) => {
+            const targetEl = rowMenu.returnEl;
+            setRowMenu(null);
+            if (refocus) targetEl?.focus({ preventScroll: true });
+          }}
+        />
+      )}
 
       {open && (
         <Detail

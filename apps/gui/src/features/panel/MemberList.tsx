@@ -11,8 +11,11 @@ import { Avatar, Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
 import { ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
+import { focusComposer } from "../../lib/focus";
 import { roleLabel } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { type Action, ContextMenu } from "../../ui/Actions";
+import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
@@ -107,7 +110,9 @@ function MemberRow({
   const shown = open;
   const last = useLastRun(groupId, m, open && !live);
   const row = useRef<HTMLElement>(null);
+  const summaryRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   useLayoutEffect(() => {
     const el = row.current;
     if (!shown || !el) return;
@@ -127,7 +132,7 @@ function MemberRow({
       watch.disconnect();
     };
   }, [shown]);
-  const act = async (a: "stop") => {
+  const act = async (a: "stop" | "retry") => {
     setBusy(true);
     try {
       await api.memberAction(groupId, m.name, a);
@@ -137,6 +142,39 @@ function MemberRow({
       setBusy(false);
     }
   };
+  const mention = () => {
+    actions.draft(groupId, (d) => {
+      const sep = d.text && !/\s$/.test(d.text) ? " " : "";
+      return { text: `${d.text}${sep}@${m.name} ` };
+    });
+    actions.setView("chat");
+    requestAnimationFrame(focusComposer);
+  };
+  const contextItems: Action[] = [
+    { id: "profile", label: t("live.profile"), icon: "person", onSelect: () => actions.setView("member", m.name) },
+    { id: "mention", label: t("live.mention", { name: m.name }), icon: "at", onSelect: mention },
+    { id: "log", label: t("live.log"), icon: "run", onSelect: () => actions.showMemberLog(m.name) },
+  ];
+  if (working) {
+    contextItems.push({
+      id: "stop",
+      label: t("live.stop"),
+      icon: "stop",
+      separatorBefore: true,
+      destructive: true,
+      disabled: busy,
+      onSelect: () => void act("stop"),
+    });
+  } else if (m.status === "error") {
+    contextItems.push({
+      id: "retry",
+      label: t("common:action.retry"),
+      icon: "retry",
+      separatorBefore: true,
+      disabled: busy,
+      onSelect: () => void act("retry"),
+    });
+  }
   const role = roleLabel(m);
   const current = currentAction(m);
   const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
@@ -178,8 +216,28 @@ function MemberRow({
   ) : null;
   const idleFor = last?.ended_at ? Math.max(0, (now - Date.parse(last.ended_at)) / 1000) : null;
   return (
-    <article ref={row} className={`member ${state} ${shown ? "open" : ""}`} data-status={live ? "live" : m.status}>
-      <button type="button" className="member-summary" aria-expanded={shown} onClick={onToggle} {...tip(hint)}>
+    <article
+      ref={row}
+      className={`member ${state} ${shown ? "open" : ""}`}
+      data-status={live ? "live" : m.status}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenuPos({ x: e.clientX, y: e.clientY });
+      }}
+    >
+      <button
+        ref={summaryRef}
+        type="button"
+        className="member-summary"
+        aria-expanded={shown}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (!isContextMenuKey(e)) return;
+          e.preventDefault();
+          setMenuPos(anchorFromElement(e.currentTarget));
+        }}
+        {...tip(hint)}
+      >
         <span className="portrait">
           <Avatar form={form} size="md" />
         </span>
@@ -253,6 +311,17 @@ function MemberRow({
           </div>
         </div>
       </div>
+      {menuPos && (
+        <ContextMenu
+          label={t("live.actions")}
+          items={contextItems}
+          pos={menuPos}
+          onClose={(refocus) => {
+            setMenuPos(null);
+            if (refocus) summaryRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
     </article>
   );
 }

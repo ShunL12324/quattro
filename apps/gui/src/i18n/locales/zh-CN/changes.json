@@ -56,5 +56,10 @@
     "compare": "差异",
     "before": "修改前",
     "after": "修改后"
-  }
+  },
+  "viewDiff": "查看差异",
+  "copyPath": "复制路径",
+  "copySha": "复制提交哈希",
+  "copyCommit": "复制提交信息",
+  "changeActions": "改动操作"
 }

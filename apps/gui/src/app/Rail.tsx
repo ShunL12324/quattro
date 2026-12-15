@@ -7,11 +7,14 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, GroupMark, Icon } from "../design";
 import { animate } from "../design/motion";
-import type { Group, RemoteHost } from "../lib/api";
+import { errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { setPref } from "../lib/prefs";
+import { reveal } from "../lib/reveal";
 import { actions, getState, useStore } from "../lib/store";
 import { installUpdate, useUpdate } from "../lib/updater";
+import { type Action, ContextMenu } from "../ui/Actions";
+import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
@@ -20,6 +23,7 @@ const MOD = isMac ? "⌘" : "Ctrl";
 
 export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const { t } = useTranslation(["app", "common"]);
+  const api = useStore((s) => s.api);
   const groups = useStore((s) => s.groups);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const active = useStore((s) => s.active);
@@ -30,6 +34,16 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const update = useUpdate();
   const [palette, setPalette] = useState(false);
   const [collapsedMachines, setCollapsedMachines] = useState<Set<string>>(() => new Set());
+  const [groupMenu, setGroupMenu] = useState<{
+    groupId: number;
+    away: boolean;
+    pos: { x: number; y: number };
+    returnEl: HTMLButtonElement | null;
+  } | null>(null);
+  const [renamingId, setRenamingId] = useState<number | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameErr, setRenameErr] = useState<string | null>(null);
+  const [renamingBusy, setRenamingBusy] = useState(false);
   const list = useRef<HTMLElement>(null);
   const shown = useRef<number | null>(null);
   const hover = useRef<number | undefined>(undefined);
@@ -92,7 +106,158 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const localGroups = groups.filter((g) => g.host === undefined);
   const remoteHosts = hosts.filter((h) => h.name);
 
+  const startGroupRename = (g: Group) => {
+    setGroupMenu(null);
+    setRenamingId(g.id);
+    setRenameDraft(g.name);
+    setRenameErr(null);
+  };
+
+  const focusGroupRow = (id: number) =>
+    requestAnimationFrame(() =>
+      list.current?.querySelector<HTMLButtonElement>(`[data-group="${id}"]`)?.focus({ preventScroll: true }),
+    );
+
+  const commitGroupRename = async (g: Group, e?: React.FormEvent) => {
+    e?.preventDefault();
+    const name = renameDraft.trim();
+    if (!name) {
+      setRenameErr(t("rail.groupNameRequired"));
+      return;
+    }
+    if (name === g.name) {
+      setRenamingId(null);
+      focusGroupRow(g.id);
+      return;
+    }
+    if (!api || renamingBusy) return;
+    setRenamingBusy(true);
+    try {
+      await api.updateGroup(g.id, { name });
+      setRenamingId(null);
+      focusGroupRow(g.id);
+    } catch (err) {
+      actions.fail(errorText(err));
+    } finally {
+      setRenamingBusy(false);
+    }
+  };
+
+  const cancelGroupRename = (id: number) => {
+    setRenamingId(null);
+    setRenameErr(null);
+    focusGroupRow(id);
+  };
+
+  const menuGroup = groupMenu ? groups.find((g) => g.id === groupMenu.groupId) : undefined;
+  const groupMenuItems: Action[] = [];
+  if (menuGroup && groupMenu) {
+    if (menuGroup.id !== active) {
+      groupMenuItems.push({
+        id: "open",
+        label: t("rail.openGroup"),
+        icon: "chat",
+        onSelect: () => void actions.open(menuGroup.id),
+      });
+    }
+    groupMenuItems.push({
+      id: "settings",
+      label: t("header.groupSettings"),
+      icon: "dial",
+      onSelect: () => {
+        if (menuGroup.id !== active) void actions.open(menuGroup.id).then(() => actions.showTab("settings"));
+        else actions.showTab("settings");
+      },
+    });
+    if (!groupMenu.away && api) {
+      groupMenuItems.push({
+        id: "rename",
+        label: t("rail.renameGroup"),
+        icon: "edit",
+        key: "F2",
+        onSelect: () => startGroupRename(menuGroup),
+      });
+    }
+    if (!groupMenu.away && menuGroup.cwd) {
+      const hasReveal = menuGroup.host === undefined && inTauri;
+      if (hasReveal) {
+        groupMenuItems.push({
+          id: "reveal",
+          label: isMac ? t("common:action.revealMac") : t("common:action.reveal"),
+          icon: "folder",
+          separatorBefore: true,
+          onSelect: () => void reveal(menuGroup.cwd),
+        });
+      }
+      groupMenuItems.push({
+        id: "copy-path",
+        label: t("header.copyPath"),
+        icon: "copy",
+        separatorBefore: !hasReveal,
+        onSelect: () =>
+          void navigator.clipboard
+            .writeText(menuGroup.cwd)
+            .catch((e: unknown) => actions.fail(t("header.copyFailed", { error: String(e) }))),
+      });
+    }
+  }
+
   const row = (g: Group, away = false) => {
+    if (renamingId === g.id) {
+      return (
+        <form
+          key={g.id}
+          className="rename"
+          data-state={renameErr ? "error" : "idle"}
+          onSubmit={(e) => void commitGroupRename(g, e)}
+        >
+          <input
+            aria-label={t("newGroup.name.label")}
+            autoFocus
+            maxLength={80}
+            value={renameDraft}
+            disabled={renamingBusy}
+            aria-invalid={renameErr ? "true" : undefined}
+            onChange={(e) => {
+              setRenameDraft(e.target.value);
+              if (renameErr) setRenameErr(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                cancelGroupRename(g.id);
+              }
+            }}
+          />
+          <button
+            type="submit"
+            className="tool mini"
+            disabled={renamingBusy}
+            aria-label={t("common:action.save")}
+            title={t("common:action.save")}
+          >
+            <Icon name="check" size={15} />
+          </button>
+          <button
+            type="button"
+            className="tool mini"
+            disabled={renamingBusy}
+            aria-label={t("common:action.cancel")}
+            title={t("common:action.cancel")}
+            onClick={() => cancelGroupRename(g.id)}
+          >
+            <Icon name="close" size={14} />
+          </button>
+          {renameErr && (
+            <small className="name-error" role="alert">
+              {renameErr}
+            </small>
+          )}
+        </form>
+      );
+    }
     const here = g.id === active;
     const unread = here ? 0 : (unreadCounts[g.id] ?? 0);
     const waiting = here && view === "chat" ? 0 : (g.waiting ?? 0);
@@ -136,6 +301,20 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         onPointerLeave={() => clearTimeout(hover.current)}
         onFocus={() => !away && actions.prepareGroup(g.id)}
         onClick={() => void actions.open(g.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setGroupMenu({ groupId: g.id, away, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "F2" && !away && api) {
+            e.preventDefault();
+            startGroupRename(g);
+          } else if (isContextMenuKey(e)) {
+            e.preventDefault();
+            setGroupMenu({ groupId: g.id, away, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
+          }
+        }}
       >
         <GroupMark id={g.id} />
         <span className="wide clip fill">{g.name}</span>
@@ -272,6 +451,19 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           </button>
         </div>
       </div>
+
+      {groupMenu && menuGroup && (
+        <ContextMenu
+          label={t("rail.groupActions")}
+          items={groupMenuItems}
+          pos={groupMenu.pos}
+          onClose={(refocus) => {
+            const targetEl = groupMenu.returnEl;
+            setGroupMenu(null);
+            if (refocus) targetEl?.focus({ preventScroll: true });
+          }}
+        />
+      )}
 
       {palette && (
         <Palette
