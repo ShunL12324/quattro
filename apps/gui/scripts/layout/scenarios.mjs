@@ -315,18 +315,18 @@ export const SCENARIOS = [
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(350);
 
-      // wide panel detail (library doc) narrows the chat column, then closing widens it back
+      // opening a detail in the main-area reader and closing it via the reader's back button
       await tab(page, "资料");
       const doc = page.locator(".panel-tab:visible .document").first();
+      const readerBack = page.locator(".reader:visible .reader-head .ib").first();
       if (await doc.count()) {
         await doc.click();
+        await readerBack.waitFor();
+        await page.waitForTimeout(350);
+        await readerBack.click();
         await page.waitForTimeout(450);
         const g1 = await gap();
-        if (g1 > 2) out.push({ check: "chat end on panel widen", detail: `${g1} px above newest end`, box });
-        await page.locator(".pdetail-back:visible").first().click();
-        await page.waitForTimeout(450);
-        const g2 = await gap();
-        if (g2 > 2) out.push({ check: "chat end on panel narrow", detail: `${g2} px above newest end`, box });
+        if (g1 > 2) out.push({ check: "chat end after reader close", detail: `${g1} px above newest end`, box });
       }
 
       // window resize narrower and back
@@ -334,12 +334,31 @@ export const SCENARIOS = [
       if (vp) {
         await page.setViewportSize({ width: Math.max(760, vp.width - 180), height: vp.height });
         await page.waitForTimeout(450);
-        const g3 = await gap();
-        if (g3 > 2) out.push({ check: "chat end on window narrow", detail: `${g3} px above newest end`, box });
+        const g2 = await gap();
+        if (g2 > 2) out.push({ check: "chat end on window narrow", detail: `${g2} px above newest end`, box });
         await page.setViewportSize(vp);
         await page.waitForTimeout(450);
-        const g4 = await gap();
-        if (g4 > 2) out.push({ check: "chat end on window restore", detail: `${g4} px above newest end`, box });
+        const g3 = await gap();
+        if (g3 > 2) out.push({ check: "chat end on window restore", detail: `${g3} px above newest end`, box });
+
+        // wide viewport (>=2100px): reader sits beside the chat and narrows/widens the chat column
+        if (vp.width >= 1440 && (await doc.count())) {
+          await page.setViewportSize({ width: 2200, height: vp.height });
+          await page.waitForTimeout(450);
+          await doc.click();
+          await readerBack.waitFor();
+          await page.waitForTimeout(450);
+          const g4 = await gap();
+          if (g4 > 2)
+            out.push({ check: "chat end on side-by-side reader open", detail: `${g4} px above newest end`, box });
+          await readerBack.click();
+          await page.waitForTimeout(450);
+          const g5 = await gap();
+          if (g5 > 2)
+            out.push({ check: "chat end on side-by-side reader close", detail: `${g5} px above newest end`, box });
+          await page.setViewportSize(vp);
+          await page.waitForTimeout(450);
+        }
       }
       await tab(page, "任务");
       return out;
