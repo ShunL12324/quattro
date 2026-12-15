@@ -88,12 +88,12 @@
 .actions .tool.mini {
   height: var(--section);
 }
-.stream .own:has(~ .own) .receipt {
+.stream .own.earlier .receipt {
   position: absolute;
   bottom: calc(-1 * var(--section));
   right: 0;
 }
-.stream .own:has(~ .own) .receipt :is(.av, .seen) {
+.stream .own.earlier .receipt :is(.av, .seen) {
   display: none;
 }
 .text {
@@ -383,7 +383,8 @@
   padding: var(--xl);
   gap: var(--md);
   margin-top: var(--sm);
-  max-width: 544px;
+  /* Keep the original 544px card at the column's 716px base measure. */
+  max-width: calc(var(--measure) * 544 / 716);
   overflow: hidden;
 }
 .decision h3 {

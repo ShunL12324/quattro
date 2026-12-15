@@ -6,9 +6,9 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { arrive } from "../../design/motion";
-import { type Card, errorText, type Message } from "../../lib/api";
+import { errorText, type Message } from "../../lib/api";
 import { chatMessageId, focusChatMessage } from "../../lib/focus";
-import { askPrompt, dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
+import { askPrompt, dayKey, dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText } from "../../lib/notice";
@@ -226,8 +226,8 @@ export const MessageRow = memo(function MessageRow({
   forms,
   role,
   names,
-  cards,
   groupId,
+  earlier,
   waiting,
   choice,
   reply,
@@ -243,8 +243,9 @@ export const MessageRow = memo(function MessageRow({
   /** The sender's role (members only). */
   role?: string;
   names: Set<string>;
-  cards: Card[];
   groupId: number;
+  /** A boss message with a later one below it: its receipt line stays without the readers. */
+  earlier?: boolean;
   /** A decision still waiting on the boss. */
   waiting: boolean;
   /** On a decision: the option the boss picked. */
@@ -266,7 +267,7 @@ export const MessageRow = memo(function MessageRow({
   useLayoutEffect(() => {
     if (fresh) arrive(row.current);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
+  const day = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
   const from = m.meta?.from;
   const quote = quoted && <Quote groupId={groupId} quoted={quoted} />;
   const time = (
@@ -280,12 +281,17 @@ export const MessageRow = memo(function MessageRow({
     body = <Notice m={m} groupId={groupId} rowRef={row} />;
   } else if (m.sender === "boss") {
     body = (
-      <article ref={row} className="message own" tabIndex={-1} id={chatMessageId(groupId, m.id)}>
+      <article
+        ref={row}
+        className={`message own ${earlier ? "earlier" : ""}`}
+        tabIndex={-1}
+        id={chatMessageId(groupId, m.id)}
+      >
         <div className="message-in">
           {quote}
           {m.text && (
             <div className="text bubble">
-              <MarkdownBody text={m.text} names={names} cards={cards} />
+              <MarkdownBody text={m.text} names={names} />
             </div>
           )}
           <Files paths={m.attachments} groupId={groupId} />
@@ -327,19 +333,11 @@ export const MessageRow = memo(function MessageRow({
           </div>
           {quote}
           {m.kind === "ask" ? (
-            <Decision
-              m={m}
-              groupId={groupId}
-              waiting={waiting}
-              choice={choice}
-              reply={reply}
-              names={names}
-              cards={cards}
-            />
+            <Decision m={m} groupId={groupId} waiting={waiting} choice={choice} reply={reply} names={names} />
           ) : (
             m.text && (
               <div className="text">
-                <MarkdownBody text={m.text} names={names} cards={cards} />
+                <MarkdownBody text={m.text} names={names} />
               </div>
             )
           )}
