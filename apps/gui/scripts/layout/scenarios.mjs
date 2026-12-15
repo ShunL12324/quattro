@@ -300,6 +300,48 @@ export const SCENARIOS = [
     },
   },
   {
+    // #560: narrowing or widening the chat column (opening a wide detail or resizing the window)
+    // must keep the newest end pinned when the reader was already there.
+    name: "chat: keeps the newest end on width change",
+    run: async ({ page }) => {
+      const out = [];
+      const history = page.locator(".history:visible").first();
+      const box = await history.boundingBox();
+      const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(350);
+
+      // wide panel detail (library doc) narrows the chat column, then closing widens it back
+      await tab(page, "资料");
+      const doc = page.locator(".panel-tab:visible .document").first();
+      if (await doc.count()) {
+        await doc.click();
+        await page.waitForTimeout(450);
+        const g1 = await gap();
+        if (g1 > 2) out.push({ check: "chat end on panel widen", detail: `${g1} px above newest end`, box });
+        await page.locator(".pdetail-back:visible").first().click();
+        await page.waitForTimeout(450);
+        const g2 = await gap();
+        if (g2 > 2) out.push({ check: "chat end on panel narrow", detail: `${g2} px above newest end`, box });
+      }
+
+      // window resize narrower and back
+      const vp = page.viewportSize();
+      if (vp) {
+        await page.setViewportSize({ width: Math.max(760, vp.width - 180), height: vp.height });
+        await page.waitForTimeout(450);
+        const g3 = await gap();
+        if (g3 > 2) out.push({ check: "chat end on window narrow", detail: `${g3} px above newest end`, box });
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(450);
+        const g4 = await gap();
+        if (g4 > 2) out.push({ check: "chat end on window restore", detail: `${g4} px above newest end`, box });
+      }
+      await tab(page, "任务");
+      return out;
+    },
+  },
+  {
     name: "rail",
     run: async ({ page }) =>
       checks(page, [
