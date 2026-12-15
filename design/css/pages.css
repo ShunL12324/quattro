@@ -168,6 +168,7 @@
 }
 /* A document row (「银雕」): its name, its summary on one line, then who changed it and when. */
 .library-list .document {
+  min-height: var(--row-tall);
   padding-block: var(--sm);
   row-gap: var(--hair);
 }
@@ -183,7 +184,7 @@
   color: var(--text-3);
 }
 .doc-byline .av {
-  --s: var(--lg);
+  --s: var(--avatar-inline);
 }
 /* the field that narrows the list */
 .library-filter {

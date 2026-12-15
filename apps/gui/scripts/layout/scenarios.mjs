@@ -10,7 +10,9 @@ const all = (root) => [
   ["overlap", root],
   ["padded", `${root} :is(.btn, .tool, button)`],
 ];
-const ROW_SCALE = [32, 36, 44];
+// the row heights of design/css/tokens.css: --regular, --panel-row, --row, --row-tall (a row with a
+// summary and a byline, the library's documents)
+const ROW_SCALE = [32, 36, 44, 76];
 
 /** Runs a list of [check, selector, ...args] over the page and returns their findings. */
 async function checks(page, list) {
