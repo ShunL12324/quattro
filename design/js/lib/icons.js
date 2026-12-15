@@ -221,20 +221,30 @@ function draw(name, size) {
   const facet = actionFaces[name];
   // the relief plane: one translucent tone of the icon's colour
   const tone = 'fill="currentColor" fill-opacity=".2"';
-  return `${face ? `<path ${tone} fill-rule="evenodd" stroke="none" d="${face === 'both' ? body : face}"/>` : ''}` +
+  // .mv holds the whole drawing, so a glyph that turns turns about its own centre (12, 12)
+  return `<g class="mv">${face ? `<path ${tone} fill-rule="evenodd" stroke="none" d="${face === 'both' ? body : face}"/>` : ''}` +
     `<g stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">` +
     `${body ? `<path d="${body}" ${bodyAttrs}/>` : ''}` +
     `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}${actionAttrs}/>` +
     `${facet ? `<path ${tone} stroke="none" d="${facet}"/>` : ''}` +
     `${size >= 18 && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
-    `</g></g>`;
+    `</g></g></g>`;
 }
+
+// Motions that read right for these glyphs (boss #7740): a turn that a glyph's symmetry hides at the
+// end (a plus or a cross a quarter turn, the gear one tooth, the sun one ray), a swing, a rock or a
+// pop that returns to rest. A held tilt left them looking crooked.
+const motionOf = {
+  add: 'quarter', close: 'quarter', captionClose: 'quarter', queued: 'quarter', gear: 'tooth', sun: 'ray',
+  retry: 'spin', bell: 'swing', invite: 'lift', attach: 'rock', code: 'rock', restore: 'rock',
+  language: 'rock', theme: 'rock', star: 'pop', command: 'pop', zoomIn: 'pop',
+};
 
 const ICONS = {};
 for (const name of [...Object.keys(alias), ...Object.keys(drawings)]) {
   const drawing = alias[name] ?? name;
   if (!drawings[drawing]) throw new Error(`[icons] ${name}: no drawing ${drawing}`);
-  ICONS[name] = { drawing, label: drawings[drawing][0], anim: drawings[drawing][3], group: sectionOf[name] ?? 'more' };
+  ICONS[name] = { drawing, label: drawings[drawing][0], anim: motionOf[drawing] ?? drawings[drawing][3], group: sectionOf[name] ?? 'more' };
 }
 function icon(name, { size = 18, cls = '' } = {}) {
   const entry = ICONS[name];
