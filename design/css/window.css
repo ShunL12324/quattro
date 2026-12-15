@@ -167,10 +167,6 @@
   color: var(--text-3);
   flex: none;
 }
-/* Dark ink cuts through the pastel fill. Paper keeps the SVG's original ink. */
-:root:not([data-theme="paper"]) .group-icon svg {
-  stroke: var(--surface-base);
-}
 .selected .group-icon,
 .group-head .group-icon {
   color: var(--text-1);

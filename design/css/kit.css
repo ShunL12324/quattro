@@ -15,7 +15,7 @@
    - .av uses --s for its size and .big at 40px and up. .track > .pips is the stage gauge.
    - .group-icon wraps QGroupMarks.svg(stableKey) from js/lib/groups.js. The same icon
      appears under .relay-origin with a .relay-badge. Use the same key after renaming.
-     Rail marks stay at 20px on a 16px column. Graphite uses the base surface as ink.
+     Rail marks stay at 20px on a 16px column, in the row's own colour.
    - .sheet-dialog[data-dialog="palette"] contains .palette-search, .palette-results.stack
      and .palette-keys. Apply .more / .scrolled only to the dialog's scrolling .stack.
    - .task-ref keeps the number outside the truncated label. .event-line contains an

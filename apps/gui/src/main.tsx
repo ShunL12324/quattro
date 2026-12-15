@@ -3,7 +3,6 @@
 import "./design/setup";
 import "./styles/index.css";
 import "@design/js/lib/icons.js";
-import "@design/js/lib/troupe.js";
 import "@design/js/lib/avatars.js";
 import "@design/js/lib/engines.js";
 import "@design/js/lib/logo.js";
