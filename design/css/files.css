@@ -117,10 +117,18 @@
   flex: none;
   color: var(--text-3);
 }
+/* a kind's glyph: the drawing is the row's item (its boxes take no room), and keeps its size */
+.file > .kind svg {
+  flex: none;
+}
 /* the leading icon's drawing, not its blank margin, sits on the panel's text edge (the folder and
  * file glyphs start 2 px into their box); layout is untouched */
-.file > :is(.svgbox, .kind):first-child svg {
+.file > .svgbox:first-child > svg {
   translate: calc(-1 * var(--hair)) 0;
+}
+/* a kind's glyph leading a row: its drawing, not its box, on the text edge (--glyph-inset) */
+.file > .kind:first-child svg {
+  translate: calc(-1 * var(--glyph-inset, 0px)) 0;
 }
 .file-name {
   flex: 1;
@@ -145,24 +153,31 @@
   display: contents;
 }
 .kind[data-kind="folder"] {
+  --glyph-inset: var(--inset-folder);
   color: var(--kind-folder);
 }
 .kind[data-kind="code"] {
+  --glyph-inset: var(--inset-code);
   color: var(--kind-code);
 }
 .kind[data-kind="doc"] {
+  --glyph-inset: var(--inset-round);
   color: var(--kind-doc);
 }
 .kind[data-kind="config"] {
+  --glyph-inset: var(--inset-round);
   color: var(--kind-config);
 }
 .kind[data-kind="image"] {
+  --glyph-inset: var(--inset-round);
   color: var(--kind-image);
 }
 .kind[data-kind="archive"] {
+  --glyph-inset: var(--inset-round);
   color: var(--kind-archive);
 }
 .kind[data-kind="other"] {
+  --glyph-inset: var(--inset-file);
   color: var(--kind-other);
 }
 /* The file tree: a folder opens under its row, each level --tree-indent further in, so a row's
