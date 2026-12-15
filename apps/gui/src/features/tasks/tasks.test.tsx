@@ -47,12 +47,12 @@ const CARDS: Card[] = [
     title: "Open subtask",
     body: "",
     status: "todo",
-    flags: [],
+    flags: ["blocked"],
     assignee: "mira",
     parent: 10,
     children: [],
-    after: [],
-    waiting_on: [],
+    after: [9],
+    waiting_on: [9],
     unblocks: [],
     usage: null,
     created_by: "lead",
@@ -246,10 +246,14 @@ describe("Silver D6 tasks", () => {
   it("ticks subtasks, edits title/body, and hands over via TaskDetail in the reader", async () => {
     render(<TaskDetail card={CARDS[0]} />);
 
-    // Subtask checkboxes rendered inside the main-area reader host with SVG tree joints
+    // Subtask checkboxes + flags rendered inside the main-area reader host with SVG tree joints
     const checkboxes = [...readerHost!.querySelectorAll<HTMLButtonElement>(".subtask-line [role=checkbox]")];
     expect(checkboxes).toHaveLength(2);
     expect(readerHost!.querySelectorAll(".subtask-line .tree-joint svg.elbow")).toHaveLength(2);
+    const subFlags = [...readerHost!.querySelectorAll('.subtask-line[data-sub="11"] .task-flag')].map(
+      (n) => n.textContent,
+    );
+    expect(subFlags).toEqual(["common:flag.blocked", "waitsOn"]);
 
     await act(async () => checkboxes[0].click());
     expect(updateCardSpy).toHaveBeenCalledWith(1, 11, { status: "done" });
@@ -271,26 +275,93 @@ describe("Silver D6 tasks", () => {
     await act(async () => miraItem.click());
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { assignee: "mira" });
 
-    // Open Edit task from Actions menu and save updated title + body
+    // Re-render TaskDetail with updated title/body (e.g. F2 rename or agent edit) before opening Edit
+    const updatedCard: Card = { ...CARDS[0], title: "Fresh title", body: "Fresh body" };
+    act(() => root!.render(<TaskDetail card={updatedCard} />));
+    act(() => toolsRoot.render(<>{getReaderState().entry?.tools}</>));
+
+    // Open Edit task from Actions menu: verify fresh values and changed-only PATCH
+    updateCardSpy.mockClear();
     act(() => moreBtn.click());
     const editItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!;
     act(() => editItem.click());
 
     const titleField = readerHost!.querySelector<HTMLInputElement>(".task-editor input.input")!;
     const bodyField = readerHost!.querySelector<HTMLTextAreaElement>(".task-editor textarea.input")!;
+    expect(titleField.value).toBe("Fresh title");
+    expect(bodyField.value).toBe("Fresh body");
+
+    // Edit only the title while body changes externally: PATCH must send ONLY { title }
     const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    const setArea = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     act(() => {
       setInput.call(titleField, "Updated title");
       titleField.dispatchEvent(new Event("input", { bubbles: true }));
-      setArea.call(bodyField, "Updated body");
-      bodyField.dispatchEvent(new Event("input", { bubbles: true }));
     });
     const saveBtn = readerHost!.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!;
     await act(async () => saveBtn.click());
-    expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Updated title", body: "Updated body" });
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Updated title" });
 
     act(() => toolsRoot.unmount());
     toolsHost.remove();
+  });
+
+  it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
+    const externalInput = document.createElement("input");
+    document.body.append(externalInput);
+
+    const el = render(
+      <TaskRow
+        card={CARDS[0]}
+        cards={CARDS}
+        members={MEMBERS}
+        forms={{ lead: "knot", iris: "wheel", mira: "petals" }}
+        busy={new Set(["iris"])}
+      />,
+    );
+
+    // Right-click parent row, then force a rerender: menu stays open
+    const article = el.querySelector<HTMLElement>(".task-card")!;
+    act(() => {
+      article.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }),
+      );
+    });
+    expect(el.querySelector("[role=menu]")).toBeTruthy();
+
+    act(() =>
+      root!.render(
+        <TaskRow
+          card={{ ...CARDS[0] }}
+          cards={CARDS}
+          members={MEMBERS}
+          forms={{ lead: "knot", iris: "wheel", mira: "petals" }}
+          busy={new Set(["iris"])}
+        />,
+      ),
+    );
+    expect(el.querySelector("[role=menu]")).toBeTruthy();
+
+    // Moving focus outside the menu closes it without bouncing focus back to the task row
+    act(() => {
+      externalInput.focus();
+      el.querySelector<HTMLElement>("[role=menu]")!.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: externalInput }),
+      );
+    });
+    expect(el.querySelector("[role=menu]")).toBeNull();
+    expect(document.activeElement).toBe(externalInput);
+    externalInput.remove();
+
+    // Right-clicking a subtask row opens a menu that acts on the subtask (id 11), not the parent (id 10)
+    const subRow = el.querySelector<HTMLElement>('.child-task-row[data-sub="11"]')!;
+    act(() => {
+      subRow.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }),
+      );
+    });
+    const completeItem = el.querySelector<HTMLButtonElement>('[data-action-id="toggle-status"]')!;
+    expect(completeItem).toBeTruthy();
+    await act(async () => completeItem.click());
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 11, { status: "done" });
   });
 });

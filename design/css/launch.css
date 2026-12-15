@@ -1,10 +1,373 @@
-/* Launch, first-run, boot-failure, loading, empty and offline states kit styles. Owned by slice D12 (#card-558). */
+/* Launch, first-run, boot-failure, loading, empty and offline states kit styles (「银雕」, slice D12 #card-584). */
+
+:root {
+  --launch-crew-side: 44px;
+  --launch-crew-main: 56px;
+  --launch-max-w: 380px;
+  --launch-error-w: 520px;
+  --launch-art-w: 88px;
+  --launch-art-h: 68px;
+  --launch-art-main: 56px;
+  --launch-skeleton-w: 400px;
+  --launch-skeleton-bar: 11px;
+}
+
+/* ------------------------------------------------------------------ full-pane launch canvas */
+
+.blank-card {
+  background: radial-gradient(ellipse 510px 340px at 50% 46%, var(--tint), transparent), var(--paper);
+}
+
 .blank {
   grid-column: 1;
   grid-row: 1 / -1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--md);
-  padding: var(--section);
+  gap: var(--u5);
+  padding: var(--u9);
   text-align: center;
+  animation: appear var(--fade) var(--ease);
+}
+
+.launch-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--u5);
+  width: 100%;
+  max-width: var(--launch-error-w);
+  text-align: center;
+}
+
+.launch-content h1,
+.blank h1 {
+  margin: 0;
+  font: var(--display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.launch-content p,
+.blank p {
+  margin: 0;
+  max-width: var(--launch-max-w);
+  font: var(--body);
+  color: var(--muted);
+}
+
+.launch-cta {
+  margin-top: var(--u4);
+  min-height: var(--hit-l);
+  padding-inline: var(--u6);
+}
+
+.launch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u4);
+  margin-top: var(--u4);
+}
+
+/* Overlapping crew portraits on first-run welcome */
+.launch-crew {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin-bottom: var(--u3);
+}
+
+.launch-crew .av {
+  --s: var(--launch-crew-side);
+}
+
+.launch-crew .av:nth-child(2) {
+  --s: var(--launch-crew-main);
+  z-index: 1;
+  margin: 0 calc(-1 * var(--u5)) calc(-1 * var(--u2));
+}
+
+/* ------------------------------------------------------------------ boot failure */
+
+.boot-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u4);
+  width: min(100%, var(--launch-error-w));
+  margin-top: var(--u2);
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r2);
+  background: var(--well);
+  box-shadow: var(--sunken);
+  text-align: left;
+}
+
+.boot-reason .svgbox {
+  flex: none;
+  color: var(--bad);
+  margin-top: var(--u1);
+}
+
+.boot-reason pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  max-height: 28vh;
+  overflow: auto;
+  background: transparent;
+  border-radius: 0;
+  font: var(--code);
+  color: var(--dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* ------------------------------------------------------------------ empty-art & empty states */
+
+.empty-art {
+  position: relative;
+  isolation: isolate;
+  width: var(--launch-art-w);
+  height: var(--launch-art-h);
+  margin: 0 auto var(--u2);
+  display: grid;
+  place-items: center;
+}
+
+.empty-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 14% 0;
+  height: 14%;
+  background: radial-gradient(closest-side, var(--contact), transparent);
+}
+
+.empty-art > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+.empty-art--error > svg {
+  color: var(--bad);
+  opacity: 0.52;
+}
+
+.empty-art .av {
+  --s: var(--launch-art-main);
+}
+
+.empty-art--pair > .av:first-of-type {
+  margin-right: var(--u7);
+}
+
+.empty-art--pair > .av:nth-of-type(2) {
+  --s: var(--hit);
+  position: absolute;
+  right: 5%;
+  bottom: 4%;
+  transform: rotate(18deg);
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u3);
+  padding: var(--u9) var(--u5);
+  text-align: center;
+}
+
+.place h2 {
+  margin: 0;
+  font: var(--title);
+  color: var(--ink);
+}
+
+.place p {
+  margin: 0;
+  max-width: 36ch;
+  font: var(--body);
+  color: var(--muted);
+}
+
+.place .btn {
+  margin-top: var(--u4);
+}
+
+.chat-empty {
+  margin: auto;
+}
+
+/* ------------------------------------------------------------------ loading skeletons */
+
+.blank-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u4);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.blank--loading .ic-loading,
+.launch-actions .ic-loading {
+  animation: q-spin 1s linear infinite;
+}
+
+.launch-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u6);
+  width: min(100%, var(--launch-skeleton-w));
+  margin-bottom: var(--u3);
+}
+
+.chat-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u6);
+  padding: var(--u7) 0;
+}
+
+.skeleton {
+  display: flex;
+  align-items: center;
+  gap: var(--u5);
+  width: 100%;
+}
+
+.skeleton.narrow {
+  width: 68%;
+}
+
+.skeleton-avatar,
+.skeleton-lines i {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--seam);
+  border-radius: var(--r2);
+}
+
+.skeleton-avatar {
+  flex: none;
+  width: var(--hit-l);
+  height: var(--hit-l);
+  border-radius: 50%;
+}
+
+.skeleton-lines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+}
+
+.skeleton-lines i {
+  height: var(--launch-skeleton-bar);
+  width: 100%;
+}
+
+.skeleton-lines i:first-child {
+  width: 43%;
+}
+
+.skeleton-avatar::after,
+.skeleton-lines i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent, var(--hover), transparent);
+  animation: launch-glide 1600ms linear infinite;
+}
+
+@keyframes launch-glide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+:root[data-motion="reduce"] .skeleton-avatar::after,
+:root[data-motion="reduce"] .skeleton-lines i::after,
+:root[data-motion="reduce"] .blank--loading .ic-loading,
+:root[data-motion="reduce"] .launch-actions .ic-loading {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-avatar::after,
+  .skeleton-lines i::after,
+  .blank--loading .ic-loading,
+  .launch-actions .ic-loading {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ offline read-only banner & disabled composer */
+
+.compose-area {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.offline-note {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  padding: var(--u4) var(--page-pad);
+  border-top: var(--stroke) solid var(--seam);
+  background: var(--paper);
+  font: var(--meta);
+  color: var(--body-ink);
+  flex: none;
+  min-width: 0;
+}
+
+.offline-note-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.offline-since {
+  flex: none;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+@container (max-width: 520px) {
+  .offline-note {
+    flex-wrap: wrap;
+  }
+}
+
+.composer[data-compose="disabled"] {
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+}
+
+.composer[data-compose="disabled"]:hover {
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+}
+
+.composer[data-compose="disabled"] textarea:disabled {
+  color: var(--dim);
+  cursor: default;
 }

@@ -325,8 +325,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           onBack={() => setOpen(null)}
           wide
           className="diff-reader"
-          title={<span className="mono">{open.title()}</span>}
-          sub={open.sub()}
+          title={null}
           tools={
             diff ? (
               <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
@@ -351,6 +350,9 @@ export function ChangesTab({ groupId }: { groupId: number }) {
             branch={open.branch}
             base={open.base}
             status={activeRoot ? <BranchStatus root={activeRoot} /> : undefined}
+            title={open.title()}
+            sub={open.sub()}
+            filePath={open.filePath}
             commits={open.commits}
             aheadLabel={open.aheadLabel?.()}
             text={diff}

@@ -822,19 +822,6 @@
   flex: none;
 }
 
-/* Offline read-only banner (D12 refines further) */
-.offline-note {
-  display: flex;
-  align-items: center;
-  gap: var(--u4);
-  padding: var(--u4) var(--page-pad);
-  border-top: var(--stroke) solid var(--seam);
-  font: var(--meta);
-  color: var(--body-ink);
-  flex: none;
-  min-width: 0;
-}
-
 /* ------------------------------------------------------------------ right dock & resize handle */
 .side-dock {
   grid-column: -2;
@@ -889,30 +876,7 @@
   background: var(--halo);
 }
 
-/* ------------------------------------------------------------------ boot error & inline status */
-.boot-reason {
-  align-items: start;
-  width: min(100%, 520px);
-  padding: var(--md) var(--lg);
-  background: var(--surface-panel);
-  border-radius: var(--r-card);
-  box-shadow: var(--hairline);
-}
-.boot-reason svg {
-  color: var(--danger);
-  margin-top: var(--hair);
-}
-.boot-reason pre {
-  font: var(--code);
-  color: var(--text-2);
-  user-select: text;
-  text-align: left;
-  overflow: auto;
-  max-height: 30vh;
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
-}
+/* ------------------------------------------------------------------ inline status */
 .inline-status {
   color: var(--text-3);
   font: var(--meta);

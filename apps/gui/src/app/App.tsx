@@ -28,7 +28,7 @@ import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader, PanelToggle, ReaderHeader } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
-import { BootFailure, FirstGroup, LoadingGroups, OfflineBanner } from "./Launch";
+import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
 import { NewGroup } from "./NewGroup";
 import { isMac } from "./platform";
 import { Rail } from "./Rail";
@@ -68,6 +68,8 @@ function useMediaQuery(query: string): boolean {
 export default function App() {
   const { t } = useTranslation(["app", "common"]);
   const [boot, setBoot] = useState<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
+  const [retryingBoot, setRetryingBoot] = useState(false);
   const api = useStore((s) => s.api);
   const active = useStore((s) => s.active);
   const activeGroup = useStore((s) => s.groups.find((g) => g.id === s.active));
@@ -160,21 +162,31 @@ export default function App() {
   const [inboxOpen, setInboxOpen] = useState(false);
   const handleOpenInbox = useCallback(() => setInboxOpen(true), []);
 
+  const retryBoot = useCallback(() => {
+    setRetryingBoot(true);
+    setBootAttempt((n) => n + 1);
+  }, []);
+
   useEffect(() => {
     let alive = true;
     let close: (() => void) | undefined;
     connect()
       .then((d) => {
-        if (alive) close = actions.start(new Api(d.url, d.token));
+        if (!alive) return;
+        setBoot(null);
+        setRetryingBoot(false);
+        close = actions.start(new Api(d.url, d.token));
       })
       .catch((e) => {
-        if (alive) setBoot(errorText(e));
+        if (!alive) return;
+        setBoot(errorText(e));
+        setRetryingBoot(false);
       });
     return () => {
       alive = false;
       close?.();
     };
-  }, []);
+  }, [bootAttempt]);
 
   // model lists load once at launch and refresh quietly; pickers read the cache
   useEffect(() => (api ? prefetchModels(api) : undefined), [api]);
@@ -239,7 +251,7 @@ export default function App() {
             <div className="main-card blank-card plane">
               <section className="main-body">
                 {boot ? (
-                  <BootFailure error={boot} />
+                  <BootFailure error={boot} onRetry={retryBoot} retrying={retryingBoot} />
                 ) : !groupsLoaded ? (
                   <LoadingGroups />
                 ) : !hasGroups ? (
@@ -252,13 +264,13 @@ export default function App() {
               <section
                 className="main-card chat-pane plane"
                 data-remote={activeHost ? "" : undefined}
+                data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
                 inert={reading && !wideSideBySide ? true : undefined}
               >
                 <GroupHeader />
                 <section className="main-body">
                   <GroupViews groupId={active} view={CachedChat} />
                 </section>
-                {activeHost && activeHost.state !== "online" && <OfflineBanner host={activeHost} />}
               </section>
               <section
                 className={`reader plane ${readerWide ? "wide-reader" : ""}`}

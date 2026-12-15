@@ -54,6 +54,16 @@
   animation: none;
 }
 
+/* Image viewer layer overrides unlayered .dialog-layer alignment and backdrop shroud */
+.viewer-layer {
+  place-items: stretch;
+  background: none;
+}
+
+.viewer-layer::before {
+  background: var(--photo-shroud);
+}
+
 @keyframes sheet-content {
   from {
     opacity: 0;

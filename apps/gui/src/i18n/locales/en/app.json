@@ -9,8 +9,10 @@
     },
     "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.",
     "drainingShort": "Switching to the new daemon…",
-    "bootHelp": "Quit Quattro and open it again. If it still does not start, see the log.",
-    "bootDetail": "Error details"
+    "bootHelp": "Retry starting the daemon, or quit and reopen Quattro.",
+    "bootDetail": "Error details",
+    "copyError": "Copy error",
+    "copiedError": "Copied"
   },
   "titlebar": {
     "minimize": "Minimize",
@@ -130,7 +132,8 @@
     "restarting": "Restarting"
   },
   "offline": {
-    "readonly": "{{host}} is {{state}} · Read-only"
+    "readonly": "{{host}} is {{state}} · Read-only",
+    "since": "Since {{time}}"
   },
   "viewer": {
     "previous": "Previous image",

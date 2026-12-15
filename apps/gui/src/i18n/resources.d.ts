@@ -26,8 +26,10 @@ export interface Resources {
       };
       "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
       "drainingShort": "Switching to the new daemon…";
-      "bootHelp": "Quit Quattro and open it again. If it still does not start, see the log.";
+      "bootHelp": "Retry starting the daemon, or quit and reopen Quattro.";
       "bootDetail": "Error details";
+      "copyError": "Copy error";
+      "copiedError": "Copied";
     };
     "titlebar": {
       "minimize": "Minimize";
@@ -146,6 +148,7 @@ export interface Resources {
     };
     "offline": {
       "readonly": "{{host}} is {{state}} · Read-only";
+      "since": "Since {{time}}";
     };
     "viewer": {
       "previous": "Previous image";
@@ -185,6 +188,9 @@ export interface Resources {
     "recentCommits": "Recent commits";
     "noDiff": "No differences";
     "noFileInVersion": "File not present in this version";
+    "showAllLines_one": "Show all {{count}} line";
+    "showAllLines_other": "Show all {{count}} lines";
+    "truncated": "Diff was truncated.";
     "kind": {
       "repo": "Repo";
       "nested": "Nested repo";
@@ -231,7 +237,9 @@ export interface Resources {
     };
   };
   "chat": {
+    "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
+    "startMessage": "Write the first message";
     "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.";
     "dayTime": "{{day}} · {{time}}";
     "message": {
@@ -284,6 +292,8 @@ export interface Resources {
       "sending": "Sending";
       "failed": "Not sent";
       "offline": "Reconnecting…";
+      "remoteOffline": "{{host}} is offline — read-only";
+      "readonly": "Read-only";
       "to": "To {{names}}";
     };
     "file": {
@@ -605,7 +615,6 @@ export interface Resources {
       "actions": "Member actions";
     };
     "page": {
-      "back": "Back to chat";
       "gone": "This member has left the group; its runs are below.";
       "recentRuns": "Recent runs";
       "noRuns": "No runs yet";
@@ -616,7 +625,6 @@ export interface Resources {
       "newSession": "New session";
       "newSessionDone": "New session started";
       "dismiss": "Remove from group";
-      "membership": "Group membership";
       "dismissTitle": "Remove {{name}} from the group?";
       "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
       "olderRuns": "Older runs";
@@ -624,7 +632,6 @@ export interface Resources {
       "runLog": "Run log";
       "settings": "Member settings";
       "noRole": "Not set";
-      "viewLog": "View log";
       "editRole": "Edit role";
     };
     "run": {

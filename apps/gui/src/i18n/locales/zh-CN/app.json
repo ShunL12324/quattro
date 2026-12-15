@@ -9,8 +9,10 @@
     },
     "draining": "正在切换到新版本的后台：成员做完手上这一轮后，由新后台接着处理。",
     "drainingShort": "正在切换到新版后台…",
-    "bootHelp": "请退出 Quattro 后重新打开。如果仍然无法启动，请查看日志。",
-    "bootDetail": "错误详情"
+    "bootHelp": "请退出 Quattro 后重新打开，或直接重试启动后台。",
+    "bootDetail": "错误详情",
+    "copyError": "复制错误信息",
+    "copiedError": "已复制"
   },
   "titlebar": {
     "minimize": "最小化",
@@ -128,7 +130,8 @@
     "restarting": "正在重启"
   },
   "offline": {
-    "readonly": "{{host}} {{state}} · 仅可阅读已有消息"
+    "readonly": "{{host}} {{state}} · 仅可阅读已有消息",
+    "since": "自 {{time}}"
   },
   "viewer": {
     "previous": "上一张",

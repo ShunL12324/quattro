@@ -16,7 +16,7 @@ import { actions, useStore } from "../../lib/store";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
-import { countText, currentAction, useLastRun, useLiveRun } from "../runs/format";
+import { countText, currentAction, useLastRun, useLiveRun, waitingText } from "../runs/format";
 import { ModelRow, Progress, RunCounts } from "../runs/RunParts";
 
 export function MemberList({
@@ -267,15 +267,6 @@ const WAIT_ICON: Record<Waiting["kind"], string> = {
   review: "stage-review",
   boss: "beacon",
 };
-
-/** "等待：cargo build", "等 #196：<title>", "等负责人审核 #105", "待你决定 #111" (no number without a card). */
-function waitingText(w: Waiting) {
-  const n = w.card !== null ? ` #${w.card}` : "";
-  if (w.kind === "review") return i18n.t("members:waiting.review") + n;
-  if (w.kind === "boss") return i18n.t("members:waiting.boss") + n;
-  if (w.kind === "card" && w.card !== null) return i18n.t("members:waiting.card", { card: w.card, what: w.what });
-  return w.what ? i18n.t("members:waiting.other", { what: w.what }) : i18n.t("members:waiting.wakeup");
-}
 
 /** The waiting detail: what it waits for, with the kind's icon, in full. */
 function WaitingFor({ w }: { w: Waiting }) {

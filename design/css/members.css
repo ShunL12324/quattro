@@ -113,8 +113,28 @@
   color: var(--ink);
 }
 
+/* Shared card surface for reader pages (MemberPage, GroupOverview). Never reuse chat's .sheet. */
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: var(--u6);
+  border-radius: var(--r3);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  background: var(--layer);
+  font: var(--label);
+  gap: var(--u5);
+  min-width: 0;
+}
+.panel-card h2 {
+  margin: 0;
+  font: var(--heading);
+  color: var(--ink);
+}
+
 /* ---- Member profile reader (.profile inside .reader .paper-content) */
 .profile {
+  container-type: inline-size;
   gap: var(--u6);
   min-width: 0;
 }
@@ -160,6 +180,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--u2);
+  max-width: 100%;
   padding: var(--u1) var(--u3);
   border-radius: var(--round);
   background: var(--hover);
@@ -167,6 +188,8 @@
   font-weight: var(--weight-medium);
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .profile-status--working {
   color: var(--good);
@@ -212,7 +235,7 @@
 
 .profile-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--u6);
   align-items: start;
 }
@@ -220,56 +243,46 @@
   gap: var(--u5);
   min-width: 0;
 }
-@media (max-width: 1180px) {
+@container (min-width: 720px) {
   .profile-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
   }
-}
-@media (min-width: 2100px) and (max-width: 2350px) {
-  .profile-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .profile-settings {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .profile-activity {
+    grid-column: 2;
+    grid-row: 1;
   }
 }
 
-.profile .sheet {
-  padding: var(--u6);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
-  background: var(--layer);
-  font: var(--label);
-  gap: var(--u5);
-  min-width: 0;
-}
-.profile .sheet h2 {
-  margin: 0;
-  font: var(--heading);
-  color: var(--ink);
-}
-.profile .sheet .row-setting + .row-setting {
+.profile .panel-card .row-setting + .row-setting {
   border-top: var(--stroke) solid var(--seam);
   padding-top: var(--u4);
 }
-.profile .sheet .row-setting {
+.profile .panel-card .row-setting {
   gap: var(--u4);
 }
-.profile .sheet .row-setting > .fill {
+.profile .panel-card .row-setting > .fill {
   font: var(--label);
   color: var(--body-ink);
 }
-.profile .sheet .row-setting > .fill small {
+.profile .panel-card .row-setting > .fill small {
   font: var(--meta);
   color: var(--dim);
 }
-.profile .sheet .row-setting > .select {
+.profile .panel-card .row-setting > .select {
   width: min(56%, 220px);
   flex: none;
 }
-.profile .sheet .row-setting--stack {
+.profile .panel-card .row-setting--stack {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: var(--u3);
 }
-.profile .sheet .row-setting--stack textarea {
+.profile .panel-card .row-setting--stack textarea {
   width: 100%;
   min-height: 76px;
   resize: vertical;
@@ -295,7 +308,7 @@
 }
 
 /* Current turn & context summary cards */
-.profile .sheet .usage {
+.profile .panel-card .usage {
   padding: var(--u5);
   border-radius: var(--r2);
   background: var(--paper);
