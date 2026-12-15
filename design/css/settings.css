@@ -213,9 +213,12 @@
   cursor: default;
 }
 
+/* one row: the number and "px" share a baseline, and the row sits centred in the full-height label */
 .px-field {
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
   align-items: baseline;
+  align-content: center;
   justify-content: center;
   gap: var(--u1);
   height: 100%;
