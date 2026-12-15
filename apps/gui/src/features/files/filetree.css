@@ -76,21 +76,6 @@
   color: var(--text-1);
 }
 
-.ancestors-menu {
-  position: absolute;
-  top: calc(100% + var(--tight));
-  left: calc(-1 * var(--section));
-  display: flex;
-  flex-direction: column;
-  gap: var(--hair);
-  min-width: 120px;
-  padding: var(--tight);
-  border-radius: var(--r-row);
-  background: var(--surface-float);
-  box-shadow: var(--lift);
-  animation: arrive var(--step) var(--ease);
-}
-
 .ancestors-menu .crumb {
   text-align: start;
 }

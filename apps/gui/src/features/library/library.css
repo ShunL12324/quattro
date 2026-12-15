@@ -57,72 +57,10 @@
   color: var(--text-3);
 }
 
-/* the reader: the path as the title, who changed it, when and the size under it, then a rule */
-.pdetail.doc-reader .pdetail-title {
-  font: var(--emphasis);
-}
-
-.pdetail.doc-reader .pdetail-sub {
-  padding-bottom: var(--md);
-  border-bottom: var(--stroke) solid var(--line);
-}
-
-/* the byline (the kit's .doc-byline) and the filter field (.library-filter) lay out as rows */
-:is(.doc-byline, .library-filter) {
+/* the byline (the kit's .doc-byline) lays out as a row */
+.doc-byline {
   display: flex;
   align-items: center;
-}
-
-.doc-text {
-  font: var(--reading);
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.doc-image {
-  display: block;
-  max-width: 100%;
-  border-radius: var(--r-card);
-  background: var(--surface-sunken);
-}
-
-/* 版本记录 (the kit's .doc-versions, design/css/pages.css): a column of rows */
-.doc-versions {
-  display: flex;
-  flex-direction: column;
-}
-
-.doc-version {
-  display: flex;
-  align-items: center;
-}
-
-.doc-editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--md);
-}
-
-.doc-textarea {
-  min-height: 240px;
-  resize: vertical;
-  font: var(--code);
-}
-
-/* 资料操作: the move / rename field and its own save, apart from deleting */
-.doc-move {
-  display: flex;
-  align-items: end;
-  gap: var(--sm);
-  padding-bottom: var(--md);
-  margin-bottom: var(--md);
-  border-bottom: 1px solid var(--line-faint);
-}
-
-.doc-move .field {
-  flex: 1;
-  min-width: 0;
 }
 
 /* ------------------------------------------------------------------ 整理 (Organizer.tsx; design/css/organize.css) */
