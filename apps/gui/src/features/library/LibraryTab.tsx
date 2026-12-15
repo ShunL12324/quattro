@@ -15,8 +15,9 @@ import { fileName, fileSize, fullTime, timeAgo } from "../../lib/format";
 import { addToLibrary } from "../../lib/library";
 import { openDownload } from "../../lib/reveal";
 import { actions, EMPTY, useStore } from "../../lib/store";
-import { Actions } from "../../ui/Actions";
+import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { confirmAction } from "../../ui/confirmAction";
+import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { Dialog } from "../../ui/Dialog";
 import { KindIcon } from "../../ui/KindIcon";
 import { Tally } from "../../ui/Status";
@@ -54,7 +55,7 @@ function Byline({ groupId, doc, extra }: { groupId: number; doc: LibraryDoc; ext
 type Sheet = { kind: "new" } | { kind: "edit"; name: string } | { kind: "more"; name: string };
 
 export function LibraryTab({ groupId }: { groupId: number }) {
-  const { t } = useTranslation("library");
+  const { t } = useTranslation(["library", "common"]);
   const api = useStore((s) => s.api)!;
   const seq = useStore((s) => s.librarySeq[groupId] ?? 0);
   const wanted = useStore((s) => s.libraryOpen);
@@ -64,6 +65,11 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const [organizing, setOrganizing] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [filter, setFilter] = useState("");
+  const [docMenu, setDocMenu] = useState<{
+    doc: LibraryDoc;
+    pos: { x: number; y: number };
+    returnEl: HTMLButtonElement | null;
+  } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // read again whenever the library changes (anyone's edit shows at once); if the open doc was
@@ -143,6 +149,24 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   for (const d of list) folders.set(folderOf(d.name), [...(folders.get(folderOf(d.name)) ?? []), d]);
   // folders first (by name), then the documents at the top level
   const named = [...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  const removeDoc = async (name: string) => {
+    if (
+      !(await confirmAction({
+        title: t("removeTitle", { name }),
+        body: t("removeBody"),
+        action: t("common:action.delete"),
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api.libraryRemove(groupId, name);
+      if (open === name) setOpen(null);
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  };
+
   // a row: the name, its summary on one line, then who changed it and when; the tooltip holds the
   // whole path and summary
   const row = (d: LibraryDoc) => (
@@ -153,6 +177,15 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       aria-current={open === d.name || undefined}
       {...tip([d.name, d.summary].filter(Boolean).join("\n"))}
       onClick={() => setOpen(d.name)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setDocMenu({ doc: d, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+      }}
+      onKeyDown={(e) => {
+        if (!isContextMenuKey(e)) return;
+        e.preventDefault();
+        setDocMenu({ doc: d, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
+      }}
     >
       {isImage(d.name) ? (
         <span className="doc-preview">
@@ -264,6 +297,62 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         </details>
       ))}
       {(folders.get("") ?? []).map(row)}
+      {docMenu &&
+        (() => {
+          const d = docMenu.doc;
+          const items: Action[] = [
+            { id: "open", label: t("open"), icon: "book", onSelect: () => setOpen(d.name) },
+            ...(isMarkdown(d.name)
+              ? [
+                  {
+                    id: "edit",
+                    label: t("edit"),
+                    icon: "edit",
+                    onSelect: () => setSheet({ kind: "edit", name: d.name }),
+                  },
+                ]
+              : []),
+            {
+              id: "external",
+              label: t("openExternal"),
+              icon: "external",
+              onSelect: () => void openDownload(api.libraryRawUrl(groupId, d.name), fileName(d.name)),
+            },
+            {
+              id: "copy-link",
+              label: t("copyLink"),
+              icon: "link",
+              onSelect: () =>
+                void navigator.clipboard.writeText(`lib:${d.name}`).catch((e) => actions.fail(errorText(e))),
+            },
+            {
+              id: "move",
+              label: t("moveOrRename"),
+              icon: "folder",
+              separatorBefore: true,
+              onSelect: () => setSheet({ kind: "more", name: d.name }),
+            },
+            {
+              id: "delete",
+              label: t("common:action.delete"),
+              icon: "trash",
+              destructive: true,
+              onSelect: () => void removeDoc(d.name),
+            },
+          ];
+          return (
+            <ContextMenu
+              label={t("docActions")}
+              items={items}
+              pos={docMenu.pos}
+              onClose={(refocus) => {
+                const targetEl = docMenu.returnEl;
+                setDocMenu(null);
+                if (refocus) targetEl?.focus({ preventScroll: true });
+              }}
+            />
+          );
+        })()}
       {reader}
       {dialogs}
     </div>

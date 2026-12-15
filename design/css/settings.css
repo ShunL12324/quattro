@@ -140,6 +140,122 @@
   flex: none;
 }
 
+/* Numeric pixel stepper (UI font size / chat message font size) */
+.px-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--u2);
+  flex: none;
+}
+
+.px-stepper {
+  display: grid;
+  grid-template-columns: var(--hit) minmax(0, 1fr) var(--hit);
+  align-items: center;
+  width: var(--settings-control-w);
+  max-width: 100%;
+  height: var(--hit);
+  border-radius: var(--r2);
+  background: var(--well);
+  box-shadow: var(--input-shadow);
+  overflow: hidden;
+  transition: box-shadow var(--short) var(--ease);
+}
+
+.px-stepper:hover {
+  box-shadow: var(--input-hover);
+}
+
+.px-stepper:has(input:focus-visible) {
+  box-shadow: var(--field-focus);
+}
+
+.px-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--snap) var(--ease),
+    color var(--snap) var(--ease);
+}
+
+.px-step:first-child {
+  border-right: var(--stroke) solid var(--seam);
+}
+
+.px-step:last-child {
+  border-left: var(--stroke) solid var(--seam);
+}
+
+.px-step:not(:disabled):hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.px-step:not(:disabled):active {
+  background: var(--press);
+}
+
+.px-step:disabled {
+  color: var(--off);
+  opacity: var(--disabled);
+  cursor: default;
+}
+
+.px-field {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--u1);
+  height: 100%;
+  padding: 0 var(--u3);
+  min-width: 0;
+}
+
+.px-value {
+  width: 3ch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: var(--control);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: var(--numbers);
+  text-align: right;
+  appearance: textfield;
+}
+
+.px-value::-webkit-inner-spin-button,
+.px-value::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.px-unit {
+  font: var(--meta);
+  color: var(--dim);
+  user-select: none;
+}
+
+.px-reset {
+  color: var(--dim);
+}
+
+.px-reset:hover {
+  color: var(--ink);
+}
+
 .settings-body .row-setting {
   --setting-gap: var(--u5);
   padding: var(--u3) 0;

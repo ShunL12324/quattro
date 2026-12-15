@@ -623,6 +623,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/groups/{g}/asks"),
     ("GET", "/api/groups/{g}/changes"),
     ("GET", "/api/groups/{g}/diff"),
+    ("GET", "/api/groups/{g}/graph"),
     ("GET", "/api/groups/{g}/tree"),
     ("GET", "/api/groups/{g}/file"),
     ("GET", "/api/groups/{g}/leftovers"),

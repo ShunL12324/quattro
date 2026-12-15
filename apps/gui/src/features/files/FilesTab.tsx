@@ -13,6 +13,8 @@ import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "
 import { fileSize } from "../../lib/format";
 import { openDownload, reveal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
+import { type Action, ContextMenu } from "../../ui/Actions";
+import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
@@ -121,6 +123,7 @@ export function FilesTab({ groupId }: { groupId: number }) {
   return (
     <>
       <Tree
+        groupId={groupId}
         root={baseName(cwd) || t("title")}
         cwd={cwd}
         entries={entries}
@@ -138,6 +141,7 @@ export function FilesTab({ groupId }: { groupId: number }) {
 }
 
 function Tree({
+  groupId,
   root,
   cwd,
   entries,
@@ -149,6 +153,7 @@ function Tree({
   onReach,
   onFile,
 }: {
+  groupId: number;
   root: string;
   cwd: string;
   entries: Record<string, TreeEntry[]>;
@@ -160,8 +165,14 @@ function Tree({
   onReach: (dir: string) => void;
   onFile: (e: TreeEntry) => void;
 }) {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation(["files", "common"]);
+  const api = useStore((s) => s.api)!;
   const host = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{
+    entry: TreeEntry;
+    pos: { x: number; y: number };
+    returnEl: HTMLButtonElement | null;
+  } | null>(null);
   // a folder just opened: its contents arrive under it (once read), the row chosen comes into view.
   // Only reveal when `current` actually changes (or a crumb was clicked), not when Activity
   // reconnects effects on a tab switch or background refresh updates `entries` (#561).
@@ -237,6 +248,15 @@ function Tree({
               if (!isOpen) opened.current = e.path;
               onToggle(e.path);
             }}
+            onContextMenu={(ev) => {
+              ev.preventDefault();
+              setMenu({ entry: e, pos: { x: ev.clientX, y: ev.clientY }, returnEl: ev.currentTarget });
+            }}
+            onKeyDown={(ev) => {
+              if (!isContextMenuKey(ev)) return;
+              ev.preventDefault();
+              setMenu({ entry: e, pos: anchorFromElement(ev.currentTarget), returnEl: ev.currentTarget });
+            }}
           >
             {e.dir ? <Icon name="chevron-right" size={12} /> : <span className="tree-gap" />}
             <KindIcon name={e.name} dir={e.dir} open={!!isOpen} />
@@ -252,6 +272,46 @@ function Tree({
       );
     });
   };
+
+  const menuItems: Action[] = [];
+  if (menu) {
+    const entry = menu.entry;
+    const isOpen = entry.dir && open.has(entry.path);
+    const full = `${cwd.replace(/[\\/]+$/, "")}/${entry.path}`;
+    const remote = isRemote(groupId);
+    if (entry.dir) {
+      menuItems.push({
+        id: "toggle",
+        label: isOpen ? t("common:action.collapse") : t("common:action.expand"),
+        icon: isOpen ? "chevron-down" : "chevron-right",
+        onSelect: () => onToggle(entry.path),
+      });
+    } else {
+      menuItems.push({ id: "preview", label: t("openPreview"), icon: "eye", onSelect: () => onFile(entry) });
+    }
+    menuItems.push({
+      id: "copy-path",
+      label: t("copyPath"),
+      icon: "copy",
+      separatorBefore: true,
+      onSelect: () => void navigator.clipboard.writeText(full).catch((e) => actions.fail(errorText(e))),
+    });
+    if (remote && !entry.dir) {
+      menuItems.push({
+        id: "download",
+        label: t("download"),
+        icon: "download",
+        onSelect: () => void openDownload(api.fileUrl(groupId, entry.path), entry.name),
+      });
+    } else if (!remote && inTauri) {
+      menuItems.push({
+        id: "reveal",
+        label: isMac ? t("common:action.revealMac") : t("common:action.reveal"),
+        icon: "folder",
+        onSelect: () => void reveal(full),
+      });
+    }
+  }
 
   return (
     <div className="browser" ref={host}>
@@ -281,6 +341,18 @@ function Tree({
         <div className="file-items file-tree" role="tree" aria-label={t("treeLabel")}>
           {rows("", 0)}
         </div>
+      )}
+      {menu && (
+        <ContextMenu
+          label={t("fileActions")}
+          items={menuItems}
+          pos={menu.pos}
+          onClose={(refocus) => {
+            const targetEl = menu.returnEl;
+            setMenu(null);
+            if (refocus) targetEl?.focus({ preventScroll: true });
+          }}
+        />
       )}
     </div>
   );
