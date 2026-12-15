@@ -90,11 +90,83 @@
 .file-items:not(.file-tree) .file:is(:hover, :focus-visible) .ic-chevron-right {
   opacity: 1;
 }
-/* The file tree: a folder opens under its row, each level one chevron-and-gap further in, so a
- * row's chevron stands under its parent's glyph; a guide line runs down an open folder's contents. */
-.file-tree {
-  --tree-indent: calc(var(--md) + var(--sm));
+/* A row that opens something: a folder, a file, a changed file, a commit. */
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  width: 100%;
+  min-height: var(--panel-row);
+  padding: var(--tight) var(--row-pad);
+  border: 0;
+  border-radius: var(--r-row);
+  font: var(--item);
+  text-align: start;
+  color: var(--text-2);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--touch),
+    color var(--touch);
 }
+.file:hover {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+.file > :is(svg, .svgbox) {
+  flex: none;
+  color: var(--text-3);
+}
+/* the leading icon's drawing, not its blank margin, sits on the panel's text edge (the folder and
+ * file glyphs start 2 px into their box); layout is untouched */
+.file > :is(.svgbox, .kind):first-child svg {
+  translate: calc(-1 * var(--hair)) 0;
+}
+.file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file small {
+  flex: none;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-3);
+}
+.file-empty {
+  padding: var(--tight) var(--row-pad);
+  font: var(--meta);
+  color: var(--text-3);
+}
+/* A file's glyph in its kind's tone (KindIcon): the box takes no room, its drawing the colour. */
+.kind {
+  display: contents;
+}
+.kind[data-kind="folder"] {
+  color: var(--kind-folder);
+}
+.kind[data-kind="code"] {
+  color: var(--kind-code);
+}
+.kind[data-kind="doc"] {
+  color: var(--kind-doc);
+}
+.kind[data-kind="config"] {
+  color: var(--kind-config);
+}
+.kind[data-kind="image"] {
+  color: var(--kind-image);
+}
+.kind[data-kind="archive"] {
+  color: var(--kind-archive);
+}
+.kind[data-kind="other"] {
+  color: var(--kind-other);
+}
+/* The file tree: a folder opens under its row, each level --tree-indent further in, so a row's
+ * chevron stands under its parent's glyph; a guide line runs down an open folder's contents. */
 .tree-row {
   padding-left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent));
 }
@@ -106,9 +178,6 @@
 }
 .tree-row[aria-expanded="true"] > .svgbox:first-child svg {
   rotate: 90deg;
-}
-.tree-row[aria-expanded] > .svgbox:nth-child(2) {
-  color: var(--text-2);
 }
 .tree-row[aria-current="true"] {
   background: var(--selected);

@@ -18,6 +18,7 @@ import { actions, EMPTY, useStore } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
 import { confirmAction } from "../../ui/confirmAction";
 import { Dialog } from "../../ui/Dialog";
+import { KindIcon } from "../../ui/KindIcon";
 import { Tally } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
@@ -153,7 +154,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
           <img src={api.libraryRawUrl(groupId, d.name)} alt="" loading="lazy" />
         </span>
       ) : (
-        <Icon name={isMarkdown(d.name) ? "book" : "file"} />
+        <KindIcon name={d.name} />
       )}
       <b className="doc-title clip">{fileName(d.name)}</b>
       {d.summary && <span className="doc-summary clip">{d.summary}</span>}
