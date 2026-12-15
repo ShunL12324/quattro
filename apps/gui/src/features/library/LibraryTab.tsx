@@ -1,14 +1,16 @@
 // The 资料 tab (design/js/pages/detail.js library): the group's library (documents the boss and the
-// members keep beyond one card), by folder, each with its summary and who changed it last. A document
-// opens rendered with its actions (edit, open, versions; delete under ⋯); writing, versions and
-// deleting are dialogs. It lives on the computer that runs the group, so a paired computer's group
-// works the same way.
+// members keep beyond one card), by folder. Each row: the document's name, its summary, and who changed
+// it last with when; a field above narrows the list. A document opens rendered under a byline (who,
+// when, size) with its actions (edit, open, 版本记录; move and delete under ⋯); its versions unfold in
+// place under the byline, each restorable. Writing and deleting are dialogs. It lives on the computer
+// that runs the group, so a paired computer's group works the same way.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../../design";
+import { Avatar, Icon } from "../../design";
+import { useForms } from "../../design/helpers";
 import i18n from "../../i18n";
-import { errorText, type LibraryDoc, type LibraryRead, type LibraryVersion } from "../../lib/api";
+import { errorText, type LibraryDoc, type LibraryRead, type LibraryVersion, type Member } from "../../lib/api";
 import { fileName, fileSize, fullTime, timeAgo } from "../../lib/format";
 import { addToLibrary } from "../../lib/library";
 import { openDownload } from "../../lib/reveal";
@@ -34,12 +36,21 @@ function changedText(doc: LibraryDoc) {
   return doc.by ? i18n.t("library:changedBy", { by: doc.by, when }) : i18n.t("library:changed", { when });
 }
 
+/** Who changed a document and when (and its size, in the reader), with the member's portrait. */
+function Byline({ groupId, doc, extra }: { groupId: number; doc: LibraryDoc; extra?: string }) {
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const forms = useForms(members);
+  const known = doc.by !== null && doc.by in forms;
+  return (
+    <span className="doc-byline line">
+      {known && <Avatar form={forms[doc.by!]} seed={`${groupId}:${doc.by}`} size="sm" />}
+      <span className="clip">{[changedText(doc), extra].filter(Boolean).join(" · ")}</span>
+    </span>
+  );
+}
+
 /** Which dialog is open over the tab. */
-type Sheet =
-  | { kind: "new" }
-  | { kind: "edit"; name: string }
-  | { kind: "versions"; name: string }
-  | { kind: "more"; name: string };
+type Sheet = { kind: "new" } | { kind: "edit"; name: string } | { kind: "more"; name: string };
 
 export function LibraryTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation("library");
@@ -51,6 +62,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const [open, setOpen] = useState<string | null>(null);
   const [organizing, setOrganizing] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [filter, setFilter] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   // read again whenever the library changes (anyone's edit shows at once)
@@ -89,7 +101,6 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         <Editor groupId={groupId} name={null} onDone={(name) => (close(), name && setOpen(name))} />
       )}
       {sheet.kind === "edit" && <Editor groupId={groupId} name={sheet.name} onDone={close} />}
-      {sheet.kind === "versions" && <Versions groupId={groupId} name={sheet.name} onClose={close} />}
       {sheet.kind === "more" && (
         <More
           groupId={groupId}
@@ -111,44 +122,44 @@ export function LibraryTab({ groupId }: { groupId: number }) {
           name={open}
           onBack={back}
           onEdit={() => setSheet({ kind: "edit", name: open })}
-          onVersions={() => setSheet({ kind: "versions", name: open })}
           onMore={() => setSheet({ kind: "more", name: open })}
         />
         {dialogs}
       </>
     );
 
-  const list = docs ?? EMPTY;
+  const all = docs ?? EMPTY;
+  // the field above narrows the list by name, summary or who changed it
+  const words = filter.trim().toLowerCase();
+  const list = words
+    ? all.filter((d) => [d.name, d.summary, d.by ?? ""].some((v) => v.toLowerCase().includes(words)))
+    : all;
   const folders = new Map<string, LibraryDoc[]>();
   for (const d of list) folders.set(folderOf(d.name), [...(folders.get(folderOf(d.name)) ?? []), d]);
   // folders first (by name), then the documents at the top level
   const named = [...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b));
-  // a row: the name, who changed it and when on the same line, the summary on one line below; the
-  // tooltip holds the whole path, summary and change
-  const row = (d: LibraryDoc) => {
-    const changed = changedText(d);
-    return (
-      <button
-        key={d.name}
-        type="button"
-        className="document"
-        {...tip([d.name, d.summary, changed].filter(Boolean).join("\n"))}
-        onClick={() => setOpen(d.name)}
-      >
-        {isImage(d.name) ? (
-          <span className="doc-preview">
-            <img src={api.libraryRawUrl(groupId, d.name)} alt="" loading="lazy" />
-          </span>
-        ) : (
-          <Icon name="file" />
-        )}
-        <span className="doc-heading line">
-          <b className="fill clip">{fileName(d.name)}</b>
-          <span className="meta clip">{timeAgo(d.updated_at)}</span>
+  // a row: the name, its summary on one line, then who changed it and when; the tooltip holds the
+  // whole path and summary
+  const row = (d: LibraryDoc) => (
+    <button
+      key={d.name}
+      type="button"
+      className="document"
+      {...tip([d.name, d.summary].filter(Boolean).join("\n"))}
+      onClick={() => setOpen(d.name)}
+    >
+      {isImage(d.name) ? (
+        <span className="doc-preview">
+          <img src={api.libraryRawUrl(groupId, d.name)} alt="" loading="lazy" />
         </span>
-      </button>
-    );
-  };
+      ) : (
+        <Icon name={isMarkdown(d.name) ? "book" : "file"} />
+      )}
+      <b className="doc-title clip">{fileName(d.name)}</b>
+      {d.summary && <span className="doc-summary clip">{d.summary}</span>}
+      <Byline groupId={groupId} doc={d} />
+    </button>
+  );
   const create = () => setSheet({ kind: "new" });
   const pickFile = () => fileInput.current?.click();
   const picker = (
@@ -166,7 +177,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
 
   if (err) return <div className="err-msg">{errorText(err)}</div>;
   if (docs === null) return <div className="panel-quiet">{t("loading")}</div>;
-  if (!list.length)
+  if (!all.length)
     return (
       <div className="library-empty stack">
         <Icon name="library" size={24} />
@@ -186,27 +197,39 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       </div>
     );
   return (
-    <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: list.length })}>
+    <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: all.length })}>
       <div className="library-actions line">
         <button
           type="button"
           className="btn mini ghost"
-          title={t("newTitleCount", { count: list.length })}
+          title={t("newTitleCount", { count: all.length })}
           onClick={create}
         >
           <Icon name="plus" size={14} />
           {t("newShort")}
         </button>
         <span className="fill" />
+        <button type="button" className="btn mini ghost" onClick={() => setOrganizing(true)}>
+          {t("organize")}
+        </button>
         <Actions
           label={t("listActions")}
-          items={[
-            { id: "add", label: t("addFile"), icon: "attach", key: "A", onSelect: pickFile },
-            { id: "organize", label: t("organize"), icon: "tasks", key: "O", onSelect: () => setOrganizing(true) },
-          ]}
+          items={[{ id: "add", label: t("addFile"), icon: "attach", key: "A", onSelect: pickFile }]}
         />
         {picker}
       </div>
+      <label className="library-filter line">
+        <Icon name="search" size={14} />
+        <input
+          className="fill"
+          value={filter}
+          placeholder={t("filter")}
+          aria-label={t("filter")}
+          onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && filter && (e.stopPropagation(), setFilter(""))}
+        />
+      </label>
+      {!list.length && <small className="file-empty">{t("noMatch")}</small>}
       {named.map((folder) => (
         <details key={folder} className="library-folder" open>
           <summary className="line" title={folder}>
@@ -231,14 +254,12 @@ function DocView({
   name,
   onBack,
   onEdit,
-  onVersions,
   onMore,
 }: {
   groupId: number;
   name: string;
   onBack: () => void;
   onEdit: () => void;
-  onVersions: () => void;
   onMore: () => void;
 }) {
   const { t } = useTranslation(["library", "common"]);
@@ -246,6 +267,7 @@ function DocView({
   const seq = useStore((s) => s.librarySeq[groupId] ?? 0);
   const names = useStore((s) => s.members[groupId] ?? EMPTY);
   const [doc, setDoc] = useState<LibraryRead | { error: unknown } | null>(null);
+  const [versions, setVersions] = useState(false);
   useEffect(() => {
     let live = true;
     api.libraryDoc(groupId, name).then(
@@ -259,14 +281,14 @@ function DocView({
 
   const ready = doc && !("error" in doc) ? doc : null;
   const openIt = () => void openDownload(api.libraryRawUrl(groupId, name), fileName(name));
-  // the document's actions sit in the top bar; its path, who changed it, when and its size under it
+  // the document's actions sit in the top bar; who changed it, when and its size under its path
   return (
     <Detail
       className="doc-reader"
       back={t("back")}
       onBack={onBack}
       title={name}
-      sub={ready && `${changedText(ready)} · ${fileSize(ready.size)}`}
+      sub={ready && <Byline groupId={groupId} doc={ready} extra={fileSize(ready.size)} />}
       tools={
         ready && (
           <>
@@ -281,13 +303,21 @@ function DocView({
                 {t("open")}
               </button>
             )}
+            <button
+              type="button"
+              className="btn mini ghost"
+              aria-expanded={versions}
+              onClick={() => setVersions((v) => !v)}
+            >
+              <Icon name="history" size={14} />
+              {t("versionsLong")}
+            </button>
             <Actions
               label={t("docActions")}
               items={[
                 ...(isMarkdown(name) && ready.text !== null
                   ? [{ id: "open", label: t("open"), icon: "external", key: "O", onSelect: openIt }]
                   : []),
-                { id: "versions", label: t("versionsLong"), icon: "clock", key: "V", onSelect: onVersions },
                 { id: "more", label: t("moveOrDelete"), icon: "more", key: "M", onSelect: onMore },
               ]}
             />
@@ -295,6 +325,7 @@ function DocView({
         )
       }
     >
+      {versions && ready && <Versions groupId={groupId} doc={ready} onRestored={() => setVersions(false)} />}
       {doc === null ? (
         <div className="panel-quiet">{t("loading")}</div>
       ) : "error" in doc ? (
@@ -391,10 +422,12 @@ function More({
   );
 }
 
-/** 版本记录: the current version, then the earlier ones, each restorable (after a confirmation). */
-function Versions({ groupId, name, onClose }: { groupId: number; name: string; onClose: () => void }) {
+/** 版本记录, in place under the byline: the current version (who saved it, when), then the earlier ones
+ *  as the library kept them (when, size), each restorable after a confirmation. */
+function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryRead; onRestored: () => void }) {
   const { t } = useTranslation("library");
   const api = useStore((s) => s.api)!;
+  const name = doc.name;
   const [versions, setVersions] = useState<LibraryVersion[] | { error: unknown } | null>(null);
   useEffect(() => {
     let live = true;
@@ -417,36 +450,38 @@ function Versions({ groupId, name, onClose }: { groupId: number; name: string; o
       return;
     try {
       await api.libraryRestore(groupId, name, v.id);
-      onClose();
+      onRestored();
     } catch (e) {
       actions.fail(errorText(e));
     }
   };
   return (
-    <Dialog title={t("versionsTitle")} onClose={onClose}>
+    <div className="doc-versions" role="list" aria-label={t("versionsTitle")}>
+      <div className="doc-version" role="listitem">
+        <Byline groupId={groupId} doc={doc} extra={fileSize(doc.size)} />
+        <small className="doc-current">{t("current")}</small>
+      </div>
       {versions === null ? (
-        <div className="panel-quiet">{t("loading")}</div>
+        <small className="file-empty">{t("loading")}</small>
       ) : "error" in versions ? (
         <div className="err-msg">{errorText(versions.error)}</div>
       ) : !versions.length ? (
-        <div className="panel-quiet">{t("noVersions")}</div>
+        <small className="file-empty">{t("noVersions")}</small>
       ) : (
-        <div className="doc-versions">
-          {versions.map((v) => (
-            <div key={v.id} className="doc-version">
-              <span className="fill" title={fullTime(v.saved_at)}>
-                {timeAgo(v.saved_at) ?? v.saved_at}
-                <small> · {fileSize(v.size)}</small>
-              </span>
-              <button type="button" className="btn mini" onClick={() => void restore(v)}>
-                <Icon name="retry" size={14} />
-                {t("restore")}
-              </button>
-            </div>
-          ))}
-        </div>
+        versions.map((v) => (
+          <div key={v.id} className="doc-version" role="listitem">
+            <span className="fill clip" title={fullTime(v.saved_at)}>
+              {timeAgo(v.saved_at) ?? v.saved_at}
+              <small> · {fileSize(v.size)}</small>
+            </span>
+            <button type="button" className="btn mini ghost" onClick={() => void restore(v)}>
+              <Icon name="retry" size={14} />
+              {t("restore")}
+            </button>
+          </div>
+        ))
       )}
-    </Dialog>
+    </div>
   );
 }
 

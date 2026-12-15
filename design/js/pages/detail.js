@@ -5,13 +5,17 @@
   const file = (name, icon = "file", action = "preview", meta = "", hint = "") =>
     `<button class="line file" data-id="${name}" data-act="${action}" ${hint ? Q.tip(hint) : ""}>${i(icon)}<span class="clip fill">${name}</span>${meta ? `<small>${meta}</small>` : ""}</button>`;
   const back = (title) => btn(title, "back", "reply", "mini ghost back");
-  function doc({ id, path, info, by, time }) {
+  // who changed a document and when (and its size in the reader), with the member's portrait
+  const byline = ({ by, time }, extra = "") =>
+    `<span class="doc-byline line">${by && team[by] ? av(by, 16) : ""}<span class="clip">${Q.esc([by, time, extra].filter(Boolean).join(" · "))}</span></span>`;
+  // a row: the name, its summary on one line, then who changed it and when (「银雕」)
+  function doc(item) {
+    const { id, path, info } = item;
     const name = Q.esc(Q.basename(path));
-    const changed = [by, time].filter(Boolean).join(" · ");
-    const hint = [path, info, changed].filter(Boolean).join("\n");
+    const hint = [path, info].filter(Boolean).join("\n");
     return `<button class="document" data-id="${Q.esc(id)}" data-act="libraryDoc" ${Q.tip(hint)}>
-      ${id.endsWith(".svg") ? `<span class="doc-preview">${av("fox", 20)}</span>` : i("file")}
-      <span class="doc-heading line"><b class="fill clip">${name}</b><span class="meta clip">${Q.esc(time || "")}</span></span></button>`;
+      ${id.endsWith(".svg") ? `<span class="doc-preview">${av("fox", 20)}</span>` : i(id.endsWith(".md") ? "book" : "file")}
+      <b class="doc-title clip">${name}</b>${info ? `<span class="doc-summary clip">${Q.esc(info)}</span>` : ""}${byline(item)}</button>`;
   }
   function listing({ docs } = Q.library()) {
     const items = docs.filter((d) => d.path);
@@ -29,8 +33,9 @@
     return `<div class="library-list listing stack" role="group" aria-label="共 ${items.length} 份资料">
       <div class="library-actions line">
         ${btn("新建", "createDoc", "plus", "mini ghost", `title="新建资料 · 共 ${items.length} 份"`)}<span class="fill"></span>
-        ${Q.actions("资料操作", [["添加文件", "upload", "attach", "A"], ["整理", "organize", "tasks", "O"]])}
+        ${btn("整理", "organize", "", "mini ghost")}${Q.actions("资料操作", [["添加文件", "upload", "attach", "A"]])}
       </div>
+      <label class="library-filter line">${i("search", 14)}<input class="fill" placeholder="筛选资料" aria-label="筛选资料"></label>
       ${folders.map((dir) => {
         const rows = groups.get(dir);
         const label = Q.esc(dir.slice(0, -1));
@@ -73,15 +78,20 @@
     const item = docs.find((d) => d.id === id);
     if (!item?.path) return `<div class="stack detail">${back("资料")}<p>这份资料已移除。</p></div>`;
     const text = articles[id];
-    const changed = Q.esc([item.by, item.time, item.size].filter(Boolean).join(" · "));
+    // 版本记录 unfolds in place under the byline: the current version, then the earlier ones
+    const versions = `<div class="doc-versions stack" hidden>
+      <div class="doc-version line">${byline(item, item.size)}<small class="doc-current">当前</small></div>
+      ${["昨天 17:15 · 1.2 KB", "12月12日 · 980 B"].map((v) => `<div class="doc-version line"><span class="fill clip">${v}</span>${btn("恢复", "restore", "retry", "mini ghost")}</div>`).join("")}
+    </div>`;
     return `<div class="detail doc-reader stack" data-doc="${Q.esc(id)}">
       <div class="doc-actions line">${back("资料")}<span class="fill"></span>
         ${text ? btn("编辑", "editDoc", "edit", "mini ghost") : btn("打开", "art", "external", "mini ghost")}
+        ${btn("版本记录", "docVersions", "history", "mini ghost", 'aria-expanded="false"')}
         ${Q.actions("文档操作", [
           ...(text ? [["打开", "external", "external", "O"]] : []),
-          ["版本记录", "versions", "clock", "V"], ["改名、移动或删除", "docMenu", "more", "M"],
+          ["改名、移动或删除", "docMenu", "more", "M"],
         ])}</div>
-      <div class="doc-source stack"><h2>${Q.esc(item.path)}</h2><small>${changed}</small></div>
+      <div class="doc-source stack"><h2>${Q.esc(item.path)}</h2>${byline(item, item.size)}</div>${versions}
       ${text ? `<div class="doc-text stack"><h3>${text[0]}</h3><p>${text[1]}</p><p>${text[2]}</p></div>` : sheet()}
     </div>`;
   }

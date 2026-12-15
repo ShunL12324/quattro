@@ -64,6 +64,12 @@
   border-bottom: var(--stroke) solid var(--line);
 }
 
+/* the byline (the kit's .doc-byline) and the filter field (.library-filter) lay out as rows */
+:is(.doc-byline, .library-filter) {
+  display: flex;
+  align-items: center;
+}
+
 .doc-text {
   font: var(--reading);
   color: var(--text-2);
@@ -78,6 +84,7 @@
   background: var(--surface-sunken);
 }
 
+/* 版本记录 (the kit's .doc-versions, design/css/pages.css): a column of rows */
 .doc-versions {
   display: flex;
   flex-direction: column;
@@ -86,20 +93,6 @@
 .doc-version {
   display: flex;
   align-items: center;
-  gap: var(--sm);
-  min-height: var(--row);
-  padding: var(--sm) 0;
-  font-variant-numeric: var(--numbers);
-  color: var(--text-2);
-}
-
-.doc-version + .doc-version {
-  border-top: 1px solid var(--line-faint);
-}
-
-.doc-version small {
-  font: var(--meta);
-  color: var(--text-3);
 }
 
 .doc-editor {

@@ -50,5 +50,8 @@
   "listActions": "资料操作",
   "docActions": "文档操作",
   "versionsLong": "版本记录",
-  "moveOrDelete": "改名、移动或删除"
+  "moveOrDelete": "改名、移动或删除",
+  "filter": "筛选资料",
+  "noMatch": "没有符合的资料",
+  "current": "当前"
 }
