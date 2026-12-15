@@ -54,7 +54,7 @@ export function MemberList({
   return (
     <>
       {/* the title stays in view; only the rows below it scroll */}
-      <div className="section-title">
+      <div className="section-title" data-tauri-drag-region="deep">
         <div className="section-caption">
           <h3 title={t("list.count", { count: members.length })}>{t("list.title")}</h3>
           <span className="team-count">{members.length}</span>

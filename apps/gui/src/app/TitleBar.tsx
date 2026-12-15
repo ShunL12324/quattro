@@ -110,8 +110,8 @@ export function TitleBar({ railCompact, onToggleRail }: { railCompact: boolean; 
       }
       data-tauri-drag-region
     >
-      <div className="brand" data-tauri-drag-region>
-        <span className="brand-mark wide" data-tauri-drag-region>
+      <div className="brand" data-tauri-drag-region="deep">
+        <span className="brand-mark wide">
           <LogoMark size={20} />
           <Wordmark height={9} />
         </span>
