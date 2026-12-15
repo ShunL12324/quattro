@@ -52,12 +52,6 @@
   outline-offset: var(--focus-gap);
 }
 
-.composer[data-compose="disabled"],
-.composer[data-compose="disabled"]:hover {
-  background: var(--seam);
-  box-shadow: none;
-}
-
 /* ------------------------------------------------------------------ reply bar */
 
 .reply-ctx-wrap {
@@ -113,7 +107,7 @@
   flex-wrap: wrap;
   gap: var(--u3);
   margin-bottom: var(--u4);
-  max-height: 118px;
+  max-height: var(--composer-staged-max);
   overflow-y: auto;
 }
 
@@ -126,7 +120,7 @@
   align-items: center;
   gap: var(--u3);
   min-width: 0;
-  max-width: 240px;
+  max-width: var(--composer-chip-max);
   padding: var(--u3) var(--u3) var(--u3) var(--u4);
   border-radius: var(--r2);
   background: var(--layer);
@@ -166,7 +160,7 @@
   position: relative;
   height: var(--meter);
   width: 100%;
-  min-width: 84px;
+  min-width: var(--composer-progress-min);
   border-radius: var(--round);
   background: var(--well);
   overflow: hidden;
@@ -247,11 +241,6 @@
 
 .composer textarea::placeholder {
   color: var(--dim);
-  opacity: 1;
-}
-
-.composer textarea:disabled {
-  color: var(--off);
   opacity: 1;
 }
 
@@ -359,8 +348,8 @@
   left: 0;
   display: flex;
   flex-direction: column;
-  width: min(298px, 100%);
-  max-height: min(320px, calc(100dvh - 180px));
+  width: min(var(--composer-picker-w), 100%);
+  max-height: min(var(--composer-picker-max-h), calc(100dvh - 180px));
   padding: var(--menu-pad);
   border-radius: var(--r3);
   background: var(--float);
@@ -381,7 +370,7 @@
   flex-direction: column;
   gap: var(--u1);
   overflow-y: auto;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
 }
 
 .picker-item,
@@ -431,12 +420,12 @@
 
 .picker-id {
   flex: none;
-  min-width: 28px;
+  min-width: var(--compact);
   font-variant-numeric: var(--numbers);
 }
 
 .picker .av {
-  --s: 24px;
+  --s: var(--u8);
 }
 
 .picker .av--all {
