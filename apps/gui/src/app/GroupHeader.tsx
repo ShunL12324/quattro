@@ -73,9 +73,6 @@ function PanelToggle() {
   );
 }
 
-/** The conversation's scroller (features/chat/ChatView.tsx). */
-const scroller = (groupId: number) => document.querySelector<HTMLElement>(`[data-chat-group="${groupId}"] .history`);
-
 /** A decision's question as one plain line (the first line of its prompt). */
 function subjectOf(ask: Message) {
   const source = askPrompt(ask);
@@ -99,22 +96,30 @@ function DecisionPin({ groupId }: { groupId: number }) {
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
 
+  // Whether the asking message shows in the chat, by an IntersectionObserver: the implicit root clips
+  // by the conversation's scroller, and measuring both boxes on every scroll forced a layout of the
+  // whole conversation per scroll event (#card-498).
   useEffect(() => {
     if (!ask || many) return;
-    const update = () => {
-      const box = scroller(groupId)?.getBoundingClientRect();
-      const r = document.getElementById(chatMessageId(groupId, ask.id))?.getBoundingClientRect();
-      setInView(!!box && !!r && r.top < box.bottom && r.bottom > box.top);
+    const seen = new IntersectionObserver((entries) => setInView(entries[entries.length - 1].isIntersecting));
+    let row: HTMLElement | null = null;
+    // the message mounts with the chat, after the header, and again when paged out and back in;
+    // looking it up by id reads no layout
+    const attach = () => {
+      const next = document.getElementById(chatMessageId(groupId, ask.id));
+      if (next === row) return;
+      if (row) seen.unobserve(row);
+      row = next;
+      if (row) seen.observe(row);
+      else setInView(false);
     };
-    update();
-    // the scroller is the chat's, which mounts and loads after the header: follow scrolls anywhere
-    document.addEventListener("scroll", update, { capture: true, passive: true });
-    window.addEventListener("resize", update);
-    const later = requestAnimationFrame(update);
+    attach();
+    document.addEventListener("scroll", attach, { capture: true, passive: true });
+    const later = requestAnimationFrame(attach);
     return () => {
-      document.removeEventListener("scroll", update, { capture: true });
-      window.removeEventListener("resize", update);
+      document.removeEventListener("scroll", attach, { capture: true });
       cancelAnimationFrame(later);
+      seen.disconnect();
     };
   }, [ask, many, groupId]);
 

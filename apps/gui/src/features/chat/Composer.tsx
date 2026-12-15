@@ -9,6 +9,7 @@ import { STATUS_STAGE } from "../../design/helpers";
 import { animate } from "../../design/motion";
 import { type Card, errorText, inTauri, type Member } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
+import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
 import { actions, getState, type Upload, useStore } from "../../lib/store";
@@ -97,10 +98,10 @@ export function Composer({
     };
   }, [drop]);
 
-  // auto-grow up to 40% of the window
+  // auto-grow up to its max-height, by script only where the textarea cannot size itself
   useLayoutEffect(() => {
     const el = input.current;
-    if (!el) return;
+    if (!el || sizesItself) return;
     // An empty one-row textarea already has its CSS size. Avoid forcing layout on every switch.
     if (!text) {
       el.style.removeProperty("height");
@@ -223,9 +224,13 @@ export function Composer({
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
   const menuSel = menu ? Math.min(menu.sel, items.length - 1) : -1;
-  // the selected row stays in view while the arrows move through a long list
+  // the selected row stays in view while the arrows move through a long list; a menu that just
+  // opened shows its first row already, and scrolling it into view then forced a layout (#card-498)
+  const shownSel = useRef(-1);
   useLayoutEffect(() => {
-    list.current?.children[menuSel]?.scrollIntoView({ block: "nearest" });
+    const opened = shownSel.current < 0;
+    shownSel.current = menuSel;
+    if (!opened) list.current?.children[menuSel]?.scrollIntoView({ block: "nearest" });
   }, [menuSel]);
   const pick = (i: number) => {
     const it = items[Math.min(i, items.length - 1)];

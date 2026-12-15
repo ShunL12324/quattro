@@ -261,14 +261,35 @@
   function leave(h) {
     if (h) for (const svg of h.querySelectorAll("svg.ic[data-anim]:not([data-anim=''])")) if (host(svg) === h) release(svg);
   }
+  // While a list scrolls under a still pointer, rows and buttons slide past it and each would start
+  // a hover pose (a computed-style read plus an animation per icon, a forced style recalc each over
+  // a long conversation). Scrolling is not hovering: the icon under the pointer is released and
+  // nothing new plays until the pointer itself moves again after the scroll settles.
+  const SCROLL_SETTLE = 150;
+  let scrolling = 0, stale = false;
+  function scrolled(e) {
+    // a scroller away from the pointer slides nothing under it
+    if (e.type === "scroll" && e.target instanceof Element && !e.target.matches(":hover")) return;
+    clearTimeout(scrolling);
+    scrolling = setTimeout(() => { scrolling = 0; }, SCROLL_SETTLE);
+    if (!stale) { stale = true; pointerHost(null); }
+  }
+  document.addEventListener("wheel", scrolled, { passive: true, capture: true });
+  document.addEventListener("scroll", scrolled, { passive: true, capture: true });
+  document.addEventListener("pointermove", e => {
+    if (!stale || scrolling || e.pointerType === "touch") return;
+    stale = false;
+    pointerHost(host(e.target));
+  }, { passive: true });
   function pointerHost(next) {
     if (hovered === next) return;
     leave(hovered);
     hovered = next;
     enter(next);
   }
-  document.addEventListener("pointerover", e => { if (e.pointerType !== "touch") pointerHost(host(e.target)); });
-  document.addEventListener("pointerout", e => { if (e.pointerType !== "touch") pointerHost(host(e.relatedTarget)); });
+  const pointed = (node) => { if (!stale) pointerHost(host(node)); };
+  document.addEventListener("pointerover", e => { if (e.pointerType !== "touch") pointed(e.target); });
+  document.addEventListener("pointerout", e => { if (e.pointerType !== "touch") pointed(e.relatedTarget); });
   document.addEventListener("focusout", e => { const prev = host(e.target); if (prev !== host(e.relatedTarget) && prev !== hovered) leave(prev); });
   document.addEventListener("focusin", e => {
     const next = host(e.target);
