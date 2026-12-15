@@ -10,6 +10,7 @@ import { fileName } from "../../lib/format";
 import { saveToLibrary } from "../../lib/library";
 import { openDownload } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
+import { KindIcon } from "../../ui/KindIcon";
 
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
 
@@ -77,7 +78,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
               title={t("file.open", { name: p })}
               onClick={() => open(p)}
             >
-              <Icon name="file" size={14} />
+              <KindIcon name={p} size={14} />
               <span className="clip">{fileName(p)}</span>
             </button>
           ))}
