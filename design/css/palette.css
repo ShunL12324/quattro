@@ -182,15 +182,6 @@
 
 /* ------------------------------------------------------------------ image viewer (darkroom) */
 
-.viewer-layer {
-  place-items: stretch;
-  background: none;
-}
-
-.viewer-layer::before {
-  background: var(--photo-shroud);
-}
-
 .viewer {
   display: grid;
   grid-template-rows: var(--row-l) minmax(0, 1fr) var(--viewer-foot-h);
