@@ -28,7 +28,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .member-state [data-state="working"] .ic-stage-active {
-    animation: turn 1.4s linear infinite;
+    animation: turn var(--live-turn) linear infinite;
   }
 }
 .status-summary .status-slash {

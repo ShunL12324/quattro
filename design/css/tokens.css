@@ -209,6 +209,8 @@
   --step: 200ms;
   --shift: 260ms;
   --beat: 42ms;
+  /* one turn of a working mark: the member row's spinner and the arc on a working portrait */
+  --live-turn: 1.4s;
   --ease: cubic-bezier(0.18, 0.8, 0.18, 1);
   --settle: cubic-bezier(0.22, 1, 0.36, 1);
   --flow: cubic-bezier(0.36, 0, 0.12, 1);

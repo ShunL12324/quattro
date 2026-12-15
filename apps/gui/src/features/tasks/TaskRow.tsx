@@ -68,7 +68,7 @@ export function TaskRow({
                 form={forms[card.assignee]}
                 seed={`${card.group_id}:${card.assignee}`}
                 size="sm"
-                typing={!done && busy.has(card.assignee)}
+                working={!done && busy.has(card.assignee)}
               />
               <small>{card.assignee}</small>
             </>
