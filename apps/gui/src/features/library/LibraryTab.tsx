@@ -66,11 +66,17 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const [filter, setFilter] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
-  // read again whenever the library changes (anyone's edit shows at once)
+  // read again whenever the library changes (anyone's edit shows at once); if the open doc was
+  // moved or deleted (e.g. via Organizer), close the reader so it doesn't show "not found"
   useEffect(() => {
     let live = true;
     api.library(groupId).then(
-      (list) => live && (setDocs(list), setErr(null)),
+      (list) => {
+        if (!live) return;
+        setDocs(list);
+        setErr(null);
+        setOpen((cur) => (cur && !list.some((d) => d.name === cur) ? null : cur));
+      },
       (e) => live && setErr(e),
     );
     return () => {
@@ -118,6 +124,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
 
   const reader = open && (
     <DocView
+      key={open}
       groupId={groupId}
       name={open}
       onBack={back}

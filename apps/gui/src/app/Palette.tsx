@@ -210,9 +210,11 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       run: () => actions.openCard(c.id),
     }));
     const docs: Item[] = [];
+    const docLimit = term ? FOUND : RECENT;
     if (active !== null) {
       if (term && libFound?.term === term && libFound.group === active) {
         for (const h of libFound.list) {
+          if (docs.length >= docLimit) break;
           docs.push({
             key: `l:${h.doc.name}`,
             icon: <KindIcon name={h.doc.name} size={18} />,
@@ -224,6 +226,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         }
       } else if (libDocs?.group === active) {
         for (const d of libDocs.list) {
+          if (docs.length >= docLimit) break;
           if (term && !d.name.toLowerCase().includes(term) && !d.summary.toLowerCase().includes(term)) continue;
           docs.push({
             key: `l:${d.name}`,
@@ -270,8 +273,8 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       { key: "groups", title: t("palette.section.go"), items: go.filter(hit) },
       { key: "members", title: t("palette.section.members"), items: people.filter(hit) },
       { key: "tasks", title: t("palette.section.tasks"), items: tasks.filter(hit) },
-      { key: "library", title: t("palette.section.library"), items: docs },
       { key: "messages", title: t("palette.section.messages"), items: said },
+      { key: "library", title: t("palette.section.library"), items: docs },
     ];
     return allSections.filter((s) => (cat === "all" || s.key === cat) && s.items.length);
   }, [term, cat, groups, members, forms, cards, messages, found, libDocs, libFound, active, hasChanges, onNew, t]);
