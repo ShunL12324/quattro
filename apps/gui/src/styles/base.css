@@ -92,11 +92,6 @@ body {
   overflow: visible;
 }
 
-.i .lamp {
-  fill: currentColor;
-  stroke: none;
-}
-
 /* App-level layout on top of the shared design CSS (design/css/*). The spec's window
  * mockups are fixed 1280×800; here the same structure fills the real window. */
 html,

@@ -322,10 +322,6 @@ details[open] > :not(summary) {
 summary .ic-chevron-right {
   transition: rotate var(--step) var(--ease);
 }
-.ic-stage-done .draw {
-  stroke: var(--surface-panel);
-  stroke-width: 2.25;
-}
 .btn[data-status] {
   overflow: hidden;
   pointer-events: none;
