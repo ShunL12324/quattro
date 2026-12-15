@@ -137,5 +137,11 @@
     "actual": "原始大小",
     "openExternal": "用系统应用打开",
     "failed": "这张图片打不开"
+  },
+  "inbox": {
+    "loading": "正在读取待决定事项…",
+    "emptyTitle": "已全部答复",
+    "emptyBody": "有新的决定时会出现在这里。",
+    "openInGroup": "打开 {{group}} 查看上下文"
   }
 }

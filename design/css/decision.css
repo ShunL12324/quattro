@@ -1,2 +1,444 @@
-/* Decision cards and cross-group inbox kit styles.
- * Owned by slice D3 (#card-558); current decision card styles remain in chat.css until D3 migrates them. */
+/* Decision cards and cross-group 待我决定 inbox kit styles (slice D3, 「银雕」). */
+:root {
+  --decision-max: calc(var(--measure) * 544 / 716);
+  --decision-radius: var(--r4);
+  --decision-answered-radius: var(--r3);
+  --decision-option-h: var(--hit-l);
+}
+
+/* ------------------------------------------------------------------ decision card */
+
+.decision {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--decision-max);
+  margin-top: var(--u4);
+  padding: var(--u5) var(--u6);
+  border-radius: var(--decision-radius);
+  background: linear-gradient(143deg, var(--rim), transparent 55%), var(--layer);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  overflow: hidden;
+}
+
+.decision-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u4);
+  min-height: var(--hit-s);
+  font: var(--meta);
+}
+
+.decision-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u3);
+  font: var(--meta);
+  font-weight: var(--strong);
+  color: var(--warn);
+}
+
+.decision-explain {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  min-height: var(--hit-s);
+  padding: var(--u2) var(--u3);
+  margin-right: calc(-1 * var(--u3));
+  border-radius: var(--r2);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.decision-explain:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.decision-explain .ic-chevron-down {
+  transition: rotate var(--short) var(--ease);
+}
+
+.decision-explain[aria-expanded="true"] .ic-chevron-down {
+  rotate: 180deg;
+}
+
+.decision:not(.answered) :is(h2, h3) {
+  margin: var(--u2) 0 0;
+  font: var(--title);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.decision-body {
+  margin-top: var(--u4);
+  font: var(--label);
+  color: var(--muted);
+}
+
+.decision-text {
+  margin-top: var(--u3);
+  font: var(--body);
+  color: var(--body-ink);
+}
+
+.decision[aria-busy="true"] .ic-stage-active {
+  animation: q-spin var(--spin) linear infinite;
+}
+
+.decision-answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u4);
+  margin-top: var(--u5);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+}
+
+.choices--grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--u4);
+}
+
+.choices .choice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--u4);
+  min-height: var(--decision-option-h);
+  padding: var(--u3) var(--u5);
+  border-radius: var(--r2);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font: var(--label);
+  color: var(--muted);
+  text-align: left;
+  white-space: normal;
+}
+
+.choices .choice:not(:disabled):hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.choices .choice:not(:disabled):is([aria-pressed="true"], [aria-checked="true"]) {
+  background: var(--current);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--control-edge),
+    inset 0 1px var(--rim);
+}
+
+.choices .choice:not(:disabled):active {
+  background: var(--press);
+}
+
+.choice-letter {
+  flex: none;
+  font: var(--code);
+  color: var(--dim);
+}
+
+.choices .choice:is([aria-pressed="true"], [aria-checked="true"]) .choice-letter {
+  color: var(--muted);
+}
+
+.choice-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choices .choice:is([aria-pressed="true"], [aria-checked="true"]) .choice-label {
+  font-weight: var(--strong);
+}
+
+.choices .choice small {
+  flex: none;
+  font: var(--micro);
+  color: var(--muted);
+}
+
+.choice-mark {
+  margin-left: auto;
+  flex: none;
+  visibility: hidden;
+  color: var(--ink);
+}
+
+.choice:is([aria-pressed="true"], [aria-checked="true"]) .choice-mark {
+  visibility: visible;
+}
+
+.decision-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+}
+
+.decision-entry {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--decision-option-h);
+  gap: var(--u3);
+  padding: 0 var(--u5);
+  border-radius: var(--r2);
+  background: var(--well);
+  box-shadow: var(--input-shadow);
+  cursor: text;
+  color: var(--dim);
+  transition: box-shadow var(--short) var(--ease);
+}
+
+.decision-entry:hover {
+  box-shadow: var(--input-hover);
+}
+
+.decision-entry:focus-within {
+  box-shadow: var(--field-focus);
+  color: var(--ink);
+}
+
+.decision-entry .decision-reply,
+.sheet-dialog[data-dialog="inbox"] .decision-reply {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--decision-option-h);
+  max-height: calc(var(--decision-option-h) + 3 * var(--line-label));
+  padding-block: var(--u4);
+  font: var(--label);
+  line-height: var(--line-label);
+  color: var(--ink);
+  field-sizing: content;
+  resize: none;
+  outline: none;
+}
+
+.decision-entry .decision-reply:focus-visible {
+  outline: none;
+}
+
+.decision-reply::placeholder {
+  color: var(--dim);
+}
+
+.decision-foot .btn {
+  height: var(--decision-option-h);
+  padding: 0 var(--u6);
+  flex: none;
+}
+
+@media (forced-colors: active) {
+  .decision-entry:focus-within {
+    outline: var(--hair) solid Highlight;
+  }
+}
+
+/* ------------------------------------------------------------------ answered decision */
+
+.decision.answered {
+  display: block;
+  padding: var(--u4) var(--u5);
+  border-radius: var(--decision-answered-radius);
+  background: var(--layer);
+  box-shadow: inset 0 0 0 1px var(--seam);
+  font: var(--label);
+  color: var(--muted);
+}
+
+.decision.answered > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-height: var(--hit-s);
+  padding: var(--u1) var(--u3);
+  margin: calc(-1 * var(--u1)) calc(-1 * var(--u3));
+  border-radius: var(--r2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.decision.answered > summary::-webkit-details-marker {
+  display: none;
+}
+
+.decision.answered > summary:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.decision-done {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  color: var(--ink);
+}
+
+.decision-done-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--good);
+}
+
+.decision.answered .answer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+  margin-top: var(--u4);
+  padding-top: var(--u4);
+  border-top: 1px solid var(--seam);
+  overflow-wrap: anywhere;
+}
+
+.answer-body h3,
+.answer-body h2 {
+  margin: 0;
+  font: var(--heading);
+  color: var(--ink);
+}
+
+.answer-options {
+  margin: 0;
+  padding-inline-start: var(--u7);
+  color: var(--muted);
+}
+
+.answer-options small {
+  margin-left: var(--u3);
+  font: var(--micro);
+  color: var(--dim);
+}
+
+.answer-given {
+  color: var(--ink);
+}
+
+.answer-given > small {
+  display: block;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+@container (max-width: 610px) {
+  .decision {
+    padding: var(--u5);
+  }
+  .choices--grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------------ cross-group 待我决定 inbox */
+
+.sheet-dialog[data-dialog="inbox"] {
+  width: min(600px, 92vw);
+}
+
+.inbox-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u6);
+}
+
+.inbox-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+}
+
+.inbox-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+}
+
+.inbox-group-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  min-height: var(--hit-s);
+  padding: var(--u1) var(--u3);
+  margin-left: calc(-1 * var(--u3));
+  border-radius: var(--r2);
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+
+.inbox-group-link:hover {
+  background: var(--hover);
+}
+
+.inbox-group-link .group-icon svg {
+  width: var(--mark);
+  height: var(--mark);
+}
+
+.inbox-host {
+  font: var(--micro);
+  font-weight: var(--weight-regular);
+  color: var(--dim);
+}
+
+.inbox-meta {
+  margin-left: auto;
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.inbox-dialog .decision {
+  margin-top: 0;
+  max-width: 100%;
+}
+
+.inbox-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u3);
+  padding: var(--u9) var(--u6);
+  text-align: center;
+}
+
+.inbox-done-mark {
+  display: grid;
+  place-items: center;
+  width: var(--row);
+  height: var(--row);
+  border-radius: var(--r3);
+  background: color-mix(in srgb, var(--good) 12%, transparent);
+  color: var(--good);
+}
+
+.inbox-empty h3 {
+  margin: 0;
+  font: var(--heading);
+  color: var(--ink);
+}
+
+.inbox-empty p {
+  margin: 0;
+  font: var(--label);
+  color: var(--dim);
+}
+
+.inbox-loading {
+  padding: var(--u7) 0;
+  text-align: center;
+  font: var(--label);
+  color: var(--dim);
+}
