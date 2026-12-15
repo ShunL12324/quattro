@@ -1,0 +1,184 @@
+/* Library list, document reader and version history kit styles. Owned by slice D8 (#card-558). */
+.library-head {
+  gap: var(--xs);
+  padding-right: 0;
+}
+.library-actions,
+.doc-actions {
+  min-height: var(--panel-head);
+  gap: var(--hair);
+  flex-wrap: wrap;
+}
+.library-actions {
+  padding-block: var(--xs);
+}
+.doc-actions {
+  margin-inline: calc(-1 * var(--row-pad));
+}
+.library-actions > :first-child,
+.doc-actions > .back {
+  padding-left: var(--row-pad);
+}
+.library-actions > .btn:last-of-type {
+  padding-right: var(--row-pad);
+}
+.library-folder > .listing {
+  position: relative;
+}
+.library-folder > .listing::before {
+  content: "";
+  position: absolute;
+  inset-block: 0 var(--sm);
+  left: calc(var(--row-pad) + var(--sm));
+  width: var(--stroke);
+  background: var(--line);
+}
+.library-list .document {
+  display: grid;
+  grid-template-columns: var(--lg) minmax(0, 1fr);
+  align-items: start;
+  width: 100%;
+  min-height: var(--row-tall);
+  padding: var(--sm) var(--row-pad);
+  border-radius: var(--r-button);
+  background: transparent;
+  text-align: start;
+  gap: var(--hair) var(--sm);
+  align-content: center;
+}
+.document > :first-child {
+  justify-self: center;
+}
+.document > :not(:first-child) {
+  grid-column: 2;
+}
+.library-list .document > svg {
+  margin-top: var(--hair);
+}
+.library-list .doc-preview {
+  width: var(--xl);
+  height: var(--xl);
+}
+.doc-preview {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-inline);
+  width: var(--section);
+  height: var(--section);
+  background: var(--surface-hover);
+}
+.doc-heading {
+  align-items: baseline;
+}
+.doc-heading b {
+  font: var(--item);
+  color: var(--text-1);
+}
+.doc-heading .meta {
+  flex: none;
+  max-width: 43%;
+}
+.library-list .doc-summary {
+  font: var(--meta);
+  color: var(--text-3);
+}
+.doc-title {
+  font: var(--item);
+  font-weight: var(--weight-medium);
+  color: var(--text-1);
+}
+.doc-byline {
+  min-width: 0;
+  gap: var(--xs);
+  font: var(--meta);
+  color: var(--text-3);
+}
+.doc-byline .av {
+  --s: var(--avatar-inline);
+}
+/* the field that narrows the list */
+.library-filter {
+  gap: var(--xs);
+  min-height: var(--compact);
+  margin: 0 var(--row-pad) var(--xs);
+  padding-inline: var(--sm);
+  border-radius: var(--r-button);
+  background: var(--field-bg);
+  box-shadow: inset 0 0 0 var(--stroke) var(--line);
+  color: var(--text-3);
+}
+.library-filter:focus-within {
+  box-shadow: var(--field-focus);
+}
+.library-filter input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: var(--control);
+  color: var(--text-1);
+}
+/* 版本记录 in place under the reader's byline: the current version marked, the earlier ones restorable */
+.doc-versions {
+  padding-bottom: var(--sm);
+  border-bottom: var(--stroke) solid var(--line);
+}
+.doc-version {
+  gap: var(--sm);
+  min-height: var(--panel-row);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-2);
+}
+.doc-version small {
+  font: var(--meta);
+  color: var(--text-3);
+}
+.doc-current {
+  flex: none;
+  padding-inline: var(--xs);
+  border-radius: var(--r-inline);
+  background: var(--selected);
+  color: var(--text-1);
+}
+.library-empty {
+  padding: var(--margin) var(--row-pad);
+  align-items: center;
+  gap: var(--xs);
+  text-align: center;
+}
+.library-empty > svg {
+  color: var(--text-3);
+  margin-bottom: var(--sm);
+}
+.library-empty .line {
+  margin-top: var(--md);
+  justify-content: center;
+}
+.doc-reader {
+  padding-top: 0;
+  gap: var(--sm);
+}
+.doc-source {
+  gap: var(--xs);
+  padding-bottom: var(--md);
+  border-bottom: var(--stroke) solid var(--line);
+}
+.doc-reader .sheet {
+  width: 100%;
+  padding: 0;
+  box-shadow: none;
+}
+.doc-reader .sheet > .meta {
+  display: none;
+}
+.doc-text {
+  padding-top: var(--xs);
+  gap: var(--sm);
+  font: var(--reading);
+  color: var(--text-1);
+  user-select: text;
+}
+.library-list .document[data-tip]:focus-visible {
+  outline-offset: var(--focus-inside);
+}

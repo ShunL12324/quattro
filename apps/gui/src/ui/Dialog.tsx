@@ -75,6 +75,7 @@ export function DialogLayer({
 
 export function Dialog({
   title,
+  lead,
   onClose,
   children,
   foot,
@@ -82,6 +83,8 @@ export function Dialog({
   name,
 }: {
   title: string;
+  /** Optional leading icon/badge in the title row (e.g. Confirm's danger sign). */
+  lead?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   foot?: ReactNode;
@@ -100,8 +103,15 @@ export function Dialog({
   return (
     <DialogLayer title={title} onClose={onClose}>
       <div className="sheet-dialog" data-dialog={name} style={width ? { width } : undefined}>
-        <div className="spread">
-          <h2 className="clip">{title}</h2>
+        <div className="spread modal-title">
+          {lead ? (
+            <div className="line modal-title-lead">
+              {lead}
+              <h2 className="clip">{title}</h2>
+            </div>
+          ) : (
+            <h2 className="clip">{title}</h2>
+          )}
           <button className="tool" aria-label={t("action.close")} title={t("action.close")} onClick={onClose}>
             <Icon name="close" size={18} />
           </button>
@@ -109,9 +119,9 @@ export function Dialog({
         <div className="stack" ref={body}>
           {children}
         </div>
-        {/* the foot's actions sit at the right end (design/js/pages/settings.js footer()) */}
+        {/* the foot's actions sit at the right end (design/css/pages.css .form-foot) */}
         {foot && (
-          <div className="line">
+          <div className="line form-foot">
             <span className="fill" />
             {foot}
           </div>

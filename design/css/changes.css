@@ -1,0 +1,32 @@
+/* Changes tab & diff reader kit styles. Owned by slice D7 (#card-558). */
+.branch-name {
+  padding-inline: var(--row-pad);
+  font: var(--meta);
+  color: var(--text-3);
+  min-height: var(--panel-row);
+  gap: var(--tight);
+}
+.branch-name .repo {
+  max-width: 42%;
+  font: var(--item);
+  color: var(--text-2);
+}
+.change-list .file + .branch-name {
+  margin-top: var(--sm);
+  box-shadow: inset 0 var(--stroke) var(--line);
+}
+.branch-name small {
+  flex: none;
+}
+.change-list h4 {
+  padding-block: var(--md) var(--xs);
+  margin: var(--sm) var(--row-pad) 0;
+  border-top: var(--stroke) solid var(--line);
+  font: var(--panel-label);
+  color: var(--text-3);
+}
+.change-list .file small {
+  font-variant-numeric: var(--numbers);
+  white-space: pre;
+  flex: none;
+}

@@ -76,29 +76,14 @@
   color: var(--text-3);
 }
 
-/* an operation's failure: stays until closed or replaced by the next one (design window.css .failure) */
+/* an operation's failure: positioned bottom-right until closed or replaced; surface & shadow live in design/css/controls.css */
 .failure {
   position: fixed;
   z-index: var(--z-toast);
-  right: var(--xl);
-  bottom: var(--xl);
-  width: min(380px, 100vw - 2 * var(--xl));
-  display: flex;
-  align-items: start;
-  gap: var(--sm);
-  padding: var(--md) var(--lg);
-  border-radius: var(--r-card);
-  color: var(--text-1);
-  background: var(--surface-float);
-  box-shadow: var(--lift);
-  font: var(--control);
+  right: var(--u7);
+  bottom: var(--u7);
+  width: min(380px, 100vw - 2 * var(--u7));
   animation: arrive var(--step) var(--ease);
-}
-
-.failure .ic-warning {
-  flex: none;
-  color: var(--danger);
-  margin-top: var(--hair);
 }
 
 .failure-text {
@@ -111,14 +96,9 @@
   user-select: text;
 }
 
-.failure .tool {
-  margin: calc(-1 * var(--xs));
-}
-
-.confirm-body {
-  margin: 0;
-  font: var(--control);
-  color: var(--text-2);
+.failure .tool,
+.failure .ib {
+  margin: calc(-1 * var(--u2));
 }
 
 /* ---- settings dialogs (app/Settings.tsx, app/Remote.tsx): design/css/pages.css blocks of

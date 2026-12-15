@@ -48,10 +48,10 @@ describe("quattro/design-tokens", { timeout: 30000 }, () => {
     expect(
       await problems(".a { font-weight: 400; font-size: 14px; } .b { font-weight: 600; font-size: 12px; }"),
     ).toEqual([]);
-    expect(await problems(".a { font-weight: 500; font-size: 13px; } .b { font-size: 15px; }")).toEqual([
+    expect(await problems(".a { font-weight: 500; font-size: 17px; } .b { font-size: 19px; }")).toEqual([
       "500",
-      "13px",
-      "15px",
+      "17px",
+      "19px",
     ]);
   });
 

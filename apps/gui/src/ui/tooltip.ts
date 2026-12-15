@@ -26,7 +26,7 @@ function show(el: HTMLElement, delay = 0) {
     const w = tip.offsetWidth;
     const h = tip.offsetHeight;
     // keep a hint beside its field, even at the edge of a narrow column or dialog
-    const box = el.closest(".work-list, .dialog")?.getBoundingClientRect();
+    const box = el.closest(".work-list, .dialog, .sheet-dialog")?.getBoundingClientRect();
     const x = r.left + (r.width - w) / 2;
     const local = box && box.width >= w + 16 ? Math.max(box.left + 8, Math.min(box.right - w - 8, x)) : x;
     const y = r.bottom + h + 16 <= window.innerHeight ? r.bottom + 6 : r.top - h - 6;

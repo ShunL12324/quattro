@@ -177,13 +177,13 @@ Q.sections.components = (el) => {
     ) +
     part(
       "基础控件",
-      "同一行只有一种高度。按下只改变底色或文字颜色，按钮、图标和列表行保持原位和原尺寸。切换文字、图标和加载状态时，周围的控件留在原位。键盘焦点沿控件画 2 px 轮廓。独立按钮外留 2 px，分段项和菜单项内收 2 px。",
+      "「银雕」雕刻材质原语：常规按钮用渐变与顶部高光边，输入框用凹槽，选择器用浮起面。按下只改变底色和影深，按钮、图标和列表行保持原位和原尺寸。键盘焦点沿控件画 2 px 轮廓。",
       sample(
-        "32 px · 默认、悬停、按下、焦点、禁用",
-        `<div class="line wrap">${["", "hover", "pressed", "focused", ""].map((c, j) => btn("新建", "sample", "plus", c, j === 4 ? "disabled" : "")).join("")}${btn("保存", "sample", "check", "primary")}</div>`,
+        "32 px · 默认、悬停、按下、禁用、主要、幽灵、危险",
+        `<div class="line wrap">${["", "hover", "pressed", ""].map((c, j) => btn("新建", "sample", "plus", c, j === 3 ? "disabled" : "")).join("")}${btn("保存", "sample", "check", "primary")}${btn("取消", "sample", "", "ghost")}${btn("删除", "sample", "trash", "danger")}</div>`,
       ) +
         sample(
-          "28 px · 紧凑工具",
+          "26 px · 紧凑工具",
           `<div class="line wrap">${btn("恢复", "sample", "retry", "mini")}${tool("edit", "编辑", "sample", "mini")}${tool("trash", "删除", "sample", "mini")}${btn("保存中", "sample", "clock", "mini", "disabled")}</div>`,
         ) +
         sample(
@@ -206,9 +206,18 @@ Q.sections.components = (el) => {
           sample("多选 · 勾选后再操作", `<button class="line" role="checkbox" aria-checked="true" data-act="toggle">
             <span class="tick" aria-hidden="true">${i("check", 14)}</span>协作约定.md</button>`),
         ) +
-        sample("提示与操作菜单",
-          `<div class="spread"><span class="line">接力上限${Q.help("接力上限", "你不在时，成员之间连续唤醒的次数。")}</span>
-          <div>${Q.actions("演示操作", [["复制", "sample", "copy", "C"], ["编辑", "sample", "edit", "E"]])}</div></div>`,
+        pair(
+          sample("危险确认", `<div class="confirm stack"><div class="line modal-title-lead"><span class="danger-sign center">${i("warning", 20)}</span><h2>移出成员？</h2></div><p>成员将停止接收新消息，已有记录保留。</p><div class="form-foot">${btn("取消", "sample", "", "ghost")}${btn("移出", "sample", "", "danger")}</div></div>`),
+          sample("通知与提示", `<div class="stack">
+            <div class="notice good" role="status">${i("done", 16)}<span class="fill">已保存更改</span></div>
+            <div class="notice warn" role="status">${i("warning", 16)}<span class="fill">连接不稳定，已保留草稿</span></div>
+            <div class="notice bad" role="status">${i("error", 16)}<span class="fill">无法打开文件</span></div>
+            <div class="line wrap"><span class="tooltip">搜索${Q.keycap("K", true)}</span><span class="line">接力上限${Q.help("接力上限", "你不在时，成员之间连续唤醒的次数。")}</span></div>
+          </div>`),
+        ) +
+        sample("操作菜单与子菜单",
+          `<div class="spread"><span class="meta">含字母快捷键与级联子菜单</span>
+          <div>${Q.actions("演示操作", [["复制", "sample", "copy", "C"], ["编辑", "sample", "edit", "E"], ["删除", "deleteSample", "trash", "D"]])}</div></div>`,
         ),
     );
 };

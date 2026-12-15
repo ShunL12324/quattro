@@ -1,29 +1,15 @@
 /* Controls, app side. The kit (design/css/controls.css, in the design layer) draws buttons, tools,
- * segments, toggles, fields, inputs, keycaps, chips, menus and the select; class names follow the
- * contract at the top of design/css/kit.css. Here: only what the app adds on top.
- * These refinements sit in the design layer, so the kit's own variants (.btn.mini, .primary, …)
- * still win by specificity. */
+ * segments, toggles, fields, inputs, keycaps, chips, menus, submenus and selects. Here: only
+ * app-specific layout glue that does not belong in the static kit. */
 @layer design {
-  /* the app's body type is --item; actions keep the control type wherever they sit */
   .btn {
-    font: var(--control);
-    color: var(--text-1);
     user-select: none;
   }
 
   .btn[disabled],
-  .tool:disabled {
+  .tool:disabled,
+  .ib:disabled {
     pointer-events: none;
-  }
-
-  /* destructive: red text; outside ghost rows it also gets a red hairline */
-  .btn.destructive {
-    color: var(--danger);
-  }
-
-  .btn.destructive:not(.ghost) {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 40%, transparent);
   }
 
   /* a segmented control that keeps its own width (Seg without fill) */
@@ -41,7 +27,7 @@
   }
 
   /* a change slides a temporary plate from the old segment to the new one (ui/Seg.tsx); its look
-   * (face, radius, hairline) is the kit's */
+   * (surface, radius, bevel shadow) is the kit's */
   .seg .thumb {
     position: absolute;
     z-index: -1;
@@ -49,28 +35,26 @@
     pointer-events: none;
   }
 
-  /* inputs span their row outside a .field too; a textarea is an input that grows */
+  /* inputs span their row outside a .field too */
   .input {
     width: 100%;
-    font: var(--control);
-    color: var(--text-1);
   }
 
   /* form labels with an icon */
   .lbl--icon {
     display: inline-flex;
     align-items: center;
-    gap: var(--tight);
+    gap: var(--u3);
   }
 
   .lbl--icon .ic {
-    color: var(--text-3);
+    color: var(--dim);
   }
 
   .model-src {
     display: inline-flex;
     align-items: center;
-    gap: var(--tight);
+    gap: var(--u3);
     min-width: 0;
     overflow: hidden;
   }

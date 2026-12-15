@@ -1,0 +1,46 @@
+/* Member list, profile reader and run log kit styles. Owned by slice D5 (#card-558). */
+.profile {
+  overflow: auto;
+  min-height: 0;
+}
+.profile-in {
+  max-width: 680px;
+  margin: auto;
+  padding: var(--section);
+  gap: var(--lg);
+}
+.profile-in .row-setting > :is(.select, textarea) {
+  width: min(52%, 310px);
+}
+.profile-in .row-setting > textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+.profile-in .btn.destructive {
+  color: var(--danger);
+}
+.profile-in .reset-session {
+  min-width: calc(6em + var(--xl) + 2 * var(--sm));
+}
+.profile-in .retry-run {
+  min-width: calc(5em + var(--xl) + 2 * var(--sm));
+}
+.profile-log > summary {
+  width: 100%;
+  min-height: var(--panel-row);
+  margin: 0;
+  color: var(--text-2);
+}
+.profile-log .metrics {
+  margin-left: auto;
+}
+.profile-log .seg {
+  align-self: start;
+}
+.profile-log pre {
+  margin: 0;
+  overflow: auto;
+}
+.profile .parts b {
+  font: var(--item);
+}

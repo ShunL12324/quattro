@@ -1,3 +1,5 @@
+/* Shared detail/reader frame, listing glue and modal dialog shell (.sheet-dialog, .modal-title,
+ * .form-foot, .confirm). Per-area styles live in their own area sheets imported by kit.css. */
 .detail {
   --setting-gap: var(--md);
   gap: var(--setting-gap);
@@ -33,46 +35,10 @@
 .listing {
   gap: 0;
 }
-.library-head {
-  gap: var(--xs);
-  padding-right: 0;
-}
-.panel-note,
-.branch-name {
-  padding-inline: var(--row-pad);
+.panel-note {
+  padding: var(--sm) var(--row-pad);
   font: var(--meta);
   color: var(--text-3);
-}
-.panel-note {
-  padding-block: var(--sm);
-}
-.branch-name {
-  min-height: var(--panel-row);
-  gap: var(--tight);
-}
-.branch-name .repo {
-  max-width: 42%;
-  font: var(--item);
-  color: var(--text-2);
-}
-.change-list .file + .branch-name {
-  margin-top: var(--sm);
-  box-shadow: inset 0 var(--stroke) var(--line);
-}
-.branch-name small {
-  flex: none;
-}
-.change-list h4 {
-  padding-block: var(--md) var(--xs);
-  margin: var(--sm) var(--row-pad) 0;
-  border-top: var(--stroke) solid var(--line);
-  font: var(--panel-label);
-  color: var(--text-3);
-}
-.change-list .file small {
-  font-variant-numeric: var(--numbers);
-  white-space: pre;
-  flex: none;
 }
 .listing > button,
 .listing summary,
@@ -95,180 +61,7 @@
 .listing .listing {
   padding-left: var(--section);
 }
-.library-actions,
-.doc-actions {
-  min-height: var(--panel-head);
-  gap: var(--hair);
-  flex-wrap: wrap;
-}
-.library-actions {
-  padding-block: var(--xs);
-}
-.doc-actions {
-  margin-inline: calc(-1 * var(--row-pad));
-}
-.library-actions > :first-child,
-.doc-actions > .back {
-  padding-left: var(--row-pad);
-}
-.library-actions > .btn:last-of-type {
-  padding-right: var(--row-pad);
-}
-.library-folder > .listing {
-  position: relative;
-}
-.library-folder > .listing::before {
-  content: "";
-  position: absolute;
-  inset-block: 0 var(--sm);
-  left: calc(var(--row-pad) + var(--sm));
-  width: var(--stroke);
-  background: var(--line);
-}
-.library-list .document {
-  display: grid;
-  grid-template-columns: var(--lg) minmax(0, 1fr);
-  align-items: start;
-  width: 100%;
-  min-height: var(--panel-row);
-  padding: var(--xs) var(--row-pad);
-  border-radius: var(--r-button);
-  background: transparent;
-  text-align: start;
-  gap: var(--xs) var(--sm);
-  align-content: center;
-}
-.document > :first-child {
-  justify-self: center;
-}
-.document > :not(:first-child) {
-  grid-column: 2;
-}
-.library-list .document > svg {
-  margin-top: var(--hair);
-}
-.library-list .doc-preview {
-  width: var(--xl);
-  height: var(--xl);
-}
-.doc-heading {
-  align-items: baseline;
-}
-.doc-heading b {
-  font: var(--item);
-  color: var(--text-1);
-}
-.doc-heading .meta {
-  flex: none;
-  max-width: 43%;
-}
-.library-list .doc-summary {
-  font: var(--meta);
-  color: var(--text-3);
-}
-/* A document row (「银雕」): its name, its summary on one line, then who changed it and when. */
-.library-list .document {
-  min-height: var(--row-tall);
-  padding-block: var(--sm);
-  row-gap: var(--hair);
-}
-.doc-title {
-  font: var(--item);
-  font-weight: var(--weight-medium);
-  color: var(--text-1);
-}
-.doc-byline {
-  min-width: 0;
-  gap: var(--xs);
-  font: var(--meta);
-  color: var(--text-3);
-}
-.doc-byline .av {
-  --s: var(--avatar-inline);
-}
-/* the field that narrows the list */
-.library-filter {
-  gap: var(--xs);
-  min-height: var(--compact);
-  margin: 0 var(--row-pad) var(--xs);
-  padding-inline: var(--sm);
-  border-radius: var(--r-button);
-  background: var(--field-bg);
-  box-shadow: inset 0 0 0 var(--stroke) var(--line);
-  color: var(--text-3);
-}
-.library-filter:focus-within {
-  box-shadow: var(--field-focus);
-}
-.library-filter input {
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  font: var(--control);
-  color: var(--text-1);
-}
-/* 版本记录 in place under the reader's byline: the current version marked, the earlier ones restorable */
-.doc-versions {
-  padding-bottom: var(--sm);
-  border-bottom: var(--stroke) solid var(--line);
-}
-.doc-version {
-  gap: var(--sm);
-  min-height: var(--panel-row);
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--text-2);
-}
-.doc-version small {
-  font: var(--meta);
-  color: var(--text-3);
-}
-.doc-current {
-  flex: none;
-  padding-inline: var(--xs);
-  border-radius: var(--r-inline);
-  background: var(--selected);
-  color: var(--text-1);
-}
-.library-empty {
-  padding: var(--margin) var(--row-pad);
-  align-items: center;
-  gap: var(--xs);
-  text-align: center;
-}
-.library-empty > svg {
-  color: var(--text-3);
-  margin-bottom: var(--sm);
-}
-.library-empty .line {
-  margin-top: var(--md);
-  justify-content: center;
-}
-.doc-reader {
-  padding-top: 0;
-  gap: var(--sm);
-}
-.doc-source {
-  gap: var(--xs);
-  padding-bottom: var(--md);
-  border-bottom: var(--stroke) solid var(--line);
-}
-.doc-reader .sheet {
-  width: 100%;
-  padding: 0;
-  box-shadow: none;
-}
-.doc-reader .sheet > .meta {
-  display: none;
-}
-.doc-text {
-  padding-top: var(--xs);
-  gap: var(--sm);
-  font: var(--reading);
-  color: var(--text-1);
-  user-select: text;
-}
+
 /* Keep labels and values on the same two axes throughout a form. */
 :is(.group-fields, .sheet-dialog) .field {
   grid-template-columns: var(--field-label, 104px) minmax(0, 1fr);
@@ -287,116 +80,12 @@
   justify-content: space-between;
   flex-wrap: wrap;
 }
-.group-fields {
-  --field-label: 84px;
-  gap: var(--md);
-  padding: var(--md) var(--row-pad);
-}
-.group-fields :is(.input, .select) {
-  font: var(--item);
-  color: var(--text-1);
-}
-.group-fields .directory {
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.group-fields [name="budget"] {
-  grid-area: 1 / 2;
-  width: 72px;
-}
-.group-fields [role="alert"] {
-  grid-area: 1 / 2;
-  margin-left: 80px;
-  font: var(--meta);
-  pointer-events: none;
-}
-.group-fields > div:last-child:not(.field) {
-  border-top: var(--stroke) solid var(--line);
-  padding-top: var(--md);
-}
-.row-setting {
-  min-height: var(--panel-head);
-  padding: var(--xs) 0;
-}
-.row-setting + .row-setting {
-  /* Put the divider midway between the two controls. */
-  margin-top: calc(-1 * var(--setting-gap));
-  border-top: var(--stroke) solid var(--line-faint);
-}
-.profile {
-  overflow: auto;
-  min-height: 0;
-}
-.profile-in {
-  max-width: 680px;
-  margin: auto;
-  padding: var(--section);
-  gap: var(--lg);
-}
-.profile-in .row-setting > :is(.select, textarea) {
-  width: min(52%, 310px);
-}
-.profile-in .row-setting > textarea {
-  min-height: 72px;
-  resize: vertical;
-}
-.profile-in .btn.destructive {
-  color: var(--danger);
-}
-.profile-in .reset-session {
-  min-width: calc(6em + var(--xl) + 2 * var(--sm));
-}
-.profile-in .retry-run {
-  min-width: calc(5em + var(--xl) + 2 * var(--sm));
-}
-.block {
-  --setting-gap: var(--sm);
-  gap: var(--setting-gap);
-}
-.block > h3 {
-  color: var(--text-3);
-  font: var(--meta);
-}
-.block + .block {
-  border-top: var(--stroke) solid var(--line);
-  padding-top: var(--lg);
-}
-.block .usage {
-  padding-block: var(--sm);
-  font: var(--control);
-}
-.profile-log > summary {
-  width: 100%;
-  min-height: var(--panel-row);
-  margin: 0;
-  color: var(--text-2);
-}
-.profile-log .metrics {
-  margin-left: auto;
-}
-.profile-log .seg {
-  align-self: start;
-}
-.profile-log pre {
-  margin: 0;
-  overflow: auto;
-}
-.profile .parts b {
-  font: var(--item);
-}
-.blank {
-  grid-column: 1;
-  grid-row: 1/-1;
-  align-items: center;
-  justify-content: center;
-  gap: var(--md);
-  padding: var(--section);
-  text-align: center;
-}
+
+/* Modal dialogs (「银雕」 .sheet-dialog, .modal-title, .form-foot, .confirm) */
 .shade {
   position: absolute;
   inset: 0;
-  background: var(--veil);
+  background: var(--cover);
   display: grid;
   /* Bound the track to the viewport so long settings scroll inside the dialog. */
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -407,14 +96,15 @@
 .sheet-dialog {
   display: flex;
   flex-direction: column;
-  gap: var(--xl);
+  gap: var(--u6);
   width: min(540px, 94%);
   min-height: 0;
-  max-height: calc(100% - 2 * var(--section));
-  border-radius: var(--r-modal);
+  max-height: calc(100% - 2 * var(--u8));
+  border-radius: var(--r4);
   padding: var(--dialog-pad);
-  box-shadow: var(--lift-dialog);
-  background: var(--surface-main);
+  box-shadow: var(--overlay);
+  background: var(--float);
+  color: var(--ink);
   animation: lift var(--step) var(--ease);
   min-width: 0;
 }
@@ -422,13 +112,41 @@
 .sheet-dialog > .spread {
   flex: none;
 }
+.modal-title {
+  min-height: var(--hit-l);
+  gap: var(--u5);
+}
+.modal-title-lead {
+  gap: var(--u4);
+  min-width: 0;
+}
+.modal-title .tool,
+.modal-title .ib {
+  margin-right: 0;
+  border-radius: var(--r2);
+}
+.sheet-dialog > .spread h2 {
+  font: var(--title);
+  color: var(--ink);
+}
+.sheet-dialog > .spread .tool:active,
+.sheet-dialog > .spread .ib:active {
+  background: var(--press);
+}
+.form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--u4);
+  margin-top: var(--u2);
+}
 .sheet-dialog > .stack {
   min-height: 0;
   overflow: auto;
-  gap: var(--lg);
-  padding: var(--xs);
-  margin: calc(-1 * var(--xs));
-  margin-inline: calc(-1 * (var(--xs) + var(--scroll-inset, 0px)));
+  gap: var(--u6);
+  padding: var(--u2);
+  margin: calc(-1 * var(--u2));
+  margin-inline: calc(-1 * (var(--u2) + var(--scroll-inset, 0px)));
   --fade-top: 0px;
   --fade-bottom: 0px;
   mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
@@ -441,40 +159,26 @@
   --fade-top: var(--section);
 }
 .sheet-dialog :is(.row-setting > .fill, .field > .lbl) {
-  font: var(--item);
-  color: var(--text-1);
-}
-.sheet-dialog[data-dialog="new"] .block {
-  border-top: var(--stroke) solid var(--line);
-  padding-top: var(--lg);
-}
-.sheet-dialog[data-dialog="new"] .block h3 {
-  width: var(--field-label, 104px);
-}
-.sheet-dialog[data-dialog="new"] .block h3 .line {
-  gap: var(--xs);
-  justify-content: end;
+  font: var(--label);
+  color: var(--ink);
 }
 .sheet-dialog label.stack {
-  gap: var(--tight);
+  gap: var(--u3);
 }
 .sheet-dialog textarea {
   min-height: 176px;
-  line-height: var(--line-reading);
+  line-height: var(--line-body);
   resize: vertical;
 }
 .sheet-dialog .block:has(.field) {
-  gap: var(--md);
-}
-.sheet-dialog .row-setting > .btn:not(.primary, .destructive, .secondary, :hover, :active) {
-  background: transparent;
-  box-shadow: none;
+  gap: var(--u5);
 }
 .sheet-dialog .primary .kbd {
   background: transparent;
+  box-shadow: none;
   color: inherit;
   font: var(--meta);
-  opacity: .7;
+  opacity: 0.72;
 }
 .sheet-dialog .field .input-row .input {
   flex: 1;
@@ -514,117 +218,38 @@
   width: 84px;
   height: 84px;
 }
-/* Keep the input and key hints fixed as filtered groups appear and disappear. */
-.sheet-dialog[data-dialog="palette"] {
-  width: min(600px, 94%);
-  height: min(520px, calc(100% - 2 * var(--section)));
-  padding: 0;
-  gap: 0;
-  overflow: clip;
+
+/* Confirmation dialog & danger badge (「银雕」) */
+.confirm {
+  gap: var(--u6);
 }
-.palette-search {
-  height: calc(var(--row) + var(--md));
-  padding-inline: var(--lg);
-  color: var(--text-3);
-}
-.palette-search input {
-  flex: 1;
-  outline: none;
-  font: var(--item);
-  color: var(--text-1);
-}
-.palette-search:focus-within {
-  box-shadow: inset 0 calc(-1 * var(--stroke)) var(--line-strong);
-}
-.sheet-dialog > .palette-results {
-  flex: 1;
-  gap: var(--md);
-  padding: var(--sm);
+.confirm p,
+.confirm-body {
   margin: 0;
-  scrollbar-width: thin;
-  scroll-padding-block: var(--section);
+  font: var(--body);
+  color: var(--muted);
+  max-width: 52ch;
 }
-.palette-group h3 {
-  font: var(--meta);
-  color: var(--text-3);
-  margin: var(--xs) var(--md);
-}
-.palette-group .palette-entry {
-  width: 100%;
-  height: var(--panel-row);
-  text-align: left;
-  padding-inline: var(--md);
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.palette-entry > svg {
-  padding-inline: var(--hair);
-  color: var(--text-3);
-}
-.palette-entry > :is(.av, .group-icon, svg, .svgbox) {
-  width: var(--xl);
+.danger-sign {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+  width: 36px;
+  height: var(--hit-l);
+  color: var(--bad);
+  background: var(--danger-soft);
+  border-radius: var(--r3);
 }
-.palette-entry .result-kind {
-  flex: 0 0 5em;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.palette-entry mark {
-  background: var(--selected);
-  color: var(--text-1);
-  border-radius: var(--r-inline);
-}
-.palette-results > [role="status"] {
-  margin: auto;
-}
-.palette-keys {
-  border-top: var(--stroke) solid var(--line);
-  font: var(--meta);
-  color: var(--text-3);
-  padding-inline: var(--lg);
-  gap: var(--xs);
-  height: var(--row);
-}
-.palette-keys .kbd:nth-child(3) {
-  margin-left: var(--md);
-}
+
 .destructive {
-  color: var(--danger);
+  color: var(--bad);
 }
 .wrap {
   flex-wrap: wrap;
 }
 select {
   max-width: 100%;
-}
-.doc-preview {
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-inline);
-  width: var(--section);
-  height: var(--section);
-  background: var(--surface-hover);
-}
-.sheet-dialog > .spread h2 {
-  font: var(--title);
-}
-.sheet-dialog > .spread .tool {
-  border-radius: 50%;
-}
-.sheet-dialog > .spread .tool:active {
-  background: var(--surface-press);
-}
-
-.sheet-dialog .palette-entry[aria-selected="true"]:not(:active) {
-  color: var(--text-1);
-  background: var(--selected);
-}
-
-.library-list .document[data-tip]:focus-visible {
-  outline-offset: var(--focus-inside);
 }
 
 /* The initial focus target is the dialog itself, not an actionable field. */

@@ -1,0 +1,26 @@
+/* App settings and shared setting rows / blocks kit styles. Owned by slice D10 (#card-558). */
+.row-setting {
+  min-height: var(--panel-head);
+  padding: var(--xs) 0;
+}
+.row-setting + .row-setting {
+  /* Put the divider midway between the two controls. */
+  margin-top: calc(-1 * var(--setting-gap));
+  border-top: var(--stroke) solid var(--line-faint);
+}
+.block {
+  --setting-gap: var(--sm);
+  gap: var(--setting-gap);
+}
+.block > h3 {
+  color: var(--text-3);
+  font: var(--meta);
+}
+.block + .block {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--lg);
+}
+.block .usage {
+  padding-block: var(--sm);
+  font: var(--control);
+}

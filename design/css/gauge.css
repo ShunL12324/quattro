@@ -170,3 +170,47 @@
   color: var(--text-1);
   font-weight: var(--weight-medium);
 }
+
+/* 「银雕」 compact status dot & meter bar primitives */
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--dim);
+  box-shadow: inset 0 1px 1px var(--bright-rim);
+}
+.dot.busy,
+.dot.online {
+  background: var(--good);
+}
+.dot.waiting {
+  background: var(--muted);
+}
+.dot.idle {
+  background: var(--idle);
+}
+.dot.error {
+  background: var(--bad);
+}
+.dot.stopped {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--idle);
+}
+
+.meter-bar {
+  background: var(--seam);
+  height: var(--meter);
+  border-radius: var(--r1);
+  box-shadow: inset 0 1px var(--shade);
+  overflow: hidden;
+}
+.meter-bar i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  border-radius: inherit;
+  transform-origin: left;
+  transition: transform var(--move) var(--ease);
+}

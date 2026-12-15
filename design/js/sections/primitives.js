@@ -85,13 +85,16 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "中英文排版",
-      "正文用 14 px 常规字重，连续阅读行高 22 px，列表行高 20 px。时间和计数用 12 px 等宽数字。姓名和表单标签用常规字重，行内强调用 500，只有当前页面或弹窗标题使用 600。Windows 中文优先用内置思源黑体，生僻字回落到微软雅黑，西文用 Segoe UI。macOS 中文优先用苹方。",
+      "「银雕」字阶覆盖 11–21 px。控件和标签用 13/20（450），正文用 14/22，宽屏阅读用 15/24，小标题 16/24，弹窗和页面标题 18/26，主标题 21/29。时间和计数用 12 px 等宽数字。Windows 中文优先用内置思源黑体，生僻字回落到微软雅黑，西文用 Segoe UI；macOS 中文优先用苹方。",
       `<div class="plate">${Object.entries({
+        display: "年鉴封面设计",
         title: "新建群",
-        emphasis: "正在编辑 LibraryTab.tsx",
-        item: "mira　正在编辑资料",
+        heading: "成员设置",
         reading: "附件已经同步到 MacBook，可以直接预览。",
+        body: "mira 正在编辑资料",
+        label: "外观与语言 · 按钮标签",
         meta: "26 步　186.2k tokens　8分 44秒",
+        micro: "Ctrl K",
         code: "pnpm test library",
       })
         .map(
@@ -103,13 +106,13 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "布局间距用 4、8、12、16、24 或 32 px。6 和 10 px 留给控件内部。常规控件高 32 px，单行列表高 36 px，双行列表高 44 px。右栏内容起点统一在 16 px。",
-      sample("从相邻文字到章节", grouping("xs sm md lg section margin", "space")),
+      "「银雕」间距步进 u1–u10（2 / 4 / 6 / 8 / 12 / 16 / 20 / 24 / 32 / 40 px）。紧凑控件高 26 px（hit-s），常规控件高 32 px（hit），标题和大控件高 38 px（hit-l），列表行 36 / 44 / 48 / 56 px。",
+      sample("u1–u10 间距步进", grouping("u1 u2 u3 u4 u5 u6 u7 u8 u9 u10", "space")),
     ) +
     part(
       "圆角与间距",
-      "A+ 圆角分五档。行内标签 4 px，按钮、输入框和列表行 8 px，菜单和提示 10 px，卡片与输入区 12 px，弹窗 14 px。成员行展开成卡片时仍用 8 px 圆角。原生窗口外角由系统绘制。内层圆角减去内缩距离，分段选中块为 5 px，菜单项和附件预览为 6 px。",
-      sample("内外轮廓", grouping("r-inline r-button r-menu r-card r-modal", "corner")),
+      "「银雕」五档圆角 r1–r5（4 / 7 / 10 / 14 / 18 px）加胶囊（999 px）。行内徽章与复选框 4 px，按钮、输入框、列表行与提示 7 px，菜单、卡片与分段底槽 10 px，弹窗 14 px，大型容器 18 px。内层圆角与外层同心。",
+      sample("r1–r5 圆角", grouping("r1 r2 r3 r4 r5", "corner")),
     ) +
     part(
       "边界与焦点",

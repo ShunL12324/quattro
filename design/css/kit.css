@@ -47,8 +47,16 @@
 @import "./window.css";
 @import "./tasks.css";
 @import "./chat.css";
+@import "./decision.css";
 @import "./composer.css";
 @import "./pages.css";
+@import "./changes.css";
+@import "./library.css";
+@import "./group-settings.css";
+@import "./settings.css";
+@import "./members.css";
+@import "./palette.css";
+@import "./launch.css";
 @import "./flow.css";
 @import "./organize.css";
 @import "./files.css";
