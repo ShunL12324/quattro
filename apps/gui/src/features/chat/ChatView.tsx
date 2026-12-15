@@ -27,6 +27,10 @@ const PAD_END = 16;
 const RESIZE_SETTLE_MS = 160;
 /** Grace window after user scroll input where resize adjustment holds off so smooth scrolls stay intact (#374). */
 const USER_SCROLL_GRACE_MS = 200;
+/** Grace window after a programmatic reveal so a concurrent resize never fights its scroll or retry (#560). */
+const REVEAL_GRACE_MS = 1000;
+/** Keys that scroll the history list directly. */
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 
 /** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
  *  again with its rows' real heights. */
@@ -178,7 +182,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const commitTimer = useRef(0);
   const resizing = useRef<{ mode: "end" } | { mode: "row"; key: string; top: number } | null>(null);
   const lastSize = useRef<{ width: number; height: number } | null>(null);
-  const userInputAt = useRef(-Infinity);
+  const holdUntil = useRef(-Infinity);
+  const revealing = useRef(0);
   const cancelResize = useRef<(() => void) | null>(null);
   const scheduleResizeSync = useRef<(() => void) | null>(null);
 
@@ -260,8 +265,11 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (!raf) raf = requestAnimationFrame(sync);
     };
     const onUserInput = () => {
-      userInputAt.current = performance.now();
+      holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
       if (resizing.current) cancel();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEYS.has(e.key)) onUserInput();
     };
     // after the list's own scroll handler (added before this one): its offset is current, and reading
     // it lays nothing out (#498)
@@ -285,7 +293,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       const widthChanged = Math.abs(box.width - prev.width) > 0.01;
       const heightChanged = Math.abs(box.height - prev.height) > 0.01;
       if (!widthChanged && !heightChanged) return;
-      if (performance.now() - userInputAt.current < USER_SCROLL_GRACE_MS) return;
+      if (revealing.current > 0 || performance.now() < holdUntil.current) return;
       if (!resizing.current) {
         const base = committed.current;
         if (base.atEnd) {
@@ -328,6 +336,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     el.addEventListener("wheel", onUserInput, { passive: true });
     el.addEventListener("touchstart", onUserInput, { passive: true });
     el.addEventListener("pointerdown", onUserInput, { passive: true });
+    el.addEventListener("keydown", onKeyDown, { passive: true });
     return () => {
       clearTimers();
       ro.disconnect();
@@ -337,6 +346,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       el.removeEventListener("wheel", onUserInput);
       el.removeEventListener("touchstart", onUserInput);
       el.removeEventListener("pointerdown", onUserInput);
+      el.removeEventListener("keydown", onKeyDown);
     };
   }, [virtualizer, recordAnchor, scheduleCommit]);
   const items = virtualizer.getVirtualItems();
@@ -396,7 +406,12 @@ export function ChatView({ groupId }: { groupId: number }) {
     () =>
       registerReveal(groupId, (id) => {
         cancelResize.current?.();
-        return reveal(virtualizer, latest.current, id, groupId);
+        holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
+        revealing.current += 1;
+        return reveal(virtualizer, latest.current, id, groupId).finally(() => {
+          revealing.current = Math.max(0, revealing.current - 1);
+          holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
+        });
       }),
     [groupId, virtualizer],
   );
