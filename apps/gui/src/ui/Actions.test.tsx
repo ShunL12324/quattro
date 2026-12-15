@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Actions } from "./Actions";
+import { Actions, ContextMenu } from "./Actions";
+import { isContextMenuKey } from "./contextMenu";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k }),
@@ -115,5 +116,56 @@ describe("Actions cascading submenu", () => {
 
     expect(picked).toEqual(["iris"]);
     expect(menus()).toHaveLength(0);
+  });
+
+  it("ContextMenu anchors at a point, supports Escape/blur refocus contract, and detects Shift+F10 and ContextMenu keys", () => {
+    const onClose = vi.fn();
+    const picked: string[] = [];
+    const el = render(
+      <ContextMenu
+        label="Row menu"
+        pos={{ x: 120, y: 80 }}
+        items={[{ id: "copy", label: "Copy", icon: "copy", key: "C", onSelect: () => picked.push("copy") }]}
+        onClose={onClose}
+      />,
+    );
+
+    const menu = el.querySelector<HTMLElement>("[role=menu]")!;
+    expect(menu).toBeTruthy();
+    expect(menu.style.left).toBe("120px");
+    expect(menu.style.top).toBe("80px");
+
+    act(() => {
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledWith(true);
+
+    onClose.mockClear();
+    act(() => {
+      menu.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body }));
+    });
+    expect(onClose).toHaveBeenCalledWith(false);
+
+    expect(
+      isContextMenuKey({
+        key: "F10",
+        shiftKey: true,
+        nativeEvent: { isComposing: false },
+      } as unknown as React.KeyboardEvent),
+    ).toBe(true);
+    expect(
+      isContextMenuKey({
+        key: "ContextMenu",
+        shiftKey: false,
+        nativeEvent: { isComposing: false },
+      } as unknown as React.KeyboardEvent),
+    ).toBe(true);
+    expect(
+      isContextMenuKey({
+        key: "F10",
+        shiftKey: false,
+        nativeEvent: { isComposing: false },
+      } as unknown as React.KeyboardEvent),
+    ).toBe(false);
   });
 });

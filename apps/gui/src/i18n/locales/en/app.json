@@ -57,6 +57,10 @@
     "theme": "Switch theme",
     "updateReady": "Update {{version}} is ready",
     "hostRevoked": "Removed",
+    "openGroup": "Open group",
+    "renameGroup": "Rename",
+    "groupNameRequired": "Please enter a group name",
+    "groupActions": "Group actions",
     "hostState": {
       "connecting": "Connecting…",
       "waiting_approval": "Waiting",

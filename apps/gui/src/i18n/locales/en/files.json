@@ -14,5 +14,7 @@
   "ancestors": "Parent folders",
   "copyPath": "Copy path",
   "copied": "Copied",
-  "readOnly": "Read-only"
+  "readOnly": "Read-only",
+  "openPreview": "Open preview",
+  "fileActions": "File actions"
 }

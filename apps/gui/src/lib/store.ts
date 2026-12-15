@@ -29,7 +29,7 @@ export const ChatGroup = createContext<number | null>(null);
 
 export type View = "chat" | "member";
 /** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
-export type PanelTab = "tasks" | "changes" | "files" | "library" | "settings";
+export type PanelTab = "tasks" | "changes" | "graph" | "files" | "library" | "settings";
 
 export type SettingsSection = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
 
@@ -526,7 +526,7 @@ export const actions = {
   },
   /** A tab of the side panel, shown (the conversation is where the panel lives). */
   showTab(tab: PanelTab) {
-    if (tab === "changes" && state.active !== null) void refreshChanges(state.active);
+    if ((tab === "changes" || tab === "graph") && state.active !== null) void refreshChanges(state.active);
     set({ view: "chat", focusMember: null, panelOpen: true, panelTab: tab });
   },
   /** Shows a card's detail in the 任务 tab (from a chat chip, the palette, a link, the board). */

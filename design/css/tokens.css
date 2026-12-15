@@ -238,32 +238,48 @@
   --sans: var(--font-sans);
   --mono: var(--font-mono);
 
-  /* 「银雕」 weights & type scale */
+  /* 「银雕」 base font sizes (user-adjustable by px via Settings → Appearance) */
+  --ui-size: 13px;
+  --chat-size: 14px;
+
+  /* 「银雕」 weights & type scale (derived from --ui-size, default 13px) */
   --weight-regular: 400;
   --weight-label: 450;
   --weight-medium: 500;
   --weight-semibold: 600;
   --strong: var(--weight-semibold);
 
-  --text-micro: 11px;
-  --text-meta: 12px;
-  --text-label: 13px;
-  --text-body: 14px;
-  --text-reading: 15px;
-  --text-heading: 16px;
-  --text-title: 18px;
-  --text-display: 21px;
+  --text-micro: calc(var(--ui-size) - 2px);
+  --text-meta: calc(var(--ui-size) - 1px);
+  --text-label: var(--ui-size);
+  --text-body: calc(var(--ui-size) + 1px);
+  --text-reading: calc(var(--ui-size) + 2px);
+  --text-heading: calc(var(--ui-size) + 3px);
+  --text-title: calc(var(--ui-size) + 5px);
+  --text-display: calc(var(--ui-size) + 8px);
   --text-xs: var(--text-meta);
   --text-sm: var(--text-body);
 
-  --line-micro: 16px;
-  --line-meta: 18px;
-  --line-label: 20px;
-  --line-body: 22px;
-  --line-reading: 24px;
-  --line-title: 26px;
-  --line-display: 29px;
+  --line-micro: calc(var(--text-micro) + 5px);
+  --line-meta: calc(var(--text-meta) + 6px);
+  --line-label: calc(var(--text-label) + 7px);
+  --line-body: calc(var(--text-body) + 8px);
+  --line-reading: calc(var(--text-reading) + 9px);
+  --line-title: calc(var(--text-title) + 8px);
+  --line-display: calc(var(--text-display) + 8px);
   --line-item: var(--line-label);
+
+  /* Chat reading type scale (derived from --chat-size, default 14px) */
+  --text-chat: var(--chat-size);
+  --line-chat: calc(var(--chat-size) * 1.5 + 1px);
+  --text-chat-code: calc(var(--chat-size) - 2px);
+  --line-chat-code: calc(var(--text-chat-code) * 1.5 + 2px);
+  --text-chat-heading: calc(var(--chat-size) + 2px);
+  --line-chat-heading: calc(var(--text-chat-heading) * 1.5);
+  --text-chat-sub: calc(var(--chat-size) - 1px);
+  --line-chat-sub: calc(var(--text-chat-sub) * 1.5 + 0.5px);
+  --text-chat-meta: calc(var(--chat-size) - 2px);
+  --line-chat-meta: calc(var(--text-chat-meta) * 1.5);
 
   /* Type shorthands */
   --micro: var(--weight-medium) var(--text-micro) / var(--line-micro) var(--font-sans);
@@ -275,6 +291,11 @@
   --title: var(--strong) var(--text-title) / var(--line-title) var(--font-sans);
   --display: var(--strong) var(--text-display) / var(--line-display) var(--font-sans);
   --code: var(--weight-regular) var(--text-meta) / var(--line-label) var(--font-mono);
+  --chat: var(--weight-regular) var(--text-chat) / var(--line-chat) var(--font-sans);
+  --chat-code: var(--weight-regular) var(--text-chat-code) / var(--line-chat-code) var(--font-mono);
+  --chat-heading: var(--strong) var(--text-chat-heading) / var(--line-chat-heading) var(--font-sans);
+  --chat-sub: var(--weight-label) var(--text-chat-sub) / var(--line-chat-sub) var(--font-sans);
+  --chat-meta: var(--weight-regular) var(--text-chat-meta) / var(--line-chat-meta) var(--font-sans);
   --item: var(--weight-regular) var(--text-body) / var(--line-label) var(--font-sans);
   --emphasis: var(--weight-medium) var(--text-body) / var(--line-label) var(--font-sans);
   --control: var(--label);
@@ -310,7 +331,7 @@
   --panel-pad: var(--row-pad);
   --panel-inset: calc(var(--lg) - var(--panel-pad));
   --panel-head: var(--u10);
-  --panel-row: 36px;
+  --panel-row: max(36px, calc(var(--line-label) + 16px));
   --member-size: 28px;
   /* portrait sizes (Avatar size=sm, lg, xl, 2xl); the default is --member-size */
   --avatar-sm: 20px;
@@ -346,15 +367,15 @@
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
   --radius-pill: var(--round);
 
-  /* 「银雕」 hit sizes & structural metrics */
+  /* 「银雕」 hit sizes & structural metrics (grow with UI line height above default) */
   --mark: 20px;
-  --hit-s: 26px;
-  --hit: 32px;
-  --hit-l: 38px;
-  --compact: 28px;
+  --hit-s: max(26px, calc(var(--line-meta) + 8px));
+  --hit: max(32px, calc(var(--line-label) + 12px));
+  --hit-l: max(38px, calc(var(--line-body) + 16px));
+  --compact: max(28px, calc(var(--line-meta) + 10px));
   --regular: var(--hit);
-  --row: 44px;
-  --row-l: 48px;
+  --row: max(44px, calc(var(--line-label) + var(--line-meta) + 6px));
+  --row-l: max(48px, calc(var(--line-body) + var(--line-meta) + 8px));
   --row-xl: 56px;
   --meter: 4px;
   --frame: 8px;
@@ -373,7 +394,7 @@
   --inset-round: 1.33px;
   --inset-file: 2.67px;
   /* a list row with a summary and a byline under its title (the library's documents) */
-  --row-tall: 76px;
+  --row-tall: max(76px, calc(var(--line-body) + var(--line-meta) * 2 + 18px));
   /* a portrait inline in a line of text (a byline) */
   --avatar-inline: 16px;
   --titlebar-h: 44px;

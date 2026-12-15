@@ -22,7 +22,8 @@
     "profile": "Member details",
     "stop": "Stop turn",
     "log": "Run log",
-    "actions": "Member actions"
+    "actions": "Member actions",
+    "mention": "Mention @{{name}}"
   },
   "page": {
     "gone": "This member has left the group; its runs are below.",

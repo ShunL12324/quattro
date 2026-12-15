@@ -135,6 +135,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/asks"), get(list_asks))
         .route(&format!("{g}/changes"), get(group_changes))
         .route(&format!("{g}/diff"), get(group_diff))
+        .route(&format!("{g}/graph"), get(group_graph))
         .route(&format!("{g}/tree"), get(group_tree))
         .route(&format!("{g}/file"), get(group_file))
         .route(&format!("{g}/leftovers"), get(list_leftovers).post(add_leftover))
@@ -400,6 +401,41 @@ async fn group_diff(State(app): AppState, Path(key): Path<String>, Query(q): Que
     let text =
         tokio::task::spawn_blocking(move || crate::changes::diff(&dir, &q.root, &q.what, q.file.as_deref())).await??;
     ok(json!({ "text": text }))
+}
+
+#[derive(Deserialize)]
+struct GraphQuery {
+    root: Option<String>,
+    limit: Option<usize>,
+    before: Option<String>,
+}
+
+async fn group_graph(State(app): AppState, Path(key): Path<String>, Query(q): Query<GraphQuery>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let dir = std::path::PathBuf::from(&g.cwd);
+    let (card_owners, members) = {
+        let db = app.db();
+        let card_owners: std::collections::HashMap<i64, String> = db
+            .cards(g.id)?
+            .into_iter()
+            .filter_map(|c| c.assignee.map(|who| (c.id, who)))
+            .collect();
+        let members: std::collections::HashSet<String> =
+            db.members(g.id)?.into_iter().map(|m| m.name).collect();
+        (card_owners, members)
+    };
+    let out = tokio::task::spawn_blocking(move || {
+        crate::changes::graph(
+            &dir,
+            q.root.as_deref(),
+            q.limit,
+            q.before.as_deref(),
+            &card_owners,
+            &members,
+        )
+    })
+    .await??;
+    ok(out)
 }
 
 #[derive(Deserialize)]

@@ -1,0 +1,318 @@
+/* Git commit graph tab kit styles (「银雕」). Owned by #card-606. */
+:root {
+  --graph-row-h: 44px;
+  --graph-lane-w: 12px;
+  --graph-stroke: 1.5px;
+  --graph-pad-x: var(--row-pad);
+  --graph-chip-h: 18px;
+  --graph-avatar: var(--avatar-inline);
+  --graph-lane-0: var(--info);
+  --graph-lane-1: var(--good);
+  --graph-lane-2: var(--violet);
+  --graph-lane-3: var(--warn);
+  --graph-lane-4: var(--bad);
+  --graph-lane-5: var(--kind-image);
+}
+
+.graph-tab {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: var(--u4);
+}
+
+/* Header bar: repository switcher (when multiple roots exist), active worktrees, refresh. */
+.graph-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+  padding: var(--u2) var(--graph-pad-x) var(--u4);
+  border-bottom: var(--stroke) solid var(--seam);
+}
+
+.graph-head-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+}
+
+.graph-repo-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.graph-repo-label > .svgbox:first-child {
+  flex: none;
+  color: var(--dim);
+}
+
+.graph-repo-label > .svgbox:first-child > svg {
+  translate: calc(-1 * var(--inset-folder)) 0;
+}
+
+.graph-repo-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.graph-worktrees {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--u2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.graph-wt-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--u2);
+  min-height: var(--hit-s);
+  padding: var(--u1) var(--u3);
+  border: 0;
+  border-radius: var(--r-inline);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  font: var(--micro);
+  color: var(--body-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.graph-wt-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.graph-wt-chip:active {
+  background: var(--press);
+}
+
+.graph-wt-chip .av {
+  --s: var(--graph-avatar);
+}
+
+.graph-wt-chip .svgbox {
+  flex: none;
+  color: var(--dim);
+}
+
+.graph-wt-owner {
+  flex: none;
+  color: var(--dim);
+}
+
+/* Virtualized commit list */
+.graph-list {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.graph-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: 100%;
+  height: var(--graph-row-h);
+  padding: 0 var(--graph-pad-x);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--body-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.graph-row:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.graph-row:active {
+  background: var(--press);
+}
+
+.graph-row[aria-current="page"] {
+  background: var(--current);
+  color: var(--ink);
+}
+
+/* SVG lane cell: exact full row height so rails join without vertical seams. */
+.graph-svg {
+  display: block;
+  flex: none;
+  height: var(--graph-row-h);
+  overflow: visible;
+}
+
+.graph-rail {
+  fill: none;
+  stroke-width: var(--graph-stroke);
+  stroke-linecap: round;
+}
+
+.graph-dot {
+  stroke: var(--paper);
+  stroke-width: var(--graph-stroke);
+}
+
+.graph-dot--merge {
+  fill: var(--paper);
+  stroke-width: var(--hair);
+}
+
+.graph-head-ring {
+  fill: none;
+  stroke-width: var(--stroke);
+  opacity: 0.55;
+}
+
+.graph-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--u1);
+  flex: 1;
+  min-width: 0;
+}
+
+.graph-top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u3);
+  min-width: 0;
+}
+
+.graph-subject {
+  flex: 1;
+  min-width: 0;
+  font: var(--label);
+  color: inherit;
+}
+
+.graph-row.is-head .graph-subject {
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.graph-time {
+  flex: none;
+  font: var(--micro);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+
+.graph-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.graph-sha {
+  flex: none;
+  font: var(--code);
+  font-size: var(--text-micro);
+  line-height: var(--line-micro);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+
+.graph-refs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u1);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.graph-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u1);
+  max-width: 100%;
+  height: var(--graph-chip-h);
+  padding: 0 var(--u2);
+  border-radius: var(--r1);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  font: var(--micro);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.graph-ref[data-head="true"] {
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--info) 38%, transparent);
+  color: var(--info);
+}
+
+.graph-ref[data-kind="branch"][data-owner="true"]:not([data-head="true"]) {
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--good) 32%, transparent);
+  color: var(--good);
+}
+
+.graph-ref[data-kind="tag"] {
+  background: var(--signal-soft);
+  box-shadow: inset 0 0 0 var(--stroke) var(--signal-line);
+  color: var(--warn);
+}
+
+.graph-ref[data-kind="remote"] {
+  background: transparent;
+  color: var(--dim);
+}
+
+.graph-ref .av {
+  --s: var(--u5);
+}
+
+.graph-ref > .svgbox {
+  flex: none;
+  color: inherit;
+}
+
+.graph-author {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u1);
+  margin-left: auto;
+  min-width: 0;
+  font: var(--micro);
+  color: var(--dim);
+}
+
+.graph-author .av {
+  --s: var(--graph-avatar);
+}
+
+.graph-foot {
+  display: flex;
+  justify-content: center;
+  padding: var(--u4) var(--graph-pad-x) var(--u2);
+}
+
+.graph-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  padding: var(--u5) var(--graph-pad-x);
+  font: var(--meta);
+  color: var(--dim);
+}

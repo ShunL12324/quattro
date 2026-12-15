@@ -13,6 +13,7 @@ import { actions, EMPTY, groupChanges, type PanelTab, useStore } from "../../lib
 import { Seg } from "../../ui/Seg";
 import { ChangesTab } from "../changes/ChangesTab";
 import { FilesTab } from "../files/FilesTab";
+import { GraphTab } from "../graph/GraphTab";
 import { LibraryTab } from "../library/LibraryTab";
 import { Recruit } from "../members/Recruit";
 import { TasksTab } from "../tasks/TasksTab";
@@ -20,7 +21,7 @@ import { GroupSettings } from "./GroupSettings";
 import { MemberList } from "./MemberList";
 
 /** The tabs, by their words alone (`panel:tabs.<value>`); the open one is underlined. */
-const TABS: PanelTab[] = ["tasks", "changes", "files", "library", "settings"];
+const TABS: PanelTab[] = ["tasks", "changes", "graph", "files", "library", "settings"];
 
 export function Panel({ groupId }: { groupId: number }) {
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
@@ -42,9 +43,9 @@ function WorkList({ groupId }: { groupId: number }) {
   const { t } = useTranslation("panel");
   const hasChanges = useStore((s) => !!groupChanges(s, groupId)?.roots.length);
   const selected = useStore((s) => s.panelTab);
-  const tab = selected === "changes" && !hasChanges ? "tasks" : selected;
+  const tab = (selected === "changes" || selected === "graph") && !hasChanges ? "tasks" : selected;
   const changesSeq = useStore((s) => s.changesSeq);
-  const shown = TABS.filter((v) => v !== "changes" || hasChanges);
+  const shown = TABS.filter((v) => (v !== "changes" && v !== "graph") || hasChanges);
   return (
     <section className="work-list">
       <Seg
@@ -143,6 +144,7 @@ const TabPane = memo(function TabPane({
     <div ref={body} className="panel-tab" role="tabpanel" aria-label={label} onScroll={onScroll}>
       {tab === "tasks" && <TasksTab groupId={groupId} />}
       {tab === "changes" && <ChangesTab key={seq} groupId={groupId} />}
+      {tab === "graph" && <GraphTab groupId={groupId} />}
       {tab === "files" && <FilesTab groupId={groupId} />}
       {tab === "library" && <LibraryTab groupId={groupId} />}
       {tab === "settings" && (
