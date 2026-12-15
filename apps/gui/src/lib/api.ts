@@ -717,6 +717,11 @@ export class Api {
     this.gcall<Member>("POST", id, `/members/${encodeURIComponent(name)}/${action}`);
   dismiss = (id: number, name: string) => this.gcall("DELETE", id, `/members/${encodeURIComponent(name)}?by=boss`);
 
+  createCard = (
+    id: number,
+    card: { title: string; body?: string; assignee?: string; parent?: number; after?: number[] },
+  ) => this.gcall<Card>("POST", id, "/cards", card);
+
   updateCard = (
     id: number,
     cardId: number,

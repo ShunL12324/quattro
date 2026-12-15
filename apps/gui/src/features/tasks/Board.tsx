@@ -1,8 +1,7 @@
-// The board (design/js/pages/board.js): how far the group's cards are (a ring with one segment per
-// card), then the cards by stage — 进行中 first, then 待开始, then 已完成 (a page at a time). A stage
-// with no cards is left out. When a card is done, its check flies into the ring, the counts roll and
-// the card moves into 已完成 while the rows around it make room (design/js/choreography.js).
-import { useLayoutEffect, useMemo, useRef } from "react";
+// The Silver task board: all-done completion dial when every task is finished, stages
+// (进行中 / 待开始 / 已完成) with counts and fold toggles, `+` to add a new task on 待开始,
+// and landing choreography when a task finishes.
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -10,8 +9,8 @@ import { iconMotion, useForms } from "../../design/helpers";
 import { animate, arrive, delay, ms, reduced, roll } from "../../design/motion";
 import { type Card, type CardStatus, type Member } from "../../lib/api";
 import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
-import { Tally } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
+import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskRow } from "./TaskRow";
 
 /** The stages in the order the board shows them. */
@@ -30,47 +29,63 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
   const done = top.filter((c) => c.status === "done").length;
   const all = top.length > 0 && done === top.length;
   const board = useRef<HTMLElement>(null);
+  const [creating, setCreating] = useState(false);
+
   useLanding(board, cards, stagesOpen.done);
-  // the board's total is in each stage title's tip (a stage's own count and its disclosure say
-  // enough on the row); once every card is done a line with the closed ring says so
+
   const doneText = t("boardProgress", { done, total: top.length });
-  const progress = all && (
-    <span className="board-head">
-      <small role="status">{t("allDone")}</small>
-      <Dial total={top.length} done={done} />
-    </span>
-  );
 
   return (
-    <section className={`board ${all ? "all-done" : ""}`} ref={board}>
-      {progress}
+    <section className={`board ${all ? "is-all-done" : ""}`} ref={board}>
+      {all && (
+        <div className="all-done" role="status">
+          <Dial total={top.length} done={done} />
+          <div className="stack">
+            <b>{t("allDone")}</b>
+            <small>{t("allDoneCount", { done, total: top.length })}</small>
+          </div>
+        </div>
+      )}
       {ORDER.map((st) => {
         const list = stageCards(cards, st);
-        if (!list.length) return null;
+        // Keep 待开始 visible so the `+` new task button is always reachable.
+        if (!list.length && st !== "todo") return null;
         const open = stagesOpen[st];
         const shown = st === "done" ? list.slice(0, doneShown) : list;
         return (
           <section className={`board-stage ${open ? "open" : ""}`} data-stage={st} key={st}>
-            <button
-              type="button"
-              className="board-stage-title"
-              aria-expanded={open}
-              onClick={() => actions.setStageOpen(st, !open)}
-              {...tip(doneText)}
-            >
-              <b>{t(`common:stage.${st}`)}</b>
-              <Tally count={list.length} className="count">
+            <div className="task-heading">
+              <button
+                type="button"
+                className="board-stage-title"
+                aria-expanded={open}
+                onClick={() => actions.setStageOpen(st, !open)}
+                {...tip(doneText)}
+              >
+                <b>{t(`common:stage.${st}`)}</b>
                 <Count value={list.length} className="board-count" />
-              </Tally>
-              <Icon name="chevron-right" size={14} />
-            </button>
-            {open && (
+                <Icon name="chevron-right" size={14} />
+              </button>
+              {st === "todo" && (
+                <button
+                  type="button"
+                  className="tool mini"
+                  aria-label={t("newTask")}
+                  title={t("newTask")}
+                  onClick={() => setCreating(true)}
+                >
+                  <Icon name="add" size={15} />
+                </button>
+              )}
+            </div>
+            {open && shown.length > 0 && (
               <div className="board-stage-list">
                 {shown.map((c) => (
-                  <TaskRow key={c.id} card={c} cards={cards} forms={forms} busy={busy} />
+                  <TaskRow key={c.id} card={c} cards={cards} members={members} forms={forms} busy={busy} />
                 ))}
                 {list.length > shown.length && (
-                  <button type="button" className="task-more" onClick={() => actions.showMoreDone()}>
+                  <button type="button" className="btn ghost mini task-more" onClick={() => actions.showMoreDone()}>
+                    <Icon name="chevron-down" size={13} />
                     {t("more", { count: Math.min(DONE_PAGE, list.length - shown.length) })}
                   </button>
                 )}
@@ -79,6 +94,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
           </section>
         );
       })}
+      {creating && <NewTaskDialog groupId={groupId} onClose={() => setCreating(false)} />}
     </section>
   );
 }
@@ -96,8 +112,7 @@ function Count({ value, className }: { value: number; className?: string }) {
   return <span ref={ref} className={className} />;
 }
 
-/** The progress ring: a segment per card (filled when done), or one arc for many cards; all done,
- *  the segments close into a ring with a check. */
+/** The completion ring: closed arc + check when all done, or segmented/arc progress. */
 function Dial({ total, done }: { total: number; done: number }) {
   const step = 360 / Math.max(total, 1);
   const segmented = total > 1 && total <= SEGMENTS;
@@ -110,7 +125,6 @@ function Dial({ total, done }: { total: number; done: number }) {
           <path className="ok" d="M13 20l5 5 10-11" pathLength={1} />
         </>
       ) : segmented ? (
-        // up to 11: round ends with a wide gap; 12 to 24: flat ends 4° apart (round ends would touch)
         Array.from({ length: total }, (_, j) => (
           <circle
             key={j}
@@ -144,19 +158,14 @@ function Dial({ total, done }: { total: number; done: number }) {
   );
 }
 
-/** Where a card's row and its stage mark were when last drawn, and a copy of the subtasks it listed
- *  (to fold away once it is done and they are gone). */
+/** Where a card's row and its stage mark were when last drawn, and a copy of its open subtasks. */
 type Seen = { status: CardStatus; top: number; mark: DOMRect | null; subs: { copy: Node; height: number } | null };
 
-/** How long a done parent's subtasks take to fold away before its check flies. */
+/** How long a done parent's subtasks take to fold away before its check lands. */
 const FOLD = 284;
 
-/**
- * The landing of a card that is done (a "card" event): a parent's subtasks fold up into it, its stage
- * mark's check flies into the ring, then the card settles into 已完成 (opened for it) while the rows
- * around it slide to their new places. The data is never held back for this: the copy of the folding
- * subtasks is drawn over the already updated board.
- */
+/** Landing choreography when a card completes: open subtasks fold away, rows glide to new spots,
+ *  and the all-done dial animates in when the last card completes. */
 function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], doneOpen: boolean) {
   const seen = useRef(new Map<number, Seen>());
   useLayoutEffect(() => {
@@ -168,7 +177,6 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       const before = seen.current.get(+r.dataset.task!);
       return before && before.status !== "done" && status.get(+r.dataset.task!) === "done";
     });
-    // a card done while 已完成 is folded: open it first, and play once it shows
     if (landed.length === 0 && !doneOpen) {
       const gone = [...seen.current].some(([id, s]) => s.status !== "done" && status.get(id) === "done");
       if (gone) {
@@ -188,10 +196,8 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
       for (const row of landed) {
         const was = before.get(+row.dataset.task!)!;
         if (was.subs) foldAway(row, was.subs.copy, was.subs.height);
-        // the stage mark turns into the check where it sits, as the row settles into 已完成
-        void delay(wait).then(() => iconMotion(row.querySelector(".task-state svg"), true));
+        void delay(wait).then(() => iconMotion(row.querySelector(".task-ring-box svg"), true));
       }
-      // every row, the done one too, slides to its new place; nothing lifts or scales
       for (const [row, y] of moves) {
         if (y) animate(row, [{ translate: `0 ${y}px` }, { translate: "none" }], "step", "ease", wait);
       }
@@ -204,7 +210,7 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
           const ok = dial.querySelector(".ok");
           if (ok) {
             animate(ok, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], "step", "ease", 160);
-            arrive(el.querySelector(".board-head small"));
+            arrive(el.querySelector(".all-done .stack"));
           }
         });
       }
@@ -212,34 +218,31 @@ function useLanding(board: React.RefObject<HTMLElement | null>, cards: Card[], d
     seen.current = new Map(
       rows.map((r) => {
         const id = +r.dataset.task!;
-        const mark = r.querySelector(".task-state")?.getBoundingClientRect() ?? null;
-        const list = r.querySelector<HTMLElement>(":scope > .subtasks");
+        const mark = r.querySelector(".task-ring-box")?.getBoundingClientRect() ?? null;
+        const list = r.querySelector<HTMLElement>(":scope > .task-children");
         const subs = list ? { copy: list.cloneNode(true), height: list.offsetHeight } : null;
         return [id, { status: status.get(id) ?? "todo", top: r.getBoundingClientRect().top, mark, subs }];
       }),
     );
-    // cards not drawn now (a folded stage) keep their status, so their landing is still seen
     for (const c of cards)
       if (!seen.current.has(c.id)) seen.current.set(c.id, { status: c.status, top: 0, mark: null, subs: null });
   }, [board, cards, doneOpen]);
 }
 
-/** A done parent's subtasks (a copy of the list it showed) gathering up under its title and folding
- *  away (design/js/pages/board.js `complete`). */
 function foldAway(row: HTMLElement, copy: Node, height: number) {
   const list = copy as HTMLElement;
   list.setAttribute("aria-hidden", "true");
   list.classList.add("folding");
   row.append(list);
   const top = list.getBoundingClientRect().top;
-  list.querySelectorAll<HTMLElement>(":scope > .subtask").forEach((line, j) => {
+  list.querySelectorAll<HTMLElement>(":scope > .child-task-row").forEach((line, j) => {
     const y = top - line.getBoundingClientRect().top - 16;
     animate(
       line,
       [
         { transform: "none", opacity: 1 },
         { opacity: 0, offset: 0.42 },
-        { transform: `translateY(${y}px) scale(.9)`, opacity: 0 },
+        { transform: `translateY(${y}px)`, opacity: 0 },
       ],
       "step",
       "flow",

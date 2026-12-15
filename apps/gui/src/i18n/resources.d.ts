@@ -925,6 +925,7 @@ export interface Resources {
   "tasks": {
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
+    "allDoneCount": "{{done}} / {{total}} tasks";
     "back": "Tasks";
     "unassigned": "Unassigned";
     "leftTitle": "{{name}} has left the group";
@@ -936,8 +937,8 @@ export interface Resources {
     "noBody": "No description yet";
     "related": "Related messages";
     "relatedRecent": "Only the latest";
-    "relatedAll_one": "All {{count}}";
-    "relatedAll_other": "All {{count}}";
+    "relatedAll_one": "Show all {{count}}";
+    "relatedAll_other": "Show all {{count}}";
     "noRelated": "Nobody has mentioned this card in the chat yet";
     "usage": {
       "title": "Usage";
@@ -948,12 +949,36 @@ export interface Resources {
       "parts": "input {{input}} · cache {{cached}} · output {{output}}";
     };
     "cite": "Cite";
-    "complete": "Done";
+    "copyId": "Copy task ID";
+    "copiedId": "Copied ID";
+    "complete": "Mark done";
     "reopen": "Reopen";
     "waitsOn": "waits on {{ids}}";
+    "waitsOnDetail": "Waiting on #{{id}}";
     "waitsOnTitle": "Can start once {{ids}} is done";
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "The parent is done when all its subtasks are.";
+    "subtasksOf": "Subtasks of {{title}}";
+    "subtaskLabel": "{{title}}, {{state}}, {{owner}}";
+    "running": "Running";
+    "newTask": "New task";
+    "newSubtask": "Add subtask";
+    "addTask": "Add task";
+    "editTask": "Edit task";
+    "rename": "Rename";
+    "handOver": "Hand over";
+    "openDetail": "Open details";
+    "moreActions": "More task actions";
+    "titleLabel": "Title";
+    "titlePlaceholder": "Enter task title";
+    "titleRequired": "Please enter a title";
+    "bodyLabel": "Description";
+    "bodyPlaceholder": "Optional, Markdown supported";
+    "assigneeLabel": "Assign to";
+    "parentLabel": "Parent task";
+    "parentNone": "None (standalone)";
+    "afterLabel": "Waits on";
+    "afterNone": "None";
     "links": {
       "title": "Linked cards";
       "children": "Subtasks";
@@ -961,12 +986,12 @@ export interface Resources {
       "after": "Waits on";
       "unblocks": "Unblocks";
       "open": "Show this card";
-      "gone": "(card removed)";
+      "gone": "Removed";
     };
-    "more_other": "{{count}} more";
-    "more_one": "{{count}} more";
+    "more_other": "Show {{count}} more";
+    "more_one": "Show {{count}} more";
     "boardProgress": "Overall · {{done}} of {{total}} done";
-    "record": "Record";
-    "recordUsage": "Record and usage";
+    "record": "Task record";
+    "recordUsage": "Task record";
   };
 }
