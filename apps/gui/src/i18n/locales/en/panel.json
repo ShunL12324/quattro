@@ -23,6 +23,13 @@
     "cwdRemote": "Change it on the computer the group runs on.",
     "chainInvalid": "Enter a whole number, 0 or more",
     "actions": "Group actions",
-    "deleteShort": "Delete group…"
+    "deleteShort": "Delete group…",
+    "members": "Members",
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members",
+    "overview": "Overview",
+    "recruit": "Recruit",
+    "dangerZone": "Danger zone",
+    "localHost": "This computer"
   }
 }

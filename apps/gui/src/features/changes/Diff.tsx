@@ -1,135 +1,274 @@
-// A unified diff as design/'s code snippet (design/js/inspect.js diff): 差异 shows removed and added
-// lines as blocks, 修改前 and 修改后 show one side as plain text, and 分栏 puts each removal beside
-// its addition. Switching rolls the line count and lets the shown blocks arrive; splitting moves
-// every block from where it was.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+// Read-only unified / side-by-side diff viewer (「银雕」 design-next/work.js diffView + diffTable):
+// 差异 shows removed and added lines with line numbers, 修改前 and 修改后 show one side as plain text,
+// and 统一 / 并排 switches between inline and side-by-side layout.
+import type { ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { animate, cascade, roll } from "../../design/motion";
+import { type Commit, errorText } from "../../lib/api";
+import { KindIcon } from "../../ui/KindIcon";
 import { Seg } from "../../ui/Seg";
+import { buildSplit, type DiffLine, parseDiff } from "./parse";
 
 type Mode = "compare" | "before" | "after";
-/** A run of lines: unchanged, removed or added, a hunk's place, or the file it belongs to. */
-type Block = { kind: "ctx" | "del" | "add" | "hunk" | "file"; text: string; lines: number };
+type Layout = "unified" | "split";
 
-const FILE_HEAD = /^(diff |index |new file|deleted file|similarity|rename |old mode|new mode|Binary files)/;
-
-/** Splits a unified diff into runs of the same kind (one block per run). */
-function parse(text: string): Block[] {
-  const out: Block[] = [];
-  const push = (kind: Block["kind"], line: string) => {
-    const last = out[out.length - 1];
-    if (last && last.kind === kind && (kind === "ctx" || kind === "del" || kind === "add")) {
-      last.text += "\n" + line;
-      last.lines++;
-    } else out.push({ kind, text: line, lines: 1 });
-  };
-  for (const line of text.replace(/\n$/, "").split("\n")) {
-    if (line.startsWith("+++ ")) push("file", line.slice(4).replace(/^b\//, ""));
-    else if (line.startsWith("--- ") || FILE_HEAD.test(line)) continue;
-    else if (line.startsWith("@@")) push("hunk", line.replace(/^@@ [^@]* @@ ?/, ""));
-    else if (line.startsWith("+")) push("add", line.slice(1));
-    else if (line.startsWith("-")) push("del", line.slice(1));
-    else if (line.startsWith("\\")) continue;
-    else push("ctx", line.slice(1));
+function renderLine(line: DiffLine | null, side: "unified" | "left" | "right", key: string | number) {
+  if (!line) {
+    return (
+      <div key={key} className="diff-line empty">
+        <span />
+        <i />
+        <pre> </pre>
+      </div>
+    );
   }
-  return out;
+  const num = side === "left" ? line.oldNum : side === "right" ? line.newNum : (line.newNum ?? line.oldNum);
+  const cls = line.kind === "del" ? "del" : line.kind === "add" ? "ins" : "";
+  const sign = line.kind === "del" ? "−" : line.kind === "add" ? "+" : "";
+  return (
+    <div key={key} className={`diff-line ${cls}`}>
+      <span>{num ?? ""}</span>
+      <i>{sign}</i>
+      <pre>{line.text || " "}</pre>
+    </div>
+  );
 }
 
-const shows = (b: Block, mode: Mode) =>
-  b.kind === "file" ||
-  b.kind === "hunk" ||
-  b.kind === "ctx" ||
-  (mode !== "after" && b.kind === "del") ||
-  (mode !== "before" && b.kind === "add");
-
-export function Diff({ text }: { text: string }) {
+export function Diff({ text, defaultSplit = false }: { text: string; defaultSplit?: boolean }) {
   const { t } = useTranslation("changes");
-  const blocks = useMemo(() => parse(text), [text]);
+  const parsed = useMemo(() => parseDiff(text), [text]);
   const [mode, setMode] = useState<Mode>("compare");
-  const [split, setSplit] = useState(false);
-  const pre = useRef<HTMLPreElement>(null);
-  const count = useRef<HTMLSpanElement>(null);
-  const first = useRef<Map<Element, DOMRect> | null>(null);
-  const hasBoth = blocks.some((b) => b.kind === "del") && blocks.some((b) => b.kind === "add");
-  const shown = blocks.filter((b) => shows(b, mode));
-  const lines = shown.reduce((n, b) => n + (b.kind === "ctx" || b.kind === "del" || b.kind === "add" ? b.lines : 0), 0);
+  const [layout, setLayout] = useState<Layout>(defaultSplit ? "split" : "unified");
 
-  useLayoutEffect(() => {
-    if (count.current) roll(count.current, lines);
-  }, [lines]);
-  // a mode change: the blocks now shown arrive one after another
-  const changed = useRef(false);
-  useLayoutEffect(() => {
-    if (!changed.current) return;
-    changed.current = false;
-    if (pre.current) cascade([...pre.current.children].slice(0, 24));
-  }, [mode]);
-  // splitting: every block moves from its old place to its new one
-  useLayoutEffect(() => {
-    const before = first.current;
-    if (!before || !pre.current) return;
-    first.current = null;
-    for (const el of pre.current.children) {
-      const was = before.get(el);
-      if (!was) continue;
-      const now = el.getBoundingClientRect();
-      animate(
-        el,
-        [
-          { translate: `${was.x - now.x}px ${was.y - now.y}px`, opacity: 0.4 },
-          { translate: "none", opacity: 1 },
-        ],
-        "shift",
-        "flow",
-      );
-    }
-  }, [split]);
+  const hasChanges = parsed.added > 0 || parsed.removed > 0;
+  const showFileHeads = parsed.files > 1;
 
-  if (!text.trim()) return <div className="diff-empty">{t("noDiff")}</div>;
+  const singleLines = useMemo(() => {
+    if (mode === "compare") return [];
+    const want = mode === "before" ? "del" : "add";
+    return parsed.items.filter(
+      (it) =>
+        (it.type === "file" && showFileHeads) ||
+        (it.type === "line" && (it.line.kind === "ctx" || it.line.kind === want)),
+    );
+  }, [parsed.items, mode, showFileHeads]);
 
-  const toggleSplit = () => {
-    if (pre.current) first.current = new Map([...pre.current.children].map((el) => [el, el.getBoundingClientRect()]));
-    setSplit((s) => !s);
-  };
-  const sideBySide = split && mode === "compare";
+  const splitItems = useMemo(() => {
+    if (mode !== "compare" || layout !== "split") return [];
+    return buildSplit(parsed.items);
+  }, [parsed.items, mode, layout]);
+
+  if (!text.trim()) {
+    return (
+      <div className="diff-placeholder" data-state="clean" role="status">
+        <Icon name="done" size={18} />
+        <span>{t("noDiff")}</span>
+      </div>
+    );
+  }
+
+  const sideBySide = mode === "compare" && layout === "split" && hasChanges;
+  const hasSingleContent = singleLines.some((it) => it.type === "line");
+
   return (
-    <div className="snippet">
-      <Seg<Mode>
-        fill
-        small
-        value={mode}
-        onChange={(m) => {
-          changed.current = true;
-          setMode(m);
-        }}
-        options={[
-          { value: "compare", label: t("mode.compare") },
-          { value: "before", label: t("mode.before") },
-          { value: "after", label: t("mode.after") },
-        ]}
-      />
-      <div className="snippet-bar">
-        <small>
-          <span className="lines" ref={count} />
-          {t("lines", { count: lines })}
-        </small>
-        <span className="fill" />
-        {mode === "compare" && hasBoth && (
-          <button type="button" className="btn mini ghost" aria-pressed={split} onClick={toggleSplit}>
-            <Icon name="panel" size={14} />
-            {split ? t("join") : t("split")}
+    <div className="diff-view">
+      <div className="diff-options">
+        <Seg<Mode>
+          small
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "compare", label: t("mode.compare") },
+            { value: "before", label: t("mode.before") },
+            { value: "after", label: t("mode.after") },
+          ]}
+        />
+        {mode === "compare" && hasChanges && (
+          <Seg<Layout>
+            small
+            className="diff-layout-seg"
+            value={layout}
+            onChange={setLayout}
+            options={[
+              { value: "unified", label: t("join") },
+              { value: "split", label: t("split") },
+            ]}
+          />
+        )}
+      </div>
+
+      <div className="diff-scroll">
+        {mode !== "compare" ? (
+          hasSingleContent ? (
+            <div className="diff-lines">
+              {singleLines.map((it, idx) =>
+                it.type === "file" ? (
+                  <div key={idx} className="diff-file-head">
+                    {it.path}
+                  </div>
+                ) : it.type === "line" ? (
+                  <div key={idx} className="diff-line">
+                    <span>{mode === "before" ? (it.line.oldNum ?? "") : (it.line.newNum ?? "")}</span>
+                    <i />
+                    <pre>{it.line.text || " "}</pre>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          ) : (
+            <div className="diff-placeholder-empty">{t("noFileInVersion")}</div>
+          )
+        ) : sideBySide ? (
+          <div className="diff-lines split">
+            {splitItems.map((it, idx) =>
+              it.type === "file" ? (
+                showFileHeads ? (
+                  <div key={idx} className="diff-file-head">
+                    {it.path}
+                  </div>
+                ) : null
+              ) : it.type === "hunk" ? (
+                <div key={idx} className="diff-hunk">
+                  {it.header}
+                </div>
+              ) : (
+                <div key={idx} className="diff-split-row">
+                  {renderLine(it.left, "left", `l-${idx}`)}
+                  {renderLine(it.right, "right", `r-${idx}`)}
+                </div>
+              ),
+            )}
+          </div>
+        ) : (
+          <div className="diff-lines">
+            {parsed.items.map((it, idx) =>
+              it.type === "file" ? (
+                showFileHeads ? (
+                  <div key={idx} className="diff-file-head">
+                    {it.path}
+                  </div>
+                ) : null
+              ) : it.type === "hunk" ? (
+                <div key={idx} className="diff-hunk">
+                  {it.header}
+                </div>
+              ) : (
+                renderLine(it.line, "unified", idx)
+              ),
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Reader-ready diff surface: branch bar, title + counts, optional commit log, and Diff / loading / error states. */
+export function DiffView({
+  branch,
+  base,
+  status,
+  title,
+  filePath,
+  commits,
+  aheadLabel,
+  text,
+  error,
+  onRetry,
+  defaultSplit,
+}: {
+  branch?: string;
+  base?: string | null;
+  status?: ReactNode;
+  title?: string;
+  filePath?: string;
+  commits?: Commit[];
+  aheadLabel?: string;
+  text: string | undefined;
+  error: unknown;
+  onRetry?: () => void;
+  defaultSplit?: boolean;
+}) {
+  const { t } = useTranslation(["changes", "common"]);
+  const stats = useMemo(() => (text ? parseDiff(text) : null), [text]);
+  const lineCount = useMemo(() => {
+    if (!stats) return 0;
+    return stats.items.filter((it) => it.type === "line" && it.line.kind !== "del").length;
+  }, [stats]);
+
+  if (error) {
+    return (
+      <div className="diff-placeholder" data-state="error" role="alert">
+        <Icon name="warning" size={18} />
+        <span className="fill">{t("readFailed", { error: errorText(error) })}</span>
+        {onRetry && (
+          <button type="button" className="btn mini" onClick={onRetry}>
+            {t("common:action.retry")}
           </button>
         )}
       </div>
-      <pre ref={pre} className={`diff ${mode === "compare" ? "" : "single"} ${sideBySide ? "split" : ""}`}>
-        {shown.map((b, i) => (
-          <span key={i} className={`diff-${b.kind}`}>
-            {b.text || " "}
-          </span>
-        ))}
-      </pre>
+    );
+  }
+
+  if (text === undefined) {
+    return (
+      <div className="diff-placeholder" data-state="loading" role="status">
+        <Icon name="stage-active" size={18} />
+        <span>{t("loading")}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="diff-view">
+      {(branch || status) && (
+        <div className="branch-info">
+          {branch && (
+            <span className="branch-path">
+              <Icon name="branch" size={14} />
+              <span className="clip">{branch}</span>
+              {base && (
+                <>
+                  <Icon name="chevron-right" size={12} />
+                  <span className="clip">{base}</span>
+                </>
+              )}
+            </span>
+          )}
+          {status}
+        </div>
+      )}
+
+      {title && (
+        <div className="diff-title">
+          {filePath ? <KindIcon name={filePath} /> : <Icon name="branch" size={16} />}
+          <b className="clip">{title}</b>
+          {stats && (stats.added > 0 || stats.removed > 0) && (
+            <span className="change-counts">
+              {stats.added > 0 && <small className="chg-add">+{stats.added}</small>}
+              {stats.removed > 0 && <small className="chg-del">−{stats.removed}</small>}
+            </span>
+          )}
+          {lineCount > 0 && <span className="meta">{t("lines", { count: lineCount })}</span>}
+        </div>
+      )}
+
+      {commits && commits.length > 0 && aheadLabel && (
+        <details className="commit-log">
+          <summary>{aheadLabel}</summary>
+          {commits.map((c) => (
+            <div key={c.sha} className="commit-row">
+              <Icon name="branch" size={14} />
+              <code className="commit-sha">{c.sha}</code>
+              <span className="commit-subject clip">{c.subject}</span>
+            </div>
+          ))}
+        </details>
+      )}
+
+      <Diff text={text} defaultSplit={defaultSplit} />
     </div>
   );
 }

@@ -1,55 +1,44 @@
-// The 改动 tab: what the team changed, read-only, from git. Every repository under the group's directory (submodules, nested repos, members' worktrees) with
-// uncommitted files, unmerged commits and recent commits. Any item opens as a diff (the panel widens).
-import { useEffect, useState } from "react";
+// The 改动 tab (「银雕」 design-next/work.js changesPanel): read-only view of every repository and
+// worktree under the group's directory, with collapsible branch sections, read-only merge/uncommitted
+// status, M/A/D/R/U file rows, unmerged commits, and recent commits. No human git actions.
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import i18n from "../../i18n";
-import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
+import { type ChangeRoot, type Commit, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { EMPTY, groupChanges, useStore } from "../../lib/store";
-import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
-import { Diff } from "./Diff";
+import { DiffView } from "./Diff";
 
-/** An open diff. Its heading is worked out when it renders, so it follows a language switch. */
-type Open = { title: () => string; sub: () => string; load: () => Promise<string>; reveal?: string };
+/** An open diff target. Heading getters run on render so they follow a language switch. */
+export interface OpenDiff {
+  key: string;
+  title: () => string;
+  sub: () => string;
+  branch?: string;
+  base?: string | null;
+  filePath?: string;
+  commits?: Commit[];
+  aheadLabel?: () => string;
+  load: () => Promise<string>;
+  reveal?: string;
+}
 
 /** git's one-letter status → the key of its name (`changes:status.<name>`). */
 const STATUS = { M: "modified", A: "added", "?": "added", D: "deleted", R: "moved", U: "conflict" } as const;
 const statusOf = (s: string) => STATUS[s as keyof typeof STATUS];
+const statusLetter = (s: string) => (s === "?" ? "A" : s);
 
 /** When a commit was made, in the app's language (git's English when the daemon predates committed_at). */
 const ago = (c: Commit) => (c.committed_at && timeAgo(c.committed_at)) || c.when;
 
 function joinPath(dir: string, rel: string) {
   return `${dir.replace(/[\\/]+$/, "")}/${rel}`;
-}
-
-/** A file's change at the row's end: its lines added and removed (`+54 −8`), or the change in words
- *  (修改, 新增…) when git can't count them (binary files, older daemons). A deletion or a conflict is
- *  always named. */
-function Status({ status, added, removed }: { status: string; added?: number | null; removed?: number | null }) {
-  const { t } = useTranslation("changes");
-  const name = statusOf(status);
-  const word = name ? t(`status.${name}.short`) : status;
-  const counted = typeof added === "number" && typeof removed === "number" && status !== "D" && status !== "U";
-  return (
-    <small className={`chg chg--${status === "?" ? "A" : status}`} title={name ? t(`status.${name}.full`) : status}>
-      {counted ? (
-        <>
-          {added > 0 && <span className="chg-add">+{added}</span>}
-          {removed > 0 && <span className="chg-del">−{removed}</span>}
-          {!added && !removed && word}
-        </>
-      ) : (
-        word
-      )}
-    </small>
-  );
 }
 
 /** An older daemon lists at most 30 commits ahead and no total: 30 may then mean more. */
@@ -64,15 +53,92 @@ function aheadCount(r: ChangeRoot, key: "ahead" | "commitCount") {
     : i18n.t(`changes:${key}`, { count: r.ahead.length, base });
 }
 
+/** Read-only status summary for a branch/root, derived strictly from real git data. */
+function BranchStatus({ root }: { root: ChangeRoot }) {
+  const { t } = useTranslation("changes");
+  const hasConflict = root.files.some((f) => f.status === "U");
+  if (hasConflict) {
+    return (
+      <span className="branch-status" data-merge="conflict">
+        <Icon name="warning" size={14} />
+        <span className="clip">{t("mergeStatus.conflict")}</span>
+      </span>
+    );
+  }
+  if (root.ahead.length > 0) {
+    return (
+      <span className="branch-status" data-merge="ahead">
+        <Icon name="branch" size={14} />
+        <span className="clip">{aheadCount(root, "ahead")}</span>
+      </span>
+    );
+  }
+  if (root.files.length > 0) {
+    return (
+      <span className="branch-status" data-merge="dirty">
+        <Icon name="edit" size={14} />
+        <span className="clip">{t("mergeStatus.uncommitted", { count: root.files.length })}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="branch-status" data-merge="clean">
+      <Icon name="done" size={14} />
+      <span className="clip">{t("allCommitted")}</span>
+    </span>
+  );
+}
+
+/** A file's change counts (`+54 −8`), or the change word when git can't count lines (or deleted/conflict). */
+function FileCounts({ status, added, removed }: { status: string; added?: number | null; removed?: number | null }) {
+  const { t } = useTranslation("changes");
+  const name = statusOf(status);
+  const word = name ? t(`status.${name}.short`) : status;
+  const counted = typeof added === "number" && typeof removed === "number" && status !== "D" && status !== "U";
+  const wordTone = status === "D" ? "is-bad" : status === "U" ? "is-warn" : "";
+  return (
+    <span className="change-counts" title={name ? t(`status.${name}.full`) : status}>
+      {counted ? (
+        <>
+          {added > 0 && <small className="chg-add">+{added}</small>}
+          {removed > 0 && <small className="chg-del">−{removed}</small>}
+          {!added && !removed && <small className="chg-word">{word}</small>}
+        </>
+      ) : (
+        <small className={`chg-word ${wordTone}`}>{word}</small>
+      )}
+    </span>
+  );
+}
+
+/** Summed +added / -removed across a root's uncommitted files. */
+function RootTotals({ root }: { root: ChangeRoot }) {
+  let add = 0;
+  let del = 0;
+  for (const f of root.files) {
+    if (typeof f.added === "number") add += f.added;
+    if (typeof f.removed === "number") del += f.removed;
+  }
+  if (!add && !del) return null;
+  return (
+    <span className="change-counts">
+      {add > 0 && <small className="chg-add">+{add}</small>}
+      {del > 0 && <small className="chg-del">−{del}</small>}
+    </span>
+  );
+}
+
 export function ChangesTab({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["changes", "common"]);
   const api = useStore((s) => s.api)!;
 
   const changes = useStore((s) => groupChanges(s, groupId));
   const roots = changes?.roots ?? EMPTY;
-  const [open, setOpen] = useState<Open | null>(null);
+  const [open, setOpen] = useState<OpenDiff | null>(null);
   const [diff, setDiff] = useState<string | undefined>(undefined);
   const [diffErr, setDiffErr] = useState<unknown>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -84,136 +150,215 @@ export function ChangesTab({ groupId }: { groupId: number }) {
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, reloadTick]);
 
-  const show = (o: Open) => {
+  const show = (o: OpenDiff) => {
     setDiff(undefined);
     setDiffErr(null);
     setOpen(o);
   };
 
-  if (open)
-    return (
-      <Detail
-        back={t("back")}
-        onBack={() => setOpen(null)}
-        title={<span className="mono">{open.title()}</span>}
-        sub={open.sub()}
-        tools={
-          diff ? (
-            <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
-              <Icon name="copy" size={14} />
-              {t("common:action.copy")}
-            </button>
-          ) : undefined
-        }
-        actions={
-          open.reveal &&
-          inTauri &&
-          // a paired computer's folders are not on this one
-          !isRemote(groupId) && (
-            <button type="button" className="btn" onClick={() => reveal(open.reveal!)}>
-              <Icon name="folder" />
-              {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
-            </button>
-          )
-        }
-      >
-        {diffErr ? (
-          <div className="err-msg">{t("readFailed", { error: errorText(diffErr) })}</div>
-        ) : diff === undefined ? (
-          <div className="panel-quiet">{t("loading")}</div>
-        ) : (
-          <Diff text={diff} />
-        )}
-      </Detail>
-    );
+  const retry = useCallback(() => {
+    setDiff(undefined);
+    setDiffErr(null);
+    setReloadTick((n) => n + 1);
+  }, []);
 
-  const dirty = roots.filter((r) => r.files.length || r.ahead.length);
+  const toggleRoot = (path: string) => setCollapsed((prev) => ({ ...prev, [path]: !prev[path] }));
+
+  const activeRoot = open ? roots.find((r) => open.key.startsWith(`${r.path}:`)) : undefined;
+
   return (
-    <div className="changes">
-      {roots.map((r, i) => (
-        <section className="changes-root" key={r.path}>
-          {/* the repository and its branch, on one line (the files below show what changed) */}
-          <div className="branch-name" title={`${r.path} · ${t(`kind.${r.kind}`)}`}>
-            {/* a worktree is named by its branch: say it once */}
-            {r.name !== r.branch && <span className="repo clip">{r.name}</span>}
-            {r.branch && (
-              <>
-                <Icon name="branch" size={14} />
-                <span className="clip fill">{r.branch}</span>
-              </>
-            )}
-          </div>
-          {/* said once, under the first repository, when every one is clean */}
-          {!dirty.length && i === 0 && (
-            <div className="panel-note">
-              <Icon name="check" size={16} />
-              {t("allCommitted")}
-            </div>
-          )}
-          {r.files.map((f) => (
-            <button
-              key={`${f.status}:${f.path}`}
-              type="button"
-              className="file"
-              title={f.path}
-              onClick={() =>
-                show({
-                  title: () => f.path,
-                  sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
-                  load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
-                  reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
-                })
-              }
-            >
-              <KindIcon name={f.path} />
-              <span className="file-name">{f.path}</span>
-              <Status status={f.status} added={f.added} removed={f.removed} />
-            </button>
-          ))}
-          {r.ahead.length > 0 && (
-            <button
-              type="button"
-              className="file"
-              onClick={() =>
-                show({
-                  title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
-                  sub: () => aheadCount(r, "commitCount"),
-                  load: async () => (await api.diff(groupId, r.path, "ahead")).text,
-                })
-              }
-            >
-              <Icon name="branch" />
-              <span className="file-name">{aheadCount(r, "ahead")}</span>
-              <Icon name="chevron-right" size={14} />
-            </button>
-          )}
-          {r.recent.length > 0 && (
-            <>
-              <h4>{t("recentCommits")}</h4>
-              {r.recent.map((c) => (
-                <button
-                  key={c.sha}
-                  type="button"
-                  className="file"
-                  {...tip(`${c.sha} · ${ago(c)}`)}
-                  onClick={() =>
-                    show({
-                      title: () => c.subject,
-                      sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
-                      load: async () => (await api.diff(groupId, r.path, c.sha)).text,
-                    })
-                  }
-                >
-                  <span className="file-name">{c.subject}</span>
-                </button>
-              ))}
-            </>
-          )}
-        </section>
-      ))}
-      {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
-    </div>
+    <>
+      <div className="changes-list">
+        {roots.map((r) => {
+          const isDirty = r.files.length > 0 || r.ahead.length > 0;
+          const hasBody = isDirty || r.recent.length > 0;
+          const isExpanded = !collapsed[r.path];
+          const repoLabel = `${t(`kind.${r.kind}`)} · ${r.name}`;
+
+          // A completely clean root with no recent commits renders as a single quiet repo line.
+          if (!hasBody) {
+            return (
+              <section className="file-group" key={r.path}>
+                <div className="repo-row" title={r.path}>
+                  <Icon name="folder" size={14} />
+                  <span className="clip fill">{repoLabel}</span>
+                  <span className="meta">{t("noChanges")}</span>
+                </div>
+              </section>
+            );
+          }
+
+          return (
+            <section className="file-group" key={r.path}>
+              <div className="repo-row" title={r.path}>
+                <Icon name="folder" size={14} />
+                <span className="clip fill">{repoLabel}</span>
+                {r.base && (
+                  <span className="branch-path">
+                    <Icon name="branch" size={13} />
+                    <span className="clip">{r.base}</span>
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="branch-disclosure"
+                aria-expanded={isExpanded}
+                onClick={() => toggleRoot(r.path)}
+              >
+                <span className="branch-caption">
+                  <Icon name="chevron-down" size={14} />
+                  <b className="clip fill">{r.branch || r.name}</b>
+                  <RootTotals root={r} />
+                </span>
+                <span className="merge-line">
+                  <BranchStatus root={r} />
+                </span>
+              </button>
+
+              {isExpanded && (
+                <div className="branch-body">
+                  {r.files.map((f) => {
+                    const letter = statusLetter(f.status);
+                    const statusKey = statusOf(f.status);
+                    const itemKey = `${r.path}:file:${f.status}:${f.path}`;
+                    return (
+                      <button
+                        key={itemKey}
+                        type="button"
+                        className="file change-row"
+                        aria-current={open?.key === itemKey ? "page" : undefined}
+                        title={f.path}
+                        onClick={() =>
+                          show({
+                            key: itemKey,
+                            title: () => f.path,
+                            sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
+                            branch: r.branch || r.name,
+                            base: r.base,
+                            filePath: f.path,
+                            load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
+                            reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
+                          })
+                        }
+                      >
+                        <span
+                          className="change-status"
+                          data-kind={letter}
+                          title={statusKey ? t(`status.${statusKey}.full`) : f.status}
+                        >
+                          {letter}
+                        </span>
+                        <span className="file-name">{f.path}</span>
+                        <FileCounts status={f.status} added={f.added} removed={f.removed} />
+                      </button>
+                    );
+                  })}
+
+                  {r.ahead.length > 0 && (
+                    <button
+                      type="button"
+                      className="file change-row"
+                      aria-current={open?.key === `${r.path}:ahead` ? "page" : undefined}
+                      onClick={() =>
+                        show({
+                          key: `${r.path}:ahead`,
+                          title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
+                          sub: () => aheadCount(r, "commitCount"),
+                          branch: r.branch || r.name,
+                          base: r.base,
+                          commits: r.ahead,
+                          aheadLabel: () => aheadCount(r, "ahead"),
+                          load: async () => (await api.diff(groupId, r.path, "ahead")).text,
+                        })
+                      }
+                    >
+                      <Icon name="branch" size={14} />
+                      <span className="file-name">{aheadCount(r, "ahead")}</span>
+                      <Icon name="chevron-right" size={14} />
+                    </button>
+                  )}
+
+                  {r.recent.length > 0 && (
+                    <>
+                      <h4>{t("recentCommits")}</h4>
+                      {r.recent.map((c) => {
+                        const itemKey = `${r.path}:commit:${c.sha}`;
+                        return (
+                          <button
+                            key={itemKey}
+                            type="button"
+                            className="file change-row"
+                            aria-current={open?.key === itemKey ? "page" : undefined}
+                            {...tip(`${c.sha} · ${ago(c)}`)}
+                            onClick={() =>
+                              show({
+                                key: itemKey,
+                                title: () => c.subject,
+                                sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
+                                branch: r.branch || r.name,
+                                base: r.base,
+                                load: async () => (await api.diff(groupId, r.path, c.sha)).text,
+                              })
+                            }
+                          >
+                            <span className="file-name">{c.subject}</span>
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {!!changes?.hidden && <small className="changes-note">{t("rootsHidden", { count: changes.hidden })}</small>}
+      </div>
+
+      {open && (
+        <Detail
+          back={t("back")}
+          onBack={() => setOpen(null)}
+          wide
+          className="diff-reader"
+          title={<span className="mono">{open.title()}</span>}
+          sub={open.sub()}
+          tools={
+            diff ? (
+              <button type="button" className="btn mini ghost" onClick={() => void navigator.clipboard.writeText(diff)}>
+                <Icon name="copy" size={14} />
+                {t("common:action.copy")}
+              </button>
+            ) : undefined
+          }
+          actions={
+            open.reveal &&
+            inTauri &&
+            // a paired computer's folders are not on this one
+            !isRemote(groupId) && (
+              <button type="button" className="btn" onClick={() => reveal(open.reveal!)}>
+                <Icon name="folder" />
+                {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
+              </button>
+            )
+          }
+        >
+          <DiffView
+            branch={open.branch}
+            base={open.base}
+            status={activeRoot ? <BranchStatus root={activeRoot} /> : undefined}
+            commits={open.commits}
+            aheadLabel={open.aheadLabel?.()}
+            text={diff}
+            error={diffErr}
+            onRetry={retry}
+          />
+        </Detail>
+      )}
+    </>
   );
 }
