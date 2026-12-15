@@ -52,18 +52,44 @@ export const shortWhen = (iso: string) => {
   return d.toDateString() === new Date().toDateString() ? fmt().hhmm.format(d) : fmt().short.format(d);
 };
 
+/** A timestamp's local day ("2026-12-5"), for telling days apart without formatting them. Kept per
+ *  timestamp: a long chat compares every row with the one before it on each render. */
+const dayKeys = new Map<string, string>();
+const localDay = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+export const dayKey = (iso: string) => {
+  let key = dayKeys.get(iso);
+  if (key === undefined) {
+    const d = valid(iso);
+    key = d ? localDay(d) : iso.slice(0, 10);
+    if (dayKeys.size >= 20000) dayKeys.clear();
+    dayKeys.set(iso, key);
+  }
+  return key;
+};
+
+/** Built labels, by language, today and the day: "today" moves at midnight, so it is part of the key. */
+const dayLabels = new Map<string, string>();
+
 /** A day divider: "今天 12月5日" / "Today, December 5", the year only when it is not this one. */
 export const dayLabel = (iso: string) => {
   const d = valid(iso);
   if (!d) return iso.slice(0, 10);
   const today = new Date();
+  const cacheKey = `${i18n.language}|${localDay(today)}|${dayKey(iso)}`;
+  const cached = dayLabels.get(cacheKey);
+  if (cached !== undefined) return cached;
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
   const date = d.getFullYear() === today.getFullYear() ? fmt().md.format(d) : fmt().ymd.format(d);
-  if (same(d, today)) return i18n.t("common:time.today", { date });
-  if (same(d, yesterday)) return i18n.t("common:time.yesterday", { date });
-  return date;
+  const label = same(d, today)
+    ? i18n.t("common:time.today", { date })
+    : same(d, yesterday)
+      ? i18n.t("common:time.yesterday", { date })
+      : date;
+  if (dayLabels.size >= 2000) dayLabels.clear();
+  dayLabels.set(cacheKey, label);
+  return label;
 };
 
 /** A reasoning effort as the engines name it ("high"), said in the app's language. */

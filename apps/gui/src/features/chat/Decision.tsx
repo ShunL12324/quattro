@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
 import { animate, reveal } from "../../design/motion";
-import { type Card, errorText, type Message } from "../../lib/api";
+import { errorText, type Message } from "../../lib/api";
 import { askPrompt, plain } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { MarkdownBody } from "./Markdown";
@@ -35,7 +35,6 @@ export function Decision({
   choice,
   reply,
   names,
-  cards,
 }: {
   m: Message;
   groupId: number;
@@ -46,7 +45,6 @@ export function Decision({
   /** The boss's answer in words (their reply to it), when not an option. */
   reply?: string;
   names: Set<string>;
-  cards: Card[];
 }) {
   const { t } = useTranslation("chat");
   const api = useStore((s) => s.api);
@@ -106,7 +104,7 @@ export function Decision({
           {ask ? (
             <>
               <h3>{plain(question, true)}</h3>
-              {context && <MarkdownBody text={context} names={names} cards={cards} />}
+              {context && <MarkdownBody text={context} names={names} />}
               <ol className="answer-options" type="A">
                 {ask.options.map((o) => (
                   <li key={o.id}>
@@ -117,12 +115,12 @@ export function Decision({
               </ol>
             </>
           ) : (
-            <MarkdownBody text={m.text} names={names} cards={cards} />
+            <MarkdownBody text={m.text} names={names} />
           )}
           {answer && (
             <div className="answer-given">
               <small>{t("decision.yourAnswer")}</small>
-              <MarkdownBody text={answer} names={names} cards={cards} />
+              <MarkdownBody text={answer} names={names} />
             </div>
           )}
         </div>
@@ -198,12 +196,12 @@ export function Decision({
                   {t("decision.more")}
                 </summary>
                 <div className="decision-body">
-                  <MarkdownBody text={context} names={names} cards={cards} />
+                  <MarkdownBody text={context} names={names} />
                 </div>
               </details>
             ) : (
               <div className="decision-body">
-                <MarkdownBody text={context} names={names} cards={cards} />
+                <MarkdownBody text={context} names={names} />
               </div>
             ))}
           <div className="decision-answers">
@@ -236,7 +234,7 @@ export function Decision({
       ) : (
         <>
           <div className="decision-text">
-            <MarkdownBody text={m.text} names={names} cards={cards} />
+            <MarkdownBody text={m.text} names={names} />
           </div>
           <div className="decision-answers">{foot}</div>
         </>

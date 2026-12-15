@@ -291,6 +291,8 @@
     const previous = stream?.lastElementChild,
       top = previous?.getBoundingClientRect().top;
     if (stream) {
+      // the boss's earlier messages keep their receipt line without the readers
+      stream.querySelectorAll(":scope > .own").forEach((own) => own.classList.add("earlier"));
       stream.insertAdjacentHTML("beforeend", Q.message("boss", esc(text), "刚刚", file ? Q.sheet() : ""));
       animate(
         stream.lastElementChild,

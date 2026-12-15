@@ -18,7 +18,8 @@
       <span>#${id}</span> ${short ? `<span class="clip">${esc(short)}</span>` : ""}</button>`;
   }
   const quote = (text) => `<div class="quote line">${i("reply", 14)}<span class="clip">${text}</span></div>`;
-  function message(name, body, time = "14:26", extra = "", source = "") {
+  // earlier: a boss message with a later one below it (its receipt line keeps no readers)
+  function message(name, body, time = "14:26", extra = "", source = "", earlier = false) {
     const own = !source && name === "boss";
     const sender = source
       ? `<button class="relay-origin" data-act="group" data-group="${esc(source)}" aria-label="打开来源群 ${esc(source)}" ${Q.tip("来自 " + source)}>
@@ -28,7 +29,7 @@
       ["复制正文", "copy", "copy", "C"],
       ...(extra.includes("sheet") ? [["存入群资料", "save", "library", "S"]] : []),
     ], true)}</div>`;
-    return `<article class="message ${own ? "own" : ""}" data-name="${name}">
+    return `<article class="message ${own ? "own" : ""}${own && earlier ? " earlier" : ""}" data-name="${name}">
       ${sender}<div class="message-in">
       ${own ? "" : `<div class="by line"><b>${esc(name)}</b><small class="clip${source ? "" : " sender-role"}">${source ? "来自 " + esc(source) : team[name][1]}</small><time>${time}</time>${actions}</div>`}
       <div class="text">${body}</div>${extra}
@@ -225,7 +226,7 @@
       ${system("今天 · 14:10", "day")}
       ${system("kai 继续 #103", "clock", "14:11 定时唤醒 · 复查两台电脑上的资料版本。")}
       ${message("lead", `群资料库已经能浏览和编辑。${ref()} 还差附件存入和版本恢复，我让 @mira 和 @kai 分别验证。`, "14:12")}
-      ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14")}
+      ${message("boss", "拿一份真实的附件走一遍，看看换台电脑能不能打开。", "14:14", "", "", page !== "story")}
       ${message("iris", "新版头像和导出尺寸都在这里。", "14:17", `<div class="attachment">${sheet()}${tool("library", "存入群资料", "save", "save-file mini")}</div>`)}
       ${page === "story" ? "" : system("mira 将「四季布偶.svg」存入群资料", "file")}
       ${
