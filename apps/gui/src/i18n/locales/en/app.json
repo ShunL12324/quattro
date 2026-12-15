@@ -139,5 +139,11 @@
     "actual": "Actual size",
     "openExternal": "Open with the system's app",
     "failed": "This image could not be loaded"
+  },
+  "inbox": {
+    "loading": "Loading pending decisions…",
+    "emptyTitle": "All caught up",
+    "emptyBody": "New decisions from any group will appear here.",
+    "openInGroup": "Open {{group}} for context"
   }
 }
