@@ -21,6 +21,8 @@ const OVERSCAN = 10;
 /** An older page is asked for when the first row drawn is this close to the oldest one loaded. */
 const PAGE_AHEAD = 12;
 const PAGE = 50;
+/** The kit's space under the last message (.stream padding-bottom, --lg). */
+const PAD_END = 16;
 
 /** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
  *  again with its rows' real heights. */
@@ -126,8 +128,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       return h;
     },
     overscan: OVERSCAN,
-    // the kit's space under the last message (.stream padding-bottom, --lg)
-    paddingEnd: 16,
+    paddingEnd: PAD_END,
     anchorTo: "end",
     followOnAppend: true,
     initialOffset: (v) => v.getTotalSize(),
@@ -156,9 +157,10 @@ export function ChatView({ groupId }: { groupId: number }) {
     return () => el.removeEventListener("scroll", follow);
   }, [virtualizer]);
   const items = virtualizer.getVirtualItems();
-  // the rows not drawn, as space before and after the drawn ones
+  // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
+  // stream's own padding, part of the list's total as paddingEnd)
   const before = items[0]?.start ?? 0;
-  const after = Math.max(0, virtualizer.getTotalSize() - (items[items.length - 1]?.end ?? 0));
+  const after = Math.max(0, virtualizer.getTotalSize() - PAD_END - (items[items.length - 1]?.end ?? 0));
 
   // Activity disconnects layout effects before hiding this group and reconnects them on return: the
   // reading position (or being at the newest message) is kept across the switch.
@@ -269,7 +271,7 @@ function DayLine({ m }: { m: Message }) {
   return <div className="notice day">{t("dayTime", { day: dayLabel(m.created_at), time: hhmm(m.created_at) })}</div>;
 }
 
-/** Scrolls message `id`'s row into the drawn range and resolves with its element (null if not loaded). */
+/** Scrolls message `id`'s row into view and resolves with its element (null if not loaded). */
 function reveal(
   virtualizer: Virtualizer<HTMLDivElement, Element>,
   rows: Row[],
@@ -285,9 +287,24 @@ function reveal(
     if (run && !run.open) run.open = true;
     return el;
   };
-  return new Promise((resolve) =>
-    virtualizer.scrollToIndex(index, { align: "center", onSettled: () => resolve(found()) }),
-  );
+  // The list scrolls to the row by its sizes as they were when it started; the rows drawn on the way
+  // may measure differently from their estimates, so the drawn row is centred by its place in the
+  // page once it is there (the rows in view then hold still, by the browser's scroll anchoring). A
+  // scroll that ends before the row is drawn (another scroll took over, the rows moved under it) is
+  // asked again.
+  return new Promise((resolve) => {
+    const attempt = (left: number) =>
+      virtualizer.scrollToIndex(index, {
+        align: "center",
+        onSettled: () => {
+          const el = found();
+          if (!el && left > 0) return attempt(left - 1);
+          el?.scrollIntoView({ block: "center" });
+          resolve(el);
+        },
+      });
+    attempt(3);
+  });
 }
 
 /** The composer with what it reads of the group (members, cards, paused), so their changes render it alone. */
