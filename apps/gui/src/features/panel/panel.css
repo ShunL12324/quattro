@@ -41,7 +41,8 @@
   transition-duration: var(--touch);
 }
 
-/* the open tab: it scrolls on its own; an edge fades only while there is more beyond it */
+/* the open tab: it scrolls on its own; an edge fades only while there is more beyond it. It fades in
+   on a switch (Activity shows it from display:none, which restarts the animation). */
 .panel-tab {
   --row-pad: var(--panel-inset);
   --fade-top: 0px;
@@ -54,6 +55,7 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  animation: appear var(--short) var(--ease);
 }
 
 .panel-tab.scrolled {
