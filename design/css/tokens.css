@@ -154,6 +154,10 @@
   --compact: 28px;
   --regular: 32px;
   --row: 44px;
+  /* a list row with a summary and a byline under its title (the library's documents) */
+  --row-tall: 76px;
+  /* a portrait inline in a line of text (a byline) */
+  --avatar-inline: 16px;
   --titlebar-h: 44px;
   --rail-w: clamp(176px, 16vw, 240px);
   --panel-w: clamp(330px, 27vw, 396px);
