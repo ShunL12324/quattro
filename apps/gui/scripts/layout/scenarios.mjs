@@ -240,40 +240,38 @@ export const SCENARIOS = [
   {
     // #374: each wheel step moves the messages on screen by the step, also while a page of older
     // messages comes in above them. (Headless wheel input does not animate; the jump the boss saw came
-    // from Chromium's compositor-run smooth scroll in a reverse scroller, so the scroller's direction
-    // is checked too: from the top, with scroll anchoring on, wherever the browser has it.)
+    // from Chromium's compositor-run smooth scroll in a reverse scroller.) The rows are a virtual list in
+    // the page's flow: the scroller runs from the top with scroll anchoring on while the reader is in
+    // the history, which holds the rows.
     name: "chat: scrolling up",
     run: async ({ page }) => {
       const out = [];
       const history = page.locator(".history:visible").first();
       const box = await history.boundingBox();
-      const flow = await history.evaluate((el) => {
-        const s = getComputedStyle(el);
-        return { anchoring: CSS.supports("overflow-anchor", "auto"), dir: s.flexDirection, anchor: s.overflowAnchor };
-      });
-      if (flow.anchoring && (flow.dir !== "column" || flow.anchor === "none"))
-        out.push({ check: "scroll direction", detail: `${flow.dir}, overflow-anchor ${flow.anchor}`, box });
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      const rows = () => history.evaluate((el) => el.querySelectorAll(":scope > .stream > [id]").length);
-      const before = await rows();
+      // the rows drawn: older ones are drawn as they come into view
+      const drawn = () =>
+        history.evaluate((el) => [...el.querySelectorAll(":scope > .stream > .vrow")].map((r) => r.dataset.key));
+      const seen = new Set(await drawn());
+      const first = seen.size;
       let step = 0;
       for (; step < 60; step++) {
         const at = await history.evaluate((el) => {
-          // the first message reaching past the view's upper third
+          // the first row reaching past the view's upper third
           const line = el.getBoundingClientRect().top + el.clientHeight / 3;
-          const row = [...el.querySelectorAll(":scope > .stream > [id]")].find(
+          const row = [...el.querySelectorAll(":scope > .stream > .vrow")].find(
             (r) => r.getBoundingClientRect().bottom > line,
           );
-          const room =
-            getComputedStyle(el).flexDirection === "column-reverse"
-              ? el.scrollHeight - el.clientHeight + el.scrollTop
-              : el.scrollTop;
-          return row && { id: row.id, top: row.getBoundingClientRect().top, room };
+          return row && { key: row.dataset.key, top: row.getBoundingClientRect().top, room: el.scrollTop };
         });
         if (!at || at.room < 1) break;
         await page.mouse.wheel(0, -100);
         await page.waitForTimeout(250);
-        const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top, at.id);
+        const top = await history.evaluate(
+          (el, key) => el.querySelector(`:scope > .stream > .vrow[data-key="${key}"]`)?.getBoundingClientRect().top,
+          at.key,
+        );
+        for (const key of await drawn()) seen.add(key);
         const want = Math.min(100, at.room);
         if (top === undefined || Math.abs(top - at.top - want) > 2) {
           out.push({
@@ -284,12 +282,17 @@ export const SCENARIOS = [
           break;
         }
       }
-      if ((await rows()) === before)
-        out.push({ check: "scroll step", detail: `no older page came in (${step} steps)`, box });
+      // (read while reading history: at the newest message the list keeps the end itself)
+      const flow = await history.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { anchoring: CSS.supports("overflow-anchor", "auto"), dir: s.flexDirection, anchor: s.overflowAnchor };
+      });
+      if (flow.dir !== "column" || (flow.anchoring && flow.anchor === "none"))
+        out.push({ check: "scroll direction", detail: `${flow.dir}, overflow-anchor ${flow.anchor}`, box });
+      if (seen.size === first)
+        out.push({ check: "scroll step", detail: `no older row was drawn (${step} steps)`, box });
       // back to the newest message for the next scenarios
-      await history.evaluate(
-        (el) => (el.scrollTop = getComputedStyle(el).flexDirection === "column-reverse" ? 0 : el.scrollHeight),
-      );
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(300);
       return out;
     },

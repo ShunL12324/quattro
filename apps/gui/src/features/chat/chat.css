@@ -24,19 +24,12 @@
   grid-area: 1 / 1;
 }
 
-/* design .history: it fades out under the group header and into the dock. It scrolls from the top
- * where scroll anchoring holds the rows when older ones arrive above, else from the newest message
- * (scrollAnchor.ts) */
+/* design .history: it fades out under the group header and into the dock. It scrolls from the top;
+ * the browser's scroll anchoring holds the rows in view when rows above them change (ChatView.tsx). */
 .history {
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   overflow: hidden auto;
-}
-
-@supports (overflow-anchor: auto) {
-  .history {
-    flex-direction: column;
-  }
 }
 
 /* the group header, the messages and the composer share one centred column */
@@ -46,9 +39,35 @@
   margin-inline: auto;
 }
 
+/* The stream is a virtual list (ChatView.tsx): the rows near the view, with space for the others before
+ * and after them (.vspace). The space above the first row is that row's own (below), so the list's
+ * offsets are the scroller's; the kit's space under the last one stays (ChatView's paddingEnd). */
 .stream {
   flex: none;
   min-height: 100%;
+  gap: 0;
+  padding-top: 0;
+}
+
+/* A row of the list: the kit's space between rows (.stream gap) is its top padding, so it is part of
+ * the height the list measures; an event right under another sits closer (.event-line + .event-line).
+ * The padding takes no pointer: an earlier boss message's receipt line lies in it. */
+.stream > .vrow {
+  padding-top: var(--section);
+  pointer-events: none;
+}
+
+.stream > .vspace {
+  flex: none;
+  overflow-anchor: none;
+}
+
+.stream > .vrow.tight {
+  padding-top: var(--xs);
+}
+
+.vrow > * {
+  pointer-events: auto;
 }
 
 .conversation .clip {
@@ -64,20 +83,6 @@
   text-align: center;
   font: var(--item);
   color: var(--text-3);
-}
-
-/* rows out of view are not laid out or painted (a long conversation opens and scrolls as fast as a
- * short one); rows whose cards cast a shadow past their edge are always painted */
-.stream > .message:not(:has(.decision, .sheet)) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 96px;
-}
-
-/* The date divider is the paging sentinel and keeps its actual height even offscreen (it has no
- * id); event lines and folded runs of them are one 28 px line until drawn. */
-.stream > :is(.event-line, .event-group)[id] {
-  content-visibility: auto;
-  contain-intrinsic-size: auto var(--compact);
 }
 
 /* ------------------------------------------------------------------ messages */
@@ -182,19 +187,19 @@
 
 /* an earlier boss message keeps its line in the gap below it (inside its own box, so a row out of
  * view does not clip it), without the readers: those show under the latest one */
-.stream > .own.earlier {
+.vrow > .own.earlier {
   padding-bottom: var(--section);
   margin-bottom: calc(-1 * var(--section));
 }
 
-.stream > .own.earlier .receipt {
+.vrow > .own.earlier .receipt {
   position: absolute;
   right: 0;
   bottom: 0;
   margin: 0;
 }
 
-.stream > .own.earlier .read-mark {
+.vrow > .own.earlier .read-mark {
   display: none;
 }
 
@@ -758,8 +763,8 @@ summary.steps-head:active {
     --chat-inset: var(--lg);
   }
 
-  .stream {
-    gap: var(--xl);
+  .stream > .vrow:not(.tight) {
+    padding-top: var(--xl);
   }
 
   .message {

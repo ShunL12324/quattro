@@ -1,0 +1,81 @@
+// The conversation as the rows of its virtual list: a day's divider, a message, or a run of ordinary
+// events folded into one 'N 条动态' line. Each row has a key that stays the same while it is the same
+// row, so its measured height and the reading position follow it when older messages arrive above.
+import type { Message } from "../../lib/api";
+import { dayKey } from "../../lib/format";
+import { noticeOf } from "../../lib/notice";
+
+export type Row =
+  /** The day's divider before `m`, its first message. */
+  | { kind: "day"; key: string; m: Message }
+  /** One message (an event from the app is one quiet line). `tight`: an event right under another. */
+  | { kind: "message"; key: string; m: Message; tight: boolean }
+  /** Consecutive ordinary events of one day, 2 or more, folded into one line. */
+  | { kind: "events"; key: string; items: Message[]; tight: boolean };
+
+/** An ordinary event: an app notice that is not a failure (failures keep their actions in view). */
+const ordinary = (m: Message) => m.kind === "system" && noticeOf(m)?.code !== "turn_failed";
+
+export function buildRows(shown: Message[]): Row[] {
+  const rows: Row[] = [];
+  let run: Message[] = [];
+  // events sit closer together than messages (design .event-line + .event-line)
+  const isEvent = (r: Row | undefined) => r?.kind === "events" || (r?.kind === "message" && r.m.kind === "system");
+  const push = (row: Row) => {
+    if (row.kind !== "day") row.tight = isEvent(row) && isEvent(rows[rows.length - 1]);
+    rows.push(row);
+  };
+  const flush = () => {
+    if (run.length > 1) push({ kind: "events", key: `g${run[0].id}`, items: run, tight: false });
+    else if (run.length) push({ kind: "message", key: `m${run[0].id}`, m: run[0], tight: false });
+    run = [];
+  };
+  let day = "";
+  for (const m of shown) {
+    const d = dayKey(m.created_at);
+    if (d !== day) {
+      flush();
+      day = d;
+      push({ kind: "day", key: `d${m.id}`, m });
+    }
+    if (ordinary(m)) {
+      run.push(m);
+      continue;
+    }
+    flush();
+    push({ kind: "message", key: `m${m.id}`, m, tight: false });
+  }
+  flush();
+  return rows;
+}
+
+/** Whether a row shows message `id` (a folded run holds several). */
+export const rowHas = (row: Row, id: number) =>
+  row.kind === "events" ? row.items.some((m) => m.id === id) : row.kind === "message" && row.m.id === id;
+
+const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+const WIDE = /[⺀-鿿豈-﫿＀-￯]/g;
+
+/**
+ * A first guess at a row's height (px, with the space above it), from its data: close enough that the
+ * scrollbar and paging behave before the row has been drawn and measured once.
+ */
+export function estimateRow(row: Row, width: number): number {
+  const gap = row.kind !== "day" && row.tight ? 4 : 24;
+  if (row.kind !== "message") return gap + 28;
+  const m = row.m;
+  if (m.kind === "system") return gap + 28;
+  const own = m.sender === "boss";
+  // a line holds about one wide character per 15 px, or two narrow ones
+  const perLine = Math.max(10, ((own ? width * 0.86 : width - 48) - 24) / 15);
+  let lines = 0;
+  for (const para of (m.text || "").split("\n")) {
+    const wide = para.match(WIDE)?.length ?? 0;
+    lines += Math.max(1, Math.ceil((wide + (para.length - wide) / 2) / perLine));
+  }
+  let h = gap + (own ? 16 + 24 : 26) + lines * 24;
+  if (m.kind === "ask") h += 220;
+  for (const a of m.attachments) h += IMAGE.test(a) ? 300 : 44;
+  h += ((m.text || "").match(/!\[[^\]]*\]\(attachment:/g)?.length ?? 0) * 300;
+  return Math.round(h);
+}
