@@ -46,6 +46,11 @@
     height: 100%;
   }
 
+  /* Windows: the window buttons share this row's right end */
+  .has-caption .tb-right {
+    padding-right: var(--caption-reserve);
+  }
+
   /* a new release (app/Update.tsx) or a slow version switch: a neutral pill in the titlebar */
   .tb-update {
     display: inline-flex;

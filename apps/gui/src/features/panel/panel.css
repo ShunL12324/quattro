@@ -136,6 +136,22 @@
   color: var(--text-3);
 }
 
+/* Windows: the window buttons sit at this row's right end (window.css .has-caption), so the add
+ * button follows the count instead of the row's end */
+.desktop.has-caption .team-surface > .section-title {
+  margin-right: 0;
+  padding-right: var(--caption-reserve);
+}
+
+.desktop.has-caption .team-surface .section-caption {
+  flex: none;
+  max-width: calc(100% - var(--hit-s) - var(--sm));
+}
+
+.desktop.has-caption .team-surface > .section-title > .tool {
+  color: var(--muted);
+}
+
 .team-surface > .section-title + .team-list {
   padding-top: var(--hair);
 }
