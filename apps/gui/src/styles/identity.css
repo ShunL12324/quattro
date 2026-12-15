@@ -1,33 +1,11 @@
 /* Identity, app side: the kit (design/css/base.css, identity.css) draws .av, engine marks and the
- * typing stack. Here: the app's portrait sizes, the anchor for the busy badge, and the badge itself.
+ * typing stack and the portrait sizes. Here: the anchor for the busy badge, and the badge itself.
  * These refinements sit in the design layer, so the kit's own variants (.btn.mini, .primary, …)
  * still win by specificity. */
 @layer design {
   .av {
     position: relative;
     user-select: none;
-  }
-
-  .av > svg {
-    display: block;
-    border-radius: inherit !important;
-  }
-
-  /* portrait sizes (Avatar size=…); 40px and up also carry the kit's .big for the fine felt detail */
-  .av--sm {
-    --s: 20px;
-  }
-
-  .av--lg {
-    --s: 40px;
-  }
-
-  .av--xl {
-    --s: 56px;
-  }
-
-  .av--2xl {
-    --s: 88px;
   }
 
   /* working: a small yellow disc on the avatar's top-right corner with an alarm clock in it.

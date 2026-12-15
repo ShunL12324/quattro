@@ -44,7 +44,7 @@ Q.sections.icons = (el) => {
     part(
       "群图标",
       "十二种轮廓与六种低饱和配色来自同一套图形。用电脑和群的固定编号选取，跨群消息、搜索和侧栏共用。群名变化时保持图标。多台电脑有同名群时，仍需保留来源电脑的名称。",
-      sample("左栏 · 20 px", `<div class="line wrap">${Array.from({ length: 12 }, (_, j) => `<span class="group-icon">${QGroupMarks.svg(j)}</span>`).join("")}</div>`),
+      sample("左栏 · 20 px", `<div class="line wrap">${Array.from({ length: 6 }, (_, j) => `<span class="group-icon">${QGroupMarks.svg(j)}</span>`).join("")}</div>`),
     ) +
     part(
       "四季布偶",

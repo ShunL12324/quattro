@@ -31,11 +31,11 @@ Q.section("identity", (el) => {
     </div>`;
 }, () => {
   const { $, $$, I, E, M, tile } = Q, { FORMS, FORM_IDS, assign } = QAvatars;
-  const companies = [["director", "领场"], ["spring", "春班"], ["summer", "夏班"], ["autumn", "秋班"], ["winter", "冬班"]];
-  $("#avSet").innerHTML = companies.map(([season, label]) => {
-    const figures = FORM_IDS.filter(id => FORMS[id].season === season).map(form => {
-      const { cn, lead } = FORMS[form];
-      return `<figure>${tile({ name: cn, form }, lead ? "av--2xl" : "av--xl")}<figcaption>${cn}</figcaption></figure>`;
+  const kinds = [["lead", "负责人"], ["boss", "你"], ["member", "成员"]];
+  $("#avSet").innerHTML = kinds.map(([kind, label]) => {
+    const figures = FORM_IDS.filter(id => FORMS[id].kind === kind).map(form => {
+      const { cn } = FORMS[form];
+      return `<figure>${tile({ name: cn, form }, kind === "member" ? "av--xl" : "av--2xl")}<figcaption>${cn}</figcaption></figure>`;
     });
     return `<div class="av-company"><h4>${label}</h4><div class="av-cast">${figures.join("")}</div></div>`;
   }).join("");
