@@ -11,7 +11,7 @@ import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from ".
 import { fullTime } from "../lib/format";
 import { channelName, hoursUntil } from "../lib/im";
 import { type NotifyPref, setPref, type ThemePref, usePrefs } from "../lib/prefs";
-import { actions, useStore } from "../lib/store";
+import { actions, type SettingsSection, useStore } from "../lib/store";
 import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate, useUpdate } from "../lib/updater";
 import { DialogLayer } from "../ui/Dialog";
 import { Help, Toggle } from "../ui/Form";
@@ -20,9 +20,7 @@ import { tip } from "../ui/tooltip";
 import { RemoteView } from "./Remote";
 import { Row } from "./SettingsRow";
 
-type SectionId = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
-
-const SECTIONS: { id: SectionId; icon: string }[] = [
+const SECTIONS: { id: SettingsSection; icon: string }[] = [
   { id: "appearance", icon: "theme" },
   { id: "notifications", icon: "bell" },
   { id: "channels", icon: "chat" },
@@ -107,7 +105,7 @@ function UpdateSection({ version }: { version: string | null }) {
   const state = useUpdate();
   const auto = useAutoUpdate();
   const busy = state.kind === "checking" || state.kind === "downloading" || state.kind === "restarting";
-  const current = t("update.current", { version: version ?? t("about.browser") });
+  const current = t("update.current", { version: version ?? (inTauri ? "—" : t("about.browser")) });
 
   if (!updatable) {
     return (
@@ -152,12 +150,8 @@ function UpdateSection({ version }: { version: string | null }) {
       )}
       {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
       <Row title={current} help={status}>
-        {state.kind === "ready" || (state.kind === "failed" && state.update) ? (
-          <button
-            type="button"
-            className="btn mini primary"
-            onClick={() => void installUpdate(state.kind === "ready" ? state.update : state.update!)}
-          >
+        {state.kind === "ready" ? null : state.kind === "failed" && state.update ? (
+          <button type="button" className="btn mini primary" onClick={() => void installUpdate(state.update!)}>
             {t("update.install")}
           </button>
         ) : (
@@ -355,18 +349,20 @@ function AboutSection({
       window.open(REPO, "_blank", "noopener,noreferrer");
     }
   };
+  const versionLabel = version ?? (inTauri ? "—" : t("about.browser"));
+  const subtitle = [...(version ? [version] : inTauri ? [] : [t("about.browser")]), t("about.desktop")].join(" · ");
   const hostAddr = base?.replace(/^https?:\/\//, "");
   return (
     <div className="about-panel">
       <div className="about-hero">
         <LogoMark size={72} />
         <h3>Quattro</h3>
-        <small>{[version ?? t("about.browser"), t("about.desktop")].join(" · ")}</small>
+        <small>{subtitle}</small>
         <p>{t("about.tagline")}</p>
       </div>
       <div className="about-rows">
         <Row title={t("about.app")}>
-          <span className="about-value">{version ?? t("about.browser")}</span>
+          <span className="about-value">{versionLabel}</span>
         </Row>
         <Row title={t("about.daemon")}>
           <span className="about-value">
@@ -444,7 +440,7 @@ export function Settings() {
   const { t } = useTranslation(["settings", "common"]);
   const api = useStore((s) => s.api);
   const prefs = usePrefs();
-  const [section, setSection] = useState<SectionId>("appearance");
+  const section = useStore((s) => s.appSettings) ?? "appearance";
   const [version, setVersion] = useState<string | null>(null);
   const [daemon, setDaemon] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
@@ -480,7 +476,12 @@ export function Settings() {
           <aside className="settings-nav" aria-label={t("sections.nav")}>
             <h1>{t("title")}</h1>
             {SECTIONS.map((s) => (
-              <button key={s.id} type="button" aria-pressed={section === s.id} onClick={() => setSection(s.id)}>
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={section === s.id}
+                onClick={() => actions.appSettings(s.id)}
+              >
                 <Icon name={s.icon} size={17} />
                 <span>{t(`sections.${s.id}`)}</span>
               </button>

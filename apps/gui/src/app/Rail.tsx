@@ -248,7 +248,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           type="button"
           className="nav-row rail-util"
           {...tip(t("rail.pairedComputers"))}
-          onClick={() => actions.appSettings(true)}
+          onClick={() => actions.appSettings("remote")}
         >
           <Icon name="remote" size={18} />
           <span className="wide clip fill">{t("rail.pairedComputers")}</span>
