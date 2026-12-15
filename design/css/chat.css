@@ -88,12 +88,12 @@
 .actions .tool.mini {
   height: var(--section);
 }
-.stream .own:has(~ .own) .receipt {
+.stream .own.earlier .receipt {
   position: absolute;
   bottom: calc(-1 * var(--section));
   right: 0;
 }
-.stream .own:has(~ .own) .receipt :is(.av, .seen) {
+.stream .own.earlier .receipt :is(.av, .seen) {
   display: none;
 }
 .text {

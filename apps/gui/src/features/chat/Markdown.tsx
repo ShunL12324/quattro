@@ -1,96 +1,57 @@
 // Message markdown with @mentions and #card references turned into chips.
 import { autolinksExtension } from "@tanstack/markdown/extensions/autolinks";
 import { renderMarkdownReact } from "@tanstack/markdown/react";
-import { Children, isValidElement, type ReactNode, useMemo } from "react";
+import { Children, isValidElement, type ReactNode, useContext, useMemo } from "react";
 
 import i18n from "../../i18n";
 import { type Card, errorText, inTauri } from "../../lib/api";
 import { shortTitle } from "../../lib/format";
-import { actions } from "../../lib/store";
+import { actions, ChatGroup, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { InlineFile, InlineImage } from "./Inline";
-
-const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
-/**
- * A line right after a list item that is not itself an item (and not indented) starts a new
- * paragraph: in chat it is the next thought, not more of the last item (Markdown would merge it).
- */
-function separateLists(text: string) {
-  const out: string[] = [];
-  let fence = false;
-  let prevItem = false;
-  for (const line of text.split("\n")) {
-    if (/^\s*```/.test(line)) fence = !fence;
-    else if (!fence && prevItem && line.trim() && !LIST_ITEM.test(line) && !/^\s/.test(line)) out.push("");
-    out.push(line);
-    prevItem = !fence && LIST_ITEM.test(line);
-  }
-  return out.join("\n");
-}
-
-/**
- * Keeps the backslashes of Windows paths: in Markdown `\.` is an escaped dot, so
- * `C:\Users\Shun\.claude` would read `C:\Users\Shun.claude`. A backslash inside a word (after
- * anything but a space) is a path separator, as is a run of them at a word's start (`\\server`);
- * those are escaped. One at a word's start stays an escape (`\*not italic*`), one at a line's end a
- * line break.
- */
-function keepPathBackslashes(text: string) {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c !== "\\") {
-      out += c;
-      continue;
-    }
-    const prev = text[i - 1];
-    const inWord = prev !== undefined && !/\s/.test(prev);
-    // (one before a line end is a hard line break)
-    out += (inWord && text[i + 1] !== "\n") || text[i + 1] === "\\" ? "\\\\" : c;
-  }
-  return out;
-}
-
-/** Turns @name and #N / #card-N into links the renderer draws as tokens (outside code). */
-function tokenize(text: string, names: Set<string>, cards: Set<number>) {
-  return text
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : keepPathBackslashes(part)
-            .replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p, n) =>
-              names.has(n) || n === "boss" || n === "all" ? `${p}[@${n}](mention:${n})` : m,
-            )
-            .replace(/(^|[^\w&/#])#(?:card-)?(\d+)\b/g, (m, p, id) =>
-              cards.has(+id) ? `${p}[#${id}](card:${id})` : m,
-            ),
-    )
-    .join("");
-}
+import { separateLists, tokenize } from "./tokenize";
 
 // Rendered messages (TanStack Markdown), kept across mounts: reopening a group (or scrolling back) does not parse every
-// message again. Keyed by the tokenized text and the cards it shows; bounded, oldest out first.
+// message again. Keyed by the language and the text; bounded, the least recently used out first.
 const rendered = new Map<string, ReactNode>();
 const RENDERED_MAX = 800;
 
-export function MarkdownBody({ text, names, cards }: { text: string; names: Set<string>; cards: Card[] }) {
-  const ids = useMemo(() => new Set(cards.map((c) => c.id)), [cards]);
-  const md = useMemo(() => tokenize(separateLists(text), names, ids), [text, names, ids]);
-  // only the cards this text points at matter to its rendering
-  const shown = cards
-    .filter((c) => md.includes(`(card:${c.id})`))
-    .map((c) => `${c.id}:${c.status}:${c.title}`)
-    .join("|");
-  // the language is part of the key: a rendered message carries translated titles (the task chips)
-  const key = `${i18n.language}\n${shown}\n---\n${md}`;
+export function MarkdownBody({ text, names }: { text: string; names: Set<string> }) {
+  const md = useMemo(() => tokenize(separateLists(text), names), [text, names]);
+  // the language is part of the key: a rendered message carries translated words (file tips)
+  const key = `${i18n.language}\n${md}`;
   let out = rendered.get(key);
   if (out === undefined) {
-    out = render(md, cards);
+    out = render(md);
     if (rendered.size >= RENDERED_MAX) rendered.delete(rendered.keys().next().value!);
-    rendered.set(key, out);
-  }
+  } else rendered.delete(key);
+  rendered.set(key, out);
   return out;
+}
+
+/** Each group's cards by id, built once per board version. */
+const indexes = new WeakMap<Card[], Map<number, Card>>();
+function cardIndex(cards: Card[]) {
+  let index = indexes.get(cards);
+  if (!index) indexes.set(cards, (index = new Map(cards.map((c) => [c.id, c]))));
+  return index;
+}
+
+/** A #N in a message: the card's chip while the group has that card, the text as written otherwise. */
+function TaskRef({ id, children }: { id: number; children?: ReactNode }) {
+  const chat = useContext(ChatGroup);
+  const c = useStore((s) => {
+    const cards = s.cards[chat ?? s.active ?? -1];
+    return cards ? cardIndex(cards).get(id) : undefined;
+  });
+  if (!c) return <>{children}</>;
+  // a small chip: the number always, the title cut to about 20 characters, the whole in the tip
+  return (
+    <button type="button" className="task-ref" onClick={() => actions.openCard(c.id)} {...tip(`#${c.id} ${c.title}`)}>
+      <span>#{c.id}</span>
+      {c.title.trim() && <span className="clip">{shortTitle(c.title)}</span>}
+    </button>
+  );
 }
 
 // the app's own link kinds pass the URL policy (attachment:<name> = a file the daemon kept for the
@@ -99,7 +60,7 @@ const urlTransform = (url: string, _kind: "link" | "image", defaultUrl: string) 
   /^(mention:[a-z][\w-]*|card:\d+|attachment:[^/\\]+|lib:[^\\]+)$/.test(url) ? url : defaultUrl;
 const extensions = [autolinksExtension()];
 
-function render(md: string, cards: Card[]): ReactNode {
+function render(md: string): ReactNode {
   return renderMarkdownReact(md, {
     // a message that opens with --- is text, not frontmatter
     frontmatter: false,
@@ -141,23 +102,7 @@ function render(md: string, cards: Card[]): ReactNode {
           const n = href.slice(8);
           return <span className={`mention ${n === "boss" ? "mention--boss" : ""}`}>{children}</span>;
         }
-        if (href.startsWith("card:")) {
-          const c = cards.find((x) => x.id === +href.slice(5));
-          return c ? (
-            // a small chip: the number always, the title cut to about 20 characters, the whole in the tip
-            <button
-              type="button"
-              className="task-ref"
-              onClick={() => actions.openCard(c.id)}
-              {...tip(`#${c.id} ${c.title}`)}
-            >
-              <span>#{c.id}</span>
-              {c.title.trim() && <span className="clip">{shortTitle(c.title)}</span>}
-            </button>
-          ) : (
-            <>{children}</>
-          );
-        }
+        if (href.startsWith("card:")) return <TaskRef id={+href.slice(5)}>{children}</TaskRef>;
         return (
           <a
             href={href}

@@ -54,7 +54,7 @@ export const groupMark = (name: string) => {
  * Portraits for a team, the same object for as long as the team is the same people: a member's
  * status or activity changing (every step it takes) must not re-render everything that draws faces.
  */
-export function useForms(members: Member[]): Record<string, string> {
+export function useForms(members: Pick<Member, "id" | "group_id" | "name" | "is_lead">[]): Record<string, string> {
   const key = JSON.stringify(members.map((m) => [m.id, m.group_id, m.name, m.is_lead]));
   return useMemo(() => {
     const seats = JSON.parse(key) as [number, number, string, boolean][];

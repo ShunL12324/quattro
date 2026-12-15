@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId } from "../../lib/focus";
-import { dayLabel, roleLabel } from "../../lib/format";
+import { dayKey, roleLabel } from "../../lib/format";
 import { noticeOf } from "../../lib/notice";
 import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
@@ -17,12 +17,23 @@ import { atEnd, captureAnchor, restoreAnchor, type ScrollAnchor, toEnd } from ".
 const INITIAL_ROWS = 4;
 const OLDER_ROWS = 24;
 
+/** What the conversation reads of a member: not its status or activity, which change every step it takes. */
+type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "role" | "created_at" | "cursor">;
+const seatsOf = (members: Member[] | undefined) =>
+  JSON.stringify(
+    (members ?? EMPTY).map((m: Member): Seat => {
+      const { id, group_id, name, is_lead, role, created_at, cursor } = m;
+      return { id, group_id, name, is_lead, role, created_at, cursor };
+    }),
+  );
+
 export function ChatView({ groupId }: { groupId: number }) {
   const { t } = useTranslation("chat");
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
-  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  // the members as the rows need them (a string, so a member's step does not render the conversation)
+  const seatsJson = useStore((s) => seatsOf(s.members[groupId]));
+  const members = useMemo(() => JSON.parse(seatsJson) as Seat[], [seatsJson]);
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   // each member's role, rebuilt only when a role changes (not on every status change)
@@ -30,8 +41,6 @@ export function ChatView({ groupId }: { groupId: number }) {
   const roles = useMemo(() => Object.fromEntries(JSON.parse(roleKey)) as Record<string, string>, [roleKey]);
   const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
-  const working = workingMembers(members);
-  const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
   // and the last message of each turn (its summary goes under that one). An answer that only says the
@@ -54,6 +63,12 @@ export function ChatView({ groupId }: { groupId: number }) {
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
     return { choices, replies, lastOfRun: new Set(runs.values()), shown };
   }, [messages, byId]);
+  // the boss's latest message: the ones before it keep their receipt line without the readers
+  const lastOwn = useMemo(() => {
+    for (let i = shown.length - 1; i >= 0; i--)
+      if (shown[i].sender === "boss" && shown[i].kind !== "system") return shown[i].id;
+    return 0;
+  }, [shown]);
   // 已读 under every boss message: who it reached (as the daemon routes it, among the members there when it
   // was sent) and who has picked it up
   const receipts = useMemo(() => {
@@ -88,6 +103,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     shown.findIndex((m) => m.id >= (firstId ?? initial ?? 0)),
   );
   const first = shown[start]?.id;
+  const parts = useMemo(() => foldEvents(shown, start), [shown, start]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const reading = useRef<ScrollAnchor>(null);
@@ -170,7 +186,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           {/* runs of ordinary events fold into one 'N 条动态' line (design .event-group); a day, a
            * message or a failure ends a run, and the first row shown is never folded (paging
            * watches it) */}
-          {foldEvents(shown, start).map((part) => {
+          {parts.map((part) => {
             const one = (m: Message, i: number) => (
               <MessageRow
                 key={m.id}
@@ -179,8 +195,8 @@ export function ChatView({ groupId }: { groupId: number }) {
                 forms={forms}
                 role={roles[m.sender]}
                 names={names}
-                cards={cards}
                 groupId={groupId}
+                earlier={m.id < lastOwn && m.sender === "boss"}
                 waiting={waiting.has(m.id)}
                 choice={choices.get(m.id)}
                 reply={replies.get(m.id)}
@@ -201,14 +217,27 @@ export function ChatView({ groupId }: { groupId: number }) {
           })}
         </MessageStream>
       </div>
-      <Composer
-        groupId={groupId}
-        members={members}
-        cards={cards}
-        forms={forms}
-        notice={paused && !working.length ? <div className="composer-notice">{t("paused")}</div> : null}
-      />
+      <ChatComposer groupId={groupId} />
     </div>
+  );
+}
+
+/** The composer with what it reads of the group (members, cards, paused), so their changes render it alone. */
+function ChatComposer({ groupId }: { groupId: number }) {
+  const { t } = useTranslation("chat");
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const forms = useForms(members);
+  const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
+  const working = workingMembers(members);
+  return (
+    <Composer
+      groupId={groupId}
+      members={members}
+      cards={cards}
+      forms={forms}
+      notice={paused && !working.length ? <div className="composer-notice">{t("paused")}</div> : null}
+    />
   );
 }
 
@@ -226,7 +255,7 @@ function foldEvents(shown: Message[], start: number) {
   };
   shown.slice(start).forEach((m, i) => {
     const prev = i ? shown[start + i - 1] : undefined;
-    const startsDay = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at);
+    const startsDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
     if (i > 0 && !startsDay && ordinary(m)) run.push({ m, i });
     else {
       flush();
