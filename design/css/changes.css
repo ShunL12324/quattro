@@ -261,10 +261,40 @@
   min-width: 0;
 }
 
-.diff-title > b {
-  font: var(--body);
-  font-weight: var(--strong);
+.diff-title > b,
+.diff-heading {
+  margin: 0;
+  font: var(--title);
   color: var(--ink);
+}
+
+.diff-heading.mono {
+  font-family: var(--mono);
+}
+
+.diff-sub {
+  margin-top: calc(-1 * var(--u3));
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.diff-preamble {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  padding: var(--u3) var(--u4);
+  border-radius: var(--r2);
+  background: var(--well);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.diff-preamble-lead {
+  font: var(--code);
+  color: var(--body-ink);
 }
 
 .diff-options {
@@ -407,11 +437,19 @@
   white-space: pre;
 }
 
-.diff-reader .pdetail-title .mono {
-  font-family: var(--mono);
-  font-size: var(--text-title);
-  line-height: var(--line-title);
-  font-weight: var(--strong);
+.diff-reader .pdetail-title:empty {
+  display: none;
+}
+
+.diff-more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--u2);
+}
+
+.diff-truncated {
+  font: var(--meta);
+  color: var(--dim);
 }
 
 .diff-line.del {
