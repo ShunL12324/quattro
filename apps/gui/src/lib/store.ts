@@ -70,7 +70,6 @@ export interface State {
   cards: Record<number, Card[]>;
   /** Groups whose initial detail + message history have finished loading. */
   loaded: Record<number, boolean>;
-  chatJump: { groupId: number; id: number } | null;
   /** Local conversations prepared during idle time or on rail focus. */
   preparedChats: number[];
   /** The message the composer is replying to, per group. */
@@ -187,7 +186,6 @@ let state: State = {
   asks: {},
   cards: {},
   loaded: {},
-  chatJump: null,
   preparedChats: [],
   replyTo: {},
   drafts: {},
@@ -501,7 +499,6 @@ export const actions = {
     set({
       active: id,
       preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
-      chatJump: null,
       openCard: null,
       taskDetail: null,
       doneShown: DONE_PAGE,
@@ -613,7 +610,6 @@ export const actions = {
     while (state.active === id && (state.messages[id]?.[0]?.id ?? 0) > messageId) {
       if (!(await actions.loadOlder(id, 1000))) return;
     }
-    if (state.active === id) set({ chatJump: { groupId: id, id: messageId } });
   },
 
   async loadOlder(id: number, limit = 100) {

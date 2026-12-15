@@ -1,21 +1,30 @@
 // The conversation (design .conversation): the message stream, which keeps to the bottom, and the dock
-// with the composer below it.
+// with the composer below it. The stream is a virtual list (@tanstack/react-virtual): only the rows
+// near the view are in the page, each measured once drawn, however long the conversation. It is
+// anchored to its end: it opens at the newest message and follows new ones while the reader is there;
+// older pages arriving above and rows growing out of view keep the reader's rows where they are.
+import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
-import { chatMessageId } from "../../lib/focus";
-import { dayKey, roleLabel } from "../../lib/format";
-import { noticeOf } from "../../lib/notice";
-import { actions, EMPTY, getState, useStore, workingMembers } from "../../lib/store";
+import { chatMessageId, registerReveal } from "../../lib/focus";
+import { dayLabel, hhmm, roleLabel } from "../../lib/format";
+import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
-import { MessageStream } from "./MessageStream";
-import { atEnd, captureAnchor, restoreAnchor, type ScrollAnchor, toEnd } from "./scrollAnchor";
+import { buildRows, estimateRow, type Row, rowHas } from "./rows";
 
-const INITIAL_ROWS = 4;
-const OLDER_ROWS = 24;
+/** Rows drawn beyond each edge of the view. */
+const OVERSCAN = 10;
+/** An older page is asked for when the first row drawn is this close to the oldest one loaded. */
+const PAGE_AHEAD = 12;
+const PAGE = 50;
+
+/** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
+ *  again with its rows' real heights. */
+const heights = new Map<string, number>();
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
 type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "role" | "created_at" | "cursor">;
@@ -93,132 +102,191 @@ export function ChatView({ groupId }: { groupId: number }) {
   const [baseline, setBaseline] = useState<number | null>(null);
   if (baseline === null && loaded) setBaseline(messages[messages.length - 1]?.id ?? 0);
   const ready = baseline !== null;
-  // Keep all loaded data for decisions and quotes, but only mount older rows when requested.
-  const [firstId, setFirstId] = useState<number | null>(null);
-  const jump = useStore((s) => (s.chatJump?.groupId === groupId ? s.chatJump.id : null));
-  const initial = shown[Math.max(0, shown.length - INITIAL_ROWS)]?.id;
-  if (jump !== null && initial !== undefined && jump < (firstId ?? initial)) setFirstId(jump);
-  const start = Math.max(
-    0,
-    shown.findIndex((m) => m.id >= (firstId ?? initial ?? 0)),
-  );
-  const first = shown[start]?.id;
-  const parts = useMemo(() => foldEvents(shown, start), [shown, start]);
+  const rows = useMemo(() => buildRows(shown), [shown]);
+  const latest = useRef(rows);
+  latest.current = rows;
 
   const scroller = useRef<HTMLDivElement>(null);
-  const reading = useRef<ScrollAnchor>(null);
-  // Activity disconnects layout effects before hiding this group and reconnects them on return.
+  // the scroller's width as the list last saw it (reading the element's would lay the page out)
+  const width = useRef(700);
+  // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scroller.current,
+    getItemKey: (i) => rows[i].key,
+    estimateSize: (i) => heights.get(`${groupId}:${rows[i].key}`) ?? estimateRow(rows[i], width.current),
+    measureElement: (el, entry, instance) => {
+      const h = measureElement(el, entry, instance);
+      const key = `${groupId}:${(el as HTMLElement).dataset.key}`;
+      // a row is never empty (its top padding at least): 0 is the conversation hidden by a group
+      // switch, which keeps the heights it had
+      if (h === 0) return heights.get(key) ?? h;
+      heights.set(key, h);
+      return h;
+    },
+    overscan: OVERSCAN,
+    // the kit's space under the last message (.stream padding-bottom, --lg)
+    paddingEnd: 16,
+    anchorTo: "end",
+    followOnAppend: true,
+    initialOffset: (v) => v.getTotalSize(),
+  });
+  // Rows that change height above the view (drawn for the first time, a turn's steps arriving, a
+  // picture) are held by the browser's scroll anchoring: the rows are in the page's flow, and the
+  // anchoring moves a running smooth scroll with them, where a write from here would stop it (#374).
+  // At the newest message the list keeps the end in view itself, so the anchoring is off there (both
+  // would move the rows).
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
+  if (virtualizer.scrollRect?.width) width.current = virtualizer.scrollRect.width;
+  const atEnd = useRef(true);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    restoreAnchor(el, reading.current);
-    return () => {
-      reading.current = captureAnchor(el);
+    // after the list's own scroll handler (added before this one): its offset is current, and reading
+    // it lays nothing out
+    const follow = () => {
+      const offset = virtualizer.scrollOffset ?? 0;
+      const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= 2;
+      if (end === atEnd.current) return;
+      atEnd.current = end;
+      el.style.overflowAnchor = end ? "none" : "auto";
     };
-  }, []);
-  // Following the newest message: when the rows at the end grow (a picture, a turn's steps), they stay
-  // in view. (Rows growing above the view hold still by themselves.)
-  const following = useRef(true);
+    el.addEventListener("scroll", follow, { passive: true });
+    return () => el.removeEventListener("scroll", follow);
+  }, [virtualizer]);
+  const items = virtualizer.getVirtualItems();
+  // the rows not drawn, as space before and after the drawn ones
+  const before = items[0]?.start ?? 0;
+  const after = Math.max(0, virtualizer.getTotalSize() - (items[items.length - 1]?.end ?? 0));
+
+  // Activity disconnects layout effects before hiding this group and reconnects them on return: the
+  // reading position (or being at the newest message) is kept across the switch.
+  const reading = useRef<{ end: boolean; offset: number } | null>(null);
   useLayoutEffect(() => {
-    const el = scroller.current;
-    const stream = el?.firstElementChild;
-    if (!el || !stream) return;
-    const follow = new ResizeObserver(() => following.current && toEnd(el));
-    follow.observe(stream);
-    return () => follow.disconnect();
-  }, []);
+    if (scroller.current) scroller.current.style.overflowAnchor = atEnd.current ? "none" : "auto";
+    const saved = reading.current;
+    if (saved) {
+      if (saved.end) virtualizer.scrollToEnd();
+      else virtualizer.scrollToOffset(saved.offset);
+    }
+    return () => {
+      // from the list's own state: the element may already be hidden (no size, no offset)
+      const offset = virtualizer.scrollOffset ?? 0;
+      const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= 2;
+      reading.current = { end, offset };
+    };
+  }, [virtualizer]);
+
+  // Older pages, asked for while the first rows loaded come near the view.
   const loadingOlder = useRef(false);
   const hasMore = useRef(true);
+  const top = items[0]?.index ?? 0;
   useEffect(() => {
-    const el = scroller.current;
-    const row = first === undefined ? null : document.getElementById(chatMessageId(groupId, first));
-    if (!ready || !row || !el) return;
+    if (!ready || top > PAGE_AHEAD || loadingOlder.current || !hasMore.current) return;
     let active = true;
-    const observer = new IntersectionObserver(
-      async ([entry]) => {
-        if (!entry.isIntersecting || loadingOlder.current || (!start && !hasMore.current)) return;
-        if (start === 0 && messages.length < INITIAL_ROWS) return;
-        loadingOlder.current = true;
-        try {
-          // Fill a short viewport in small batches. Paging back deliberately can reveal more.
-          const filling = atEnd(el);
-          const count = filling ? INITIAL_ROWS : OLDER_ROWS;
-          let older = shown[Math.max(0, start - count)]?.id;
-          if (!start) {
-            if (!(await actions.loadOlder(groupId, count))) {
-              hasMore.current = false;
-              return;
-            }
-            older = getState().messages[groupId]?.[0]?.id;
-          }
-          if (!active || older === undefined) return;
-          setFirstId(older);
-        } catch (err) {
-          if (active) actions.fail(errorText(err));
-        } finally {
-          loadingOlder.current = false;
-        }
-      },
-      // a screen ahead, so the next page is usually in before the reader reaches the top
-      { root: el, rootMargin: "100% 0px 0px 0px" },
-    );
-    // Observe the date divider at the beginning. A tall first message can fill the screen on its own.
-    observer.observe(row.previousElementSibling ?? row);
+    loadingOlder.current = true;
+    actions
+      .loadOlder(groupId, PAGE)
+      .then((more) => {
+        if (!more) hasMore.current = false;
+      })
+      .catch((err) => active && actions.fail(errorText(err)))
+      .finally(() => (loadingOlder.current = false));
     return () => {
       active = false;
-      observer.disconnect();
     };
-  }, [groupId, ready, first, start, shown, messages.length]);
+  }, [groupId, ready, top, messages.length]);
+
+  // A message asked for from elsewhere (a quote, the pin, the palette): its row is brought into the
+  // drawn range; a folded event opens its run.
+  useEffect(
+    () => registerReveal(groupId, (id) => reveal(virtualizer, latest.current, id, groupId)),
+    [groupId, virtualizer],
+  );
+
+  const one = (m: Message) => (
+    <MessageRow
+      key={m.id}
+      m={m}
+      forms={forms}
+      role={roles[m.sender]}
+      names={names}
+      groupId={groupId}
+      earlier={m.id < lastOwn && m.sender === "boss"}
+      waiting={waiting.has(m.id)}
+      choice={choices.get(m.id)}
+      reply={replies.get(m.id)}
+      quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
+      readBy={receipts.get(m.id)?.read}
+      unreadBy={receipts.get(m.id)?.unread}
+      fresh={baseline !== null && m.id > baseline}
+      showsRun={lastOfRun.has(m.id)}
+    />
+  );
+  const draw = (r: Row) =>
+    r.kind === "day" ? (
+      <DayLine m={r.m} />
+    ) : r.kind === "message" ? (
+      one(r.m)
+    ) : (
+      <EventGroup groupId={groupId} first={r.items[0].id} count={r.items.length}>
+        {r.items.map(one)}
+      </EventGroup>
+    );
 
   return (
     <div className="conversation" data-chat-group={groupId}>
-      <div
-        className="history"
-        ref={scroller}
-        onScroll={(e) => {
-          following.current = atEnd(e.currentTarget);
-          // Keep the reader's rows when they move up.
-          if (!following.current && firstId === null && first !== undefined) setFirstId(first);
-        }}
-      >
-        <MessageStream history={scroller} first={first} last={shown[shown.length - 1]?.id}>
+      <div className="history" ref={scroller}>
+        <div className="stream">
           {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
-          {/* runs of ordinary events fold into one 'N 条动态' line (design .event-group); a day, a
-           * message or a failure ends a run, and the first row shown is never folded (paging
-           * watches it) */}
-          {parts.map((part) => {
-            const one = (m: Message, i: number) => (
-              <MessageRow
-                key={m.id}
-                m={m}
-                prev={i ? shown[start + i - 1] : undefined}
-                forms={forms}
-                role={roles[m.sender]}
-                names={names}
-                groupId={groupId}
-                earlier={m.id < lastOwn && m.sender === "boss"}
-                waiting={waiting.has(m.id)}
-                choice={choices.get(m.id)}
-                reply={replies.get(m.id)}
-                quoted={m.reply_to ? byId.get(m.reply_to) : undefined}
-                readBy={receipts.get(m.id)?.read}
-                unreadBy={receipts.get(m.id)?.unread}
-                fresh={baseline !== null && m.id > baseline}
-                showsRun={lastOfRun.has(m.id)}
-              />
-            );
-            return part.length === 1 ? (
-              one(part[0].m, part[0].i)
-            ) : (
-              <EventGroup key={`g${part[0].m.id}`} groupId={groupId} first={part[0].m.id} count={part.length}>
-                {part.map(({ m, i }) => one(m, i))}
-              </EventGroup>
+          {before > 0 && <div className="vspace" style={{ height: before }} />}
+          {items.map((item) => {
+            const r = rows[item.index];
+            return (
+              <div
+                key={item.key}
+                className={r.kind !== "day" && r.tight ? "vrow tight" : "vrow"}
+                data-index={item.index}
+                data-key={r.key}
+                ref={virtualizer.measureElement}
+              >
+                {draw(r)}
+              </div>
             );
           })}
-        </MessageStream>
+          {after > 0 && <div className="vspace" style={{ height: after }} />}
+        </div>
       </div>
       <ChatComposer groupId={groupId} />
     </div>
+  );
+}
+
+/** A day's divider, with the time of its first message. */
+function DayLine({ m }: { m: Message }) {
+  const { t } = useTranslation("chat");
+  return <div className="notice day">{t("dayTime", { day: dayLabel(m.created_at), time: hhmm(m.created_at) })}</div>;
+}
+
+/** Scrolls message `id`'s row into the drawn range and resolves with its element (null if not loaded). */
+function reveal(
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  rows: Row[],
+  id: number,
+  groupId: number,
+): Promise<HTMLElement | null> {
+  const index = rows.findIndex((r) => rowHas(r, id));
+  if (index < 0) return Promise.resolve(null);
+  const found = () => {
+    const el = document.getElementById(chatMessageId(groupId, id));
+    // an event folded into a run: open the run so it shows
+    const run = el?.closest("details");
+    if (run && !run.open) run.open = true;
+    return el;
+  };
+  return new Promise((resolve) =>
+    virtualizer.scrollToIndex(index, { align: "center", onSettled: () => resolve(found()) }),
   );
 }
 
@@ -239,29 +307,4 @@ function ChatComposer({ groupId }: { groupId: number }) {
       notice={paused && !working.length ? <div className="composer-notice">{t("paused")}</div> : null}
     />
   );
-}
-
-/** An ordinary event: an app notice that is not a failure (failures keep their actions in view). */
-const ordinary = (m: Message) => m.kind === "system" && noticeOf(m)?.code !== "turn_failed";
-
-/** The rows to draw from `start`, with consecutive ordinary events of one day gathered (2 or more). */
-function foldEvents(shown: Message[], start: number) {
-  const parts: { m: Message; i: number }[][] = [];
-  let run: { m: Message; i: number }[] = [];
-  const flush = () => {
-    if (run.length > 1) parts.push(run);
-    else for (const r of run) parts.push([r]);
-    run = [];
-  };
-  shown.slice(start).forEach((m, i) => {
-    const prev = i ? shown[start + i - 1] : undefined;
-    const startsDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
-    if (i > 0 && !startsDay && ordinary(m)) run.push({ m, i });
-    else {
-      flush();
-      parts.push([{ m, i }]);
-    }
-  });
-  flush();
-  return parts;
 }

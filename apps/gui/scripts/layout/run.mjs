@@ -89,7 +89,7 @@ try {
     const live = await install(page, seeded);
     await page.goto(`${base}?daemon=${daemon.port}&token=${encodeURIComponent(daemon.token)}`);
     await page.locator(".rail .group-row").filter({ hasText: seeded.groupName }).first().click();
-    await page.locator(".stream:visible > [id]").first().waitFor();
+    await page.locator(".stream:visible > .vrow").first().waitFor();
     await page.waitForTimeout(800);
     await page.addScriptTag({ path: path.join(here, "checks.js") });
     const clipOf = (box) => {
