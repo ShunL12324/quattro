@@ -1,46 +1,531 @@
-/* Member list, profile reader and run log kit styles. Owned by slice D5 (#card-558). */
+/* Member list, expanded card, profile reader, run log and recruit dialog kit styles.
+   Owned by slice D5 (#card-558). Overrides earlier member rules in tasks.css (loaded prior in kit.css). */
+:root {
+  --avatar-profile: 64px;
+  --avatar-recruit: 56px;
+  --member-open-bg: var(--layer);
+  --member-open-edge: var(--seam);
+}
+[data-theme="paper"],
+[data-theme="light"] {
+  --member-open-bg: var(--paper);
+  --member-open-edge: var(--edge);
+}
+
+/* ---- Member list (right dock top surface) */
+.team-surface > .section-title h3 {
+  font: var(--heading);
+  color: var(--ink);
+}
+.team-surface > .section-title .team-count {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.member.open {
+  background: var(--member-open-bg);
+  box-shadow: inset 0 0 0 var(--stroke) var(--member-open-edge);
+  border-radius: var(--r-row);
+}
+.member-summary b.clip {
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--body-ink);
+  transition: color var(--short);
+}
+.member[data-status="idle"]:not(.open):not(.waiting) .member-summary b.clip {
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+.member[data-status="idle"]:not(.open):not(.waiting) .portrait .av {
+  opacity: 0.78;
+  transition: opacity var(--short);
+}
+.member:is(:hover, :focus-within, .open) .portrait .av {
+  opacity: 1;
+}
+.member:is(:hover, .open) .member-summary b.clip {
+  color: var(--ink);
+}
+.member .crown-mark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--muted);
+  margin-left: calc(-1 * var(--u2));
+}
+.member-state [data-state="working"] {
+  color: var(--good);
+}
+.member.working .member-state time {
+  color: var(--muted);
+}
+.member-state.attention {
+  color: var(--warn);
+  font-weight: var(--weight-medium);
+}
+.member-outcome.alert {
+  color: var(--bad);
+}
+
+/* ---- Expanded member card */
+.member-body .progress-now .action {
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+.member-body .progress-now .action > svg,
+.member-body .progress-now .action > .svgbox {
+  color: var(--good);
+}
+.member-body .progress-now .run-counts {
+  color: var(--muted);
+}
+.member-body .changed {
+  color: var(--body-ink);
+}
+.member-body .recent {
+  color: var(--muted);
+}
+.member-body .member-model {
+  border-top: var(--stroke) solid var(--seam);
+  padding-top: var(--u4);
+  color: var(--muted);
+}
+.member-body .context-bar,
+.usage .context-bar {
+  background: var(--seam);
+  height: var(--meter);
+  border-radius: var(--r1);
+  box-shadow: inset 0 1px var(--shade);
+  overflow: hidden;
+}
+.member-body .context-bar::before,
+.usage .context-bar::before {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--info);
+}
+.member-body .member-tools .btn {
+  color: var(--muted);
+}
+.member-body .member-tools .btn:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+/* ---- Member profile reader (.profile inside .reader .paper-content) */
 .profile {
-  overflow: auto;
-  min-height: 0;
+  gap: var(--u6);
+  min-width: 0;
 }
-.profile-in {
-  max-width: 680px;
-  margin: auto;
-  padding: var(--section);
-  gap: var(--lg);
+.profile-intro {
+  display: flex;
+  align-items: center;
+  gap: var(--u6);
+  padding-block: var(--u2) var(--u4);
+  min-width: 0;
 }
-.profile-in .row-setting > :is(.select, textarea) {
-  width: min(52%, 310px);
+.profile-intro .av {
+  --s: var(--avatar-profile);
+  background: transparent;
+  box-shadow: none;
 }
-.profile-in .row-setting > textarea {
-  min-height: 72px;
+.profile-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--u2);
+  min-width: 0;
+}
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.profile-intro h1 {
+  margin: 0;
+  font: var(--display);
+  color: var(--ink);
+}
+.profile-lead-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u1);
+  font: var(--meta);
+  color: var(--muted);
+}
+.profile-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  padding: var(--u1) var(--u3);
+  border-radius: var(--round);
+  background: var(--hover);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.profile-status--working {
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 12%, transparent);
+}
+.profile-status--waiting {
+  color: var(--warn);
+  background: var(--signal-soft);
+}
+.profile-status--error {
+  color: var(--bad);
+  background: var(--danger-soft);
+}
+.profile-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--u2) var(--u3);
+  font: var(--meta);
+  color: var(--dim);
+  min-width: 0;
+}
+.profile-meta-sep {
+  color: var(--off);
+}
+.profile-meta-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  color: var(--muted);
+}
+.profile-role-edit {
+  flex: 1;
+  min-width: 180px;
+}
+.profile-dismiss {
+  flex: none;
+  color: var(--dim);
+}
+.profile-dismiss:hover:not(:disabled) {
+  color: var(--bad);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: var(--u6);
+  align-items: start;
+}
+.profile-grid > .stack {
+  gap: var(--u5);
+  min-width: 0;
+}
+@media (max-width: 1180px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 2100px) and (max-width: 2350px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.profile .sheet {
+  padding: var(--u6);
+  border-radius: var(--r3);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  background: var(--layer);
+  font: var(--label);
+  gap: var(--u5);
+  min-width: 0;
+}
+.profile .sheet h2 {
+  margin: 0;
+  font: var(--heading);
+  color: var(--ink);
+}
+.profile .sheet .row-setting + .row-setting {
+  border-top: var(--stroke) solid var(--seam);
+  padding-top: var(--u4);
+}
+.profile .sheet .row-setting {
+  gap: var(--u4);
+}
+.profile .sheet .row-setting > .fill {
+  font: var(--label);
+  color: var(--body-ink);
+}
+.profile .sheet .row-setting > .fill small {
+  font: var(--meta);
+  color: var(--dim);
+}
+.profile .sheet .row-setting > .select {
+  width: min(56%, 220px);
+  flex: none;
+}
+.profile .sheet .row-setting--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--u3);
+}
+.profile .sheet .row-setting--stack textarea {
+  width: 100%;
+  min-height: 76px;
   resize: vertical;
+  background: var(--paper);
 }
-.profile-in .btn.destructive {
-  color: var(--danger);
-}
-.profile-in .reset-session {
+.profile .session-reset {
   min-width: calc(6em + var(--xl) + 2 * var(--sm));
 }
-.profile-in .retry-run {
-  min-width: calc(5em + var(--xl) + 2 * var(--sm));
+.profile .profile-banner {
+  padding: var(--u4) var(--u5);
 }
-.profile-log > summary {
-  width: 100%;
-  min-height: var(--panel-row);
-  margin: 0;
-  color: var(--text-2);
+.profile .profile-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u3);
+  font: var(--label);
 }
-.profile-log .metrics {
-  margin-left: auto;
+.profile .profile-state.alert {
+  color: var(--bad);
 }
-.profile-log .seg {
-  align-self: start;
+.profile .profile-state.dim {
+  color: var(--dim);
 }
-.profile-log pre {
-  margin: 0;
-  overflow: auto;
+
+/* Current turn & context summary cards */
+.profile .sheet .usage {
+  padding: var(--u5);
+  border-radius: var(--r2);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  font: var(--meta);
+  gap: var(--u3);
 }
 .profile .parts b {
-  font: var(--item);
+  font: var(--emphasis);
+  color: var(--ink);
+}
+.profile .context-sheet {
+  gap: var(--u3);
+}
+.profile .context-sheet b {
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+.profile .context-sheet .meta {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+
+/* Recent runs list & expandable run log */
+.profile .turn-list {
+  gap: var(--u1);
+  margin-inline: calc(-1 * var(--u3));
+}
+.profile .turn + .turn {
+  border-top: var(--stroke) solid var(--seam);
+  padding-top: var(--u1);
+}
+.profile .run-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: 100%;
+  min-height: var(--hit-l);
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-radius: var(--r2);
+  background: transparent;
+  font: var(--label);
+  color: var(--body-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--snap);
+}
+.profile .run-row:hover {
+  background: var(--hover);
+}
+.profile .run-row[aria-expanded="true"] {
+  background: var(--current);
+}
+.profile .run-row:active {
+  background: var(--press);
+}
+.profile .run-row .run-chevron {
+  flex: none;
+  color: var(--dim);
+  transition: rotate var(--short) var(--ease);
+}
+.profile .run-row[aria-expanded="true"] .run-chevron {
+  rotate: 90deg;
+}
+.profile .run-row .run-glyph {
+  flex: none;
+  color: var(--muted);
+}
+.profile .run-ok .run-glyph,
+.profile .run-running .run-glyph {
+  color: var(--good);
+}
+.profile .run-failed .run-glyph {
+  color: var(--bad);
+}
+.profile .run-stopped .run-glyph {
+  color: var(--dim);
+}
+.profile .run-when {
+  flex: none;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.profile .run-steps {
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+.profile .run-meta {
+  flex: none;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.profile .run-row small.run-error {
+  flex: 0 1 auto;
+  max-width: 38%;
+  font: var(--meta);
+  color: var(--bad);
+}
+.profile .runs-quiet {
+  padding: var(--u2) var(--u3);
+  font: var(--meta);
+  color: var(--dim);
+}
+.profile .runs-more {
+  align-self: flex-start;
+  margin-left: var(--u1);
+}
+
+.profile .runlog {
+  margin: var(--u2) var(--u3) var(--u3);
+  border-radius: var(--r2);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+}
+.profile .runlog--empty {
+  padding: var(--u5);
+  font: var(--meta);
+  color: var(--dim);
+}
+.profile .runlog-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  padding: var(--u3) var(--u4);
+  border-bottom: var(--stroke) solid var(--seam);
+  font: var(--meta);
+  color: var(--dim);
+}
+.profile .runlog-steps {
+  display: grid;
+  gap: var(--u1);
+  max-height: 420px;
+  margin: 0;
+  padding: var(--u3) var(--u4) var(--u4);
+  overflow: auto;
+  list-style: none;
+}
+.profile .runlog-step {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: var(--u3);
+  align-items: start;
+  padding: var(--u2) 0;
+  font: var(--label);
+  font-weight: var(--weight-regular);
+  color: var(--body-ink);
+}
+.profile .runlog-step > .svgbox {
+  display: flex;
+  align-items: center;
+  height: 1lh;
+  color: var(--dim);
+}
+.profile .runlog-step--error,
+.profile .runlog-step.is-failed {
+  color: var(--bad);
+}
+.profile .runlog-step--text {
+  color: var(--ink);
+}
+.profile .runlog-title {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.profile .runlog-title.mono {
+  font: var(--code);
+}
+.profile .runlog-body details summary {
+  margin-top: var(--u2);
+  font: var(--meta);
+  color: var(--dim);
+  cursor: pointer;
+}
+.profile .log {
+  max-height: 360px;
+  margin: 0;
+  padding: var(--u4);
+  overflow: auto;
+  border-radius: var(--r1);
+  background: var(--well);
+  font: var(--code);
+  color: var(--body-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.profile .runlog > .log {
+  background: transparent;
+}
+.profile .runlog-body .log {
+  max-height: 240px;
+  margin-top: var(--u2);
+}
+
+/* ---- Recruit dialog portrait header */
+.recruit-heading {
+  display: grid;
+  grid-template-columns: var(--field-label, 104px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--u2) var(--md);
+}
+.recruit-portrait {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+.recruit-portrait .av {
+  --s: var(--avatar-recruit);
+}
+.recruit-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  min-width: 0;
+}
+.recruit-name-field .lbl {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  font: var(--label);
+  color: var(--ink);
+}
+.recruit-name-field .help {
+  font: var(--meta);
+  color: var(--dim);
+}
+.recruit-name-field .help.error {
+  color: var(--bad);
 }

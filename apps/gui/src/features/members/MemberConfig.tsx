@@ -9,9 +9,19 @@ import { Help } from "../../ui/Form";
 import { EffortPicker, EnginePicker, ModelPicker } from "./setup";
 /** A setting (design/js/pages/detail.js row()): its name, with a short note under it when one is
  *  needed, on the left; the control on the right. */
-export function SettingRow({ k, d, children }: { k: ReactNode; d?: string; children: ReactNode }) {
+export function SettingRow({
+  k,
+  d,
+  stack = false,
+  children,
+}: {
+  k: ReactNode;
+  d?: string;
+  stack?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="row-setting spread">
+    <div className={`row-setting ${stack ? "row-setting--stack" : "spread"}`}>
       <div className="fill">
         {k}
         {d && (
@@ -66,7 +76,7 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
           onChange={(effort) => void save({ effort: effort ?? "" })}
         />
       </SettingRow>
-      <SettingRow k={withHelp(t("config.instructions"), t("config.instructionsHelp"))}>
+      <SettingRow k={withHelp(t("config.instructions"), t("config.instructionsHelp"))} stack>
         <Field
           area
           value={m.instructions}

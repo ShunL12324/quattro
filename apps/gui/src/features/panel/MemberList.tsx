@@ -54,9 +54,10 @@ export function MemberList({
       <div className="section-title">
         <div className="section-caption">
           <h3 title={t("list.count", { count: members.length })}>{t("list.title")}</h3>
+          <span className="team-count">{members.length}</span>
         </div>
-        <button className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
-          <Icon name="plus" size={15} />
+        <button type="button" className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
+          <Icon name="invite" size={16} />
         </button>
       </div>
       <section
@@ -183,7 +184,11 @@ function MemberRow({
           <Avatar form={form} size="md" />
         </span>
         <b className="clip">{m.name}</b>
-        {m.is_lead && <small>{t("common:role.lead")}</small>}
+        {m.is_lead && (
+          <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
+            <Icon name="crown" size={14} />
+          </span>
+        )}
         {/* an open card that is not working names the role beside the name (shown only open) */}
         {!live && m.role && !(m.is_lead && m.role === t("common:role.lead")) && (
           <small className="member-role clip">{m.role}</small>

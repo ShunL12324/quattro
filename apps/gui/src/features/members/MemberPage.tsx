@@ -1,20 +1,21 @@
-// A member's page (design/js/pages/detail.js profile()): who it is and on which model, its current
-// turn, its settings and session, and its recent runs with their logs.
-import { Fragment, useEffect, useRef, useState } from "react";
+// A member's page inside the main-area reader (Silver 40926a7 profile()): intro with portrait,
+// status, role & model; two-column grid with settings sheet + current turn / context + recent runs.
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon } from "../../design";
+import { Avatar, EngineMark, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
+import { ENGINES, errorText, type Member, type Run, RUNS_PAGE } from "../../lib/api";
 import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
-import { currentAction, useLiveRun, useRunSeconds } from "../runs/format";
+import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds } from "../runs/format";
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
+import { useModels } from "./models";
 import { RunLog } from "./RunLog";
 
 /** Lines of a run's log shown at first, and loaded each time earlier output is asked for. */
@@ -24,12 +25,13 @@ const LOG_LINES = 400;
 const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 
 export function MemberPage({ groupId, name }: { groupId: number; name: string }) {
-  const { t } = useTranslation(["members", "common"]);
+  const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const runSeq = useStore((s) => s.runSeq);
   const m = members.find((x) => x.name === name);
   const forms = useForms(members);
+  const { models } = useModels(m?.engine ?? "claude");
   const [runs, setRuns] = useState<Run[]>([]);
   // older runs than the ones listed can be asked for
   const [moreRuns, setMoreRuns] = useState(false);
@@ -180,21 +182,29 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         ?.scrollIntoView({ block: "start", behavior: reduced() ? "instant" : "smooth" }),
     );
   };
+
   const runList = (
-    <div className="block stack runs">
-      <h3>{t("page.recentRuns")}</h3>
-      {runs.map((r) => (
-        <Fragment key={r.id}>
-          <RunRow run={r} open={openRun === r.id} onToggle={() => toggleLog(r.id)} />
-          {openRun === r.id && logText !== null && (
-            <RunLog
-              text={logText}
-              earlier={earliestShown ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
-            />
-          )}
-        </Fragment>
-      ))}
-      {!runs.length && <small className="runs-quiet">{t("page.noRuns")}</small>}
+    <section className="sheet stack runs">
+      <div className="spread">
+        <h2>{t("page.recentRuns")}</h2>
+      </div>
+      {runs.length > 0 ? (
+        <div className="turn-list stack">
+          {runs.map((r) => (
+            <div key={r.id} className="turn">
+              <RunRow run={r} open={openRun === r.id} onToggle={() => toggleLog(r.id)} />
+              {openRun === r.id && logText !== null && (
+                <RunLog
+                  text={logText}
+                  earlier={earliestShown ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <small className="runs-quiet">{t("page.noRuns")}</small>
+      )}
       {moreRuns && (
         <button
           type="button"
@@ -206,34 +216,22 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           {t("page.olderRuns")}
         </button>
       )}
-    </div>
+    </section>
   );
-  const back = (
-    <button
-      type="button"
-      className="tool"
-      title={t("page.back")}
-      aria-label={t("page.back")}
-      onClick={() => actions.setView("chat")}
-    >
-      <Icon name="reply" size={18} />
-    </button>
-  );
+
   if (!m)
     return (
-      <div className="profile">
-        <div className="profile-in">
-          <div className="profile-head">
-            {back}
-            <div className="profile-who">
-              <h1 className="clip">{name}</h1>
-              <span className="dim">{t("page.gone")}</span>
-            </div>
+      <div className="profile stack">
+        <div className="profile-intro">
+          <div className="profile-who">
+            <h1 className="clip">{name}</h1>
+            <span className="dim">{t("page.gone")}</span>
           </div>
-          {runList}
         </div>
+        {runList}
       </div>
     );
+
   const act = async (a: "stop" | "retry" | "reset") => {
     if (busyAct) return;
     setBusyAct(a);
@@ -278,72 +276,147 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         return false;
       },
     );
+
   const role = roleLabel(m);
+  const engineName = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
+  const modelInfo = m.model ? models.find((x) => x.id === m.model) : models.find((x) => x.default);
+  const modelName = modelInfo?.label ?? m.model;
+  const waiting = m.status === "idle" ? m.waiting : null;
+  const statusTone =
+    m.status === "working" ? "working" : m.status === "error" ? "error" : waiting?.kind === "boss" ? "waiting" : "idle";
+  const statusLabel =
+    m.status === "working"
+      ? t("run.status.running")
+      : m.status === "error"
+        ? t("list.error")
+        : m.status === "stopped"
+          ? t("list.stopped")
+          : waiting
+            ? waiting.kind === "boss"
+              ? t("waiting.boss")
+              : waiting.kind === "review"
+                ? t("waiting.review")
+                : t("waiting.wakeup")
+            : t("idle.plain");
+  const lastContext =
+    m.status !== "working" && runs[0]?.context && runs[0].engine === m.engine && m.session_id ? runs[0].context : null;
+
   return (
-    <div className="profile">
-      <div className="profile-in">
-        <div className="profile-head">
-          {back}
-          <Avatar form={forms[m.name]} size="xl" />
-          <div className="profile-who">
+    <div className="profile stack">
+      <div className="profile-intro">
+        <Avatar form={forms[m.name]} size="xl" working={m.status === "working"} />
+        <div className="profile-who">
+          <div className="profile-name-row">
             <h1 className="clip">{m.name}</h1>
-            {editingRole ? (
-              <Field value={m.role} placeholder={t("recruit.rolePlaceholder")} onSave={saveRole} />
-            ) : (
-              <span className="dim clip" title={role || undefined}>
-                {role || t("page.noRole")}
+            {m.is_lead && (
+              <span className="profile-lead-tag">
+                <Icon name="crown" size={14} />
+                {t("common:role.lead")}
               </span>
             )}
+            <span className={`profile-status profile-status--${statusTone}`}>{statusLabel}</span>
           </div>
-          {!editingRole && (
-            <button type="button" className="btn mini ghost" onClick={() => setEditingRole(true)}>
-              <Icon name="edit" size={14} />
-              {t("page.editRole")}
-            </button>
-          )}
-        </div>
-        {(m.status === "error" || m.status === "stopped") && (
-          <div className="block stack">
-            <div className="row-setting spread">
-              <span className={`profile-state ${m.status === "error" ? "alert" : "dim"}`}>
-                <Icon name={m.status === "error" ? "warning" : "stop"} size={16} />
-                {m.status === "error" ? t("page.errored") : t("page.stopped")}
+          <div className="profile-meta">
+            {editingRole ? (
+              <span className="profile-role-edit">
+                <Field value={m.role} placeholder={t("recruit.rolePlaceholder")} onSave={saveRole} />
               </span>
-              <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("retry")}>
-                <Icon name="retry" size={14} />
-                {t("common:action.retry")}
-              </button>
-            </div>
+            ) : (
+              <>
+                <span className="clip" title={role || undefined}>
+                  {role || t("page.noRole")}
+                </span>
+                <button
+                  type="button"
+                  className="btn mini ghost"
+                  title={t("page.editRole")}
+                  onClick={() => setEditingRole(true)}
+                >
+                  <Icon name="edit" size={13} />
+                  {t("page.editRole")}
+                </button>
+              </>
+            )}
+            <span className="profile-meta-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="profile-meta-engine">
+              <EngineMark id={m.engine} size={14} color />
+              {engineName}
+              {modelName ? ` · ${modelName}` : ""}
+            </span>
           </div>
+        </div>
+        {!m.is_lead && (
+          <button type="button" className="btn mini ghost profile-dismiss" onClick={() => void dismiss()}>
+            <Icon name="leave" size={15} />
+            {t("page.dismiss")}
+          </button>
         )}
-        {m.status === "working" && (
-          <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} onLog={showLog} />
-        )}
-        <div className="block stack">
-          <h3>{t("page.settings")}</h3>
-          <MemberConfigRows groupId={groupId} m={m} />
-          <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
-            <button
-              type="button"
-              className="btn mini session-reset"
-              disabled={busyAct !== null}
-              onClick={() => void act("reset")}
-            >
-              <Icon name={resetDone ? "check" : "retry"} size={14} />
-              {resetDone ? t("page.newSessionDone") : t("page.newSession")}
+      </div>
+
+      {(m.status === "error" || m.status === "stopped") && (
+        <section className="sheet profile-banner">
+          <div className="row-setting spread">
+            <span className={`profile-state ${m.status === "error" ? "alert" : "dim"}`}>
+              <Icon name={m.status === "error" ? "warning" : "stop"} size={16} />
+              {m.status === "error" ? t("page.errored") : t("page.stopped")}
+            </span>
+            <button type="button" className="btn mini" disabled={busyAct !== null} onClick={() => void act("retry")}>
+              <Icon name="retry" size={14} />
+              {t("common:action.retry")}
             </button>
-          </SettingRow>
-          {/* leaving the group: a row of its own, quiet until hovered; the lead stays */}
-          {!m.is_lead && (
-            <SettingRow k={t("page.membership")}>
-              <button type="button" className="btn mini ghost destructive" onClick={() => void dismiss()}>
-                <Icon name="trash" size={14} />
-                {t("page.dismiss")}
+          </div>
+        </section>
+      )}
+
+      <div className="profile-grid">
+        <div className="stack">
+          <section className="sheet stack">
+            <h2>{t("page.settings")}</h2>
+            <MemberConfigRows groupId={groupId} m={m} />
+            <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
+              <button
+                type="button"
+                className="btn mini session-reset"
+                disabled={busyAct !== null}
+                onClick={() => void act("reset")}
+              >
+                <Icon name={resetDone ? "check" : "retry"} size={14} />
+                {resetDone ? t("page.newSessionDone") : t("page.newSession")}
               </button>
             </SettingRow>
-          )}
+          </section>
         </div>
-        {runList}
+
+        <div className="stack">
+          {m.status === "working" && (
+            <CurrentRun
+              groupId={groupId}
+              m={m}
+              busy={busyAct !== null}
+              onStop={() => void act("stop")}
+              onLog={showLog}
+            />
+          )}
+          {lastContext && (
+            <section className="sheet context-sheet stack">
+              <div className="spread">
+                <b>{t("chat:run.usage.context")}</b>
+                <span className="meta">
+                  {amount(lastContext.used)}
+                  {lastContext.size ? ` / ${amount(lastContext.size)}` : ""}
+                </span>
+              </div>
+              {lastContext.size ? (
+                <div className="usage">
+                  <span className="context-bar" style={{ "--percent": contextShown(lastContext) } as CSSProperties} />
+                </div>
+              ) : null}
+            </section>
+          )}
+          {runList}
+        </div>
       </div>
     </div>
   );
@@ -367,9 +440,9 @@ function CurrentRun({
   const { t } = useTranslation("members");
   const { run, recent } = useLiveRun(groupId, m, true);
   return (
-    <div className="block stack">
+    <section className="sheet stack">
       <div className="spread wrap">
-        <h3>{t("page.current")}</h3>
+        <h2>{t("page.current")}</h2>
         {run && <RunMetrics run={run} />}
       </div>
       {run ? <Usage run={run} recent={recent} /> : <ActionLine action={currentAction(m)} />}
@@ -383,7 +456,7 @@ function CurrentRun({
           {t("live.stop")}
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -406,35 +479,39 @@ function runWhen(iso: string) {
   return `${dayLabel(iso)} ${time}`;
 }
 
-/** One run: when, how many steps and how long; its error when it failed. Opens its log. */
+/** One run: when, how many steps, tokens and how long; its error when it failed. Opens its log. */
 function RunRow({ run, open, onToggle }: { run: Run; open: boolean; onToggle: () => void }) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const seconds = useRunSeconds(run);
   // a run that ended without an end time (cut short by a restart) has no length to show
   const timed = run.status === "running" || !!run.ended_at;
   const error = run.error ? runError(run.error) : null;
+  const total = run.tokens ? tokenSum(run.tokens) : 0;
   return (
     <button
       type="button"
       id={`run-${run.id}`}
-      className={`file run-row run-${run.status}`}
+      className={`run-row run-${run.status}`}
       aria-expanded={open}
       title={error ?? t(`run.status.${run.status}`)}
       onClick={onToggle}
     >
-      <Icon name={RUN_ICON[run.status]} size={16} />
-      <b className="run-when">{runWhen(run.started_at)}</b>
-      <b className="clip fill">
-        {t("chat:run.steps", { count: run.steps })}
-        {timed && (
-          <>
-            {" · "}
-            <Duration seconds={seconds} />
-          </>
-        )}
-      </b>
+      <span className="run-chevron" aria-hidden="true">
+        <Icon name="next" size={12} />
+      </span>
+      <span className="run-glyph" aria-hidden="true">
+        <Icon name={RUN_ICON[run.status]} size={15} />
+      </span>
+      <time className="run-when">{runWhen(run.started_at)}</time>
+      <b className="run-steps clip fill">{t("chat:run.steps", { count: run.steps })}</b>
       {error && <small className="alert clip run-error">{error}</small>}
-      <small>{open ? t("common:action.collapse") : t("page.viewLog")}</small>
+      {(total > 0 || timed) && (
+        <span className="run-meta">
+          {total > 0 ? `${amount(total)} ${t("chat:run.tokenUnit")}` : ""}
+          {total > 0 && timed ? " · " : ""}
+          {timed && <Duration seconds={seconds} />}
+        </span>
+      )}
     </button>
   );
 }
