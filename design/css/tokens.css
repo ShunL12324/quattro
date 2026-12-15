@@ -130,6 +130,11 @@
   --panel-head: 40px;
   --panel-row: 36px;
   --member-size: 28px;
+  /* portrait sizes (Avatar size=sm, lg, xl, 2xl); the default is --member-size */
+  --avatar-sm: 20px;
+  --avatar-lg: 40px;
+  --avatar-xl: 56px;
+  --avatar-2xl: 88px;
   --member-active: var(--panel-row);
   --rail-row: var(--panel-row);
   --dialog-pad: var(--section);

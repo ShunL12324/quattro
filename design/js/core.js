@@ -31,7 +31,7 @@
   /** Use the stored form when present. New members receive a form based on their ID. */
   const tile = (m, size = "") => {
     const { form } = m.form ? m : QAvatars.assign(m.id ?? m.name, { lead: m.lead });
-    return `<span class="av ${size}" title="${m.name}">${QAvatars.svg(form)}</span>`;
+    return `<span class="av ${size}" title="${m.name}">${QAvatars.portrait(form)}</span>`;
   };
   /** Working: a neutral dot that breathes beside a name. */
   const workDot = () => `<span class="work-dot" aria-label="工作中"></span>`;
