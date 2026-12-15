@@ -79,8 +79,30 @@ const NUMBER = /(?<![\w.#-])-?\d*\.?\d+(?:px|rem|em|%)?(?![\w%])/g;
 const TIME = /(?<![\w.-])\d*\.?\d+m?s\b/g;
 const EASING = /\b(?:cubic-bezier|steps)\([^)]*\)|\b(?:ease|ease-in|ease-out|ease-in-out)\b/g;
 
-// The type scale's sizes as literals (12px, 14px, …): what the --text-* tokens hold.
-const TEXT_SIZES = [...read(join(designCss, "tokens.css")).matchAll(/--text-[\w-]+:\s*(\d+px)/g)].map((m) => m[1]);
+// The type scale's default sizes as literals (11px, 12px, …): resolved from --ui-size / --chat-size.
+const tokensCss = read(join(designCss, "tokens.css"));
+const baseSizes = Object.fromEntries(
+  [...tokensCss.matchAll(/--(ui|chat)-size:\s*(\d+)px/g)].map((m) => [`--${m[1]}-size`, Number(m[2])]),
+);
+const TEXT_SIZES = [
+  ...new Set(
+    [...tokensCss.matchAll(/--text-[\w-]+:\s*([^;]+);/g)]
+      .map((m) => m[1].trim())
+      .map((val) => {
+        const lit = /^(\d+)px$/.exec(val);
+        if (lit) return `${lit[1]}px`;
+        const ref = /^var\((--(ui|chat)-size)\)$/.exec(val);
+        if (ref && baseSizes[ref[1]] !== undefined) return `${baseSizes[ref[1]]}px`;
+        const calc = /^calc\(var\((--(ui|chat)-size)\)\s*([+-])\s*(\d+)px\)$/.exec(val);
+        if (calc && baseSizes[calc[1]] !== undefined) {
+          const n = baseSizes[calc[1]] + (calc[3] === "+" ? 1 : -1) * Number(calc[4]);
+          return `${n}px`;
+        }
+        return null;
+      })
+      .filter(Boolean),
+  ),
+];
 
 // The governed kinds of property. `design: true` = the design's component CSS has literals of its own
 // for this kind (radii, type sizes, a few colours and timings), so those literals are allowed as well.
