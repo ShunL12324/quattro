@@ -207,7 +207,7 @@ export const SCENARIOS = [
       await tab(page, "任务");
       await page.locator(".task-card:visible").first().click();
       await page.waitForTimeout(600);
-      const out = await snap(await checks(page, all(".panel-col")));
+      const out = await snap(await checks(page, [...all(".reader"), ...all(".panel-col")]));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
@@ -221,17 +221,18 @@ export const SCENARIOS = [
       // a finished turn's run line, unfolded (overlay.mjs lays one under a member's message)
       for (const s of await page.locator(".message details.steps:not([open]) > summary:visible").all()) await s.click();
       await page.waitForTimeout(400);
-      const rRow = await page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue("--r-row").trim(),
-      );
+      const [rRow, rButton] = await page.evaluate(() => {
+        const s = getComputedStyle(document.documentElement);
+        return [s.getPropertyValue("--r-row").trim(), s.getPropertyValue("--r-button").trim()];
+      });
       return checks(page, [
         ...all(".conversation"),
         ["iconCentre", ".event-line, .event-group > summary"],
         ["edges", ".event-line.run-notice", "right", [".event-actions"], "failure notice actions"],
         // the element that paints a row's hover fill has the row's radius (boss #6120, #6179: an
-        // event line's looked square); an event is a capsule, half its 28 px height
+        // event line's looked square)
         ["corners", ".group-row", rRow],
-        ["corners", ".event-text", "14px"],
+        ["corners", ".event-text", rButton],
         ["centred", ".event-line, .event-group > summary", ".stream"],
         // every part of a message starts at its text edge, painted boxes included (boss #6169, #6191)
         [

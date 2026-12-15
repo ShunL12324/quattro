@@ -1,6 +1,6 @@
-// Window chrome (design/js/pages/shell.js `chrome`): brand, the reconnect status in the middle, the update
-// hint and window controls (the whole bar drags the window). On macOS the window keeps its native traffic
-// lights, placed in the bar by the shell (src-tauri/src/mac_titlebar.rs); the brand starts where they end.
+// Window chrome (design/css/window.css, Silver 40926a7): brand + rail toggle on the left,
+// daemon reconnect status in the middle, version switch/update pills and Windows caption buttons
+// on the top-right 24 px band. On macOS, native traffic lights sit in the 44 px band (mac_titlebar.rs).
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -18,8 +18,7 @@ const LIGHTS_GAP = 14;
 /** How long a version switch may take before the title bar mentions it. */
 const SWITCH_QUIET_MS = 10_000;
 
-/** A version switch that takes a while (members finishing their turn): a quiet pill, the details on hover.
- *  A quick switch says nothing. */
+/** A version switch that takes a while (members finishing their turn): a quiet pill, the details on hover. */
 function SwitchHint() {
   const { t } = useTranslation("app");
   const draining = useStore((s) => s.draining && s.connected !== false);
@@ -41,8 +40,7 @@ function SwitchHint() {
   );
 }
 
-/** The daemon connection dropped while the app was in use: said in the bar's empty middle, the link
- *  icon moving until it is back. Nothing else on screen changes. */
+/** The daemon connection dropped while the app was in use: said in the bar's empty middle. */
 function ConnectionStatus() {
   const { t } = useTranslation("app");
   const lost = useStore((s) => s.connected === false && !!s.api);
@@ -84,7 +82,7 @@ function useTrafficLightInset() {
   return inset;
 }
 
-export function TitleBar() {
+export function TitleBar({ railCompact, onToggleRail }: { railCompact: boolean; onToggleRail: () => void }) {
   const { t } = useTranslation("app");
   const [maximized, setMaximized] = useState(false);
   const lights = useTrafficLightInset();
@@ -102,51 +100,68 @@ export function TitleBar() {
       window.removeEventListener("resize", sync);
     };
   }, []);
+
+  const macFullscreen = macLights && lights === 0;
   return (
     <div
-      className={`chrome ${macLights ? "chrome--mac" : ""}`}
+      className={`chrome titlebar ${macLights ? "chrome--mac" : ""} ${macFullscreen ? "chrome--fullscreen" : ""}`}
       style={
-        lights === null ? undefined : ({ "--tb-pad": `${lights > 0 ? lights + LIGHTS_GAP : 20}px` } as CSSProperties)
+        lights === null ? undefined : ({ "--tb-pad": `${lights > 0 ? lights + LIGHTS_GAP : 16}px` } as CSSProperties)
       }
       data-tauri-drag-region
     >
-      <span className="brand" data-tauri-drag-region>
-        <LogoMark size={20} />
-        <Wordmark height={9} />
-      </span>
+      <div className="brand" data-tauri-drag-region>
+        <span className="brand-mark wide" data-tauri-drag-region>
+          <LogoMark size={20} />
+          <Wordmark height={9} />
+        </span>
+        <button
+          type="button"
+          className="ib mini rail-toggle"
+          aria-expanded={!railCompact}
+          aria-label={t("titlebar.toggleRail")}
+          title={t("titlebar.toggleRail")}
+          onClick={onToggleRail}
+        >
+          <Icon name="sidebar" size={18} />
+        </button>
+      </div>
       <ConnectionStatus />
       <div className="tb-right" data-tauri-drag-region>
         <SwitchHint />
         <UpdateButton />
-        {inTauri && !isMac && (
-          <div className="win-btns">
-            <button
-              className="tool"
-              title={t("titlebar.minimize")}
-              aria-label={t("titlebar.minimize")}
-              onClick={async () => (await win()).minimize()}
-            >
-              <Icon name="win-min" size={18} />
-            </button>
-            <button
-              className="tool"
-              title={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
-              aria-label={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
-              onClick={async () => (await win()).toggleMaximize()}
-            >
-              <Icon name={maximized ? "win-restore" : "win-max"} size={18} />
-            </button>
-            <button
-              className="tool close"
-              title={t("titlebar.close")}
-              aria-label={t("titlebar.close")}
-              onClick={async () => (await win()).close()}
-            >
-              <Icon name="win-close" size={18} />
-            </button>
-          </div>
-        )}
       </div>
+      {inTauri && !isMac && (
+        <div className="win-btns windows">
+          <button
+            type="button"
+            className="ib"
+            title={t("titlebar.minimize")}
+            aria-label={t("titlebar.minimize")}
+            onClick={async () => (await win()).minimize()}
+          >
+            <Icon name="win-min" size={16} />
+          </button>
+          <button
+            type="button"
+            className="ib"
+            title={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
+            aria-label={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
+            onClick={async () => (await win()).toggleMaximize()}
+          >
+            <Icon name={maximized ? "win-restore" : "win-max"} size={16} />
+          </button>
+          <button
+            type="button"
+            className="ib close"
+            title={t("titlebar.close")}
+            aria-label={t("titlebar.close")}
+            onClick={async () => (await win()).close()}
+          >
+            <Icon name="win-close" size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

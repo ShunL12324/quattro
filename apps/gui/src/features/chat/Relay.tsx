@@ -54,7 +54,7 @@ export function RelayAvatar({ from, groupId }: { from: { group: string; computer
     >
       <GroupMark id={target ?? `${from.computer ?? ""}:${from.group}`} />
       <span className="relay-badge">
-        <Icon name="link" size={12} />
+        <Icon name="link" size={11} />
       </span>
     </button>
   );
@@ -76,11 +76,11 @@ export function RelayFrom({ m, groupId }: { m: Message; groupId: number }) {
   );
 }
 
-const STATE_ICON: Record<RelayState, "check" | "clock" | "warning"> = {
+const STATE_ICON: Record<RelayState, "check" | "clock" | "error"> = {
   delivered: "check",
   sent: "check",
   held: "clock",
-  failed: "warning",
+  failed: "error",
 };
 
 /** "→ targets" on the sender's copy of a message to other groups, each with how far it got. */

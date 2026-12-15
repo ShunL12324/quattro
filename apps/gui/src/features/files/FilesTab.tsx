@@ -156,13 +156,24 @@ function Tree({
 }) {
   const { t } = useTranslation("files");
   const host = useRef<HTMLDivElement>(null);
-  // a folder just opened: its contents arrive under it (once read), the row chosen comes into view
+  // a folder just opened: its contents arrive under it (once read), the row chosen comes into view.
+  // Only reveal when `current` actually changes (or a crumb was clicked), not when Activity
+  // reconnects effects on a tab switch or background refresh updates `entries` (#561).
   const opened = useRef<string | null>(null);
+  const revealed = useRef("");
+  const wantReveal = useRef(false);
   useLayoutEffect(() => {
     const el = host.current;
     if (!el) return;
-    const row = el.querySelector<HTMLElement>(`[data-path="${CSS.escape(current)}"]`);
-    row?.scrollIntoView({ block: "nearest" });
+    const row = current ? el.querySelector<HTMLElement>(`[data-path="${CSS.escape(current)}"]`) : null;
+    if (row && (wantReveal.current || current !== revealed.current)) {
+      wantReveal.current = false;
+      revealed.current = current;
+      row.scrollIntoView({ block: "nearest" });
+    } else if (!current) {
+      wantReveal.current = false;
+      revealed.current = "";
+    }
     const dir = opened.current;
     if (dir === null || !entries[dir]) return;
     opened.current = null;
@@ -174,7 +185,16 @@ function Tree({
   const keys = at ? at.split("/") : [];
   const path = (j: number) => keys.slice(0, j + 1).join("/");
   const crumb = (label: string, to: string, title?: string) => (
-    <button key={to} type="button" className="crumb" title={title ?? label} onClick={() => onReach(to)}>
+    <button
+      key={to}
+      type="button"
+      className="crumb"
+      title={title ?? label}
+      onClick={() => {
+        wantReveal.current = true;
+        onReach(to);
+      }}
+    >
       {label}
     </button>
   );

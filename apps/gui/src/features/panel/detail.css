@@ -1,49 +1,32 @@
-/* A detail inside a side-panel tab (Detail.tsx; design/css/pages.css .detail): the way back and
- * its tools, a title, a quiet line, the body, the actions. */
+/* Main-area reader detail (Detail.tsx -> .reader .paper-content) and panel section titles. */
 .pdetail {
   display: flex;
   flex-direction: column;
-  gap: var(--md);
+  gap: var(--u5);
   min-width: 0;
-  padding: var(--sm) var(--row-pad) var(--md);
-  color: var(--text-2);
-}
-
-.pdetail-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--xs);
-  min-height: var(--compact);
-}
-
-.pdetail-back {
-  margin-left: calc(-1 * var(--sm));
-}
-
-/* "← 任务": the arrow points back */
-.pdetail-back.back-arrow svg {
-  rotate: 180deg;
+  padding: 0;
+  color: var(--muted);
 }
 
 .pdetail-title {
   margin: 0;
-  font: var(--heading);
-  color: var(--text-1);
+  font: var(--display);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .pdetail-sub {
-  margin-top: calc(-1 * var(--sm));
+  margin-top: calc(-1 * var(--u3));
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-3);
+  color: var(--dim);
   overflow-wrap: anywhere;
 }
 
 .pdetail-body {
   display: flex;
   flex-direction: column;
-  gap: var(--md);
+  gap: var(--u5);
   min-width: 0;
 }
 
@@ -51,7 +34,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sm);
+  gap: var(--u4);
+  padding-top: var(--u2);
+}
+
+/* MemberPage mounted inside the main-area reader shares .reader-scroll as the single scroller. */
+.reader .profile {
+  overflow: visible;
+}
+
+.reader .profile-in {
+  padding: 0;
 }
 
 /* A section heading inside a tab: the label, then its count or tools at the far end. */
@@ -68,19 +61,17 @@
 }
 
 .section-title b {
-  font: var(--item);
-  font-weight: var(--weight-medium);
-  color: var(--text-1);
+  font: var(--heading);
+  color: var(--ink);
 }
 
 .section-title small {
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-3);
+  color: var(--dim);
 }
 
-/* A task's detail is pushed in the panel's own width (TasksTab.tsx): the list leaves 16 px to the
- * left as the detail comes in from 16 px right; going back reverses both. */
+/* Retained for TasksTab's list transition until D6 updates TasksTab. */
 .push-in {
   animation: push-in var(--step) var(--ease) both;
 }
