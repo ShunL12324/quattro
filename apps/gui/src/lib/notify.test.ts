@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { initialPrefs, setPref, shouldNotifyMessage } from "./prefs";
+import {
+  CHAT_SIZE_MAX,
+  CHAT_SIZE_MIN,
+  clampFontSize,
+  DEFAULT_CHAT_SIZE,
+  DEFAULT_UI_SIZE,
+  initialPrefs,
+  setPref,
+  shouldNotifyMessage,
+  UI_SIZE_MAX,
+  UI_SIZE_MIN,
+} from "./prefs";
 
 const chat = { kind: "chat", sender: "mira", mentions: [] };
 const mention = { kind: "chat", sender: "mira", mentions: ["boss"] };
@@ -38,5 +49,23 @@ describe("shouldNotifyMessage", () => {
     expect(initialPrefs().notifySound).toBe(false);
     setPref("notify", "mentions");
     setPref("notifySound", true);
+  });
+
+  it("clamps, persists, and applies UI and chat font sizes to root CSS variables", () => {
+    expect(clampFontSize("10", UI_SIZE_MIN, UI_SIZE_MAX, DEFAULT_UI_SIZE)).toBe(UI_SIZE_MIN);
+    expect(clampFontSize("99", CHAT_SIZE_MIN, CHAT_SIZE_MAX, DEFAULT_CHAT_SIZE)).toBe(CHAT_SIZE_MAX);
+    expect(clampFontSize("bad", UI_SIZE_MIN, UI_SIZE_MAX, DEFAULT_UI_SIZE)).toBe(DEFAULT_UI_SIZE);
+
+    setPref("uiSize", 16);
+    setPref("chatSize", 20);
+    expect(initialPrefs().uiSize).toBe(16);
+    expect(initialPrefs().chatSize).toBe(20);
+    expect(document.documentElement.style.getPropertyValue("--ui-size")).toBe("16px");
+    expect(document.documentElement.style.getPropertyValue("--chat-size")).toBe("20px");
+
+    setPref("uiSize", DEFAULT_UI_SIZE);
+    setPref("chatSize", DEFAULT_CHAT_SIZE);
+    expect(document.documentElement.style.getPropertyValue("--ui-size")).toBe("");
+    expect(document.documentElement.style.getPropertyValue("--chat-size")).toBe("");
   });
 });

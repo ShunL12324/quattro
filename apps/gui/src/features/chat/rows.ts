@@ -4,6 +4,7 @@
 import type { Message } from "../../lib/api";
 import { dayKey } from "../../lib/format";
 import { noticeOf } from "../../lib/notice";
+import { DEFAULT_CHAT_SIZE } from "../../lib/prefs";
 
 export type Row =
   /** The day's divider before `m`, its first message. */
@@ -57,23 +58,26 @@ const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 const WIDE = /[⺀-鿿豈-﫿＀-￯]/g;
 
 /**
- * A first guess at a row's height (px, with the space above it), from its data: close enough that the
- * scrollbar and paging behave before the row has been drawn and measured once.
+ * A first guess at a row's height (px, with the space above it), from its data and the current chat
+ * font size: close enough that the scrollbar, paging and end-pinning behave before each row has been
+ * drawn and measured once.
  */
-export function estimateRow(row: Row, width: number): number {
+export function estimateRow(row: Row, width: number, chatSize = DEFAULT_CHAT_SIZE): number {
   const gap = row.kind !== "day" && row.tight ? 4 : 24;
   if (row.kind !== "message") return gap + 28;
   const m = row.m;
   if (m.kind === "system") return gap + 28;
   const own = m.sender === "boss";
-  // a line holds about one wide character per 15 px, or two narrow ones
-  const perLine = Math.max(10, ((own ? width * 0.86 : width - 48) - 24) / 15);
+  // matches design/css/tokens.css --line-chat: calc(var(--chat-size) * 1.5 + 1px)
+  const line = chatSize * 1.5 + 1;
+  // a line holds about one wide character per chatSize px, or two narrow ones
+  const perLine = Math.max(8, ((own ? width * 0.86 : width - 48) - 24) / chatSize);
   let lines = 0;
   for (const para of (m.text || "").split("\n")) {
     const wide = para.match(WIDE)?.length ?? 0;
     lines += Math.max(1, Math.ceil((wide + (para.length - wide) / 2) / perLine));
   }
-  let h = gap + (own ? 16 + 24 : 26) + lines * 24;
+  let h = gap + (own ? 16 + 24 : 26) + lines * line;
   if (m.kind === "ask") h += 220;
   for (const a of m.attachments) h += IMAGE.test(a) ? 300 : 44;
   h += ((m.text || "").match(/!\[[^\]]*\]\(attachment:/g)?.length ?? 0) * 300;
