@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import type { Run } from "../../lib/api";
 import { fileName } from "../../lib/format";
-import { ActionLine, Roll, RunMetrics } from "../runs/RunParts";
+import { amount, contextShown, exact, tokenSum, useDuration, useRunSeconds } from "../runs/format";
+import { ActionLine, Roll } from "../runs/RunParts";
 import { useNow } from "./runs";
 
 /** Brings an opened steps list into view as it grows (design/js/interactions.js, toggle): only the
@@ -39,35 +40,80 @@ function reveal(steps: HTMLDetailsElement) {
 }
 
 export function Steps({ run }: { run: Run }) {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "common"]);
   const live = run.status === "running";
   const now = useNow(live);
+  const duration = useDuration();
+  const seconds = useRunSeconds(run, now);
+  const elapsed = duration(seconds);
+  const total = run.tokens ? tokenSum(run.tokens) : 0;
   const recent = run.recent ?? [];
+  const sep = t("common:listSeparator");
   return (
     <details className="steps" onToggle={(e) => reveal(e.currentTarget)}>
       <summary className="steps-head" title={t("run.recent")}>
         {live ? (
           <span className="rhythm">
-            <Icon name="steps" size={16} />
+            <Icon name="steps" size={15} />
             {t("run.live")}
           </span>
         ) : (
-          <Icon name="steps" size={16} />
+          <Icon name="steps" size={15} />
         )}
         <span>
           <Roll as="span" value={run.steps} /> {t("run.stepUnit", { count: run.steps })}
         </span>
-        <Icon name="chevron-right" size={14} />
+        <span className="steps-sep" aria-hidden="true">
+          ·
+        </span>
+        <time>{elapsed}</time>
+        <Icon name="chevron-right" size={12} />
       </summary>
       <div className="steps-list">
-        <div className="line wrap">
-          <RunMetrics run={run} now={now} />
-          {run.files.length > 0 && <span className="steps-files">{t("run.files", { count: run.files.length })}</span>}
+        <div className="between">
+          <span className="steps-status line">
+            <span className="good">
+              <Icon name={live ? "activity" : "done"} size={15} />
+            </span>
+            {live ? t("run.live") : t("run.done")}
+          </span>
+          <time>{elapsed}</time>
         </div>
-        {run.files.length > 0 && <small className="step-files">{run.files.map(fileName).join(" · ")}</small>}
-        {recent.map((a, i) => (
-          <ActionLine key={i} action={a} />
-        ))}
+        {(run.context || run.files.length > 0) && (
+          <div className="steps-meta">
+            {run.context && (
+              <span>
+                {t("run.context")} {contextShown(run.context)}
+              </span>
+            )}
+            {run.context && run.files.length > 0 && " · "}
+            {run.files.length > 0 && (
+              <span title={run.files.join("\n")}>
+                {t("run.files", { count: run.files.length })}: {run.files.map(fileName).join(sep)}
+              </span>
+            )}
+          </div>
+        )}
+        {recent.length > 0 && (
+          <div className="steps-trace">
+            {recent.map((a, i) => (
+              <ActionLine key={i} action={a} />
+            ))}
+          </div>
+        )}
+        <div className="between steps-foot">
+          <span>
+            {t("run.steps", { count: run.steps })}
+            {total > 0 && (
+              <>
+                {" · "}
+                <span title={t("run.tokensTitle", { n: exact(total) })}>
+                  {amount(total)} {t("run.tokenUnit")}
+                </span>
+              </>
+            )}
+          </span>
+        </div>
       </div>
     </details>
   );

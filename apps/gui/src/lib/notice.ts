@@ -47,13 +47,19 @@ const who = (name: string) => (name === "boss" ? i18n.t("common:role.you") : nam
 /** The first card a member's own note names ("#card-138: take sample 2 …" → "138"). */
 const cardOf = (note: string) => note.match(/#card-(\d+)/)?.[1];
 
-/** How each notice reads: one line, and the full text on demand when the line leaves values out. */
+/** How each notice reads: one line, optional tone, and the full text on demand when the line leaves values out. */
+export type NoticeTone = "bad" | "warn" | "";
 const NOTICES: {
-  [C in NoticeCode]: { icon: string; text: (p: NoticeParams[C]) => string; detail?: (p: NoticeParams[C]) => string };
+  [C in NoticeCode]: {
+    icon: string;
+    tone?: NoticeTone;
+    text: (p: NoticeParams[C]) => string;
+    detail?: (p: NoticeParams[C]) => string;
+  };
 } = {
-  relay_failed: { icon: "warning", text: (p) => i18n.t("notices:relay_failed", p) },
+  relay_failed: { icon: "offline", tone: "bad", text: (p) => i18n.t("notices:relay_failed", p) },
   member_joined: {
-    icon: "recruit",
+    icon: "invite",
     text: ({ by, member, engine, model, role }) => {
       const setup = model ? `${engine} · ${model}` : engine;
       return role
@@ -62,20 +68,22 @@ const NOTICES: {
     },
   },
   member_left: {
-    icon: "person",
+    icon: "leave",
     text: ({ by, member }) => i18n.t("notices:member_left", { by: who(by), member }),
   },
   member_rejoined: {
-    icon: "recruit",
+    icon: "restore",
     text: ({ by, member, memory }) =>
       i18n.t("notices:member_rejoined", { by: who(by), member, context: memory ? undefined : "fresh" }),
   },
   chain_paused: {
     icon: "pause",
+    tone: "warn",
     text: ({ count }) => i18n.t("notices:chain_paused", { count }),
   },
   turn_failed: {
-    icon: "warning",
+    icon: "error",
+    tone: "bad",
     text: ({ member, error }) => i18n.t("notices:turn_failed", { member, error }),
   },
   card_ready: {
@@ -86,11 +94,11 @@ const NOTICES: {
         : i18n.t("notices:card_ready", { done, card, title, context: "nobody" }),
   },
   card_assigned: {
-    icon: "tasks",
+    icon: "person",
     text: ({ card, title, member }) => i18n.t("notices:card_assigned", { card, title, member }),
   },
   card_children_done: {
-    icon: "check",
+    icon: "done",
     text: ({ card, title }) => i18n.t("notices:card_children_done", { card, title }),
   },
   reloaded: {
@@ -98,20 +106,20 @@ const NOTICES: {
     text: ({ member }) => i18n.t("notices:reloaded", { member }),
   },
   library_renamed: {
-    icon: "file",
+    icon: "edit",
     text: ({ by, from, to }) => i18n.t("notices:library_renamed", { by: who(by), from, to }),
   },
   library_moved_to: {
-    icon: "file",
+    icon: "folder",
     text: ({ by, count, folder }) =>
       i18n.t("notices:library_moved_to", { by: who(by), count, folder: folder || i18n.t("library:topLevel") }),
   },
   library_batch_moved: {
-    icon: "file",
+    icon: "forward",
     text: ({ by, count }) => i18n.t("notices:library_batch_moved", { by: who(by), count }),
   },
   library_batch_renamed: {
-    icon: "file",
+    icon: "edit",
     text: ({ by, count }) => i18n.t("notices:library_batch_renamed", { by: who(by), count }),
   },
   library_batch_removed: {
@@ -119,15 +127,15 @@ const NOTICES: {
     text: ({ by, count }) => i18n.t("notices:library_batch_removed", { by: who(by), count }),
   },
   library_batch_recovered: {
-    icon: "file",
+    icon: "undo",
     text: ({ by, count }) => i18n.t("notices:library_batch_recovered", { by: who(by), count }),
   },
   library_batch_organized: {
-    icon: "file",
+    icon: "layers",
     text: ({ by, count }) => i18n.t("notices:library_batch_organized", { by: who(by), count }),
   },
   library_added: {
-    icon: "file",
+    icon: "newFile",
     // a file without a summary (an image, a PDF) is named alone
     text: ({ by, name, summary }) =>
       summary
@@ -135,7 +143,7 @@ const NOTICES: {
         : i18n.t("notices:library_added_file", { by: who(by), name }),
   },
   library_updated: {
-    icon: "file",
+    icon: "book",
     text: ({ by, name, summary }) =>
       summary
         ? i18n.t("notices:library_updated", { by: who(by), name, summary })
@@ -147,16 +155,18 @@ const NOTICES: {
   },
   leftovers_on_done: {
     icon: "warning",
+    tone: "warn",
     text: ({ card, member, items }) => i18n.t("notices:leftovers_on_done", { card, member, items: items.join("; ") }),
   },
   leftovers_on_dismiss: {
     icon: "warning",
+    tone: "warn",
     text: ({ member, items }) => i18n.t("notices:leftovers_on_dismiss", { member, items: items.join("; ") }),
   },
   // a member's own wake-up (`quattro wake`): its note is written for itself (paths, numbers), so the
   // line says only who is back and on which card; the note, and when or why it fired, on demand
   wake_time: {
-    icon: "clock",
+    icon: "timer",
     text: ({ member, note }) => {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_back_card", { member, card }) : i18n.t("notices:wake_back", { member });
@@ -176,7 +186,8 @@ const NOTICES: {
       i18n.t("notices:wake_condition", { member, id, note, at, count: checks }),
   },
   wake_failed: {
-    icon: "warning",
+    icon: "error",
+    tone: "bad",
     text: ({ member, note }) => {
       const card = cardOf(note);
       return card ? i18n.t("notices:wake_lost_card", { member, card }) : i18n.t("notices:wake_lost", { member });
@@ -184,7 +195,7 @@ const NOTICES: {
     detail: ({ member, id, note, why }) => i18n.t("notices:wake_failed", { member, id, note, why }),
   },
   library_restored: {
-    icon: "file",
+    icon: "history",
     text: ({ by, name }) => i18n.t("notices:library_restored", { by: who(by), name }),
   },
 };
@@ -233,6 +244,9 @@ export function noticeDetail(n: Notice | null): string | null {
 
 /** A notice's icon: what happened, at a glance. */
 export const noticeIcon = (n: Notice | null) => (n ? NOTICES[n.code].icon : "bell");
+
+/** A notice's semantic tone ("bad" for failures, "warn" for cautions, "" for neutral). */
+export const noticeTone = (n: Notice | null): NoticeTone => (n ? (NOTICES[n.code].tone ?? "") : "");
 
 /** What kind of event a notice is, in words (派发任务, 定时叫醒 …): the first line of its tip. */
 export const noticeKind = (n: Notice | null) => i18n.t(`notices:kind.${n ? n.code : "plain"}`);

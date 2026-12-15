@@ -99,6 +99,7 @@
     "stepUnit_other": "步",
     "tokenUnit": "tokens",
     "live": "进行中",
+    "done": "本轮已完成",
     "files_other": "{{count}} 个文件",
     "recent": "查看最近步骤",
     "preparing": "正在准备",
