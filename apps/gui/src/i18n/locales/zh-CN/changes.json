@@ -56,5 +56,19 @@
     "compare": "差异",
     "before": "修改前",
     "after": "修改后"
+  },
+  "graph": {
+    "title": "提交图谱",
+    "empty": "还没有提交记录",
+    "loading": "正在读取提交图谱…",
+    "loadMore": "加载更多提交",
+    "loadingMore": "正在加载…",
+    "refresh": "刷新提交图谱",
+    "repo": "仓库",
+    "copyShort": "复制短哈希",
+    "copyFull": "复制完整哈希",
+    "openDiff": "查看差异",
+    "actions": "提交操作",
+    "worktreeTitle": "{{branch}} · {{owner}}"
   }
 }

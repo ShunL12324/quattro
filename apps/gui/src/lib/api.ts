@@ -475,6 +475,43 @@ export interface Commit {
   /** ISO 8601 commit time (shown relative, in the app's language); older daemons send only `when`. */
   committed_at?: string;
 }
+export interface GraphRef {
+  kind: "head" | "branch" | "remote" | "tag";
+  name: string;
+  head?: boolean;
+  owner?: string;
+}
+export interface GraphCommit {
+  sha: string;
+  short: string;
+  parents: string[];
+  subject: string;
+  author: string;
+  committed_at: string;
+  refs: GraphRef[];
+  is_head?: boolean;
+}
+export interface GraphWorktree {
+  path: string;
+  branch: string;
+  owner?: string;
+  head: string;
+}
+export interface GraphRootOption {
+  path: string;
+  name: string;
+  kind: "repo" | "nested" | "submodule" | "worktree";
+}
+export interface Graph {
+  root: string;
+  root_name: string;
+  roots: GraphRootOption[];
+  head: string | null;
+  worktrees: GraphWorktree[];
+  commits: GraphCommit[];
+  has_more: boolean;
+  next_before: string | null;
+}
 /** One entry of a folder in the group's directory (the 文件 tab's tree). */
 export interface TreeEntry {
   name: string;
@@ -625,6 +662,14 @@ export class Api {
     );
   diff = (id: number, root: string, what: string, file?: string) =>
     this.gcall<{ text: string }>("GET", id, `/diff?${new URLSearchParams({ root, what, ...(file ? { file } : {}) })}`);
+  graph = (id: number, opts: { root?: string; limit?: number; before?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.root) q.set("root", opts.root);
+    if (opts.limit) q.set("limit", String(opts.limit));
+    if (opts.before) q.set("before", opts.before);
+    const qs = q.toString();
+    return this.gcall<Graph>("GET", id, `/graph${qs ? `?${qs}` : ""}`);
+  };
   /** Where an attachment's bytes are served (image previews, opening it in a browser). */
   attachmentUrl = (id: number, path: string) => this.url(this.g(id, `/attachments?${new URLSearchParams({ path })}`));
   /** An attachment by its stored name (`attachment:<name>` in a message). */

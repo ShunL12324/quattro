@@ -237,6 +237,20 @@ export interface Resources {
       "before": "Before";
       "after": "After";
     };
+    "graph": {
+      "title": "Git graph";
+      "empty": "No commits yet";
+      "loading": "Loading commit graph…";
+      "loadMore": "Load more commits";
+      "loadingMore": "Loading…";
+      "refresh": "Refresh commit graph";
+      "repo": "Repository";
+      "copyShort": "Copy short hash";
+      "copyFull": "Copy full hash";
+      "openDiff": "View diff";
+      "actions": "Commit actions";
+      "worktreeTitle": "{{branch}} · {{owner}}";
+    };
   };
   "chat": {
     "emptyTitle": "Start the conversation";
@@ -800,6 +814,7 @@ export interface Resources {
       "label": "Group panel";
       "tasks": "Tasks";
       "changes": "Changes";
+      "graph": "Graph";
       "files": "Files";
       "library": "Library";
       "settings": "Settings";
