@@ -20,6 +20,26 @@
 .av--2xl {
   --s: var(--avatar-2xl);
 }
+/* Working: an arc turns around the portrait, the same mark as a working member's row (gauge.css).
+   Nothing marks an idle portrait; with reduced motion the arc stays still (base.css). */
+.av.is-working {
+  position: relative;
+  overflow: visible;
+}
+.av.is-working::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1.5 * var(--hair));
+  border: var(--hair) solid transparent;
+  border-top-color: var(--text-2);
+  border-right-color: var(--text-2);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .av.is-working::after {
+    animation: turn var(--live-turn) linear infinite;
+  }
+}
 /* A portrait: a silver form pre-rendered for each theme (design/js/lib/avatars.js). */
 .av .form {
   display: block;

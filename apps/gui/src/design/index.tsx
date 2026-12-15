@@ -69,13 +69,14 @@ export function Avatar({
   seed,
   size = "md",
   title,
-  typing = false,
+  working = false,
 }: {
   form?: string;
   seed?: string;
   size?: keyof typeof SIZES;
   title?: string;
-  typing?: boolean;
+  /** the member is working: the kit's turning arc (design/css/identity.css .av.is-working) */
+  working?: boolean;
 }) {
   const html = useMemo(() => {
     const resolved = form || (seed ? avatars().assign(seed, {}).form : "");
@@ -83,7 +84,7 @@ export function Avatar({
   }, [form, seed]);
   return (
     <span
-      className={`av ${SIZES[size]} ${typing ? "is-typing" : ""}`}
+      className={`av ${SIZES[size]} ${working ? "is-working" : ""}`}
       title={title}
       // a portrait with a title stands for that member; one beside the name is decoration
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}

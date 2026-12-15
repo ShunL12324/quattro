@@ -82,7 +82,7 @@ export function TaskDetail({ card }: { card: Card }) {
                 form={forms[card.assignee]}
                 seed={`${card.group_id}:${card.assignee}`}
                 size="sm"
-                typing={!done && busy.has(card.assignee)}
+                working={!done && busy.has(card.assignee)}
               />
               <span>{card.assignee}</span>
               {owner && <EngineMark id={owner.engine} size={12} />}
