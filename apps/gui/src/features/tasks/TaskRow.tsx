@@ -37,9 +37,12 @@ export function TaskRow({
   const owner = card.assignee ?? t("unassigned");
   const waiting = done ? [] : (card.waiting_on ?? []);
 
-  // a card pointed at (left its detail, or named elsewhere) comes into view
+  // a card pointed at (left its detail, or named elsewhere) comes into view; skip Activity reconnects
+  // when returning to the tab with the same card already marked (#561)
+  const wasMarked = useRef(false);
   useEffect(() => {
-    if (marked) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (marked && !wasMarked.current) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    wasMarked.current = marked;
   }, [marked]);
 
   return (
