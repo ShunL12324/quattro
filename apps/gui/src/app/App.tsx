@@ -23,10 +23,11 @@ import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
 import { setReaderHost, useReaderState } from "../features/panel/reader";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
-import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
+import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader, PanelToggle, ReaderHeader } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
+import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups, OfflineBanner } from "./Launch";
 import { NewGroup } from "./NewGroup";
 import { isMac } from "./platform";
@@ -156,12 +157,8 @@ export default function App() {
     }
   };
 
-  // D3 hook: 待我决定 inbox entry in Rail. Until D3 adds the cross-group Inbox dialog,
-  // jump straight to the first group with waiting decisions (if any).
-  const handleOpenInbox = useCallback(() => {
-    const waiting = getState().groups.find((g) => (g.waiting ?? 0) > 0);
-    if (waiting) void actions.open(waiting.id);
-  }, []);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const handleOpenInbox = useCallback(() => setInboxOpen(true), []);
 
   useEffect(() => {
     let alive = true;
@@ -317,6 +314,7 @@ export default function App() {
           </button>
         </div>
       )}
+      {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}
       <ImageViewer />

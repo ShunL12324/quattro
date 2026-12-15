@@ -266,100 +266,7 @@ summary.steps-head {
   align-items: center;
 }
 
-/* ------------------------------------------------------------------ decisions */
-
-.decision {
-  display: flex;
-  flex-direction: column;
-}
-
-.decision .attention {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  color: var(--signal);
-}
-
-.decision h3 {
-  margin: 0;
-  color: var(--text-1);
-}
-
-.decision-body {
-  font: var(--control);
-  font-weight: 400;
-  line-height: var(--line-reading);
-  color: var(--text-3);
-}
-
-.decision-text {
-  font: var(--reading);
-  color: var(--text-2);
-}
-
-.decision[aria-busy="true"] .ic-stage-active {
-  animation: q-spin 0.9s linear infinite;
-}
-
-/* answered: one line in place, the question behind it */
-.decision.answered {
-  display: block;
-}
-
-.decision.answered > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  margin: calc(-1 * var(--xs)) calc(-1 * var(--sm));
-  padding: var(--xs) var(--sm);
-  border-radius: var(--r-button);
-  cursor: pointer;
-}
-
-.decision.answered > summary:hover {
-  background: var(--surface-hover);
-  color: var(--text-1);
-}
-
-.decision-done {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-}
-
-/* expanded: the question, its options and the whole answer, below a hairline */
-.decision.answered .answer-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sm);
-  margin-top: var(--md);
-  padding-top: var(--md);
-  border-top: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-
-.answer-options {
-  margin: 0;
-  padding-inline-start: var(--xl);
-}
-
-.answer-options small {
-  margin-left: var(--sm);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.answer-given {
-  color: var(--text-1);
-}
-
-.answer-given > small {
-  display: block;
-  font: var(--meta);
-  color: var(--text-3);
-}
+/* ------------------------------------------------------------------ decisions (kit: design/css/decision.css) */
 
 /* ------------------------------------------------------------------ attachments, chips */
 
@@ -531,10 +438,6 @@ summary.steps-head {
 
   .message {
     gap: var(--u4);
-  }
-
-  .decision {
-    padding: var(--u6);
   }
 
   .steps .metrics {

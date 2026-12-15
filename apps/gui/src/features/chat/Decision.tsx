@@ -1,8 +1,8 @@
-// A decision the lead asks the boss for (design/js/pages/main.js decision(), choreography.js respond()):
-// the question, its options A/B… with the recommended one marked, a 其他回复 entry in the card (typing
-// there and picking an option exclude each other: one answer) and 确认答复. Once answered it folds into one line in place (the answer cut to fit); expanding it shows
-// the question, its options and the whole answer. A decision without options (`ask` null, older ones)
-// shows its whole text and the same entry (回复), and once answered only what is known: no options are guessed.
+// A decision the lead asks the boss for (Silver design/css/decision.css):
+// the heading row (待你决定 + optional right-side 查看说明 toggle), question, options A/B… with
+// the recommended one marked, a sunken 其他想法 reply entry in the card (typing there and picking
+// an option exclude each other: one answer) and primary 确认. Once answered it folds into one line
+// in place with the settle animation; expanding it shows the question, its options and the answer.
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -36,6 +36,8 @@ export function Decision({
   choice,
   reply,
   names,
+  heading = "h3",
+  onAnswered,
 }: {
   m: Message;
   groupId: number;
@@ -46,17 +48,23 @@ export function Decision({
   /** The boss's answer in words (their reply to it), when not an option. */
   reply?: string;
   names: Set<string>;
+  /** Heading tag for the question ("h3" in chat stream, "h2" in cross-group inbox). */
+  heading?: "h2" | "h3";
+  /** Optional hook called right after the boss's answer is posted. */
+  onAnswered?: (choice?: string, reply?: string) => void;
 }) {
   const { t } = useTranslation("chat");
   const api = useStore((s) => s.api);
   const [picked, setPicked] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showContext, setShowContext] = useState(false);
   const card = useRef<HTMLElement & HTMLDetailsElement>(null);
   const entry = useRef<HTMLTextAreaElement>(null);
   const openHeight = useRef(0);
   const ask = m.ask;
   const answered = !waiting || choice !== undefined;
+  const Heading = heading;
 
   // answered while on screen: the card settles into its one line (design's respond())
   useLayoutEffect(() => {
@@ -72,8 +80,8 @@ export function Decision({
     animate(
       el,
       [
-        { height: `${from}px`, borderRadius: "24px" },
-        { height: `${el.offsetHeight}px`, borderRadius: "18px" },
+        { height: `${from}px`, borderRadius: "14px" },
+        { height: `${el.offsetHeight}px`, borderRadius: "10px" },
       ],
       "shift",
       "flow",
@@ -88,7 +96,9 @@ export function Decision({
     const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
     const line = (
       <span className="decision-done">
-        <Icon name="check" size={16} />
+        <span className="decision-done-icon">
+          <Icon name="done" size={16} />
+        </span>
         <span className="clip">
           {answer ? t("decision.answeredWith", { choice: plain(answer) }) : t("decision.answered")}
         </span>
@@ -104,7 +114,7 @@ export function Decision({
         <div className="decision-body answer-body">
           {ask ? (
             <>
-              <h3>{plain(question, true)}</h3>
+              <Heading>{plain(question, true)}</Heading>
               {context && <MarkdownBody text={context} names={names} />}
               <ol className="answer-options" type="A">
                 {ask.options.map((o) => (
@@ -140,6 +150,7 @@ export function Decision({
       await (words
         ? api.post(groupId, words, { reply_to: m.id })
         : api.post(groupId, "", { reply_to: m.id, choice: picked! }));
+      onAnswered?.(words ? undefined : (picked ?? undefined), words || undefined);
     } catch (e) {
       actions.fail(errorText(e));
       setBusy(false);
@@ -148,7 +159,6 @@ export function Decision({
   const foot = (
     <div className="decision-foot" inert={busy}>
       <label className="decision-entry">
-        <Icon name="edit" />
         <textarea
           ref={entry}
           className="decision-reply"
@@ -174,46 +184,55 @@ export function Decision({
           }}
         />
       </label>
-      <button type="button" className="btn" disabled={!ready} onClick={confirm}>
-        <Icon name={busy ? "stage-active" : "send"} size={16} />
+      <button type="button" className="btn primary" disabled={!ready} onClick={confirm}>
+        {busy && <Icon name="stage-active" size={15} />}
         {busy ? t("decision.sending") : t("decision.confirm")}
       </button>
     </div>
   );
   const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
+  const canFold = !!ask && !!context && foldable(context);
+  const useGrid = !!ask && ask.options.length === 2 && ask.options.every((o) => o.label.length <= 16);
   return (
     <section className="decision open" ref={card} aria-busy={busy} aria-label={t("decision.label")}>
-      <span className="attention">
-        <Icon name="beacon" size={16} />
-        {t("decision.waiting")}
-      </span>
+      <div className="decision-heading">
+        <span className="decision-status">
+          <Icon name="beacon" size={16} />
+          {t("decision.waiting")}
+        </span>
+        {canFold && (
+          <button
+            type="button"
+            className="decision-explain"
+            aria-expanded={showContext}
+            onClick={() => setShowContext((v) => !v)}
+          >
+            {t("decision.more")}
+            <Icon name="chevron-down" size={12} />
+          </button>
+        )}
+      </div>
       {ask ? (
         <>
-          <h3>{plain(question, true)}</h3>
-          {context &&
-            (foldable(context) ? (
-              <details className="extra-info">
-                <summary className="line">
-                  <Icon name="chevron-right" size={14} />
-                  {t("decision.more")}
-                </summary>
-                <div className="decision-body">
-                  <MarkdownBody text={context} names={names} />
-                </div>
-              </details>
-            ) : (
-              <div className="decision-body">
-                <MarkdownBody text={context} names={names} />
-              </div>
-            ))}
+          <Heading>{plain(question, true)}</Heading>
+          {context && (!canFold || showContext) && (
+            <div className="decision-body">
+              <MarkdownBody text={context} names={names} />
+            </div>
+          )}
           <div className="decision-answers">
-            <div className="choices" inert={busy} role="radiogroup" aria-label={t("decision.options")}>
+            <div
+              className={`choices${useGrid ? " choices--grid" : ""}`}
+              inert={busy}
+              role="radiogroup"
+              aria-label={t("decision.options")}
+            >
               {ask.options.map((o, i) => (
                 <button
                   key={o.id}
                   type="button"
                   role="radio"
-                  className="btn choice"
+                  className="choice"
                   aria-checked={picked === o.id}
                   onClick={() => {
                     setPicked(o.id);
@@ -225,7 +244,7 @@ export function Decision({
                   <span className="choice-label">{o.label}</span>
                   {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
                   <span className="choice-mark" aria-hidden="true">
-                    <Icon name="check" />
+                    <Icon name="check" size={14} />
                   </span>
                 </button>
               ))}
