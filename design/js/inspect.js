@@ -184,6 +184,13 @@
       case "folderIn":
         navigate(b);
         break;
+      case "docVersions": {
+        const list = $(".doc-versions", b.closest(".doc-reader"));
+        list.hidden = !list.hidden;
+        b.setAttribute("aria-expanded", String(!list.hidden));
+        if (!list.hidden) arrive(list, 0, -4);
+        break;
+      }
       case "codeTab":
         codeTab(b);
         break;

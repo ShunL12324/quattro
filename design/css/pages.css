@@ -166,6 +166,70 @@
   font: var(--meta);
   color: var(--text-3);
 }
+/* A document row (「银雕」): its name, its summary on one line, then who changed it and when. */
+.library-list .document {
+  padding-block: var(--sm);
+  row-gap: var(--hair);
+}
+.doc-title {
+  font: var(--item);
+  font-weight: var(--weight-medium);
+  color: var(--text-1);
+}
+.doc-byline {
+  min-width: 0;
+  gap: var(--xs);
+  font: var(--meta);
+  color: var(--text-3);
+}
+.doc-byline .av {
+  --s: var(--lg);
+}
+/* the field that narrows the list */
+.library-filter {
+  gap: var(--xs);
+  min-height: var(--compact);
+  margin: 0 var(--row-pad) var(--xs);
+  padding-inline: var(--sm);
+  border-radius: var(--r-button);
+  background: var(--field-bg);
+  box-shadow: inset 0 0 0 var(--stroke) var(--line);
+  color: var(--text-3);
+}
+.library-filter:focus-within {
+  box-shadow: var(--field-focus);
+}
+.library-filter input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: var(--control);
+  color: var(--text-1);
+}
+/* 版本记录 in place under the reader's byline: the current version marked, the earlier ones restorable */
+.doc-versions {
+  padding-bottom: var(--sm);
+  border-bottom: var(--stroke) solid var(--line);
+}
+.doc-version {
+  gap: var(--sm);
+  min-height: var(--panel-row);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-2);
+}
+.doc-version small {
+  font: var(--meta);
+  color: var(--text-3);
+}
+.doc-current {
+  flex: none;
+  padding-inline: var(--xs);
+  border-radius: var(--r-inline);
+  background: var(--selected);
+  color: var(--text-1);
+}
 .library-empty {
   padding: var(--margin) var(--row-pad);
   align-items: center;

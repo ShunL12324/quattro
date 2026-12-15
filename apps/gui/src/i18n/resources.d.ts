@@ -529,6 +529,9 @@ export interface Resources {
     "docActions": "Document actions";
     "versionsLong": "Versions";
     "moveOrDelete": "Rename, move or delete";
+    "filter": "Filter documents";
+    "noMatch": "No matching documents";
+    "current": "Current";
   };
   "members": {
     "list": {
