@@ -103,7 +103,7 @@ export function GroupHeader() {
             type="button"
             className="host-button"
             {...tip(`${host.name} · ${host.address}`)}
-            onClick={() => actions.appSettings(true)}
+            onClick={() => actions.appSettings("remote")}
           >
             <HostLabel host={host} />
           </button>
