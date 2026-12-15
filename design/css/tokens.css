@@ -415,7 +415,14 @@
   --settle: var(--ease);
   --flow: var(--cross);
 
-  /* Append-only tokens added after D0 */
+  /* Composer geometry (append-only, D4) */
+  --composer-staged-max: 118px;
+  --composer-chip-max: 240px;
+  --composer-progress-min: 84px;
+  --composer-picker-w: 298px;
+  --composer-picker-max-h: 320px;
+
+  /* Shared avatar size (append-only, #7466) */
   --avatar-md: 24px;
 }
 
