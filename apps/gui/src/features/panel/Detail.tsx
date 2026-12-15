@@ -1,13 +1,11 @@
-// A detail inside a side-panel tab (a diff, a file, a library document), design/'s `.detail`: a way
-// back with optional tools beside it, a title, a quiet line under it, the body, then its actions.
-// It arrives from the side it was opened toward; Esc goes back. A wide detail (a diff, a file, a
-// document) widens the panel while open; a task's detail opens in the panel's own width, so the
-// conversation does not move, and is pushed in from the right and back out to it (detail.css).
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+// Main-area detail frame (slice D1, #card-567): tasks, diffs, files and library documents mount
+// <Detail> from their right-panel tab; Detail registers its breadcrumb header with reader.ts and
+// portals its body into App's main-area `.reader` plane (beside chat at >=2100 px, covering it
+// below). Esc closes the reader back to the conversation.
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
-import { Icon } from "../../design";
-import { arrive, leaveCopy } from "../../design/motion";
-import { actions as store } from "../../lib/store";
+import { clearReaderEntry, setReaderEntry, useReaderState } from "./reader";
 
 export function Detail({
   back,
@@ -18,75 +16,63 @@ export function Detail({
   actions,
   className = "",
   wide = true,
-  leavesBack,
   children,
 }: {
-  /** Where going back returns to, e.g. "改动". */
+  /** Breadcrumb section name, e.g. "任务", "改动", "文件", "资料". */
   back: string;
   onBack: () => void;
   title: ReactNode;
   sub?: ReactNode;
-  /** Small tools beside the way back (copy, more). */
+  /** Small tools shown at the right end of the reader breadcrumb bar. */
   tools?: ReactNode;
   /** The detail's actions, in a row under the body (open, versions, download). */
   actions?: ReactNode;
   /** A variant of the frame (the library's reader: `doc-reader`). */
   className?: string;
-  /** Whether the panel widens while it is open (a task's detail does not). */
+  /** Wide reader content (e.g. diffs at up to 1240 px). */
   wide?: boolean;
-  /** An in-place detail: whether its unmount is going back to its list (then it slides out right). */
+  /** Retained for caller compatibility; unused now that Detail opens in the main-area reader. */
   leavesBack?: () => boolean;
   children: ReactNode;
 }) {
-  const root = useRef<HTMLDivElement>(null);
-  const backRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (wide) store.setPanelWide(true);
-    backRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (wide) store.setPanelWide(false);
-    };
-  }, [wide]);
-  // a wide detail arrives from the side; one in place is pushed in by CSS (.push-in) and, when it
-  // goes back to its list, leaves as a copy (its own DOM is still attached in this cleanup)
-  const goingBack = useRef(leavesBack);
+  const id = useId();
+  const { host, entry } = useReaderState();
+  const onBackRef = useRef(onBack);
   useLayoutEffect(() => {
-    goingBack.current = leavesBack;
+    onBackRef.current = onBack;
   });
+
+  // Register metadata while visible; React <Activity mode="hidden"> runs cleanup automatically.
   useLayoutEffect(() => {
-    const el = root.current;
-    if (wide) arrive(el, 20, 0);
-    return () => {
-      if (!wide && goingBack.current?.()) leaveCopy(el, el?.closest<HTMLElement>(".panel-tab"), "push-back-out");
-    };
-  }, [wide]);
+    setReaderEntry({
+      id,
+      back,
+      onBack: () => onBackRef.current(),
+      tools,
+      wide,
+      className,
+    });
+  }, [id, back, tools, wide, className]);
+
+  useEffect(() => () => clearReaderEntry(id), [id]);
+
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onBack();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onBackRef.current();
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [onBack]);
-  return (
-    <div className={`pdetail ${wide ? "" : "push-in"} ${className}`} ref={root}>
-      <div className="pdetail-bar">
-        {/* in place it reads "← 任务"; a wide detail goes back with the reply arrow */}
-        <button
-          ref={backRef}
-          type="button"
-          className={`btn mini ghost pdetail-back ${wide ? "" : "back-arrow"}`}
-          onClick={onBack}
-        >
-          <Icon name={wide ? "reply" : "arrow-right"} size={14} />
-          {back}
-        </button>
-        <span className="fill" />
-        {tools}
-      </div>
-      <h2 className="pdetail-title">{title}</h2>
+  }, []);
+
+  if (!host || entry?.id !== id) return null;
+
+  return createPortal(
+    <div className={`pdetail reader-detail ${className}`}>
+      <h1 className="pdetail-title">{title}</h1>
       {sub && <small className="pdetail-sub">{sub}</small>}
       <div className="pdetail-body">{children}</div>
       {actions && <div className="pdetail-actions">{actions}</div>}
-    </div>
+    </div>,
+    host,
   );
 }

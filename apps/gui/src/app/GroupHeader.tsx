@@ -1,21 +1,32 @@
-// The current group's header, the top of the conversation card (design/js/pages/shell.js `head`): its
-// mark, name and what it is (a group chat here, or which paired computer it lives on), the 待你决定 pin
-// (one decision out of view, or the count of several with their list), and the side-panel toggle.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+// Group header (Silver 40926a7 workspace.js/hosts.js): group name, remote host pill, project folder
+// link (opens Files tab), 待你决定 pin (1-item jump or N-item popover), and ⋯ menu (open project
+// folder / copy path / group settings). Also exports PanelToggle (dock edge) and ReaderHeader
+// (breadcrumb + back when a main-area reader is open).
+import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { GroupMark, Icon } from "../design";
+import { Icon } from "../design";
 import { arrive } from "../design/motion";
-import type { Message } from "../lib/api";
+import { inTauri, type Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
-import { actions, EMPTY, useStore } from "../lib/store";
+import { reveal } from "../lib/reveal";
+import { actions, EMPTY, getState, useStore } from "../lib/store";
+import { type Action, Actions } from "../ui/Actions";
+import { tip } from "../ui/tooltip";
 import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
 
+/** Shorten a working directory path to its last two segments for compact display. */
+function shortPath(cwd: string) {
+  const parts = cwd.replace(/\\/g, "/").split("/").filter(Boolean);
+  if (parts.length <= 2) return cwd;
+  return `…/${parts.slice(-2).join("/")}`;
+}
+
 export function GroupHeader() {
+  const { t } = useTranslation("app");
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
-  const view = useStore((s) => s.view);
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
   const order = useStore((s) => s.groups.map((g) => g.id).join());
   const id = group?.id;
@@ -32,37 +43,122 @@ export function GroupHeader() {
   }, [id, order]);
 
   if (!group) return null;
-  const chat = view === "chat";
+
+  const openTab = (tab: "files" | "settings") => {
+    if (!getState().panelOpen) actions.togglePanel();
+    actions.showTab(tab);
+  };
+
+  const menuItems: Action[] = [
+    ...(!host && inTauri && group.cwd
+      ? [
+          {
+            id: "open-folder",
+            label: t("header.openFolder"),
+            icon: "folder",
+            key: "O",
+            onSelect: () => void reveal(group.cwd),
+          },
+        ]
+      : []),
+    ...(group.cwd
+      ? [
+          {
+            id: "copy-path",
+            label: t("header.copyPath"),
+            icon: "copy",
+            key: "C",
+            onSelect: () => void navigator.clipboard.writeText(group.cwd),
+          },
+        ]
+      : []),
+    {
+      id: "group-settings",
+      label: t("header.groupSettings"),
+      icon: "dial",
+      key: "S",
+      onSelect: () => openTab("settings"),
+    },
+  ];
+
   return (
     <header className="group-head">
       <div className="heading-in" ref={inner}>
-        <GroupMark id={group.id} />
-        <div className="heading-copy">
-          <h2 className="clip" title={group.cwd}>
-            {group.name}
-          </h2>
-        </div>
+        <h2 className="clip" title={group.name}>
+          {group.name}
+        </h2>
         {host && (
-          // a paired computer's group: which computer, and whether it can be reached now
-          <span className="host-label meta" role="status" title={host.address}>
+          <button
+            type="button"
+            className="host-button"
+            {...tip(`${host.name} · ${host.address}`)}
+            onClick={() => actions.appSettings(true)}
+          >
             <HostLabel host={host} />
-          </span>
+          </button>
+        )}
+        {group.cwd && (
+          <button type="button" className="folder-link" {...tip(group.cwd)} onClick={() => openTab("files")}>
+            <Icon name="folder" size={15} />
+            <span className="clip">{shortPath(group.cwd)}</span>
+          </button>
         )}
         <span className="fill" />
-        {chat && <DecisionPin groupId={group.id} />}
-        {chat && <PanelToggle />}
+        <DecisionPin groupId={group.id} />
+        <Actions compact label={t("header.moreActions")} items={menuItems} />
       </div>
     </header>
   );
 }
 
-function PanelToggle() {
+/** Breadcrumb header at the top of the main-area `.reader` plane. */
+export function ReaderHeader({
+  groupName,
+  section,
+  onBack,
+  tools,
+}: {
+  groupName: string;
+  section: string;
+  onBack: () => void;
+  tools?: ReactNode;
+}) {
+  const { t } = useTranslation("app");
+  return (
+    <header className="group-head reader-head">
+      <div className="heading-in reader-head-in">
+        <button
+          type="button"
+          className="ib mini"
+          aria-label={t("header.backToChat")}
+          title={t("header.backToChat")}
+          onClick={onBack}
+        >
+          <Icon name="back" size={17} />
+        </button>
+        <button type="button" className="reader-crumb clip" onClick={onBack}>
+          {groupName}
+        </button>
+        <span className="reader-sep" aria-hidden="true">
+          <Icon name="chevron-right" size={12} />
+        </span>
+        <span className="reader-section clip">{section}</span>
+        <span className="fill" />
+        {tools && <div className="reader-tools">{tools}</div>}
+      </div>
+    </header>
+  );
+}
+
+/** Right-panel toggle positioned at the dock's left edge (Silver 40926a7 & #7387). */
+export function PanelToggle() {
   const { t } = useTranslation("app");
   const open = useStore((s) => s.panelOpen);
   const label = t("header.togglePanel", { keys: `${isMac ? "⌘" : "Ctrl"} \\` });
   return (
     <button
-      className="tool"
+      type="button"
+      className="ib dock-toggle"
       aria-expanded={open}
       title={label}
       aria-label={label}
@@ -96,15 +192,10 @@ function DecisionPin({ groupId }: { groupId: number }) {
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  // Whether the asking message shows in the chat, by an IntersectionObserver: the implicit root clips
-  // by the conversation's scroller, and measuring both boxes on every scroll forced a layout of the
-  // whole conversation per scroll event (#card-498).
   useEffect(() => {
     if (!ask || many) return;
     const seen = new IntersectionObserver((entries) => setInView(entries[entries.length - 1].isIntersecting));
     let row: HTMLElement | null = null;
-    // the message mounts with the chat, after the header, and again when paged out and back in;
-    // looking it up by id reads no layout
     const attach = () => {
       const next = document.getElementById(chatMessageId(groupId, ask.id));
       if (next === row) return;
@@ -123,7 +214,6 @@ function DecisionPin({ groupId }: { groupId: number }) {
     };
   }, [ask, many, groupId]);
 
-  // the list hangs below the pin, its right edge on the pin's, as tall as the window leaves room for
   useLayoutEffect(() => {
     const el = list.current;
     if (!listOpen || !el || !pin.current) return;
@@ -146,8 +236,14 @@ function DecisionPin({ groupId }: { groupId: number }) {
     const subject = subjectOf(ask);
     const label = `${needs} · ${subject}`;
     return (
-      <button className="pin" title={label} aria-label={label} onClick={() => void jumpTo(groupId, ask.id)}>
-        <Icon name="beacon" size={16} />
+      <button
+        type="button"
+        className="pin"
+        title={label}
+        aria-label={label}
+        onClick={() => void jumpTo(groupId, ask.id)}
+      >
+        <Icon name="beacon" size={15} />
         <span className="clip">{needs}</span>
         <Icon name="arrow-right" size={14} />
       </button>
@@ -158,13 +254,14 @@ function DecisionPin({ groupId }: { groupId: number }) {
     <>
       <button
         ref={pin}
+        type="button"
         className="pin multiple"
         title={label}
         aria-label={label}
         aria-expanded={listOpen}
         popoverTarget={listId}
       >
-        <Icon name="beacon" size={16} />
+        <Icon name="beacon" size={15} />
         <span className="clip">{needs}</span>
         <b className="pill count">{waiting.length}</b>
         <Icon name="chevron-down" size={14} />
