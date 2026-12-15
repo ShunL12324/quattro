@@ -981,13 +981,6 @@ export interface Resources {
         "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and change the board. It cannot delete groups, use IM or change remote control.";
       };
     };
-    "connections": {
-      "title": "Connections";
-      "manage": "Manage";
-      "remoteOn_one": "On · {{count}} device can use this computer";
-      "remoteOn_other": "On · {{count}} devices can use this computer";
-      "remoteOff": "Off: used on this computer only";
-    };
   };
   "tasks": {
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";

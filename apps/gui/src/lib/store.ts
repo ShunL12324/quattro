@@ -31,6 +31,8 @@ export type View = "chat" | "member";
 /** The side panel's tabs: what used to be the board, the changes sheet and the settings. */
 export type PanelTab = "tasks" | "changes" | "files" | "library" | "settings";
 
+export type SettingsSection = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
+
 export interface State {
   api: Api | null;
   error: string | null;
@@ -64,7 +66,7 @@ export interface State {
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
   /** The app settings dialog is open. */
-  appSettings: boolean;
+  appSettings: SettingsSection | null;
   members: Record<number, Member[]>;
   messages: Record<number, Message[]>;
   /** Open decisions per group, as the daemon counts them (the panel list and the highlights). */
@@ -182,7 +184,7 @@ let state: State = {
   openLatestRun: false,
   panelOpen: true,
   creating: false,
-  appSettings: false,
+  appSettings: null,
   members: {},
   messages: {},
   asks: {},
@@ -571,8 +573,8 @@ export const actions = {
   setPanelWide(wide: boolean) {
     if (state.panelWide !== wide) set({ panelWide: wide });
   },
-  appSettings(open: boolean) {
-    set({ appSettings: open });
+  appSettings(open: boolean | SettingsSection) {
+    set({ appSettings: open === false ? null : open === true ? "appearance" : open });
   },
   newGroup(open: boolean) {
     set({ creating: open });
@@ -801,7 +803,7 @@ async function notify(groupId: number, m: Message, sound: boolean) {
   n.sendNotification({
     title: `${m.sender} · ${group}`,
     body: m.text.slice(0, 200),
-    ...(sound ? (isMac ? { sound: "Ping" } : {}) : { silent: true }),
+    ...(sound ? { sound: isMac ? "Ping" : "Default" } : {}),
   });
 }
 
