@@ -241,14 +241,22 @@
   border-radius: 50%;
   background: var(--text-2);
 }
+/* The connection to the daemon dropped: a small floating pill just below the header row, centred over
+ * the content. The header row itself is full of controls (and on Windows the window buttons), so it is
+ * never placed there (#613). */
 .connection-status {
   position: absolute;
   left: 50%;
-  top: calc(var(--caption) + (var(--ledge) - var(--caption)) / 2);
-  translate: -50% -50%;
+  top: calc(var(--ledge) + var(--u4));
+  translate: -50% 0;
   max-width: calc(100% - 2 * var(--rail));
+  padding: var(--u2) var(--u5);
+  border-radius: var(--round);
+  background: var(--float);
+  box-shadow: var(--overlay);
   font: var(--meta);
   color: var(--muted);
+  white-space: nowrap;
   pointer-events: none;
   animation: appear var(--fade) var(--ease);
 }
