@@ -1,0 +1,46 @@
+// The conversation's rows: day dividers, messages, and runs of ordinary events folded into one line.
+import { describe, expect, it } from "vitest";
+
+import type { Message } from "../../lib/api";
+import { buildRows, rowHas } from "./rows";
+
+let next = 1;
+const msg = (over: Partial<Message> & { at: string }): Message =>
+  ({
+    id: next++,
+    sender: "lead",
+    kind: "chat",
+    text: "hi",
+    attachments: [],
+    mentions: [],
+    created_at: over.at,
+    ...over,
+  }) as unknown as Message;
+const event = (at: string, code = "card_moved") =>
+  msg({ at, sender: "system", kind: "system", meta: { notice: { code, params: {} } } } as never);
+
+describe("buildRows", () => {
+  it("starts each day with its divider", () => {
+    const rows = buildRows([msg({ at: "2026-12-14T10:00:00" }), msg({ at: "2026-12-15T10:00:00" })]);
+    expect(rows.map((r) => r.kind)).toEqual(["day", "message", "day", "message"]);
+  });
+
+  it("folds two or more ordinary events of one day, and sets events close under events", () => {
+    const a = event("2026-12-15T10:00:00");
+    const b = event("2026-12-15T10:01:00");
+    const c = msg({ at: "2026-12-15T10:02:00" });
+    const d = event("2026-12-15T10:03:00");
+    const rows = buildRows([a, b, c, d]);
+    expect(rows.map((r) => r.kind)).toEqual(["day", "events", "message", "message"]);
+    expect(rows[1].key).toBe(`g${a.id}`);
+    expect(rowHas(rows[1], b.id)).toBe(true);
+    expect(rows.map((r) => r.kind !== "day" && r.tight)).toEqual([false, false, false, false]);
+  });
+
+  it("keeps a row's key when older messages arrive above it", () => {
+    const later = msg({ at: "2026-12-15T12:00:00" });
+    const older = msg({ at: "2026-12-15T09:00:00" });
+    const key = (rows: ReturnType<typeof buildRows>) => rows.find((r) => rowHas(r, later.id))?.key;
+    expect(key(buildRows([older, later]))).toBe(key(buildRows([later])));
+  });
+});

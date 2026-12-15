@@ -1,14 +1,14 @@
 // One row of the conversation (design/js/pages/main.js message(), system()): a member's message with
 // its head line (name, role, time and actions on hover), the boss's bubble with its receipt line, or a
-// quiet centred notice. A day starts with its date.
-import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+// quiet centred notice. (A day's divider is a row of its own: ChatView.)
+import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { arrive } from "../../design/motion";
 import { errorText, type Message } from "../../lib/api";
 import { chatMessageId, focusChatMessage } from "../../lib/focus";
-import { askPrompt, dayKey, dayLabel, fullTime, hhmm, previewText } from "../../lib/format";
+import { askPrompt, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText } from "../../lib/notice";
@@ -220,9 +220,11 @@ export function EventGroup({
   );
 }
 
+/** New messages that have arrived on screen, by group and id. */
+const arrived = new Set<string>();
+
 export const MessageRow = memo(function MessageRow({
   m,
-  prev,
   forms,
   role,
   names,
@@ -238,7 +240,6 @@ export const MessageRow = memo(function MessageRow({
   showsRun,
 }: {
   m: Message;
-  prev?: Message;
   forms: Record<string, string>;
   /** The sender's role (members only). */
   role?: string;
@@ -265,9 +266,12 @@ export const MessageRow = memo(function MessageRow({
   const { t } = useTranslation(["chat", "common"]);
   const row = useRef<RowEl>(null);
   useLayoutEffect(() => {
-    if (fresh) arrive(row.current);
+    // once: a row drawn again as it scrolls back into view does not arrive again
+    if (fresh && !arrived.has(`${groupId}:${m.id}`)) {
+      arrived.add(`${groupId}:${m.id}`);
+      arrive(row.current);
+    }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const day = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
   const from = m.meta?.from;
   const quote = quoted && <Quote groupId={groupId} quoted={quoted} />;
   const time = (
@@ -348,12 +352,5 @@ export const MessageRow = memo(function MessageRow({
       </article>
     );
   }
-  return (
-    <Fragment>
-      {day && (
-        <div className="notice day">{t("dayTime", { day: dayLabel(m.created_at), time: hhmm(m.created_at) })}</div>
-      )}
-      {body}
-    </Fragment>
-  );
+  return body;
 });
