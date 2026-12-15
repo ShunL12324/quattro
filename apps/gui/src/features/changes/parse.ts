@@ -1,4 +1,4 @@
-// Pure unified-diff parser and side-by-side pairing for Diff.tsx.
+// Pure unified-diff parser, side-by-side pairing, and Before/After filtering for Diff.tsx.
 export interface DiffLine {
   kind: "ctx" | "del" | "add";
   oldNum: number | null;
@@ -14,37 +14,119 @@ export type SplitItem =
   | { type: "hunk"; header: string }
   | { type: "pair"; left: DiffLine | null; right: DiffLine | null };
 
-const FILE_HEAD = /^(diff |index |new file|deleted file|similarity|rename |old mode|new mode|Binary files)/;
-const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)/;
+export interface ParsedDiff {
+  /** Commit metadata lines printed before the first diff header (e.g. git show --format). */
+  preamble: string[];
+  items: DiffItem[];
+  added: number;
+  removed: number;
+  files: number;
+  /** True when the daemon truncated the diff (`… (diff truncated)`). */
+  truncated: boolean;
+}
 
-/** Parses a unified diff into file headers, hunk headers, and numbered lines. */
-export function parseDiff(text: string): { items: DiffItem[]; added: number; removed: number; files: number } {
+const FILE_HEAD = /^(index |new file|deleted file|similarity|rename |old mode|new mode)/;
+const DIFF_GIT_RE = /^diff --git a\/(.+?) b\/(.+)$/;
+const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)/;
+const TRUNCATED_LINE = "… (diff truncated)";
+
+/** Strips optional quotes git adds around paths with escapes/spaces. */
+function cleanPath(p: string): string {
+  const trimmed = p.trim();
+  return trimmed.startsWith('"') && trimmed.endsWith('"') ? trimmed.slice(1, -1) : trimmed;
+}
+
+/** Parses a unified diff into preamble metadata, file headers, hunk headers, and numbered lines. */
+export function parseDiff(text: string): ParsedDiff {
+  let truncated = false;
+  let body = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
+  if (body === TRUNCATED_LINE) {
+    truncated = true;
+    body = "";
+  } else if (body.endsWith(`\n${TRUNCATED_LINE}`)) {
+    truncated = true;
+    body = body.slice(0, -TRUNCATED_LINE.length - 1);
+  }
+
+  const preamble: string[] = [];
   const items: DiffItem[] = [];
   let added = 0;
   let removed = 0;
   let files = 0;
   let oldNum = 1;
   let newNum = 1;
+  let seenDiff = false;
+  let inHunk = false;
+  let pendingFile: string | null = null;
+  let emittedFile = false;
 
-  for (const raw of text.replace(/\n$/, "").split("\n")) {
-    if (raw.startsWith("+++ ")) {
-      const path = raw.slice(4).replace(/^b\//, "");
-      if (path !== "/dev/null") {
-        files++;
-        items.push({ type: "file", path });
+  const emitFile = (path: string) => {
+    files++;
+    items.push({ type: "file", path });
+    emittedFile = true;
+    pendingFile = null;
+  };
+
+  if (!body) return { preamble, items, added, removed, files, truncated };
+
+  for (const raw of body.split("\n")) {
+    const isDiffStart =
+      raw.startsWith("diff ") ||
+      raw.startsWith("--- ") ||
+      raw.startsWith("+++ ") ||
+      raw.startsWith("@@") ||
+      raw.startsWith("Binary files ");
+
+    if (!seenDiff) {
+      if (isDiffStart) {
+        seenDiff = true;
+      } else {
+        if (raw.trim()) preamble.push(raw);
+        continue;
       }
+    }
+
+    if (raw.startsWith("diff ")) {
+      inHunk = false;
+      emittedFile = false;
+      const m = DIFF_GIT_RE.exec(raw);
+      pendingFile = m ? cleanPath(m[2] || m[1]) : null;
       continue;
     }
-    if (raw.startsWith("--- ") || FILE_HEAD.test(raw) || raw.startsWith("\\")) continue;
+    if (raw.startsWith("--- ")) {
+      inHunk = false;
+      const p = cleanPath(raw.slice(4));
+      if (p !== "/dev/null") pendingFile = p.replace(/^a\//, "");
+      continue;
+    }
+    if (raw.startsWith("+++ ")) {
+      inHunk = false;
+      const p = cleanPath(raw.slice(4));
+      if (p !== "/dev/null") emitFile(p.replace(/^b\//, ""));
+      else if (pendingFile) emitFile(pendingFile);
+      continue;
+    }
+    if (raw.startsWith("Binary files ")) {
+      inHunk = false;
+      if (!emittedFile && pendingFile) emitFile(pendingFile);
+      continue;
+    }
+    if (FILE_HEAD.test(raw) || raw.startsWith("\\")) continue;
+
     if (raw.startsWith("@@")) {
+      if (!emittedFile && pendingFile) emitFile(pendingFile);
       const m = HUNK_RE.exec(raw);
       if (m) {
         oldNum = Number(m[1]);
         newNum = Number(m[2]);
       }
+      inHunk = true;
       items.push({ type: "hunk", header: raw });
       continue;
     }
+
+    if (!inHunk) continue;
+
     if (raw.startsWith("+")) {
       added++;
       items.push({ type: "line", line: { kind: "add", oldNum: null, newNum: newNum++, text: raw.slice(1) } });
@@ -56,7 +138,39 @@ export function parseDiff(text: string): { items: DiffItem[]; added: number; rem
       items.push({ type: "line", line: { kind: "ctx", oldNum: oldNum++, newNum: newNum++, text: content } });
     }
   }
-  return { items, added, removed, files };
+  return { preamble, items, added, removed, files, truncated };
+}
+
+/** Filters parsed diff items for Before/After single-side view while preserving hunk separators. */
+export function filterSide(items: DiffItem[], side: "before" | "after", showFileHeads: boolean): DiffItem[] {
+  const want = side === "before" ? "del" : "add";
+  const out: DiffItem[] = [];
+  let pendingFile: DiffItem | null = null;
+  let pendingHunk: DiffItem | null = null;
+
+  for (const it of items) {
+    if (it.type === "file") {
+      pendingFile = showFileHeads ? it : null;
+      pendingHunk = null;
+      continue;
+    }
+    if (it.type === "hunk") {
+      pendingHunk = it;
+      continue;
+    }
+    if (it.line.kind === "ctx" || it.line.kind === want) {
+      if (pendingFile) {
+        out.push(pendingFile);
+        pendingFile = null;
+      }
+      if (pendingHunk) {
+        out.push(pendingHunk);
+        pendingHunk = null;
+      }
+      out.push(it);
+    }
+  }
+  return out;
 }
 
 /** Groups consecutive deletions and additions into side-by-side pairs. */

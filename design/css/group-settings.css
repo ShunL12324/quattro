@@ -186,25 +186,6 @@
   max-width: var(--group-overview-max);
 }
 
-.group-overview .sheet {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: none;
-  padding: var(--u6);
-  border-radius: var(--r3);
-  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
-  background: var(--layer);
-  font: var(--label);
-  gap: var(--u5);
-}
-
-.group-overview .sheet h2 {
-  margin: 0;
-  font: var(--heading);
-  color: var(--ink);
-}
-
 .roster-list {
   display: flex;
   flex-direction: column;

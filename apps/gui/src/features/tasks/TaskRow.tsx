@@ -1,14 +1,15 @@
 // A card on the board (Silver `.task-card`): progress ring or done glyph, title, compact flags
 // (受阻 / 待你决定 / 等 #N), subtask ratio, and 24px assignee portrait. In-progress parents list
 // their open subtasks directly beneath with SVG tree lines (`.task-children` + `.tree-joint`).
-// Press F2 to rename inline, or right-click for quick actions (rename, hand over, complete, cite).
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// Press F2 to rename inline, or right-click a task or subtask for quick actions (rename, hand over, complete, cite).
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, errorText, type Member } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
 import { actions, useStore } from "../../lib/store";
+import { type Action, ContextMenu } from "../../ui/Actions";
 import { tip } from "../../ui/tooltip";
 import { type RingTone, TaskRing, TreeJoint } from "./TaskRing";
 
@@ -37,7 +38,11 @@ export function TaskRow({
   const [draft, setDraft] = useState(card.title);
   const [renameErr, setRenameErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{
+    cardId: number;
+    pos: { x: number; y: number };
+    returnEl: HTMLButtonElement | null;
+  } | null>(null);
 
   const done = card.status === "done";
   const kids = useMemo(() => {
@@ -60,7 +65,7 @@ export function TaskRow({
   }, [marked]);
 
   const startRename = () => {
-    setMenuPos(null);
+    setMenu(null);
     setDraft(card.title);
     setRenameErr(null);
     setRenaming(true);
@@ -97,32 +102,89 @@ export function TaskRow({
     requestAnimationFrame(() => rowBtnRef.current?.focus({ preventScroll: true }));
   };
 
-  const handOver = async (assignee: string) => {
+  const handOver = async (target: Card, assignee: string) => {
     if (!api) return;
     try {
-      await api.updateCard(card.group_id, card.id, { assignee });
+      await api.updateCard(target.group_id, target.id, { assignee });
     } catch (err) {
       actions.fail(errorText(err));
     }
   };
 
-  const toggleDone = async () => {
-    if (!api || kids.length > 0) return;
+  const toggleDone = async (target: Card) => {
+    if (!api || (target.children?.length ?? 0) > 0) return;
     try {
-      await api.updateCard(card.group_id, card.id, { status: done ? "doing" : "done" });
+      await api.updateCard(target.group_id, target.id, { status: target.status === "done" ? "doing" : "done" });
     } catch (err) {
       actions.fail(errorText(err));
     }
   };
 
-  const cite = () => {
-    actions.draft(card.group_id, (d) => {
+  const cite = (target: Card) => {
+    actions.draft(target.group_id, (d) => {
       const sep = d.text && !/\s$/.test(d.text) ? " " : "";
-      return { text: `${d.text}${sep}#card-${card.id} ` };
+      return { text: `${d.text}${sep}#card-${target.id} ` };
     });
     actions.setView("chat");
     requestAnimationFrame(focusComposer);
   };
+
+  const menuTarget = menu ? (menu.cardId === card.id ? card : kids.find((k) => k.id === menu.cardId)) : undefined;
+
+  const menuItems: Action[] = [];
+  if (menuTarget) {
+    const targetIsParent = menuTarget.id === card.id;
+    const targetDone = menuTarget.status === "done";
+    const targetHasKids = (menuTarget.children?.length ?? 0) > 0;
+    const handOverChildren: Action[] = members.map((m) => ({
+      id: `assign-${m.name}`,
+      label: m.name,
+      leading: <Avatar form={forms[m.name]} seed={`${menuTarget.group_id}:${m.name}`} size="sm" />,
+      selected: menuTarget.assignee === m.name,
+      onSelect: () => void handOver(menuTarget, m.name),
+    }));
+    if (menuTarget.assignee) {
+      handOverChildren.push({
+        id: "assign-none",
+        label: t("unassigned"),
+        icon: "close",
+        separatorBefore: true,
+        onSelect: () => void handOver(menuTarget, ""),
+      });
+    }
+    menuItems.push({
+      id: "open",
+      label: t("openDetail"),
+      icon: "tasks",
+      onSelect: () => actions.openCard(menuTarget.id),
+    });
+    if (targetIsParent) {
+      menuItems.push({ id: "rename", label: t("rename"), icon: "edit", key: "F2", onSelect: startRename });
+    }
+    menuItems.push({
+      id: "handover",
+      label: t("handOver"),
+      icon: "person",
+      disabled: members.length === 0 && !menuTarget.assignee,
+      children: handOverChildren,
+    });
+    if (!targetHasKids) {
+      menuItems.push({
+        id: "toggle-status",
+        label: targetDone ? t("reopen") : t("complete"),
+        icon: targetDone ? "retry" : "check",
+        separatorBefore: true,
+        onSelect: () => void toggleDone(menuTarget),
+      });
+    }
+    menuItems.push({
+      id: "cite",
+      label: t("cite"),
+      icon: "quote",
+      separatorBefore: targetHasKids,
+      onSelect: () => cite(menuTarget),
+    });
+  }
 
   const ringTone: RingTone = card.flags.includes("blocked")
     ? "bad"
@@ -141,8 +203,9 @@ export function TaskRow({
       className={`task-card ${done ? "done" : ""} ${marked ? "marked" : ""}`}
       onContextMenu={(e) => {
         if (renaming) return;
+        if ((e.target as HTMLElement).closest(".child-task-row")) return;
         e.preventDefault();
-        setMenuPos({ x: e.clientX, y: e.clientY });
+        setMenu({ cardId: card.id, pos: { x: e.clientX, y: e.clientY }, returnEl: rowBtnRef.current });
       }}
     >
       {renaming ? (
@@ -207,7 +270,7 @@ export function TaskRow({
             } else if (e.shiftKey && e.key === "F10") {
               e.preventDefault();
               const r = e.currentTarget.getBoundingClientRect();
-              setMenuPos({ x: r.right - 8, y: r.bottom + 4 });
+              setMenu({ cardId: card.id, pos: { x: r.right - 8, y: r.bottom + 4 }, returnEl: e.currentTarget });
             }
           }}
           {...tip(`#${card.id}  ${card.title} · ${owner}`)}
@@ -254,7 +317,18 @@ export function TaskRow({
             const kRunning = k.status === "doing" && !!k.assignee && busy.has(k.assignee);
             const kOwner = k.assignee ?? t("unassigned");
             return (
-              <div key={k.id} className="child-task-row" data-sub={k.id} data-done={kDone}>
+              <div
+                key={k.id}
+                className="child-task-row"
+                data-sub={k.id}
+                data-done={kDone}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const btn = e.currentTarget.querySelector<HTMLButtonElement>(".child-task");
+                  setMenu({ cardId: k.id, pos: { x: e.clientX, y: e.clientY }, returnEl: btn });
+                }}
+              >
                 <TreeJoint span={13} />
                 <button
                   type="button"
@@ -266,6 +340,14 @@ export function TaskRow({
                     owner: kOwner,
                   })}
                   onClick={() => actions.openCard(k.id)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.shiftKey && e.key === "F10") {
+                      e.preventDefault();
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setMenu({ cardId: k.id, pos: { x: r.right - 8, y: r.bottom + 4 }, returnEl: e.currentTarget });
+                    }
+                  }}
                 >
                   <span className="child-ring" aria-hidden="true">
                     {kDone ? (
@@ -296,33 +378,15 @@ export function TaskRow({
         </div>
       )}
 
-      {menuPos && (
-        <TaskRowContextMenu
-          pos={menuPos}
-          card={card}
-          members={members}
-          forms={forms}
-          hasKids={kids.length > 0}
-          onClose={() => {
-            setMenuPos(null);
-            rowBtnRef.current?.focus({ preventScroll: true });
-          }}
-          onOpen={() => {
-            setMenuPos(null);
-            actions.openCard(card.id);
-          }}
-          onRename={startRename}
-          onHandOver={(who) => {
-            setMenuPos(null);
-            void handOver(who);
-          }}
-          onToggleDone={() => {
-            setMenuPos(null);
-            void toggleDone();
-          }}
-          onCite={() => {
-            setMenuPos(null);
-            cite();
+      {menu && menuTarget && (
+        <ContextMenu
+          label={t("moreActions")}
+          items={menuItems}
+          pos={menu.pos}
+          onClose={(refocus) => {
+            const targetEl = menu.returnEl;
+            setMenu(null);
+            if (refocus) targetEl?.focus({ preventScroll: true });
           }}
         />
       )}
@@ -330,7 +394,7 @@ export function TaskRow({
   );
 }
 
-/** Compact inline flags on a task row (blocked / needs boss / waiting on cards). */
+/** Compact inline flags on a task or subtask row (blocked / needs boss / waiting on cards). */
 export function TaskFlags({ card, waiting }: { card: Card; waiting: number[] }) {
   const { t } = useTranslation(["tasks", "common"]);
   return (
@@ -341,249 +405,6 @@ export function TaskFlags({ card, waiting }: { card: Card; waiting: number[] }) 
         <small className="task-flag dim" title={t("waitsOnTitle", { ids: waiting.map((id) => `#${id}`).join(", ") })}>
           {t("waitsOn", { ids: waiting.map((id) => `#${id}`).join(", ") })}
         </small>
-      )}
-    </>
-  );
-}
-
-/** Floating right-click menu on a board task row with cascading hand-over submenu. */
-function TaskRowContextMenu({
-  pos,
-  card,
-  members,
-  forms,
-  hasKids,
-  onClose,
-  onOpen,
-  onRename,
-  onHandOver,
-  onToggleDone,
-  onCite,
-}: {
-  pos: { x: number; y: number };
-  card: Card;
-  members: Member[];
-  forms: Record<string, string>;
-  hasKids: boolean;
-  onClose: () => void;
-  onOpen: () => void;
-  onRename: () => void;
-  onHandOver: (assignee: string) => void;
-  onToggleDone: () => void;
-  onCite: () => void;
-}) {
-  const { t } = useTranslation(["tasks", "common"]);
-  const [subOpen, setSubOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const subRef = useRef<HTMLDivElement>(null);
-  const handOverBtnRef = useRef<HTMLButtonElement>(null);
-  const done = card.status === "done";
-
-  useLayoutEffect(() => {
-    const pop = menuRef.current;
-    if (!pop) return;
-    pop.showPopover();
-    const w = pop.offsetWidth;
-    const h = pop.offsetHeight;
-    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, pos.x)) + "px";
-    pop.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, pos.y)) + "px";
-    pop.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
-    const dismiss = () => onClose();
-    window.addEventListener("resize", dismiss);
-    return () => {
-      window.removeEventListener("resize", dismiss);
-      if (pop.matches(":popover-open")) pop.hidePopover();
-    };
-  }, [pos, onClose]);
-
-  useLayoutEffect(() => {
-    const sub = subRef.current;
-    const parentBtn = handOverBtnRef.current;
-    if (!subOpen || !sub || !parentBtn) return;
-    sub.showPopover();
-    const pr = parentBtn.getBoundingClientRect();
-    const mr = menuRef.current?.getBoundingClientRect() ?? pr;
-    const w = sub.offsetWidth;
-    const h = sub.offsetHeight;
-    const gap = 8;
-    const fitsRight = mr.right + gap + w <= window.innerWidth - 8;
-    const reverse = !fitsRight && mr.left - gap - w >= 8;
-    sub.classList.toggle("reverse", reverse);
-    const left = reverse
-      ? Math.max(8, mr.left - gap - w)
-      : Math.max(8, Math.min(window.innerWidth - w - 8, mr.right + gap));
-    const top = Math.max(8, Math.min(window.innerHeight - h - 8, pr.top - 4));
-    sub.style.left = left + "px";
-    sub.style.top = top + "px";
-    sub.style.setProperty("--sub-origin", `${Math.max(8, Math.min(h - 8, pr.top + pr.height / 2 - top))}px`);
-    return () => {
-      if (sub.matches(":popover-open")) sub.hidePopover();
-    };
-  }, [subOpen]);
-
-  const handleBlur = (e: React.FocusEvent) => {
-    const next = e.relatedTarget as Node | null;
-    if (!next || (!menuRef.current?.contains(next) && !subRef.current?.contains(next))) onClose();
-  };
-
-  return (
-    <>
-      <div
-        ref={menuRef}
-        className="menu action-pop"
-        popover="manual"
-        role="menu"
-        aria-label={t("moreActions")}
-        onBlur={handleBlur}
-        onKeyDown={(e) => {
-          const rows = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
-          const at = rows.indexOf(document.activeElement as HTMLButtonElement);
-          if (e.key === "Escape" || e.key === "Tab") {
-            e.preventDefault();
-            e.stopPropagation();
-            onClose();
-          } else if (e.key === "ArrowRight" && document.activeElement === handOverBtnRef.current) {
-            e.preventDefault();
-            setSubOpen(true);
-            requestAnimationFrame(() => subRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus());
-          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setSubOpen(false);
-            rows[(at + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]?.focus();
-          }
-        }}
-      >
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className="menu-item"
-          onPointerEnter={() => setSubOpen(false)}
-          onClick={onOpen}
-        >
-          <Icon name="tasks" size={16} />
-          <span className="nm">{t("openDetail")}</span>
-          <span aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className="menu-item"
-          onPointerEnter={() => setSubOpen(false)}
-          onClick={onRename}
-        >
-          <Icon name="edit" size={16} />
-          <span className="nm">{t("rename")}</span>
-          <kbd aria-hidden="true" className="kbd">
-            F2
-          </kbd>
-        </button>
-        <button
-          ref={handOverBtnRef}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          aria-haspopup="menu"
-          aria-expanded={subOpen}
-          className="menu-item"
-          onPointerEnter={() => setSubOpen(true)}
-          onClick={() => setSubOpen(true)}
-        >
-          <Icon name="person" size={16} />
-          <span className="nm">{t("handOver")}</span>
-          <span className="menu-sub-chev" aria-hidden="true">
-            <Icon name="chevron-right" size={14} />
-          </span>
-        </button>
-        <hr className="menu-sep" />
-        {!hasKids && (
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="menu-item"
-            onPointerEnter={() => setSubOpen(false)}
-            onClick={onToggleDone}
-          >
-            <Icon name={done ? "retry" : "check"} size={16} />
-            <span className="nm">{done ? t("reopen") : t("complete")}</span>
-            <span aria-hidden="true" />
-          </button>
-        )}
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className="menu-item"
-          onPointerEnter={() => setSubOpen(false)}
-          onClick={onCite}
-        >
-          <Icon name="quote" size={16} />
-          <span className="nm">{t("cite")}</span>
-          <span aria-hidden="true" />
-        </button>
-      </div>
-
-      {subOpen && (
-        <div
-          ref={subRef}
-          className="menu action-pop is-submenu"
-          popover="manual"
-          role="menu"
-          aria-label={t("handOver")}
-          onBlur={handleBlur}
-          onKeyDown={(e) => {
-            const rows = [...(subRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
-            const at = rows.indexOf(document.activeElement as HTMLButtonElement);
-            if (e.key === "Escape" || e.key === "ArrowLeft") {
-              e.preventDefault();
-              e.stopPropagation();
-              setSubOpen(false);
-              handOverBtnRef.current?.focus({ preventScroll: true });
-            } else if (e.key === "Tab") {
-              e.preventDefault();
-              onClose();
-            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              rows[(at + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]?.focus();
-            }
-          }}
-        >
-          {members.map((m) => (
-            <button
-              key={m.name}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              aria-current={card.assignee === m.name ? "true" : undefined}
-              className="menu-item"
-              onClick={() => onHandOver(m.name)}
-            >
-              <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />
-              <span className="nm">{m.name}</span>
-              {card.assignee === m.name ? (
-                <span className="menu-meta">
-                  <span className="menu-check" aria-hidden="true">
-                    <Icon name="check" size={15} />
-                  </span>
-                </span>
-              ) : (
-                <span aria-hidden="true" />
-              )}
-            </button>
-          ))}
-          {card.assignee && (
-            <Fragment>
-              <hr className="menu-sep" />
-              <button type="button" role="menuitem" tabIndex={-1} className="menu-item" onClick={() => onHandOver("")}>
-                <Icon name="close" size={15} />
-                <span className="nm">{t("unassigned")}</span>
-                <span aria-hidden="true" />
-              </button>
-            </Fragment>
-          )}
-        </div>
       )}
     </>
   );
