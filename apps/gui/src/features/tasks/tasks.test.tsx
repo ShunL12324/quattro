@@ -1,0 +1,296 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type Card, type Member } from "../../lib/api";
+import { getReaderState, setReaderHost } from "../panel/reader";
+import { NewTaskDialog } from "./NewTaskDialog";
+import { TaskDetail } from "./TaskDetail";
+import { TaskRow } from "./TaskRow";
+
+const createCardSpy = vi.fn();
+const updateCardSpy = vi.fn();
+const messagesSpy = vi.fn();
+const openCardSpy = vi.fn();
+const closeTaskSpy = vi.fn();
+const setStageOpenSpy = vi.fn();
+
+const MEMBERS: Member[] = [
+  { name: "lead", role: "Lead", engine: "claude", status: "idle", is_lead: true } as Member,
+  { name: "iris", role: "Design", engine: "codex", status: "working", is_lead: false } as Member,
+  { name: "mira", role: "Frontend", engine: "claude", status: "idle", is_lead: false } as Member,
+];
+
+const CARDS: Card[] = [
+  {
+    id: 10,
+    group_id: 1,
+    title: "Parent task",
+    body: "Original body",
+    status: "doing",
+    flags: [],
+    assignee: "iris",
+    parent: null,
+    children: [11, 12],
+    after: [],
+    waiting_on: [],
+    unblocks: [],
+    usage: null,
+    created_by: "lead",
+    created_at: "2026-12-15T10:00:00Z",
+    updated_at: "2026-12-15T10:05:00Z",
+  },
+  {
+    id: 11,
+    group_id: 1,
+    title: "Open subtask",
+    body: "",
+    status: "todo",
+    flags: [],
+    assignee: "mira",
+    parent: 10,
+    children: [],
+    after: [],
+    waiting_on: [],
+    unblocks: [],
+    usage: null,
+    created_by: "lead",
+    created_at: "2026-12-15T10:01:00Z",
+    updated_at: "2026-12-15T10:01:00Z",
+  },
+  {
+    id: 12,
+    group_id: 1,
+    title: "Done subtask",
+    body: "",
+    status: "done",
+    flags: [],
+    assignee: "iris",
+    parent: 10,
+    children: [],
+    after: [],
+    waiting_on: [],
+    unblocks: [],
+    usage: null,
+    created_by: "lead",
+    created_at: "2026-12-15T10:01:00Z",
+    updated_at: "2026-12-15T10:02:00Z",
+  },
+];
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (k: string) => k }),
+}));
+
+vi.mock("../../design", () => ({
+  Avatar: ({ title }: { title?: string }) => <span data-avatar={title ?? ""} />,
+  EngineMark: ({ id }: { id: string }) => <span data-engine={id} />,
+  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
+}));
+
+vi.mock("../../design/helpers", () => ({
+  useForms: () => ({ lead: "knot", iris: "wheel", mira: "petals" }),
+}));
+
+vi.mock("../chat/Markdown", () => ({
+  MarkdownBody: ({ text }: { text: string }) => <p>{text}</p>,
+}));
+
+vi.mock("../../lib/store", () => {
+  const api = {
+    createCard: (...args: unknown[]) => createCardSpy(...args),
+    updateCard: (...args: unknown[]) => updateCardSpy(...args),
+    messages: (...args: unknown[]) => messagesSpy(...args),
+  };
+  const store = {
+    api,
+    cards: { 1: CARDS },
+    members: { 1: MEMBERS },
+    messages: { 1: [] },
+    openCard: null,
+    taskDetail: 10,
+  };
+  return {
+    EMPTY: [],
+    useStore: (sel: (s: typeof store) => unknown) => sel(store),
+    actions: {
+      openCard: (...args: unknown[]) => openCardSpy(...args),
+      closeTask: (...args: unknown[]) => closeTaskSpy(...args),
+      setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
+      fail: vi.fn(),
+      draft: vi.fn(),
+      setView: vi.fn(),
+    },
+  };
+});
+
+let host: HTMLDivElement | null = null;
+let readerHost: HTMLDivElement | null = null;
+let root: ReturnType<typeof createRoot> | null = null;
+const openPopovers = new WeakSet<Element>();
+
+beforeEach(() => {
+  createCardSpy.mockReset().mockResolvedValue({ ...CARDS[0], id: 99, parent: null });
+  updateCardSpy.mockReset().mockResolvedValue(CARDS[0]);
+  messagesSpy.mockReset().mockResolvedValue([]);
+  openCardSpy.mockReset();
+  closeTaskSpy.mockReset();
+  setStageOpenSpy.mockReset();
+
+  const proto = HTMLElement.prototype as HTMLElement & {
+    showPopover: () => void;
+    hidePopover: () => void;
+  };
+  proto.showPopover = function () {
+    openPopovers.add(this);
+  };
+  proto.hidePopover = function () {
+    openPopovers.delete(this);
+  };
+  const dialogProto = HTMLDialogElement.prototype as HTMLDialogElement & {
+    showModal: () => void;
+    close: () => void;
+  };
+  dialogProto.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  dialogProto.close = function () {
+    this.removeAttribute("open");
+  };
+  const origMatches = Element.prototype.matches;
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, sel: string) {
+    if (sel === ":popover-open") return openPopovers.has(this);
+    return origMatches.call(this, sel);
+  });
+
+  readerHost = document.createElement("div");
+  document.body.append(readerHost);
+  setReaderHost(readerHost);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  if (root) {
+    act(() => root!.unmount());
+    root = null;
+  }
+  setReaderHost(null);
+  host?.remove();
+  host = null;
+  readerHost?.remove();
+  readerHost = null;
+});
+
+function render(ui: React.ReactNode) {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root!.render(ui));
+  return host;
+}
+
+describe("Silver D6 tasks", () => {
+  it("creates a task via POST /cards and validates empty titles", async () => {
+    const onClose = vi.fn();
+    const el = render(<NewTaskDialog groupId={1} onClose={onClose} />);
+    const submit = el.querySelector<HTMLButtonElement>("[data-submit]")!;
+
+    await act(async () => submit.click());
+    expect(createCardSpy).not.toHaveBeenCalled();
+    expect(el.querySelector("[role=alert]")?.textContent).toBe("titleRequired");
+
+    const titleInput = el.querySelector<HTMLInputElement>("input.input")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setValue.call(titleInput, "Ship Silver D6");
+      titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => submit.click());
+    expect(createCardSpy).toHaveBeenCalledWith(1, expect.objectContaining({ title: "Ship Silver D6" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("renames a board task row inline on F2 and renders SVG tree joints for open subtasks", async () => {
+    const el = render(
+      <TaskRow
+        card={CARDS[0]}
+        cards={CARDS}
+        members={MEMBERS}
+        forms={{ lead: "knot", iris: "wheel", mira: "petals" }}
+        busy={new Set(["iris"])}
+      />,
+    );
+
+    expect(el.querySelectorAll(".task-children .child-task-row .tree-joint svg.elbow")).toHaveLength(1);
+
+    const rowBtn = el.querySelector<HTMLButtonElement>(".task-body")!;
+    act(() => {
+      rowBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+    });
+
+    const input = el.querySelector<HTMLInputElement>(".rename input")!;
+    expect(input).toBeTruthy();
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setValue.call(input, "Renamed parent");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = el.querySelector<HTMLFormElement>(".rename")!;
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
+  });
+
+  it("ticks subtasks, edits title/body, and hands over via TaskDetail in the reader", async () => {
+    render(<TaskDetail card={CARDS[0]} />);
+
+    // Subtask checkboxes rendered inside the main-area reader host with SVG tree joints
+    const checkboxes = [...readerHost!.querySelectorAll<HTMLButtonElement>(".subtask-line [role=checkbox]")];
+    expect(checkboxes).toHaveLength(2);
+    expect(readerHost!.querySelectorAll(".subtask-line .tree-joint svg.elbow")).toHaveLength(2);
+
+    await act(async () => checkboxes[0].click());
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 11, { status: "done" });
+
+    await act(async () => checkboxes[1].click());
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 12, { status: "todo" });
+
+    // Render the reader tools registered by <Detail> to verify Edit and Hand over submenu
+    const toolsHost = document.createElement("div");
+    document.body.append(toolsHost);
+    const toolsRoot = createRoot(toolsHost);
+    act(() => toolsRoot.render(<>{getReaderState().entry?.tools}</>));
+
+    const moreBtn = toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!;
+    act(() => moreBtn.click());
+    const handOverItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="handover"]')!;
+    act(() => handOverItem.click());
+    const miraItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="assign-mira"]')!;
+    await act(async () => miraItem.click());
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { assignee: "mira" });
+
+    // Open Edit task from Actions menu and save updated title + body
+    act(() => moreBtn.click());
+    const editItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!;
+    act(() => editItem.click());
+
+    const titleField = readerHost!.querySelector<HTMLInputElement>(".task-editor input.input")!;
+    const bodyField = readerHost!.querySelector<HTMLTextAreaElement>(".task-editor textarea.input")!;
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const setArea = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    act(() => {
+      setInput.call(titleField, "Updated title");
+      titleField.dispatchEvent(new Event("input", { bubbles: true }));
+      setArea.call(bodyField, "Updated body");
+      bodyField.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const saveBtn = readerHost!.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!;
+    await act(async () => saveBtn.click());
+    expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Updated title", body: "Updated body" });
+
+    act(() => toolsRoot.unmount());
+    toolsHost.remove();
+  });
+});

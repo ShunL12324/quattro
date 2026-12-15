@@ -1,11 +1,11 @@
-// How a card hangs together with others, in its detail, in one list: its parent, the cards it waits
-// on, the cards waiting on it; each one a way to that card's detail.
+// How a card hangs together with others, in its detail: its parent, the cards it waits on,
+// the cards waiting on it; deleted cards show dimmed.
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import type { Card } from "../../lib/api";
 import { actions } from "../../lib/store";
-import { stageIcon } from "./stage";
+import { TaskRing } from "./TaskRing";
 
 export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
   const { t } = useTranslation("tasks");
@@ -16,7 +16,7 @@ export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
   ] as const;
   if (groups.every(([, list]) => !list.length)) return null;
   return (
-    <section className="task-sec">
+    <section className="task-history">
       <h4>{t("links.title")}</h4>
       <div className="task-links">
         {groups.flatMap(([kind, list]) =>
@@ -31,19 +31,29 @@ export function CardLinks({ card, cards }: { card: Card; cards: Card[] }) {
 
 function CardLink({ id, kind, card }: { id: number; kind: string; card?: Card }) {
   const { t } = useTranslation("tasks");
+  const done = card?.status === "done";
   return (
     <button
       type="button"
-      className={`task-link ${card?.status === "done" ? "done" : ""}`}
+      className={`task-link ${done ? "done" : ""}`}
       disabled={!card}
       title={card ? t("links.open") : undefined}
       onClick={() => actions.openCard(id)}
     >
       <span className="task-link-kind">{kind}</span>
-      {card && <Icon name={stageIcon(card)} size={16} />}
-      <span className="clip">{card?.title ?? t("links.gone")}</span>
-      <span className="task-id">#{id}</span>
-      <Icon name="chevron-right" size={14} />
+      {card &&
+        (done ? (
+          <Icon name="done" size={14} />
+        ) : (
+          <TaskRing
+            size={14}
+            percent={card.status === "doing" ? 35 : 0}
+            tone={card.status === "doing" ? "accent" : "muted"}
+          />
+        ))}
+      <span className="clip fill">{card?.title ?? `#${id} · ${t("links.gone")}`}</span>
+      {card && <span className="task-id">#{id}</span>}
+      {card && <Icon name="chevron-right" size={14} />}
     </button>
   );
 }

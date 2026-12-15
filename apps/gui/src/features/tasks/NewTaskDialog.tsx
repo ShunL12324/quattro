@@ -1,0 +1,149 @@
+// New task dialog (B3: POST /cards with title, body, assignee, optional parent and prerequisite).
+import { useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Avatar } from "../../design";
+import { useForms } from "../../design/helpers";
+import { type Card, errorText, type Member } from "../../lib/api";
+import { actions, EMPTY, useStore } from "../../lib/store";
+import { Dialog } from "../../ui/Dialog";
+import { DialogFoot, Field } from "../../ui/Form";
+import { Select, type SelectItem } from "../../ui/Select";
+
+export function NewTaskDialog({
+  groupId,
+  defaultParent = null,
+  onClose,
+}: {
+  groupId: number;
+  defaultParent?: number | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation(["tasks", "common"]);
+  const api = useStore((s) => s.api)!;
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const forms = useForms(members);
+  const titleId = useId();
+  const bodyId = useId();
+
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [parent, setParent] = useState<string>(defaultParent ? String(defaultParent) : "");
+  const [after, setAfter] = useState<string>("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const memberItems = useMemo<SelectItem[]>(
+    () => [
+      { id: "", label: t("unassigned") },
+      ...members.map((m) => ({
+        id: m.name,
+        label: m.name,
+        desc: m.role || undefined,
+        icon: <Avatar form={forms[m.name]} seed={`${groupId}:${m.name}`} size="sm" />,
+      })),
+    ],
+    [members, forms, groupId, t],
+  );
+
+  // One level of subtasks only: only top-level cards can be parents.
+  const parentItems = useMemo<SelectItem[]>(
+    () => [
+      { id: "", label: t("parentNone") },
+      ...cards
+        .filter((c) => !c.parent && c.status !== "done")
+        .map((c) => ({ id: String(c.id), label: `#${c.id} ${c.title}` })),
+    ],
+    [cards, t],
+  );
+
+  const afterItems = useMemo<SelectItem[]>(
+    () => [
+      { id: "", label: t("afterNone") },
+      ...cards
+        .filter((c) => c.status !== "done" && String(c.id) !== parent)
+        .map((c) => ({ id: String(c.id), label: `#${c.id} ${c.title}` })),
+    ],
+    [cards, parent, t],
+  );
+
+  const submit = async () => {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setError(t("titleRequired"));
+      return;
+    }
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await api.createCard(groupId, {
+        title: trimmed,
+        body: body.trim() || undefined,
+        assignee: assignee || undefined,
+        parent: parent ? Number(parent) : undefined,
+        after: after ? [Number(after)] : undefined,
+      });
+      actions.setStageOpen("todo", true);
+      onClose();
+      if (!created.parent) actions.openCard(created.id);
+    } catch (e) {
+      actions.fail(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      title={defaultParent ? t("newSubtask") : t("newTask")}
+      onClose={onClose}
+      foot={
+        <DialogFoot
+          secondary={{ label: t("common:action.cancel"), onClick: onClose }}
+          primary={{ label: t("addTask"), onClick: () => void submit(), busy: saving }}
+        />
+      }
+    >
+      <Field label={t("titleLabel")} htmlFor={titleId} error={error}>
+        <input
+          id={titleId}
+          className="input"
+          value={title}
+          maxLength={120}
+          placeholder={t("titlePlaceholder")}
+          aria-invalid={error ? "true" : undefined}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            if (error) setError(null);
+          }}
+        />
+      </Field>
+      <Field label={t("bodyLabel")} htmlFor={bodyId}>
+        <textarea
+          id={bodyId}
+          className="input"
+          rows={3}
+          value={body}
+          placeholder={t("bodyPlaceholder")}
+          onChange={(e) => setBody(e.target.value)}
+        />
+      </Field>
+      <Field label={t("assigneeLabel")}>
+        <Select items={memberItems} value={assignee} onChange={setAssignee} label={t("assigneeLabel")} />
+      </Field>
+      {parentItems.length > 1 && (
+        <Field label={t("parentLabel")}>
+          <Select items={parentItems} value={parent} onChange={setParent} label={t("parentLabel")} />
+        </Field>
+      )}
+      {afterItems.length > 1 && (
+        <Field label={t("afterLabel")}>
+          <Select items={afterItems} value={after} onChange={setAfter} label={t("afterLabel")} />
+        </Field>
+      )}
+    </Dialog>
+  );
+}

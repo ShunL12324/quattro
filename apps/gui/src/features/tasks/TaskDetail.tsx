@@ -1,8 +1,8 @@
-// A card's detail in the 任务 tab (design: `taskDetail` in design/js/pages/board.js): who has it and
-// its stage, the description, its subtasks, how it hangs together with other cards, what its turns
-// used, the messages that mention it, and what the boss can do (cite it in the chat, finish or
-// reopen it).
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// A card's detail rendered in D1's main-area reader (<Detail>):
+// stage badge, #id, optional parent chip, assignee portrait, title + markdown body (inline editable),
+// waiting/blocked chips, subtasks with SVG tree lines + meter bar + clickable checkboxes,
+// linked cards, related messages, and task record & token usage.
+import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, EngineMark, Icon } from "../../design";
@@ -10,21 +10,22 @@ import { useForms } from "../../design/helpers";
 import { type Card, type CardStatus, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusChatMessage, focusComposer } from "../../lib/focus";
 import { fullTime, hhmm } from "../../lib/format";
-import { actions, EMPTY, getState, useStore } from "../../lib/store";
-import { Help } from "../../ui/Form";
-import { Tally } from "../../ui/Status";
+import { actions, EMPTY, useStore } from "../../lib/store";
+import { type Action, Actions } from "../../ui/Actions";
+import { Field, Help } from "../../ui/Form";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
-import { relatedText, stageIcon } from "./stage";
+import { NewTaskDialog } from "./NewTaskDialog";
+import { relatedText } from "./stage";
 import { CardLinks } from "./TaskLinks";
-import { TaskRow, TaskTags } from "./TaskRow";
+import { TaskRing, TreeJoint } from "./TaskRing";
 
 const RELATED_SHOWN = 3;
 /** A description taller than this folds, its last lines fading out (unless only a little is hidden). */
 const FOLD_H = 180;
 const FOLD_SLACK = 48;
 
-/** Tokens in a few characters: 950, 12.3k, 1.25M (decimal, as design/ writes them). */
+/** Tokens in a few characters: 950, 12.3k, 1.25M. */
 const amount = (n: number) =>
   n < 1000 ? String(n) : n < 999_950 ? `${+(n / 1e3).toFixed(1)}k` : `${+(n / 1e6).toFixed(2)}M`;
 
@@ -38,10 +39,59 @@ export function TaskDetail({ card }: { card: Card }) {
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const busy = useMemo(() => new Set(members.filter((m) => m.status === "working").map((m) => m.name)), [members]);
   const kids = useMemo(() => cards.filter((c) => (card.children ?? []).includes(c.id)), [cards, card.children]);
+  const parentCard = useMemo(
+    () => (card.parent ? cards.find((c) => c.id === card.parent) : undefined),
+    [cards, card.parent],
+  );
   const kidsDone = kids.filter((k) => k.status === "done").length;
+  const kidsPct = kids.length ? Math.round((kidsDone / kids.length) * 100) : 0;
   const owner = members.find((m) => m.name === card.assignee);
   const done = card.status === "done";
+  const waiting = done ? [] : (card.waiting_on ?? []);
+
   const [moving, setMoving] = useState(false);
+  const [ticking, setTicking] = useState<Set<number>>(() => new Set());
+  const [copied, setCopied] = useState(false);
+  const [addingSub, setAddingSub] = useState(false);
+
+  // Inline edit state for title + body (PATCH /cards/{id})
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(card.title);
+  const [draftBody, setDraftBody] = useState(card.body);
+  const [titleErr, setTitleErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const editingRef = useRef(false);
+  const titleInputId = useId();
+  const bodyInputId = useId();
+
+  useLayoutEffect(() => {
+    editingRef.current = editing;
+  }, [editing]);
+
+  const startEdit = () => {
+    setDraftTitle(card.title);
+    setDraftBody(card.body);
+    setTitleErr(null);
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    const trimmed = draftTitle.trim();
+    if (!trimmed) {
+      setTitleErr(t("titleRequired"));
+      return;
+    }
+    if (saving) return;
+    setSaving(true);
+    try {
+      await api.updateCard(card.group_id, card.id, { title: trimmed, body: draftBody });
+      setEditing(false);
+    } catch (e) {
+      actions.fail(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const move = async (status: CardStatus) => {
     if (moving) return;
@@ -54,151 +104,378 @@ export function TaskDetail({ card }: { card: Card }) {
       setMoving(false);
     }
   };
+
+  const handOver = async (assignee: string) => {
+    try {
+      await api.updateCard(card.group_id, card.id, { assignee });
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  };
+
+  const toggleSubtask = async (sub: Card) => {
+    if (ticking.has(sub.id)) return;
+    setTicking((prev) => new Set(prev).add(sub.id));
+    try {
+      const next: CardStatus = sub.status === "done" ? "todo" : "done";
+      await api.updateCard(sub.group_id, sub.id, { status: next });
+    } catch (e) {
+      actions.fail(errorText(e));
+    } finally {
+      setTicking((prev) => {
+        const next = new Set(prev);
+        next.delete(sub.id);
+        return next;
+      });
+    }
+  };
+
   const cite = () => {
     actions.draft(card.group_id, (d) => {
       const sep = d.text && !/\s$/.test(d.text) ? " " : "";
       return { text: `${d.text}${sep}#card-${card.id} ` };
     });
+    actions.closeTask();
     actions.setView("chat");
     requestAnimationFrame(focusComposer);
   };
 
+  const copyId = () => {
+    void navigator.clipboard?.writeText(`#card-${card.id}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const menuItems = useMemo<Action[]>(() => {
+    const handOverChildren: Action[] = members.map((m) => ({
+      id: `assign-${m.name}`,
+      label: m.name,
+      leading: <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />,
+      meta: m.role || undefined,
+      selected: card.assignee === m.name,
+      onSelect: () => void handOver(m.name),
+    }));
+    if (card.assignee) {
+      handOverChildren.push({
+        id: "assign-none",
+        label: t("unassigned"),
+        icon: "close",
+        separatorBefore: true,
+        onSelect: () => void handOver(""),
+      });
+    }
+    const list: Action[] = [
+      { id: "edit", label: t("editTask"), icon: "edit", onSelect: startEdit },
+      {
+        id: "handover",
+        label: t("handOver"),
+        icon: "person",
+        disabled: members.length === 0 && !card.assignee,
+        children: handOverChildren,
+      },
+    ];
+    if (!card.parent) {
+      list.push({
+        id: "add-sub",
+        label: t("newSubtask"),
+        icon: "add",
+        onSelect: () => setAddingSub(true),
+      });
+    }
+    if (kids.length === 0) {
+      list.push({
+        id: "toggle-status",
+        label: done ? t("reopen") : t("complete"),
+        icon: done ? "retry" : "check",
+        separatorBefore: true,
+        disabled: moving,
+        onSelect: () => void move(done ? "doing" : "done"),
+      });
+    }
+    return list;
+  }, [members, forms, card.group_id, card.assignee, card.parent, kids.length, done, moving, t]);
+
+  const badgeTone = card.flags.includes("blocked")
+    ? "bad"
+    : card.flags.includes("needs")
+      ? "warn"
+      : done
+        ? "good"
+        : card.status === "doing"
+          ? "accent"
+          : "";
+
+  const totalTokens = card.usage
+    ? card.usage.input + card.usage.cache_read + card.usage.cache_write + card.usage.output
+    : 0;
+
   return (
     <Detail
       wide={false}
+      className={`task-reader-detail ${editing ? "is-editing" : ""}`}
       back={t("back")}
-      onBack={() => actions.closeTask()}
-      leavesBack={() => {
-        const s = getState();
-        return s.taskDetail === null && s.panelTab === "tasks" && s.active === card.group_id;
+      onBack={() => {
+        if (editingRef.current) {
+          setEditing(false);
+          return;
+        }
+        actions.closeTask();
       }}
       title={card.title}
-      tools={<small className="task-id">#{card.id}</small>}
+      tools={
+        <>
+          <button type="button" className="btn ghost mini" onClick={cite}>
+            <Icon name="quote" size={14} />
+            {t("cite")}
+          </button>
+          <button
+            type="button"
+            className="tool mini"
+            aria-label={copied ? t("copiedId") : t("copyId")}
+            title={copied ? t("copiedId") : t("copyId")}
+            onClick={copyId}
+          >
+            <Icon name={copied ? "check" : "copy"} size={15} />
+          </button>
+          <Actions label={t("moreActions")} items={menuItems} compact />
+        </>
+      }
       sub={
-        <span className="task-who">
-          {card.assignee ? (
+        <div className="task-meta-line">
+          <span className={`badge ${badgeTone}`}>{t(`common:stage.${card.status}`)}</span>
+          <span className="task-id">#{card.id}</span>
+          {parentCard && (
             <>
-              <Avatar
-                form={forms[card.assignee]}
-                seed={`${card.group_id}:${card.assignee}`}
-                size="sm"
-                working={!done && busy.has(card.assignee)}
-              />
-              <span>{card.assignee}</span>
-              {owner && <EngineMark id={owner.engine} size={12} />}
+              <span aria-hidden="true">·</span>
+              <button type="button" className="task-parent-chip" onClick={() => actions.openCard(parentCard.id)}>
+                <span className="task-id">#{parentCard.id}</span>
+                <span className="clip">{parentCard.title}</span>
+              </button>
             </>
-          ) : (
-            <span className="none">{t("unassigned")}</span>
           )}
-          <span className="fill" />
-          <span className={`task-stage-name ${done ? "done" : ""}`}>
-            <Icon name={stageIcon(card)} size={16} />
-            {t(`common:stage.${card.status}`)}
+          <span className="task-owner-line">
+            {card.assignee ? (
+              <>
+                <span>{card.assignee}</span>
+                {owner && <EngineMark id={owner.engine} size={12} />}
+                <Avatar
+                  form={forms[card.assignee]}
+                  seed={`${card.group_id}:${card.assignee}`}
+                  working={!done && busy.has(card.assignee)}
+                />
+              </>
+            ) : (
+              <span className="none">{t("unassigned")}</span>
+            )}
           </span>
-          <TaskTags card={card} waiting={done ? [] : (card.waiting_on ?? [])} />
-        </span>
+        </div>
       }
     >
-      <div className="task-detail">
-        {card.body.trim() ? (
-          <Fold>
-            <div className="md">
-              <MarkdownBody text={card.body} names={names} />
+      <div className="task-view" data-task={card.id}>
+        <div className="task-summary">
+          {editing ? (
+            <form
+              className="task-editor"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveEdit();
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void saveEdit();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setEditing(false);
+                }
+              }}
+            >
+              <Field label={t("titleLabel")} htmlFor={titleInputId} error={titleErr}>
+                <input
+                  id={titleInputId}
+                  autoFocus
+                  className="input"
+                  maxLength={120}
+                  value={draftTitle}
+                  disabled={saving}
+                  aria-invalid={titleErr ? "true" : undefined}
+                  onChange={(e) => {
+                    setDraftTitle(e.target.value);
+                    if (titleErr) setTitleErr(null);
+                  }}
+                />
+              </Field>
+              <Field label={t("bodyLabel")} htmlFor={bodyInputId}>
+                <textarea
+                  id={bodyInputId}
+                  className="input"
+                  rows={5}
+                  value={draftBody}
+                  disabled={saving}
+                  placeholder={t("bodyPlaceholder")}
+                  onChange={(e) => setDraftBody(e.target.value)}
+                />
+              </Field>
+              <div className="task-editor-foot">
+                <button type="button" className="btn ghost mini" disabled={saving} onClick={() => setEditing(false)}>
+                  {t("common:action.cancel")}
+                </button>
+                <button type="submit" className="btn primary mini" disabled={saving}>
+                  {t("common:action.save")}
+                </button>
+              </div>
+            </form>
+          ) : card.body.trim() ? (
+            <Fold>
+              <div className="md">
+                <MarkdownBody text={card.body} names={names} />
+              </div>
+            </Fold>
+          ) : (
+            <p className="quiet">{t("noBody")}</p>
+          )}
+
+          {(card.flags.length > 0 || waiting.length > 0) && (
+            <div className="task-flags-row">
+              {card.flags.includes("blocked") && (
+                <span className="badge bad">
+                  <Icon name="stage-blocked" size={14} />
+                  {t("common:flag.blocked")}
+                </span>
+              )}
+              {!done && card.flags.includes("needs") && (
+                <span className="badge warn">
+                  <Icon name="choice" size={14} />
+                  {t("common:flag.needs")}
+                </span>
+              )}
+              {waiting.map((wid) => (
+                <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
+                  <Icon name="clock" size={15} />
+                  <span>{t("waitsOnDetail", { id: wid })}</span>
+                  <Icon name="chevron-right" size={13} />
+                </button>
+              ))}
             </div>
-          </Fold>
-        ) : (
-          <p className="quiet">{t("noBody")}</p>
-        )}
+          )}
+        </div>
 
         {kids.length > 0 && (
-          <section className="task-sec">
-            <h4 className="line">
-              {t("links.children")}
-              <Tally count={kidsDone} total={kids.length} className="task-count" />
+          <section className="subtask-sec">
+            <div className="subtask-sec-head">
+              <TaskRing percent={kidsPct} size={16} tone={kidsDone === kids.length ? "good" : "accent"} />
+              <b>{t("links.children")}</b>
               <Help label={t("links.children")} text={t("parentHint")} />
-            </h4>
-            <div className="detail-tasks">
-              {kids.map((k) => (
-                <TaskRow key={k.id} card={k} cards={cards} forms={forms} busy={busy} />
-              ))}
+              <small className="task-count">
+                {kidsDone} / {kids.length}
+              </small>
+              <button
+                type="button"
+                className="tool mini"
+                aria-label={t("newSubtask")}
+                title={t("newSubtask")}
+                onClick={() => setAddingSub(true)}
+              >
+                <Icon name="add" size={15} />
+              </button>
+            </div>
+            <div className={`meter-bar ${kidsDone === kids.length ? "is-complete" : ""}`} aria-hidden="true">
+              <i style={{ transform: `scaleX(${kidsPct / 100})` }} />
+            </div>
+            <div className="subtask-lines">
+              {kids.map((k) => {
+                const kDone = k.status === "done";
+                const kRunning = k.status === "doing" && !!k.assignee && busy.has(k.assignee);
+                const kBusy = ticking.has(k.id);
+                return (
+                  <div className="subtask-line" key={k.id} data-sub={k.id} data-done={kDone}>
+                    <TreeJoint span={20} />
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={kDone}
+                      aria-label={k.title}
+                      disabled={kBusy}
+                      className="subtask-check"
+                      onClick={() => void toggleSubtask(k)}
+                    >
+                      <span className="tick">
+                        <Icon name="check" size={12} />
+                      </span>
+                    </button>
+                    <button type="button" className="subtask-open clip" onClick={() => actions.openCard(k.id)}>
+                      {k.title}
+                    </button>
+                    {kRunning && (
+                      <span className="step-live">
+                        <Icon name="activity" size={14} />
+                        {t("running")}
+                      </span>
+                    )}
+                    {k.assignee && <span className="meta">{k.assignee}</span>}
+                    {k.assignee && (
+                      <Avatar
+                        form={forms[k.assignee]}
+                        seed={`${card.group_id}:${k.assignee}`}
+                        size="sm"
+                        title={k.assignee}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
 
         <CardLinks card={card} cards={cards} />
 
-        {/* the messages about it and its record are a click away */}
-        <details className="extra-info">
-          <summary className="line">
-            <Icon name="chevron-right" size={14} />
-            {t("related")}
-          </summary>
-          <Related card={card} messages={messages} />
-        </details>
+        <Related card={card} messages={messages} forms={forms} />
 
-        <details className="extra-info">
-          <summary className="line">
-            <Icon name="chevron-right" size={14} />
-            {card.usage ? t("recordUsage") : t("record")}
-          </summary>
-          <div className="task-record">
-            {card.usage && (
-              <div className="task-usage" title={t("usage.hint")}>
-                <span>
-                  <b>{amount(card.usage.input + card.usage.cache_read + card.usage.cache_write + card.usage.output)}</b>{" "}
-                  {t("usage.tokens")}
-                </span>
-                <span>{t("usage.runs", { count: card.usage.runs })}</span>
-                <span className="quiet">
-                  {t("usage.parts", {
-                    input: amount(card.usage.input),
-                    cached: amount(card.usage.cache_read + card.usage.cache_write),
-                    output: amount(card.usage.output),
-                  })}
-                </span>
-              </div>
-            )}
-            <dl className="task-facts">
-              <dt>{t("facts.created")}</dt>
-              <dd title={fullTime(card.created_at)}>
-                {card.created_by} · {hhmm(card.created_at)}
-              </dd>
-              <dt>{done ? t("facts.finished") : t("facts.updated")}</dt>
-              <dd title={fullTime(card.updated_at)}>{hhmm(card.updated_at)}</dd>
-            </dl>
-          </div>
-        </details>
-
-        <div className="task-actions">
-          <button type="button" className="btn" onClick={cite}>
-            <Icon name="hash" size={14} />
-            {t("cite")}
-          </button>
-          <span className="fill" />
-          {kids.length > 0 ? null : !done ? (
-            <button type="button" className="btn ghost" disabled={moving} onClick={() => void move("done")}>
-              <Icon name="check" size={14} />
-              {t("complete")}
-            </button>
-          ) : (
-            <button type="button" className="btn ghost" disabled={moving} onClick={() => void move("doing")}>
-              <Icon name="retry" size={14} />
-              {t("reopen")}
-            </button>
+        <section className="task-history">
+          <h4>{card.usage ? t("recordUsage") : t("record")}</h4>
+          {card.usage && (
+            <div className="task-usage" title={t("usage.hint")}>
+              <span>
+                {t("usage.runs", { count: card.usage.runs })} · {amount(totalTokens)} {t("usage.tokens")}
+              </span>
+              <small>
+                {t("usage.parts", {
+                  input: amount(card.usage.input),
+                  cached: amount(card.usage.cache_read + card.usage.cache_write),
+                  output: amount(card.usage.output),
+                })}
+              </small>
+            </div>
           )}
-        </div>
+          <small className="task-facts-line">
+            <span title={fullTime(card.created_at)}>
+              {t("facts.created")} {card.created_by} {hhmm(card.created_at)}
+            </span>
+            {" · "}
+            <span title={fullTime(card.updated_at)}>
+              {done ? t("facts.finished") : t("facts.updated")} {hhmm(card.updated_at)}
+            </span>
+          </small>
+        </section>
       </div>
+
+      {addingSub && (
+        <NewTaskDialog groupId={card.group_id} defaultParent={card.id} onClose={() => setAddingSub(false)} />
+      )}
     </Detail>
   );
 }
 
 /** The messages that mention the card, newest first: from the loaded chat and the whole history. */
-function Related({ card, messages }: { card: Card; messages: Message[] }) {
+function Related({ card, messages, forms }: { card: Card; messages: Message[]; forms: Record<string, string> }) {
   const { t } = useTranslation("tasks");
   const api = useStore((s) => s.api)!;
   const [all, setAll] = useState(false);
-  // the ones the daemon finds in the whole history: the chat holds only its latest pages
   const [found, setFound] = useState<Message[]>(EMPTY as Message[]);
+
   useEffect(() => {
     let live = true;
     api.messages(card.group_id, { card: card.id, limit: 1000 }).then(
@@ -209,6 +486,7 @@ function Related({ card, messages }: { card: Card; messages: Message[] }) {
       live = false;
     };
   }, [api, card.group_id, card.id]);
+
   const related = useMemo(() => {
     const re = new RegExp(`(^|[^\\w&/#])#(?:card-)?${card.id}\\b`);
     const byId = new Map([...found, ...messages].map((m) => [m.id, m]));
@@ -216,9 +494,11 @@ function Related({ card, messages }: { card: Card; messages: Message[] }) {
       .filter((m) => m.text.split(/(```[\s\S]*?```|`[^`\n]*`)/g).some((part, i) => i % 2 === 0 && re.test(part)))
       .sort((a, b) => b.id - a.id);
   }, [found, messages, card.id]);
+
   const shown = all ? related : related.slice(0, RELATED_SHOWN);
   return (
-    <section className="task-sec">
+    <section className="task-history">
+      <h4>{t("related")}</h4>
       {related.length ? (
         <div className="task-msgs">
           {shown.map((m) => (
@@ -227,19 +507,20 @@ function Related({ card, messages }: { card: Card; messages: Message[] }) {
               type="button"
               className="task-msg"
               onClick={() => {
+                actions.closeTask();
                 const mounted = document.getElementById(chatMessageId(card.group_id, m.id));
                 void focusChatMessage(card.group_id, m.id, mounted ? "smooth" : "instant");
               }}
             >
-              <span className="task-msg-head">
-                {m.kind !== "system" && <b>{m.sender}</b>}
-                <span className="quiet">{hhmm(m.created_at)}</span>
-              </span>
-              <span className="task-msg-text">{relatedText(m).slice(0, 160)}</span>
+              {m.kind !== "system" && <Avatar form={forms[m.sender]} seed={`${card.group_id}:${m.sender}`} size="sm" />}
+              {m.kind !== "system" && <span className="task-msg-sender">{m.sender}</span>}
+              <span className="task-msg-text clip">{relatedText(m).slice(0, 160)}</span>
+              <time>{hhmm(m.created_at)}</time>
+              <Icon name="chevron-right" size={12} />
             </button>
           ))}
           {related.length > RELATED_SHOWN && (
-            <button type="button" className="btn ghost mini" onClick={() => setAll((v) => !v)}>
+            <button type="button" className="btn ghost mini task-related-more" onClick={() => setAll((v) => !v)}>
               {all ? t("relatedRecent") : t("relatedAll", { count: related.length })}
             </button>
           )}
@@ -258,26 +539,27 @@ function Fold({ children }: { children: ReactNode }) {
   const inner = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(0);
   const [open, setOpen] = useState(false);
+
   useLayoutEffect(() => {
     const el = inner.current!;
     const measure = () => setFull(el.offsetHeight);
     measure();
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => requestAnimationFrame(measure));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
   const tall = full > FOLD_H + FOLD_SLACK;
   const toggle = () => {
-    // folding again: keep the description's top in view
     if (open) box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     setOpen(!open);
   };
+
   return (
     <div ref={box} className={`fold ${tall ? "is-tall" : ""} ${open ? "is-open" : ""}`}>
       <div
         className="fold-clip"
         style={tall ? { maxHeight: open ? full : FOLD_H } : undefined}
-        // the faded text unfolds on a click too (links inside keep working)
         onClick={(e) => tall && !open && !(e.target as HTMLElement).closest("a, button") && setOpen(true)}
       >
         <div ref={inner}>{children}</div>
