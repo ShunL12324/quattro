@@ -365,6 +365,52 @@ export const SCENARIOS = [
     },
   },
   {
+    // #603: at the maximum chat font size (20px), live resize + width changes still keep the newest end pinned.
+    name: "chat: keeps the newest end at max chat size",
+    run: async ({ page }) => {
+      const out = [];
+      const history = page.locator(".history:visible").first();
+      const box = await history.boundingBox();
+      const gap = () => history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(350);
+
+      // bump chat font size to max (20px) through Settings → Appearance
+      await page.keyboard.press("Control+Comma");
+      const chatInput = page.locator(".sheet-dialog input.px-value").nth(1);
+      await chatInput.waitFor();
+      await chatInput.fill("20");
+      await chatInput.press("Enter");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(450);
+
+      const gLive = await gap();
+      if (gLive > 2)
+        out.push({ check: "chat end after chat size -> 20px", detail: `${gLive} px above newest end`, box });
+
+      const vp = page.viewportSize();
+      if (vp) {
+        await page.setViewportSize({ width: Math.max(760, vp.width - 180), height: vp.height });
+        await page.waitForTimeout(450);
+        const gNarrow = await gap();
+        if (gNarrow > 2)
+          out.push({ check: "chat end on narrow at 20px", detail: `${gNarrow} px above newest end`, box });
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(450);
+        const gRestore = await gap();
+        if (gRestore > 2)
+          out.push({ check: "chat end on restore at 20px", detail: `${gRestore} px above newest end`, box });
+      }
+
+      // reset chat size back to default so later scenarios run at default
+      await page.keyboard.press("Control+Comma");
+      await page.locator(".sheet-dialog .px-reset").last().click();
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(350);
+      return out;
+    },
+  },
+  {
     name: "rail",
     run: async ({ page }) =>
       checks(page, [

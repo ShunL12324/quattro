@@ -513,6 +513,10 @@ summary.steps-head {
   box-decoration-break: clone;
 }
 
+:is(.text, .decision-body) code {
+  font: var(--chat-code);
+}
+
 :is(.text, .md, .decision-body) pre {
   max-width: 100%;
   padding: var(--u5);
@@ -523,6 +527,10 @@ summary.steps-head {
   overflow-wrap: normal;
   font: var(--code);
   font-variant-numeric: var(--numbers);
+}
+
+:is(.text, .decision-body) pre {
+  font: var(--chat-code);
 }
 
 :is(.text, .md, .decision-body) pre code {
@@ -537,6 +545,10 @@ summary.steps-head {
   color: var(--ink);
 }
 
+:is(.text, .decision-body) :is(h1, h2) {
+  font: var(--chat-heading);
+}
+
 :is(.text, .md, .decision-body) h3 {
   margin: var(--u5) 0 var(--u2);
   font: var(--body);
@@ -544,11 +556,21 @@ summary.steps-head {
   color: var(--ink);
 }
 
+:is(.text, .decision-body) h3 {
+  font: var(--chat);
+  font-weight: var(--strong);
+}
+
 :is(.text, .md, .decision-body) :is(h4, h5, h6) {
   margin: var(--u4) 0 var(--u2);
   font: var(--label);
   font-weight: var(--strong);
   color: var(--ink);
+}
+
+:is(.text, .decision-body) :is(h4, h5, h6) {
+  font: var(--chat-sub);
+  font-weight: var(--strong);
 }
 
 .md-table {
@@ -566,6 +588,10 @@ summary.steps-head {
   font-variant-numeric: var(--numbers);
 }
 
+:is(.text, .decision-body) .md-table table {
+  font: var(--chat-sub);
+}
+
 .md-table :is(th, td) {
   padding: var(--u3) var(--u4);
   border-bottom: 1px solid var(--seam);
@@ -578,6 +604,11 @@ summary.steps-head {
   font-weight: var(--strong);
   color: var(--muted);
   background: var(--layer);
+}
+
+:is(.text, .decision-body) .md-table th {
+  font: var(--chat-meta);
+  font-weight: var(--strong);
 }
 
 .md-table tbody tr:last-child td {

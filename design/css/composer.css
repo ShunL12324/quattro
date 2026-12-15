@@ -219,7 +219,7 @@
   margin: 0;
   padding: 0 var(--u3);
   border: 0;
-  font: var(--body);
+  font: var(--chat);
   letter-spacing: normal;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -228,8 +228,8 @@
 
 .composer textarea {
   position: relative;
-  min-height: calc(2.5 * var(--line-body));
-  max-height: calc(6 * var(--line-body));
+  min-height: calc(2.5 * var(--line-chat));
+  max-height: calc(6 * var(--line-chat));
   field-sizing: content;
   resize: none;
   overflow-y: auto;
