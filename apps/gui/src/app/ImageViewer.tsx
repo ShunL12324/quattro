@@ -1,6 +1,6 @@
-// The built-in image viewer: any image in the app opens here, never in the system's viewer.
-// Fits the window at first; a click on the image zooms in there (and back), the wheel zooms around
-// the pointer, dragging pans, a click beside it closes, ← → step through the images it was opened with.
+// The built-in image viewer (「银雕」 darkroom): any image in the app opens here, never in the
+// system's viewer. Fits the window at first; a click on the image zooms in there (and back), the
+// wheel zooms around the pointer, dragging pans, a click beside it closes, ← → step through images.
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,8 +9,8 @@ import { actions, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
 
 const MAX_SCALE = 8;
-/** Room the fitted image leaves around it (the toolbar sits in the top band). */
-const FIT_PAD = { x: 48, y: 120 };
+/** Room the fitted image leaves around it (header band above, floating toolbar below). */
+const FIT_PAD = { x: 80, y: 140 };
 
 export function ImageViewer() {
   const viewer = useStore((s) => s.viewer);
@@ -111,40 +111,20 @@ function Viewer() {
   const zoomed = zoom !== null;
   return (
     <DialogLayer title={item.name} onClose={() => actions.viewImages(null)} className="viewer-layer">
-      {/* always on the dark palette: a photo reads best on a dark surround, in either theme */}
-      <div className="viewer" data-theme="graphite">
-        <div className="viewer-bar">
+      <div className="viewer">
+        <header className="viewer-bar">
+          <Icon name="image" size={18} />
           <span className="viewer-name" title={item.name}>
             {item.name}
           </span>
           {count > 1 && (
-            <span className="viewer-nav">
-              <button className="tool viewer-prev" aria-label={t("viewer.previous")} onClick={() => go(-1)}>
-                <Icon name="chevron-right" size={16} />
-              </button>
-              <span className="viewer-count">
-                {index + 1} / {count}
-              </span>
-              <button className="tool" aria-label={t("viewer.next")} onClick={() => go(1)}>
-                <Icon name="chevron-right" size={16} />
-              </button>
+            <span className="viewer-count">
+              {index + 1} / {count}
             </span>
           )}
           <span className="fill" />
           <button
-            className="viewer-zoom"
-            title={zoomed ? t("viewer.fit") : t("viewer.actual")}
-            onClick={() => zoomTo(zoomed ? fit : 1)}
-            disabled={!natural}
-          >
-            {Math.round(scale * 100)}%
-          </button>
-          {item.open && (
-            <button className="tool" title={t("viewer.openExternal")} onClick={item.open}>
-              <Icon name="external" size={16} />
-            </button>
-          )}
-          <button
+            type="button"
             className="tool"
             aria-label={t("common:action.close")}
             title={t("common:action.close")}
@@ -152,7 +132,7 @@ function Viewer() {
           >
             <Icon name="close" size={16} />
           </button>
-        </div>
+        </header>
         <div
           ref={stage}
           className={`viewer-stage ${zoomed ? "zoomed" : ""}`}
@@ -166,6 +146,18 @@ function Viewer() {
           onPointerUp={onPointerUp}
           onPointerCancel={() => (drag.current = null)}
         >
+          {count > 1 && (
+            <button
+              type="button"
+              className="tool viewer-edge viewer-edge--prev"
+              aria-label={t("viewer.previous")}
+              title={t("viewer.previous")}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => go(-1)}
+            >
+              <Icon name="back" size={18} />
+            </button>
+          )}
           {failed ? (
             <span className="viewer-failed">{t("viewer.failed")}</span>
           ) : (
@@ -191,6 +183,70 @@ function Viewer() {
               }}
               onError={() => setFailed(true)}
             />
+          )}
+          {count > 1 && (
+            <button
+              type="button"
+              className="tool viewer-edge viewer-edge--next"
+              aria-label={t("viewer.next")}
+              title={t("viewer.next")}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => go(1)}
+            >
+              <Icon name="next" size={18} />
+            </button>
+          )}
+        </div>
+        <div className="viewer-tools">
+          <button
+            type="button"
+            className="tool"
+            aria-label={t("viewer.zoomOut")}
+            title={t("viewer.zoomOut")}
+            disabled={!natural}
+            onClick={() => zoomTo(scale / 1.25)}
+          >
+            <Icon name="zoomOut" size={16} />
+          </button>
+          <button
+            type="button"
+            className="viewer-zoom"
+            title={zoomed ? t("viewer.fit") : t("viewer.actual")}
+            onClick={() => zoomTo(zoomed ? fit : 1)}
+            disabled={!natural}
+          >
+            {Math.round(scale * 100)}%
+          </button>
+          <button
+            type="button"
+            className="tool"
+            aria-label={t("viewer.zoomIn")}
+            title={t("viewer.zoomIn")}
+            disabled={!natural}
+            onClick={() => zoomTo(scale * 1.25)}
+          >
+            <Icon name="zoomIn" size={16} />
+          </button>
+          <button
+            type="button"
+            className="tool"
+            aria-label={t("viewer.fit")}
+            title={t("viewer.fit")}
+            disabled={!natural}
+            onClick={() => zoomTo(fit)}
+          >
+            <Icon name="fit" size={16} />
+          </button>
+          {item.open && (
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("viewer.openExternal")}
+              title={t("viewer.openExternal")}
+              onClick={item.open}
+            >
+              <Icon name="external" size={16} />
+            </button>
           )}
         </div>
       </div>
