@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildSplit, parseDiff } from "./parse";
+import { buildSplit, filterSide, parseDiff } from "./parse";
 
 const SAMPLE = [
   "diff --git a/src/cover.ts b/src/cover.ts",
@@ -20,6 +20,8 @@ describe("parseDiff", () => {
     expect(res.files).toBe(1);
     expect(res.added).toBe(2);
     expect(res.removed).toBe(1);
+    expect(res.preamble).toEqual([]);
+    expect(res.truncated).toBe(false);
     const lines = res.items.filter((i) => i.type === "line").map((i) => i.line);
     expect(lines).toEqual([
       { kind: "ctx", oldNum: 12, newNum: 12, text: "const title = 'Forma';" },
@@ -28,6 +30,78 @@ describe("parseDiff", () => {
       { kind: "add", oldNum: null, newNum: 14, text: "const year = 2026;" },
       { kind: "ctx", oldNum: 14, newNum: 15, text: "return { title, ratio };" },
     ]);
+  });
+
+  it("extracts git show preamble as metadata and ignores non-hunk lines", () => {
+    const commit = [
+      "a1b2c3d Add new file",
+      "Shun · 2 minutes ago",
+      "",
+      "diff --git a/src/new.ts b/src/new.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/src/new.ts",
+      "@@ -0,0 +1,2 @@",
+      "+export const x = 1;",
+      "+export const y = 2;",
+      "… (diff truncated)",
+    ].join("\n");
+    const res = parseDiff(commit);
+    expect(res.preamble).toEqual(["a1b2c3d Add new file", "Shun · 2 minutes ago"]);
+    expect(res.truncated).toBe(true);
+    expect(res.added).toBe(2);
+    expect(res.removed).toBe(0);
+    // Before side of a newly added file has zero lines (never includes commit preamble)
+    expect(filterSide(res.items, "before", false)).toEqual([]);
+  });
+
+  it("treats a clean merge commit with only preamble as having no diff items", () => {
+    const merge = "f00ba12 Merge branch 'feat'\nShun · 5 minutes ago\n";
+    const res = parseDiff(merge);
+    expect(res.preamble).toEqual(["f00ba12 Merge branch 'feat'", "Shun · 5 minutes ago"]);
+    expect(res.items).toEqual([]);
+  });
+
+  it("preserves deleted-file headers when +++ /dev/null is present", () => {
+    const multi = [
+      "diff --git a/src/kept.ts b/src/kept.ts",
+      "--- a/src/kept.ts",
+      "+++ b/src/kept.ts",
+      "@@ -1,1 +1,1 @@",
+      "-old",
+      "+new",
+      "diff --git a/src/removed.ts b/src/removed.ts",
+      "deleted file mode 100644",
+      "--- a/src/removed.ts",
+      "+++ /dev/null",
+      "@@ -1,2 +0,0 @@",
+      "-gone 1",
+      "-gone 2",
+    ].join("\n");
+    const res = parseDiff(multi);
+    expect(res.files).toBe(2);
+    const fileHeaders = res.items.filter((i) => i.type === "file").map((i) => i.path);
+    expect(fileHeaders).toEqual(["src/kept.ts", "src/removed.ts"]);
+  });
+
+  it("preserves hunk separators in Before/After single-side view", () => {
+    const twoHunks = [
+      "diff --git a/a.ts b/a.ts",
+      "--- a/a.ts",
+      "+++ b/a.ts",
+      "@@ -1,2 +1,2 @@",
+      " first",
+      "-old1",
+      "+new1",
+      "@@ -20,2 +20,2 @@",
+      " twentieth",
+      "-old2",
+      "+new2",
+    ].join("\n");
+    const before = filterSide(parseDiff(twoHunks).items, "before", false);
+    expect(before.filter((i) => i.type === "hunk")).toHaveLength(2);
+    const after = filterSide(parseDiff(twoHunks).items, "after", false);
+    expect(after.filter((i) => i.type === "hunk")).toHaveLength(2);
   });
 
   it("pairs consecutive deletions and additions for side-by-side layout", () => {
