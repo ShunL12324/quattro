@@ -1,6 +1,7 @@
 // App state: a small external store fed by the daemon's event stream.
 import { createContext, useSyncExternalStore } from "react";
 
+import { isMac } from "../app/platform";
 import {
   type Api,
   type Card,
@@ -19,6 +20,7 @@ import {
   type Run,
 } from "./api";
 import { followAppLanguage, syncImLang } from "./im";
+import { initialPrefs, shouldNotifyMessage } from "./prefs";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
 export const EMPTY: never[] = [];
 export const CACHED_VIEWS = 4;
@@ -726,7 +728,10 @@ function applyEvent(e: DaemonEvent) {
       // a new decision, or the boss speaking (which may answer some), changes what is open
       if (m.kind === "ask" || m.sender === "boss") void refreshAsks(e.group_id).catch(() => {});
       if (state.active === e.group_id && !document.hidden) markSeen(e.group_id);
-      if (toBoss && (document.hidden || state.active !== e.group_id)) void notify(e.group_id, m);
+      const { notify: notifyMode, notifySound } = initialPrefs();
+      if (shouldNotifyMessage(m, notifyMode) && (document.hidden || state.active !== e.group_id)) {
+        void notify(e.group_id, m, notifySound);
+      }
       break;
     }
     case "member":
@@ -788,12 +793,16 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-async function notify(groupId: number, m: Message) {
+async function notify(groupId: number, m: Message, sound: boolean) {
   if (!("__TAURI_INTERNALS__" in window)) return;
   const n = await import("@tauri-apps/plugin-notification");
   if (!(await n.isPermissionGranted()) && (await n.requestPermission()) !== "granted") return;
   const group = state.groups.find((g) => g.id === groupId)?.name ?? "Quattro";
-  n.sendNotification({ title: `${m.sender} · ${group}`, body: m.text.slice(0, 200) });
+  n.sendNotification({
+    title: `${m.sender} · ${group}`,
+    body: m.text.slice(0, 200),
+    ...(sound ? (isMac ? { sound: "Ping" } : {}) : { silent: true }),
+  });
 }
 
 // ------------------------------------------------------------------ derived

@@ -198,7 +198,7 @@ function GuestPart() {
             <div key={h.id} className="remote-item">
               <span className={`remote-dot ${h.state === "online" ? "on" : ""}`} />
               <span className="remote-item-name">{h.name || h.address || t("remote.guest.pairing")}</span>
-              <span className={`remote-item-meta ${h.state === "failed" ? "t-danger" : ""}`}>{hostStatus(t, h)}</span>
+              <span className={`remote-item-meta ${h.state === "failed" ? "is-bad" : ""}`}>{hostStatus(t, h)}</span>
               <button
                 type="button"
                 className="btn mini ghost"
@@ -258,7 +258,7 @@ function GuestPart() {
             spellCheck={false}
             onChange={(e) => setAddress(e.target.value)}
           />
-          <button type="submit" className="btn mini primary" disabled={busy || !codeOk}>
+          <button type="submit" className="btn primary" disabled={busy || !codeOk}>
             {t("remote.guest.join")}
           </button>
         </div>
@@ -273,22 +273,22 @@ function GuestPart() {
 export function RemoteView() {
   const { t } = useTranslation("settings");
   return (
-    <>
-      <section className="block stack">
-        <h3 className="line">
+    <div className="stack">
+      <section className="local-host">
+        <h3 className="settings-section-title line">
           {t("remote.host.title")}
           <Help label={t("remote.host.title")} text={t("remote.help")} />
         </h3>
         <HostPart />
       </section>
-      <section className="block stack">
-        <h3 className="line">
+      <section className="local-host">
+        <h3 className="settings-section-title line">
           {t("remote.guest.title")}
           <Help label={t("remote.guest.title")} text={t("remote.guest.connectHelp")} />
         </h3>
         <GuestPart />
       </section>
-    </>
+    </div>
   );
 }
 

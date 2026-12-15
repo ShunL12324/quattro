@@ -315,18 +315,16 @@ export const SCENARIOS = [
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(350);
 
-      // wide panel detail (library doc) narrows the chat column, then closing widens it back
+      // opening and closing a reader detail (library doc) keeps the chat at its newest end
       await tab(page, "资料");
       const doc = page.locator(".panel-tab:visible .document").first();
       if (await doc.count()) {
         await doc.click();
+        await page.waitForTimeout(350);
+        await page.keyboard.press("Escape");
         await page.waitForTimeout(450);
         const g1 = await gap();
-        if (g1 > 2) out.push({ check: "chat end on panel widen", detail: `${g1} px above newest end`, box });
-        await page.locator(".pdetail-back:visible").first().click();
-        await page.waitForTimeout(450);
-        const g2 = await gap();
-        if (g2 > 2) out.push({ check: "chat end on panel narrow", detail: `${g2} px above newest end`, box });
+        if (g1 > 2) out.push({ check: "chat end after reader close", detail: `${g1} px above newest end`, box });
       }
 
       // window resize narrower and back

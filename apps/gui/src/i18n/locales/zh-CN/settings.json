@@ -1,5 +1,27 @@
 {
   "title": "设置",
+  "sections": {
+    "nav": "设置分类",
+    "appearance": "外观与语言",
+    "notifications": "通知",
+    "channels": "消息通道",
+    "remote": "已配对电脑",
+    "updates": "更新",
+    "about": "关于",
+    "engines": "引擎"
+  },
+  "notifications": {
+    "title": "通知",
+    "level": "桌面通知",
+    "all": "所有消息",
+    "allHelp": "收到消息时发送桌面通知",
+    "mentions": "仅 @ 我",
+    "mentionsHelp": "有人 @ 我或待我决定时发送通知",
+    "mute": "静音",
+    "muteHelp": "保留群组未读标记，不发桌面通知",
+    "sound": "提示音",
+    "soundHelp": "发送桌面通知时播放系统提示音"
+  },
   "update": {
     "title": "更新",
     "devBuild": "开发版不检查更新；安装正式版后，这里可以检查和安装新版本。",
@@ -35,19 +57,23 @@
     "checking": "检查中…",
     "available": "可用",
     "missing": "未安装",
-    "unavailable": "不可用"
+    "unavailable": "不可用",
+    "recheck": "重新检查"
   },
   "about": {
     "title": "关于",
-    "app": "应用",
+    "tagline": "在群组里与智能体一起工作。",
+    "desktop": "桌面版",
+    "app": "应用版本",
     "browser": "（浏览器）",
-    "daemon": "后台",
+    "daemon": "后台版本",
     "notConnected": "没有连上",
-    "source": "源码"
+    "source": "项目仓库"
   },
   "im": {
     "title": "消息通道",
     "help": "在手机上和群对话：负责人把需要你的事推给你，你发的消息会进群里。",
+    "empty": "当前没有可用的消息通道。",
     "login": "扫码登录",
     "loggedOut": "未登录",
     "stale": "登录已过期，请重新扫码",
