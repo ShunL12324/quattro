@@ -1,59 +1,187 @@
-import { Activity, type ComponentType, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+// Desktop application shell (Silver 40926a7, slice D1 #card-567):
+// TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, optional main-area Reader,
+// resizable right Dock). Details (task, diff, file, document, member) open in the main-area Reader
+// (beside the conversation at >=2100 px, covering it below without unmounting or resizing ChatView).
+import {
+  Activity,
+  type ComponentType,
+  type CSSProperties,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon, LogoMark } from "../design";
+import { Icon } from "../design";
 import { iconMotion } from "../design/helpers";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
-import { Api, connect, errorText, groupRef } from "../lib/api";
-import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
+import { setReaderHost, useReaderState } from "../features/panel/reader";
+import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
+import { actions, CACHED_VIEWS, ChatGroup, getState, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
-import { GroupHeader } from "./GroupHeader";
+import { GroupHeader, PanelToggle, ReaderHeader } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
+import { BootFailure, FirstGroup, LoadingGroups, OfflineBanner } from "./Launch";
 import { NewGroup } from "./NewGroup";
+import { isMac } from "./platform";
 import { Rail } from "./Rail";
 import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
 import { TitleBar } from "./TitleBar";
+
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
 const CachedPanel = memo(Panel);
+
+const DOCK_KEY = "quattro.dockWidth";
+const RAIL_KEY = "quattro.railCompact";
+const DOCK_MIN = 252;
+const DOCK_MAX = 560;
+
+function loadDockWidth(): number | null {
+  const raw = Number(localStorage.getItem(DOCK_KEY));
+  return Number.isFinite(raw) && raw >= DOCK_MIN && raw <= DOCK_MAX ? raw : null;
+}
+
+function loadRailCompact(): boolean {
+  return localStorage.getItem(RAIL_KEY) === "1";
+}
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
 
 export default function App() {
   const { t } = useTranslation(["app", "common"]);
   const [boot, setBoot] = useState<string | null>(null);
   const api = useStore((s) => s.api);
   const active = useStore((s) => s.active);
+  const activeGroup = useStore((s) => s.groups.find((g) => g.id === s.active));
+  const activeHost = useStore((s) =>
+    activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
+  );
   const view = useStore((s) => s.view);
   const focusMember = useStore((s) => s.focusMember);
-  const panelWide = useStore((s) => s.panelWide);
   const panelOpen = useStore((s) => s.panelOpen);
   const error = useStore((s) => s.error);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
   const creating = useStore((s) => s.creating);
   const appSettings = useStore((s) => s.appSettings);
+  const reader = useReaderState();
   const toastRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
+
+  // Unified rail collapse: manual toggle persisted, auto-collapsed below <=965px.
+  const narrow = useMediaQuery("(max-width: 965px)");
+  const wideSideBySide = useMediaQuery("(min-width: 2100px)");
+  const [manualCompact, setManualCompact] = useState(loadRailCompact);
+  const [narrowExpanded, setNarrowExpanded] = useState(false);
+  const [wasNarrow, setWasNarrow] = useState(narrow);
+  if (narrow !== wasNarrow) {
+    setWasNarrow(narrow);
+    setNarrowExpanded(false);
+  }
+  const railCompact = narrow ? !narrowExpanded : manualCompact;
+
+  const toggleRail = useCallback(() => {
+    if (narrow) {
+      setNarrowExpanded((v) => !v);
+      return;
+    }
+    setManualCompact((prev) => {
+      const next = !prev;
+      localStorage.setItem(RAIL_KEY, next ? "1" : "0");
+      return next;
+    });
+  }, [narrow]);
+
+  // Resizable right dock (252–560 px), saved to localStorage.
+  const [dockWidth, setDockWidth] = useState<number | null>(loadDockWidth);
+  const saveDock = useCallback((w: number | null) => {
+    setDockWidth(w);
+    if (w === null) localStorage.removeItem(DOCK_KEY);
+    else localStorage.setItem(DOCK_KEY, String(Math.round(w)));
+  }, []);
+
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const app = appRef.current;
+    const dockEl = app?.querySelector<HTMLElement>(".side-dock");
+    const startX = e.clientX;
+    const startW = dockEl ? dockEl.getBoundingClientRect().width : (dockWidth ?? 320);
+    let current = startW;
+    const onMove = (ev: PointerEvent) => {
+      current = Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.round(startW + (startX - ev.clientX))));
+      app?.style.setProperty("--dock-size", `${current}px`);
+    };
+    const onUp = () => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      saveDock(current);
+    };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+  };
+
+  const onResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const dockEl = appRef.current?.querySelector<HTMLElement>(".side-dock");
+    const current = dockWidth ?? (dockEl ? Math.round(dockEl.getBoundingClientRect().width) : 320);
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      saveDock(Math.min(DOCK_MAX, current + 16));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      saveDock(Math.max(DOCK_MIN, current - 16));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      saveDock(null);
+    }
+  };
+
+  // D3 hook: 待我决定 inbox entry in Rail. Until D3 adds the cross-group Inbox dialog,
+  // jump straight to the first group with waiting decisions (if any).
+  const handleOpenInbox = useCallback(() => {
+    const waiting = getState().groups.find((g) => (g.waiting ?? 0) > 0);
+    if (waiting) void actions.open(waiting.id);
+  }, []);
 
   useEffect(() => {
-    let active = true;
+    let alive = true;
     let close: (() => void) | undefined;
     connect()
       .then((d) => {
-        if (active) close = actions.start(new Api(d.url, d.token));
+        if (alive) close = actions.start(new Api(d.url, d.token));
       })
       .catch((e) => {
-        if (active) setBoot(errorText(e));
+        if (alive) setBoot(errorText(e));
       });
     return () => {
-      active = false;
+      alive = false;
       close?.();
     };
   }, []);
+
   // model lists load once at launch and refresh quietly; pickers read the cache
   useEffect(() => (api ? prefetchModels(api) : undefined), [api]);
+
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {
       if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
@@ -65,67 +193,112 @@ export default function App() {
       window.removeEventListener("drop", blockFileNav);
     };
   }, []);
+
   useLayoutEffect(() => {
     if (error) iconMotion(toastRef.current?.querySelector("svg.ic-warning"), true);
   }, [error]);
 
-  const chat = view === "chat";
   const head = groupsLoaded && active !== null;
-  const panel = chat && active !== null;
+  const panel = head;
+  const memberOpen = head && view === "member" && !!focusMember;
+  const detailOpen = head && !memberOpen && !!reader.entry;
+  const reading = memberOpen || detailOpen;
+  const readerWide = detailOpen && !!reader.entry?.wide;
+  const hasCaption = inTauri && !isMac;
+  const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
+
   return (
-    <div className={`desktop ${panel && panelWide ? "wide" : ""}`}>
-      {/* the daemon's reconnect status sits in the title bar's middle */}
-      <TitleBar />
+    <div
+      ref={appRef}
+      className={[
+        "desktop app",
+        railCompact ? "compact" : "",
+        !panel || !panelOpen ? "no-panel panel-off" : "",
+        reading ? "reading" : "",
+        hasCaption ? "has-caption" : "",
+        inTauri && isMac ? "is-mac" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={desktopStyle}
+    >
+      <TitleBar railCompact={railCompact} onToggleRail={toggleRail} />
+      {panel && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
-        <Rail />
-        {/* the conversation card (its header on top) and the side panel, on the window background */}
-        <div className={`canvas ${panel ? "" : "single"} ${panel && !panelOpen ? "panel-off" : ""}`}>
-          <div className={`main-card ${head ? "" : "blank-card"}`}>
-            {head && <GroupHeader />}
-            <section className="main-body">
-              {/* start, loading and failure share the first-use area (design/js/pages/detail.js empty()) */}
-              {boot ? (
-                <div className="blank" role="alert">
-                  <LogoMark size={48} />
-                  <h1>{t("shell.bootFailed")}</h1>
-                  <p className="dim">{t("shell.bootHelp")}</p>
-                  <div className="boot-reason">
-                    <Icon name="warning" size={16} />
-                    {/* the whole reason, selectable, to copy into a report */}
-                    <pre tabIndex={0} aria-label={t("shell.bootDetail")}>
-                      {boot}
-                    </pre>
-                  </div>
-                </div>
-              ) : !groupsLoaded ? (
-                <div className="blank blank--loading">
-                  <div className="blank-status" role="status">
-                    <Icon name="stage-active" size={16} />
-                    {t("shell.loadingGroups")}
-                  </div>
-                </div>
-              ) : !hasGroups ? (
-                <div className="blank">
-                  <LogoMark size={54} />
-                  <h1>{t("shell.firstGroup.title")}</h1>
-                  <p className="dim">{t("shell.firstGroup.body")}</p>
-                  <button className="btn primary" onClick={() => actions.newGroup(true)}>
-                    <Icon name="plus" size={16} />
-                    {t("newGroup.title")}
-                  </button>
-                </div>
-              ) : active === null ? null : view === "member" && focusMember ? (
-                <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />
-              ) : (
-                <GroupViews groupId={active} view={CachedChat} />
-              )}
-            </section>
-          </div>
-          {panel && (
-            <div className="panel-col" inert={!panelOpen}>
-              <GroupViews groupId={active} view={CachedPanel} />
+        <div className={`columns ${reading ? "reading" : ""} ${panel ? "" : "single"}`}>
+          <Rail onOpenInbox={handleOpenInbox} />
+          {!head ? (
+            <div className="main-card blank-card plane">
+              <section className="main-body">
+                {boot ? (
+                  <BootFailure error={boot} />
+                ) : !groupsLoaded ? (
+                  <LoadingGroups />
+                ) : !hasGroups ? (
+                  <FirstGroup />
+                ) : null}
+              </section>
             </div>
+          ) : (
+            <>
+              <section
+                className="main-card chat-pane plane"
+                data-remote={activeHost ? "" : undefined}
+                inert={reading && !wideSideBySide ? true : undefined}
+              >
+                <GroupHeader />
+                <section className="main-body">
+                  <GroupViews groupId={active} view={CachedChat} />
+                </section>
+                {activeHost && activeHost.state !== "online" && <OfflineBanner host={activeHost} />}
+              </section>
+              <section
+                className={`reader plane ${readerWide ? "wide-reader" : ""}`}
+                hidden={!reading}
+                aria-label={memberOpen ? t("header.memberProfile") : reader.entry?.back}
+              >
+                {memberOpen && activeGroup && (
+                  <ReaderHeader
+                    groupName={activeGroup.name}
+                    section={focusMember}
+                    onBack={() => actions.setView("chat")}
+                  />
+                )}
+                {detailOpen && activeGroup && reader.entry && (
+                  <ReaderHeader
+                    groupName={activeGroup.name}
+                    section={reader.entry.back}
+                    onBack={reader.entry.onBack}
+                    tools={reader.entry.tools}
+                  />
+                )}
+                <div className="reader-scroll">
+                  <div className="paper-content">
+                    {memberOpen && <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />}
+                    <div className="reader-portal" ref={setReaderHost} hidden={memberOpen} />
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+          {panel && (
+            <>
+              <div className="panel-col side-dock" inert={!panelOpen}>
+                <GroupViews groupId={active} view={CachedPanel} />
+              </div>
+              {panelOpen && (
+                <div
+                  className="dock-resize"
+                  role="separator"
+                  aria-label={t("header.resizePanel")}
+                  aria-orientation="vertical"
+                  tabIndex={0}
+                  onPointerDown={startResize}
+                  onKeyDown={onResizeKeyDown}
+                />
+              )}
+            </>
           )}
         </div>
       </MachineContext.Provider>
@@ -134,7 +307,12 @@ export default function App() {
         <div ref={toastRef} className="failure" role="alert">
           <Icon name="warning" size={16} />
           <span className="failure-text">{error}</span>
-          <button className="tool mini" aria-label={t("common:action.close")} onClick={() => actions.fail(null)}>
+          <button
+            type="button"
+            className="tool mini"
+            aria-label={t("common:action.close")}
+            onClick={() => actions.fail(null)}
+          >
             <Icon name="close" size={12} />
           </button>
         </div>
