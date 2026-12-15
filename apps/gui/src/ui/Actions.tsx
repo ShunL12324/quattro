@@ -4,7 +4,7 @@
 // opens a submenu, ArrowLeft or Esc closes only the submenu before closing the root menu; Tab
 // closes and returns focus to the trigger. Shift+F10 on the trigger opens it. Destructive items
 // still confirm through ui/Confirm.
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
@@ -30,26 +30,6 @@ export interface Action {
   disabled?: boolean;
 }
 
-function safeShowPopover(el: HTMLElement | null) {
-  if (el && typeof el.showPopover === "function") {
-    try {
-      el.showPopover();
-    } catch {
-      // already open
-    }
-  }
-}
-
-function safeHidePopover(el: HTMLElement | null) {
-  if (el && typeof el.hidePopover === "function") {
-    try {
-      if (el.matches(":popover-open")) el.hidePopover();
-    } catch {
-      // already closed or unsupported in test env
-    }
-  }
-}
-
 export function Actions({ label, items, compact = false }: { label: string; items: Action[]; compact?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -61,6 +41,7 @@ export function Actions({ label, items, compact = false }: { label: string; item
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const activeParent = subId ? items.find((a) => a.id === subId && a.children?.length && !a.disabled) : undefined;
+  const subOpen = open && !!activeParent;
 
   const closeAll = (refocus = true) => {
     setSubId(null);
@@ -89,25 +70,12 @@ export function Actions({ label, items, compact = false }: { label: string; item
     a.onSelect?.();
   };
 
-  // Close when clicking outside root menu, submenu and trigger.
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!menu.current?.contains(target) && !subMenu.current?.contains(target) && !trigger.current?.contains(target)) {
-        closeAll(false);
-      }
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
-
   // Position and open the root menu popover.
   useLayoutEffect(() => {
     const pop = menu.current;
     const box = trigger.current;
     if (!open || !pop || !box) return;
-    safeShowPopover(pop);
+    pop.showPopover();
     const r = box.getBoundingClientRect();
     const w = pop.offsetWidth;
     const h = pop.offsetHeight;
@@ -127,20 +95,22 @@ export function Actions({ label, items, compact = false }: { label: string; item
     return () => {
       window.removeEventListener("resize", dismiss);
       document.removeEventListener("scroll", scroll, true);
-      safeHidePopover(pop);
+      if (pop.matches(":popover-open")) pop.hidePopover();
     };
   }, [open]);
 
   // Position and open the cascading submenu popover next to its parent item.
+  // Depend only on primitive [subOpen, subId] so parent re-renders with fresh `items` arrays
+  // never re-run cleanup and hide the open submenu under the user's keyboard.
   useLayoutEffect(() => {
     const sub = subMenu.current;
     const parentBtn = subId ? itemRefs.current.get(subId) : null;
-    if (!open || !activeParent || !sub || !parentBtn) return;
-    safeShowPopover(sub);
+    if (!subOpen || !sub || !parentBtn) return;
+    sub.showPopover();
     const pr = parentBtn.getBoundingClientRect();
     const mr = menu.current?.getBoundingClientRect() ?? pr;
-    const w = sub.offsetWidth || 196;
-    const h = sub.offsetHeight || 160;
+    const w = sub.offsetWidth;
+    const h = sub.offsetHeight;
     const gap = 8;
     const fitsRight = mr.right + gap + w <= window.innerWidth - 8;
     const reverse = !fitsRight && mr.left - gap - w >= 8;
@@ -159,9 +129,9 @@ export function Actions({ label, items, compact = false }: { label: string; item
       sub.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
     }
     return () => {
-      safeHidePopover(sub);
+      if (sub.matches(":popover-open")) sub.hidePopover();
     };
-  }, [open, subId, activeParent]);
+  }, [subOpen, subId]);
 
   const handleMenuBlur = (e: React.FocusEvent) => {
     const next = e.relatedTarget as Node | null;
@@ -318,7 +288,7 @@ export function Actions({ label, items, compact = false }: { label: string; item
           })}
         </div>
       )}
-      {open && activeParent?.children?.length && (
+      {subOpen && activeParent?.children?.length && (
         <div
           ref={subMenu}
           className="menu action-pop is-submenu"
