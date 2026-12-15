@@ -172,6 +172,13 @@
   /* one level of a tree (the file tree): a chevron and the gap after it, so a row's chevron stands
    * under its parent's glyph */
   --tree-indent: calc(var(--md) + var(--sm));
+  /* the blank margin left of a 16 px glyph's drawing (design/js/lib/icons.js), so a row's leading
+   * glyph sits on the text edge by its ink: folder, code, the rounded ones (book, gear, image,
+   * archive), file */
+  --inset-folder: 0.92px;
+  --inset-code: 0.67px;
+  --inset-round: 1.33px;
+  --inset-file: 2.67px;
   /* a list row with a summary and a byline under its title (the library's documents) */
   --row-tall: 76px;
   /* a portrait inline in a line of text (a byline) */
