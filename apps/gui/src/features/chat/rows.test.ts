@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Message } from "../../lib/api";
-import { buildRows, rowHas } from "./rows";
+import { buildRows, estimateRow, rowHas } from "./rows";
 
 let next = 1;
 const msg = (over: Partial<Message> & { at: string }): Message =>
@@ -42,5 +42,15 @@ describe("buildRows", () => {
     const older = msg({ at: "2026-12-15T09:00:00" });
     const key = (rows: ReturnType<typeof buildRows>) => rows.find((r) => rowHas(r, later.id))?.key;
     expect(key(buildRows([older, later]))).toBe(key(buildRows([later])));
+  });
+
+  it("scales message height estimates with chat font size", () => {
+    const body = String.fromCharCode(0x4e2d).repeat(120);
+    const [, row] = buildRows([msg({ at: "2026-12-15T12:00:00", text: body })]);
+    const hMin = estimateRow(row, 600, 13);
+    const hDef = estimateRow(row, 600, 14);
+    const hMax = estimateRow(row, 600, 20);
+    expect(hMin).toBeLessThan(hDef);
+    expect(hMax).toBeGreaterThan(hDef);
   });
 });

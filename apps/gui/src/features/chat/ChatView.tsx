@@ -12,6 +12,7 @@ import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, registerReveal } from "../../lib/focus";
 import { dayLabel, hhmm, roleLabel } from "../../lib/format";
+import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import { Composer } from "./Composer";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
@@ -34,8 +35,9 @@ const REVEAL_GRACE_MS = 1000;
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 
 /** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
- *  again with its rows' real heights. */
+ *  again with its rows' real heights. Cleared when the UI or chat font size changes (#603). */
 const heights = new Map<string, number>();
+let heightsFontKey = "";
 
 /** What the conversation reads of a member: not its status or activity, which change every step it takes. */
 type Seat = Pick<Member, "id" | "group_id" | "name" | "is_lead" | "role" | "created_at" | "cursor">;
@@ -48,6 +50,12 @@ const seatsOf = (members: Member[] | undefined) =>
   );
 
 export function ChatView({ groupId }: { groupId: number }) {
+  const { uiSize, chatSize } = usePrefs();
+  const fontKey = `${uiSize}:${chatSize}`;
+  if (heightsFontKey !== fontKey) {
+    heights.clear();
+    heightsFontKey = fontKey;
+  }
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
   const remoteOffline = useStore((s) => {
@@ -135,12 +143,12 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (measured !== undefined) return measured;
       let est = estimates.current.get(key);
       if (est === undefined) {
-        est = estimateRow(row, width.current);
+        est = estimateRow(row, width.current, chatSize);
         estimates.current.set(key, est);
       }
       return est;
     },
-    [groupId, rows],
+    [groupId, rows, chatSize],
   );
   // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -368,6 +376,23 @@ export function ChatView({ groupId }: { groupId: number }) {
     if (resizing.current) scheduleResizeSync.current?.();
     else if (!atEnd.current) recordAnchor();
   });
+
+  // Live UI or chat font size change: drop stale estimates, re-measure rows, and keep the newest end pinned.
+  const prevFont = useRef(fontKey);
+  useLayoutEffect(() => {
+    if (prevFont.current === fontKey) return;
+    prevFont.current = fontKey;
+    estimates.current.clear();
+    virtualizer.measure();
+    if (!atEnd.current && !committed.current.atEnd) return;
+    atEnd.current = true;
+    committed.current = { atEnd: true, anchor: null };
+    virtualizer.scrollToEnd();
+    const frame = requestAnimationFrame(() => {
+      if (atEnd.current) virtualizer.scrollToEnd();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [fontKey, virtualizer]);
 
   // Activity disconnects layout effects before hiding this group and reconnects them on return: the
   // reading position (or being at the newest message) is kept across the switch.

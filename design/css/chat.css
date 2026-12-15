@@ -160,7 +160,7 @@
   display: none;
 }
 .text {
-  font: var(--body);
+  font: var(--chat);
   color: var(--body-ink);
   overflow-wrap: anywhere;
 }
