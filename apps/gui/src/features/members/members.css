@@ -1,5 +1,4 @@
-/* The member page (design/css/pages.css profile and settings rows) and how the member list and page
- * place a turn's figures (features/runs/runs.css has their base rules). */
+/* Member page and member list layout glue (kit styles live in design/css/members.css). */
 :is(.team-list, .profile) .clip {
   min-width: 0;
   overflow: hidden;
@@ -7,249 +6,21 @@
   white-space: nowrap;
 }
 
-/* ---- the member page */
-.profile {
-  height: 100%;
-  scrollbar-gutter: stable both-edges;
-}
-
-.profile-in {
-  display: flex;
-  flex-direction: column;
-}
-
-.profile-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  min-width: 0;
-}
-
-.profile-head .av {
-  border-radius: 32%;
-  background: transparent;
-  box-shadow: none;
-}
-
-.profile-who {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.profile h1 {
-  margin: 0;
-  font: var(--title);
-}
-
 .profile .dim {
-  color: var(--text-3);
+  color: var(--dim);
 }
 
 .profile .alert {
-  color: var(--danger);
+  color: var(--bad);
 }
 
-.profile .block .usage {
-  padding: var(--md);
-  border-radius: var(--r-row);
-  background: var(--surface-hover);
-  font: var(--control);
-}
-
-.profile .parts b {
-  font: var(--heading);
-}
-
-.profile .block > .action {
-  font: var(--control);
-}
-
-/* 新会话 keeps its width while it says 已开启新会话 */
-.session-reset {
-  min-width: calc(6em + var(--xl) + 2 * var(--sm));
-}
-
-/* 移出群: a danger text button that stays red on hover */
-.profile .btn.ghost.destructive:hover {
-  color: var(--danger);
-}
-
-.profile-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sm);
-}
-
-/* recent runs (design .file rows) */
-.run-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  width: 100%;
-  min-height: var(--panel-row);
-  padding: var(--tight) var(--row-pad);
-  border: 0;
-  border-radius: var(--r-button);
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--touch);
-}
-
-.run-row:hover,
-.run-row[aria-expanded="true"] {
-  background: var(--inset);
-}
-
-.run-row:active {
-  background: var(--surface-press);
-}
-
-.run-row > .svgbox {
-  flex: none;
-  color: var(--text-2);
-}
-
-.run-failed > .svgbox {
-  color: var(--danger);
-}
-
-.run-when {
-  flex: none;
-}
-
-.run-row > .fill {
-  flex: 1;
-}
-
-.run-row small {
-  flex: none;
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.run-row small.run-error {
-  flex: 0 1 auto;
-  max-width: 40%;
-  color: var(--danger);
-}
-
-.runs-quiet {
-  padding: var(--tight) var(--row-pad);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.runs-more {
-  align-self: flex-start;
-}
-
-/* a run's log as readable steps, the raw log a click away */
-.runlog {
-  margin: 0 0 var(--xs);
-  border-radius: var(--r-row);
-  background: var(--inset);
-}
-
-.runlog--empty {
-  padding: var(--md);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.runlog-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  padding: var(--sm) var(--sm) var(--xs) var(--md);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
+.run-row > .fill,
 .runlog-bar .fill {
   flex: 1;
 }
 
-.runlog-steps {
-  display: grid;
-  gap: var(--hair);
-  max-height: 420px;
-  margin: 0;
-  padding: var(--xs) var(--md) var(--md);
-  overflow: auto;
-  list-style: none;
-}
-
-.runlog-step {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr);
-  gap: var(--row-pad);
-  align-items: start;
-  padding: var(--tight) 0;
-  font: var(--control);
-  font-weight: 400;
-  color: var(--text-2);
-}
-
-/* the icon centred on the step's first line */
-.runlog-step > .svgbox {
-  display: flex;
-  align-items: center;
-  height: 1lh;
-  color: var(--text-3);
-}
-
-/* the text always takes the second column, even when a step has no icon */
+/* Keep step body in column 2 even when a step has no icon. */
 .runlog-body {
   grid-column: 2;
   min-width: 0;
-}
-
-.runlog-step--error,
-.runlog-step.is-failed {
-  color: var(--danger);
-}
-
-.runlog-step--text {
-  color: var(--text-1);
-}
-
-.runlog-title {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.runlog-title.mono {
-  font: var(--code);
-}
-
-.runlog-body details summary {
-  margin-top: var(--xs);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
-.log {
-  max-height: 360px;
-  margin: 0 var(--md) var(--md);
-  padding: var(--row-pad) var(--md);
-  overflow: auto;
-  border-radius: var(--r-inline);
-  background: var(--surface-main);
-  font: var(--code);
-  color: var(--text-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.runlog > .log {
-  margin: 0;
-  background: none;
-}
-
-.runlog-body .log {
-  max-height: 240px;
-  margin: var(--tight) 0 0;
 }

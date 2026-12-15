@@ -115,7 +115,7 @@
   content: "";
   display: block;
   width: var(--percent);
-  height: 4px;
-  border-radius: 4px;
-  background: var(--text-3);
+  height: var(--meter);
+  border-radius: var(--r1);
+  background: var(--info);
 }
