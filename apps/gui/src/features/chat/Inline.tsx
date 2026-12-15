@@ -7,25 +7,27 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { errorText, inTauri, isRemote } from "../../lib/api";
 import { openDownload } from "../../lib/reveal";
-import { actions, ChatGroup, useHostEpoch, useStore } from "../../lib/store";
+import { actions, ChatGroup, getState, useHostEpoch, useStore } from "../../lib/store";
 
 function useAttachment(name: string) {
   const api = useStore((s) => s.api);
   const chat = useContext(ChatGroup);
-  const group = useStore((s) => s.groups.find((g) => g.id === (chat ?? s.active)));
-  const url = api && group ? api.attachmentNamed(group.id, name) : "";
+  // its id, not the group: the group object changes with every message (its unread count)
+  const groupId = useStore((s) => s.groups.find((g) => g.id === (chat ?? s.active))?.id);
+  const url = api && groupId !== undefined ? api.attachmentNamed(groupId, name) : "";
   const open = async () => {
-    if (!group) return;
+    if (groupId === undefined) return;
     // in a browser, or a paired computer's file (it is not on this one): downloaded first
-    if (!inTauri || isRemote(group.id)) {
+    if (!inTauri || isRemote(groupId)) {
       await openDownload(url, name.replace(/^\d{8}-\d{9}-/, ""));
       return;
     }
     const { openPath } = await import("@tauri-apps/plugin-opener");
-    const path = `${group.cwd.replace(/[\\/]+$/, "")}/.quattro/attachments/${name}`;
+    const cwd = getState().groups.find((g) => g.id === groupId)?.cwd ?? "";
+    const path = `${cwd.replace(/[\\/]+$/, "")}/.quattro/attachments/${name}`;
     await openPath(path).catch((e) => actions.fail(errorText(e)));
   };
-  return { url, open, groupId: group?.id };
+  return { url, open, groupId };
 }
 
 export function InlineImage({ name, alt }: { name: string; alt: string }) {
