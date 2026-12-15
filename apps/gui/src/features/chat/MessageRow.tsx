@@ -11,7 +11,7 @@ import { chatMessageId, focusChatMessage } from "../../lib/focus";
 import { askPrompt, fullTime, hhmm, previewText } from "../../lib/format";
 import { channelName } from "../../lib/im";
 import { saveToLibrary } from "../../lib/library";
-import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText } from "../../lib/notice";
+import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
 import { actions, useStore } from "../../lib/store";
 import { type Action, Actions as Menu } from "../../ui/Actions";
 import { tip } from "../../ui/tooltip";
@@ -98,8 +98,9 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
         .filter(Boolean)
         .join(" · ")}
     >
+      {read.length > 0 && <Icon name="seen" size={14} />}
       {read.length > 0 && (
-        <span className="read-avs">
+        <span className="read-avs faces">
           {read.slice(0, 4).map((n) => (
             <Avatar key={n} form={forms[n]} seed={`${groupId}:${n}`} size="sm" />
           ))}
@@ -152,22 +153,24 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
   );
   const text = noticeText(m);
   const when = hhmm(m.created_at);
+  const tone = noticeTone(notice);
   // the tip names the kind of event first (派发任务 · 20:09), then says it in full
   const kind = noticeKind(notice);
   const full = detail ? `${kind} · ${when}\n${text} · ${detail}` : `${kind} · ${fullTime(m.created_at)}\n${text}`;
   return (
     <div
       ref={rowRef}
-      className={`event-line ${failedMember ? "run-notice" : ""}`}
+      className={`event-line${failedMember ? " run-notice" : ""}${tone ? ` tone-${tone}` : ""}`}
       id={chatMessageId(groupId, m.id)}
       tabIndex={-1}
+      role={failedMember ? "alert" : undefined}
     >
       <button type="button" className="event-text" {...tip(full)}>
-        <Icon name={noticeIcon(notice)} size={14} />
+        <Icon name={noticeIcon(notice)} size={15} />
         <span className="clip">
           {failedMember ? (
             <>
-              {failedMember} <span className="alert">{t("notice.failed")}</span>
+              {failedMember} {t("notice.failed")}
             </>
           ) : (
             text
@@ -176,16 +179,18 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
       </button>
       {failedMember && (
         <div className="event-actions line">
-          <button type="button" onClick={() => actions.showMemberLog(failedMember)}>
+          <button type="button" className="btn ghost mini" onClick={() => actions.showMemberLog(failedMember)}>
             {t("notice.log")}
           </button>
           {canRetry && api && (
             <button
               type="button"
+              className="btn mini"
               onClick={() =>
                 void api.memberAction(groupId, failedMember, "retry").catch((e) => actions.fail(errorText(e)))
               }
             >
+              <Icon name="retry" size={13} />
               {t("common:action.retry")}
             </button>
           )}
@@ -211,11 +216,11 @@ export function EventGroup({
   return (
     <details className="event-group" id={`${chatMessageId(groupId, first)}-events`}>
       <summary className="event-text">
-        <Icon name="bell" size={14} />
+        <Icon name="history" size={14} />
         <span>{t("notice.events", { count })}</span>
-        <Icon name="chevron-right" size={14} />
+        <Icon name="chevron-right" size={12} />
       </summary>
-      {children}
+      <div className="event-lines stack">{children}</div>
     </details>
   );
 }
@@ -293,14 +298,20 @@ export const MessageRow = memo(function MessageRow({
       >
         <div className="message-in">
           {quote}
-          {m.text && (
-            <div className="text bubble">
-              <MarkdownBody text={m.text} names={names} />
+          <div className="own-row">
+            <div className="own-content">
+              {m.text && (
+                <div className="text bubble">
+                  <MarkdownBody text={m.text} names={names} />
+                </div>
+              )}
+              <Files paths={m.attachments} groupId={groupId} />
+              <RelayTo m={m} groupId={groupId} />
             </div>
-          )}
-          <Files paths={m.attachments} groupId={groupId} />
-          <RelayTo m={m} groupId={groupId} />
+            <Avatar form="wheel" title={t("common:role.you")} />
+          </div>
           <div className="receipt">
+            <MessageActions m={m} groupId={groupId} />
             {m.meta?.via && (
               <span className="im-tag">
                 {m.meta.voice
@@ -308,7 +319,6 @@ export const MessageRow = memo(function MessageRow({
                   : t("message.via", { channel: channelName(m.meta.via) })}
               </span>
             )}
-            <MessageActions m={m} groupId={groupId} />
             {time}
             {readBy !== undefined && (
               <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />

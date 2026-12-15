@@ -1,16 +1,9 @@
-/* The kit (design/css/window.css) lays out the desktop, rail and conversation card.
- * The app adds the sliding panel column, window controls and narrow-window variants.
- * These refinements sit in the design layer, so specificity decides between them and the kit. */
+/* App-side shell glue on top of design/css/window.css: Tauri drag regions, macOS traffic-light
+ * inset, update/handover capsules, DecisionPin dropdown, dark group-mark edge sharpening and
+ * Launch blank states. */
 @layer design {
   .desktop {
-    position: relative;
-    display: grid;
-    grid-template-columns: var(--rail-w) minmax(0, 1fr);
-    grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
     height: 100vh;
-    color: var(--text-1);
-    font: var(--control);
-    background: var(--surface-base);
   }
 
   .desktop .clip {
@@ -20,43 +13,27 @@
     white-space: nowrap;
   }
 
-  /* ------------------------------------------------------------------ title bar */
-
-  /* draggable everywhere except controls; native traffic lights on macOS */
+  /* ------------------------------------------------------------------ title bar & macOS inset */
   .chrome {
-    --tb-pad: var(--xl);
-
-    grid-column: 1 / -1;
-    z-index: var(--z-sticky);
-    display: flex;
-    align-items: center;
-    height: var(--titlebar-h);
-    padding: 0 var(--md) 0 var(--tb-pad);
     user-select: none;
   }
 
-  /* room for the traffic lights until the shell reports where they end (TitleBar.tsx) */
   .chrome--mac {
     --tb-pad: 84px;
+  }
+
+  .chrome--mac:not(.chrome--fullscreen) .brand {
+    padding-left: var(--tb-pad);
   }
 
   .chrome button {
     -webkit-app-region: no-drag;
   }
 
-  .brand {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--row-pad);
-    color: var(--text-1);
-  }
-
-  /* the daemon is reconnecting: centred in the bar's empty middle, never over the window buttons */
   .connection-status {
     display: flex;
     align-items: center;
-    gap: var(--sm);
+    gap: var(--u4);
     animation: shell-appear var(--fade) var(--ease);
   }
 
@@ -64,208 +41,79 @@
     margin-left: auto;
     display: flex;
     align-items: center;
+    padding-top: var(--caption);
+    padding-right: var(--u4);
     height: 100%;
   }
 
-  /* a new release (app/Update.tsx) or a slow version switch: a neutral pill left of the window buttons
-   * (amber is kept for decisions); downloading and restarting take the same place */
+  /* a new release (app/Update.tsx) or a slow version switch: a neutral pill in the titlebar */
   .tb-update {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--sm);
+    gap: var(--u4);
     min-width: 10em;
     max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
-    height: var(--section);
+    height: var(--u8);
     margin-right: var(--row-pad);
-    padding: 0 var(--md);
+    padding: 0 var(--u5);
     border: 0;
-    border-radius: var(--radius-pill);
-    background: var(--surface-hover);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--text-2);
+    border-radius: var(--round);
+    background: var(--hover);
+    box-shadow: inset 0 0 0 var(--stroke) var(--edge);
+    color: var(--muted);
     font: var(--meta);
     font-variant-numeric: var(--numbers);
     white-space: nowrap;
+    pointer-events: auto;
     transition:
       background-color var(--fade) var(--ease),
       color var(--fade) var(--ease);
   }
 
   .tb-update:hover {
-    background: var(--surface-press);
-    color: var(--text-1);
+    background: var(--press);
+    color: var(--ink);
   }
 
   .tb-update--busy {
     background: transparent;
   }
 
-  /* the update's dot holds still, here and beside 设置 in the rail */
   .tb-update-dot {
     flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--text-2);
+    background: var(--muted);
   }
 
-  /* a slow version switch (TitleBar.tsx): the busy pill, its dot breathing while members finish */
   .tb-switch .tb-update-dot {
-    background: var(--text-3);
+    background: var(--dim);
     animation: shell-blink 2.4s var(--ease) infinite;
   }
 
-  /* window buttons (Windows/Linux): design tools, a little narrower; close turns its glyph red */
-  .win-btns {
-    display: flex;
-    align-items: center;
-  }
+  /* ------------------------------------------------------------------ rail app glue */
 
-  .win-btns .tool {
-    width: 40px;
-  }
-
-  .win-btns .tool.close:hover {
-    color: var(--danger);
-  }
-
-  /* ------------------------------------------------------------------ rail */
-
-  .rail {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .search,
-  .group-row,
-  .rail-label,
-  .rail > .spread .btn {
-    display: flex;
-    align-items: center;
-    gap: var(--sm);
-    min-width: 0;
-    padding-inline: var(--rail-pad);
-  }
-
-  /* search, the groups and settings share one 16 px icon column */
-  .search > .svgbox,
-  .group-icon,
-  .rail > .spread .btn > .svgbox {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--lg);
-  }
-
-  .search {
-    border: 0;
-    font: var(--control);
-    cursor: pointer;
-  }
-
-  .search:hover {
-    color: var(--text-1);
-  }
-
-  /* the shortcut as a key cap */
-  .search small {
-    flex: none;
-    color: var(--text-3);
-  }
-
-  /* groups scroll; room for the focus ring inside the scroll area */
-  .rail-content {
-    flex: 1;
-    min-height: 0;
-    isolation: isolate;
-    margin: 0 calc(-1 * var(--xs));
-  }
-
-  .rail-label {
-    padding-right: var(--xs);
-  }
-
-  /* a paired computer's name above its groups */
-  .host-label {
-    display: flex;
-    align-items: center;
-    gap: var(--tight);
-    min-width: 0;
-  }
-
-  .group-row {
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-    transition:
-      background-color var(--touch),
-      color var(--touch);
-  }
-
-  .group-row:hover {
-    background: var(--surface-hover);
-    color: var(--text-1);
-  }
-
-  /* a row does not move when pressed; only its surface darkens */
-  .group-row:not(:disabled):active {
-    background: var(--surface-press);
-  }
-
-  /* the open group: its own surface and its name in bold; a hovered group only gets the hover tint.
-   * The surface is a layer of its own, so a group switch can slide it (Rail.tsx). */
-  .group-row.selected,
-  .group-row.selected:hover {
-    background: transparent;
-    color: var(--text-1);
-  }
-
-  .group-row.selected::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: var(--surface-raised);
-  }
-
-  /* a group on a paired computer that cannot be reached */
-  .group-row.away:not(.selected) {
-    color: var(--text-4);
-  }
-
-  /* a group's own mark (its colours are the drawing's). It is drawn on a 24 grid, so at 16 px its
-   * details fall between pixels and blur: the rail shows it at 20 px, centred on the 16 px icon
-   * column (the drawing's own margin keeps its ink on the column's edge) */
-  .rail .group-icon svg {
-    width: var(--xl);
-    height: var(--xl);
-  }
-
-  /* on a dark surface the drawing's grey ink edge reads as a soft halo around the shape; the edge
-   * takes the darkest surface instead, so the silhouette and its inner lines stay sharp. Paper keeps
-   * the ink, which is what gives the light fills an edge there. */
+  /* On dark surfaces, stroke the 20px group mark with the rail base so its silhouette stays crisp. */
   :root:not([data-theme="paper"]) .group-icon svg {
-    stroke: var(--surface-base);
+    stroke: var(--base);
   }
 
-  /* badges: a decision waiting (amber), an @, the unread count; the open group shows none */
   .rail .pill {
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    gap: var(--xs);
-    height: var(--xl);
-    min-width: calc(2ch + var(--lg));
-    padding: 0 var(--sm);
-    border-radius: var(--radius-pill);
-    background: var(--surface-hover);
-    color: var(--text-2);
+    gap: var(--u2);
+    height: var(--mark);
+    min-width: calc(2ch + var(--u6));
+    padding: 0 var(--u4);
+    border-radius: var(--round);
+    background: var(--hover);
+    color: var(--muted);
     font: var(--meta);
     font-weight: var(--weight-medium);
     font-variant-numeric: var(--numbers);
@@ -277,147 +125,38 @@
     color: var(--signal);
   }
 
-  /* the foot: app settings (a dot while an update waits) and the theme switch */
-
-  /* the foot: set apart from the groups by a rule */
-  .rail > .spread {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sm);
-  }
-
-  .rail > .spread .btn {
-    min-width: 0;
-    justify-content: flex-start;
-  }
-
-  /* ------------------------------------------------------------------ workspace: conversation card + panel */
-
-  .canvas {
-    --panel-col: var(--panel-w);
-
-    grid-template-columns: minmax(0, 1fr) var(--panel-col);
-  }
-
-  .canvas.panel-off {
-    --panel-col: 0px;
-
-    overflow: clip;
-  }
-
-  /* the side panel's column, on the same plane as the conversation (the panel draws the hairline
-   * between them). The column grows and pushes the conversation; the panel inside keeps its full
-   * width from the first frame and stays against the right edge, so the column uncovers it from the
-   * left: a row's right end (a member's status) is there from the start and nothing inside reflows.
-   * It fades and slides 48 px as the column opens and closes. Menus and tips are popovers, outside
-   * the clip. */
-  .panel-col {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    justify-content: flex-end;
-    min-width: 0;
-    min-height: 0;
-    overflow: clip;
-    transition:
-      opacity var(--fade),
-      translate var(--shift) var(--flow),
-      visibility var(--shift);
-  }
-
-  .panel-off .panel-col {
-    opacity: 0;
-    visibility: hidden;
-    translate: 48px 0;
-    pointer-events: none;
-  }
-
-  /* the column is the grid item and slides; the kit's own placement and slide for .panel stay off */
+  /* ------------------------------------------------------------------ dock panel sizing */
   .panel-col > .panel {
-    flex: none;
-    grid-area: auto;
-    width: var(--panel-w);
+    flex: 1;
+    width: 100%;
     height: 100%;
     margin-left: 0;
   }
 
-  /* ------------------------------------------------------------------ group header */
-
-  /* the title shares the centred column of the messages and the composer */
-  .heading-in {
-    display: flex;
-    align-items: center;
-    width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
-    min-width: 0;
-    margin-inline: auto;
-  }
-
-  .canvas.single .heading-in {
-    --measure: calc(680px - 2 * var(--section));
-  }
-
-  .heading-copy {
-    display: flex;
-    min-width: 0;
-  }
-
-  .heading-in:has(.pin) .heading-copy {
-    flex: 0 1 auto;
-  }
-
-  .group-head h2 {
-    margin: 0;
-    font: var(--heading);
-  }
-
-  /* One title per screen: an open dialog owns it, the page's title behind it goes regular
-   * (design/css/window.css .desktop:has(.shade)). */
-  :root:has(.dialog-layer[open]) :is(.group-head h2, .profile h1) {
-    font-weight: 400;
-  }
-
-  .group-head small,
-  .group-head .host-label {
-    flex: none;
-    font: var(--meta);
-    color: var(--text-3);
-  }
-
-  .group-head .host-label {
-    flex: 0 1 auto;
-  }
-
-  .heading-in .fill {
-    flex: 1;
-    min-width: 0;
-  }
-
-  /* 待你决定 beside the title, while the decision is out of view */
+  /* ------------------------------------------------------------------ DecisionPin & dropdown */
   .pin {
-    display: flex;
+    display: inline-flex;
     flex: 0 1 auto;
     align-items: center;
-    gap: var(--sm);
+    gap: var(--u3);
     min-width: 0;
-    padding: var(--tight) var(--md);
+    min-height: var(--hit-s);
+    padding: var(--u2) var(--u4);
     border: 0;
-    border-radius: var(--r-card);
+    border-radius: var(--r2);
     background: var(--signal-soft);
     color: var(--signal);
-    font: var(--control);
+    font: var(--meta);
     text-align: left;
     cursor: pointer;
     animation: shell-appear var(--fade) var(--ease);
   }
 
   .pin:hover {
-    background: var(--signal-soft);
+    background: color-mix(in srgb, var(--warn) 18%, transparent);
     color: var(--signal);
   }
 
-  /* several decisions: 待你决定 and their count, kept whole; the count in tabular digits */
   .pin.multiple {
     flex: none;
     white-space: nowrap;
@@ -427,66 +166,58 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* the list of waiting questions under the pin, oldest first (GroupHeader.tsx places it) */
   .decision-list {
     position: fixed;
     inset: auto;
-    width: min(344px, 100vw - var(--xl));
+    width: min(344px, 100vw - var(--u7));
     margin: 0;
-    padding: var(--tight);
+    padding: var(--u2);
     overflow: auto;
-    border: 1px solid var(--edge);
-    border-radius: var(--r-card);
-    background: var(--surface-float);
-    box-shadow: var(--lift);
-    color: var(--text-1);
+    border: 0;
+    border-radius: var(--r3);
+    background: var(--float);
+    box-shadow: var(--overlay);
+    color: var(--ink);
   }
 
   .decision-list button {
     display: flex;
     align-items: center;
-    gap: var(--md);
+    gap: var(--u5);
     width: 100%;
     min-height: var(--row);
-    padding: var(--sm) var(--row-pad);
+    padding: var(--u4) var(--row-pad);
     border: 0;
-    border-radius: var(--r-row);
+    border-radius: var(--r-menu-item);
     background: transparent;
     color: inherit;
-    font: var(--control);
+    font: var(--label);
     text-align: left;
     cursor: pointer;
   }
 
-  /* the keyboard keeps the kit's ring (drawn inside); hover and focus share the fill */
   .decision-list button:is(:hover, :focus-visible) {
-    background: var(--surface-hover);
+    background: var(--hover);
   }
 
   .decision-list button:active {
-    background: var(--surface-press);
+    background: var(--press);
   }
 
   .decision-list time {
     flex: none;
     font: var(--meta);
     font-variant-numeric: var(--numbers);
-    color: var(--text-3);
+    color: var(--dim);
   }
 
-  @container (max-width: 610px) {
-    .heading-in {
-      --chat-inset: var(--lg);
-    }
-  }
-
-  @container (max-width: 560px) {
-    .pin .pin-subject {
+  /* narrow group header keeps icon + count for DecisionPin and drops long folder link */
+  @container (max-width: 520px) {
+    .folder-link {
       display: none;
     }
   }
 
-  /* the narrowest header keeps the beacon (and the count, with its chevron, for several) */
   @container (max-width: 398px) {
     .pin > .clip,
     .pin:not(.multiple) > .svgbox:last-child {
@@ -494,18 +225,15 @@
     }
   }
 
-  /* ------------------------------------------------------------------ blank states, pages */
-
-  /* start, loading and boot failure share the first-use area (design/css/pages.css .blank,
-   * design/css/window.css .boot-reason); the conversation card around it is its surface */
+  /* ------------------------------------------------------------------ blank / launch states */
   .blank {
     height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--md);
-    padding: var(--section);
+    gap: var(--u5);
+    padding: var(--u8);
     text-align: center;
     animation: appear var(--fade) var(--ease);
   }
@@ -513,7 +241,7 @@
   .blank h1 {
     margin: 0;
     font: var(--title);
-    color: var(--text-1);
+    color: var(--ink);
   }
 
   .blank p {
@@ -522,30 +250,29 @@
   }
 
   .blank .dim {
-    color: var(--text-3);
+    color: var(--dim);
   }
 
   .blank-status {
     display: flex;
     align-items: center;
-    gap: var(--sm);
-    color: var(--text-3);
+    gap: var(--u4);
+    color: var(--dim);
   }
 
   .blank--loading .ic-stage-active {
     animation: q-spin 1s linear infinite;
   }
 
-  /* why the app could not start: the whole reason, selectable, wrapped, scrolling when long */
   .boot-reason {
     display: flex;
-    gap: var(--sm);
+    gap: var(--u4);
   }
 
   .boot-reason .ic-warning {
     flex: none;
-    color: var(--danger);
-    margin-top: var(--hair);
+    color: var(--bad);
+    margin-top: var(--u1);
   }
 
   .boot-reason pre {
@@ -563,102 +290,6 @@
   @keyframes shell-blink {
     50% {
       opacity: 0.35;
-    }
-  }
-
-  /* ------------------------------------------------------------------ narrow windows */
-
-  @media (width <= 1150px) {
-    .desktop {
-      --gutter: var(--sm);
-    }
-
-    .rail {
-      --rail-pad: var(--sm);
-    }
-
-    .group-head {
-      height: 58px;
-    }
-
-    .wide .canvas {
-      --panel-w: 360px;
-    }
-  }
-
-  /* the rail keeps its icons only */
-  @media (width <= 965px) {
-    .desktop {
-      --rail-w: 60px;
-    }
-
-    .rail .fill,
-    .rail .pill,
-    .rail small,
-    .rail > .spread .btn > .clip,
-    .rail-label.host-label > .clip,
-    .rail-label .away-state {
-      display: none;
-    }
-
-    /* a paired computer's heading keeps its link icon (the kit hides every child but an svg, and
-     * the app's icons sit in a display: contents box) */
-    .rail .rail-label:not(.spread) > .svgbox {
-      display: contents;
-    }
-
-    /* the narrow rail keeps each group's mark; the name is in the tip */
-    .rail .group-icon {
-      width: auto;
-    }
-
-    .search,
-    .group-row,
-    .rail > .spread .btn {
-      position: relative;
-      padding-inline: 0;
-    }
-
-    /* unread in another group: a grey dot on its row, amber when it needs the boss; the update's dot
-     * on 设置 */
-    .group-row:not(.selected):has(.pill)::after,
-    .update-dot {
-      position: absolute;
-      top: var(--xs);
-      right: var(--xs);
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-    }
-
-    .group-row:not(.selected):has(.pill)::after {
-      content: "";
-      box-shadow: 0 0 0 var(--stroke) var(--surface-main);
-      background: var(--text-3);
-    }
-
-    .group-row:not(.selected):has(.pill.need)::after {
-      background: var(--signal);
-    }
-
-    .rail-label {
-      justify-content: center;
-      padding: 0;
-    }
-
-    .search,
-    .group-row,
-    .rail > .spread,
-    .rail > .spread .btn {
-      justify-content: center;
-    }
-
-    .rail > .spread {
-      flex-direction: column;
-    }
-
-    .brand .svgbox + .svgbox {
-      display: none;
     }
   }
 }

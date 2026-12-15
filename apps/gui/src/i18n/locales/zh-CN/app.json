@@ -16,17 +16,31 @@
     "minimize": "最小化",
     "maximize": "最大化",
     "restore": "还原",
-    "close": "关闭窗口"
+    "close": "关闭窗口",
+    "toggleRail": "收起 / 展开群列表"
   },
   "header": {
     "togglePanel": "收起 / 展开侧栏（{{keys}}）",
     "decisions": "待你决定 · {{count}} 条",
-    "decisionList": "待你决定的问题"
+    "decisionList": "待你决定的问题",
+    "openFolder": "打开项目目录",
+    "copyPath": "复制路径",
+    "groupSettings": "群设置",
+    "moreActions": "群操作",
+    "backToChat": "返回对话",
+    "memberProfile": "成员资料",
+    "resizePanel": "调整右侧面板宽度"
   },
   "rail": {
     "search": "搜索",
+    "inbox": "待我决定",
     "groups": "群",
+    "thisComputer": "本机",
+    "noGroups": "暂无群组",
+    "pairedComputers": "已配对电脑",
+    "machineList": "按电脑分组的群列表",
     "newGroup": "新建群（{{keys}}）",
+    "newGroupHere": "在{{where}}新建群",
     "waiting_other": "{{count}} 件待你决定",
     "unread_other": "{{count}} 条未读",
     "mentioned": "有人 @ 你",
@@ -110,6 +124,9 @@
     "downloading": "下载中",
     "downloadingPercent": "下载中 {{percent}}%",
     "restarting": "正在重启"
+  },
+  "offline": {
+    "readonly": "{{host}} {{state}} · 仅可阅读已有消息"
   },
   "viewer": {
     "previous": "上一张",
