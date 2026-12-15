@@ -7,6 +7,7 @@ import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/reac
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ChatLoading, EmptyGroup, OfflineBanner } from "../../app/Launch";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, registerReveal } from "../../lib/focus";
@@ -47,9 +48,12 @@ const seatsOf = (members: Member[] | undefined) =>
   );
 
 export function ChatView({ groupId }: { groupId: number }) {
-  const { t } = useTranslation("chat");
   const messages = useStore((s) => s.messages[groupId] ?? EMPTY);
   const loaded = useStore((s) => !!s.loaded[groupId]);
+  const remoteOffline = useStore((s) => {
+    const h = s.groups.find((g) => g.id === groupId)?.host;
+    return h !== undefined && s.hosts.find((x) => x.id === h)?.state !== "online";
+  });
   // the members as the rows need them (a string, so a member's step does not render the conversation)
   const seatsJson = useStore((s) => seatsOf(s.members[groupId]));
   const members = useMemo(() => JSON.parse(seatsJson) as Seat[], [seatsJson]);
@@ -450,7 +454,8 @@ export function ChatView({ groupId }: { groupId: number }) {
     <div className="conversation" data-chat-group={groupId}>
       <div className="history" ref={scroller}>
         <div className="stream">
-          {loaded && !messages.length && <div className="chat-empty">{t("empty")}</div>}
+          {!loaded && !messages.length && <ChatLoading />}
+          {loaded && !messages.length && <EmptyGroup readonly={remoteOffline} />}
           {before > 0 && <div className="vspace" style={{ height: before }} />}
           {items.map((item) => {
             const r = rows[item.index];
@@ -516,21 +521,31 @@ function reveal(
   });
 }
 
-/** The composer with what it reads of the group (members, cards, paused), so their changes render it alone. */
+/** The composer with what it reads of the group (members, cards, paused, remote offline), so their changes render it alone. */
 function ChatComposer({ groupId }: { groupId: number }) {
   const { t } = useTranslation("chat");
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useForms(members);
   const paused = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.paused);
+  const offlineHost = useStore((s) => {
+    const h = s.groups.find((g) => g.id === groupId)?.host;
+    if (h === undefined) return undefined;
+    const host = s.hosts.find((x) => x.id === h);
+    return host && host.state !== "online" ? host : undefined;
+  });
   const working = workingMembers(members);
   return (
-    <Composer
-      groupId={groupId}
-      members={members}
-      cards={cards}
-      forms={forms}
-      notice={paused && !working.length ? <div className="composer-notice">{t("paused")}</div> : null}
-    />
+    <div className="compose-area">
+      {offlineHost && <OfflineBanner host={offlineHost} />}
+      <Composer
+        groupId={groupId}
+        members={members}
+        cards={cards}
+        forms={forms}
+        remoteHost={offlineHost}
+        notice={paused && !working.length && !offlineHost ? <div className="composer-notice">{t("paused")}</div> : null}
+      />
+    </div>
   );
 }

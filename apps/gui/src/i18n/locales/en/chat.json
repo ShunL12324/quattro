@@ -1,5 +1,7 @@
 {
+  "emptyTitle": "Start the conversation",
   "empty": "Say what you need — the lead takes it from there.",
+  "startMessage": "Write the first message",
   "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.",
   "dayTime": "{{day}} · {{time}}",
   "message": {
@@ -52,6 +54,8 @@
     "sending": "Sending",
     "failed": "Not sent",
     "offline": "Reconnecting…",
+    "remoteOffline": "{{host}} is offline — read-only",
+    "readonly": "Read-only",
     "to": "To {{names}}"
   },
   "file": {

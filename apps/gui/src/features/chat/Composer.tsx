@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
 import { animate } from "../../design/motion";
-import { type Card, errorText, inTauri, type Member } from "../../lib/api";
+import { type Card, errorText, inTauri, type Member, type RemoteHost } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
@@ -28,6 +28,7 @@ export function Composer({
   cards,
   forms,
   notice,
+  remoteHost,
 }: {
   groupId: number;
   members: Member[];
@@ -35,6 +36,8 @@ export function Composer({
   forms: Record<string, string>;
   /** A line above the composer (the team paused at its hand-off limit). */
   notice: ReactNode;
+  /** Set when this remote group's paired computer is not online: read-only composer. */
+  remoteHost?: RemoteHost;
 }) {
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api)!;
@@ -57,7 +60,9 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [drop, setDrop] = useState(false);
-  const offline = useStore((s) => s.connected === false);
+  const localOffline = useStore((s) => s.connected === false);
+  const remoteOffline = !!remoteHost;
+  const offline = localOffline || remoteOffline;
   const input = useRef<HTMLTextAreaElement>(null);
   const mirrorLayer = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -277,7 +282,7 @@ export function Composer({
   };
 
   // ------------------------------------------------------------ send
-  const ready = !sending && (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path);
+  const ready = !sending && !offline && (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path);
   const send = async () => {
     if (!ready) return;
     setSending(true);
@@ -338,11 +343,13 @@ export function Composer({
     ? t("composer.sending")
     : failed
       ? t("composer.failed")
-      : offline
-        ? t("composer.offline")
-        : draft && to && !menu
-          ? t("composer.to", { names: to })
-          : "";
+      : remoteOffline
+        ? t("composer.readonly")
+        : localOffline
+          ? t("composer.offline")
+          : draft && to && !menu
+            ? t("composer.to", { names: to })
+            : "";
 
   return (
     <div className="dock">
@@ -447,9 +454,17 @@ export function Composer({
             className="composer-textarea"
             rows={1}
             value={text}
+            disabled={remoteOffline}
             aria-label={t("composer.label")}
-            placeholder={offline ? t("composer.offline") : t("composer.placeholder")}
+            placeholder={
+              remoteOffline
+                ? t("composer.remoteOffline", { host: remoteHost.name })
+                : localOffline
+                  ? t("composer.offline")
+                  : t("composer.placeholder")
+            }
             onChange={(e) => {
+              if (remoteOffline) return;
               setText(e.target.value);
               setFailed("");
               requestAnimationFrame(refreshMenu);
@@ -461,6 +476,7 @@ export function Composer({
             onClick={refreshMenu}
             onBlur={() => setMenu(null)}
             onPaste={(e) => {
+              if (remoteOffline) return;
               const pasted = Array.from(e.clipboardData.files);
               // files (or folders, which bring no File) copied in Explorer / Finder: their paths, not
               // copies; an image with no file behind it (a screenshot) is uploaded as before
