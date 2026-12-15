@@ -1,27 +1,29 @@
-// Search (Ctrl/⌘ K; design/js/pages/settings.js palette()): a command palette. The field is the
-// top of the sheet, the results come in groups (go to · members · tasks · messages) with the
-// matched text marked, and a fixed line of key hints sits at the bottom. The arrow keys move
-// through every group's rows and Enter opens one.
+// Search (Ctrl/⌘ K; 「银雕」 search-dialog): a command palette with category tabs (all, groups,
+// members, tasks, messages, library via GET /library/search), matched text highlights, and key
+// hints at the bottom. Arrow keys move through every visible row and Enter opens one.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, GroupMark, Icon } from "../design";
 import { useForms } from "../design/helpers";
-import type { Message } from "../lib/api";
+import type { LibraryDoc, LibrarySearchHit, Message } from "../lib/api";
 import { jumpToMessage } from "../lib/focus";
 import { plain, shortWhen } from "../lib/format";
 import { actions, EMPTY, groupChanges, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
 import { Key } from "../ui/Key";
+import { KindIcon } from "../ui/KindIcon";
 import { useScrollEdges } from "../ui/scrollEdges";
 
-type Item = { key: string; icon: ReactNode; label: string; kind: string; run: () => void };
-type Section = { key: string; title: string; items: Item[] };
+type Category = "all" | "groups" | "members" | "tasks" | "messages" | "library";
+type Item = { key: string; icon: ReactNode; label: string; detail?: string; badge: string; run: () => void };
+type Section = { key: Exclude<Category, "all">; title: string; items: Item[] };
 
+const CATEGORIES: Category[] = ["all", "groups", "members", "tasks", "messages", "library"];
 /** Messages listed before anything is typed, and at most while searching. */
 const RECENT = 20;
 const FOUND = 50;
-/** How long typing pauses before the whole history is searched (ms). */
+/** How long typing pauses before the whole history and library are searched (ms). */
 const SETTLE = 150;
 
 let measure: CanvasRenderingContext2D | null = null;
@@ -63,49 +65,81 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const messages = useStore((s) => (s.active !== null ? (s.messages[s.active] ?? EMPTY) : EMPTY));
   const forms = useForms(members);
   const [q, setQ] = useState("");
+  const [cat, setCat] = useState<Category>("all");
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   useScrollEdges(list);
   const term = q.trim().toLowerCase();
 
-  // The whole history's matches, from the daemon: the chat has loaded only its latest pages. Kept
-  // with the words and group they answer, so a late answer to older words shows nothing.
+  // The whole history's matches and library hits, from the daemon. Kept with the words and group
+  // they answer, so a late answer to older words shows nothing.
   const api = useStore((s) => s.api);
   const [found, setFound] = useState<{ term: string; group: number; list: Message[] } | null>(null);
+  const [libDocs, setLibDocs] = useState<{ group: number; list: LibraryDoc[] } | null>(null);
+  const [libFound, setLibFound] = useState<{ term: string; group: number; list: LibrarySearchHit[] } | null>(null);
+
+  useEffect(() => {
+    if (active === null || !api) return;
+    let stale = false;
+    api.library(active).then(
+      (list) => {
+        if (!stale) setLibDocs({ group: active, list });
+      },
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+  }, [active, api]);
+
   useEffect(() => {
     if (!term || active === null || !api) return;
+    let stale = false;
     const timer = window.setTimeout(() => {
       api.messages(active, { q: term, limit: FOUND }).then(
-        (list) => setFound({ term, group: active, list }),
+        (list) => {
+          if (!stale) setFound({ term, group: active, list });
+        },
+        () => {},
+      );
+      api.librarySearch(active, term).then(
+        (list) => {
+          if (!stale) setLibFound({ term, group: active, list });
+        },
         () => {},
       );
     }, SETTLE);
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [term, active, api]);
 
   const sections = useMemo(() => {
     const kind = {
       group: t("palette.kind.group"),
       member: t("palette.kind.member"),
+      library: t("palette.kind.library"),
       panel: t("palette.kind.panel"),
       settings: t("palette.kind.settings"),
       command: t("palette.kind.command"),
     };
-    const icon = (name: string) => <Icon name={name} size={16} />;
+    const icon = (name: string) => <Icon name={name} size={18} />;
     const go: Item[] = [
       ...groups.map((g) => ({
         key: `g${g.id}`,
         icon: <GroupMark id={g.id} />,
         label: g.name,
-        kind: g.id === active ? t("palette.currentGroup") : kind.group,
+        detail: g.id === active ? t("palette.currentGroup") : undefined,
+        badge: kind.group,
         run: () => actions.open(g.id),
       })),
-      { key: "new", icon: icon("plus"), label: t("newGroup.title"), kind: kind.command, run: onNew },
+      { key: "new", icon: icon("plus"), label: t("newGroup.title"), badge: kind.command, run: onNew },
       {
         key: "settings",
         icon: icon("dial"),
         label: t("palette.settings"),
-        kind: kind.settings,
+        badge: kind.settings,
         run: () => actions.appSettings(true),
       },
       ...(active !== null
@@ -114,14 +148,14 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               key: "chat",
               icon: icon("chat"),
               label: t("palette.chat"),
-              kind: kind.command,
+              badge: kind.command,
               run: () => actions.setView("chat"),
             },
             {
               key: "tasks",
               icon: icon("tasks"),
               label: t("palette.tasks"),
-              kind: kind.panel,
+              badge: kind.panel,
               run: () => actions.showTab("tasks"),
             },
             ...(hasChanges
@@ -130,7 +164,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
                     key: "changes",
                     icon: icon("branch"),
                     label: t("palette.changes"),
-                    kind: kind.panel,
+                    badge: kind.panel,
                     run: () => actions.showChanges(),
                   },
                 ]
@@ -139,14 +173,21 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               key: "files",
               icon: icon("folder"),
               label: t("palette.files"),
-              kind: kind.panel,
+              badge: kind.panel,
               run: () => actions.showTab("files"),
+            },
+            {
+              key: "library",
+              icon: icon("library"),
+              label: t("palette.library"),
+              badge: kind.panel,
+              run: () => actions.showTab("library"),
             },
             {
               key: "set",
               icon: icon("dial"),
               label: t("palette.groupSettings"),
-              kind: kind.settings,
+              badge: kind.settings,
               run: () => actions.openSettings(),
             },
           ]
@@ -155,17 +196,46 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     const people: Item[] = members.map((m) => ({
       key: `m${m.id}`,
       icon: <Avatar form={forms[m.name]} seed={m.name} size="sm" />,
-      label: m.is_lead || !m.role ? m.name : `${m.name} · ${m.role}`,
-      kind: m.is_lead ? t("common:role.lead") : kind.member,
+      label: m.name,
+      detail: m.is_lead ? undefined : m.role,
+      badge: m.is_lead ? t("common:role.lead") : kind.member,
       run: () => actions.setView("member", m.name),
     }));
     const tasks: Item[] = cards.map((c) => ({
       key: `c${c.id}`,
       icon: icon("tasks"),
-      label: c.assignee ? `#${c.id} ${c.title} · ${c.assignee}` : `#${c.id} ${c.title}`,
-      kind: t(`common:stage.${c.status}`),
+      label: `#${c.id} ${c.title}`,
+      detail: c.assignee || undefined,
+      badge: t(`common:stage.${c.status}`),
       run: () => actions.openCard(c.id),
     }));
+    const docs: Item[] = [];
+    if (active !== null) {
+      if (term && libFound?.term === term && libFound.group === active) {
+        for (const h of libFound.list) {
+          docs.push({
+            key: `l:${h.doc.name}`,
+            icon: <KindIcon name={h.doc.name} size={18} />,
+            label: h.doc.name,
+            detail: h.lines[0]?.[1] || h.doc.summary || undefined,
+            badge: kind.library,
+            run: () => actions.openLibrary(h.doc.name),
+          });
+        }
+      } else if (libDocs?.group === active) {
+        for (const d of libDocs.list) {
+          if (term && !d.name.toLowerCase().includes(term) && !d.summary.toLowerCase().includes(term)) continue;
+          docs.push({
+            key: `l:${d.name}`,
+            icon: <KindIcon name={d.name} size={18} />,
+            label: d.name,
+            detail: d.summary || undefined,
+            badge: kind.library,
+            run: () => actions.openLibrary(d.name),
+          });
+        }
+      }
+    }
     const said: Item[] = [];
     if (active !== null) {
       // newest first: what the chat has loaded, and while searching what the daemon found further back
@@ -182,7 +252,8 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           key: `t${m.id}`,
           icon: icon("chat"),
           label,
-          kind: `${m.sender} · ${shortWhen(m.created_at)}`,
+          detail: `${m.sender} · ${shortWhen(m.created_at)}`,
+          badge: t("palette.section.messages"),
           run: () => {
             actions.setView("chat");
             void jumpToMessage(active, m.id);
@@ -190,27 +261,32 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         });
       }
     }
-    const hit = (i: Item) => !term || i.label.toLowerCase().includes(term) || i.kind.toLowerCase().includes(term);
-    return [
-      { key: "go", title: t("palette.section.go"), items: go.filter(hit) },
+    const hit = (i: Item) =>
+      !term ||
+      i.label.toLowerCase().includes(term) ||
+      (i.detail?.toLowerCase().includes(term) ?? false) ||
+      i.badge.toLowerCase().includes(term);
+    const allSections: Section[] = [
+      { key: "groups", title: t("palette.section.go"), items: go.filter(hit) },
       { key: "members", title: t("palette.section.members"), items: people.filter(hit) },
       { key: "tasks", title: t("palette.section.tasks"), items: tasks.filter(hit) },
+      { key: "library", title: t("palette.section.library"), items: docs },
       { key: "messages", title: t("palette.section.messages"), items: said },
-    ].filter((s) => s.items.length) satisfies Section[];
-  }, [term, groups, members, forms, cards, messages, found, active, hasChanges, onNew, t]);
+    ];
+    return allSections.filter((s) => (cat === "all" || s.key === cat) && s.items.length);
+  }, [term, cat, groups, members, forms, cards, messages, found, libDocs, libFound, active, hasChanges, onNew, t]);
 
   const items = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const idx = items.length ? Math.min(sel, items.length - 1) : 0;
 
-  // A hit past a long title's ellipsis keeps the title's start and the hit
-  // (design/js/pages/settings.js bindPalette()): the labels' width and font are read from the
-  // drawn list, then each title is measured against them.
+  // A hit past a long title's ellipsis keeps the title's start and the hit: the labels' width and
+  // font are read from the drawn list, then each title is measured against them.
   const [box, setBox] = useState<{ width: number; font: string; em: number } | null>(null);
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
     const sizes = new ResizeObserver(() => {
-      const label = el.querySelector<HTMLElement>(".palette-entry > .clip");
+      const label = el.querySelector<HTMLElement>(".palette-entry > .palette-label");
       if (!label) return;
       const style = getComputedStyle(label);
       setBox((b) =>
@@ -242,13 +318,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     return 1;
   };
 
-  // the row picked with the keyboard stays in view; a new search starts at the top
+  // the row picked with the keyboard stays in view; a new search or category starts at the top
   useLayoutEffect(() => {
     list.current?.querySelectorAll<HTMLElement>(".palette-entry")[idx]?.scrollIntoView({ block: "nearest" });
   }, [idx, items.length]);
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
-  }, [term]);
+  }, [term, cat]);
 
   const run = (i: number) => {
     const it = items[i];
@@ -261,8 +337,8 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   return (
     <DialogLayer title={t("rail.search")} onClose={onClose}>
       <div className="sheet-dialog" data-dialog="palette">
-        <div className="palette-search line">
-          <Icon name="search" size={18} />
+        <div className="palette-search">
+          <Icon name="search" size={20} />
           <input
             autoFocus
             value={q}
@@ -292,6 +368,23 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
               }
             }}
           />
+          <Key k="Esc" />
+        </div>
+        <div className="palette-categories" role="group" aria-label={t("palette.categories.label")}>
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={cat === c}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setCat(c);
+                setSel(0);
+              }}
+            >
+              {t(`palette.categories.${c}`)}
+            </button>
+          ))}
         </div>
         <div
           id="palette-list"
@@ -302,7 +395,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
         >
           {sections.map((s) => (
             <div key={s.key} className="palette-group" role="group" aria-label={s.title}>
-              <h3 aria-hidden>{s.title}</h3>
+              {cat === "all" && <h3 aria-hidden>{s.title}</h3>}
               {s.items.map((it) => {
                 const i = ++row;
                 return (
@@ -313,18 +406,21 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
                     role="option"
                     tabIndex={-1}
                     aria-selected={i === idx}
-                    aria-label={`${it.label} · ${it.kind}`}
+                    aria-label={it.detail ? `${it.label} · ${it.detail} · ${it.badge}` : `${it.label} · ${it.badge}`}
                     className="line palette-entry"
                     onMouseMove={() => i !== idx && setSel(i)}
                     onClick={() => run(i)}
                   >
-                    {it.icon}
-                    <span className="clip fill">
+                    <span className="palette-mark">{it.icon}</span>
+                    <span className="palette-label clip fill">
                       <Marked text={it.label} term={term} side={side(it.label)} />
                     </span>
-                    <small className="result-kind">
-                      <Marked text={it.kind} term={term} />
-                    </small>
+                    {it.detail && (
+                      <small className="result-detail">
+                        <Marked text={it.detail} term={term} />
+                      </small>
+                    )}
+                    <span className="badge">{it.badge}</span>
                   </button>
                 );
               })}
