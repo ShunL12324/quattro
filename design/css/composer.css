@@ -1,91 +1,453 @@
+/* Composer primitives (「银雕」): dock, paused notice, recessed input field (55px → 132px),
+ * in-place @/# highlight mirror, reply bar, staged attachment cards, drop target, tools line,
+ * and floating @/# picker menu. */
+
 .dock {
-  padding: var(--sm) 0 var(--section);
-}
-.composer {
-  background: var(--surface-panel);
-  border-radius: var(--r-block);
   position: relative;
-  padding: var(--md);
-  transition: box-shadow var(--step);
-  box-shadow: var(--field-line);
+  z-index: var(--z-sticky);
+  padding: var(--u2) 0 var(--u6);
 }
+
+/* The team paused at its hand-off limit: a soft amber notice above the composer */
+.composer-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  margin-bottom: var(--u4);
+  padding: var(--u3) var(--u5);
+  border-radius: var(--r3);
+  background: var(--signal-soft);
+  box-shadow: inset 0 0 0 var(--stroke) var(--signal-line);
+  font: var(--meta);
+  color: var(--warn);
+  animation: arrive var(--move) var(--ease);
+}
+
+.composer {
+  position: relative;
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r4);
+  background: var(--well);
+  box-shadow: var(--input-shadow);
+  transition:
+    box-shadow var(--short) var(--ease),
+    background-color var(--short) var(--ease);
+}
+
 .composer:hover {
-  box-shadow: var(--field-hover);
+  box-shadow: var(--input-hover);
 }
+
 .composer:has(textarea:focus) {
   box-shadow: var(--field-focus);
 }
+
 .composer[data-compose="error"],
 .composer[data-compose="error"]:has(textarea:focus) {
-  box-shadow: inset 0 0 0 var(--stroke) var(--danger);
+  box-shadow: inset 0 0 0 var(--stroke) var(--bad);
 }
+
 .composer[data-compose="error"]:has(textarea:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: var(--focus-gap);
 }
-.composer[data-compose="error"] .target {
-  color: var(--danger);
+
+.composer[data-compose="disabled"],
+.composer[data-compose="disabled"]:hover {
+  background: var(--seam);
+  box-shadow: none;
 }
+
+/* ------------------------------------------------------------------ reply bar */
+
+.reply-ctx-wrap {
+  overflow: hidden;
+}
+
+.reply-ctx {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  margin: 0 var(--u3) var(--u4);
+  padding: var(--u1) var(--u1) var(--u1) var(--u4);
+  border-left: var(--indicator) solid var(--line-strong);
+  border-radius: 0 var(--r2) var(--r2) 0;
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.reply-ctx > .clip {
+  flex: 1;
+  min-width: 0;
+}
+
+.reply-ctx b {
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.reply-ctx .q {
+  margin-left: var(--u3);
+  color: var(--dim);
+}
+
+/* Answering an open decision: the one place the reply bar is amber */
+.reply-ctx--ask {
+  border-left-color: var(--warn);
+  background: var(--signal-soft);
+  color: var(--warn);
+}
+
+.reply-ctx--ask b {
+  color: var(--warn);
+}
+
+.reply-ctx--ask .q {
+  color: var(--warn);
+}
+
+/* ------------------------------------------------------------------ staged files */
+
+.staged {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u3);
+  margin-bottom: var(--u4);
+  max-height: 118px;
+  overflow-y: auto;
+}
+
+.staged:empty {
+  display: none;
+}
+
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  max-width: 240px;
+  padding: var(--u3) var(--u3) var(--u3) var(--u4);
+  border-radius: var(--r2);
+  background: var(--layer);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  font: var(--meta);
+  color: var(--ink);
+}
+
+.file-chip.error {
+  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+.file-chip-meta {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: var(--u1);
+}
+
+.file-chip-name {
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.file-chip small {
+  font: var(--meta);
+  color: var(--dim);
+  font-variant-numeric: var(--numbers);
+}
+
+.file-chip.error small {
+  color: var(--bad);
+}
+
+.chip-progress {
+  position: relative;
+  height: var(--meter);
+  width: 100%;
+  min-width: 84px;
+  border-radius: var(--round);
+  background: var(--well);
+  overflow: hidden;
+}
+
+.chip-progress-fill {
+  display: block;
+  height: 100%;
+  width: var(--progress, 0%);
+  border-radius: inherit;
+  background: var(--info);
+  transition: width var(--short) var(--ease);
+}
+
+.chip-thumb {
+  flex: none;
+  display: block;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r1);
+  overflow: hidden;
+  background: var(--well);
+  cursor: zoom-in;
+}
+
+.chip-thumb > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chip-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: var(--r1);
+  background: var(--well);
+}
+
+/* ------------------------------------------------------------------ draft & highlight mirror */
+
+.composer-edit {
+  position: relative;
+}
+
+/* Mirror and textarea share identical typography, padding and wrap width so highlights align. */
+.composer-mirror,
 .composer textarea {
   display: block;
   width: 100%;
-  min-height: var(--row);
-  max-height: 170px;
+  margin: 0;
+  padding: 0 var(--u3);
+  border: 0;
+  font: var(--body);
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
+}
+
+.composer textarea {
+  position: relative;
+  min-height: calc(2.5 * var(--line-body));
+  max-height: calc(6 * var(--line-body));
   field-sizing: content;
   resize: none;
-  font: var(--reading);
-  padding: var(--xs) var(--sm) var(--sm);
+  overflow-y: auto;
   outline: none;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--ink);
 }
+
 .composer textarea::placeholder {
-  color: var(--text-4);
+  color: var(--dim);
+  opacity: 1;
 }
+
+.composer textarea:disabled {
+  color: var(--off);
+  opacity: 1;
+}
+
+.composer-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+
+.composer-mirror :is(.tok-at, .tok-task) {
+  margin-inline: calc(-1 * var(--u1));
+  padding-inline: var(--u1);
+  border-radius: var(--r1);
+  background: color-mix(in srgb, var(--info) 22%, transparent);
+}
+
+/* ------------------------------------------------------------------ tools line */
+
+.composer-tools,
 .composer .tools {
-  gap: var(--xs);
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  margin-top: var(--u3);
+  min-width: 0;
 }
+
+.composer-gap {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer-target,
 .composer .target {
-  margin-right: var(--sm);
+  margin-right: var(--u4);
+  font: var(--meta);
+  color: var(--dim);
 }
+
+.composer[data-compose="error"] :is(.composer-target, .target) {
+  color: var(--bad);
+}
+
+.composer[data-compose="sending"] :is(.composer-target, .target) {
+  animation: composer-blink 1.4s infinite;
+}
+
+@keyframes composer-blink {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
 .composer .tool {
+  border-radius: var(--r2);
+}
+
+.composer .tool.send,
+.composer .tools .tool:last-child {
   border-radius: 50%;
 }
+
+.composer .tool.send:disabled,
 .composer .tools .tool:last-child:disabled {
-  background: var(--surface-press);
+  background: var(--hover);
+  color: var(--off);
+  box-shadow: none;
   opacity: 1;
-  color: var(--text-4);
 }
-.composer[data-compose="sending"] .target {
-  animation: blink 1.4s infinite;
+
+/* ------------------------------------------------------------------ drop target */
+
+.drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-menu);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u4);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  border: var(--stroke) dashed var(--dim);
+  font: var(--heading);
+  color: var(--ink);
+  pointer-events: none;
 }
-.staged:not(:empty) {
-  padding: var(--xs) var(--sm);
-  flex-wrap: wrap;
+
+.composer.drop .drop-hint {
+  display: flex;
 }
-.file-chip {
-  padding: var(--hair) var(--hair) var(--hair) var(--row-pad);
-  background: var(--inset);
-  border-radius: var(--r-row);
-  font: var(--control);
-}
+
+/* ------------------------------------------------------------------ @ / # picker */
+
 .picker {
   position: absolute;
-  bottom: calc(100% + var(--sm));
+  bottom: calc(100% + var(--u4));
   left: 0;
-  background: var(--surface-float);
-  box-shadow: var(--lift);
+  display: flex;
+  flex-direction: column;
+  width: min(298px, 100%);
+  max-height: min(320px, calc(100dvh - 180px));
   padding: var(--menu-pad);
-  width: min(288px, 100%);
-  border-radius: var(--r-menu);
-  gap: var(--hair);
+  border-radius: var(--r3);
+  background: var(--float);
+  box-shadow: var(--overlay);
   z-index: var(--z-menu);
-  animation: arrive var(--fade) var(--ease);
+  animation: appear var(--short) var(--ease);
 }
+
+.picker-head {
+  flex: none;
+  padding: var(--u2) var(--u4);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.picker-item,
 .picker button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--u4);
+  min-width: 0;
+  min-height: var(--hit);
+  padding: var(--u2) var(--u4);
   border-radius: var(--r-menu-item);
-  padding: var(--sm) var(--row-pad);
+  font: var(--label);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--snap) var(--ease);
 }
-@container (max-width:610px) {
+
+.picker-item.on,
+.picker button.hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.picker-item b {
+  flex: none;
+  font-weight: var(--weight-medium);
+}
+
+.picker-item b.clip {
+  flex: 0 1 auto;
+}
+
+.picker-item small {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.picker-item .picker-right {
+  flex: none;
+  margin-left: auto;
+}
+
+.picker-item .picker-busy {
+  color: var(--good);
+}
+
+.picker-id {
+  flex: none;
+  min-width: 28px;
+  font-variant-numeric: var(--numbers);
+}
+
+.picker .av {
+  --s: 24px;
+}
+
+.picker .av--all {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--layer);
+}
+
+@container (max-width: 610px) {
   .dock {
-    padding-bottom: var(--lg);
+    padding-bottom: var(--u5);
   }
 }
