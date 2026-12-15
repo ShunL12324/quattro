@@ -1,34 +1,122 @@
-// App settings (Ctrl/⌘ ,, the rail's 设置, the palette), drawn like design/js/pages/settings.js:
-// blocks of rows (Quattro and its updates, appearance, connections, chat apps, engines). Remote
-// control is a second view of the same dialog (管理 → 远程控制, back with 设置); the sheet keeps its
-// place and grows or shrinks to the new view. Group settings stay in the group's side panel.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// App settings (Ctrl/⌘ ,, the rail's 设置, the palette), drawn after 「银雕」's two-column
+// settings dialog (design/css/settings.css): section navigation on the left, active section on the
+// right (appearance & language, notifications, message channels, paired computers, updates, about,
+// engines). Group settings stay in the group's side panel.
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { EngineMark, Icon } from "../design";
-import { animate, arrive, cascade } from "../design/motion";
+import { EngineMark, Icon, LogoMark } from "../design";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
 import { fullTime } from "../lib/format";
 import { channelName, hoursUntil } from "../lib/im";
-import { setPref, type ThemePref, usePrefs } from "../lib/prefs";
+import { type NotifyPref, setPref, type ThemePref, usePrefs } from "../lib/prefs";
 import { actions, useStore } from "../lib/store";
 import { checkForUpdate, installUpdate, setAutoUpdate, updatable, useAutoUpdate, useUpdate } from "../lib/updater";
-import { Dialog } from "../ui/Dialog";
+import { DialogLayer } from "../ui/Dialog";
 import { Help, Toggle } from "../ui/Form";
-import { Seg } from "../ui/Seg";
 import { Select } from "../ui/Select";
 import { tip } from "../ui/tooltip";
 import { RemoteView } from "./Remote";
 import { Row } from "./SettingsRow";
 
-function UpdateRows({ version, about }: { version: string | null; about: string }) {
+type SectionId = "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines";
+
+const SECTIONS: { id: SectionId; icon: string }[] = [
+  { id: "appearance", icon: "theme" },
+  { id: "notifications", icon: "bell" },
+  { id: "channels", icon: "chat" },
+  { id: "remote", icon: "remote" },
+  { id: "updates", icon: "update" },
+  { id: "about", icon: "info" },
+  { id: "engines", icon: "terminal" },
+];
+
+const REPO = "https://github.com/ShunL12324/quattro";
+
+/** Visual theme preview cards using real [data-theme="dark"] / [data-theme="light"] tokens. */
+function ThemeCards({ value, onChange }: { value: ThemePref; onChange: (v: ThemePref) => void }) {
+  const { t } = useTranslation("settings");
+  const options: { value: ThemePref; label: string; demos: ("dark" | "light")[] }[] = [
+    { value: "dark", label: t("appearance.dark"), demos: ["dark"] },
+    { value: "paper", label: t("appearance.light"), demos: ["light"] },
+    { value: "system", label: t("appearance.followSystem"), demos: ["light", "dark"] },
+  ];
+  return (
+    <div className="appearance" role="group" aria-label={t("appearance.theme")}>
+      {options.map((opt) => (
+        <button key={opt.value} type="button" aria-pressed={value === opt.value} onClick={() => onChange(opt.value)}>
+          <span className="theme-sample" aria-hidden="true">
+            {opt.demos.map((mode) => (
+              <span key={mode} className="theme-demo" data-theme={mode}>
+                <i />
+                <i />
+                <i />
+                <b />
+              </span>
+            ))}
+          </span>
+          <span className="theme-card-label">
+            <span>{opt.label}</span>
+            <Icon name="check" size={15} />
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Notification level radio cards + sound toggle (persisted in prefs, read by store.ts). */
+function NotificationsSection() {
+  const { t } = useTranslation("settings");
+  const prefs = usePrefs();
+  const options: { value: NotifyPref; label: string; help: string }[] = [
+    { value: "all", label: t("notifications.all"), help: t("notifications.allHelp") },
+    { value: "mentions", label: t("notifications.mentions"), help: t("notifications.mentionsHelp") },
+    { value: "mute", label: t("notifications.mute"), help: t("notifications.muteHelp") },
+  ];
+  return (
+    <div className="stack">
+      <div className="radio-list" role="radiogroup" aria-label={t("notifications.level")}>
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={prefs.notify === opt.value}
+            className="radio-option"
+            onClick={() => setPref("notify", opt.value)}
+          >
+            <span className="radio-dot" aria-hidden="true" />
+            <span className="radio-copy">
+              <b>{opt.label}</b>
+              <small>{opt.help}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <Row title={t("notifications.sound")} help={t("notifications.soundHelp")}>
+        <Toggle on={prefs.notifySound} onChange={(on) => setPref("notifySound", on)} label={t("notifications.sound")} />
+      </Row>
+    </div>
+  );
+}
+
+function UpdateSection({ version }: { version: string | null }) {
   const { t } = useTranslation("settings");
   const state = useUpdate();
   const auto = useAutoUpdate();
   const busy = state.kind === "checking" || state.kind === "downloading" || state.kind === "restarting";
-  const current = t("update.current", { version: version ?? "" });
-  if (!updatable) return <Row title={<span {...tip(`${t("update.devBuild")}\n${about}`)}>{current}</span>} />;
+  const current = t("update.current", { version: version ?? t("about.browser") });
+
+  if (!updatable) {
+    return (
+      <div className="stack">
+        <Row title={current} help={t("update.devBuild")} />
+      </div>
+    );
+  }
+
   const status =
     state.kind === "checking"
       ? t("update.status.checking")
@@ -45,11 +133,25 @@ function UpdateRows({ version, about }: { version: string | null; about: string 
               : state.kind === "failed"
                 ? t("update.status.failed", { error: state.error })
                 : t("update.status.never");
-  // only states worth reading stay on screen; "latest / never checked" are in the version's tip
-  const shown = ["ready", "downloading", "restarting", "failed", "checking"].includes(state.kind) ? status : undefined;
+
   return (
-    <>
-      <Row title={<span {...tip(`${status}\n${about}`)}>{current}</span>} help={shown}>
+    <div className="stack">
+      {state.kind === "ready" && (
+        <div className="update-note">
+          <span className="update-note-icon">
+            <Icon name="update" size={20} />
+          </span>
+          <div className="update-note-copy">
+            <b>{t("update.status.ready", { version: state.update.version })}</b>
+            <small>{t("update.note")}</small>
+          </div>
+          <button type="button" className="btn mini primary" onClick={() => void installUpdate(state.update)}>
+            {t("update.install")}
+          </button>
+        </div>
+      )}
+      {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
+      <Row title={current} help={status}>
         {state.kind === "ready" || (state.kind === "failed" && state.update) ? (
           <button
             type="button"
@@ -65,7 +167,6 @@ function UpdateRows({ version, about }: { version: string | null; about: string 
           </button>
         )}
       </Row>
-      {state.kind === "ready" && state.update.body && <p className="aset-notes">{state.update.body}</p>}
       <Row
         title={
           <span className="line">
@@ -76,7 +177,7 @@ function UpdateRows({ version, about }: { version: string | null; about: string 
       >
         <Toggle on={auto} onChange={setAutoUpdate} label={t("update.auto")} />
       </Row>
-    </>
+    </div>
   );
 }
 
@@ -104,7 +205,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
 
   if (login) {
     return (
-      <div className="aset-im">
+      <div className="wx-panel">
         <Row title={name}>
           <button type="button" className="btn mini ghost" onClick={() => void run(() => api!.imCancel(ch.id))}>
             {t("common:action.cancel")}
@@ -142,7 +243,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
                   aria-label={t("im.codePrompt")}
                   onChange={(e) => setCode(e.target.value)}
                 />
-                <button type="submit" className="btn mini" disabled={busy || !code.trim()}>
+                <button type="submit" className="btn mini primary" disabled={busy || !code.trim()}>
                   {t("im.submitCode")}
                 </button>
               </form>
@@ -155,25 +256,27 @@ function ImChannel({ ch }: { ch: ImStatus }) {
 
   if (!ch.logged_in || ch.stale) {
     return (
-      <Row
-        title={name}
-        help={
-          ch.login?.error
-            ? t("im.loginFailed", { error: ch.login.error })
-            : ch.stale
-              ? t("im.stale")
-              : t("im.loggedOut")
-        }
-      >
-        <button
-          type="button"
-          className="btn mini primary"
-          disabled={busy}
-          onClick={() => void run(() => api!.imLogin(ch.id))}
+      <div className="wx-panel">
+        <Row
+          title={name}
+          help={
+            ch.login?.error
+              ? t("im.loginFailed", { error: ch.login.error })
+              : ch.stale
+                ? t("im.stale")
+                : t("im.loggedOut")
+          }
         >
-          {t("im.login")}
-        </button>
-      </Row>
+          <button
+            type="button"
+            className="btn mini primary"
+            disabled={busy}
+            onClick={() => void run(() => api!.imLogin(ch.id))}
+          >
+            {t("im.login")}
+          </button>
+        </Row>
+      </div>
     );
   }
 
@@ -190,18 +293,18 @@ function ImChannel({ ch }: { ch: ImStatus }) {
     t("im.windowOpen", { hours, sent: ch.sent, budget: ch.budget })
   );
   return (
-    <div className="aset-im">
+    <div className="wx-panel">
       <Row title={name} help={status}>
         <button
           type="button"
-          className="btn mini secondary"
+          className="btn mini ghost"
           disabled={busy}
           onClick={() => void run(() => api!.imLogout(ch.id))}
         >
           {t("im.logout")}
         </button>
       </Row>
-      {ch.held > 0 && <small className="aset-note">{t("im.held", { count: ch.held })}</small>}
+      {ch.held > 0 && <span className="badge warn">{t("im.held", { count: ch.held })}</span>}
       <div className="aset-im-groups">
         <span className="aset-row-help">{t("im.groups")}</span>
         {on.length ? (
@@ -219,43 +322,140 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   );
 }
 
-function ImRows() {
+function ChannelsSection() {
+  const { t } = useTranslation("settings");
   const channels = useStore((s) => s.im);
-  return channels.map((c) => <ImChannel key={c.id} ch={c} />);
+  return (
+    <div className="stack">
+      <p className="settings-note">{t("im.help")}</p>
+      {channels.length ? (
+        channels.map((c) => <ImChannel key={c.id} ch={c} />)
+      ) : (
+        <p className="settings-note">{t("im.empty")}</p>
+      )}
+    </div>
+  );
 }
 
-/** The dialog's sheet follows a change of view: it grows or shrinks from its old height, the
- * title arrives and the blocks cascade in (design/js/pages/settings.js modal()). */
-function useViewChange(view: string) {
-  const body = useRef<HTMLDivElement>(null);
-  const height = useRef<number | null>(null);
-  const shown = useRef(view);
-  useLayoutEffect(() => {
-    const sheet = body.current?.closest<HTMLElement>(".sheet-dialog");
-    if (!sheet || !body.current) return;
-    const before = height.current;
-    height.current = sheet.offsetHeight;
-    if (shown.current === view) return;
-    shown.current = view;
-    if (before !== null)
-      animate(sheet, [{ height: `${before}px` }, { height: `${sheet.offsetHeight}px` }], "shift", "flow");
-    arrive(sheet.querySelector(".sheet-dialog > .spread h2"), 12, 0);
-    cascade(body.current.children, 50);
-  });
-  return body;
+function AboutSection({
+  version,
+  daemon,
+  base,
+}: {
+  version: string | null;
+  daemon: string | null;
+  base: string | undefined;
+}) {
+  const { t } = useTranslation("settings");
+  const openRepo = async () => {
+    if (inTauri) {
+      const { openUrl } = await import("@tauri-apps/plugin-opener");
+      await openUrl(REPO);
+    } else {
+      window.open(REPO, "_blank", "noopener,noreferrer");
+    }
+  };
+  const hostAddr = base?.replace(/^https?:\/\//, "");
+  return (
+    <div className="about-panel">
+      <div className="about-hero">
+        <LogoMark size={72} />
+        <h3>Quattro</h3>
+        <small>{[version ?? t("about.browser"), t("about.desktop")].join(" · ")}</small>
+        <p>{t("about.tagline")}</p>
+      </div>
+      <div className="about-rows">
+        <Row title={t("about.app")}>
+          <span className="about-value">{version ?? t("about.browser")}</span>
+        </Row>
+        <Row title={t("about.daemon")}>
+          <span className="about-value">
+            {daemon ? (hostAddr ? `${daemon} · ${hostAddr}` : daemon) : t("about.notConnected")}
+          </span>
+        </Row>
+        <Row title={t("about.source")}>
+          <a
+            className="about-link"
+            href={REPO}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              if (!inTauri) return;
+              e.preventDefault();
+              void openRepo();
+            }}
+          >
+            {REPO.replace(/^https:\/\//, "")}
+          </a>
+        </Row>
+      </div>
+    </div>
+  );
+}
+
+function EnginesSection({ engines, onRecheck }: { engines: EngineStatus[] | null; onRecheck: () => void }) {
+  const { t } = useTranslation("settings");
+  const checking = engines === null;
+  return (
+    <div className="engine-check" aria-live="polite">
+      <div className="stack">
+        {ENGINES.map(([id, name]) => {
+          const s = engines?.find((e) => e.id === id);
+          return (
+            <Row
+              key={id}
+              title={
+                <span className="line">
+                  <EngineMark id={id} size={16} color />
+                  {name}
+                </span>
+              }
+              help={!checking && s && !s.available && s.error ? s.error : undefined}
+            >
+              {checking ? (
+                <span className="engine-status">
+                  <Icon name="loading" size={15} />
+                  {t("engines.checking")}
+                </span>
+              ) : s?.available ? (
+                <span className="badge good">{t("engines.available")}</span>
+              ) : s?.missing ? (
+                <span className="badge">{t("engines.missing")}</span>
+              ) : (
+                <span className="badge bad" {...(s?.error ? tip(s.error) : {})}>
+                  {t("engines.unavailable")}
+                </span>
+              )}
+            </Row>
+          );
+        })}
+      </div>
+      <div className="engine-actions">
+        <button type="button" className="btn mini" disabled={checking} onClick={onRecheck}>
+          <Icon name="retry" size={14} />
+          {t("engines.recheck")}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function Settings() {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "common"]);
   const api = useStore((s) => s.api);
   const prefs = usePrefs();
-  const host = useStore((s) => s.remoteHost);
-  const [view, setView] = useState<"main" | "remote">("main");
+  const [section, setSection] = useState<SectionId>("appearance");
   const [version, setVersion] = useState<string | null>(null);
   const [daemon, setDaemon] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
-  const body = useViewChange(view);
-  const im = useStore((s) => s.im);
+
+  const checkEngines = useCallback(() => {
+    setEngines(null);
+    api
+      ?.engines()
+      .then(setEngines)
+      .catch(() => setEngines([]));
+  }, [api]);
 
   useEffect(() => {
     if (inTauri) void import("@tauri-apps/api/app").then((m) => m.getVersion().then(setVersion));
@@ -273,122 +473,63 @@ export function Settings() {
   const resolved = LOCALES.find((l) => l.code === currentLocale())?.name;
   const close = () => actions.appSettings(false);
 
-  if (view === "remote")
-    return (
-      <Dialog title={t("remote.title")} onClose={close} name="remote">
-        <div className="aset-view stack" ref={body}>
-          <RemoteView />
-          <div className="aset-back">
-            <button type="button" className="btn ghost" onClick={() => setView("main")}>
-              <Icon name="reply" size={16} />
-              {t("title")}
-            </button>
-          </div>
-        </div>
-      </Dialog>
-    );
-
-  const about = [
-    daemon ? `${t("about.daemon")} ${daemon} · ${api?.base.replace(/^https?:\/\//, "")}` : t("about.notConnected"),
-    REPO.replace(/^https:\/\//, ""),
-  ].join("\n");
   return (
-    <Dialog title={t("title")} onClose={close} name="settings">
-      <div className="aset-view stack" ref={body}>
-        <section className="block stack">
-          <UpdateRows version={version} about={about} />
-        </section>
-        <section className="block stack">
-          <h3>{t("appearance.title")}</h3>
-          <Row title={t("appearance.language")}>
-            <Select
-              label={t("appearance.language")}
-              value={prefs.locale}
-              onChange={(v) => setPref("locale", v as LocalePref)}
-              items={[
-                { id: "system", label: t("appearance.followSystem"), tag: resolved },
-                // each language by its own name, never translated (a wrong pick can always be undone)
-                ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
-              ]}
-            />
-          </Row>
-          <Row title={t("appearance.theme")}>
-            <Seg<ThemePref>
-              fill
-              value={prefs.theme}
-              onChange={(v) => setPref("theme", v)}
-              options={[
-                { value: "dark", label: t("appearance.dark") },
-                { value: "paper", label: t("appearance.light") },
-                { value: "system", label: t("appearance.followSystem") },
-              ]}
-            />
-          </Row>
-          <Row
-            title={
-              <span className="line">
-                {t("appearance.reduceMotion")}
-                <Help label={t("appearance.reduceMotion")} text={t("appearance.motionHelp")} />
-              </span>
-            }
+    <DialogLayer title={t("title")} onClose={close}>
+      <div className="sheet-dialog settings-modal" data-dialog="settings" tabIndex={-1}>
+        <div className="settings-dialog">
+          <aside className="settings-nav" aria-label={t("sections.nav")}>
+            <h1>{t("title")}</h1>
+            {SECTIONS.map((s) => (
+              <button key={s.id} type="button" aria-pressed={section === s.id} onClick={() => setSection(s.id)}>
+                <Icon name={s.icon} size={17} />
+                <span>{t(`sections.${s.id}`)}</span>
+              </button>
+            ))}
+          </aside>
+          <section className="settings-body">
+            <h2>{t(`sections.${section}`)}</h2>
+            {section === "appearance" && (
+              <div className="stack">
+                <ThemeCards value={prefs.theme} onChange={(v) => setPref("theme", v)} />
+                <Row title={t("appearance.language")}>
+                  <Select
+                    label={t("appearance.language")}
+                    value={prefs.locale}
+                    onChange={(v) => setPref("locale", v as LocalePref)}
+                    items={[
+                      { id: "system", label: t("appearance.followSystem"), tag: resolved },
+                      // each language by its own name, never translated (a wrong pick can always be undone)
+                      ...LOCALES.map((l) => ({ id: l.code, label: l.name })),
+                    ]}
+                  />
+                </Row>
+                <Row title={t("appearance.reduceMotion")} help={t("appearance.motionHelp")}>
+                  <Toggle
+                    on={prefs.motion === "reduce"}
+                    onChange={(on) => setPref("motion", on ? "reduce" : "full")}
+                    label={t("appearance.reduceMotion")}
+                  />
+                </Row>
+              </div>
+            )}
+            {section === "notifications" && <NotificationsSection />}
+            {section === "channels" && <ChannelsSection />}
+            {section === "remote" && <RemoteView />}
+            {section === "updates" && <UpdateSection version={version} />}
+            {section === "about" && <AboutSection version={version} daemon={daemon} base={api?.base} />}
+            {section === "engines" && <EnginesSection engines={engines} onRecheck={checkEngines} />}
+          </section>
+          <button
+            type="button"
+            className="ib settings-close"
+            aria-label={t("common:action.close")}
+            title={t("common:action.close")}
+            onClick={close}
           >
-            <Toggle
-              on={prefs.motion === "reduce"}
-              onChange={(on) => setPref("motion", on ? "reduce" : "full")}
-              label={t("appearance.reduceMotion")}
-            />
-          </Row>
-        </section>
-        <section className="block stack">
-          <h3 className="line">
-            {t("connections.title")}
-            {im.length > 0 && <Help label={t("im.title")} text={t("im.help")} />}
-          </h3>
-          <Row title={t("remote.title")}>
-            <button
-              type="button"
-              className="btn mini"
-              onClick={() => setView("remote")}
-              {...tip(
-                host?.enabled ? t("connections.remoteOn", { count: host.devices.length }) : t("connections.remoteOff"),
-              )}
-            >
-              <Icon name="link" size={14} />
-              {t("connections.manage")}
-            </button>
-          </Row>
-          <ImRows />
-        </section>
-        <section className="block stack">
-          <h3>{t("engines.title")}</h3>
-          {ENGINES.map(([id, name]) => {
-            const s = engines?.find((e) => e.id === id);
-            return (
-              <Row
-                key={id}
-                title={
-                  <span className="line">
-                    <EngineMark id={id} size={16} color />
-                    {name}
-                  </span>
-                }
-              >
-                <small {...(s?.error ? tip(s.error) : {})}>
-                  {engines === null
-                    ? t("engines.checking")
-                    : s?.available
-                      ? t("engines.available")
-                      : s?.missing
-                        ? t("engines.missing")
-                        : t("engines.unavailable")}
-                </small>
-              </Row>
-            );
-          })}
-        </section>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
       </div>
-    </Dialog>
+    </DialogLayer>
   );
 }
-
-const REPO = "https://github.com/ShunL12324/quattro";

@@ -1,6 +1,6 @@
-// App-level preferences (the settings dialog): language, theme and motion. Kept in localStorage;
-// theme and motion are applied to <html> as data-theme / data-motion (the stylesheets read them),
-// the language through i18n.
+// App-level preferences (the settings dialog): language, theme, motion and desktop notifications.
+// Kept in localStorage; theme and motion are applied to <html> as data-theme / data-motion (the
+// stylesheets read them), the language through i18n.
 import { useSyncExternalStore } from "react";
 
 import { finishMotion } from "../design/motion";
@@ -8,15 +8,28 @@ import { type LocalePref, setLocalePref } from "../i18n";
 
 export type ThemePref = "dark" | "paper" | "system";
 export type MotionPref = "full" | "reduce";
+export type NotifyPref = "all" | "mentions" | "mute";
 export interface Prefs {
   locale: LocalePref;
   theme: ThemePref;
   motion: MotionPref;
+  notify: NotifyPref;
+  notifySound: boolean;
 }
 
 const KEY = "quattro.prefs";
 // motion plays by default whatever the OS "reduce animations" setting says (product decision)
-const DEFAULTS: Prefs = { locale: "system", theme: "dark", motion: "full" };
+const DEFAULTS: Prefs = { locale: "system", theme: "dark", motion: "full", notify: "mentions", notifySound: true };
+
+/** Whether an incoming message should trigger a desktop notification under the chosen level. */
+export function shouldNotifyMessage(
+  m: { kind: string; sender: string; mentions: readonly string[] },
+  mode: NotifyPref,
+): boolean {
+  if (mode === "mute" || m.kind === "system" || m.sender === "boss") return false;
+  if (mode === "all") return true;
+  return m.mentions.includes("boss") || m.kind === "ask";
+}
 
 function load(): Prefs {
   try {
