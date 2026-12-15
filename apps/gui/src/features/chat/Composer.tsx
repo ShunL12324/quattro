@@ -13,6 +13,7 @@ import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
 import { actions, getState, type Upload, useStore } from "../../lib/store";
+import { KindIcon } from "../../ui/KindIcon";
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
@@ -195,7 +196,7 @@ export function Composer({
                 )}
                 <b>{m.name}</b>
                 <small className="clip">{roleLabel(m)}</small>
-                {m.status === "working" && <small className="picker-right">{t("composer.busy")}</small>}
+                {m.status === "working" && <small className="picker-right picker-busy">{t("composer.busy")}</small>}
               </>
             ),
           }))
@@ -350,7 +351,7 @@ export function Composer({
         className={`composer ${drop ? "drop" : ""}`}
         data-compose={state}
         onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes("Files")) return;
+          if (offline || !e.dataTransfer.types.includes("Files")) return;
           e.preventDefault();
           setDrop(true);
         }}
@@ -358,7 +359,7 @@ export function Composer({
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false);
         }}
         onDrop={(e) => {
-          if (!e.dataTransfer.types.includes("Files")) return;
+          if (offline || !e.dataTransfer.types.includes("Files")) return;
           e.preventDefault();
           setDrop(false);
           addFiles(e.dataTransfer.files);
@@ -379,7 +380,7 @@ export function Composer({
                 title={t("composer.cancelReply")}
                 onClick={() => actions.reply(groupId, null)}
               >
-                <Icon name="close" size={15} />
+                <Icon name="close" size={14} />
               </button>
             </div>
           </div>
@@ -403,16 +404,29 @@ export function Composer({
                     <img src={f.preview} alt="" />
                   </button>
                 ) : (
-                  <Icon name={f.image ? "image" : "file"} size={16} />
+                  <span className="chip-icon">
+                    <KindIcon name={f.name} size={18} />
+                  </span>
                 )}
-                <span className="clip">{f.name}</span>
-                <small>
-                  {f.error
-                    ? t("composer.uploadFailed", { error: f.error })
-                    : f.path
-                      ? fileSize(f.size)
-                      : t("composer.uploading", { percent: f.progress ?? 0 })}
-                </small>
+                <span className="file-chip-meta">
+                  <span className="file-chip-name clip">{f.name}</span>
+                  {f.error ? (
+                    <small className="clip">{t("composer.uploadFailed", { error: f.error })}</small>
+                  ) : f.path ? (
+                    <small className="clip">{fileSize(f.size)}</small>
+                  ) : (
+                    <span
+                      className="chip-progress"
+                      role="progressbar"
+                      aria-valuenow={f.progress ?? 0}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={t("composer.uploading", { percent: f.progress ?? 0 })}
+                    >
+                      <span className="chip-progress-fill" />
+                    </span>
+                  )}
+                </span>
                 <button
                   type="button"
                   className="tool mini"
@@ -420,7 +434,7 @@ export function Composer({
                   aria-label={t("composer.remove")}
                   onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
                 >
-                  <Icon name="close" size={15} />
+                  <Icon name="close" size={14} />
                 </button>
               </span>
             ))}
@@ -522,6 +536,7 @@ export function Composer({
           <button
             type="button"
             className="tool"
+            disabled={offline}
             title={t("composer.attach")}
             aria-label={t("composer.attach")}
             onClick={() => fileInput.current?.click()}
@@ -531,6 +546,7 @@ export function Composer({
           <button
             type="button"
             className="tool"
+            disabled={offline}
             title={t("composer.mention")}
             aria-label={t("composer.mention")}
             onClick={() => {
@@ -583,28 +599,33 @@ export function Composer({
           {t("composer.dropHint")}
         </div>
         {menu && items.length > 0 && (
-          <div
-            className="picker"
-            role="listbox"
-            aria-label={menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
-            ref={list}
-          >
-            {items.map((it, i) => (
-              <div
-                key={it.key}
-                role="option"
-                tabIndex={-1}
-                aria-selected={i === menuSel}
-                className={`picker-item ${i === menuSel ? "on" : ""}`}
-                onMouseEnter={() => setMenu({ ...menu, sel: i })}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pick(i);
-                }}
-              >
-                {it.node}
-              </div>
-            ))}
+          <div className="picker">
+            <div className="picker-head" aria-hidden>
+              {menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
+            </div>
+            <div
+              className="picker-list"
+              role="listbox"
+              aria-label={menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
+              ref={list}
+            >
+              {items.map((it, i) => (
+                <div
+                  key={it.key}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={i === menuSel}
+                  className={`picker-item ${i === menuSel ? "on" : ""}`}
+                  onMouseEnter={() => setMenu({ ...menu, sel: i })}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    pick(i);
+                  }}
+                >
+                  {it.node}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

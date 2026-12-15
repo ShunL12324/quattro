@@ -414,6 +414,13 @@
   --exit: cubic-bezier(0.4, 0, 1, 1);
   --settle: var(--ease);
   --flow: var(--cross);
+
+  /* Composer geometry (append-only, D4) */
+  --composer-staged-max: 118px;
+  --composer-chip-max: 240px;
+  --composer-progress-min: 84px;
+  --composer-picker-w: 298px;
+  --composer-picker-max-h: 320px;
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */
