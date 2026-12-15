@@ -28,7 +28,7 @@ export function Panel({ groupId }: { groupId: number }) {
   const forms = useForms(members);
   const [adding, setAdding] = useState(false);
   return (
-    <aside className="panel">
+    <aside className="panel" data-tauri-drag-region>
       <section className="team-surface">
         <MemberList groupId={groupId} members={members} forms={forms} onAdd={() => setAdding(true)} />
       </section>

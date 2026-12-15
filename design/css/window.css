@@ -6,6 +6,8 @@
 /* ------------------------------------------------------------------ desktop shell & columns */
 .desktop {
   --rail: 216px;
+  /* the rail folded to its icon column (App.tsx clips the wide rail to it while it folds) */
+  --rail-compact: 60px;
   --dock: clamp(330px, 27vw, 352px);
   --page-pad: var(--u8);
   --ledge: var(--row-xl);
@@ -43,7 +45,7 @@
 }
 
 .desktop.compact {
-  --rail: 60px;
+  --rail: var(--rail-compact);
 }
 
 .columns {
