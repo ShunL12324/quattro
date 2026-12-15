@@ -25,6 +25,8 @@
     "decisionList": "待你决定的问题",
     "openFolder": "打开项目目录",
     "copyPath": "复制路径",
+    "pathCopied": "已复制路径",
+    "copyFailed": "复制失败：{{error}}",
     "groupSettings": "群设置",
     "moreActions": "群操作",
     "backToChat": "返回对话",

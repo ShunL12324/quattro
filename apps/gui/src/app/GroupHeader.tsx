@@ -32,6 +32,13 @@ export function GroupHeader() {
   const id = group?.id;
   const inner = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
+  // the path was just copied: the folder link shows a check for a moment
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   // A group switch: the heading arrives from the side of the rail the selection came from.
   useLayoutEffect(() => {
@@ -68,7 +75,11 @@ export function GroupHeader() {
             label: t("header.copyPath"),
             icon: "copy",
             key: "C",
-            onSelect: () => void navigator.clipboard.writeText(group.cwd),
+            onSelect: () =>
+              void navigator.clipboard.writeText(group.cwd).then(
+                () => setCopied(true),
+                (e: unknown) => actions.fail(t("header.copyFailed", { error: String(e) })),
+              ),
           },
         ]
       : []),
@@ -98,8 +109,13 @@ export function GroupHeader() {
           </button>
         )}
         {group.cwd && (
-          <button type="button" className="folder-link" {...tip(group.cwd)} onClick={() => openTab("files")}>
-            <Icon name="folder" size={15} />
+          <button
+            type="button"
+            className="folder-link"
+            {...tip(copied ? t("header.pathCopied") : group.cwd)}
+            onClick={() => openTab("files")}
+          >
+            <Icon name={copied ? "check" : "folder"} size={15} />
             <span className="clip">{shortPath(group.cwd)}</span>
           </button>
         )}

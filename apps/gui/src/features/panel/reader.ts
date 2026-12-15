@@ -10,8 +10,6 @@ export interface ReaderMeta {
   /** Breadcrumb label (e.g. "任务", "改动", "文件", "资料"). */
   back: string;
   onBack: () => void;
-  /** Small action tools placed at the right end of the reader breadcrumb bar. */
-  tools?: ReactNode;
   /** Wide reader layout (e.g. diffs at up to 1240 px). */
   wide?: boolean;
   className?: string;
@@ -43,16 +41,51 @@ export function clearReaderEntry(id: string) {
   emit();
 }
 
+// The open detail's tools (copy, more) change with its own state, so they travel apart from the
+// entry: a change redraws only <ReaderTools>, not the whole shell that reads the entry.
+let tools: { id: string; node: ReactNode } | null = null;
+const toolListeners = new Set<() => void>();
+
+export function setReaderTools(id: string, node: ReactNode) {
+  if (tools?.id === id && tools.node === node) return;
+  tools = { id, node };
+  toolListeners.forEach((fn) => fn());
+}
+
+export function clearReaderTools(id: string) {
+  if (tools?.id !== id) return;
+  tools = null;
+  toolListeners.forEach((fn) => fn());
+}
+
+export function getReaderTools(): ReactNode {
+  return tools && tools.id === state.entry?.id ? tools.node : null;
+}
+
+/** The open detail's tools, for the reader's breadcrumb bar. */
+export function useReaderTools(): ReactNode {
+  useSyncExternalStore(subscribe, () => state);
+  useSyncExternalStore(
+    (cb) => {
+      toolListeners.add(cb);
+      return () => toolListeners.delete(cb);
+    },
+    () => tools,
+  );
+  return getReaderTools();
+}
+
 export function getReaderState(): ReaderState {
   return state;
 }
 
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
 export function useReaderState(): ReaderState {
-  return useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => state,
-  );
+  return useSyncExternalStore(subscribe, () => state);
 }
