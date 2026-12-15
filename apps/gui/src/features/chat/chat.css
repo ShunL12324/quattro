@@ -77,14 +77,6 @@
   white-space: nowrap;
 }
 
-.chat-empty {
-  margin: auto;
-  padding: calc(2 * var(--margin)) 0;
-  text-align: center;
-  font: var(--body);
-  color: var(--dim);
-}
-
 /* ------------------------------------------------------------------ messages */
 
 .message {

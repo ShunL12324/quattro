@@ -26,8 +26,10 @@ export interface Resources {
       };
       "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
       "drainingShort": "Switching to the new daemon…";
-      "bootHelp": "Quit Quattro and open it again. If it still does not start, see the log.";
+      "bootHelp": "Retry starting the daemon, or quit and reopen Quattro.";
       "bootDetail": "Error details";
+      "copyError": "Copy error";
+      "copiedError": "Copied";
     };
     "titlebar": {
       "minimize": "Minimize";
@@ -146,6 +148,7 @@ export interface Resources {
     };
     "offline": {
       "readonly": "{{host}} is {{state}} · Read-only";
+      "since": "Since {{time}}";
     };
     "viewer": {
       "previous": "Previous image";
@@ -231,7 +234,9 @@ export interface Resources {
     };
   };
   "chat": {
+    "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
+    "startMessage": "Write the first message";
     "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.";
     "dayTime": "{{day}} · {{time}}";
     "message": {
@@ -284,6 +289,8 @@ export interface Resources {
       "sending": "Sending";
       "failed": "Not sent";
       "offline": "Reconnecting…";
+      "remoteOffline": "{{host}} is offline — read-only";
+      "readonly": "Read-only";
       "to": "To {{names}}";
     };
     "file": {

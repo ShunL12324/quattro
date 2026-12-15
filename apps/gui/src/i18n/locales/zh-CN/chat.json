@@ -1,5 +1,7 @@
 {
+  "emptyTitle": "对话从这里开始",
   "empty": "说一句你要什么，负责人会接手。",
+  "startMessage": "写第一条消息",
   "paused": "成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。",
   "dayTime": "{{day}} · {{time}}",
   "message": {
@@ -50,6 +52,8 @@
     "sending": "发送中",
     "failed": "发送失败",
     "offline": "正在重新连接…",
+    "remoteOffline": "{{host}} 未在线，仅可阅读已有消息",
+    "readonly": "只读",
     "to": "发给 {{names}}"
   },
   "file": {
