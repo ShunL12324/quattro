@@ -1,7 +1,10 @@
-// A throwaway daemon for the layout check: its own home folder and port, never the boss's.
-// Member turns are capped at 0 (--max-running 0), and the seed never writes as the boss or
-// mentions the lead, so no engine ever starts.
-import { execFileSync, spawn } from "node:child_process";
+// A throwaway daemon for the layout check (and the chat perf benches): its own home folder and port,
+// never the boss's. Member turns are capped at 0 (--max-running 0), and the layout seed never writes
+// as the boss or mentions the lead, so there no engine starts. A lead's turn is outside that cap,
+// though: a bench writing as the boss starts the lead's engine session, which by design outlives the
+// daemon (`claude --bg`, a codex app-server). Stopping the daemon here also ends every process started
+// from its home folder, and it is stopped when this script exits on any path (an error, Ctrl+C).
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -63,6 +66,20 @@ export function freePort() {
   });
 }
 
+/** Ends every process whose command line names `home` (the engine sessions its daemon started: their
+ *  settings, temp and work folders are all in it). Not this script: its command line does not. */
+function endSessions(home) {
+  const tag = path.basename(home);
+  if (process.platform === "win32") {
+    const ps =
+      `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${tag}') } | ` +
+      "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+    spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { stdio: "ignore", timeout: 30000 });
+  } else {
+    spawnSync("pkill", ["-f", tag], { stdio: "ignore", timeout: 30000 });
+  }
+}
+
 export async function startDaemon(bin) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-layout-"));
   const port = await freePort();
@@ -95,8 +112,13 @@ export async function startDaemon(bin) {
   /** Runs the CLI against this daemon as `member` ("boss" for the boss). */
   const cli = (member, args) =>
     execFileSync(copy, args, { env: { ...env, QUATTRO_MEMBER: member }, encoding: "utf8" }).trim();
+  let stopped = false;
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    process.off("exit", stop);
     child.kill();
+    endSessions(home);
     // the daemon may hold its files a moment after it exits (Windows)
     for (let i = 0; i < 20; i++) {
       try {
@@ -107,5 +129,8 @@ export async function startDaemon(bin) {
       }
     }
   };
+  // stopped however this script ends: an uncaught error and Ctrl+C end it through `exit`
+  process.on("exit", stop);
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => process.exit(130));
   return { home, port, url, token, cli, stop };
 }
