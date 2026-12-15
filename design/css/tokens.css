@@ -414,6 +414,9 @@
   --exit: cubic-bezier(0.4, 0, 1, 1);
   --settle: var(--ease);
   --flow: var(--cross);
+
+  /* Append-only tokens added after D0 */
+  --avatar-md: 24px;
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */

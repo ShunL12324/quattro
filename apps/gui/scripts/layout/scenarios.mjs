@@ -207,7 +207,7 @@ export const SCENARIOS = [
       await tab(page, "任务");
       await page.locator(".task-card:visible").first().click();
       await page.waitForTimeout(600);
-      const out = await snap(await checks(page, all(".panel-col")));
+      const out = await snap(await checks(page, [...all(".reader"), ...all(".panel-col")]));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;

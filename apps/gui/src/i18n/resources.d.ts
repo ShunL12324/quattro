@@ -34,16 +34,30 @@ export interface Resources {
       "maximize": "Maximize";
       "restore": "Restore";
       "close": "Close window";
+      "toggleRail": "Show / hide groups";
     };
     "header": {
       "togglePanel": "Show / hide the side panel ({{keys}})";
       "decisions": "Your call · {{count}} waiting";
       "decisionList": "Questions waiting on you";
+      "openFolder": "Open project folder";
+      "copyPath": "Copy path";
+      "groupSettings": "Group settings";
+      "moreActions": "Group actions";
+      "backToChat": "Back to conversation";
+      "memberProfile": "Member profile";
+      "resizePanel": "Resize side panel";
     };
     "rail": {
       "search": "Search";
+      "inbox": "Decisions";
       "groups": "Groups";
+      "thisComputer": "This computer";
+      "noGroups": "No groups yet";
+      "pairedComputers": "Paired computers";
+      "machineList": "Groups by computer";
       "newGroup": "New group ({{keys}})";
+      "newGroupHere": "New group on {{where}}";
       "waiting_one": "{{count}} decision waiting on you";
       "waiting_other": "{{count}} decisions waiting on you";
       "unread_one": "{{count}} unread";
@@ -117,6 +131,9 @@ export interface Resources {
       "downloading": "Downloading";
       "downloadingPercent": "Downloading {{percent}}%";
       "restarting": "Restarting";
+    };
+    "offline": {
+      "readonly": "{{host}} is {{state}} · Read-only";
     };
     "viewer": {
       "previous": "Previous image";
