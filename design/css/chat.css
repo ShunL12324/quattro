@@ -383,7 +383,8 @@
   padding: var(--xl);
   gap: var(--md);
   margin-top: var(--sm);
-  max-width: 544px;
+  /* Keep the original 544px card at the column's 716px base measure. */
+  max-width: calc(var(--measure) * 544 / 716);
   overflow: hidden;
 }
 .decision h3 {
