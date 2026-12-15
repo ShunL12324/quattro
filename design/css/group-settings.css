@@ -1,5 +1,12 @@
 /* Group settings tab, group overview reader and new group dialog kit styles (「银雕」).
  * Owned by slice D9 (#card-558). */
+:root {
+  --group-emblem: 40px;
+  --group-emblem-lg: 48px;
+  --group-budget-w: 72px;
+  --group-overview-max: 740px;
+  --roster-engine-w: 96px;
+}
 
 /* ------------------------------------------------------------------ group settings tab */
 .group-settings {
@@ -78,10 +85,10 @@
   color: var(--dim);
 }
 
-.group-settings .group-members-strip {
-  display: flex;
+.group-settings .group-members-faces {
+  display: inline-flex;
   align-items: center;
-  gap: var(--u3);
+  gap: var(--u2);
   flex-wrap: wrap;
 }
 
@@ -142,13 +149,9 @@
 }
 
 /* ------------------------------------------------------------------ group overview (reader) */
-.group-overview {
+.group-reader .pdetail-title {
   display: flex;
-  flex-direction: column;
-  gap: var(--u8);
-  width: 100%;
-  max-width: var(--group-overview-max);
-  margin-inline: auto;
+  align-items: center;
 }
 
 .group-overview-head {
@@ -163,8 +166,7 @@
   min-width: 0;
 }
 
-.group-overview-head h1 {
-  margin: 0;
+.group-overview-name {
   font: var(--display);
   color: var(--ink);
 }
@@ -176,7 +178,19 @@
   user-select: text;
 }
 
+.group-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u6);
+  width: 100%;
+  max-width: var(--group-overview-max);
+}
+
 .group-overview .sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
   padding: var(--u6);
   border-radius: var(--r3);
   box-shadow: inset 0 0 0 var(--stroke) var(--seam);
@@ -235,16 +249,54 @@
   color: var(--dim);
 }
 
-.roster .roster-engine {
+.roster .roster-eng {
+  display: inline-flex;
+  align-items: center;
   flex: none;
+  gap: var(--u2);
   width: var(--roster-engine-w);
   font: var(--meta);
   color: var(--muted);
 }
 
+.roster .roster-eng > .svgbox {
+  flex: none;
+}
+
 .roster > .svgbox {
   flex: none;
   color: var(--dim);
+}
+
+.group-settings .danger-zone > b {
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--bad);
+}
+
+.group-settings .group-members-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u3);
+  width: 100%;
+  padding: var(--u2) var(--u3);
+  margin-inline: calc(-1 * var(--u3));
+  border: 0;
+  border-radius: var(--r2);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.group-settings .group-members-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.group-settings .group-members-btn:active {
+  background: var(--press);
 }
 
 /* ------------------------------------------------------------------ new group dialog */

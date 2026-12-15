@@ -1,10 +1,11 @@
-// New-group dialog (design/js/pages/settings.js new): the folder with its access note, the name, then
-// the lead's engine, model and effort; labels in one column, the explanations behind their "?".
+// New-group dialog (「银雕」 design-next/pages.js newGroupForm; no 群组目标 per lib:design-direction-silver):
+// group emblem + name heading, working folder with picker and access note, then the lead's engine,
+// model and reasoning effort.
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../design";
+import { GroupMark, Icon } from "../design";
 import { useDefaultEngine } from "../features/members/models";
 import { type Setup, SetupFields } from "../features/members/setup";
 import { errorText, inTauri } from "../lib/api";
@@ -12,6 +13,7 @@ import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
 import { DialogFoot, Field, Help } from "../ui/Form";
+
 /** The group's default name: the directory's last part (either separator, trailing ones ignored). */
 const dirName = (dir: string) => dir.trim().split(/[\\/]/).filter(Boolean).pop() ?? "";
 
@@ -26,6 +28,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
   const lead = picked ?? { engine: defaultEngine, model: null, effort: null };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+
   const pick = async () => {
     if (!inTauri) return;
     const { open } = await import("@tauri-apps/plugin-dialog");
@@ -36,6 +39,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       if (!name) setName(dirName(dir));
     }
   };
+
   const create = async () => {
     if (busy) return;
     if (!cwd.trim()) {
@@ -62,12 +66,16 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
+
   const onEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
       e.preventDefault();
       void create();
     }
   };
+
+  const previewKey = name.trim() || dirName(cwd) || "new-group";
+
   return (
     <Dialog
       title={t("newGroup.title")}
@@ -80,61 +88,71 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
         />
       }
     >
-      <Field
-        label={t("newGroup.dir.label")}
-        htmlFor="new-dir"
-        help={t("newGroup.dir.help")}
-        note={t("newGroup.dir.access")}
-        error={err || null}
-      >
-        <div className="input-row">
-          <input
-            id="new-dir"
-            className="input input--mono"
-            autoFocus
-            required
-            aria-invalid={err ? true : undefined}
-            value={cwd}
-            // i18n-ignore: an example path, the same in every language
-            placeholder="~/projects/…"
-            title={cwd || undefined}
-            onChange={(e) => {
-              setCwd(e.target.value);
-              setErr("");
-            }}
-            onKeyDown={onEnter}
-          />
-          {inTauri && (
-            <button type="button" className="btn" onClick={pick}>
-              <Icon name="folder" size={16} />
-              {t("newGroup.dir.pick")}
-            </button>
-          )}
-        </div>
-      </Field>
-      <Field label={t("newGroup.name.label")} htmlFor="new-name">
-        <input
-          id="new-name"
-          className="input"
-          value={name}
-          placeholder={dirName(cwd) || t("newGroup.name.placeholder")}
-          onChange={(e) => {
-            setName(e.target.value);
-            setErr("");
-          }}
-          onKeyDown={onEnter}
-        />
-      </Field>
-      <section className="block stack" aria-label={t("common:role.lead")}>
-        {/* the group's heading sits in the label column (design/css/pages.css [data-dialog="new"]) */}
-        <h3>
-          <span className="line">
-            {t("common:role.lead")}
-            <Help label={t("common:role.lead")} text={t("newGroup.leadHint")} />
+      <div className="dialog-form">
+        <div className="new-heading">
+          <span className="group-emblem group-emblem--lg" aria-hidden="true">
+            <GroupMark id={previewKey} />
           </span>
-        </h3>
-        <SetupFields value={lead} onChange={setLead} />
-      </section>
+          <div className="fill">
+            <Field label={t("newGroup.name.label")} htmlFor="new-name">
+              <input
+                id="new-name"
+                className="input"
+                value={name}
+                placeholder={dirName(cwd) || t("newGroup.name.placeholder")}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setErr("");
+                }}
+                onKeyDown={onEnter}
+              />
+            </Field>
+          </div>
+        </div>
+
+        <Field
+          label={t("newGroup.dir.label")}
+          htmlFor="new-dir"
+          help={t("newGroup.dir.help")}
+          note={t("newGroup.dir.access")}
+          error={err || null}
+        >
+          <div className="input-row">
+            <input
+              id="new-dir"
+              className="input input--mono"
+              autoFocus
+              required
+              aria-invalid={err ? true : undefined}
+              value={cwd}
+              // i18n-ignore: an example path, the same in every language
+              placeholder="~/projects/…"
+              title={cwd || undefined}
+              onChange={(e) => {
+                setCwd(e.target.value);
+                setErr("");
+              }}
+              onKeyDown={onEnter}
+            />
+            {inTauri && (
+              <button type="button" className="btn" onClick={pick}>
+                <Icon name="folder" size={16} />
+                {t("newGroup.dir.pick")}
+              </button>
+            )}
+          </div>
+        </Field>
+
+        <section className="block stack" aria-label={t("common:role.lead")}>
+          <h3>
+            <span className="line">
+              {t("common:role.lead")}
+              <Help label={t("common:role.lead")} text={t("newGroup.leadHint")} />
+            </span>
+          </h3>
+          <SetupFields value={lead} onChange={setLead} />
+        </section>
+      </div>
     </Dialog>
   );
 }
