@@ -422,19 +422,8 @@
   --composer-picker-w: 298px;
   --composer-picker-max-h: 320px;
 
-  /* Changes & diff reader geometry (append-only, D7) */
-  --diff-status-w: 14px;
-  --diff-gutter-w: 40px;
-  --diff-sign-w: 24px;
-  --diff-mode-w: 208px;
-  --diff-split-w: 122px;
-
-  /* Group settings, overview & new group geometry (append-only, D9) */
-  --group-emblem: 40px;
-  --group-emblem-lg: 48px;
-  --group-budget-w: 72px;
-  --group-overview-max: 740px;
-  --roster-engine-w: 56px;
+  /* Shared avatar size (append-only, #7466) */
+  --avatar-md: 24px;
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */
