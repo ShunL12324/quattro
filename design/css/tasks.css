@@ -499,14 +499,6 @@
   color: var(--dim);
   font-variant-numeric: var(--numbers);
 }
-.board-head {
-  margin-left: auto;
-  white-space: nowrap;
-  gap: var(--u3);
-}
-.stage .board-head {
-  display: none;
-}
 .dial {
   width: var(--task-dial);
   height: var(--task-dial);
@@ -1262,19 +1254,6 @@
 .board.moving {
   overflow-anchor: none;
   pointer-events: none;
-}
-.board .landing {
-  position: relative;
-  z-index: 2;
-  background: var(--surface-raised);
-  pointer-events: none;
-}
-.board .landing .task-state {
-  color: var(--text-3);
-}
-.board .landing .task-title {
-  color: var(--text-1);
-  font: var(--item);
 }
 .board .task-title {
   transition: color var(--step);

@@ -126,12 +126,13 @@ export function FilesTab({ groupId }: { groupId: number }) {
         entries={entries}
         open={open}
         current={current}
+        activeFile={file?.path ?? null}
         err={err}
         onToggle={toggle}
         onReach={reach}
         onFile={(e) => (setCurrent(e.path), setFile(e))}
       />
-      {file && <Preview groupId={groupId} entry={file} cwd={cwd} onBack={() => setFile(null)} />}
+      {file && <Preview key={file.path} groupId={groupId} entry={file} cwd={cwd} onBack={() => setFile(null)} />}
     </>
   );
 }
@@ -142,6 +143,7 @@ function Tree({
   entries,
   open,
   current,
+  activeFile,
   err,
   onToggle,
   onReach,
@@ -152,6 +154,7 @@ function Tree({
   entries: Record<string, TreeEntry[]>;
   open: ReadonlySet<string>;
   current: string;
+  activeFile: string | null;
   err: unknown;
   onToggle: (dir: string) => void;
   onReach: (dir: string) => void;
@@ -227,7 +230,7 @@ function Tree({
             style={{ "--depth": depth } as CSSProperties}
             data-path={e.path}
             aria-expanded={e.dir ? isOpen : undefined}
-            aria-current={e.path === current || undefined}
+            aria-current={e.path === activeFile || undefined}
             title={e.path}
             onClick={() => {
               if (!e.dir) return onFile(e);

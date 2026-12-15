@@ -19,6 +19,7 @@ import { NewTaskDialog } from "./NewTaskDialog";
 import { relatedText } from "./stage";
 import { CardLinks } from "./TaskLinks";
 import { TaskRing, TreeJoint } from "./TaskRing";
+import { TaskFlags } from "./TaskRow";
 
 const RELATED_SHOWN = 3;
 /** A description taller than this folds, its last lines fading out (unless only a little is hidden). */
@@ -61,6 +62,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const [titleErr, setTitleErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const editingRef = useRef(false);
+  const [initialEdit, setInitialEdit] = useState({ title: card.title, body: card.body });
   const titleInputId = useId();
   const bodyInputId = useId();
 
@@ -69,6 +71,7 @@ export function TaskDetail({ card }: { card: Card }) {
   }, [editing]);
 
   const startEdit = () => {
+    setInitialEdit({ title: card.title, body: card.body });
     setDraftTitle(card.title);
     setDraftBody(card.body);
     setTitleErr(null);
@@ -81,10 +84,17 @@ export function TaskDetail({ card }: { card: Card }) {
       setTitleErr(t("titleRequired"));
       return;
     }
+    const patch: { title?: string; body?: string } = {};
+    if (trimmed !== initialEdit.title) patch.title = trimmed;
+    if (draftBody !== initialEdit.body) patch.body = draftBody;
+    if (!Object.keys(patch).length) {
+      setEditing(false);
+      return;
+    }
     if (saving) return;
     setSaving(true);
     try {
-      await api.updateCard(card.group_id, card.id, { title: trimmed, body: draftBody });
+      await api.updateCard(card.group_id, card.id, patch);
       setEditing(false);
     } catch (e) {
       actions.fail(errorText(e));
@@ -146,54 +156,51 @@ export function TaskDetail({ card }: { card: Card }) {
     setTimeout(() => setCopied(false), 1600);
   };
 
-  const menuItems = useMemo<Action[]>(() => {
-    const handOverChildren: Action[] = members.map((m) => ({
-      id: `assign-${m.name}`,
-      label: m.name,
-      leading: <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />,
-      meta: m.role || undefined,
-      selected: card.assignee === m.name,
-      onSelect: () => void handOver(m.name),
-    }));
-    if (card.assignee) {
-      handOverChildren.push({
-        id: "assign-none",
-        label: t("unassigned"),
-        icon: "close",
-        separatorBefore: true,
-        onSelect: () => void handOver(""),
-      });
-    }
-    const list: Action[] = [
-      { id: "edit", label: t("editTask"), icon: "edit", onSelect: startEdit },
-      {
-        id: "handover",
-        label: t("handOver"),
-        icon: "person",
-        disabled: members.length === 0 && !card.assignee,
-        children: handOverChildren,
-      },
-    ];
-    if (!card.parent) {
-      list.push({
-        id: "add-sub",
-        label: t("newSubtask"),
-        icon: "add",
-        onSelect: () => setAddingSub(true),
-      });
-    }
-    if (kids.length === 0) {
-      list.push({
-        id: "toggle-status",
-        label: done ? t("reopen") : t("complete"),
-        icon: done ? "retry" : "check",
-        separatorBefore: true,
-        disabled: moving,
-        onSelect: () => void move(done ? "doing" : "done"),
-      });
-    }
-    return list;
-  }, [members, forms, card.group_id, card.assignee, card.parent, kids.length, done, moving, t]);
+  const handOverChildren: Action[] = members.map((m) => ({
+    id: `assign-${m.name}`,
+    label: m.name,
+    leading: <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />,
+    meta: m.role || undefined,
+    selected: card.assignee === m.name,
+    onSelect: () => void handOver(m.name),
+  }));
+  if (card.assignee) {
+    handOverChildren.push({
+      id: "assign-none",
+      label: t("unassigned"),
+      icon: "close",
+      separatorBefore: true,
+      onSelect: () => void handOver(""),
+    });
+  }
+  const menuItems: Action[] = [
+    { id: "edit", label: t("editTask"), icon: "edit", onSelect: startEdit },
+    {
+      id: "handover",
+      label: t("handOver"),
+      icon: "person",
+      disabled: members.length === 0 && !card.assignee,
+      children: handOverChildren,
+    },
+  ];
+  if (!card.parent) {
+    menuItems.push({
+      id: "add-sub",
+      label: t("newSubtask"),
+      icon: "add",
+      onSelect: () => setAddingSub(true),
+    });
+  }
+  if (kids.length === 0) {
+    menuItems.push({
+      id: "toggle-status",
+      label: done ? t("reopen") : t("complete"),
+      icon: done ? "retry" : "check",
+      separatorBefore: true,
+      disabled: moving,
+      onSelect: () => void move(done ? "doing" : "done"),
+    });
+  }
 
   const badgeTone = card.flags.includes("blocked")
     ? "bad"
@@ -408,6 +415,7 @@ export function TaskDetail({ card }: { card: Card }) {
                     <button type="button" className="subtask-open clip" onClick={() => actions.openCard(k.id)}>
                       {k.title}
                     </button>
+                    <TaskFlags card={k} waiting={kDone ? [] : (k.waiting_on ?? [])} />
                     {kRunning && (
                       <span className="step-live">
                         <Icon name="activity" size={14} />

@@ -14,6 +14,8 @@
   "recentCommits": "最近提交",
   "noDiff": "没有差异",
   "noFileInVersion": "此版本没有该文件",
+  "showAllLines_other": "显示全部 {{count}} 行",
+  "truncated": "差异过长，已截断。",
   "kind": {
     "repo": "仓库",
     "nested": "嵌套仓库",

@@ -225,62 +225,6 @@
     }
   }
 
-  /* ------------------------------------------------------------------ blank / launch states */
-  .blank {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--u5);
-    padding: var(--u8);
-    text-align: center;
-    animation: appear var(--fade) var(--ease);
-  }
-
-  .blank h1 {
-    margin: 0;
-    font: var(--title);
-    color: var(--ink);
-  }
-
-  .blank p {
-    margin: 0;
-    max-width: 380px;
-  }
-
-  .blank .dim {
-    color: var(--dim);
-  }
-
-  .blank-status {
-    display: flex;
-    align-items: center;
-    gap: var(--u4);
-    color: var(--dim);
-  }
-
-  .blank--loading .ic-stage-active {
-    animation: q-spin 1s linear infinite;
-  }
-
-  .boot-reason {
-    display: flex;
-    gap: var(--u4);
-  }
-
-  .boot-reason .ic-warning {
-    flex: none;
-    color: var(--bad);
-    margin-top: var(--u1);
-  }
-
-  .boot-reason pre {
-    margin: 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
   @keyframes shell-appear {
     from {
       opacity: 0;

@@ -26,7 +26,7 @@ export function GroupOverview({
 
   return (
     <div className="group-overview">
-      <section className="sheet">
+      <section className="panel-card">
         <div className="spread">
           <h2>{t("settings.members")}</h2>
           {!remote && onRecruit && (

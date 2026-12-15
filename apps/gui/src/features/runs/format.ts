@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import i18n, { currentLocale } from "../../i18n";
-import { type Action, type Member, type Run, type Tokens } from "../../lib/api";
+import { type Action, type Member, type Run, type Tokens, type Waiting } from "../../lib/api";
 import { fileName, toolKind } from "../../lib/format";
 import { readableRun, type RunStep } from "../../lib/runlog";
 import { actions, liveKey, useStore } from "../../lib/store";
@@ -204,4 +204,13 @@ export function useLastRun(groupId: number, m: Member, on: boolean) {
     };
   }, [api, groupId, m.name, on, key]);
   return last && last.key === key ? last.run : undefined;
+}
+
+/** "等待：cargo build", "等 #196：<title>", "等负责人审核 #105", "待你决定 #111" (no number without a card). */
+export function waitingText(w: Waiting) {
+  const n = w.card !== null ? ` #${w.card}` : "";
+  if (w.kind === "review") return i18n.t("members:waiting.review") + n;
+  if (w.kind === "boss") return i18n.t("members:waiting.boss") + n;
+  if (w.kind === "card" && w.card !== null) return i18n.t("members:waiting.card", { card: w.card, what: w.what });
+  return w.what ? i18n.t("members:waiting.other", { what: w.what }) : i18n.t("members:waiting.wakeup");
 }
