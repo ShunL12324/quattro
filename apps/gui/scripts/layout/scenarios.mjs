@@ -393,4 +393,16 @@ export const SCENARIOS = [
       return out;
     },
   },
+  {
+    name: "inbox",
+    run: async ({ page, snap }) => {
+      await page.locator(".rail .inbox:visible").click();
+      await page.locator(".sheet-dialog[data-dialog='inbox']").waitFor();
+      await page.waitForTimeout(400);
+      const out = await snap(await checks(page, all(".sheet-dialog[data-dialog='inbox']")));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      return out;
+    },
+  },
 ];
