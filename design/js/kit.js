@@ -54,7 +54,7 @@ window.Q = (() => {
     tess: ["badger", "验收测试", "claude", "Sonnet 5.5"],
   };
   const av = (name, size = 30) =>
-    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${name}">${QAvatars.svg(team[name]?.[0] || name)}</span>`;
+    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${name}">${QAvatars.portrait(team[name]?.[0] || name)}</span>`;
   const query = new URLSearchParams(location.search);
   const root = document.documentElement;
   // Keep the user's choice separate from the palette currently on screen.

@@ -79,12 +79,7 @@ export function Avatar({
 }) {
   const html = useMemo(() => {
     const resolved = form || (seed ? avatars().assign(seed, {}).form : "");
-    // the drawing names its animal in one language; the portrait is named here instead
-    return resolved
-      ? avatars()
-          .svg(resolved)
-          .replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"')
-      : "";
+    return resolved ? avatars().portrait(resolved) : "";
   }, [form, seed]);
   return (
     <span

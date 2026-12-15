@@ -8,12 +8,132 @@
   background: transparent;
   overflow: hidden;
 }
-.av:not(.big) .felt-fine {
-  display: none;
+.av--sm {
+  --s: var(--avatar-sm);
 }
-.av svg {
+.av--lg {
+  --s: var(--avatar-lg);
+}
+.av--xl {
+  --s: var(--avatar-xl);
+}
+.av--2xl {
+  --s: var(--avatar-2xl);
+}
+/* A portrait: a silver form pre-rendered for each theme (design/js/lib/avatars.js). */
+.av .form {
+  display: block;
   width: 100%;
   height: 100%;
+  background: center / contain no-repeat;
+}
+.av .form[data-form="knot"] {
+  background-image: url("../img/forms/knot-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="knot"] {
+  background-image: url("../img/forms/knot-light.webp");
+}
+.av .form[data-form="wheel"] {
+  background-image: url("../img/forms/wheel-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="wheel"] {
+  background-image: url("../img/forms/wheel-light.webp");
+}
+.av .form[data-form="petals"] {
+  background-image: url("../img/forms/petals-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="petals"] {
+  background-image: url("../img/forms/petals-light.webp");
+}
+.av .form[data-form="twist"] {
+  background-image: url("../img/forms/twist-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="twist"] {
+  background-image: url("../img/forms/twist-light.webp");
+}
+.av .form[data-form="orbit"] {
+  background-image: url("../img/forms/orbit-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="orbit"] {
+  background-image: url("../img/forms/orbit-light.webp");
+}
+.av .form[data-form="frame"] {
+  background-image: url("../img/forms/frame-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="frame"] {
+  background-image: url("../img/forms/frame-light.webp");
+}
+.av .form[data-form="drop"] {
+  background-image: url("../img/forms/drop-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="drop"] {
+  background-image: url("../img/forms/drop-light.webp");
+}
+.av .form[data-form="ruffle"] {
+  background-image: url("../img/forms/ruffle-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="ruffle"] {
+  background-image: url("../img/forms/ruffle-light.webp");
+}
+.av .form[data-form="cross"] {
+  background-image: url("../img/forms/cross-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="cross"] {
+  background-image: url("../img/forms/cross-light.webp");
+}
+.av .form[data-form="clover"] {
+  background-image: url("../img/forms/clover-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="clover"] {
+  background-image: url("../img/forms/clover-light.webp");
+}
+.av .form[data-form="crown"] {
+  background-image: url("../img/forms/crown-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="crown"] {
+  background-image: url("../img/forms/crown-light.webp");
+}
+.av .form[data-form="eight"] {
+  background-image: url("../img/forms/eight-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="eight"] {
+  background-image: url("../img/forms/eight-light.webp");
+}
+.av .form[data-form="chain"] {
+  background-image: url("../img/forms/chain-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="chain"] {
+  background-image: url("../img/forms/chain-light.webp");
+}
+.av .form[data-form="band"] {
+  background-image: url("../img/forms/band-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="band"] {
+  background-image: url("../img/forms/band-light.webp");
+}
+.av .form[data-form="propeller"] {
+  background-image: url("../img/forms/propeller-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="propeller"] {
+  background-image: url("../img/forms/propeller-light.webp");
+}
+.av .form[data-form="heart"] {
+  background-image: url("../img/forms/heart-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="heart"] {
+  background-image: url("../img/forms/heart-light.webp");
+}
+.av .form[data-form="beads"] {
+  background-image: url("../img/forms/beads-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="beads"] {
+  background-image: url("../img/forms/beads-light.webp");
+}
+.av .form[data-form="coil"] {
+  background-image: url("../img/forms/coil-dark.webp");
+}
+[data-theme="paper"] .av .form[data-form="coil"] {
+  background-image: url("../img/forms/coil-light.webp");
 }
 .brand {
   gap: var(--row-pad);
