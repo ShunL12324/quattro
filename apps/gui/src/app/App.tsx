@@ -21,7 +21,7 @@ import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
-import { setReaderHost, useReaderState } from "../features/panel/reader";
+import { setReaderHost, useReaderState, useReaderTools } from "../features/panel/reader";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
@@ -202,6 +202,16 @@ export default function App() {
   const reading = memberOpen || detailOpen;
   const readerWide = detailOpen && !!reader.entry?.wide;
   const hasCaption = inTauri && !isMac;
+
+  // Esc on a member page goes back to the conversation, as it does from a detail
+  useEffect(() => {
+    if (!memberOpen) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) actions.setView("chat");
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [memberOpen]);
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
 
   return (
@@ -267,7 +277,7 @@ export default function App() {
                     groupName={activeGroup.name}
                     section={reader.entry.back}
                     onBack={reader.entry.onBack}
-                    tools={reader.entry.tools}
+                    tools={<ReaderToolsSlot />}
                   />
                 )}
                 <div className="reader-scroll">
@@ -344,4 +354,9 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
         </ChatGroup>
       </Activity>
     ));
+}
+
+/** The open detail's tools in the reader's bar: they redraw on their own, not with the shell. */
+function ReaderToolsSlot() {
+  return useReaderTools();
 }

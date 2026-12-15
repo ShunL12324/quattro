@@ -5,7 +5,8 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
-import { clearReaderEntry, setReaderEntry, useReaderState } from "./reader";
+import { getState } from "../../lib/store";
+import { clearReaderEntry, clearReaderTools, setReaderEntry, setReaderTools, useReaderState } from "./reader";
 
 export function Detail({
   back,
@@ -43,22 +44,28 @@ export function Detail({
   });
 
   // Register metadata while visible; React <Activity mode="hidden"> runs cleanup automatically.
+  // The tools go on their own channel each render: they are new elements every time, and on the
+  // entry they would redraw the whole shell with every change of the detail (#594).
   useLayoutEffect(() => {
-    setReaderEntry({
-      id,
-      back,
-      onBack: () => onBackRef.current(),
-      tools,
-      wide,
-      className,
-    });
-  }, [id, back, tools, wide, className]);
+    setReaderEntry({ id, back, onBack: () => onBackRef.current(), wide, className });
+  }, [id, back, wide, className]);
+  useLayoutEffect(() => setReaderTools(id, tools));
 
-  useEffect(() => () => clearReaderEntry(id), [id]);
+  useEffect(
+    () => () => {
+      clearReaderEntry(id);
+      clearReaderTools(id);
+    },
+    [id],
+  );
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onBackRef.current();
+      // not when something nearer took the key (a menu, the composer's picker), nor under a
+      // member page, which is what the reader shows then
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (getState().view === "member") return;
+      onBackRef.current();
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);

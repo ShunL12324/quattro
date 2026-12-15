@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Card, type Member } from "../../lib/api";
-import { getReaderState, setReaderHost } from "../panel/reader";
+import { getReaderTools, setReaderHost } from "../panel/reader";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
@@ -261,7 +261,7 @@ describe("Silver D6 tasks", () => {
     const toolsHost = document.createElement("div");
     document.body.append(toolsHost);
     const toolsRoot = createRoot(toolsHost);
-    act(() => toolsRoot.render(<>{getReaderState().entry?.tools}</>));
+    act(() => toolsRoot.render(<>{getReaderTools()}</>));
 
     const moreBtn = toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!;
     act(() => moreBtn.click());

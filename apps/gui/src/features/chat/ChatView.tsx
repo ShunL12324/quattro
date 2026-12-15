@@ -146,7 +146,10 @@ export function ChatView({ groupId }: { groupId: number }) {
     getItemKey,
     estimateSize,
     measureElement: (el, entry, instance) => {
-      const h = measureElement(el, entry, instance);
+      // a row's own size, unrounded: rows can be a fraction of a pixel tall, and the library's rounding
+      // drifts the list's total from the page by half a pixel a row, so the newest end no longer reads
+      // as the end (#594); without an entry (a render) the library returns the size it has
+      const h = entry?.borderBoxSize?.[0]?.blockSize ?? measureElement(el, entry, instance);
       const key = `${groupId}:${(el as HTMLElement).dataset.key}`;
       // a row is never empty (its top padding at least): 0 is the conversation hidden by a group
       // switch, which keeps the heights it had

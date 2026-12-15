@@ -163,7 +163,6 @@ function Notice({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: R
       className={`event-line${failedMember ? " run-notice" : ""}${tone ? ` tone-${tone}` : ""}`}
       id={chatMessageId(groupId, m.id)}
       tabIndex={-1}
-      role={failedMember ? "alert" : undefined}
     >
       <button type="button" className="event-text" {...tip(full)}>
         <Icon name={noticeIcon(notice)} size={15} />

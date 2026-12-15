@@ -77,11 +77,14 @@ export function Decision({
     if (!openHeight.current) return;
     const from = openHeight.current;
     openHeight.current = 0;
+    // the card's corners go from the open card's radius to the folded line's (tokens, read here:
+    // keyframes take no var())
+    const css = getComputedStyle(el);
     animate(
       el,
       [
-        { height: `${from}px`, borderRadius: "14px" },
-        { height: `${el.offsetHeight}px`, borderRadius: "10px" },
+        { height: `${from}px`, borderRadius: css.getPropertyValue("--r4") },
+        { height: `${el.offsetHeight}px`, borderRadius: css.getPropertyValue("--r3") },
       ],
       "shift",
       "flow",
