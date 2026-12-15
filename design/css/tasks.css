@@ -48,7 +48,10 @@
 /* Size the viewport from collapsed rows only. Expanding a member can scroll the
    list but cannot move the tabs. Leave room for a full card and one neighbour. */
 .team-surface > .team-list {
-  height: calc(max(6, var(--team-count)) * var(--panel-row) + var(--hair) + var(--panel-pad));
+  height: calc(
+    max(6, var(--team-count)) * var(--panel-row) + var(--hair) +
+      var(--panel-pad)
+  );
   max-height: 100%;
 }
 .work-list {
@@ -295,7 +298,8 @@
   min-width: 0;
   min-height: 0;
 }
-.open .unfold {
+.member.open > .unfold,
+.unfold.is-open {
   grid-template-rows: 1fr;
 }
 .member-body {
@@ -444,7 +448,10 @@
   font-weight: var(--weight-medium);
 }
 /* Swap between a single moving line and the selected label in the same frame. */
-.work-list > .seg:not(:has(> .thumb)) [aria-pressed="true"] .panel-tab-label::after,
+.work-list
+  > .seg:not(:has(> .thumb))
+  [aria-pressed="true"]
+  .panel-tab-label::after,
 .work-list > .seg > .thumb::after {
   content: "";
   position: absolute;
@@ -628,13 +635,17 @@
   font-weight: var(--strong);
   color: var(--ink);
 }
-.board-stage[data-stage="todo"] .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
+.board-stage[data-stage="todo"]
+  .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
   color: var(--muted);
 }
-.board-stage[data-stage="done"] .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
+.board-stage[data-stage="done"]
+  .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
   color: var(--dim);
 }
-.board-stage:not([data-stage="doing"]) .task-body:not(:hover, :focus-visible, [aria-current="page"]) .av {
+.board-stage:not([data-stage="doing"])
+  .task-body:not(:hover, :focus-visible, [aria-current="page"])
+  .av {
   opacity: 0.82;
 }
 .task-ring-box {
@@ -1186,7 +1197,11 @@
 }
 .fold.is-tall:not(.is-open) .fold-clip {
   cursor: pointer;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--task-fold-fade)), transparent);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--task-fold-fade)),
+    transparent
+  );
 }
 .fold-toggle {
   justify-self: start;

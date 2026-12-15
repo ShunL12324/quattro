@@ -16,6 +16,7 @@ import { installUpdate, useUpdate } from "../lib/updater";
 import { type Action, ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
+import { Unfold } from "../ui/Unfold";
 import { Palette } from "./Palette";
 import { isMac } from "./platform";
 
@@ -537,9 +538,11 @@ function MachineSection({
           </button>
         )}
       </div>
-      <div id={regionId} className="machine-groups" hidden={collapsed}>
-        {children.length ? children : emptyText ? <small className="machine-empty wide">{emptyText}</small> : null}
-      </div>
+      <Unfold open={!collapsed} id={regionId}>
+        <div className="machine-groups">
+          {children.length ? children : emptyText ? <small className="machine-empty wide">{emptyText}</small> : null}
+        </div>
+      </Unfold>
     </section>
   );
 }
