@@ -295,7 +295,8 @@
   min-width: 0;
   min-height: 0;
 }
-.open .unfold {
+.member.open > .unfold,
+.unfold.is-open {
   grid-template-rows: 1fr;
 }
 .member-body {
