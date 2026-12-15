@@ -1,8 +1,9 @@
 {
-  "loading": "正在读取…",
+  "loading": "正在读取变更…",
   "back": "改动",
-  "readFailed": "（读取失败：{{error}}）",
+  "readFailed": "无法读取变更：{{error}}",
   "allCommitted": "已全部提交",
+  "noChanges": "无改动",
   "uncommittedSub": "{{repo}} · 还没提交",
   "aheadTitle": "{{repo}} 还没合入 {{base}} 的改动",
   "commitCount_other": "{{count}} 个提交",
@@ -12,11 +13,16 @@
   "rootsHidden_other": "还有 {{count}} 个仓库或成员分支没在这里列出。",
   "recentCommits": "最近提交",
   "noDiff": "没有差异",
+  "noFileInVersion": "此版本没有该文件",
   "kind": {
-    "repo": "git 仓库",
+    "repo": "仓库",
     "nested": "嵌套仓库",
     "submodule": "子模块",
-    "worktree": "成员分支"
+    "worktree": "工作树"
+  },
+  "mergeStatus": {
+    "conflict": "有冲突",
+    "uncommitted_other": "{{count}} 个文件未提交"
   },
   "status": {
     "modified": {
@@ -41,9 +47,9 @@
     }
   },
   "fileCount_other": "{{count}} 个文件",
-  "lines_other": " 行",
-  "split": "分栏",
-  "join": "合并",
+  "lines_other": "{{count}} 行",
+  "split": "并排",
+  "join": "统一",
   "mode": {
     "compare": "差异",
     "before": "修改前",
