@@ -1,0 +1,25 @@
+/* What can be selected (boss #7740): what one reads and copies can, the interface around it cannot,
+   so a drag across rows, tabs or buttons never paints a selection. The kit and the app share this
+   one list. */
+body {
+  user-select: none;
+}
+:is(
+    .text,
+    .md,
+    .decision-body,
+    pre,
+    code,
+    .file-text,
+    .doc-text,
+    .diff-lines,
+    .failure-text,
+    .boot-reason,
+    .group-overview-path,
+    .pset-static,
+    input,
+    textarea,
+    [contenteditable="true"]
+  ) {
+  user-select: text;
+}
