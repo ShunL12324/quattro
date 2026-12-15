@@ -4,7 +4,7 @@
 // Every tab stays rendered (React's Activity hides the others and pauses their effects), so a switch
 // only shows what is already there: the same folder, scroll and open detail as when it was left;
 // a tab's data is read again in the background when it shows.
-import { Activity, memo, useEffect, useRef, useState } from "react";
+import { Activity, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useForms } from "../../design/helpers";
@@ -88,12 +88,39 @@ const TabPane = memo(function TabPane({
   seq: number;
 }) {
   const body = useRef<HTMLDivElement>(null);
+  const scroll = useRef({ top: 0, left: 0 });
+  const prevSeq = useRef(seq);
   const edges = () => {
     const el = body.current;
     if (!el) return;
     el.classList.toggle("scrolled", el.scrollTop > 1);
     el.classList.toggle("more", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
   };
+  const onScroll = () => {
+    const el = body.current;
+    if (el && (el.clientHeight > 0 || el.clientWidth > 0)) {
+      scroll.current = { top: el.scrollTop, left: el.scrollLeft };
+    }
+    edges();
+  };
+  // Activity hides inactive tabs with display:none (which resets scrollTop to 0 in Chromium) and
+  // disconnects/reconnects layout effects on hide/show, so restore the saved scroll here (#561).
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    if (prevSeq.current !== seq) {
+      prevSeq.current = seq;
+      scroll.current = { top: 0, left: 0 };
+    }
+    el.scrollTop = scroll.current.top;
+    el.scrollLeft = scroll.current.left;
+    edges();
+    return () => {
+      if (el.clientHeight > 0 || el.clientWidth > 0) {
+        scroll.current = { top: el.scrollTop, left: el.scrollLeft };
+      }
+    };
+  }, [seq]);
   // (runs again each time the tab shows: Activity pauses effects while it is hidden)
   useEffect(() => {
     const el = body.current;
@@ -113,7 +140,7 @@ const TabPane = memo(function TabPane({
     };
   }, []);
   return (
-    <div ref={body} className="panel-tab" role="tabpanel" aria-label={label} onScroll={edges}>
+    <div ref={body} className="panel-tab" role="tabpanel" aria-label={label} onScroll={onScroll}>
       {tab === "tasks" && <TasksTab groupId={groupId} />}
       {tab === "changes" && <ChangesTab key={seq} groupId={groupId} />}
       {tab === "files" && <FilesTab groupId={groupId} />}
