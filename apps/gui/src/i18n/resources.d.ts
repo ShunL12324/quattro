@@ -290,6 +290,7 @@ export interface Resources {
       "stepUnit_other": "steps";
       "tokenUnit": "tokens";
       "live": "Working";
+      "done": "Turn completed";
       "files_one": "{{count}} file";
       "files_other": "{{count}} files";
       "recent": "Show the latest steps";

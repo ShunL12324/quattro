@@ -73,13 +73,18 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
           {others.map((p) => (
             <button
               type="button"
-              className="btn mini"
+              className="msg-file-chip"
               key={p}
               title={t("file.open", { name: p })}
               onClick={() => open(p)}
             >
-              <KindIcon name={p} size={14} />
-              <span className="clip">{fileName(p)}</span>
+              <span className="msg-file-mark">
+                <KindIcon name={p} size={16} />
+              </span>
+              <span className="msg-file-name clip">{fileName(p)}</span>
+              <span className="msg-file-open">
+                <Icon name="external" size={14} />
+              </span>
             </button>
           ))}
         </div>
