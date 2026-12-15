@@ -44,6 +44,8 @@ export interface Resources {
       "decisionList": "Questions waiting on you";
       "openFolder": "Open project folder";
       "copyPath": "Copy path";
+      "pathCopied": "Path copied";
+      "copyFailed": "Copy failed: {{error}}";
       "groupSettings": "Group settings";
       "moreActions": "Group actions";
       "backToChat": "Back to conversation";
