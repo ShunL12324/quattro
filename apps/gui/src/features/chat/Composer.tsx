@@ -446,7 +446,6 @@ export function Composer({
             ref={input}
             className="composer-textarea"
             rows={1}
-            disabled={offline}
             value={text}
             aria-label={t("composer.label")}
             placeholder={offline ? t("composer.offline") : t("composer.placeholder")}
