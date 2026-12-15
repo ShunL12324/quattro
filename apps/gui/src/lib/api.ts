@@ -207,6 +207,12 @@ export interface LibraryDoc {
   updated_at: string;
   size: number;
 }
+/** A library search match (`GET /library/search`): the document and matched lines (`[1-based line, text]`). */
+export interface LibrarySearchHit {
+  doc: LibraryDoc;
+  lines: [number, string][];
+}
+
 /** A document read: its body below the header (`text` null when not text or too large). */
 export interface LibraryRead extends LibraryDoc {
   path: string;
@@ -755,9 +761,11 @@ export class Api {
   models = (engine: Engine, refresh = false, host: number | null = null) =>
     this.call<ModelInfo[]>("GET", `${this.root(host)}/engines/${engine}/models${refresh ? "?refresh=true" : ""}`);
 
-  /** The group's library: its documents, one read, its bytes, writing (`put` either way, `add`
+  /** The group's library: its documents, search, one read, its bytes, writing (`put` either way, `add`
    *  only a new name), removing, earlier versions and restoring one. The boss writes as `boss`. */
   library = (id: number) => this.gcall<LibraryDoc[]>("GET", id, "/library");
+  librarySearch = (id: number, q: string) =>
+    this.gcall<LibrarySearchHit[]>("GET", id, `/library/search?${new URLSearchParams({ q })}`);
   libraryDoc = (id: number, name: string) =>
     this.gcall<LibraryRead>("GET", id, `/library/doc?${new URLSearchParams({ name })}`);
   libraryRawUrl = (id: number, name: string) =>
