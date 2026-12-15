@@ -1,4 +1,8 @@
-/* Library list, document reader and version history kit styles. Owned by slice D8 (#card-558). */
+/* Library list, document reader, version history and dialogs kit styles (「银雕」). Owned by slice D8 (#card-558). */
+:root {
+  --doc-editor-min-h: 240px;
+}
+
 .library-head {
   gap: var(--xs);
   padding-right: 0;
@@ -45,6 +49,14 @@
   text-align: start;
   gap: var(--hair) var(--sm);
   align-content: center;
+}
+.library-list .document:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.library-list .document[aria-current="true"] {
+  background: var(--selected);
+  color: var(--ink);
 }
 .document > :first-child {
   justify-self: center;
@@ -98,14 +110,20 @@
 }
 /* the field that narrows the list */
 .library-filter {
-  gap: var(--xs);
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
   min-height: var(--compact);
-  margin: 0 var(--row-pad) var(--xs);
-  padding-inline: var(--sm);
-  border-radius: var(--r-button);
-  background: var(--field-bg);
-  box-shadow: inset 0 0 0 var(--stroke) var(--line);
-  color: var(--text-3);
+  margin: 0 var(--row-pad) var(--u2);
+  padding-inline: var(--u4);
+  border-radius: var(--r2);
+  background: var(--well);
+  box-shadow: var(--input-shadow);
+  color: var(--dim);
+  transition: box-shadow var(--short) var(--ease);
+}
+.library-filter:hover {
+  box-shadow: var(--input-hover);
 }
 .library-filter:focus-within {
   box-shadow: var(--field-focus);
@@ -115,31 +133,36 @@
   border: 0;
   outline: 0;
   background: none;
-  font: var(--control);
-  color: var(--text-1);
+  font: var(--label);
+  color: var(--ink);
 }
-/* 版本记录 in place under the reader's byline: the current version marked, the earlier ones restorable */
+/* 版本记录 in place under the reader's byline: Silver layered card with restorable versions */
 .doc-versions {
-  padding-bottom: var(--sm);
-  border-bottom: var(--stroke) solid var(--line);
+  display: flex;
+  flex-direction: column;
+  padding: var(--u2) var(--u5);
+  border-radius: var(--r3);
+  background: var(--layer);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
 }
 .doc-version {
-  gap: var(--sm);
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
   min-height: var(--panel-row);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-2);
+  color: var(--body-ink);
+}
+.doc-version + .doc-version {
+  border-top: var(--stroke) solid var(--seam);
 }
 .doc-version small {
   font: var(--meta);
-  color: var(--text-3);
+  color: var(--dim);
 }
 .doc-current {
   flex: none;
-  padding-inline: var(--xs);
-  border-radius: var(--r-inline);
-  background: var(--selected);
-  color: var(--text-1);
 }
 .library-empty {
   padding: var(--margin) var(--row-pad);
@@ -157,12 +180,22 @@
 }
 .doc-reader {
   padding-top: 0;
-  gap: var(--sm);
+  gap: var(--u5);
+}
+.pdetail.doc-reader .pdetail-sub {
+  padding-bottom: var(--u5);
+  border-bottom: var(--stroke) solid var(--seam);
+}
+.pdetail.doc-reader .pdetail-sub .doc-byline {
+  gap: var(--u3);
+}
+.pdetail.doc-reader .pdetail-sub .doc-byline .av {
+  --s: var(--avatar-md);
 }
 .doc-source {
-  gap: var(--xs);
-  padding-bottom: var(--md);
-  border-bottom: var(--stroke) solid var(--line);
+  gap: var(--u2);
+  padding-bottom: var(--u5);
+  border-bottom: var(--stroke) solid var(--seam);
 }
 .doc-reader .sheet {
   width: 100%;
@@ -173,11 +206,51 @@
   display: none;
 }
 .doc-text {
-  padding-top: var(--xs);
-  gap: var(--sm);
+  padding-top: var(--u2);
+  gap: var(--u4);
   font: var(--reading);
-  color: var(--text-1);
+  color: var(--body-ink);
+  overflow-wrap: anywhere;
   user-select: text;
+}
+.doc-image-wrap {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r3);
+  overflow: hidden;
+  background: var(--well);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  cursor: zoom-in;
+}
+.doc-image {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  margin-inline: auto;
+  object-fit: contain;
+}
+.doc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+}
+.doc-textarea {
+  min-height: var(--doc-editor-min-h);
+  resize: vertical;
+  font: var(--code);
+}
+.doc-move {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--u4);
+  padding-bottom: var(--u5);
+  margin-bottom: var(--u5);
+  border-bottom: var(--stroke) solid var(--seam);
+}
+.doc-move .field {
+  flex: 1;
+  min-width: 0;
 }
 .library-list .document[data-tip]:focus-visible {
   outline-offset: var(--focus-inside);
