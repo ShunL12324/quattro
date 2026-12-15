@@ -2,13 +2,14 @@
 // top of the sheet, the results come in groups (go to · members · tasks · messages) with the
 // matched text marked, and a fixed line of key hints sits at the bottom. The arrow keys move
 // through every group's rows and Enter opens one.
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, GroupMark, Icon } from "../design";
 import { useForms } from "../design/helpers";
+import type { Message } from "../lib/api";
 import { jumpToMessage } from "../lib/focus";
-import { plain } from "../lib/format";
+import { plain, shortWhen } from "../lib/format";
 import { actions, EMPTY, groupChanges, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
 import { Key } from "../ui/Key";
@@ -20,6 +21,8 @@ type Section = { key: string; title: string; items: Item[] };
 /** Messages listed before anything is typed, and at most while searching. */
 const RECENT = 20;
 const FOUND = 50;
+/** How long typing pauses before the whole history is searched (ms). */
+const SETTLE = 150;
 
 let measure: CanvasRenderingContext2D | null = null;
 /** The drawn width of one line of text in a CSS font. */
@@ -64,6 +67,21 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const list = useRef<HTMLDivElement>(null);
   useScrollEdges(list);
   const term = q.trim().toLowerCase();
+
+  // The whole history's matches, from the daemon: the chat has loaded only its latest pages. Kept
+  // with the words and group they answer, so a late answer to older words shows nothing.
+  const api = useStore((s) => s.api);
+  const [found, setFound] = useState<{ term: string; group: number; list: Message[] } | null>(null);
+  useEffect(() => {
+    if (!term || active === null || !api) return;
+    const timer = window.setTimeout(() => {
+      api.messages(active, { q: term, limit: FOUND }).then(
+        (list) => setFound({ term, group: active, list }),
+        () => {},
+      );
+    }, SETTLE);
+    return () => clearTimeout(timer);
+  }, [term, active, api]);
 
   const sections = useMemo(() => {
     const kind = {
@@ -150,9 +168,12 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     }));
     const said: Item[] = [];
     if (active !== null) {
-      // newest first; what the chat has loaded
-      for (let i = messages.length - 1; i >= 0 && said.length < (term ? FOUND : RECENT); i--) {
-        const m = messages[i];
+      // newest first: what the chat has loaded, and while searching what the daemon found further back
+      const far = term && found?.term === term && found.group === active ? found.list : EMPTY;
+      const pool = far.length ? [...new Map([...far, ...messages].map((m) => [m.id, m])).values()] : messages;
+      if (far.length) pool.sort((a, b) => a.id - b.id);
+      for (let i = pool.length - 1; i >= 0 && said.length < (term ? FOUND : RECENT); i--) {
+        const m = pool[i] as Message;
         if (m.kind === "system") continue;
         const label = plain(m.text).replace(/\s+/g, " ").trim();
         if (!label) continue;
@@ -161,7 +182,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
           key: `t${m.id}`,
           icon: icon("chat"),
           label,
-          kind: m.sender,
+          kind: `${m.sender} · ${shortWhen(m.created_at)}`,
           run: () => {
             actions.setView("chat");
             void jumpToMessage(active, m.id);
@@ -176,7 +197,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
       { key: "tasks", title: t("palette.section.tasks"), items: tasks.filter(hit) },
       { key: "messages", title: t("palette.section.messages"), items: said },
     ].filter((s) => s.items.length) satisfies Section[];
-  }, [term, groups, members, forms, cards, messages, active, hasChanges, onNew, t]);
+  }, [term, groups, members, forms, cards, messages, found, active, hasChanges, onNew, t]);
 
   const items = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const idx = items.length ? Math.min(sel, items.length - 1) : 0;

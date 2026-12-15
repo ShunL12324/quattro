@@ -344,11 +344,16 @@ struct Page {
     limit: Option<i64>,
     /// Only messages that may name this card (`#card-N` or `#N`; the app checks the exact form).
     card: Option<i64>,
+    /// A search: only chat messages whose text or sender has these words (newest `limit`).
+    q: Option<String>,
 }
 
 async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): Query<Page>) -> ApiResult {
     let g = group(&app, &key)?;
     let limit = q.limit.unwrap_or(200).clamp(1, 1000);
+    if let Some(words) = q.q.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
+        return ok(app.db().messages_matching(g.id, words, q.before, limit)?);
+    }
     match q.card {
         Some(card) => ok(app.db().messages_naming(g.id, card, q.before, limit)?),
         None => ok(app.db().messages(g.id, q.after, q.before, limit)?),

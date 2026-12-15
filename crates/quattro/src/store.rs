@@ -1348,6 +1348,26 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The newest chat messages before `before` (app events left out) whose text or sender has `words`
+    /// in it, oldest first: the app's search across the whole history, beyond what it has loaded.
+    /// Case is ignored for ASCII letters; other scripts (Chinese) match as written.
+    pub fn messages_matching(
+        &self,
+        group_id: i64,
+        words: &str,
+        before: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? AND kind != 'system' \
+             AND (instr(lower(text), lower(?)) > 0 OR instr(lower(sender), lower(?)) > 0) ORDER BY id DESC LIMIT ?) ORDER BY id",
+        )?;
+        let before = before.unwrap_or(i64::MAX);
+        Ok(st
+            .query_map(params![group_id, before, words, words, limit], message_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The newest messages after `after` not sent by `except`, oldest first: at most `limit`, and
     /// within about `max_bytes` of text (the newest one always).
     pub fn unseen(
@@ -1885,6 +1905,27 @@ mod tests {
         assert_eq!(found, [first, short]);
         let older: Vec<i64> = s.messages_naming(g.id, 7, Some(short), 10).unwrap().iter().map(|m| m.id).collect();
         assert_eq!(older, [first], "pages back from `before`");
+    }
+
+    #[test]
+    fn a_search_finds_chat_messages_across_the_history() {
+        let (s, g, _) = setup();
+        let say =
+            |t: &str, kind: &str| s.insert_message(g.id, "boss", t, &[], kind, &MessageExtra::default()).unwrap().id;
+        let old = say("修复 Virtual List 的跳转", "chat");
+        for _ in 0..5 {
+            say("unrelated", "chat");
+        }
+        say("virtual list moved", "system");
+        let new = say("the VIRTUAL list again", "chat");
+        let found = |w: &str, before| -> Vec<i64> {
+            s.messages_matching(g.id, w, before, 10).unwrap().iter().map(|m| m.id).collect()
+        };
+        assert_eq!(found("virtual list", None), [old, new], "any case, app events left out");
+        assert_eq!(found("跳转", None), [old]);
+        assert_eq!(found("virtual list", Some(new)), [old], "pages back from `before`");
+        assert_eq!(found("boss", None).len(), 7, "by sender too");
+        assert!(found("100%_", None).is_empty(), "the words are plain text, not a pattern");
     }
 
     #[test]
