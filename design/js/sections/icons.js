@@ -32,7 +32,7 @@ Q.sections.icons = (el) => {
     ) +
     part(
       "光学尺寸",
-      "14 px 及以下描边 2.2，16 px 用 2，18 至 20 px 用 1.9，更大用 1.75。窗口按钮单独对齐物理像素。工具按钮的热区为 34 或 28 px。",
+      "描边随尺寸收细：16 px 及以下为基准的 1.02 倍，18 至 23 px 为 0.94 倍，更大为 0.87 倍。18 px 起显示细刻线。工具按钮的热区为 34 或 28 px。",
       `<div class="plate spread wrap">${[14, 16, 18, 20, 24].map((s) => `<div class="stack center">${i("library", s)}${i("stage-active", s)}<small>${s} px</small></div>`).join("")}</div>`,
     ) +
     part(

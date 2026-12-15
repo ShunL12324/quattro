@@ -1,129 +1,245 @@
-// Astra for Quattro. The Q's open shoulder and diagonal baton recur wherever
-// a contour meets a handle, a moving hand, or a status mark.
+// The app's icons: the 「银雕」 set (vega, design-next/icons.js at 61b3a6b), ported into the current
+// look. A 24-unit grid; each drawing is [label, still body, moving part, motion, stroke weight,
+// body attributes]. The moving part (.part) carries the action that icon-motion.js plays; some
+// glyphs add a translucent relief face, and fine etching appears from 18 px. Colour is only
+// currentColor (the theme's tokens), with no gradients or ids, so a parsed drawing can be copied
+// anywhere.
 (() => {
-  const path = (d, attrs = "") => `<path d="${d}" ${attrs}/>`;
-  const ink = 'fill="currentColor" stroke="none"';
-  const solid = (d, attrs = "") => path(d, `${ink} ${attrs}`);
-  const disc = (x, y, r, cls = "") =>
-    `<circle cx="${x}" cy="${y}" r="${r}" class="${cls}" ${ink}/>`;
-  const part = (body, cls = "mv") => `<g class="${cls}">${body}</g>`;
-  const draw = d => path(d, 'class="draw" pathLength="1"');
-  const lines = (...strokes) => strokes.map(d => path(d, 'class="ln" pathLength="1"')).join("");
-  const ring = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
-  // A spine: a rounded upright with a band near its head.
-  const book = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.8"/>` + path(`M${x} ${y + 3.8}H${x + w}`);
-  // The two ends of this 315-degree sweep straddle the four o'clock axis.
-  const collar = "M15.06 19.39A8 8 0 1 1 19.39 15.06";
-  const shell = "M14.8 19.4H9.2C4.9 19.4 3.4 17.6 3.4 13.8V10.2C3.4 6.4 4.9 4.6 9.2 4.6H14.8C19.1 4.6 20.6 6.4 20.6 10.2V13.8C20.6 17.6 19.1 19.4 14.8 19.4Z";
-  const shoulder = "M5 19.5C5.7 16.1 8.2 14.5 11.8 14.5S18.4 16.1 19 19.5";
-  const head = "M15.45 8.35C15.45 10.85 14.1 12.2 12 12.2S8.55 10.85 8.55 8.35C8.55 6.05 9.9 4.7 12 4.7S15.45 6.05 15.45 8.35Z";
-  const glyph = (body, anim) => anim ? { body, anim } : { body };
-  const groups = {
-    messaging: {
-      send: glyph(part(path("M12 19.6V5.4M5.6 11.8 10.9 5.9Q12 4.6 13.1 5.9L18.4 11.8")), "send"),
-      at: glyph(draw("M15.2 9.4C14.4 8.7 13.4 8.4 12.4 8.4 9.9 8.4 8.5 10.2 8.5 12.4 8.5 14.5 9.7 15.7 11.4 15.7 13.8 15.7 15.2 13.4 15.2 10.9V9.4L14.9 13.5C14.8 15.1 15.7 15.9 17 15.9 19 15.9 20.4 13.7 20.4 11.4 20.4 6.9 17 3.9 12.5 3.9 7.5 3.9 3.6 7.5 3.6 12.6 3.6 17.5 7.1 20.6 11.9 20.6 13.7 20.6 15 20.3 16.3 19.6"), "at"),
-      hash: glyph(["M10.7 4.3 7.6 19.7", "M16.6 4.3 13.5 19.7", "M5.3 9.3H20", "M4 14.8H18.7"].map(d => path(d, 'pathLength="1"')).join(""), "hash"),
-      attach: glyph(part(path("M15.5 8.5 9.9 14.1A1.7 1.7 0 0 1 7.5 11.7L13.6 5.6A3.45 3.45 0 1 1 18.5 10.5L11.8 17.2A4.95 4.95 0 1 1 4.8 10.2L10.6 4.4")), "attach"),
-      file: glyph(path("M13.2 3.8H9.4Q5.1 3.8 5.1 8.1V15.9Q5.1 20.2 9.4 20.2H14.6Q18.9 20.2 18.9 15.9V9.5L13.2 3.8Z") + path("M12.7 4.2V7.5Q12.7 10 15.2 10L18.4 10", 'class="fold"'), "file"),
-      image: glyph(path(shell) + disc(8.4, 9.3, 1.4, "sun") + path("M5.2 17.7 9 13.9Q10.1 12.8 11.2 13.9L12.6 15.3 15.4 12.5Q16.5 11.4 17.6 12.5L20.2 15.1", 'class="hills"'), "image"),
-      reply: glyph(part(path("M9.4 6.1 4.8 10.6Q4 11.4 4.8 12.2L9.4 16.7")) + path("M5.8 11.4H11C16.5 11.4 19.5 13.4 20 18.2"), "reply"),
-      chat: glyph(path("M8.1 17.7C4.9 16.6 3.2 14.2 3.2 11.1 3.2 6.6 6.6 3.9 12 3.9S20.8 6.6 20.8 11.1C20.8 15.8 17.4 18.3 12.4 18.3L7.5 20.6Z") + draw("M8.6 10.7H15.1"), "chat"),
-      quartet: glyph([8, 14.7, 8, 14.7].map((x, i) => disc(x + (i > 1 ? 1.1 : 0), i < 2 ? 8.4 : 15.2, 2.05, `lamp q${i}`)).join(""), "quartet"),
-    },
-    tasks: {
-      tasks: glyph(path("M4.3 7 5.6 8.3 8.2 5.4") + lines("M11.5 7H20", "M11.5 12.6H18.5", "M11.5 18.1H16") + disc(6.1, 12.6, 1.25) + disc(6.1, 18.1, 1.25), "tasks"),
-      board: glyph(path(shell) + lines("M7.9 8.7V15.3", "M12 8.7V12.8", "M16.1 8.7V10.5"), "board"),
-      stages: glyph(solid("M3 12A1.65 1.65 0 1 1 6.3 12 1.65 1.65 0 1 1 3 12Z") + path("M9.2 12H12.1", 'stroke-width="3.25"') + path("M15.6 12h.25", 'opacity=".4" stroke-width="2.6"') + path("M19.6 12h.25", 'opacity=".4" stroke-width="2.6"'), "stages"),
-      "stage-queued": glyph(part(path(collar, 'stroke-dasharray="2.1 4.3"')), "stage-queued"),
-      "stage-active": glyph('<circle cx="12" cy="12" r="8" opacity=".3"/>' + path("M12 4A8 8 0 0 1 19.39 15.06", 'class="spin" stroke-width="2.9"'), "stage-active"),
-      "stage-review": glyph(path(collar) + disc(12, 12, 2.55, "lamp"), "stage-review"),
-      "stage-done": glyph(disc(12,12,9,"stamp") + draw("M7.8 12.1 10.4 14.7Q11 15.3 11.6 14.6L16.7 8.9"), "stage-done"),
-      "stage-blocked": glyph(path(collar) + draw("M9.2 14.8 14.8 9.2"), "stage-blocked"),
-      lamp: glyph(path("M7.3 16.6A6.6 6.6 0 1 1 16.7 16.6M9.6 19.5Q12 20.3 14.4 19.5") + disc(12, 11.8, 2.65, "lamp"), "lamp"),
-      beacon: glyph(disc(12, 12, 1.85, "lamp") + path("M8.2 8.5C6.6 10.6 6.6 13.4 8.2 15.5M15.8 8.5C17.4 10.6 17.4 13.4 15.8 15.5", 'class="b1"') + path("M5.2 5.8A10 10 0 0 0 5.2 18.2M18.8 5.8A10 10 0 0 1 18.8 18.2", 'class="b2"'), "beacon"),
-      branch: glyph(path("M7.6 6.4V16.5") + lines("M7.6 15.7C7.6 11.6 16.7 13.4 16.7 7.9") + disc(7.6, 5.9, 2) + ring(7.6, 18.4, 2) + ring(16.7, 5.9, 2), "branch"),
-      clock: glyph(path(collar) + part(path("M12 7.3V12")) + path("M12 12 16.1 15.5"), "clock"),
-    },
-    work: {
-      steps: glyph(lines("M4.2 17.8H10.5", "M7.2 12H16.8", "M13.5 6.2H19.8"), "steps"),
-      wake: glyph(path(collar) + part(path("M12 7.8V12L9 14")) + lines("M3 5.5 5.6 3.3","M18.4 3.3 21 5.5"), "wake"),
-      process: glyph(path(shell) + part(path("M7 12H9L11 8.2 13 15.8 15 12H17")), "process"),
-      download: glyph(part(path("M12 3.8V14.4M7.5 10.6 11 14.1Q12 15 13 14.1L16.5 10.6")) + path("M4.5 15.6Q4.5 19.7 8.6 19.7H15.4Q19.5 19.7 19.5 15.6"), "download"),
-      tokens: glyph([0, 4.8, 9.6].map(x => part(path(`M${4+x} 14.8L${9+x} 7.8`),"reed")).join(""), "tokens"),
-    },
-    team: {
-      team: glyph(part(`<g transform="translate(-3 0)">${path(head)}</g>`, "hop") + path("M2.8 19.4C3.4 16.2 5.7 14.7 9 14.7S14.5 16.2 15.1 19.4") + part(path("M15.2 5.4C19.4 5.1 20.1 11.8 15.8 12.1M16.8 15.1C19.1 15.7 20.6 17.1 21.1 19.3"), "hop"), "team"),
-      baton: glyph(part(path("M4.8 4.8 14.6 14.6") + solid("M13.5 16.9A2.4 2.4 0 0 1 16.9 13.5L19.2 15.8A2.4 2.4 0 0 1 15.8 19.2Z", 'class="lamp"')), "baton"),
-      recruit: glyph(`<g transform="translate(-2.6 0)">${path(head)}</g>` + path("M3.5 19.4C4.1 16.2 6.4 14.7 9.5 14.7Q11.3 14.7 12.8 15.3") + part(path("M17.7 13.5V20.1M14.4 16.8H21")), "recruit"),
-      person: glyph(part(path(head), "hop") + path(shoulder), "person"),
-    },
-    actions: {
-      search: glyph(path("M13.3 17.1A6.7 6.7 0 1 1 17.1 13.3") + part(path("M14.7 14.7 20 20")), "search"),
-      plus: glyph(part(path("M12 5V19")) + path("M5 12H19"), "plus"),
-      close: glyph(part(path("M6.6 6.6 17.4 17.4"), "pa") + part(path("M17.4 6.6 6.6 17.4"), "pb"), "close"),
-      check: glyph(draw("M4.8 12.1 9.2 16.5Q10 17.3 10.9 16.3L19.2 6.9"), "check"),
-      "chevron-down": glyph(part(path("M6.7 9.4 10.7 13.5Q12 14.85 13.3 13.5L17.3 9.4")), "chevron-down"),
-      "chevron-right": glyph(part(path("M9.4 6.7 13.5 10.7Q14.85 12 13.5 13.3L9.4 17.3")), "chevron-right"),
-      "arrow-right": glyph(part(path("M4.7 12H19"), "shaft") + part(path("M13.3 6.4 18.1 11Q19.2 12 18.1 13L13.3 17.6")), "arrow-right"),
-      more: glyph([5.9, 12, 18.1].map(x => disc(x, 12, 1.7, "hop")).join(""), "more"),
-      retry: glyph(part(path("M19.4 13.5A7.5 7.5 0 1 1 17.6 7.1L19.2 8.9M19.3 4.4V8Q19.3 9.3 18 9.3H14.4")), "retry"),
-      stop: glyph(part(`<rect x="5" y="5" width="14" height="14" rx="3.5"/>`), "stop"),
-      pause: glyph(["M8.8 6.4V17.6", "M15.2 6.4V17.6"].map(d => path(d, 'class="hop" stroke-width="3.25"')).join(""), "pause"),
-      play: glyph(part(solid("M7.1 7.4C7.1 5.45 8.45 4.95 10 5.85L18.5 10.7Q20.9 12 18.5 13.3L10 18.15C8.45 19.05 7.1 18.55 7.1 16.6Z")), "play"),
-      edit: glyph(part(path("M5.1 14.5 14.5 5.1A3.05 3.05 0 0 1 18.9 9.5L9.5 18.9 4.3 19.7ZM12.9 6.8 17.2 11.1")), "edit"),
-      copy: glyph(part(path("M8.3 12.5Q8.3 8.3 12.5 8.3H15.8Q20 8.3 20 12.5V15.8Q20 20 15.8 20H12.5Q8.3 20 8.3 15.8Z"), "pa") + part(path("M4.6 14.5Q3.9 13.5 3.9 11.9V8.1Q3.9 4 8 4H11.8Q13.6 4 14.6 4.7"), "pb"), "copy"),
-      trash: glyph(part(path("M4.3 7.6H19.7M8.8 7.1Q8.8 4.3 11.3 4.3H12.7Q15.2 4.3 15.2 7.1"), "pa") + path("M6.3 10.6 6.9 16.5Q7.2 20.1 10.5 20.1H13.5Q16.8 20.1 17.1 16.5L17.7 10.6") + path("M12 11.6V16"), "trash"),
-      external: glyph(path("M10.3 5.3H9.1Q4.3 5.3 4.3 10.1V15Q4.3 19.8 9.1 19.8H14Q18.8 19.8 18.8 15V13.8") + part(path("M11.1 12.9 19.1 4.9M13.9 4.6H18.3Q19.4 4.6 19.4 5.7V10.1")), "external"),
-      filter: glyph(lines("M4.6 8.2H8.2M13.2 8.2H19.4", "M4.6 15.8H12M17 15.8H19.4") + part(ring(10.7, 8.2, 2.2), "pa") + part(ring(14.5, 15.8, 2.2), "pb"), "filter"),
-      pin: glyph(part(path("M12.5 4.3 19.7 11.5M13.5 5.5 9.4 8.3Q7 7.8 5.5 9.3L14.7 18.5Q16.2 17 15.7 14.6L18.5 10.5M9.6 14.4 4.5 19.5")), "pin"),
-      // One book stands; the other leans on it at the Q's baton angle and straightens up on hover.
-      library: glyph(book(5, 4.4, 6, 15.2) + part(`<g transform="rotate(-16 14.4 19.6)">${book(14.4, 6, 5, 13.6)}</g>`), "library"),
-      folder: glyph(path("M3.3 9.1Q3.3 5 7.5 5H8.9C11.2 5 11.2 7.7 13.6 7.7H16.5Q20.7 7.7 20.7 11.8", 'class="flap"') + path("M20.7 11.8V14.6Q20.7 19.1 16.2 19.1H7.8Q3.3 19.1 3.3 14.6V9.1"), "folder"),
-      terminal: glyph(path(shell) + path("M7.7 9.3 9.9 11.4Q10.6 12 9.9 12.6L7.7 14.7") + solid("M13.3 13.6H16.4A1 1 0 0 1 16.4 15.6H13.3A1 1 0 0 1 13.3 13.6Z", 'class="lamp"'), "terminal"),
-    },
-    system: {
-      dial: glyph(path("M6.4 17.7A8 8 0 1 1 17.6 17.7") + part(path("M12 12 15 8.3")) + disc(12, 12, 1.4), "dial"),
-      sidebar: glyph(path(shell) + part(path("M9.6 8.5V15.5", 'stroke-width="2.7"')), "sidebar"),
-      panel: glyph(path(shell) + part(path("M14.4 8.5V15.5", 'stroke-width="2.7"')), "panel"),
-      bell: glyph(part(path("M5.4 15.5C6.4 14.1 6.45 12.8 6.6 10.8 6.9 7.2 8.8 5 12 5S17.1 7.2 17.4 10.8C17.55 12.8 17.6 14.1 18.6 15.5 19.4 16.6 18.9 17.3 17.4 17.3H6.6C5.1 17.3 4.6 16.6 5.4 15.5Z")) + part(path("M10.2 20Q12 21.5 13.8 20"), "clapper"), "bell"),
-      theme: glyph(ring(12, 12, 7.9) + part(solid("M17.59 6.41A7.9 7.9 0 0 1 6.41 17.59Z")), "theme"),
-      warning: glyph(path("M9.9 6.1C11 4.2 13 4.2 14.1 6.1L20 16.2C21 18.1 20 19.7 17.8 19.7H6.2C4 19.7 3 18.1 4 16.2Z") + part(path("M12 9.2V12.6")) + disc(12, 16.1, 1.05, "lamp"), "warning"),
-      link: glyph(part(path("M9.1 11.1 5.9 14.3A3.1 3.1 0 0 0 10.3 18.7L13.5 15.5"), "pa") + part(path("M14.9 12.9 18.1 9.7A3.1 3.1 0 0 0 13.7 5.3L10.5 8.5"), "pb") + path("M9.4 14.6 14.6 9.4", 'class="mid"'), "link"),
-      command: glyph(draw("M9.2 9.2H6.9A2.4 2.4 0 1 1 9.2 6.8V17.2A2.4 2.4 0 1 1 6.8 14.8H17.2A2.4 2.4 0 1 1 14.8 17.2V6.8A2.4 2.4 0 1 1 17.2 9.2Z"), "command"),
-    },
-  };
+const drawings = {
+  search:['搜索','M17.4 9.9a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2.2 5.3 2.1 2.1','m16.5 17.9 1.4-1.4 3.7 3.7-1.4 1.4ZM5.9 9.9a4 4 0 0 1 4-4','glint',1.58],
+  add:['添加','M4 12h16','M12 4v16','turn',2],
+  close:['关闭','M4 4 20 20','M4 20 20 4','tilt',2],
+  min:['最小化','','M4 12h16','down'],
+  max:['最大化','M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5q0-1 1-1Z','M4 4h16','open'],
+  leftPanel:['群列表','M6 4h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V7q0-3 3-3ZM10.5 4v16','M6.7 8.2v4.6M6.7 15.8v.1','left'],
+  rightPanel:['工作面板','M6 4h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V7q0-3 3-3ZM13.5 4v16','M17.3 8.2v4.6m0 3v.1','right'],
+  more:['更多','M4 12h.3m15.4 0h.3','M12 12h.3','up',3],
+  wifi:['远程连接','M9 14a5 5 0 0 1 6 0M12 18h.1','M3 8a14 14 0 0 1 18 0M6 11a10 10 0 0 1 12 0','up'],
+  remote:['设备','M10 17H5a2.5 2.5 0 0 1-2.5-2.5V6A2.5 2.5 0 0 1 5 3.5h11A2.5 2.5 0 0 1 18.5 6v1M2.5 13H10M5 20h6M8 17v3','M15 9.5h5q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5h-5q-1.5 0-1.5-1.5v-8q0-1.5 1.5-1.5Zm2 8h1','lift'],
+  gear:['设置','M12 2.4q1.3 0 2 1.1l.6.9q.5.8 1.4.8h1.5q1.4 0 2.2 1.5l.9 1.6q.6 1 0 2.2l-.3.6q-.5.9 0 1.8l.3.6q.6 1.2 0 2.2l-.9 1.6q-.8 1.5-2.2 1.5H16q-.9 0-1.4.8l-.6.9q-.7 1.1-2 1.1t-2-1.1l-.6-.9q-.5-.8-1.4-.8H6.5q-1.4 0-2.2-1.5l-.9-1.6q-.6-1 0-2.2l.3-.6q.5-.9 0-1.8l-.3-.6q-.6-1.2 0-2.2l.9-1.6q.8-1.5 2.2-1.5H8q.9 0 1.4-.8l.6-.9q.7-1.1 2-1.1Z','M15.6 12a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 1 1 7.2 0Z','gear'],
+  update:['更新','M20.3 7.2A9.6 9.6 0 1 0 21.5 13.4M20.3 2.4v4.8h-5.2','M9 13.1 12 10l3 3.1M12 10v6.5','up'],
+  folder:['文件夹','M3.2 18.6 2.4 6.3Q2.2 4 4.6 4H9l2.8 2.5H17q2 0 2 1.8v1.4','M3.2 18.3 5 11.5q.4-1.6 2-1.6h13q2.2 0 1.6 2.2l-1.8 6.2q-.5 1.7-2.4 1.7H5q-1.9 0-1.8-1.7ZM8 13h4','flap',1.55],
+  pin:['置顶','M3.3 20.7 9.2 14.8','M12.1 5.6q-.5-.6.1-1.3l1.3-1.2q.7-.7 1.5 0l6 6q.7.7 0 1.5l-1.2 1.2q-.7.7-1.4 0l-1-1-2.6 4.9-.1 3.1-1.1.8-9.1-9.1.9-1.1 3.2-.2 4.7-2.5Z','pin',1.5],
+  branch:['变更','M6 8v7M8.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM6 15l3.5 3.5L6 22l-3.5-3.5Z','M18 2.5 21.5 6 18 9.5 14.5 6ZM18 9.5v1q0 3-3 3h-2q-4 0-4 4.5','lift'],
+  book:['资料库','M12 6.7C9.4 4.7 5 4.2 3 4.5V18q5.6-.4 9 2.2 3.4-2.6 9-2.2V4.5q-5.6-.3-9 2.2v13.5M6.2 9l2.6.5m-2.6 2.9 2.6.5','M15.2 5.1v7.5l1.9-1.5 1.3.7V4.5','up'],
+  tasks:['任务','M8.3 4.5h-2q-2.3 0-2.3 2.3v12q0 2.3 2.3 2.3h5M16 4.5h1.2q2.3 0 2.3 2.3V9M9.8 2.8h4.4q1.8 0 1.8 1.8v1.8H8V4.6q0-1.8 1.8-1.8ZM8 10.7h6m-6 4h2','M13 17.5 16 20l5.5-7','tick'],
+  invite:['邀请成员','M11.8 7.2a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM2.4 18.6q.5-4.7 5.8-4.7 5.2 0 6.2 4.4.3 1.7-1.4 1.7H3.8q-1.5 0-1.4-1.4Z','M18.2 6.8v7.4m-3.7-3.7h7.4','turn'],
+  people:['成员','M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2.5 19q.4-4.5 6-4.5 4.5 0 5.5 4.5l-.5 1H3Z','M15 5a3.4 3.4 0 0 1 0 6.8M17 15q4 0 4 4h-4','right'],
+  person:['个人资料','M5 20q-1 0-1-1 0-5 8-5t8 5q0 1-1 1Z','M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z','up'],
+  crown:['组长','M6.5 20h11','M3 6.5 8.5 11 12 3l3.5 8L21 6.5 19 16.6H5Z','up'],
+  next:['展开','','m8 4 8 8-8 8','right'],
+  back:['返回','','m16 4-8 8 8 8','left'],
+  down:['下拉','','m4 8 8 8 8-8','down'],
+  up:['收起','','m4 16 8-8 8 8','up'],
+  send:['发送','M12 20V5','m5 12 7-7 7 7','up',2.2],
+  enter:['确认','M20 5v10H4','m9 10-5 5 5 5','left'],
+  file:['文件','M7 3h6l6 6v10q0 2-2 2H7q-2 0-2-2V5q0-2 2-2ZM13 3v5q0 1 1 1h5','M8.5 12.5h7m-7 4h4.5','lift'],
+  image:['图片','M3 8q0-4.5 4.5-4.5h9Q21 3.5 21 8v8q0 4.5-4.5 4.5h-9Q3 20.5 3 16Zm0 8.6q5.7-9.8 12.2 3.9M13 17l3.2-3.5q.9-1 1.8 0l2.9 3.3','M16.6 8.7a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0Z','rise'],
+  attach:['添加附件','M7.8 13.4 14 7.2a2.12 2.12 0 0 1 3 3l-7.5 7.5a4 4 0 0 1-5.7-5.6l7.6-7.6a5.9 5.9 0 0 1 8.3 8.4l-7.6 7.6','M8 13.3 13.3 8','tilt',1.8],
+  at:['提及','M16.6 20a9.2 9.2 0 1 1 4.6-8q0 4.7-3 4.7-2.5 0-2.2-4.7l.5-4.2','M16 12a4.15 4.15 0 1 1-8.3 0 4.15 4.15 0 0 1 8.3 0Z','glint'],
+  check:['已选','','m4.5 12 5 5 10-11','tick',2],
+  done:['完成','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z','m8 12 3 3 5-6','tick'],
+  seen:['已读','m2 12 5 5L17 6','m12 16 1 1 9-10','tick'],
+  choice:['决定','M12 15v-2q0-6 7-6h1m-3.5-3.5L20 7l-3.5 3.5M12 15l3.3 3.3-3.3 3.2-3.3-3.2Z','M12 13q0-6-7-6H4m3.5-3.5L4 7l3.5 3.5','fork',1.75],
+  history:['历史记录','M3 11a9 9 0 1 1 1 6M3 6v5h5','M12 7v5l4 2','clock'],
+  run:['运行步骤','M6.4 4.6h11.2q3.9 0 3.9 3.9v7q0 3.9-3.9 3.9H6.4q-3.9 0-3.9-3.9v-7q0-3.9 3.9-3.9Z','M7.2 9.2 10 12l-2.8 2.8m5.8 0h3.8','right'],
+  clock:['时间','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM6 12h.1M18 12h.1M12 18v.1','M12 6v6l3 2.8','clock'],
+  activity:['活动','M2 11v2m20-3v4','M6 8v8m4-12v16m4-12v8m4-10v12','pulse',2.05],
+  filter:['筛选','M3 5h18l-7 9v4l-4 2v-6Z','M8 9h8','left'],
+  menu:['菜单','M3 5h18M3 19h18','M3 12h10m4-2 3 2-3 2','right'],
+  loading:['加载','M20 12a8 8 0 1 1-8-8','M16 5q3 2 4 7','spin'],
+  bolt:['快速操作','','M14 2 4 14h7l-1 8L20 10h-7Z','glint'],
+  pause:['暂停','M7 4v16','M17 4v16','left',3],
+  play:['继续','','M6 4v16l13-8Z','right'],
+  stop:['停止','','M4 4h16v16H4Z','glint',2.2],
+  error:['错误','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z','M12 7v6m0 3.5v.1','up',2],
+  info:['说明','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z','M11 11h1v5m-1 0h2m-1-9v.1','up']
+};
+Object.assign(drawings,{
+  moon:['深色','M20.8 14.5A9 9 0 0 1 9.5 3.2 9.1 9.1 0 1 0 20.8 14.5Z','M16 3v6m-3-3h6','glint'],
+  sun:['浅色','M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0Z','M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5','turn'],
+  heart:['喜欢','M12 20.5 4.2 13C-2 6.5 6 .1 12 7c6-6.9 14-.5 7.8 6Z','M6.3 9.8q-.4-2 1.7-2.3','glint'],
+  applaud:['赞','M7 10h-4v11h4ZM7 10q3-1 5-7 4-.4 2.5 6H19q2 0 1.6 2.4L19 18q-.8 3-4 3H7Z','M17 13h3m-4 3.5h3','rise'],
+  copy:['复制','M10 8h8l3 3v8q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM12 13h5m-5 4h3','M15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2','lift'],
+  edit:['编辑','M4 20.5h16','M4 17l1-5 9-9q1.5-1.5 3 0l3 3q1 1-1 3L10 17l-6 1ZM12 5l6 6','pin'],
+  trash:['删除','M5 9l1.2 10q.3 2 2.3 2h7q2 0 2.3-2L19 9M10 11v6m4-6v6','M3 6h18M8 6l1.5-3h5L16 6','lift'],
+  archive:['归档','M4 9v9q0 2 2 2h12q2 0 2-2V9M3 4h18v5H3Z','M9 13h6v2H9Z','down'],
+  restore:['还原','M4 13a8 8 0 1 0 3-7','M4 3v7h7','tilt'],
+  download:['下载','M3 16v2q0 2 2 2h14q2 0 2-2v-2M6.5 17h.1','M12 3v11m-4-4 4 4 4-4','down',2],
+  upload:['上传','M3 16v2q0 2 2 2h14q2 0 2-2v-2M6.5 17h.1','M12 15V4M8 8l4-4 4 4','up',2],
+  link:['链接','M9 14a5 5 0 0 1 0-7l3-3a5 5 0 1 1 7 7l-1 1','M15 10a5 5 0 0 1 0 7l-3 3a5 5 0 1 1-7-7l1-1','left'],
+  external:['打开','M10 5H4v15h15v-6','M14 4h6v6m0-6-10 10','pin'],
+  undo:['撤回','M7 8h7a6 6 0 0 1 0 12h-4','M9 3 4 8l5 5','left'],
+  reply:['回复','M7 9q11-1 13 10-6-5-13-4','M10 5 3 12l7 7','left'],
+  forward:['转发','M17 9Q6 8 4 19q6-5 13-4','m14 5 7 7-7 7','right'],
+  quote:['引用','M4 7q0-1 1-1h4q1 0 1 1v6H4Zm10 0q0-1 1-1h4q1 0 1 1v6h-6Z','M10 13q0 4-4 5m14-5q0 4-4 5','down'],
+  chat:['消息','M6 3.5h12q3 0 3 3v8q0 3-3 3h-8l-5 3.5v-3.5q-2 0-2-3v-8q0-3 3-3Z','M7 8.5h10m-10 4h6','glint'],
+  inbox:['收件箱','M3.1 12 6 5.5Q6.6 4 8 4h8q1.4 0 2 1.5l2.9 6.5M9 8h6','M2.4 13q0-1 1-1h3.9q.9 0 1.2.8l.2.6q.5 1.6 2 1.6h2.6q1.5 0 2-1.6l.2-.6q.3-.8 1.2-.8h3.9q1 0 1 1v4q0 3-3 3H5.4q-3 0-3-3Z','down'],
+  bell:['通知','M5.5 10a6.5 6.5 0 0 1 13 0v3l2 3v1H3.5v-1l2-3ZM12 2v1M9 9q.5-2 2-2','M10 20q2 2 4 0','tilt'],
+  mute:['免打扰','M5 10a7 7 0 0 1 12-5M19 10v4l2 3h-9m-2 3q2 2 4 0','M3 21 21 3','glint'],
+  bookmark:['收藏','M5 5q0-2 2-2h10q2 0 2 2v16l-7-5-7 5Z','M9 7h6m-6 3h3','down'],
+  eye:['显示','M2 12q4-7 10-7t10 7q-4 7-10 7T2 12Z','M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z','left'],
+  lock:['锁定','M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 14v3','M8 10V7a4 4 0 1 1 8 0v3','up'],
+  keyboard:['快捷键','M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1','M8 15.5h8','down'],
+  command:['命令','M8 8h8v8H8Z','M8 8H5a3 3 0 1 1 3-3Zm8 0V5a3 3 0 1 1 3 3Zm0 8h3a3 3 0 1 1-3 3Zm-8 0v3a3 3 0 1 1-3-3Z','turn'],
+  theme:['主题','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z','M12 3v18m3-14v10m3-7v4','tilt'],
+  language:['语言','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18','M12 3q-8 9 0 18 8-9 0-18Z','tilt'],
+  calendar:['日期','M6 5h12q2 0 2 2v12q0 2-2 2H6q-2 0-2-2V7q0-2 2-2ZM4 10h16M8 3v4m8-4v4','M8 14h.2m3.5 0h.2m3.5 0h.2M8 17h.2m3.5 0h.2','glint'],
+  retry:['重试','M4 11a8 8 0 0 1 14-4m2 6a8 8 0 0 1-14 4','M19 3v5h-5M5 21v-5h5','turn'],
+  contrast:['调整','M4 6h5m5 0h6M4 12h9m5 0h2M4 18h2m5 0h9','M9 4h5v4H9Zm4 6h5v4h-5Zm-7 6h5v4H6Z','left'],
+  star:['标记','','m12 3 3 6 6.5 1-4.7 4.6 1.1 6.4-5.9-3-5.9 3 1.1-6.4L2.5 10 9 9Z','tilt'],
+  layers:['图层','m3 12 9 5 9-5m-18 5 9 5 9-5','m3 7 9-5 9 5-9 5Z','up'],
+  zoomIn:['放大','M18 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5 5','M8 11h6m-3-3v6','turn'],
+  zoomOut:['缩小','M18 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5 5','M8 11h6','down'],
+  fit:['适应窗口','M3 9V3h6M15 3h6v6M3 15v6h6m6 0h6v-6','M8 9h8v6H8Z','lift'],
+  expand:['全屏','M3 10V3h7m4 18h7v-7','M14 3h7v7M3 14v7h7','open'],
+  hash:['编号','M9 4 6 20M18 4l-3 16','M4 9h17M3 15h17','right'],
+  flag:['标志','M5 3v18','M5 5q3-3 7-1t7 0v10q-4 2-7 0t-7 1Z','right'],
+  commit:['提交','M2 12h5m10 0h5','M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z','left'],
+  merge:['合并','M7 8v8m2 3a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM9 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z','M19 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm-2-2q0-6-10-6','left'],
+  diff:['差异','M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 4v16','M6 12h3m6 0h3m-1.5-1.5v3','glint'],
+  code:['代码','m8 7-6 5 6 5m8-10 6 5-6 5','M14 4 10 20','tilt'],
+  newFile:['新文件','M7 3h6l6 6v10q0 2-2 2H7q-2 0-2-2V5q0-2 2-2ZM13 3v5q0 1 1 1h5','M9 14h6m-3-3v6','glint'],
+  list:['列表','M4 4h2v2H4Zm0 7h2v2H4Zm0 7h2v2H4Z','M10 5h10m-10 7h10m-10 7h7','right'],
+  grid:['网格','M2.4 3h7v7h-7Zm0 11h7v7h-7Zm11 0h7v7h-7Z','m17 2.4 4.6 4.6-4.6 4.6L12.4 7Z','pin'],
+  drag:['拖动','M8 4h.1M8 12h.1M8 20h.1','M16 4h.1M16 12h.1M16 20h.1','right',3],
+  split:['拆分','M6 4h12q2 0 2 2v12q0 2-2 2H6q-2 0-2-2V6q0-2 2-2Z','M12 4v16M8 11v2m8-2v2','right'],
+  timer:['定时唤醒','M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM9 2h6m-3 1v3m6 2 2-2','M12 14l3-4','clock'],
+  terminal:['终端','M5 3.5h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2v-13q0-2 2-2ZM3 8h18M6 6h.1','m7 12 2 2-2 2m5 0h5','right'],
+  robot:['智能体','M12 2 21.2 7.2v9.6L12 22l-9.2-5.2V7.2ZM3 7.2l9 5m9-5-9 5V22','M7 5.1 16.6 10v4.4','glint',1.55],
+  token:['用量','M4 7v10c0 5 16 5 16 0V7M4 12c0 5 16 5 16 0','M20 7a8 4 0 1 1-16 0 8 4 0 1 1 16 0ZM10 7h4','up'],
+  leave:['移出成员','M11 4H4v16h7','M10 12h11m-5-5 5 5-5 5','right'],
+  warning:['提醒','M10 5q2-3 4 0l7.5 13q1 2-1.5 2H4q-2.5 0-1.5-2Z','M12 9v4m0 3v.1','up',1.9],
+  offline:['已断开','M3 8q6-5 14-2M6 11q3-3 7-2m6 1 1 1M9 14l2-1m1 5h.1','M3 21 21 3','glint'],
+  minus:['移除','','M4 12h16','left'],
+  end:['跳到最新','M5 20h14','M12 4v11m-5-5 5 5 5-5','down'],
+  stack:['子任务','M4 4v12q0 2 2 2h3M4 8h5','M12 5h8v6h-8Zm0 10h8v6h-8Z','right']
+});
+const lens='M18 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0Z';
+const transferTrayFace='M3 16v2q0 2 2 2h14q2 0 2-2v-2Z';
+const facesInRelief={
+  done:'both',error:'both',info:'both',warning:'both',heart:'both',applaud:'both',command:'both',list:'both',max:'both',
+  zoomIn:lens,zoomOut:lens,download:transferTrayFace,upload:transferTrayFace,split:'M4 6q0-2 2-2h6v16H6q-2 0-2-2Z',
+  moon:'both',sun:'both',language:'M3 12a9 9 0 0 0 18 0Z',
+  reply:'M7 9q11-1 13 10-6-5-13-4Z',forward:'M17 9Q6 8 4 19q6-5 13-4Z',
+  external:'M4 12h2v6h13v2H4Z',leave:'M4 4h7v16H4Z',mute:'M19 10v4l2 3h-9Z',
+  keyboard:'M4 5h16q2 0 2 2v2H2V7q0-2 2-2Z',merge:'M9 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  wifi:'M9 14a5 5 0 0 1 6 0l-3 4Z',
+  search:'M3 9.9a6.9 6.9 0 0 1 13.7-.8L12 16.4a6.9 6.9 0 0 1-9-6.5Z',
+  leftPanel:'M3 7q0-3 3-3h4v16H6q-3 0-3-3Z',rightPanel:'M21 7q0-3-3-3h-4v16h4q3 0 3-3Z',
+  remote:'M3 13h7v4H5q-2 0-2-2Z',gear:'M12 2.5 21 8v8l-9 5.5L3 16V8Zm0 5.5a4 4 0 1 0 .01 0Z',
+  branch:'M6 15l3.5 3.5L6 22l-3.5-3.5Z',choice:'M12 15l3.3 3.3-3.3 3.2-3.3-3.2Z',
+  book:'M3 4.5q5-.3 9 2.2v13.5Q6 17 3 18Z',
+  tasks:'M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2Z',
+  invite:'M2.4 18.6q.5-4.7 5.8-4.7 5.2 0 6.2 4.4.3 1.7-1.4 1.7H3.8q-1.5 0-1.4-1.4Z',
+  people:'M2.5 19q.4-4.5 6-4.5 4.5 0 5.5 4.5l-.5 1H3Z',
+  file:'M13 3v6h6Z', newFile:'M13 3v6h6Z',
+  image:'M3.3 16.6q5.4-9.8 11.9 3.9h-8q-3.6 0-3.9-3.9Z',
+  clock:'M12 12 12 3A9 9 0 0 1 18.3 18Z',
+  history:'M12 12V3a9 9 0 0 1 7.8 13.5Z',
+  filter:'M3 5h18l-3 4H6Z',run:'M3 13l7-8H6Q3 5 3 8Z',
+  copy:'M8 11v4H5q-2 0-2-2V5q0-2 2-2h8q2 0 2 2v3h-4q-3 0-3 3Z',
+  trash:'M4 6h16l-6-3h-4Z',archive:'M3 4h18v5H3Z',quote:'both',
+  chat:'M3 14h18v.5q0 3-3 3h-8l-5 3.5v-3.5q-2 0-2-3Z',
+  bell:'M5.5 13h13l2 3v1H3.5v-1Z',bookmark:'M5 14h14v7l-7-5-7 5Z',
+  lock:'M4 17h16v2q0 2-2 2H6q-2 0-2-2Z',theme:'M12 3a9 9 0 1 0 0 18Z',
+  calendar:'M4 10V7q0-2 2-2h12q2 0 2 2v3Z',robot:'M12 22v-9.8L21 7v10Z',
+  diff:'M12 4H5q-2 0-2 2v12q0 2 2 2h7Z',terminal:'M3 8V5q0-1.5 2-1.5h14q2 0 2 1.5v3Z',
+  token:'M4 12q8 6 16 0v5q-8 6-16 0Z',timer:'M12 14V6q4 0 5 2Z'
+};
+const cutFace = new Set('pin crown eye person play stop flag commit grid fit star layers bolt inbox image'.split(' '));
+// Separate the moving bevel from open strokes in the same drawing.
+const actionFaces={
+  folder:'M3.2 18.3 5 11.5q.4-1.6 2-1.6h13q2.2 0 1.6 2.2l-1.8 6.2q-.5 1.7-2.4 1.7H5q-1.9 0-1.8-1.7Z',
+  branch:'M18 2.5 21.5 6 18 9.5 14.5 6Z',book:'M15.2 5.1v7.5l1.9-1.5 1.3.7V4.5Z',
+  edit:'M4 17l1-5 9-9q1.5-1.5 3 0l3 3q1 1-1 3L10 17l-6 1Z',
+  stack:'M12 5h8v6h-8Zm0 10h8v6h-8Z',contrast:'M9 4h5v4H9Zm4 6h5v4h-5Zm-7 6h5v4H6Z'
+};
+const etching={
+  folder:'M8 15.3h2.5M15.1 17.4l2.4-4m-.1 4 1.2-2',
+  book:'M6.2 15.2l1.5.3',archive:'M6 6.5h4',gear:'M12 5v.7m0 12.6v.7',
+  leftPanel:'M13.5 8H18m-4.5 3h3',rightPanel:'M6 8h4m-4 3h2.5',
+  search:'M7 13l.1.1', image:'M7.2 18.2 9 15.7m1 2.5.5-.7',
+  clock:'M7.5 7.5h.1m-.1 9h.1m9-9h.1',bell:'M7.5 15h6',
+  inbox:'M6 17.5h.1M9 17.5h5',file:'M8.5 6.5H10',
+  tasks:'M8 18h3',remote:'M16.4 12h2.2',pin:'M9.2 11.6l3 3',
+  branch:'M6 18.5h.1',invite:'M5.8 17.6h3.5',bookmark:'M9 14h6',
+  calendar:'M6 7.5h.1M18 7.5h.1',robot:'m15 17 3-1.8',
+  run:'M4.5 9v5',quote:'M6.5 8v2m10-2v2',terminal:'M9 6h.2m2.6 0h.2'
+};
 
-  // Snap the control edges to physical CSS pixel centers at every requested
-  // size. The non-scaling stroke keeps the native caption hairline at 1px.
-  function windowPath(name, size) {
-    const snap = n => (Math.round(n * size / 24 - 0.5) + 0.5) * 24 / size;
-    const lo = snap(6.75), hi = snap(17.25), mid = snap(12);
-    const inset = snap(9.75), end = snap(14.25);
-    const attrs = 'vector-effect="non-scaling-stroke"';
-    if (name === "win-min") return part(path(`M${lo} ${mid}H${hi}`, attrs));
-    if (name === "win-close") return part(path(`M${lo} ${lo}L${hi} ${hi}`, attrs), "pa") + part(path(`M${hi} ${lo}L${lo} ${hi}`, attrs), "pb");
-    const rect = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.6" ${attrs}/>`;
-    if (name === "win-max") return part(rect(lo, lo, hi - lo, hi - lo));
-    return part(rect(lo, inset, end - lo, hi - inset), "pa") + part(path(`M${inset} ${lo}H${hi - 1.6}Q${hi} ${lo} ${hi} ${lo + 1.6}V${end}`, attrs), "pb");
-  }
-  const captions = ["win-min", "win-max", "win-restore", "win-close"];
-  groups.window = Object.fromEntries(captions
-    .map(name => [name, { stroke: 1, ...glyph(windowPath(name, 24), name) }]));
+// Drawn for the app in the same style: task stages, thinking, a plain arrow, the window captions
+// and an opened folder.
+const circle = 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z';
+Object.assign(drawings, {
+  queued: ['待处理', circle, '', 'turn', 1.68, 'stroke-dasharray="2.6 3.3"'],
+  active: ['进行中', circle, 'M12 3a9 9 0 0 1 9 9', 'spin', 2.2, 'opacity=".3"'],
+  review: ['待评审', circle, 'M14.6 12a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z', 'pulse'],
+  blocked: ['受阻', circle, 'M8.2 15.8 15.8 8.2', 'glint'],
+  think: ['思考', 'M9.5 18h5M10.5 21h3', 'M12 3a6 6 0 0 0-3.6 10.8q.6.5.6 1.2v.5h6V15q0-.7.6-1.2A6 6 0 0 0 12 3Z', 'glint'],
+  arrow: ['前往', 'M4 12h14', 'm13 6 6 6-6 6', 'right'],
+  // Window captions: 1 px hairlines on the pixel grid of their 18 px button, like the native ones.
+  captionMin: ['最小化', '', 'M7.33 12.67h9.34', 'down'],
+  captionMax: ['最大化', '', 'M7.33 7.33h9.34v9.34H7.33Z', 'open'],
+  captionRestore: ['还原', 'M10 7.33h6.67V14', 'M7.33 10H14v6.67H7.33Z', 'open'],
+  captionClose: ['关闭', 'M7.33 7.33 16.67 16.67', 'M16.67 7.33 7.33 16.67', 'tilt'],
+  folderOpen: ['打开的文件夹', 'M3.2 18.6 2.4 6.3Q2.2 4 4.6 4H9l2.8 2.5H17q2 0 2 1.8v1.4', 'M3.2 18.3 6.4 12.2q.7-1.3 2.2-1.3h12.2q2 0 1.3 1.9l-2.3 5.6q-.6 1.6-2.3 1.6H5q-1.9 0-1.8-1.7ZM9.5 14h3.5', 'flap', 1.55],
+});
+cutFace.add('review');
 
-  const ICONS = {};
-  for (const [group, entries] of Object.entries(groups)) {
-    for (const [name, entry] of Object.entries(entries)) ICONS[name] = { ...entry, group };
-  }
-  function icon(name, { size = 18, cls = "" } = {}) {
-    if (!Object.hasOwn(ICONS, name)) return "";
-    const entry = ICONS[name];
-    const stroke = entry.stroke ?? (size <= 14 ? 2.2 : size <= 16 ? 2 : size <= 20 ? 1.9 : 1.75);
-    const body = entry.group === "window" ? windowPath(name, size) : entry.body;
-    return `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim || ""}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-  }
-  // Design rule: every icon has a motion recipe (it plays when the icon sits in
-  // anything interactive). Fail loudly in development if one is missing.
-  const still = Object.keys(ICONS).filter((n) => !ICONS[n].anim);
-  if (still.length) console.warn("[icons] rule: every icon needs a motion recipe; missing:", still.join(", "));
-  window.QIcons = { ICONS, icon };
+// The names the app and the kit use, and the drawing each one shows.
+const alias = {
+  plus: 'add', 'chevron-down': 'down', 'chevron-right': 'next', 'arrow-right': 'arrow', library: 'book',
+  panel: 'rightPanel', sidebar: 'leftPanel', team: 'people', recruit: 'invite', tokens: 'token', steps: 'run',
+  dial: 'gear', beacon: 'choice', wake: 'timer', process: 'activity', lamp: 'think',
+  'stage-queued': 'queued', 'stage-active': 'active', 'stage-review': 'review', 'stage-done': 'done',
+  'stage-blocked': 'blocked', 'folder-open': 'folderOpen',
+  'win-min': 'captionMin', 'win-max': 'captionMax', 'win-restore': 'captionRestore', 'win-close': 'captionClose',
+  board: 'list', stages: 'list', quartet: 'grid', baton: 'forward',
+};
+// The handbook's sections (design/js/sections/icons.js); drawings no name below lists go to 'more'.
+const sections = {
+  messaging: 'send at hash attach file image reply chat quote forward copy',
+  tasks: 'tasks stage-queued stage-active stage-review stage-done stage-blocked beacon branch clock board',
+  work: 'steps lamp wake process download tokens terminal code diff',
+  team: 'team recruit person',
+  actions: 'search plus close check chevron-down chevron-right arrow-right more retry stop pause play edit trash external filter pin library folder folder-open',
+  system: 'dial sidebar panel bell theme warning link command',
+  window: 'win-min win-max win-restore win-close',
+};
+const sectionOf = {};
+for (const [key, names] of Object.entries(sections)) for (const n of names.split(' ')) sectionOf[n] = key;
+
+function draw(name, size) {
+  const [, body, action, , weight = 1.68, extra = ''] = drawings[name];
+  const hairline = name.startsWith('caption');
+  const width = hairline ? 1 : +(weight * (size < 17 ? 1.02 : size < 24 ? .94 : size < 36 ? .87 : .72)).toFixed(2);
+  const bodyAttrs = hairline ? 'vector-effect="non-scaling-stroke"' : extra;
+  const actionAttrs = hairline ? ' vector-effect="non-scaling-stroke"' : '';
+  const face = facesInRelief[name];
+  const moving = cutFace.has(name);
+  const facet = actionFaces[name];
+  // the relief plane: one translucent tone of the icon's colour
+  const tone = 'fill="currentColor" fill-opacity=".2"';
+  return `${face ? `<path ${tone} fill-rule="evenodd" stroke="none" d="${face === 'both' ? body : face}"/>` : ''}` +
+    `<g stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">` +
+    `${body ? `<path d="${body}" ${bodyAttrs}/>` : ''}` +
+    `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}${actionAttrs}/>` +
+    `${facet ? `<path ${tone} stroke="none" d="${facet}"/>` : ''}` +
+    `${size >= 18 && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
+    `</g></g>`;
+}
+
+const ICONS = {};
+for (const name of [...Object.keys(alias), ...Object.keys(drawings)]) {
+  const drawing = alias[name] ?? name;
+  if (!drawings[drawing]) throw new Error(`[icons] ${name}: no drawing ${drawing}`);
+  ICONS[name] = { drawing, label: drawings[drawing][0], anim: drawings[drawing][3], group: sectionOf[name] ?? 'more' };
+}
+function icon(name, { size = 18, cls = '' } = {}) {
+  const entry = ICONS[name];
+  if (!entry) return '';
+  return `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${draw(entry.drawing, size)}</svg>`;
+}
+window.QIcons = { ICONS, icon };
 })();
