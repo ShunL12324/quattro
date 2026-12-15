@@ -414,21 +414,11 @@
   --exit: cubic-bezier(0.4, 0, 1, 1);
   --settle: var(--ease);
   --flow: var(--cross);
-  /* 「银雕」 chat stream primitives (slice D2, append-only) */
-  --avatar-md: 24px;
-  --avatar-chat: 34px;
-  --row-gap: var(--u6);
-  --flash-duration: 1.4s;
-  --quote-border: var(--line-heavy);
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */
 :root,
 [data-theme] {
-  --flash-bg: color-mix(in srgb, var(--warn) 17%, transparent);
-  --mention-bg: color-mix(in srgb, var(--info) 12%, transparent);
-  --mention-boss-bg: color-mix(in srgb, var(--warn) 12%, transparent);
-  --file-mark-bg: color-mix(in srgb, var(--info) 13%, transparent);
   --on-danger: #ffffff;
   --danger-close: #be3a41;
   --window-close: #ff6259;

@@ -1,3 +1,18 @@
+/* Chat stream primitives (slice D2) */
+:root {
+  --avatar-chat: 34px;
+  --row-gap: var(--u6);
+  --flash-duration: 1.4s;
+  --quote-border: var(--line-heavy);
+}
+:root,
+[data-theme] {
+  --flash-bg: color-mix(in srgb, var(--warn) 17%, transparent);
+  --mention-bg: color-mix(in srgb, var(--info) 12%, transparent);
+  --mention-boss-bg: color-mix(in srgb, var(--warn) 12%, transparent);
+  --file-mark-bg: color-mix(in srgb, var(--info) 13%, transparent);
+}
+
 .conversation {
   display: grid;
   min-height: 0;
