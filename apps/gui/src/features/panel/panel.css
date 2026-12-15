@@ -2,6 +2,8 @@
  * tabs by hairlines (design/css/tasks.css); group settings. */
 .panel {
   position: relative;
+  background: transparent;
+  box-shadow: none;
 }
 
 .team-surface,
@@ -12,6 +14,7 @@
 .work-list {
   min-height: 0;
   padding: var(--panel-pad);
+  border-top: var(--stroke) solid var(--seam);
   container-type: inline-size;
 }
 
@@ -121,14 +124,15 @@
   --clear-bottom: calc(var(--panel-pad) - var(--hair));
 }
 
-/* the title above the list: it stays put while the rows scroll and fade under it */
+/* the title above the list: aligned with the brand and group header on the same horizontal line */
 .team-surface > .section-title {
   display: flex;
   align-items: center;
   gap: var(--sm);
-  min-height: var(--panel-head);
-  margin: var(--panel-pad) var(--panel-pad) 0;
-  padding: 0 0 0 var(--panel-inset);
+  height: var(--ledge);
+  min-height: var(--ledge);
+  margin: 0 var(--panel-pad);
+  padding: var(--caption) 0 0 var(--panel-inset);
   color: var(--text-3);
 }
 

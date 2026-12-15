@@ -421,6 +421,9 @@
   --composer-progress-min: 84px;
   --composer-picker-w: 298px;
   --composer-picker-max-h: 320px;
+
+  /* Shared avatar size (append-only, #7466) */
+  --avatar-md: 24px;
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */
