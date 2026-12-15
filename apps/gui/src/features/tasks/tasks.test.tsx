@@ -278,7 +278,7 @@ describe("Silver D6 tasks", () => {
     // Re-render TaskDetail with updated title/body (e.g. F2 rename or agent edit) before opening Edit
     const updatedCard: Card = { ...CARDS[0], title: "Fresh title", body: "Fresh body" };
     act(() => root!.render(<TaskDetail card={updatedCard} />));
-    act(() => toolsRoot.render(<>{getReaderState().entry?.tools}</>));
+    act(() => toolsRoot.render(<>{getReaderTools()}</>));
 
     // Open Edit task from Actions menu: verify fresh values and changed-only PATCH
     updateCardSpy.mockClear();
