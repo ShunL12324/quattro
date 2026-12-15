@@ -6,16 +6,19 @@
 /* the first column's icons are drawn on the panel's text edge, like the 文件 tab's (their glyphs
  * start 2 px into the box); layout is untouched */
 .library-actions > .btn:first-child > .svgbox:first-child > svg,
-.library-folder > summary > .svgbox:first-child > svg,
-.library-list .document > .svgbox:first-child > svg {
+.library-folder > summary > .svgbox:first-child > svg {
   translate: calc(-1 * var(--hair)) 0;
 }
 
+/* a document's glyph by its ink, like the file rows' (the kit's --glyph-inset) */
+.library-list .document > .kind:first-child svg {
+  translate: calc(-1 * var(--glyph-inset, 0px)) 0;
+}
+
 /* an icon renders in a display: contents box, so its svg is the row's grid item */
-.library-list .document > .svgbox > svg {
+.library-list .document > .kind svg {
   justify-self: center;
   margin-top: var(--hair);
-  color: var(--text-3);
 }
 
 .library-folder > summary > .svgbox > svg {

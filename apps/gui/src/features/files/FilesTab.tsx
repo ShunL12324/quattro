@@ -8,19 +8,18 @@ import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
-import { lib } from "../../design/helpers";
 import { arrive } from "../../design/motion";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { fileSize } from "../../lib/format";
 import { openDownload, reveal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
+import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 
 /** A file size with the locale's digits (the units are the same everywhere). */
 const size = (n: number | null) => (n === null ? "" : fileSize(n));
 const ext = (name: string) => /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? "";
-const isImage = (name: string) => /^(png|jpe?g|gif|webp|bmp|svg|ico)$/.test(ext(name));
 /** Source files, by extension, with the name of their language (a kind the preview names). */
 const LANGUAGES: Record<string, string> = {
   ts: "TypeScript",
@@ -51,19 +50,6 @@ const LANGUAGES: Record<string, string> = {
   sql: "SQL",
   md: "Markdown",
 };
-/** An icon of the design's set by name, else the fallback (a set without that drawing). */
-const glyph = (name: string, fallback: string) =>
-  name in (lib("QIcons") as { ICONS: object }).ICONS ? name : fallback;
-const entryIcon = (e: TreeEntry, open: boolean) =>
-  e.dir
-    ? open
-      ? glyph("folder-open", "folder")
-      : "folder"
-    : isImage(e.name)
-      ? "image"
-      : LANGUAGES[ext(e.name)] && ext(e.name) !== "md"
-        ? glyph("code", "file")
-        : "file";
 /** The last part of a folder path (the group's folder shows under its own name). */
 const baseName = (p: string) =>
   p
@@ -227,7 +213,7 @@ function Tree({
             }}
           >
             {e.dir ? <Icon name="chevron-right" size={12} /> : <span className="tree-gap" />}
-            <Icon name={entryIcon(e, !!isOpen)} size={16} />
+            <KindIcon name={e.name} dir={e.dir} open={!!isOpen} />
             <span className="file-name">{e.name}</span>
             {!e.dir && <small>{size(e.size)}</small>}
           </button>

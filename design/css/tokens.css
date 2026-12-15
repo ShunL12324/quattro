@@ -34,6 +34,14 @@
   --signal-line: #eab25c42;
   --danger: #ffa5ac;
   --ok: #75d4a4;
+  /* a file's kind, in its glyph's tone (.kind): calm, told apart at a glance, never the signal amber */
+  --kind-folder: #c9ad7f;
+  --kind-code: #a69be0;
+  --kind-doc: #86c2a4;
+  --kind-config: #9aa7b8;
+  --kind-image: #80aedb;
+  --kind-archive: #c49a80;
+  --kind-other: var(--text-3);
   --inset: #272727;
   --shadow-tip: 0 2px 6px #00000029;
   --shadow: 0 2px 4px #00000024, 0 8px 20px #00000030;
@@ -73,6 +81,13 @@
   --signal-line: #ac6a0040;
   --danger: #a63144;
   --ok: #11764e;
+  --kind-folder: #8f6a2c;
+  --kind-code: #5f4fb3;
+  --kind-doc: #2f7553;
+  --kind-config: #55637a;
+  --kind-image: #2f679e;
+  --kind-archive: #8c5636;
+  --kind-other: var(--text-3);
   --inset: #f3f3f3;
   --shadow-tip: 0 2px 6px #00000010;
   --shadow: 0 2px 4px #00000009, 0 8px 20px #00000014;
@@ -159,6 +174,16 @@
   --compact: 28px;
   --regular: 32px;
   --row: 44px;
+  /* one level of a tree (the file tree): a chevron and the gap after it, so a row's chevron stands
+   * under its parent's glyph */
+  --tree-indent: calc(var(--md) + var(--sm));
+  /* the blank margin left of a 16 px glyph's drawing (design/js/lib/icons.js), so a row's leading
+   * glyph sits on the text edge by its ink: folder, code, the rounded ones (book, gear, image,
+   * archive), file */
+  --inset-folder: 0.92px;
+  --inset-code: 0.67px;
+  --inset-round: 1.33px;
+  --inset-file: 2.67px;
   /* a list row with a summary and a byline under its title (the library's documents) */
   --row-tall: 76px;
   /* a portrait inline in a line of text (a byline) */

@@ -10,6 +10,7 @@ import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../.
 import { timeAgo } from "../../lib/format";
 import { reveal } from "../../lib/reveal";
 import { EMPTY, groupChanges, useStore } from "../../lib/store";
+import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 import { Diff } from "./Diff";
@@ -166,7 +167,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                 })
               }
             >
-              <Icon name="file" />
+              <KindIcon name={f.path} />
               <span className="file-name">{f.path}</span>
               <Status status={f.status} added={f.added} removed={f.removed} />
             </button>
