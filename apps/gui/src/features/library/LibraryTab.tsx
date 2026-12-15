@@ -115,19 +115,16 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   );
 
   if (organizing && docs) return <Organizer groupId={groupId} docs={docs} onBack={() => setOrganizing(false)} />;
-  if (open)
-    return (
-      <>
-        <DocView
-          groupId={groupId}
-          name={open}
-          onBack={back}
-          onEdit={() => setSheet({ kind: "edit", name: open })}
-          onMore={() => setSheet({ kind: "more", name: open })}
-        />
-        {dialogs}
-      </>
-    );
+
+  const reader = open && (
+    <DocView
+      groupId={groupId}
+      name={open}
+      onBack={back}
+      onEdit={() => setSheet({ kind: "edit", name: open })}
+      onMore={() => setSheet({ kind: "more", name: open })}
+    />
+  );
 
   const all = docs ?? EMPTY;
   // the field above narrows the list by name, summary or who changed it
@@ -146,6 +143,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       key={d.name}
       type="button"
       className="document"
+      aria-current={open === d.name || undefined}
       {...tip([d.name, d.summary].filter(Boolean).join("\n"))}
       onClick={() => setOpen(d.name)}
     >
@@ -176,8 +174,22 @@ export function LibraryTab({ groupId }: { groupId: number }) {
     />
   );
 
-  if (err) return <div className="err-msg">{errorText(err)}</div>;
-  if (docs === null) return <div className="panel-quiet">{t("loading")}</div>;
+  if (err)
+    return (
+      <>
+        <div className="err-msg">{errorText(err)}</div>
+        {reader}
+        {dialogs}
+      </>
+    );
+  if (docs === null)
+    return (
+      <>
+        <div className="panel-quiet">{t("loading")}</div>
+        {reader}
+        {dialogs}
+      </>
+    );
   if (!all.length)
     return (
       <div className="library-empty stack">
@@ -194,6 +206,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
           </button>
         </div>
         {picker}
+        {reader}
         {dialogs}
       </div>
     );
@@ -244,6 +257,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         </details>
       ))}
       {(folders.get("") ?? []).map(row)}
+      {reader}
       {dialogs}
     </div>
   );
@@ -332,7 +346,15 @@ function DocView({
       ) : "error" in doc ? (
         <div className="err-msg">{errorText(doc.error)}</div>
       ) : isImage(name) ? (
-        <img className="doc-image" src={api.libraryRawUrl(groupId, name)} alt={name} />
+        <button
+          type="button"
+          className="doc-image-wrap"
+          onClick={() =>
+            actions.viewImages([{ src: api.libraryRawUrl(groupId, name), name: fileName(name), open: openIt }])
+          }
+        >
+          <img className="doc-image" src={api.libraryRawUrl(groupId, name)} alt={name} />
+        </button>
       ) : doc.text === null ? (
         <div className="panel-quiet">{t(doc.too_large ? "tooLarge" : "noPreview")}</div>
       ) : isMarkdown(name) ? (
@@ -402,7 +424,7 @@ function More({
     <Dialog title={t("moreTitle")} onClose={onClose}>
       <div className="doc-move">
         <label className="field">
-          <span className="label">{t("moveOrRename")}</span>
+          <span className="lbl">{t("moveOrRename")}</span>
           <input
             className="input input--mono"
             value={path}
@@ -460,7 +482,8 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
     <div className="doc-versions" role="list" aria-label={t("versionsTitle")}>
       <div className="doc-version" role="listitem">
         <Byline groupId={groupId} doc={doc} extra={fileSize(doc.size)} />
-        <small className="doc-current">{t("current")}</small>
+        <span className="fill" />
+        <span className="badge good doc-current">{t("current")}</span>
       </div>
       {versions === null ? (
         <small className="file-empty">{t("loading")}</small>
@@ -547,7 +570,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
       <div className="doc-editor">
         {name === null && (
           <label className="field">
-            <span className="label">{t("name")}</span>
+            <span className="lbl">{t("name")}</span>
             <input
               className="input input--mono"
               value={newName}
@@ -558,7 +581,7 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
           </label>
         )}
         <label className="field">
-          <span className="label">{t("summary")}</span>
+          <span className="lbl">{t("summary")}</span>
           <input
             className="input"
             value={summary}
@@ -566,21 +589,23 @@ function Editor({ groupId, name, onDone }: { groupId: number; name: string | nul
             onChange={(e) => setSummary(e.target.value)}
           />
         </label>
-        <textarea
-          className="input doc-textarea"
-          aria-label={t("body")}
-          placeholder={t("body")}
-          value={text}
-          spellCheck={false}
-          disabled={!loaded}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "s" && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              void save();
-            }
-          }}
-        />
+        <label className="field">
+          <span className="lbl">{t("body")}</span>
+          <textarea
+            className="input doc-textarea"
+            placeholder={t("body")}
+            value={text}
+            spellCheck={false}
+            disabled={!loaded}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "s" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                void save();
+              }
+            }}
+          />
+        </label>
       </div>
     </Dialog>
   );

@@ -51,6 +51,7 @@ const LANGUAGES: Record<string, string> = {
   md: "Markdown",
 };
 /** The last part of a folder path (the group's folder shows under its own name). */
+const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
 const baseName = (p: string) =>
   p
     .replace(/[\\/]+$/, "")
@@ -117,19 +118,21 @@ export function FilesTab({ groupId }: { groupId: number }) {
     });
   };
 
-  if (file) return <Preview groupId={groupId} entry={file} cwd={cwd} onBack={() => setFile(null)} />;
   return (
-    <Tree
-      root={baseName(cwd) || t("title")}
-      cwd={cwd}
-      entries={entries}
-      open={open}
-      current={current}
-      err={err}
-      onToggle={toggle}
-      onReach={reach}
-      onFile={(e) => (setCurrent(e.path), setFile(e))}
-    />
+    <>
+      <Tree
+        root={baseName(cwd) || t("title")}
+        cwd={cwd}
+        entries={entries}
+        open={open}
+        current={current}
+        err={err}
+        onToggle={toggle}
+        onReach={reach}
+        onFile={(e) => (setCurrent(e.path), setFile(e))}
+      />
+      {file && <Preview groupId={groupId} entry={file} cwd={cwd} onBack={() => setFile(null)} />}
+    </>
   );
 }
 
@@ -322,12 +325,32 @@ function Preview({
     }
   };
   const text = data && !("error" in data) ? data.text : null;
+  const picture = isImage(entry.name);
+  const rawUrl = api.fileUrl(groupId, entry.path);
   // what it is: the language (by extension), its size, and that it is read here only
-  const kind = [LANGUAGES[ext(entry.name)], size(data && !("error" in data) ? data.size : entry.size), t("readOnly")]
+  const kind = [
+    picture ? ext(entry.name).toUpperCase() : LANGUAGES[ext(entry.name)],
+    size(data && !("error" in data) ? data.size : entry.size),
+    t("readOnly"),
+  ]
     .filter(Boolean)
     .join(" · ");
+  const revealBtn = remote ? (
+    <button type="button" className="btn mini ghost" onClick={() => void openDownload(rawUrl, entry.name)}>
+      <Icon name="download" size={14} />
+      {t("download")}
+    </button>
+  ) : (
+    inTauri && (
+      <button type="button" className="btn mini ghost" onClick={() => reveal(full)}>
+        <Icon name="folder" size={14} />
+        {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
+      </button>
+    )
+  );
   return (
     <Detail
+      className="files-reader"
       back={t("back")}
       onBack={onBack}
       title={entry.name}
@@ -343,28 +366,24 @@ function Preview({
           <Icon name={copied ? "check" : "copy"} size={15} />
         </button>
       }
-      actions={
-        // a paired computer's file is not on this one: it comes over to Downloads and opens there
-        remote ? (
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => void openDownload(api.fileUrl(groupId, entry.path), entry.name)}
-          >
-            <Icon name="download" />
-            {t("download")}
-          </button>
-        ) : (
-          inTauri && (
-            <button type="button" className="btn" onClick={() => reveal(full)}>
-              <Icon name="folder" />
-              {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
-            </button>
-          )
-        )
-      }
     >
-      {data === null ? (
+      {picture ? (
+        <button
+          type="button"
+          className="file-image-wrap"
+          onClick={() =>
+            actions.viewImages([
+              {
+                src: rawUrl,
+                name: entry.name,
+                open: remote ? () => void openDownload(rawUrl, entry.name) : inTauri ? () => reveal(full) : undefined,
+              },
+            ])
+          }
+        >
+          <img src={rawUrl} alt={entry.name} />
+        </button>
+      ) : data === null ? (
         <div className="panel-quiet">{t("loading")}</div>
       ) : "error" in data ? (
         <div className="err-msg">{errorText(data.error)}</div>
@@ -373,7 +392,12 @@ function Preview({
       ) : (
         <Source text={text} />
       )}
-      {data !== null && !("error" in data) && <small className="file-kind">{kind}</small>}
+      {(picture || (data !== null && !("error" in data))) && (
+        <div className="file-meta-bar">
+          <small className="file-kind">{kind}</small>
+          {revealBtn}
+        </div>
+      )}
     </Detail>
   );
 }

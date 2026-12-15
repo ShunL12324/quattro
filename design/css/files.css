@@ -1,3 +1,9 @@
+/* Files tree & reader preview kit primitives (「银雕」). Owned by slice D8 (#card-558). */
+:root {
+  --files-ancestors-min-w: 120px;
+  --files-lines-min-w: 40px;
+}
+
 .browser {
   gap: 0;
 }
@@ -31,20 +37,23 @@
   position: relative;
 }
 .ancestors summary {
-  width: 26px;
-  height: 24px;
+  width: var(--hit-s);
+  height: var(--u8);
 }
-.ancestors > .stack {
+.ancestors > .stack,
+.ancestors-menu {
   position: absolute;
   top: calc(100% + var(--menu-pad));
   left: calc(-1 * var(--section));
+  display: flex;
+  flex-direction: column;
   padding: var(--menu-pad);
-  min-width: 120px;
-  box-shadow: var(--lift);
-  background: var(--surface-float);
-  border-radius: var(--r-menu);
-  gap: var(--hair);
-  animation: arrive var(--step) var(--ease);
+  min-width: var(--files-ancestors-min-w);
+  box-shadow: var(--overlay);
+  background: var(--float);
+  border-radius: var(--r3);
+  gap: var(--u1);
+  animation: appear var(--short) var(--ease);
 }
 .ancestors .btn {
   justify-content: start;
@@ -219,36 +228,62 @@
 .tree-note {
   padding-left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent) + var(--tree-indent));
 }
-/* A file's text with its line numbers: the numbers stay in their column while the text scrolls
- * sideways; what the file is sits under it. */
+/* A file's text with its line numbers in the main-area reader (「银雕」 .file-source). */
 .file-source {
   display: grid;
   grid-template-columns: auto minmax(max-content, 1fr);
-  max-height: 60vh;
-  overflow: auto;
-  border-radius: var(--r-row);
-  background: var(--surface-sunken);
+  overflow-x: auto;
+  border-radius: var(--r2);
+  background: var(--well);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
   font: var(--code);
 }
 .file-source pre {
   margin: 0;
-  padding: var(--sm) var(--md);
+  padding: var(--u4) var(--u5);
   white-space: pre;
 }
 .file-source .file-lines {
   position: sticky;
   left: 0;
-  padding-inline: var(--sm);
+  min-width: var(--files-lines-min-w);
+  padding-inline: var(--u4);
   text-align: right;
-  color: var(--text-4);
-  background: var(--surface-sunken);
-  border-right: var(--stroke) solid var(--line);
+  color: var(--dim);
+  background: var(--well);
+  border-right: var(--stroke) solid var(--seam);
   user-select: none;
 }
 .file-source .file-text {
-  color: var(--text-2);
+  color: var(--body-ink);
+  user-select: text;
+}
+.file-image-wrap {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r3);
+  overflow: hidden;
+  background: var(--well);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  cursor: zoom-in;
+}
+.file-image-wrap > img {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  margin-inline: auto;
+  object-fit: contain;
+}
+.file-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--u4);
 }
 .file-kind {
   font: var(--meta);
-  color: var(--text-3);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
 }
