@@ -1,21 +1,24 @@
-// Group settings, the side panel's 群设置 tab (design/js/pages/detail.js groupSettings): the name, the
-// working folder, the chain budget and the IM channel, each a label with its field below; what a
-// setting does is behind its "?", a wrong value is said beside the field, and deleting the group is
-// in the tab's actions menu. Everything shares one left edge.
+// Group settings, the side panel's 群设置 tab (「银雕」 design-next/work.js groupPanel +
+// pages.js groupOverview): stacked form rows sharing the panel's left edge, auto-saved on change,
+// a members summary opening the Group Overview in the main-area reader, and a danger zone for delete.
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText, isRemote } from "../../lib/api";
+import { Avatar, GroupMark, Icon } from "../../design";
+import { useForms } from "../../design/helpers";
+import { errorText, isRemote, type Member } from "../../lib/api";
 import { channelName } from "../../lib/im";
-import { actions, useStore } from "../../lib/store";
-import { Actions } from "../../ui/Actions";
+import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { Help } from "../../ui/Form";
 import { Select } from "../../ui/Select";
+import { Recruit } from "../members/Recruit";
+import { Detail } from "./Detail";
+import { GroupOverview } from "./GroupOverview";
 
-/** A setting: its label (and "?"), the field, then what is wrong with it or a note (design .field). */
+/** A stacked setting row: label (+ "?"), control below, then inline error or quiet note. */
 function Setting({
   label,
   help,
@@ -30,8 +33,8 @@ function Setting({
   children: ReactNode;
 }) {
   return (
-    <div className="field">
-      <span className="lbl line">
+    <div className="form-row">
+      <span className="lbl">
         {label}
         {help && <Help label={label} text={help} />}
       </span>
@@ -52,11 +55,18 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["panel", "common"]);
   const api = useStore((s) => s.api)!;
   const group = useStore((s) => s.groups.find((g) => g.id === groupId));
+  const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
+  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const forms = useForms(members);
   const channels = useStore((s) => s.im);
   const [budgetError, setBudgetError] = useState<string | null>(null);
+  const [overview, setOverview] = useState(false);
+  const [recruiting, setRecruiting] = useState(false);
+
   if (!group) return null;
   // a paired computer's group: its folder, IM channel and deleting it stay with that computer
   const remote = isRemote(groupId);
+
   const save = (p: Parameters<typeof api.updateGroup>[1]) =>
     api.updateGroup(groupId, p).then(
       async () => {
@@ -68,6 +78,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         return false;
       },
     );
+
   const remove = async () => {
     if (
       !(await confirmAction({
@@ -85,75 +96,120 @@ export function GroupSettings({ groupId }: { groupId: number }) {
       actions.fail(errorText(e));
     }
   };
+
   return (
-    <div className="stack group-fields">
-      <Setting label={t("settings.name")}>
-        <Field
-          value={group.name}
-          onSave={(v) => {
-            const name = v.trim();
-            return name ? save({ name }) : Promise.resolve(false);
-          }}
-        />
-      </Setting>
-      <Setting label={t("settings.cwd")} help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}>
-        {remote ? (
-          <div className="pset-static mono">{group.cwd}</div>
-        ) : (
+    <>
+      <div className="group-settings">
+        <Setting label={t("settings.name")}>
           <Field
-            mono
-            value={group.cwd}
+            value={group.name}
             onSave={(v) => {
-              const cwd = v.trim();
-              return cwd ? save({ cwd }) : Promise.resolve(false);
+              const name = v.trim();
+              return name ? save({ name }) : Promise.resolve(false);
             }}
           />
-        )}
-      </Setting>
-      <Setting label={t("settings.chain")} help={t("settings.chainHint")} error={budgetError}>
-        <Field
-          num
-          value={String(group.chain_budget)}
-          validate={(v) => (/^\d+$/.test(v.trim()) ? null : t("settings.chainInvalid"))}
-          onError={setBudgetError}
-          onSave={(v) => save({ chain_budget: Number(v) })}
-        />
-      </Setting>
-      {!remote && (
-        <Setting label={t("settings.im")} help={t("settings.imHint")}>
-          <Select
-            label={t("settings.im")}
-            value={group.im_channel ?? ""}
-            onChange={(v) => void save({ im_channel: v || null })}
-            items={[
-              { id: "", label: t("settings.imNone") },
-              ...channels.map((c) => ({
-                id: c.id,
-                label: channelName(c.id),
-                tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
-              })),
-            ]}
+        </Setting>
+
+        <Setting label={t("settings.cwd")} help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}>
+          {remote ? (
+            <div className="pset-static mono">{group.cwd}</div>
+          ) : (
+            <Field
+              mono
+              value={group.cwd}
+              onSave={(v) => {
+                const cwd = v.trim();
+                return cwd ? save({ cwd }) : Promise.resolve(false);
+              }}
+            />
+          )}
+        </Setting>
+
+        <Setting label={t("settings.chain")} help={t("settings.chainHint")} error={budgetError}>
+          <Field
+            num
+            value={String(group.chain_budget)}
+            validate={(v) => (/^\d+$/.test(v.trim()) ? null : t("settings.chainInvalid"))}
+            onError={setBudgetError}
+            onSave={(v) => save({ chain_budget: Number(v) })}
           />
         </Setting>
-      )}
-      {!remote && (
-        <div className="line pset-end">
-          <span className="fill" />
-          <Actions
-            label={t("settings.actions")}
-            items={[
-              {
-                id: "delete",
-                label: t("settings.deleteShort"),
-                icon: "trash",
-                key: "D",
-                destructive: true,
-                onSelect: () => void remove(),
-              },
-            ]}
-          />
+
+        {!remote && (
+          <Setting label={t("settings.im")} help={t("settings.imHint")}>
+            <Select
+              label={t("settings.im")}
+              value={group.im_channel ?? ""}
+              onChange={(v) => void save({ im_channel: v || null })}
+              items={[
+                { id: "", label: t("settings.imNone") },
+                ...channels.map((c) => ({
+                  id: c.id,
+                  label: channelName(c.id),
+                  tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
+                })),
+              ]}
+            />
+          </Setting>
+        )}
+
+        <div className="setting-row">
+          <div className="stack">
+            <b>{t("settings.members")}</b>
+            <small>{t("settings.memberCount", { count: members.length })}</small>
+          </div>
+          <button type="button" className="btn mini" onClick={() => setOverview(true)}>
+            {t("settings.overview")}
+          </button>
         </div>
+
+        {members.length > 0 && (
+          <button type="button" className="group-members-btn" onClick={() => setOverview(true)}>
+            <span className="group-members-faces">
+              {members.slice(0, 6).map((m) => (
+                <Avatar key={m.name} form={forms[m.name]} seed={m.name} size="sm" />
+              ))}
+            </span>
+            <Icon name="chevron-right" size={14} />
+          </button>
+        )}
+
+        {!remote && (
+          <div className="danger-zone">
+            <b>{t("settings.dangerZone")}</b>
+            <small>{t("settings.deleteBody")}</small>
+            <button type="button" className="btn mini danger" onClick={() => void remove()}>
+              {t("settings.delete")}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {overview && (
+        <Detail
+          back={t("tabs.settings")}
+          onBack={() => setOverview(false)}
+          wide={false}
+          className="group-reader"
+          title={
+            <span className="group-overview-head">
+              <span className="group-emblem">
+                <GroupMark id={group.id} />
+              </span>
+              <span className="stack">
+                <span className="group-overview-name">{group.name}</span>
+                <small className="group-overview-path">
+                  {host ? `${host.name} · ${group.cwd}` : `${t("settings.localHost")} · ${group.cwd}`}
+                </small>
+              </span>
+            </span>
+          }
+        >
+          <GroupOverview groupId={groupId} remote={remote} onRecruit={() => setRecruiting(true)} />
+        </Detail>
       )}
-    </div>
+
+      {recruiting && <Recruit groupId={groupId} onClose={() => setRecruiting(false)} />}
+    </>
   );
 }

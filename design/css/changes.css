@@ -1,32 +1,457 @@
-/* Changes tab & diff reader kit styles. Owned by slice D7 (#card-558). */
-.branch-name {
-  padding-inline: var(--row-pad);
+/* Changes tab & diff reader kit styles (「银雕」). Owned by slice D7 (#card-558). */
+:root {
+  --diff-status-w: 14px;
+  --diff-gutter-w: 40px;
+  --diff-sign-w: 24px;
+  --diff-mode-w: 208px;
+  --diff-split-w: 122px;
+}
+
+.changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+  padding: 0 0 var(--u4);
+}
+
+.changes-list .file-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.changes-list .file-group + .file-group {
+  border-top: var(--stroke) solid var(--seam);
+  padding-top: var(--u5);
+}
+
+/* Repository / worktree caption row above the branch disclosure. */
+.repo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  padding: var(--u1) var(--row-pad);
   font: var(--meta);
-  color: var(--text-3);
-  min-height: var(--panel-row);
-  gap: var(--tight);
+  color: var(--dim);
 }
-.branch-name .repo {
-  max-width: 42%;
-  font: var(--item);
-  color: var(--text-2);
-}
-.change-list .file + .branch-name {
-  margin-top: var(--sm);
-  box-shadow: inset 0 var(--stroke) var(--line);
-}
-.branch-name small {
+
+.repo-row > .svgbox:first-child {
   flex: none;
+  color: var(--dim);
 }
-.change-list h4 {
-  padding-block: var(--md) var(--xs);
-  margin: var(--sm) var(--row-pad) 0;
-  border-top: var(--stroke) solid var(--line);
-  font: var(--panel-label);
-  color: var(--text-3);
+
+.repo-row > .svgbox:first-child > svg {
+  translate: calc(-1 * var(--inset-folder)) 0;
 }
-.change-list .file small {
+
+.branch-path {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.branch-path > .svgbox {
+  flex: none;
+  color: var(--dim);
+}
+
+/* Collapsible branch summary row (branch name, +/- totals, read-only merge/status line). */
+.branch-disclosure {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--u1);
+  width: 100%;
+  padding: var(--u3) var(--row-pad);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--ink);
+  font: var(--label);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.branch-disclosure:hover {
+  background: var(--hover);
+}
+
+.branch-disclosure:active {
+  background: var(--press);
+}
+
+.branch-caption {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: 100%;
+  min-width: 0;
+}
+
+.branch-caption > .svgbox:first-child {
+  flex: none;
+  color: var(--dim);
+}
+
+.branch-caption > .svgbox:first-child > svg {
+  transition: rotate var(--step) var(--ease);
+}
+
+.branch-disclosure[aria-expanded="false"] .branch-caption > .svgbox:first-child > svg {
+  rotate: -90deg;
+}
+
+.branch-caption > b {
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.merge-line {
+  display: flex;
+  align-items: center;
+  padding-left: var(--mark);
+}
+
+.branch-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.branch-status > .svgbox {
+  flex: none;
+  color: inherit;
+}
+
+.branch-status[data-merge="conflict"] {
+  color: var(--warn);
+}
+
+.branch-status[data-merge="clean"] {
+  color: var(--good);
+}
+
+/* Line delta counts (+N -M) shared by branch captions, file rows and diff headers. */
+.change-counts {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--u2);
+  font: var(--code);
   font-variant-numeric: var(--numbers);
   white-space: pre;
+}
+
+.change-counts small {
+  font: inherit;
+}
+
+.change-counts .chg-add {
+  color: var(--good);
+}
+
+.change-counts .chg-del {
+  color: var(--bad);
+}
+
+.change-counts .chg-word {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.change-counts .chg-word.is-bad {
+  color: var(--bad);
+}
+
+.change-counts .chg-word.is-warn {
+  color: var(--warn);
+}
+
+/* Changed file & commit rows inside a branch section. */
+.branch-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.changes-list .change-row {
+  gap: var(--u3);
+  padding-inline: var(--row-pad);
+  color: var(--body-ink);
+  font: var(--label);
+}
+
+.changes-list .change-row[aria-current="page"] {
+  background: var(--current);
+  color: var(--ink);
+}
+
+.change-status {
   flex: none;
+  width: var(--diff-status-w);
+  font: var(--code);
+  font-weight: var(--weight-medium);
+  text-align: center;
+  color: var(--dim);
+}
+
+.change-status[data-kind="A"] {
+  color: var(--good);
+}
+
+.change-status[data-kind="D"] {
+  color: var(--bad);
+}
+
+.change-status[data-kind="U"] {
+  color: var(--warn);
+}
+
+.change-status[data-kind="R"] {
+  color: var(--info);
+}
+
+.changes-list .file-group h4 {
+  margin: var(--u4) var(--row-pad) 0;
+  padding-block: var(--u5) var(--u2);
+  border-top: var(--stroke) solid var(--seam);
+  font: var(--panel-label);
+  color: var(--dim);
+}
+
+.changes-note {
+  display: block;
+  padding: var(--u2) var(--row-pad);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ diff view */
+
+.diff-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+  min-width: 0;
+}
+
+.branch-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--u4);
+  min-width: 0;
+}
+
+.diff-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--u4);
+  min-width: 0;
+}
+
+.diff-title > b {
+  font: var(--body);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+
+.diff-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--u4);
+}
+
+.diff-options .seg:first-child {
+  width: min(100%, var(--diff-mode-w));
+}
+
+.diff-options .diff-layout-seg {
+  flex: none;
+  width: var(--diff-split-w);
+}
+
+.commit-log {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.commit-log summary {
+  cursor: pointer;
+  padding-block: var(--u2);
+  user-select: none;
+}
+
+.commit-log summary:hover {
+  color: var(--ink);
+}
+
+.commit-log .commit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  padding-block: var(--u2);
+  color: var(--body-ink);
+}
+
+.commit-log .commit-row > .svgbox {
+  flex: none;
+  color: var(--dim);
+}
+
+.commit-log .commit-sha {
+  flex: none;
+  font: var(--code);
+  color: var(--dim);
+}
+
+.commit-log .commit-subject {
+  min-width: 0;
+}
+
+.diff-scroll {
+  background: var(--well);
+  overflow: auto;
+  border-radius: var(--r2);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+}
+
+.diff-lines {
+  padding-block: var(--u3);
+  width: 100%;
+  min-width: max-content;
+  font: var(--code);
+}
+
+.diff-file-head {
+  padding: var(--u3) var(--u5) var(--u2);
+  font: var(--code);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.diff-file-head:not(:first-child) {
+  margin-top: var(--u3);
+  border-top: var(--stroke) solid var(--seam);
+  padding-top: var(--u4);
+}
+
+.diff-hunk {
+  padding: var(--u2) var(--u5);
+  font: var(--code);
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 8%, transparent);
+}
+
+.diff-lines.split > .diff-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.diff-lines.split > .diff-split-row > div + div {
+  border-left: var(--stroke) solid var(--edge);
+}
+
+.diff-line {
+  display: flex;
+  align-items: baseline;
+  color: var(--body-ink);
+}
+
+.diff-line > span {
+  display: block;
+  flex: none;
+  width: var(--diff-gutter-w);
+  padding: var(--u1) var(--u4);
+  border-right: var(--stroke) solid var(--seam);
+  text-align: right;
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+  user-select: none;
+}
+
+.diff-line:is(.del, .ins) > span {
+  color: var(--muted);
+}
+
+.diff-line > i {
+  flex: none;
+  width: var(--diff-sign-w);
+  font-style: normal;
+  text-align: center;
+  user-select: none;
+}
+
+.diff-line > pre {
+  margin: 0;
+  padding: var(--u1) var(--u5) var(--u1) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  color: inherit;
+  white-space: pre;
+}
+
+.diff-reader .pdetail-title .mono {
+  font-family: var(--mono);
+  font-size: var(--text-title);
+  line-height: var(--line-title);
+  font-weight: var(--strong);
+}
+
+.diff-line.del {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 9%, transparent);
+}
+
+.diff-line.ins {
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 9%, transparent);
+}
+
+.diff-line.empty {
+  color: var(--off);
+}
+
+.diff-placeholder {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  padding: var(--u6) var(--u4);
+  font: var(--body);
+  color: var(--muted);
+}
+
+.diff-placeholder > .svgbox {
+  flex: none;
+  color: var(--dim);
+}
+
+.diff-placeholder[data-state="error"] > .svgbox {
+  color: var(--bad);
+}
+
+.diff-placeholder[data-state="clean"] > .svgbox {
+  color: var(--good);
+}
+
+.diff-placeholder-empty {
+  padding: var(--u5);
+  font: var(--meta);
+  color: var(--dim);
 }

@@ -23,6 +23,12 @@
     "cwdRemote": "请在群所在的电脑上修改。",
     "chainInvalid": "请输入非负整数",
     "actions": "群操作",
-    "deleteShort": "删除群…"
+    "deleteShort": "删除群…",
+    "members": "群成员",
+    "memberCount_other": "{{count}} 名成员",
+    "overview": "群概览",
+    "recruit": "招募成员",
+    "dangerZone": "危险操作",
+    "localHost": "本机"
   }
 }

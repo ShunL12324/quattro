@@ -165,10 +165,11 @@ export interface Resources {
     };
   };
   "changes": {
-    "loading": "Loading…";
+    "loading": "Loading changes…";
     "back": "Changes";
-    "readFailed": "(Couldn't load: {{error}})";
+    "readFailed": "Couldn't load changes: {{error}}";
     "allCommitted": "All committed";
+    "noChanges": "No changes";
     "uncommittedSub": "{{repo}} · not committed";
     "aheadTitle": "Changes in {{repo}} not yet merged into {{base}}";
     "commitCount_one": "{{count}} commit";
@@ -183,11 +184,17 @@ export interface Resources {
     "rootsHidden_other": "{{count}} more repositories and worktrees are not listed here.";
     "recentCommits": "Recent commits";
     "noDiff": "No differences";
+    "noFileInVersion": "File not present in this version";
     "kind": {
-      "repo": "Git repo";
+      "repo": "Repo";
       "nested": "Nested repo";
       "submodule": "Submodule";
       "worktree": "Worktree";
+    };
+    "mergeStatus": {
+      "conflict": "Has conflicts";
+      "uncommitted_one": "{{count}} uncommitted file";
+      "uncommitted_other": "{{count}} uncommitted files";
     };
     "status": {
       "modified": {
@@ -213,10 +220,10 @@ export interface Resources {
     };
     "fileCount_one": "{{count}} file";
     "fileCount_other": "{{count}} files";
-    "lines_one": " line";
-    "lines_other": " lines";
+    "lines_one": "{{count}} line";
+    "lines_other": "{{count}} lines";
     "split": "Side by side";
-    "join": "Inline";
+    "join": "Unified";
     "mode": {
       "compare": "Diff";
       "before": "Before";
@@ -805,6 +812,13 @@ export interface Resources {
       "chainInvalid": "Enter a whole number, 0 or more";
       "actions": "Group actions";
       "deleteShort": "Delete group…";
+      "members": "Members";
+      "memberCount_one": "{{count}} member";
+      "memberCount_other": "{{count}} members";
+      "overview": "Overview";
+      "recruit": "Recruit";
+      "dangerZone": "Danger zone";
+      "localHost": "This computer";
     };
   };
   "settings": {
