@@ -50,7 +50,7 @@ function ConnectionStatus() {
   }, [lost]);
   if (!lost) return null;
   return (
-    <div ref={ref} className="connection-status" role="status" data-tauri-drag-region>
+    <div ref={ref} className="connection-status" role="status">
       <Icon name="link" size={16} />
       <span className="clip">{t("shell.reconnecting")}</span>
     </div>
