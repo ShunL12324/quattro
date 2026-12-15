@@ -195,7 +195,10 @@
       files: () => Q.browser(),
       preview: () =>
         Object.hasOwn(files, id)
-          ? `<div class="detail stack">${back("文件")}<h2>${Q.esc(id)}</h2><pre>${files[id]}</pre>${btn("打开", "external", "external")}</div>`
+          ? `<div class="detail stack">${back("文件")}<h2>${Q.esc(id)}</h2><small>quattro · 只读</small><div class="file-source"><pre class="file-lines" aria-hidden="true">${files[id]
+              .split("\n")
+              .map((_, n) => n + 1)
+              .join("\n")}</pre><pre class="file-text">${files[id]}</pre></div>${btn("打开", "external", "external")}</div>`
           : `<div class="detail stack">${back("文件")}<h2>四季布偶.svg</h2><small>design / brand · 82 KB</small>${sheet()}${btn("下载并打开", "download", "download", "primary")}</div>`,
       group: groupSettings,
       groupRemote: groupSettings,

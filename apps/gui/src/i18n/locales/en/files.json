@@ -11,5 +11,8 @@
   "items_one": "{{count}} item",
   "items_other": "{{count}} items",
   "pathLabel": "Current folder",
-  "ancestors": "Parent folders"
+  "ancestors": "Parent folders",
+  "copyPath": "Copy path",
+  "copied": "Copied",
+  "readOnly": "Read-only"
 }

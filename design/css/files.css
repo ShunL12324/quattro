@@ -83,10 +83,88 @@
 .snippet pre:not(.single) .added {
   background: color-mix(in srgb, var(--ok) 9%, transparent);
 }
-.file-items .file .ic-chevron-right {
+.file-items:not(.file-tree) .file .ic-chevron-right {
   opacity: 0;
   transition: opacity var(--fade);
 }
-.file-items .file:is(:hover, :focus-visible) .ic-chevron-right {
+.file-items:not(.file-tree) .file:is(:hover, :focus-visible) .ic-chevron-right {
   opacity: 1;
+}
+/* The file tree: a folder opens under its row, each level one chevron-and-gap further in, so a
+ * row's chevron stands under its parent's glyph; a guide line runs down an open folder's contents. */
+.file-tree {
+  --tree-indent: calc(var(--md) + var(--sm));
+}
+.tree-row {
+  padding-left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent));
+}
+.tree-row > .svgbox:first-child {
+  color: var(--text-4);
+}
+.tree-row > .svgbox:first-child svg {
+  transition: rotate var(--touch) var(--ease);
+}
+.tree-row[aria-expanded="true"] > .svgbox:first-child svg {
+  rotate: 90deg;
+}
+.tree-row[aria-expanded] > .svgbox:nth-child(2) {
+  color: var(--text-2);
+}
+.tree-row[aria-current="true"] {
+  background: var(--selected);
+  color: var(--text-1);
+}
+.tree-gap {
+  flex: none;
+  width: var(--md);
+}
+.tree-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.tree-group::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent) + (var(--md) - var(--stroke)) / 2);
+  width: var(--stroke);
+  background: var(--line);
+  pointer-events: none;
+}
+.tree-note {
+  padding-left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent) + var(--tree-indent));
+}
+/* A file's text with its line numbers: the numbers stay in their column while the text scrolls
+ * sideways; what the file is sits under it. */
+.file-source {
+  display: grid;
+  grid-template-columns: auto minmax(max-content, 1fr);
+  max-height: 60vh;
+  overflow: auto;
+  border-radius: var(--r-row);
+  background: var(--surface-sunken);
+  font: var(--code);
+}
+.file-source pre {
+  margin: 0;
+  padding: var(--sm) var(--md);
+  white-space: pre;
+}
+.file-source .file-lines {
+  position: sticky;
+  left: 0;
+  padding-inline: var(--sm);
+  text-align: right;
+  color: var(--text-4);
+  background: var(--surface-sunken);
+  border-right: var(--stroke) solid var(--line);
+  user-select: none;
+}
+.file-source .file-text {
+  color: var(--text-2);
+}
+.file-kind {
+  font: var(--meta);
+  color: var(--text-3);
 }
