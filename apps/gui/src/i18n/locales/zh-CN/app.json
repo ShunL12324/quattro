@@ -60,7 +60,7 @@
     }
   },
   "palette": {
-    "placeholder": "搜索群、成员、任务和消息",
+    "placeholder": "搜索群、成员、任务、消息和资料",
     "noMatch": "没有匹配的结果",
     "currentGroup": "当前群",
     "settings": "设置",
@@ -68,11 +68,22 @@
     "tasks": "任务",
     "changes": "改动",
     "files": "文件",
+    "library": "资料",
     "groupSettings": "群设置",
+    "categories": {
+      "label": "搜索分类",
+      "all": "全部",
+      "groups": "群",
+      "members": "成员",
+      "tasks": "任务",
+      "messages": "消息",
+      "library": "资料"
+    },
     "kind": {
       "group": "群",
       "member": "成员",
       "task": "任务",
+      "library": "资料",
       "panel": "侧栏",
       "settings": "设置",
       "command": "命令"
@@ -82,7 +93,8 @@
       "go": "前往",
       "members": "成员",
       "tasks": "任务",
-      "messages": "消息"
+      "messages": "消息",
+      "library": "资料"
     },
     "keys": {
       "select": "选择",
@@ -119,6 +131,8 @@
   "viewer": {
     "previous": "上一张",
     "next": "下一张",
+    "zoomIn": "放大（+）",
+    "zoomOut": "缩小（-）",
     "fit": "适应窗口（0）",
     "actual": "原始大小",
     "openExternal": "用系统应用打开",

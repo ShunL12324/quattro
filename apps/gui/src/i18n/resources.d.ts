@@ -79,7 +79,7 @@ export interface Resources {
       };
     };
     "palette": {
-      "placeholder": "Search groups, members, tasks and messages";
+      "placeholder": "Search groups, members, tasks, messages and library";
       "noMatch": "No matches";
       "currentGroup": "Current group";
       "settings": "Settings";
@@ -87,11 +87,22 @@ export interface Resources {
       "tasks": "Tasks";
       "changes": "Changes";
       "files": "Files";
+      "library": "Library";
       "groupSettings": "Group settings";
+      "categories": {
+        "label": "Search categories";
+        "all": "All";
+        "groups": "Groups";
+        "members": "Members";
+        "tasks": "Tasks";
+        "messages": "Messages";
+        "library": "Library";
+      };
       "kind": {
         "group": "Group";
         "member": "Member";
         "task": "Task";
+        "library": "Library";
         "panel": "Panel";
         "settings": "Settings";
         "command": "Command";
@@ -102,6 +113,7 @@ export interface Resources {
         "members": "Members";
         "tasks": "Tasks";
         "messages": "Messages";
+        "library": "Library";
       };
       "keys": {
         "select": "Select";
@@ -138,6 +150,8 @@ export interface Resources {
     "viewer": {
       "previous": "Previous image";
       "next": "Next image";
+      "zoomIn": "Zoom in (+)";
+      "zoomOut": "Zoom out (-)";
       "fit": "Fit to window (0)";
       "actual": "Actual size";
       "openExternal": "Open with the system's app";
