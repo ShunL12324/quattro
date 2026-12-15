@@ -1,41 +1,296 @@
-/* Group settings tab, group overview reader and new group dialog kit styles. Owned by slice D9 (#card-558). */
-.group-fields {
-  --field-label: 84px;
-  gap: var(--md);
-  padding: var(--md) var(--row-pad);
+/* Group settings tab, group overview reader and new group dialog kit styles (「银雕」).
+ * Owned by slice D9 (#card-558). */
+
+/* ------------------------------------------------------------------ group settings tab */
+.group-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u5);
+  padding: var(--u3) var(--row-pad) var(--u6);
+  font: var(--label);
 }
-.group-fields :is(.input, .select, .field > .lbl) {
-  font: var(--item);
+
+.group-settings .form-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+  min-width: 0;
 }
-.group-fields :is(.input, .select) {
-  color: var(--text-1);
+
+.group-settings .form-row > .lbl {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  font: var(--label);
+  color: var(--body-ink);
 }
-.group-fields .directory {
+
+.group-settings .input,
+.group-settings .select {
+  width: 100%;
+  font: var(--label);
+  color: var(--ink);
+}
+
+.group-settings .input--mono {
+  font: var(--code);
+}
+
+.group-settings .input--num {
+  width: var(--group-budget-w);
+  text-align: left;
+  font-variant-numeric: var(--numbers);
+}
+
+.group-settings .field-error {
+  font: var(--meta);
+  color: var(--bad);
+}
+
+.group-settings .help {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.group-settings .setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u5);
+  min-height: var(--hit-l);
+  padding-top: var(--u4);
+  border-top: var(--stroke) solid var(--seam);
+}
+
+.group-settings .setting-row .stack {
+  min-width: 0;
+  gap: var(--u1);
+}
+
+.group-settings .setting-row b {
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+
+.group-settings .setting-row small {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.group-settings .group-members-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  flex-wrap: wrap;
+}
+
+.group-settings .danger-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u3);
+  border-top: var(--stroke) solid var(--edge);
+  padding-top: var(--u5);
+  color: var(--bad);
+}
+
+.group-settings .danger-zone small {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.group-settings .danger-zone .btn {
+  margin-top: var(--u2);
+}
+
+/* ------------------------------------------------------------------ group emblem tile */
+.group-emblem {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--group-emblem);
+  height: var(--group-emblem);
+  border-radius: var(--r3);
+  background: var(--layer);
+  color: var(--ink);
+  box-shadow: var(--raised);
+}
+
+.group-emblem .group-icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--mark);
+  height: var(--mark);
+}
+
+.group-emblem .group-icon svg {
+  width: var(--mark);
+  height: var(--mark);
+}
+
+.group-emblem--lg {
+  width: var(--group-emblem-lg);
+  height: var(--group-emblem-lg);
+  border-radius: var(--r3);
+}
+
+.group-emblem--lg .group-icon,
+.group-emblem--lg .group-icon svg {
+  width: var(--u8);
+  height: var(--u8);
+}
+
+/* ------------------------------------------------------------------ group overview (reader) */
+.group-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u8);
+  width: 100%;
+  max-width: var(--group-overview-max);
+  margin-inline: auto;
+}
+
+.group-overview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u5);
+  min-width: 0;
+}
+
+.group-overview-head > .stack {
+  gap: var(--u1);
+  min-width: 0;
+}
+
+.group-overview-head h1 {
+  margin: 0;
+  font: var(--display);
+  color: var(--ink);
+}
+
+.group-overview-path {
+  font: var(--code);
+  color: var(--dim);
   overflow-wrap: anywhere;
   user-select: text;
 }
-.group-fields [name="budget"] {
-  grid-area: 1 / 2;
-  width: 72px;
+
+.group-overview .sheet {
+  padding: var(--u6);
+  border-radius: var(--r3);
+  box-shadow: inset 0 0 0 var(--stroke) var(--seam);
+  background: var(--layer);
+  font: var(--label);
+  gap: var(--u5);
 }
-.group-fields [role="alert"] {
-  grid-area: 1 / 2;
-  margin-left: 80px;
+
+.group-overview .sheet h2 {
+  margin: 0;
+  font: var(--heading);
+  color: var(--ink);
+}
+
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
+
+.roster {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  width: 100%;
+  min-height: var(--row);
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-radius: var(--r2);
+  background: transparent;
+  color: var(--ink);
+  font: var(--label);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--touch);
+}
+
+.roster:hover {
+  background: var(--hover);
+}
+
+.roster:active {
+  background: var(--press);
+}
+
+.roster b {
+  flex: none;
+  font: var(--body);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+
+.roster .roster-role {
+  min-width: 0;
   font: var(--meta);
-  pointer-events: none;
+  color: var(--dim);
 }
-.group-fields > div:last-child:not(.field) {
-  border-top: var(--stroke) solid var(--line);
-  padding-top: var(--md);
+
+.roster .roster-engine {
+  flex: none;
+  width: var(--roster-engine-w);
+  font: var(--meta);
+  color: var(--muted);
 }
+
+.roster > .svgbox {
+  flex: none;
+  color: var(--dim);
+}
+
+/* ------------------------------------------------------------------ new group dialog */
+.sheet-dialog[data-dialog="new"] .dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u6);
+}
+
+.sheet-dialog[data-dialog="new"] .new-heading {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--u6);
+  min-width: 0;
+}
+
+.sheet-dialog[data-dialog="new"] .field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--u3);
+}
+
+.sheet-dialog[data-dialog="new"] .field .lbl {
+  justify-content: flex-start;
+  font: var(--label);
+  color: var(--body-ink);
+}
+
+.sheet-dialog[data-dialog="new"] .field .help {
+  grid-column: 1;
+}
+
 .sheet-dialog[data-dialog="new"] .block {
-  border-top: var(--stroke) solid var(--line);
-  padding-top: var(--lg);
+  border-top: var(--stroke) solid var(--seam);
+  padding-top: var(--u6);
+  gap: var(--u5);
 }
+
 .sheet-dialog[data-dialog="new"] .block h3 {
-  width: var(--field-label, 104px);
+  width: auto;
+  margin: 0;
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
 }
+
 .sheet-dialog[data-dialog="new"] .block h3 .line {
-  gap: var(--xs);
-  justify-content: end;
+  gap: var(--u2);
+  justify-content: flex-start;
 }
