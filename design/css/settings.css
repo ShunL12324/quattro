@@ -130,8 +130,10 @@
   color: var(--ink);
 }
 
+/* each section mounts its own stack, so a section switch fades the new one in */
 .settings-body > .stack {
   gap: var(--u6);
+  animation: appear var(--short) var(--ease);
 }
 
 .settings-body .row-setting > :is(.select, .seg) {
