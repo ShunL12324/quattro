@@ -221,13 +221,16 @@ export const SCENARIOS = [
       // a finished turn's run line, unfolded (overlay.mjs lays one under a member's message)
       for (const s of await page.locator(".message details.steps:not([open]) > summary:visible").all()) await s.click();
       await page.waitForTimeout(400);
+      const rRow = await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--r-row").trim(),
+      );
       return checks(page, [
         ...all(".conversation"),
         ["iconCentre", ".event-line, .event-group > summary"],
         ["edges", ".event-line.run-notice", "right", [".event-actions"], "failure notice actions"],
         // the element that paints a row's hover fill has the row's radius (boss #6120, #6179: an
         // event line's looked square); an event is a capsule, half its 28 px height
-        ["corners", ".group-row", "8px"],
+        ["corners", ".group-row", rRow],
         ["corners", ".event-text", "14px"],
         ["centred", ".event-line, .event-group > summary", ".stream"],
         // every part of a message starts at its text edge, painted boxes included (boss #6169, #6191)

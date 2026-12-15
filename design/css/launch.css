@@ -1,0 +1,10 @@
+/* Launch, first-run, boot-failure, loading, empty and offline states kit styles. Owned by slice D12 (#card-558). */
+.blank {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--md);
+  padding: var(--section);
+  text-align: center;
+}

@@ -1,11 +1,11 @@
-// In-app confirmation (instead of the browser's native confirm()).
+// In-app confirmation (instead of the browser's native confirm()). `ConfirmHost` is
+// mounted once in App; `confirmAction` resolves true when the action is confirmed.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../design";
 import { type ConfirmRequest, setConfirmHost } from "./confirmAction";
 import { Dialog } from "./Dialog";
-// In-app confirmation (instead of the browser's native confirm()). `ConfirmHost` is
-// mounted once in App; `confirmAction` resolves true when the action is confirmed.
 
 export function ConfirmHost() {
   const { t } = useTranslation();
@@ -24,14 +24,27 @@ export function ConfirmHost() {
   return (
     <Dialog
       title={req.title}
+      lead={
+        req.danger ? (
+          <span className="danger-sign center" aria-hidden="true">
+            <Icon name="warning" size={20} />
+          </span>
+        ) : undefined
+      }
       width={420}
+      name="confirm"
       onClose={() => done(false)}
       foot={
         <>
-          <button className="btn ghost" onClick={() => done(false)}>
+          <button type="button" className="btn ghost" onClick={() => done(false)}>
             {t("action.cancel")}
           </button>
-          <button className={`btn ${req.danger ? "destructive" : "primary"}`} autoFocus onClick={() => done(true)}>
+          <button
+            type="button"
+            className={`btn ${req.danger ? "danger" : "primary"}`}
+            autoFocus
+            onClick={() => done(true)}
+          >
             {req.action}
           </button>
         </>

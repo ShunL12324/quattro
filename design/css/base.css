@@ -90,26 +90,30 @@ svg {
   flex: none;
 }
 .line,
+.row,
 .stack,
 .spread,
+.between,
 .center,
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--sm);
+  gap: var(--u4);
   min-width: 0;
 }
 .stack {
   flex-direction: column;
   align-items: stretch;
 }
-.spread {
+.spread,
+.between {
   justify-content: space-between;
 }
 .center {
   justify-content: center;
 }
-.fill {
+.fill,
+.flex {
   flex: 1;
   min-width: 0;
 }
@@ -124,16 +128,28 @@ svg {
   white-space: nowrap;
 }
 .dim {
-  color: var(--text-3);
+  color: var(--dim);
 }
-.alert {
-  color: var(--danger);
+.muted {
+  color: var(--muted);
 }
-.ok {
-  color: var(--ok);
+.alert,
+.bad {
+  color: var(--bad);
 }
-.attention {
-  color: var(--signal);
+.ok,
+.good {
+  color: var(--good);
+}
+.attention,
+.warn {
+  color: var(--warn);
+}
+.info {
+  color: var(--info);
+}
+.accent {
+  color: var(--accent);
 }
 [hidden] {
   display: none !important;
@@ -179,7 +195,10 @@ svg {
 }
 [data-motion="reduce"] *,
 [data-motion="reduce"] *::before,
-[data-motion="reduce"] *::after {
+[data-motion="reduce"] *::after,
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
   transition: none !important;
   animation: none !important;
   scroll-behavior: auto !important;
@@ -203,8 +222,8 @@ svg {
 }
 
 ::selection {
-  background: var(--line-strong);
-  color: var(--text-1);
+  background: color-mix(in srgb, var(--accent) 28%, var(--paper));
+  color: var(--ink);
 }
 .mono {
   font-family: var(--font-mono);

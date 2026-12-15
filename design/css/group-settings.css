@@ -1,0 +1,41 @@
+/* Group settings tab, group overview reader and new group dialog kit styles. Owned by slice D9 (#card-558). */
+.group-fields {
+  --field-label: 84px;
+  gap: var(--md);
+  padding: var(--md) var(--row-pad);
+}
+.group-fields :is(.input, .select, .field > .lbl) {
+  font: var(--item);
+}
+.group-fields :is(.input, .select) {
+  color: var(--text-1);
+}
+.group-fields .directory {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.group-fields [name="budget"] {
+  grid-area: 1 / 2;
+  width: 72px;
+}
+.group-fields [role="alert"] {
+  grid-area: 1 / 2;
+  margin-left: 80px;
+  font: var(--meta);
+  pointer-events: none;
+}
+.group-fields > div:last-child:not(.field) {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--md);
+}
+.sheet-dialog[data-dialog="new"] .block {
+  border-top: var(--stroke) solid var(--line);
+  padding-top: var(--lg);
+}
+.sheet-dialog[data-dialog="new"] .block h3 {
+  width: var(--field-label, 104px);
+}
+.sheet-dialog[data-dialog="new"] .block h3 .line {
+  gap: var(--xs);
+  justify-content: end;
+}

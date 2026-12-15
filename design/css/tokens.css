@@ -1,39 +1,103 @@
-/* Theme values live on the nearest surface. The handbook reads the same
-   custom properties as the desktop specimens, including nested previews. */
+/* Design tokens: 「银雕」 palette, type scale, u1–u10 spacing, r1–r5 radii, hit sizes,
+   motion timings and engraved-metal material shadows. Theme values live on the nearest surface
+   so nested previews read the same custom properties as the desktop window.
+   Rule (slice D0+): once D0 is merged, new tokens are append-only — never rename or delete existing tokens. */
 :root,
-[data-theme="graphite"] {
+[data-theme="graphite"],
+[data-theme="dark"] {
   color-scheme: dark;
-  --surface-base: #111111;
-  --surface-sunken: #111111;
-  --surface-main: #171717;
-  --surface-panel: #1e1e1e;
-  --surface-raised: #272727;
-  --surface-float: #292929;
-  --field-bg: #202020;
-  --field-active: #252525;
-  --button-bg: #303030;
-  --switch-off: #525252;
-  --switch-thumb: #fafafa;
-  --seg-track: #ffffff0a;
-  --seg-face: #ffffff1c;
-  --surface-hover: #ffffff0d;
-  --surface-press: #ffffff24;
-  --text-1: #ececec;
-  --text-2: #a3a3a3;
-  --text-3: #8a8a8a;
-  --text-4: #737373;
-  --line-faint: #ffffff0d;
-  --line: #ffffff14;
-  --line-strong: #ffffff2e;
-  --focus: #ffffff59;
-  --focus-glow: #ffffff0d;
-  --selected: #ffffff19;
-  --signal: #efbe73;
+
+  /* 「银雕」 surfaces */
+  --base: #101012;
+  --well: #161618;
+  --paper: #1a1a1c;
+  --layer: #202023;
+  --surface-lift: #28282b;
+  --float: #242426;
+
+  /* 「银雕」 ink */
+  --ink: #f5f5f6;
+  --body-ink: #dfdfe2;
+  --muted: #b3b3ba;
+  --dim: #94949c;
+  --off: #6e6e75;
+
+  /* 「银雕」 seams, edges & bevel lighting */
+  --seam: #ffffff11;
+  --edge: #ffffff1c;
+  --line-heavy: #ffffff38;
+  --control-edge: #84848c;
+  --field-edge: #5b5b62;
+  --rim: #ffffff09;
+  --light: #ffffff1c;
+  --shade: #0003;
+  --contact: #0006;
+
+  /* 「银雕」 interaction & overlays */
+  --hover: #ffffff0c;
+  --press: #0003;
+  --current: #ffffff12;
+  --cover: #08080ac9;
+
+  /* 「银雕」 key, accents & status */
+  --accent: #e1e1e5;
+  --key: #f1f1f2;
+  --key-hi: #ffffff;
+  --key-low: #dfdfe3;
+  --on-key: #17171a;
+  --good: #8ec7b4;
+  --bad: #eda29d;
+  --warn: #dbc29c;
+  --info: #b2c3da;
+  --violet: #c4bfda;
+  --halo: #bbcce3;
+  --mine: #2b2b2e;
+  --logo-hi: #ffffff;
+  --logo-mid: #bdbec2;
+  --logo-low: #88898c;
+  --logo-edge: #dddde0;
+  --key-glint: #ffffff42;
+  --face-shine: #ffffff0b;
+  --avatar-rim: #0004;
+  --metal: brightness(1);
+  --danger-bg: #c03638;
+  --danger-hi: #c94343;
+  --danger-low: #aa2529;
+  --danger-down: #942024;
+  --idle: #96969c;
+
+  /* Semantic aliases mapped onto 「银雕」 */
+  --surface-base: var(--base);
+  --surface-sunken: var(--well);
+  --surface-main: var(--paper);
+  --surface-panel: var(--layer);
+  --surface-raised: var(--surface-lift);
+  --surface-float: var(--float);
+  --field-bg: var(--well);
+  --field-active: var(--well);
+  --button-bg: var(--surface-lift);
+  --switch-off: var(--well);
+  --switch-thumb: var(--thumb-hi);
+  --seg-track: var(--well);
+  --seg-face: var(--surface-lift);
+  --surface-hover: var(--hover);
+  --surface-press: var(--press);
+  --text-1: var(--ink);
+  --text-2: var(--muted);
+  --text-3: var(--dim);
+  --text-4: var(--off);
+  --line-faint: var(--seam);
+  --line: var(--edge);
+  --line-strong: var(--line-heavy);
+  --focus: var(--halo);
+  --focus-glow: color-mix(in srgb, var(--halo) 25%, transparent);
+  --selected: var(--current);
+  --signal: var(--warn);
   --signal-fill: #e1a546;
-  --signal-soft: #eab25c16;
-  --signal-line: #eab25c42;
-  --danger: #ffa5ac;
-  --ok: #75d4a4;
+  --signal-soft: color-mix(in srgb, var(--warn) 12%, transparent);
+  --signal-line: color-mix(in srgb, var(--warn) 34%, transparent);
+  --danger: var(--bad);
+  --ok: var(--good);
   /* a file's kind, in its glyph's tone (.kind): calm, told apart at a glance, never the signal amber */
   --kind-folder: #c9ad7f;
   --kind-code: #a69be0;
@@ -42,45 +106,107 @@
   --kind-image: #80aedb;
   --kind-archive: #c49a80;
   --kind-other: var(--text-3);
-  --inset: #272727;
-  --shadow-tip: 0 2px 6px #00000029;
-  --shadow: 0 2px 4px #00000024, 0 8px 20px #00000030;
-  --shadow-dialog: 0 16px 48px #00000066;
-  --veil: #00000099;
+  --inset: var(--surface-lift);
+  --veil: var(--cover);
 }
-[data-theme="paper"] {
+
+[data-theme="paper"],
+[data-theme="light"] {
   color-scheme: light;
-  --surface-base: #eaeaea;
-  --surface-sunken: #ededed;
-  --surface-main: #f7f7f7;
-  --surface-panel: #ffffff;
-  --surface-raised: #ffffff;
-  --surface-float: #ffffff;
-  --field-bg: #ffffff;
-  --field-active: #ffffff;
-  --button-bg: #ffffff;
-  --switch-off: #939393;
-  --switch-thumb: #ffffff;
-  --seg-track: #0000000b;
-  --seg-face: #ffffff;
-  --surface-hover: #0000000a;
-  --surface-press: #0000001f;
-  --text-1: #1a1a1a;
-  --text-2: #5c5c5c;
-  --text-3: #6b6b6b;
-  --text-4: #8f8f8f;
-  --line-faint: #0000000a;
-  --line: #00000014;
-  --line-strong: #00000033;
-  --focus: #00000059;
-  --focus-glow: #0000000d;
-  --selected: #00000014;
-  --signal: #77500d;
+
+  /* 「银雕」 surfaces */
+  --base: #e6e6e9;
+  --well: #ececef;
+  --paper: #f8f8fa;
+  --layer: #f2f2f5;
+  --surface-lift: #ffffff;
+  --float: #fcfcfd;
+
+  /* 「银雕」 ink */
+  --ink: #151517;
+  --body-ink: #303036;
+  --muted: #4e4f55;
+  --dim: #64646c;
+  --off: #96979f;
+
+  /* 「银雕」 seams, edges & bevel lighting */
+  --seam: #19192018;
+  --edge: #19192026;
+  --line-heavy: #19192055;
+  --control-edge: #7c7c84;
+  --field-edge: #9999a2;
+  --rim: #ffffffdf;
+  --light: #ffffff;
+  --shade: #14141a13;
+  --contact: #14141e26;
+
+  /* 「银雕」 interaction & overlays */
+  --hover: #1414210a;
+  --press: #14142115;
+  --current: #ffffffeb;
+  --cover: #17171e66;
+
+  /* 「银雕」 key, accents & status */
+  --accent: #34343b;
+  --key: #212125;
+  --key-hi: #37373b;
+  --key-low: #19191c;
+  --on-key: #ffffff;
+  --good: #276754;
+  --bad: #9c383e;
+  --warn: #855921;
+  --info: #41587b;
+  --violet: #655389;
+  --halo: #43597f;
+  --mine: #eaeaed;
+  --logo-hi: #56575e;
+  --logo-mid: #27272c;
+  --logo-low: #151519;
+  --logo-edge: #77787e;
+  --key-glint: #ffffff1f;
+  --face-shine: #ffffffef;
+  --avatar-rim: #16161d44;
+  --metal: brightness(0.95) contrast(1.06);
+  --tray-hi: #797a81;
+  --tray-low: #505157;
+  --danger-bg: #b92b2f;
+  --danger-hi: #bf3738;
+  --danger-low: #a52529;
+  --danger-down: #8a1d22;
+  --idle: #686870;
+
+  /* Semantic aliases mapped onto 「银雕」 */
+  --surface-base: var(--base);
+  --surface-sunken: var(--well);
+  --surface-main: var(--paper);
+  --surface-panel: var(--layer);
+  --surface-raised: var(--surface-lift);
+  --surface-float: var(--float);
+  --field-bg: var(--well);
+  --field-active: var(--well);
+  --button-bg: var(--surface-lift);
+  --switch-off: var(--well);
+  --switch-thumb: var(--thumb-hi);
+  --seg-track: var(--well);
+  --seg-face: var(--surface-lift);
+  --surface-hover: var(--hover);
+  --surface-press: var(--press);
+  --text-1: var(--ink);
+  --text-2: var(--muted);
+  --text-3: var(--dim);
+  --text-4: var(--off);
+  --line-faint: var(--seam);
+  --line: var(--edge);
+  --line-strong: var(--line-heavy);
+  --focus: var(--halo);
+  --focus-glow: color-mix(in srgb, var(--halo) 25%, transparent);
+  --selected: #14142114;
+  --signal: var(--warn);
   --signal-fill: #ebb24f;
-  --signal-soft: #edaf341a;
-  --signal-line: #ac6a0040;
-  --danger: #a63144;
-  --ok: #11764e;
+  --signal-soft: color-mix(in srgb, var(--warn) 12%, transparent);
+  --signal-line: color-mix(in srgb, var(--warn) 34%, transparent);
+  --danger: var(--bad);
+  --ok: var(--good);
   --kind-folder: #8f6a2c;
   --kind-code: #5f4fb3;
   --kind-doc: #2f7553;
@@ -88,61 +214,102 @@
   --kind-image: #2f679e;
   --kind-archive: #8c5636;
   --kind-other: var(--text-3);
-  --inset: #f3f3f3;
-  --shadow-tip: 0 2px 6px #00000010;
-  --shadow: 0 2px 4px #00000009, 0 8px 20px #00000014;
-  --shadow-dialog: 0 4px 10px #0000000d, 0 16px 44px #0000001c;
-  --veil: #00000055;
+  --inset: var(--layer);
+  --veil: var(--cover);
 }
+
 :root {
-  /* Aliases for the independent design/explore studies. */
+  /* Aliases for independent design/explore studies. */
   --surface-canvas: var(--surface-main);
   --surface-frame: var(--surface-base);
   --dur-base: var(--step);
   --dur-fast: var(--fade);
   --ease-enter: var(--ease);
-  --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
+  --danger-soft: color-mix(in srgb, var(--bad) 12%, transparent);
   --scrim: var(--veil);
-  /* The bundled face only covers CJK. Keep native Apple fonts first and Segoe for Latin on Windows. */
+
+  /* Typography: bundled Noto Sans SC covers CJK; keep native Apple fonts first and Segoe for Latin on Windows. */
   --font-sans:
     -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI Variable", "Segoe UI Variable Text",
     "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono:
-    "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", monospace;
-  /* 400 is regular, 500 adds emphasis, and 600 is reserved for titles.
-     Reserve a title for the current destination or dialog. See Layout in the handbook. */
-  --text-xs: 12px;
-  --text-sm: 14px;
-  --text-title: 16px;
-  --line-item: 20px;
-  --line-reading: 22px;
+    "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI",
+    monospace;
+  --sans: var(--font-sans);
+  --mono: var(--font-mono);
+
+  /* 「银雕」 weights & type scale */
+  --weight-regular: 400;
+  --weight-label: 450;
   --weight-medium: 500;
-  --meta: 400 var(--text-xs)/18px var(--font-sans);
-  --item: 400 var(--text-sm)/var(--line-item) var(--font-sans);
-  --emphasis: var(--weight-medium) var(--text-sm)/var(--line-item) var(--font-sans);
-  --reading: 400 var(--text-sm)/var(--line-reading) var(--font-sans);
-  --title: 600 var(--text-title)/24px var(--font-sans);
-  --code: 400 var(--text-xs)/18px var(--font-mono);
-  --control: var(--item);
-  --heading: var(--title);
+  --weight-semibold: 600;
+  --strong: var(--weight-semibold);
+
+  --text-micro: 11px;
+  --text-meta: 12px;
+  --text-label: 13px;
+  --text-body: 14px;
+  --text-reading: 15px;
+  --text-heading: 16px;
+  --text-title: 18px;
+  --text-display: 21px;
+  --text-xs: var(--text-meta);
+  --text-sm: var(--text-body);
+
+  --line-micro: 16px;
+  --line-meta: 18px;
+  --line-label: 20px;
+  --line-body: 22px;
+  --line-reading: 24px;
+  --line-title: 26px;
+  --line-display: 29px;
+  --line-item: var(--line-label);
+
+  /* Type shorthands */
+  --micro: var(--weight-medium) var(--text-micro) / var(--line-micro) var(--font-sans);
+  --meta: var(--weight-regular) var(--text-meta) / var(--line-meta) var(--font-sans);
+  --label: var(--weight-label) var(--text-label) / var(--line-label) var(--font-sans);
+  --body: var(--weight-regular) var(--text-body) / var(--line-body) var(--font-sans);
+  --reading: var(--weight-regular) var(--text-reading) / var(--line-reading) var(--font-sans);
+  --heading: var(--strong) var(--text-heading) / var(--line-reading) var(--font-sans);
+  --title: var(--strong) var(--text-title) / var(--line-title) var(--font-sans);
+  --display: var(--strong) var(--text-display) / var(--line-display) var(--font-sans);
+  --code: var(--weight-regular) var(--text-meta) / var(--line-label) var(--font-mono);
+  --item: var(--weight-regular) var(--text-body) / var(--line-label) var(--font-sans);
+  --emphasis: var(--weight-medium) var(--text-body) / var(--line-label) var(--font-sans);
+  --control: var(--label);
   --panel-title: var(--emphasis);
   --panel-label: var(--meta);
   --numbers: tabular-nums lining-nums;
-  /* Use 4, 8, 12, 16, 24 or 32 for layout. Keep 6 and 10 inside controls. */
+
+  /* 「银雕」 spacing scale u1–u10 */
   --stroke: 1px;
-  --hair: 2px;
-  --xs: 4px;
-  --tight: 6px;
-  --sm: 8px;
+  --bevel: 3px;
+  --u1: 2px;
+  --u2: 4px;
+  --u3: 6px;
+  --u4: 8px;
+  --u5: 12px;
+  --u6: 16px;
+  --u7: 20px;
+  --u8: 24px;
+  --u9: 32px;
+  --u10: 40px;
+
+  /* Legacy semantic spacing aliases */
+  --hair: var(--u1);
+  --xs: var(--u2);
+  --tight: var(--u3);
+  --sm: var(--u4);
   --row-pad: 10px;
-  --md: 12px;
-  --lg: 16px;
-  --xl: 20px;
-  --section: 24px;
-  --margin: 32px;
+  --md: var(--u5);
+  --lg: var(--u6);
+  --xl: var(--u7);
+  --section: var(--u8);
+  --margin: var(--u9);
   --panel-pad: var(--row-pad);
   --panel-inset: calc(var(--lg) - var(--panel-pad));
-  --panel-head: 40px;
+  --panel-head: var(--u10);
   --panel-row: 36px;
   --member-size: 28px;
   /* portrait sizes (Avatar size=sm, lg, xl, 2xl); the default is --member-size */
@@ -152,28 +319,49 @@
   --avatar-2xl: 88px;
   --member-active: var(--panel-row);
   --rail-row: var(--panel-row);
-  --dialog-pad: var(--section);
-  --control-pad: var(--md);
-  --rail-pad: var(--md);
-  --chat-inset: var(--section);
-  --list-gap: var(--xs);
+  --dialog-pad: var(--u7);
+  --control-pad: var(--u5);
+  --rail-pad: var(--u5);
+  --chat-inset: var(--u8);
+  --list-gap: var(--u2);
   --task-indent: calc(var(--row-pad) + var(--xl) + var(--sm));
-  /* Nested edges share their centre with the enclosing surface. */
-  --r-inline: 4px;
-  --r-button: 8px;
-  --r-row: var(--r-button);
-  --r-card: 12px;
-  --r-menu: 10px;
+
+  /* 「银雕」 radii r1–r5 + concentric semantic aliases */
+  --r1: 4px;
+  --r2: 7px;
+  --r3: 10px;
+  --r4: 14px;
+  --r5: 18px;
+  --round: 999px;
+  --r-inline: var(--r1);
+  --r-button: var(--r2);
+  --r-row: var(--r2);
+  --r-menu: var(--r3);
+  --r-card: var(--r3);
   --r-block: var(--r-card);
-  --r-modal: 14px;
-  --seg-pad: 3px;
-  --r-segment: calc(var(--r-button) - var(--seg-pad));
-  --menu-pad: var(--xs);
+  --r-modal: var(--r4);
+  --seg-pad: var(--bevel);
+  --r-segment: var(--r2);
+  --menu-pad: var(--u2);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
-  --radius-pill: 999px;
+  --radius-pill: var(--round);
+
+  /* 「银雕」 hit sizes & structural metrics */
+  --mark: 20px;
+  --hit-s: 26px;
+  --hit: 32px;
+  --hit-l: 38px;
   --compact: 28px;
-  --regular: 32px;
+  --regular: var(--hit);
   --row: 44px;
+  --row-l: 48px;
+  --row-xl: 56px;
+  --meter: 4px;
+  --frame: 8px;
+  --grip: 10px;
+  --rail-dot: 8px;
+  --indicator: 2px;
+
   /* one level of a tree (the file tree): a chevron and the gap after it, so a row's chevron stands
    * under its parent's glyph */
   --tree-indent: calc(var(--md) + var(--sm));
@@ -194,42 +382,92 @@
   /* the conversation column: 716px, growing with a wide chat area (cqi: .conversation and
    * .group-head are the containers) up to 1040px */
   --measure: clamp(716px, 64cqi, 1040px);
-  --gutter: var(--md);
-  --focus-gap: var(--hair);
-  --focus-inside: calc(-1 * var(--hair));
+  --gutter: var(--u5);
+  --focus-gap: var(--u1);
+  --focus-inside: calc(-1 * var(--u1));
   --disabled: 0.42;
+
+  /* Stacking layers */
   --z-body: 0;
   --z-sticky: 1;
   --z-menu: 4;
   --z-dialog: 8;
   --z-toast: 12;
-  --highlight: 950ms;
-  --touch: 90ms;
-  --fade: 140ms;
-  --step: 200ms;
-  --shift: 260ms;
+
+  /* 「银雕」 motion durations & curves (no overshoot anywhere) */
+  --snap: 80ms;
+  --short: 130ms;
+  --move: 190ms;
+  --reveal: 240ms;
+  --spin: 900ms;
+  --orbit: 1150ms;
+  --touch: var(--snap);
+  --fade: var(--short);
+  --step: var(--move);
+  --shift: var(--reveal);
   --beat: 42ms;
+  --highlight: 950ms;
   /* one turn of a working mark: the member row's spinner and the arc on a working portrait */
   --live-turn: 1.4s;
-  --ease: cubic-bezier(0.18, 0.8, 0.18, 1);
-  --settle: cubic-bezier(0.22, 1, 0.36, 1);
-  --flow: cubic-bezier(0.36, 0, 0.12, 1);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --cross: cubic-bezier(0.4, 0, 0.2, 1);
+  --exit: cubic-bezier(0.4, 0, 1, 1);
+  --settle: var(--ease);
+  --flow: var(--cross);
 }
 
-/* Recompute these aliases inside nested theme previews as well as the window.
-   An inset hairline consumes no space. Only detached surfaces cast shadows. */
+/* Recompute material surfaces and shadows inside nested theme previews as well as the window. */
 :root,
 [data-theme] {
-  --edge: var(--line);
-  --field-edge: var(--line);
-  --float-edge: var(--line);
+  --on-danger: #ffffff;
+  --danger-close: #be3a41;
+  --window-close: #ff6259;
+  --window-hide: #ffbe2f;
+  --window-expand: #2acb41;
+  --thumb-hi: #ffffff;
+  --thumb-low: #e7e7e9;
+  --thumb-ink: #35363a;
+  --bright-rim: #fff4;
+  --dark-rim: #0002;
+  --black-shadow: #0004;
+  --track-shadow: #0003;
+  --track-edge: #0001;
+  --photo-well: #0d0d0fee;
+  --photo-ink: #f5f5f6;
+  --photo-muted: #bababf;
+  --photo-tool: #e7e7e9;
+  --photo-hover: #fff2;
+  --photo-surface: #333336;
+  --photo-shroud: #08080adc;
+
+  /* 「银雕」 material shadows & engraved-metal surfaces */
+  --tint: color-mix(in srgb, var(--accent) 7%, transparent);
+  --tint-edge: color-mix(in srgb, var(--accent) 24%, transparent);
+  --plane: inset 0 1px var(--rim), 0 0 0 1px var(--contact), 0 2px 5px var(--shade);
+  --raised: inset 0 1px var(--light), inset 0 0 0 1px var(--rim), 0 0 0 1px var(--contact), 0 2px 3px var(--shade);
+  --sunken: inset 0 1px 2px var(--shade), inset 0 0 0 1px var(--seam), 0 1px var(--rim);
+  --overlay: inset 0 1px var(--light), 0 0 0 1px var(--contact), 0 4px 10px var(--shade), 0 16px 48px var(--shade);
+  --key-shadow: inset 0 1px var(--key-glint), inset 0 -1px #0002, 0 0 0 1px var(--contact), 0 1px 3px var(--shade);
+  --sheen: linear-gradient(180deg, var(--face-shine), transparent 85%);
+  --control-shadow: inset 0 0 0 1px var(--control-edge), inset 0 2px var(--light), 0 1px 2px var(--shade);
+  --groove: inset 0 2px 3px var(--shade), inset 0 -1px var(--rim), 0 1px var(--rim);
+  --input-shadow: inset 0 0 0 1px var(--field-edge), var(--groove);
+  --input-hover: inset 0 0 0 1px var(--control-edge), var(--groove);
+  --surface: linear-gradient(180deg, var(--surface-lift), color-mix(in srgb, var(--surface-lift) 58%, var(--well)));
+  --focus-halo: 0 0 0 3px var(--focus-glow);
+  --field-focus: inset 0 0 0 1px var(--halo), var(--focus-halo);
+
+  /* Backward-compat aliases */
+  --float-edge: var(--contact);
   --hairline: inset 0 0 0 var(--stroke) var(--edge);
-  --field-line: inset 0 0 0 var(--stroke) var(--field-edge);
-  --field-hover: inset 0 0 0 var(--stroke) var(--line-strong);
-  --field-focus: var(--field-hover), 0 0 0 3px var(--focus-glow);
+  --field-line: var(--input-shadow);
+  --field-hover: var(--input-hover);
   --focus-ring: var(--hair) solid var(--focus);
   --float-line: 0 0 0 var(--stroke) var(--float-edge);
-  --lift-tip: var(--float-line), var(--shadow-tip);
-  --lift: var(--float-line), var(--shadow);
-  --lift-dialog: var(--float-line), var(--shadow-dialog);
+  --shadow-tip: var(--overlay);
+  --shadow: var(--overlay);
+  --shadow-dialog: var(--overlay);
+  --lift-tip: var(--overlay);
+  --lift: var(--overlay);
+  --lift-dialog: var(--overlay);
 }
