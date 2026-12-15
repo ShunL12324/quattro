@@ -182,19 +182,19 @@
 
 /* an earlier boss message keeps its line in the gap below it (inside its own box, so a row out of
  * view does not clip it), without the readers: those show under the latest one */
-.stream > .own:has(~ .own) {
+.stream > .own.earlier {
   padding-bottom: var(--section);
   margin-bottom: calc(-1 * var(--section));
 }
 
-.stream > .own:has(~ .own) .receipt {
+.stream > .own.earlier .receipt {
   position: absolute;
   right: 0;
   bottom: 0;
   margin: 0;
 }
 
-.stream > .own:has(~ .own) .read-mark {
+.stream > .own.earlier .read-mark {
   display: none;
 }
 

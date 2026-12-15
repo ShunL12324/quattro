@@ -244,7 +244,6 @@ function DocView({
   const { t } = useTranslation(["library", "common"]);
   const api = useStore((s) => s.api)!;
   const seq = useStore((s) => s.librarySeq[groupId] ?? 0);
-  const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
   const names = useStore((s) => s.members[groupId] ?? EMPTY);
   const [doc, setDoc] = useState<LibraryRead | { error: unknown } | null>(null);
   useEffect(() => {
@@ -306,7 +305,7 @@ function DocView({
         <div className="panel-quiet">{t(doc.too_large ? "tooLarge" : "noPreview")}</div>
       ) : isMarkdown(name) ? (
         <div className="doc-text">
-          <MarkdownBody text={body(doc.text)} names={new Set(names.map((m) => m.name))} cards={cards} />
+          <MarkdownBody text={body(doc.text)} names={new Set(names.map((m) => m.name))} />
         </div>
       ) : (
         <pre className="file-text">{doc.text}</pre>
