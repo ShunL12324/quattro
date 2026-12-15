@@ -157,7 +157,9 @@
   --titlebar-h: 44px;
   --rail-w: clamp(176px, 16vw, 240px);
   --panel-w: clamp(330px, 27vw, 396px);
-  --measure: 716px;
+  /* the conversation column: 716px, growing with a wide chat area (cqi: .conversation and
+   * .group-head are the containers) up to 1040px */
+  --measure: clamp(716px, 64cqi, 1040px);
   --gutter: var(--md);
   --focus-gap: var(--hair);
   --focus-inside: calc(-1 * var(--hair));
