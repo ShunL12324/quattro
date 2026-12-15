@@ -1,5 +1,5 @@
-// Add-member dialog (design/js/pages/settings.js recruit): name with the portrait it will get, role,
-// then engine · model · effort. The name is validated like the daemon's valid_name, in place.
+// Add-member dialog (Silver 40926a7 recruitForm()): live portrait beside the name input, inline
+// name validation mirroring daemon's valid_name, role, then engine · model · effort.
 import type { KeyboardEvent } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +8,7 @@ import { Avatar } from "../../design";
 import { errorText } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
-import { DialogFoot, Field } from "../../ui/Form";
+import { DialogFoot, Field, Help } from "../../ui/Form";
 import { useDefaultEngine } from "./models";
 import { type Setup, SetupFields } from "./setup";
 export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => void }) {
@@ -61,14 +61,15 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
         />
       }
     >
-      <Field
-        label={t("recruit.name")}
-        htmlFor="recruit-name"
-        help={t("recruit.nameHelp")}
-        error={nameErr ?? (err || null)}
-      >
-        <div className="input-row">
-          <Avatar seed={name || undefined} size="sm" />
+      <div className="recruit-heading">
+        <div className="recruit-portrait">
+          <Avatar seed={name || undefined} size="xl" />
+        </div>
+        <div className="recruit-name-field">
+          <label className="lbl" htmlFor="recruit-name">
+            {t("recruit.name")}
+            <Help label={t("recruit.name")} text={t("recruit.nameHelp")} />
+          </label>
           <input
             id="recruit-name"
             className="input"
@@ -82,8 +83,13 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
             }}
             onKeyDown={onEnter}
           />
+          {(nameErr || err) && (
+            <span className="help error" role="alert">
+              {nameErr ?? err}
+            </span>
+          )}
         </div>
-      </Field>
+      </div>
       <Field label={t("recruit.role")} htmlFor="recruit-role">
         <input
           id="recruit-role"
