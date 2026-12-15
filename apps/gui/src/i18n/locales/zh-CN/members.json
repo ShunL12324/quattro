@@ -22,7 +22,6 @@
     "actions": "成员操作"
   },
   "page": {
-    "back": "返回对话",
     "gone": "这个成员已经不在群里了；下面是它的运行记录",
     "recentRuns": "最近运行",
     "noRuns": "还没有运行记录",
@@ -33,7 +32,6 @@
     "newSession": "新会话",
     "newSessionDone": "已开启新会话",
     "dismiss": "移出群",
-    "membership": "群成员",
     "dismissTitle": "将 {{name}} 移出群？",
     "dismissBody": "它正在跑的一轮会停止；它负责的卡片保留原负责人，需要负责人改派；聊天记录保留。",
     "olderRuns": "更早的运行",
@@ -41,7 +39,6 @@
     "runLog": "运行日志",
     "settings": "成员设置",
     "noRole": "未填写",
-    "viewLog": "查看日志",
     "editRole": "编辑职责"
   },
   "run": {

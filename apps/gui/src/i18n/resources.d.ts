@@ -605,7 +605,6 @@ export interface Resources {
       "actions": "Member actions";
     };
     "page": {
-      "back": "Back to chat";
       "gone": "This member has left the group; its runs are below.";
       "recentRuns": "Recent runs";
       "noRuns": "No runs yet";
@@ -616,7 +615,6 @@ export interface Resources {
       "newSession": "New session";
       "newSessionDone": "New session started";
       "dismiss": "Remove from group";
-      "membership": "Group membership";
       "dismissTitle": "Remove {{name}} from the group?";
       "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
       "olderRuns": "Older runs";
@@ -624,7 +622,6 @@ export interface Resources {
       "runLog": "Run log";
       "settings": "Member settings";
       "noRole": "Not set";
-      "viewLog": "View log";
       "editRole": "Edit role";
     };
     "run": {

@@ -12,7 +12,7 @@ import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
-import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds } from "../runs/format";
+import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { useModels } from "./models";
@@ -184,7 +184,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
   };
 
   const runList = (
-    <section className="sheet stack runs">
+    <section className="panel-card stack runs">
       <div className="spread">
         <h2>{t("page.recentRuns")}</h2>
       </div>
@@ -292,11 +292,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         : m.status === "stopped"
           ? t("list.stopped")
           : waiting
-            ? waiting.kind === "boss"
-              ? t("waiting.boss")
-              : waiting.kind === "review"
-                ? t("waiting.review")
-                : t("waiting.wakeup")
+            ? waitingText(waiting)
             : t("idle.plain");
   const lastContext =
     m.status !== "working" && runs[0]?.context && runs[0].engine === m.engine && m.session_id ? runs[0].context : null;
@@ -314,7 +310,9 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                 {t("common:role.lead")}
               </span>
             )}
-            <span className={`profile-status profile-status--${statusTone}`}>{statusLabel}</span>
+            <span className={`profile-status profile-status--${statusTone}`} title={statusLabel}>
+              {statusLabel}
+            </span>
           </div>
           <div className="profile-meta">
             {editingRole ? (
@@ -356,7 +354,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       </div>
 
       {(m.status === "error" || m.status === "stopped") && (
-        <section className="sheet profile-banner">
+        <section className="panel-card profile-banner">
           <div className="row-setting spread">
             <span className={`profile-state ${m.status === "error" ? "alert" : "dim"}`}>
               <Icon name={m.status === "error" ? "warning" : "stop"} size={16} />
@@ -371,25 +369,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
       )}
 
       <div className="profile-grid">
-        <div className="stack">
-          <section className="sheet stack">
-            <h2>{t("page.settings")}</h2>
-            <MemberConfigRows groupId={groupId} m={m} />
-            <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
-              <button
-                type="button"
-                className="btn mini session-reset"
-                disabled={busyAct !== null}
-                onClick={() => void act("reset")}
-              >
-                <Icon name={resetDone ? "check" : "retry"} size={14} />
-                {resetDone ? t("page.newSessionDone") : t("page.newSession")}
-              </button>
-            </SettingRow>
-          </section>
-        </div>
-
-        <div className="stack">
+        <div className="profile-activity stack">
           {m.status === "working" && (
             <CurrentRun
               groupId={groupId}
@@ -400,7 +380,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             />
           )}
           {lastContext && (
-            <section className="sheet context-sheet stack">
+            <section className="panel-card context-sheet stack">
               <div className="spread">
                 <b>{t("chat:run.usage.context")}</b>
                 <span className="meta">
@@ -416,6 +396,24 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             </section>
           )}
           {runList}
+        </div>
+
+        <div className="profile-settings stack">
+          <section className="panel-card stack">
+            <h2>{t("page.settings")}</h2>
+            <MemberConfigRows groupId={groupId} m={m} />
+            <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
+              <button
+                type="button"
+                className="btn mini session-reset"
+                disabled={busyAct !== null}
+                onClick={() => void act("reset")}
+              >
+                <Icon name={resetDone ? "check" : "retry"} size={14} />
+                {resetDone ? t("page.newSessionDone") : t("page.newSession")}
+              </button>
+            </SettingRow>
+          </section>
         </div>
       </div>
     </div>
@@ -440,7 +438,7 @@ function CurrentRun({
   const { t } = useTranslation("members");
   const { run, recent } = useLiveRun(groupId, m, true);
   return (
-    <section className="sheet stack">
+    <section className="panel-card stack">
       <div className="spread wrap">
         <h2>{t("page.current")}</h2>
         {run && <RunMetrics run={run} />}
