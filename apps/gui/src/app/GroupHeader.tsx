@@ -93,7 +93,8 @@ export function GroupHeader() {
   ];
 
   return (
-    <header className="group-head">
+    // the header row is the window's title bar here: it drags the window (its buttons still click)
+    <header className="group-head" data-tauri-drag-region="deep">
       <div className="heading-in" ref={inner}>
         <h2 className="clip" title={group.name}>
           {group.name}
@@ -141,7 +142,7 @@ export function ReaderHeader({
 }) {
   const { t } = useTranslation("app");
   return (
-    <header className="group-head reader-head">
+    <header className="group-head reader-head" data-tauri-drag-region="deep">
       <div className="heading-in reader-head-in">
         <button
           type="button"

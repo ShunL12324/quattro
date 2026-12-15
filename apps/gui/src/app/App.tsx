@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { iconMotion } from "../design/helpers";
+import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
@@ -65,6 +66,58 @@ function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+/**
+ * A side panel's laid-out state, which follows the asked one through a slide (#602). Closing slides
+ * the panel away first and changes the layout after; opening changes the layout first and slides the
+ * panel in. The panel moves on the compositor (transform, opacity, clip): the conversation is laid
+ * out once per toggle, never per frame. Reduced motion: at once.
+ * `frames(els)`: the keyframes of the panel's elements in place and away.
+ */
+function usePanelMotion(
+  open: boolean,
+  els: () => Element[],
+  frames: (els: Element[]) => [Keyframe, Keyframe],
+): boolean {
+  const [shown, setShown] = useState(open);
+  // opening (or anything under reduced motion) changes the layout at once
+  if (open !== shown && (open || reduced())) setShown(open);
+  const was = useRef(shown);
+  const leaving = useRef<Animation[]>([]);
+  const slide = (targets: Element[], frames: Keyframe[], fill: FillMode) =>
+    targets.map((el) => el.animate(frames, { duration: ms("shift"), easing: token("flow"), fill }));
+  // closing: slide away, then change the layout (the slide is held at its end until then, so the
+  // panel does not flash back for a frame)
+  useLayoutEffect(() => {
+    if (open || !shown) return;
+    const targets = els();
+    const runs = slide(targets, frames(targets), "forwards");
+    leaving.current = runs;
+    let live = true;
+    void Promise.all(runs.map((r) => r.finished)).then(
+      () => live && setShown(false),
+      () => {},
+    );
+    return () => {
+      live = false;
+      if (leaving.current === runs) runs.forEach((r) => r.cancel());
+    };
+  }, [open, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the layout changed: a closed panel drops its held slide; an opened one slides in
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = shown;
+    if (!shown) {
+      leaving.current.forEach((r) => r.cancel());
+      leaving.current = [];
+      return;
+    }
+    if (before || reduced()) return;
+    const targets = els();
+    slide(targets, frames(targets).reverse(), "backwards");
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  return shown;
+}
+
 export default function App() {
   const { t } = useTranslation(["app", "common"]);
   const [boot, setBoot] = useState<string | null>(null);
@@ -98,7 +151,26 @@ export default function App() {
     setWasNarrow(narrow);
     setNarrowExpanded(false);
   }
-  const railCompact = narrow ? !narrowExpanded : manualCompact;
+  const railAsked = narrow ? !narrowExpanded : manualCompact;
+  // the rail narrows to its icon column: the wide rail (and its brand) clipped from the right
+  const railCompact = !usePanelMotion(
+    !railAsked,
+    () => [...(appRef.current?.querySelectorAll(".rail, .titlebar .brand") ?? [])],
+    (els) => {
+      const narrowRail = parseFloat(getComputedStyle(els[0]).getPropertyValue("--rail-compact"));
+      const cut = Math.max(0, els[0].getBoundingClientRect().width - narrowRail);
+      return [{ clipPath: "inset(0 0px 0 0)" }, { clipPath: `inset(0 ${cut}px 0 0)` }];
+    },
+  );
+  // the right panel slides out of its place to the right, and back in
+  const dockShown = usePanelMotion(
+    panelOpen,
+    () => [...(appRef.current?.querySelectorAll(".side-dock") ?? [])],
+    () => [
+      { translate: "0 0", opacity: 1 },
+      { translate: "100% 0", opacity: 0 },
+    ],
+  );
 
   const toggleRail = useCallback(() => {
     if (narrow) {
@@ -232,7 +304,7 @@ export default function App() {
       className={[
         "desktop app",
         railCompact ? "compact" : "",
-        !panel || !panelOpen ? "no-panel panel-off" : "",
+        !panel || !dockShown ? "no-panel panel-off" : "",
         reading ? "reading" : "",
         hasCaption ? "has-caption" : "",
         inTauri && isMac ? "is-mac" : "",
@@ -240,16 +312,19 @@ export default function App() {
         .filter(Boolean)
         .join(" ")}
       style={desktopStyle}
+      // the title bar floats over the columns and lets clicks through, so the window drags from what
+      // lies under it: the frame and the gaps between planes (here), and each column's header row
+      data-tauri-drag-region
     >
       <TitleBar railCompact={railCompact} onToggleRail={toggleRail} />
       {panel && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
-        <div className={`columns ${reading ? "reading" : ""} ${panel ? "" : "single"}`}>
+        <div className={`columns ${reading ? "reading" : ""} ${panel ? "" : "single"}`} data-tauri-drag-region>
           <Rail onOpenInbox={handleOpenInbox} />
           {!head ? (
-            <div className="main-card blank-card plane">
-              <section className="main-body">
+            <div className="main-card blank-card plane" data-tauri-drag-region>
+              <section className="main-body" data-tauri-drag-region>
                 {boot ? (
                   <BootFailure error={boot} onRetry={retryBoot} retrying={retryingBoot} />
                 ) : !groupsLoaded ? (
@@ -303,7 +378,7 @@ export default function App() {
           )}
           {panel && (
             <>
-              <div className="panel-col side-dock" inert={!panelOpen}>
+              <div className="panel-col side-dock" inert={!panelOpen} data-tauri-drag-region>
                 <GroupViews groupId={active} view={CachedPanel} />
               </div>
               {panelOpen && (
