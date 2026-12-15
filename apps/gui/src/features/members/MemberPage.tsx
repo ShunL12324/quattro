@@ -12,6 +12,7 @@ import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
+import { Unfold } from "../../ui/Unfold";
 import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
@@ -193,12 +194,14 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
           {runs.map((r) => (
             <div key={r.id} className="turn">
               <RunRow run={r} open={openRun === r.id} onToggle={() => toggleLog(r.id)} />
-              {openRun === r.id && logText !== null && (
-                <RunLog
-                  text={logText}
-                  earlier={earliestShown ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
-                />
-              )}
+              <Unfold open={openRun === r.id && logText !== null}>
+                {logText !== null && (
+                  <RunLog
+                    text={logText}
+                    earlier={earliestShown ? { load: () => void loadEarlier(), busy: loadingEarlier } : undefined}
+                  />
+                )}
+              </Unfold>
             </div>
           ))}
         </div>

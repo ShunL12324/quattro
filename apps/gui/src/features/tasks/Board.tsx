@@ -10,6 +10,7 @@ import { animate, arrive, delay, ms, reduced, roll } from "../../design/motion";
 import { type Card, type CardStatus, type Member } from "../../lib/api";
 import { actions, DONE_PAGE, EMPTY, stageCards, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskRow } from "./TaskRow";
 
@@ -78,7 +79,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
                 </button>
               )}
             </div>
-            {open && shown.length > 0 && (
+            <Unfold open={open && shown.length > 0}>
               <div className="board-stage-list">
                 {shown.map((c) => (
                   <TaskRow key={c.id} card={c} cards={cards} members={members} forms={forms} busy={busy} />
@@ -90,7 +91,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
                   </button>
                 )}
               </div>
-            )}
+            </Unfold>
           </section>
         );
       })}

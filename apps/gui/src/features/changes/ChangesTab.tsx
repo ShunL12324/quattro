@@ -14,6 +14,7 @@ import { actions, EMPTY, groupChanges, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
 import { Detail } from "../panel/Detail";
 import { DiffView } from "./Diff";
 
@@ -226,7 +227,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                 </span>
               </button>
 
-              {isExpanded && (
+              <Unfold open={isExpanded}>
                 <div className="branch-body">
                   {r.files.map((f) => {
                     const letter = statusLetter(f.status);
@@ -416,7 +417,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                     </>
                   )}
                 </div>
-              )}
+              </Unfold>
             </section>
           );
         })}

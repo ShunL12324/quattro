@@ -693,6 +693,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* it opens from display:none (hidden), which restarts this; closing is instant */
+  animation: arrive var(--step) var(--ease);
 }
 
 .main-body {

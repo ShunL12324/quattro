@@ -22,6 +22,7 @@ import { Dialog } from "../../ui/Dialog";
 import { KindIcon } from "../../ui/KindIcon";
 import { Tally } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
 import { Organizer } from "./Organizer";
@@ -436,7 +437,9 @@ function DocView({
         )
       }
     >
-      {versions && ready && <Versions groupId={groupId} doc={ready} onRestored={() => setVersions(false)} />}
+      <Unfold open={versions && !!ready}>
+        {ready && <Versions groupId={groupId} doc={ready} onRestored={() => setVersions(false)} />}
+      </Unfold>
       {doc === null ? (
         <div className="panel-quiet">{t("loading")}</div>
       ) : "error" in doc ? (
