@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Card, type Member } from "../../lib/api";
-import { getReaderTools, setReaderHost } from "../panel/reader";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
@@ -16,68 +15,72 @@ const openCardSpy = vi.fn();
 const closeTaskSpy = vi.fn();
 const setStageOpenSpy = vi.fn();
 
-const MEMBERS: Member[] = [
-  { name: "lead", role: "Lead", engine: "claude", status: "idle", is_lead: true } as Member,
-  { name: "iris", role: "Design", engine: "codex", status: "working", is_lead: false } as Member,
-  { name: "mira", role: "Frontend", engine: "claude", status: "idle", is_lead: false } as Member,
-];
+// the fixtures are hoisted with the vi.mock factories that read them
+const { MEMBERS, CARDS } = vi.hoisted(() => {
+  const MEMBERS: Member[] = [
+    { name: "lead", role: "Lead", engine: "claude", status: "idle", is_lead: true } as Member,
+    { name: "iris", role: "Design", engine: "codex", status: "working", is_lead: false } as Member,
+    { name: "mira", role: "Frontend", engine: "claude", status: "idle", is_lead: false } as Member,
+  ];
 
-const CARDS: Card[] = [
-  {
-    id: 10,
-    group_id: 1,
-    title: "Parent task",
-    body: "Original body",
-    status: "doing",
-    flags: [],
-    assignee: "iris",
-    parent: null,
-    children: [11, 12],
-    after: [],
-    waiting_on: [],
-    unblocks: [],
-    usage: null,
-    created_by: "lead",
-    created_at: "2026-12-15T10:00:00Z",
-    updated_at: "2026-12-15T10:05:00Z",
-  },
-  {
-    id: 11,
-    group_id: 1,
-    title: "Open subtask",
-    body: "",
-    status: "todo",
-    flags: ["blocked"],
-    assignee: "mira",
-    parent: 10,
-    children: [],
-    after: [9],
-    waiting_on: [9],
-    unblocks: [],
-    usage: null,
-    created_by: "lead",
-    created_at: "2026-12-15T10:01:00Z",
-    updated_at: "2026-12-15T10:01:00Z",
-  },
-  {
-    id: 12,
-    group_id: 1,
-    title: "Done subtask",
-    body: "",
-    status: "done",
-    flags: [],
-    assignee: "iris",
-    parent: 10,
-    children: [],
-    after: [],
-    waiting_on: [],
-    unblocks: [],
-    usage: null,
-    created_by: "lead",
-    created_at: "2026-12-15T10:01:00Z",
-    updated_at: "2026-12-15T10:02:00Z",
-  },
-];
+  const CARDS: Card[] = [
+    {
+      id: 10,
+      group_id: 1,
+      title: "Parent task",
+      body: "Original body",
+      status: "doing",
+      flags: [],
+      assignee: "iris",
+      parent: null,
+      children: [11, 12],
+      after: [],
+      waiting_on: [],
+      unblocks: [],
+      usage: null,
+      created_by: "lead",
+      created_at: "2026-12-15T10:00:00Z",
+      updated_at: "2026-12-15T10:05:00Z",
+    },
+    {
+      id: 11,
+      group_id: 1,
+      title: "Open subtask",
+      body: "",
+      status: "todo",
+      flags: ["blocked"],
+      assignee: "mira",
+      parent: 10,
+      children: [],
+      after: [9],
+      waiting_on: [9],
+      unblocks: [],
+      usage: null,
+      created_by: "lead",
+      created_at: "2026-12-15T10:01:00Z",
+      updated_at: "2026-12-15T10:01:00Z",
+    },
+    {
+      id: 12,
+      group_id: 1,
+      title: "Done subtask",
+      body: "",
+      status: "done",
+      flags: [],
+      assignee: "iris",
+      parent: 10,
+      children: [],
+      after: [],
+      waiting_on: [],
+      unblocks: [],
+      usage: null,
+      created_by: "lead",
+      created_at: "2026-12-15T10:01:00Z",
+      updated_at: "2026-12-15T10:02:00Z",
+    },
+  ];
+  return { MEMBERS, CARDS };
+});
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k }),
@@ -126,7 +129,6 @@ vi.mock("../../lib/store", () => {
 });
 
 let host: HTMLDivElement | null = null;
-let readerHost: HTMLDivElement | null = null;
 let root: ReturnType<typeof createRoot> | null = null;
 const openPopovers = new WeakSet<Element>();
 
@@ -163,10 +165,6 @@ beforeEach(() => {
     if (sel === ":popover-open") return openPopovers.has(this);
     return origMatches.call(this, sel);
   });
-
-  readerHost = document.createElement("div");
-  document.body.append(readerHost);
-  setReaderHost(readerHost);
 });
 
 afterEach(() => {
@@ -175,11 +173,8 @@ afterEach(() => {
     act(() => root!.unmount());
     root = null;
   }
-  setReaderHost(null);
   host?.remove();
   host = null;
-  readerHost?.remove();
-  readerHost = null;
 });
 
 function render(ui: React.ReactNode) {
@@ -243,16 +238,14 @@ describe("Silver D6 tasks", () => {
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
   });
 
-  it("ticks subtasks, edits title/body, and hands over via TaskDetail in the reader", async () => {
-    render(<TaskDetail card={CARDS[0]} />);
+  it("ticks subtasks, edits title/body, and hands over via TaskDetail in its modal", async () => {
+    const dialog = render(<TaskDetail card={CARDS[0]} />);
 
-    // Subtask checkboxes + flags rendered inside the main-area reader host with SVG tree joints
-    const checkboxes = [...readerHost!.querySelectorAll<HTMLButtonElement>(".subtask-line [role=checkbox]")];
+    // Subtask checkboxes + flags rendered inside the modal with SVG tree joints
+    const checkboxes = [...dialog.querySelectorAll<HTMLButtonElement>(".subtask-line [role=checkbox]")];
     expect(checkboxes).toHaveLength(2);
-    expect(readerHost!.querySelectorAll(".subtask-line .tree-joint svg.elbow")).toHaveLength(2);
-    const subFlags = [...readerHost!.querySelectorAll('.subtask-line[data-sub="11"] .task-flag')].map(
-      (n) => n.textContent,
-    );
+    expect(dialog.querySelectorAll(".subtask-line .tree-joint svg.elbow")).toHaveLength(2);
+    const subFlags = [...dialog.querySelectorAll('.subtask-line[data-sub="11"] .task-flag')].map((n) => n.textContent);
     expect(subFlags).toEqual(["common:flag.blocked", "waitsOn"]);
 
     await act(async () => checkboxes[0].click());
@@ -261,12 +254,8 @@ describe("Silver D6 tasks", () => {
     await act(async () => checkboxes[1].click());
     expect(updateCardSpy).toHaveBeenCalledWith(1, 12, { status: "todo" });
 
-    // Render the reader tools registered by <Detail> to verify Edit and Hand over submenu
-    const toolsHost = document.createElement("div");
-    document.body.append(toolsHost);
-    const toolsRoot = createRoot(toolsHost);
-    act(() => toolsRoot.render(<>{getReaderTools()}</>));
-
+    // The modal's title-row tools: Edit and the Hand over submenu
+    const toolsHost = dialog.querySelector<HTMLElement>(".modal-title-tools")!;
     const moreBtn = toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!;
     act(() => moreBtn.click());
     const handOverItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="handover"]')!;
@@ -278,7 +267,6 @@ describe("Silver D6 tasks", () => {
     // Re-render TaskDetail with updated title/body (e.g. F2 rename or agent edit) before opening Edit
     const updatedCard: Card = { ...CARDS[0], title: "Fresh title", body: "Fresh body" };
     act(() => root!.render(<TaskDetail card={updatedCard} />));
-    act(() => toolsRoot.render(<>{getReaderTools()}</>));
 
     // Open Edit task from Actions menu: verify fresh values and changed-only PATCH
     updateCardSpy.mockClear();
@@ -286,8 +274,8 @@ describe("Silver D6 tasks", () => {
     const editItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!;
     act(() => editItem.click());
 
-    const titleField = readerHost!.querySelector<HTMLInputElement>(".task-editor input.input")!;
-    const bodyField = readerHost!.querySelector<HTMLTextAreaElement>(".task-editor textarea.input")!;
+    const titleField = dialog.querySelector<HTMLInputElement>(".task-editor input.input")!;
+    const bodyField = dialog.querySelector<HTMLTextAreaElement>(".task-editor textarea.input")!;
     expect(titleField.value).toBe("Fresh title");
     expect(bodyField.value).toBe("Fresh body");
 
@@ -297,12 +285,9 @@ describe("Silver D6 tasks", () => {
       setInput.call(titleField, "Updated title");
       titleField.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const saveBtn = readerHost!.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!;
+    const saveBtn = dialog.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!;
     await act(async () => saveBtn.click());
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Updated title" });
-
-    act(() => toolsRoot.unmount());
-    toolsHost.remove();
   });
 
   it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
