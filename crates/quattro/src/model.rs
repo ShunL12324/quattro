@@ -65,6 +65,10 @@ pub struct Member {
     /// What an idle member waits on (crate::waiting); `None` while it works, or when nothing.
     #[serde(default)]
     pub waiting: Option<Waiting>,
+    /// The tokens of all its finished turns, as the app shows the member (App::with_tokens); the app
+    /// adds the running turn's. `None` when no turn reported any, or not filled in (not stored).
+    #[serde(default)]
+    pub tokens_total: Option<i64>,
 }
 
 /// What a member between turns waits on, from what the daemon knows (crate::waiting).

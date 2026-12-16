@@ -1,17 +1,17 @@
-// The members, one row each (design/js/pages/team.js members()): portrait, name, and on the right
-// what is unusual. A working member's row shows its steps and tokens with its mark and time. Every row
-// unfolds in place (one at a time): a working member into its current action, which carries the
-// counts while open, and its earlier steps; any other into its role and what it waits for or how long
-// it has been idle. Every card ends with the model and context and 成员详情 (the member's page, run
-// log included); a working card also with 停止本轮.
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+// The members, one line each (vega's option A, #621/#622): a glance tells who works, waits or is
+// stuck, without unfolding anything.
+// - working: the current command and how long, then steps · this turn · total tokens;
+// - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
+// - idle: name and role; error: the result and 重试 (only then); stopped: the result.
+// Hovering or focusing a working row shows its whole command and the steps before it; a click or
+// Enter opens the member's page (a modal, #617); right-click or Shift+F10: mention, page, run log, stop.
+import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { reduced } from "../../design/motion";
 import i18n from "../../i18n";
-import { ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
-import { focusComposer } from "../../lib/focus";
+import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
+import { focusComposer, jumpToMessage } from "../../lib/focus";
 import { roleLabel } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -19,8 +19,8 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
-import { countText, currentAction, useLastRun, useLiveRun, waitingText } from "../runs/format";
-import { ModelRow, Progress, RunCounts } from "../runs/RunParts";
+import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
+import { ActionLine } from "../runs/RunParts";
 
 export function MemberList({
   groupId,
@@ -34,7 +34,6 @@ export function MemberList({
   onAdd: () => void;
 }) {
   const { t } = useTranslation("members");
-  const [open, setOpen] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   // the scroll fades: at the top once scrolled, at the bottom while there is more
   const edges = () => {
@@ -50,7 +49,7 @@ export function MemberList({
     watch.observe(el);
     for (const row of el.children) watch.observe(row);
     return () => watch.disconnect();
-  }, [members, open]);
+  }, [members]);
   return (
     <>
       {/* the title stays in view; only the rows below it scroll */}
@@ -68,70 +67,40 @@ export function MemberList({
         className="team-list"
         aria-label={t("list.title")}
         onScroll={edges}
-        // the viewport is sized from the collapsed rows (at least six), so an opening card scrolls
-        // the list and never moves the tabs below (design/css/tasks.css)
+        // the viewport is sized from the rows (at least six), so the tabs below keep their place
         style={{ "--team-count": members.length } as CSSProperties}
       >
         {members.map((m) => (
-          <MemberRow
-            key={m.id}
-            groupId={groupId}
-            m={m}
-            form={forms[m.name]}
-            open={open === m.name}
-            onToggle={() => setOpen((cur) => (cur === m.name ? null : m.name))}
-          />
+          <MemberRow key={m.id} groupId={groupId} m={m} form={forms[m.name]} />
         ))}
       </section>
     </>
   );
 }
 
-function MemberRow({
-  groupId,
-  m,
-  form,
-  open,
-  onToggle,
-}: {
-  groupId: number;
-  m: Member;
-  form?: string;
-  open: boolean;
-  onToggle: () => void;
-}) {
+/** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
+const PEEK_DELAY = 300;
+
+function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: string }) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
   const working = m.status === "working";
   const waiting = waitingOf(m);
-  const { run, recent } = useLiveRun(groupId, m, open);
-  // every row unfolds; a working member whose turn is known shows that turn
+  const [peek, setPeek] = useState(false);
+  // the earlier steps are read only while the peek is open
+  const { run, recent } = useLiveRun(groupId, m, peek);
   const live = working && run !== undefined;
-  const shown = open;
-  const last = useLastRun(groupId, m, open && !live);
-  const row = useRef<HTMLElement>(null);
-  const summaryRef = useRef<HTMLButtonElement>(null);
+  const main = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (!shown || !el) return;
-    fit(el);
-    // the card is fitted again when the window, the panel or the card's content changes size
-    let frame = 0;
-    const refit = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fit(el, false));
-    };
-    const watch = new ResizeObserver(refit);
-    const panel = el.closest(".panel");
-    if (panel) watch.observe(panel);
-    for (const part of el.querySelectorAll(".member-body > *, .progress > *")) watch.observe(part);
-    return () => {
-      cancelAnimationFrame(frame);
-      watch.disconnect();
-    };
-  }, [shown]);
+  // its page is open (a modal over the window): the row stays marked meanwhile
+  const profiled = useStore((s) => s.view === "member" && s.focusMember === m.name);
+  // a decision without a card: the question it asked
+  const ask = useStore((s) =>
+    waiting?.kind === "boss" && waiting.card === null
+      ? (s.asks[groupId] ?? []).filter((a) => a.sender === m.name).pop()
+      : undefined,
+  );
   const act = async (a: "stop" | "retry") => {
     setBusy(true);
     try {
@@ -150,12 +119,19 @@ function MemberRow({
     actions.setView("chat");
     requestAnimationFrame(focusComposer);
   };
+  const open = () => actions.setView("member", m.name);
+  // 待你决定: the card it waits on, or the question it asked
+  const decide = () => {
+    if (waiting?.card != null) actions.openCard(waiting.card);
+    else if (ask) void jumpToMessage(groupId, ask.id);
+    else open();
+  };
   const contextItems: Action[] = [
-    { id: "profile", label: t("live.profile"), icon: "person", onSelect: () => actions.setView("member", m.name) },
     { id: "mention", label: t("live.mention", { name: m.name }), icon: "at", onSelect: mention },
+    { id: "profile", label: t("live.profile"), icon: "person", onSelect: open },
     { id: "log", label: t("live.log"), icon: "run", onSelect: () => actions.showMemberLog(m.name) },
   ];
-  if (working) {
+  if (working)
     contextItems.push({
       id: "stop",
       label: t("live.stop"),
@@ -165,155 +141,158 @@ function MemberRow({
       disabled: busy,
       onSelect: () => void act("stop"),
     });
-  } else if (m.status === "error") {
-    contextItems.push({
-      id: "retry",
-      label: t("common:action.retry"),
-      icon: "retry",
-      separatorBefore: true,
-      disabled: busy,
-      onSelect: () => void act("retry"),
-    });
-  }
+
   const role = roleLabel(m);
-  const current = currentAction(m);
   const engine = ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine;
-  // one line for every state: name, then a dot (solid working, hollow waiting) and a rough time;
-  // who it is and what it does are in the tip, the details when it unfolds
-  const doing = current ? `${i18n.t(`chat:run.now.${current.kind}`)} ${current.target}`.trim() : "";
-  // the marks are icons only: the tip says what they mean ("已工作 8 分钟", "已等 5 小时", "8 分钟后唤醒")
-  const now = useNow(open || live || !!waiting, 60_000);
+  const now = useNow(live || !!waiting, 60_000);
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
-  const hint = [
-    m.name,
-    role,
-    engine,
-    since,
-    live ? doing : waiting ? waitingText(waiting) : "",
-    live ? countText(run) : "",
-  ]
+  const hint = [m.name, role, engine, since, live ? countText(run) : waiting ? waitingText(waiting) : ""]
     .filter(Boolean)
     .join(" · ");
-  const state = waiting ? "waiting" : working ? "working" : "";
-  const value = state ? (
-    <span className={`member-state ${waiting?.kind === "boss" ? "attention" : ""}`}>
-      {live && <RunCounts run={run} inRow />}
-      <StatusMark state={state} />
-      {live ? (
-        <Elapsed since={run.started_at} />
-      ) : waiting ? (
-        <WaitedTime w={waiting} />
-      ) : (
-        <span className="member-preparing">{t("chat:run.preparing")}</span>
-      )}
-    </span>
-  ) : m.status === "error" || m.status === "stopped" ? (
-    // the row's outcome; the open card says it in its body instead (design/css/tasks.css)
-    <span className={`line member-outcome ${m.status === "error" ? "alert" : ""}`}>
-      <Icon name={m.status === "error" ? "warning" : "stop"} size={14} />
-      {t(m.status === "error" ? "list.error" : "list.stopped")}
-    </span>
-  ) : null;
-  // its page is open (a modal over the window): the row stays marked meanwhile
-  const profiled = useStore((s) => s.view === "member" && s.focusMember === m.name);
-  const idleFor = last?.ended_at ? Math.max(0, (now - Date.parse(last.ended_at)) / 1000) : null;
+  const state = working ? "working" : waiting ? "waiting" : m.status;
+  const turnTokens = live && run.tokens ? tokenSum(run.tokens) : null;
+  // the finished turns and the running one; left out when neither reported any (never a zero)
+  const total = m.tokens_total == null && turnTokens === null ? null : (m.tokens_total ?? 0) + (turnTokens ?? 0);
+
+  // the peek: a working row, hovered a moment or focused
+  const timer = useRef(0);
+  const show = () => {
+    window.clearTimeout(timer.current);
+    if (working) timer.current = window.setTimeout(() => setPeek(true), PEEK_DELAY);
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setPeek(false);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const peeking = peek && working;
+
   return (
     <article
-      ref={row}
-      className={`member ${state} ${shown ? "open" : ""}`}
+      className={`member ${state}`}
       aria-current={profiled ? "true" : undefined}
       data-status={live ? "live" : m.status}
+      onPointerEnter={show}
+      onPointerLeave={hide}
       onContextMenu={(e) => {
         e.preventDefault();
+        hide();
         setMenuPos({ x: e.clientX, y: e.clientY });
       }}
     >
       <button
-        ref={summaryRef}
+        ref={main}
         type="button"
         className="member-summary"
-        aria-expanded={shown}
-        onClick={onToggle}
+        onClick={open}
+        onFocus={() => working && setPeek(true)}
+        onBlur={hide}
         onKeyDown={(e) => {
+          if (e.key === "Escape" && peeking) {
+            e.preventDefault();
+            hide();
+            return;
+          }
           if (!isContextMenuKey(e)) return;
           e.preventDefault();
+          hide();
           setMenuPos(anchorFromElement(e.currentTarget));
         }}
-        {...tip(hint)}
+        {...(working ? { "aria-describedby": peekId(groupId, m.name) } : tip(hint))}
       >
         <span className="portrait">
-          <Avatar form={form} size="md" />
+          <Avatar form={form} size="md" working={working} />
         </span>
-        <b className="clip">{m.name}</b>
-        {m.is_lead && (
-          <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
-            <Icon name="crown" size={14} />
-          </span>
-        )}
-        {/* an open card that is not working names the role beside the name (shown only open) */}
-        {!live && m.role && !(m.is_lead && m.role === t("common:role.lead")) && (
-          <small className="member-role clip">{m.role}</small>
-        )}
-        {/* a state pushes itself to the end (.member-state); other values follow a filler */}
-        {!state && <span className="fill" />}
-        {value}
-      </button>
-      <div className="unfold" inert={!shown}>
-        <div>
-          <div className="member-body stack">
-            {live ? (
-              <Progress run={run} recent={recent} current={current} />
-            ) : (
-              <div className="progress stack">
-                {waiting ? (
-                  <WaitingFor w={waiting} />
-                ) : (
-                  <span className="member-idle">
-                    {m.status === "error"
-                      ? t("list.error")
-                      : m.status === "stopped"
-                        ? t("list.stopped")
-                        : working
-                          ? t("idle.preparing")
-                          : idleFor === null
-                            ? t("idle.plain")
-                            : idleFor < 60
-                              ? t("idle.justNow")
-                              : t("idle.since", { time: rough(idleFor) })}
-                  </span>
-                )}
-              </div>
+        <span className="member-copy">
+          <span className="member-line">
+            <b className="clip">{m.name}</b>
+            {m.is_lead && (
+              <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
+                <Icon name="crown" size={14} />
+              </span>
             )}
-            {/* the previous turn's context, unless the engine or the session has changed since */}
-            <ModelRow
-              m={m}
-              last={!working}
-              // preparing a turn shows no figure rather than the previous turn's
-              context={
-                live ? run.context : !working && last && last.engine === m.engine && m.session_id ? last.context : null
-              }
-            />
-            <div className="line member-tools">
-              <button
-                type="button"
-                className="btn mini ghost member-details"
-                onClick={() => actions.setView("member", m.name)}
-              >
-                <Icon name="person" size={14} />
-                {t("live.profile")}
-              </button>
-              <span className="fill" />
-              {/* a turn being prepared can be stopped too, as on the member page */}
-              {working && (
-                <button type="button" className="btn mini ghost" disabled={busy} onClick={() => void act("stop")}>
-                  <Icon name="stop" size={14} />
-                  {t("live.stop")}
-                </button>
+            {state === "idle" && role && <small className="member-role clip">{role}</small>}
+            {working ? (
+              <span className="member-doing">
+                <ActionLine action={currentAction(m)} live />
+              </span>
+            ) : waiting && waiting.kind !== "boss" ? (
+              <span className="member-why">
+                <Icon name={WAIT_ICON[waiting.kind] ?? "clock"} size={14} />
+                <span className="clip">{waitingText(waiting)}</span>
+              </span>
+            ) : m.status === "error" || m.status === "stopped" ? (
+              <span className={`member-why member-outcome ${m.status === "error" ? "alert" : ""}`}>
+                <Icon name={m.status === "error" ? "warning" : "stop"} size={14} />
+                <span className="clip">{t(m.status === "error" ? "list.error" : "list.stopped")}</span>
+              </span>
+            ) : null}
+            <span className="fill" />
+            {working ? (
+              <span className="member-stamp">
+                <StatusMark state="working" />
+                {live ? <Elapsed since={run.started_at} /> : <span>{t("chat:run.preparing")}</span>}
+              </span>
+            ) : waiting && waiting.kind !== "boss" ? (
+              <span className="member-stamp">
+                <WaitedTime w={waiting} />
+              </span>
+            ) : null}
+          </span>
+          {live && (
+            <span className="member-counts">
+              <span>
+                {run.steps} {t("chat:run.stepUnit", { count: run.steps })}
+              </span>
+              {turnTokens !== null && (
+                <>
+                  <em aria-hidden="true">·</em>
+                  <span>
+                    {t("row.thisTurn")} <b>{amount(turnTokens)}</b>
+                  </span>
+                </>
               )}
-            </div>
-          </div>
-        </div>
-      </div>
+              {total !== null && (
+                <>
+                  <em aria-hidden="true">·</em>
+                  <span>
+                    {t("row.total")} <b>{amount(total)}</b>
+                  </span>
+                </>
+              )}
+              {(turnTokens !== null || total !== null) && (
+                <span className="member-unit">{t("chat:run.tokenUnit")}</span>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
+      {waiting?.kind === "boss" && (
+        <button
+          type="button"
+          className="member-jump"
+          title={waiting.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk")}
+          onClick={decide}
+        >
+          {waitingText(waiting)}
+          <Icon name="chevron-right" size={13} />
+        </button>
+      )}
+      {m.status === "error" && (
+        <button type="button" className="member-retry" disabled={busy} onClick={() => void act("retry")}>
+          <Icon name="retry" size={13} />
+          {t("common:action.retry")}
+        </button>
+      )}
+      {working && (
+        <MemberPeek
+          id={peekId(groupId, m.name)}
+          open={peeking}
+          anchor={main}
+          current={currentAction(m)}
+          recent={recent}
+        />
+      )}
       {menuPos && (
         <ContextMenu
           label={t("live.actions")}
@@ -321,13 +300,76 @@ function MemberRow({
           pos={menuPos}
           onClose={(refocus) => {
             setMenuPos(null);
-            if (refocus) summaryRef.current?.focus({ preventScroll: true });
+            if (refocus) main.current?.focus({ preventScroll: true });
           }}
         />
       )}
     </article>
   );
 }
+
+const peekId = (groupId: number, name: string) => `peek-${groupId}-${name}`;
+
+/** A working member's peek: a popover beside its row, over the chat, with the whole current command and
+ *  the three steps before it. Nothing in the list or the chat moves. */
+function MemberPeek({
+  id,
+  open,
+  anchor,
+  current,
+  recent,
+}: {
+  id: string;
+  open: boolean;
+  anchor: RefObject<HTMLButtonElement | null>;
+  current: RunAction | null;
+  recent: RunAction[] | null;
+}) {
+  const { t } = useTranslation("members");
+  const pop = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = pop.current;
+    const row = anchor.current;
+    if (!el || !row) return;
+    if (!open) {
+      if (el.matches(":popover-open")) el.hidePopover();
+      return;
+    }
+    if (!el.matches(":popover-open")) el.showPopover();
+    // left of the panel (over the chat), its middle on the row's
+    const r = row.getBoundingClientRect();
+    const edge = row.closest(".side-dock")?.getBoundingClientRect().left ?? r.left;
+    el.style.left = `${Math.max(8, edge - el.offsetWidth - 8)}px`;
+    el.style.top = `${Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, r.top + r.height / 2 - el.offsetHeight / 2))}px`;
+  });
+  // the steps before the current one, newest first
+  const earlier = (recent ?? []).slice(0, -1).slice(-3).reverse();
+  return (
+    <div ref={pop} id={id} className="member-peek" popover="manual" role="tooltip">
+      <div className="member-peek-now">
+        {current?.target ? (
+          <>
+            <small>{verb(current)}</small>
+            <code>{current.target}</code>
+          </>
+        ) : (
+          <ActionLine action={current} />
+        )}
+      </div>
+      {earlier.length > 0 && (
+        <div className="member-peek-steps">
+          <small>{t("row.recent")}</small>
+          {earlier.map((a, i) => (
+            <ActionLine key={i} action={a} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** An action's verb: 运行, 编辑, 查看 … */
+const verb = (a: RunAction) => i18n.t(`chat:run.action.${a.kind}`);
 
 /** What a member waits for while idle; null otherwise. */
 const waitingOf = (m: Member) => (m.status === "idle" && m.waiting) || null;
@@ -339,16 +381,6 @@ const WAIT_ICON: Record<Waiting["kind"], string> = {
   review: "stage-review",
   boss: "beacon",
 };
-
-/** The waiting detail: what it waits for, with the kind's icon, in full. */
-function WaitingFor({ w }: { w: Waiting }) {
-  return (
-    <div className="line waiting-for">
-      <Icon name={WAIT_ICON[w.kind] ?? "clock"} size={14} />
-      <span>{waitingText(w)}</span>
-    </div>
-  );
-}
 
 /** A rough span: 刚刚, N 分钟, N 小时 (no ticking seconds in a list). */
 function rough(seconds: number, ahead = false) {
@@ -385,57 +417,4 @@ function waitedText(w: Waiting, now: number) {
 function Elapsed({ since }: { since: string }) {
   const now = useNow(true, 60_000);
   return <time className="elapsed">{rough(Math.max(0, Math.round((now - Date.parse(since)) / 1000)))}</time>;
-}
-
-/** Fits the open card (design/js/interactions.js fitMember): the members' viewport keeps its size,
- *  so the tabs never move; the card's middle scrolls when its details exceed the room left after a
- *  neighbouring row (kept when there are more than six members), and the list scrolls with the
- *  unfolding card so the card comes into view. */
-function fit(member: HTMLElement, follow = true) {
-  const list = member.closest<HTMLElement>(".team-list");
-  const fold = member.querySelector<HTMLElement>(".unfold");
-  const body = member.querySelector<HTMLElement>(".member-body");
-  const progress = member.querySelector<HTMLElement>(".progress");
-  if (!list || !fold || !body) return;
-  const style = getComputedStyle(list);
-  const inset = parseFloat(style.paddingBlockStart) || 0;
-  const bottom = parseFloat(style.paddingBlockEnd) || 0;
-  const fade = parseFloat(style.getPropertyValue("--team-fade")) || 0;
-  const rows = [...list.querySelectorAll<HTMLElement>(".member")];
-  const stride = (row: HTMLElement) => row.querySelector<HTMLElement>(".member-summary")?.offsetHeight ?? 0;
-  const before = rows.slice(0, rows.indexOf(member));
-  const offset = inset + before.reduce((s, row) => s + stride(row), 0);
-  const neighbour = before[before.length - 1] ?? rows[1];
-  const cap = list.clientHeight;
-  const reserve = neighbour && rows.length > 6 ? stride(neighbour) : 0;
-  // only the history scrolls; a card without one is all fixed
-  const fixed = stride(member) + body.offsetHeight - (progress?.offsetHeight ?? 0);
-  if (progress) progress.style.maxHeight = `${Math.max(20, cap - fixed - reserve - fade - bottom)}px`;
-  const bodyHeight = body.offsetHeight;
-  const height = stride(member) + bodyHeight;
-  let start = 0;
-  if (offset + height + bottom > cap) {
-    start = offset;
-    for (const row of before.reverse()) {
-      if (offset - start + stride(row) + height + fade + bottom > cap) break;
-      start -= stride(row);
-    }
-    start = Math.max(0, start - fade);
-  }
-  if (!follow) {
-    list.scrollTop = start;
-    return;
-  }
-  // scroll with the expanding grid (an early scrollTo would clamp to the collapsed list's range)
-  const from = list.scrollTop;
-  const initial = fold.offsetHeight;
-  const align = () => {
-    if (!member.isConnected || !member.classList.contains("open")) return;
-    const folding =
-      !reduced() && fold.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "grid-template-rows");
-    const fraction = folding && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
-    list.scrollTop = from + (start - from) * fraction;
-    if (folding) requestAnimationFrame(align);
-  };
-  align();
 }

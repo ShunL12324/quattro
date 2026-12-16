@@ -15,6 +15,12 @@
     "review": "等负责人审核",
     "boss": "待你决定"
   },
+  "row": {
+    "thisTurn": "本轮",
+    "total": "累计",
+    "recent": "最近几步",
+    "openAsk": "打开这个决定"
+  },
   "live": {
     "profile": "成员详情",
     "stop": "停止本轮",
