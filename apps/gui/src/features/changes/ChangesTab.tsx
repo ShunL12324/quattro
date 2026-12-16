@@ -16,6 +16,7 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { Detail } from "../panel/Detail";
+import { type Step } from "../panel/DetailDialog";
 import { DiffView } from "./Diff";
 
 /** An open diff target. Heading getters run on render so they follow a language switch. */
@@ -173,6 +174,18 @@ export function ChangesTab({ groupId }: { groupId: number }) {
   }, []);
 
   const toggleRoot = (path: string) => setCollapsed((prev) => ({ ...prev, [path]: !prev[path] }));
+  // every diff the list offers, in its order (filled while the list draws), for ← → in the open one
+  const openers: OpenDiff[] = [];
+  const stepOf = (o: OpenDiff): Step | undefined => {
+    const at = openers.findIndex((x) => x.key === o.key);
+    if (at < 0) return undefined;
+    return {
+      at: at + 1,
+      of: openers.length,
+      prev: at > 0 ? () => show(openers[at - 1]) : undefined,
+      next: at < openers.length - 1 ? () => show(openers[at + 1]) : undefined,
+    };
+  };
 
   const activeRoot = open ? roots.find((r) => open.key.startsWith(`${r.path}:`)) : undefined;
 
@@ -233,17 +246,18 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                     const letter = statusLetter(f.status);
                     const statusKey = statusOf(f.status);
                     const itemKey = `${r.path}:file:${f.status}:${f.path}`;
-                    const openFileDiff = () =>
-                      show({
-                        key: itemKey,
-                        title: () => f.path,
-                        sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
-                        branch: r.branch || r.name,
-                        base: r.base,
-                        filePath: f.path,
-                        load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
-                        reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
-                      });
+                    const fileDiff: OpenDiff = {
+                      key: itemKey,
+                      title: () => f.path,
+                      sub: () => i18n.t("changes:uncommittedSub", { repo: r.name }),
+                      branch: r.branch || r.name,
+                      base: r.base,
+                      filePath: f.path,
+                      load: async () => (await api.diff(groupId, r.path, "working", f.path)).text,
+                      reveal: f.status !== "D" ? joinPath(r.path, f.path) : undefined,
+                    };
+                    openers.push(fileDiff);
+                    const openFileDiff = () => show(fileDiff);
                     const fileMenu = (): Action[] => [
                       { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openFileDiff },
                       {
@@ -306,17 +320,18 @@ export function ChangesTab({ groupId }: { groupId: number }) {
 
                   {r.ahead.length > 0 &&
                     (() => {
-                      const openAheadDiff = () =>
-                        show({
-                          key: `${r.path}:ahead`,
-                          title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
-                          sub: () => aheadCount(r, "commitCount"),
-                          branch: r.branch || r.name,
-                          base: r.base,
-                          commits: r.ahead,
-                          aheadLabel: () => aheadCount(r, "ahead"),
-                          load: async () => (await api.diff(groupId, r.path, "ahead")).text,
-                        });
+                      const aheadDiff: OpenDiff = {
+                        key: `${r.path}:ahead`,
+                        title: () => i18n.t("changes:aheadTitle", { repo: r.name, base: r.base ?? "" }),
+                        sub: () => aheadCount(r, "commitCount"),
+                        branch: r.branch || r.name,
+                        base: r.base,
+                        commits: r.ahead,
+                        aheadLabel: () => aheadCount(r, "ahead"),
+                        load: async () => (await api.diff(groupId, r.path, "ahead")).text,
+                      };
+                      openers.push(aheadDiff);
+                      const openAheadDiff = () => show(aheadDiff);
                       const aheadMenu = (): Action[] => [
                         { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openAheadDiff },
                       ];
@@ -356,15 +371,16 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                       <h4>{t("recentCommits")}</h4>
                       {r.recent.map((c) => {
                         const itemKey = `${r.path}:commit:${c.sha}`;
-                        const openCommitDiff = () =>
-                          show({
-                            key: itemKey,
-                            title: () => c.subject,
-                            sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
-                            branch: r.branch || r.name,
-                            base: r.base,
-                            load: async () => (await api.diff(groupId, r.path, c.sha)).text,
-                          });
+                        const commitDiff: OpenDiff = {
+                          key: itemKey,
+                          title: () => c.subject,
+                          sub: () => `${r.name} · ${c.sha} · ${ago(c)}`,
+                          branch: r.branch || r.name,
+                          base: r.base,
+                          load: async () => (await api.diff(groupId, r.path, c.sha)).text,
+                        };
+                        openers.push(commitDiff);
+                        const openCommitDiff = () => show(commitDiff);
                         const commitMenu = (): Action[] => [
                           { id: "diff", label: t("viewDiff"), icon: "diff", onSelect: openCommitDiff },
                           {
@@ -442,6 +458,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           back={t("back")}
           onBack={() => setOpen(null)}
           wide
+          step={stepOf(open)}
           className="diff-reader"
           title={null}
           tools={

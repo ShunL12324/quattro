@@ -428,6 +428,9 @@ export interface Resources {
     "action": {
       "actions": "Actions";
       "close": "Close";
+      "previous": "Previous";
+      "next": "Next";
+      "position": "{{at}} / {{of}}";
       "cancel": "Cancel";
       "save": "Save";
       "delete": "Delete";

@@ -1,4 +1,4 @@
-/* Main-area reader detail (Detail.tsx -> .reader .paper-content) and panel section titles. */
+/* A detail in its modal (DetailDialog) and panel section titles. */
 .pdetail {
   display: flex;
   flex-direction: column;

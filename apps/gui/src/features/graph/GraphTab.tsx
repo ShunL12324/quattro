@@ -17,6 +17,7 @@ import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
 import { DiffView } from "../changes/Diff";
 import { Detail } from "../panel/Detail";
+import { type Step } from "../panel/DetailDialog";
 import { LANE_COLORS, layoutGraph, type RowLayout } from "./layout";
 
 const ROW_H = 44;
@@ -249,6 +250,22 @@ export function GraphTab({ groupId }: { groupId: number }) {
     ];
   }, [menu, t]);
 
+  // ← → in an open commit: the neighbouring commits of the graph, kept in view behind the dialog
+  const openAt = open ? commits.findIndex((c) => c.sha === open.sha) : -1;
+  const goTo = (i: number) => {
+    virtualizer.scrollToIndex(i, { align: "auto" });
+    setOpen(commits[i]);
+  };
+  const step: Step | undefined =
+    openAt < 0
+      ? undefined
+      : {
+          at: openAt + 1,
+          of: commits.length,
+          prev: openAt > 0 ? () => goTo(openAt - 1) : undefined,
+          next: openAt < commits.length - 1 ? () => goTo(openAt + 1) : undefined,
+        };
+
   const jumpToWorktree = (headSha: string) => {
     const idx = commits.findIndex((c) => c.sha === headSha);
     if (idx >= 0) {
@@ -441,6 +458,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
           back={t("graph.title")}
           onBack={() => setOpen(null)}
           wide
+          step={step}
           className="diff-reader"
           title={null}
           tools={

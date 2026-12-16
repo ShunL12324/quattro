@@ -1,12 +1,9 @@
-// Main-area detail frame (slice D1, #card-567): tasks, diffs, files and library documents mount
-// <Detail> from their right-panel tab; Detail registers its breadcrumb header with reader.ts and
-// portals its body into App's main-area `.reader` plane (beside chat at >=2100 px, covering it
-// below). Esc closes the reader back to the conversation.
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+// A detail opened from a right-panel tab (a file, a diff, a document, the group overview) as a centred
+// modal (#630, vega's option A): DetailDialog with the tab's name as its label. Its tab keeps its list
+// and its scroll behind it; closing it gives the focus back to the row last viewed.
+import { type ReactNode } from "react";
 
-import { getState } from "../../lib/store";
-import { clearReaderEntry, clearReaderTools, setReaderEntry, setReaderTools, useReaderState } from "./reader";
+import { DetailDialog, type Step } from "./DetailDialog";
 
 export function Detail({
   back,
@@ -17,70 +14,40 @@ export function Detail({
   actions,
   className = "",
   wide = true,
+  step,
   children,
 }: {
-  /** Breadcrumb section name, e.g. "任务", "改动", "文件", "资料". */
+  /** What it is, in the title row: the tab's name ("改动", "文件", "资料"). */
   back: string;
+  /** Closes it. */
   onBack: () => void;
   title: ReactNode;
   sub?: ReactNode;
-  /** Small tools shown at the right end of the reader breadcrumb bar. */
+  /** Small tools in the title row (copy, edit, more). */
   tools?: ReactNode;
   /** The detail's actions, in a row under the body (open, versions, download). */
   actions?: ReactNode;
   /** A variant of the frame (the library's reader: `doc-reader`). */
   className?: string;
-  /** Wide reader content (e.g. diffs at up to 1240 px). */
+  /** Code and diffs open wide; a document or the overview at reading width. */
   wide?: boolean;
-  /** Retained for caller compatibility; unused now that Detail opens in the main-area reader. */
-  leavesBack?: () => boolean;
+  /** Its place in the tab's list, for ← → and the pager. */
+  step?: Step;
   children: ReactNode;
 }) {
-  const id = useId();
-  const { host, entry } = useReaderState();
-  const onBackRef = useRef(onBack);
-  useLayoutEffect(() => {
-    onBackRef.current = onBack;
-  });
-
-  // Register metadata while visible; React <Activity mode="hidden"> runs cleanup automatically.
-  // The tools go on their own channel each render: they are new elements every time, and on the
-  // entry they would redraw the whole shell with every change of the detail (#594).
-  useLayoutEffect(() => {
-    setReaderEntry({ id, back, onBack: () => onBackRef.current(), wide, className });
-  }, [id, back, wide, className]);
-  useLayoutEffect(() => setReaderTools(id, tools));
-
-  useEffect(
-    () => () => {
-      clearReaderEntry(id);
-      clearReaderTools(id);
-    },
-    [id],
-  );
-
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      // not when something nearer took the key (a menu, the composer's picker), nor under a
-      // member page, which is what the reader shows then
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (getState().view === "member") return;
-      e.preventDefault();
-      onBackRef.current();
-    };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, []);
-
-  if (!host || entry?.id !== id) return null;
-
-  return createPortal(
-    <div className={`pdetail reader-detail ${className}`}>
-      <h1 className="pdetail-title">{title}</h1>
-      {sub && <small className="pdetail-sub">{sub}</small>}
-      <div className="pdetail-body">{children}</div>
-      {actions && <div className="pdetail-actions">{actions}</div>}
-    </div>,
-    host,
+  return (
+    <DetailDialog
+      label={back}
+      title={title}
+      sub={sub}
+      tools={tools}
+      actions={actions}
+      className={className}
+      wide={wide}
+      step={step}
+      onClose={onBack}
+    >
+      {children}
+    </DetailDialog>
   );
 }

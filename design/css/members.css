@@ -137,7 +137,7 @@
   color: var(--ink);
 }
 
-/* ---- Member profile reader (.profile inside .reader .paper-content) */
+/* ---- Member profile (.profile inside its modal, #617) */
 .profile {
   container-type: inline-size;
   gap: var(--u6);

@@ -1,7 +1,6 @@
 // Desktop application shell (Silver 40926a7, slice D1 #card-567):
-// TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, optional main-area Reader,
-// resizable right Dock). Details (task, diff, file, document, member) open in the main-area Reader
-// (beside the conversation at >=2100 px, covering it below without unmounting or resizing ChatView).
+// TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). Every
+// detail (task, member, file, diff, document, group overview) opens as a centred modal (#617, #630).
 import {
   Activity,
   type ComponentType,
@@ -23,12 +22,11 @@ import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { DetailDialog } from "../features/panel/DetailDialog";
 import { Panel } from "../features/panel/Panel";
-import { setReaderHost, useReaderState, useReaderTools } from "../features/panel/reader";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
-import { GroupHeader, PanelToggle, ReaderHeader } from "./GroupHeader";
+import { GroupHeader, PanelToggle } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
@@ -81,7 +79,7 @@ function fly(
   opening: boolean,
 ): Animation[] {
   if (!app) return [];
-  const planes = [...app.querySelectorAll<HTMLElement>(".columns > .main-card, .columns > .reader:not([hidden])")];
+  const planes = [...app.querySelectorAll<HTMLElement>(".columns > .main-card")];
   const toggle = app.querySelector<HTMLElement>(":scope > .dock-toggle");
   const away = planes.map((p) => p.getBoundingClientRect());
   const awayToggle = toggle?.getBoundingClientRect();
@@ -192,13 +190,11 @@ export default function App() {
   const hasGroups = useStore((s) => s.groups.length > 0);
   const creating = useStore((s) => s.creating);
   const appSettings = useStore((s) => s.appSettings);
-  const reader = useReaderState();
   const toastRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<HTMLDivElement>(null);
 
   // Unified rail collapse: manual toggle persisted, auto-collapsed below <=965px.
   const narrow = useMediaQuery("(max-width: 965px)");
-  const wideSideBySide = useMediaQuery("(min-width: 2100px)");
   const [manualCompact, setManualCompact] = useState(loadRailCompact);
   const [narrowExpanded, setNarrowExpanded] = useState(false);
   const [wasNarrow, setWasNarrow] = useState(narrow);
@@ -342,15 +338,12 @@ export default function App() {
 
   const head = groupsLoaded && active !== null;
   const panel = head;
-  // a member's and a task's detail are modals over the window (#617); files, documents and diffs
-  // open in the reader
+  // every detail is a modal over the window: a member's and a task's here (#617); a file's, a diff's,
+  // a document's and the group overview from their tab (#630)
   const memberOpen = head && view === "member" && !!focusMember;
   const taskCard = useStore((s) =>
     s.taskDetail === null || s.active === null ? undefined : s.cards[s.active]?.find((c) => c.id === s.taskDetail),
   );
-  const detailOpen = head && !!reader.entry;
-  const reading = detailOpen;
-  const readerWide = detailOpen && !!reader.entry?.wide;
   const hasCaption = inTauri && !isMac;
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
 
@@ -364,7 +357,6 @@ export default function App() {
         !panel || !dock.laid ? "no-panel" : "",
         !panel || !dock.shown ? "panel-off" : "",
         panel && dock.shown && !dock.laid ? "dock-flying" : "",
-        reading ? "reading" : "",
         hasCaption ? "has-caption" : "",
         inTauri && isMac ? "is-mac" : "",
       ]
@@ -379,7 +371,7 @@ export default function App() {
       {panel && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
-        <div className={`columns ${reading ? "reading" : ""} ${panel ? "" : "single"}`} data-tauri-drag-region>
+        <div className={`columns ${panel ? "" : "single"}`} data-tauri-drag-region>
           <Rail onOpenInbox={handleOpenInbox} />
           {!head ? (
             <div className="main-card blank-card plane" data-tauri-drag-region>
@@ -399,31 +391,11 @@ export default function App() {
                 className="main-card chat-pane plane"
                 data-remote={activeHost ? "" : undefined}
                 data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
-                inert={reading && !wideSideBySide ? true : undefined}
               >
                 <GroupHeader />
                 <section className="main-body">
                   <GroupViews groupId={active} view={CachedChat} />
                 </section>
-              </section>
-              <section
-                className={`reader plane ${readerWide ? "wide-reader" : ""}`}
-                hidden={!reading}
-                aria-label={reader.entry?.back}
-              >
-                {detailOpen && activeGroup && reader.entry && (
-                  <ReaderHeader
-                    groupName={activeGroup.name}
-                    section={reader.entry.back}
-                    onBack={reader.entry.onBack}
-                    tools={<ReaderToolsSlot />}
-                  />
-                )}
-                <div className="reader-scroll">
-                  <div className="paper-content">
-                    <div className="reader-portal" ref={setReaderHost} />
-                  </div>
-                </div>
               </section>
             </>
           )}
@@ -498,11 +470,6 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
         </ChatGroup>
       </Activity>
     ));
-}
-
-/** The open detail's tools in the reader's bar: they redraw on their own, not with the shell. */
-function ReaderToolsSlot() {
-  return useReaderTools();
 }
 
 /** A member's page as a modal (#617). Opened from a task, its back returns to the task (still open

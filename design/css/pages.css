@@ -98,9 +98,29 @@
   width: min(840px, calc(100% - 2 * var(--u9)));
   max-height: min(85vh, calc(100% - 2 * var(--u8)));
 }
+/* code and diffs (#630): the wide one */
+.sheet-dialog[data-dialog="detail-wide"] {
+  width: min(1180px, calc(100% - 2 * var(--u9)));
+  max-height: min(88vh, calc(100% - 2 * var(--u8)));
+}
 .modal-title-tools {
   flex: none;
   gap: var(--u2);
+}
+/* ← 3 / 12 →: the item's place in the list it came from */
+.detail-pager {
+  gap: var(--u1);
+  margin-left: var(--u2);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.detail-pager-at {
+  min-width: 4em;
+  text-align: center;
+}
+.detail-pager-back svg {
+  scale: -1 1;
 }
 .sheet-dialog {
   display: flex;
