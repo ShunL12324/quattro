@@ -17,6 +17,7 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
 
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
+const isVideo = (p: string) => /\.(mp4|m4v|mov|webm)$/i.test(p);
 
 export function Files({ paths, groupId }: { paths: string[]; groupId: number }) {
   const { t } = useTranslation(["chat", "common"]);
@@ -42,7 +43,8 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
   };
 
   const images = paths.filter(isImage);
-  const others = paths.filter((p) => !isImage(p));
+  const videos = paths.filter(isVideo);
+  const others = paths.filter((p) => !isImage(p) && !isVideo(p));
 
   const viewImage = (index: number) =>
     actions.viewImages(
@@ -123,6 +125,52 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
             </span>
             <span className="sheet-meta">
               <Icon name="image" size={16} />
+              <span className="sheet-name">{fileName(p)}</span>
+            </span>
+          </button>
+        </div>
+      ))}
+      {/* a video shows its first frame; it plays in the system's player */}
+      {videos.map((p) => (
+        <div className="attachment" key={p}>
+          <button
+            type="button"
+            className="sheet is-video"
+            title={t("file.open", { name: fileName(p) })}
+            onClick={() => void open(p)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setMenu({ path: p, imageIndex: null, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+            }}
+            onKeyDown={(e) => {
+              if (!isContextMenuKey(e)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setMenu({
+                path: p,
+                imageIndex: null,
+                pos: anchorFromElement(e.currentTarget),
+                returnEl: e.currentTarget,
+              });
+            }}
+          >
+            <span className="sheet-preview">
+              <video
+                key={epoch}
+                src={`${api.attachmentUrl(groupId, p)}#t=0.1`}
+                preload="metadata"
+                muted
+                playsInline
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+              <span className="sheet-play" aria-hidden="true">
+                <Icon name="play" size={18} />
+              </span>
+            </span>
+            <span className="sheet-meta">
+              <KindIcon name={p} size={16} />
               <span className="sheet-name">{fileName(p)}</span>
             </span>
           </button>
