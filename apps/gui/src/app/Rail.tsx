@@ -409,7 +409,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
             type="button"
             className="nav-row rail-util update-row"
             disabled={update.kind !== "ready"}
-            {...tip(updateLabel)}
+            {...tip(update.kind === "ready" ? t("update.title", { version: update.update.version }) : updateLabel)}
             onClick={() => {
               if (update.kind === "ready") void installUpdate(update.update);
             }}

@@ -1,6 +1,8 @@
-// Window chrome (design/css/window.css, Silver 40926a7): brand + rail toggle on the left,
-// daemon reconnect status in the middle, version switch/update pills and Windows caption buttons
-// on the top-right 24 px band. On macOS, native traffic lights sit in the 44 px band (mac_titlebar.rs).
+// Window chrome (design/css/window.css, Silver 40926a7): brand + rail toggle on the left and, on
+// Windows, the window buttons at the right end of the header row (#610). Nothing else sits in that
+// row: a lost daemon connection or a slow version switch shows as a floating pill below it (#613,
+// #614), and a new release waits in the rail's update row. On macOS, native traffic lights sit in
+// the header row (mac_titlebar.rs).
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,7 +11,6 @@ import { iconMotion } from "../design/helpers";
 import { inTauri } from "../lib/api";
 import { useStore } from "../lib/store";
 import { isMac, win } from "./platform";
-import { UpdateButton } from "./Update";
 
 const macLights = inTauri && isMac;
 /** Space between the last traffic light and the brand. */
@@ -18,7 +19,8 @@ const LIGHTS_GAP = 14;
 /** How long a version switch may take before the title bar mentions it. */
 const SWITCH_QUIET_MS = 10_000;
 
-/** A version switch that takes a while (members finishing their turn): a quiet pill, the details on hover. */
+/** A version switch that takes a while (members finishing their turn): the floating pill below the
+ *  header row, the details on hover. */
 function SwitchHint() {
   const { t } = useTranslation("app");
   const draining = useStore((s) => s.draining && s.connected !== false);
@@ -33,10 +35,10 @@ function SwitchHint() {
   }, [draining]);
   if (!shown) return null;
   return (
-    <span className="tb-update tb-update--busy tb-switch" role="status" title={t("shell.draining")}>
-      <span className="tb-update-dot" />
+    <div className="connection-status switch-status" role="status" title={t("shell.draining")}>
+      <span className="switch-dot" />
       {t("shell.drainingShort")}
-    </span>
+    </div>
   );
 }
 
@@ -127,10 +129,7 @@ export function TitleBar({ railCompact, onToggleRail }: { railCompact: boolean; 
         </button>
       </div>
       <ConnectionStatus />
-      <div className="tb-right" data-tauri-drag-region>
-        <SwitchHint />
-        <UpdateButton />
-      </div>
+      <SwitchHint />
       {inTauri && !isMac && (
         <div className="win-btns windows">
           <button
