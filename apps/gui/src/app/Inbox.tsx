@@ -96,7 +96,7 @@ export function Inbox({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog name="inbox" title={t("rail.inbox")} width={600} onClose={onClose}>
+    <Dialog name="inbox" title={t("rail.inbox")} onClose={onClose}>
       <div className="inbox-dialog">
         {loading && items.length === 0 ? (
           <div className="inbox-loading">{t("inbox.loading")}</div>
