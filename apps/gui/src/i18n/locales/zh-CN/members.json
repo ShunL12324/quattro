@@ -19,7 +19,9 @@
     "thisTurn": "本轮",
     "total": "累计",
     "recent": "最近几步",
-    "openAsk": "打开这个决定"
+    "openAsk": "打开这个决定",
+    "limited": "受限",
+    "limitedTip": "{{engine}} 额度已用完，暂时不能开始新的一轮"
   },
   "live": {
     "profile": "成员详情",

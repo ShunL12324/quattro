@@ -68,6 +68,26 @@
     "unavailable": "不可用",
     "recheck": "重新检查"
   },
+  "quota": {
+    "window5h": "5 小时",
+    "windowWeekly": "每周",
+    "used": "已用 {{pct}}%",
+    "resets": "{{when}} 重置",
+    "observed": "{{ago}}更新",
+    "plan": "方案 {{plan}}",
+    "credits": "余额 {{n}}",
+    "limited": "已用完",
+    "limitedUntil": "已用完 · {{when}} 恢复",
+    "chip": "{{engine}} {{pct}}% · {{when}} 重置",
+    "chipNoReset": "{{engine}} 已用 {{pct}}%",
+    "chipLimited": "{{engine}} 已用完",
+    "chipLimitedUntil": "{{engine}} 已用完 · {{when}} 恢复",
+    "none": "还没有额度数据",
+    "refreshing": "正在读取额度…",
+    "justNow": "刚刚",
+    "minutesAgo": "{{n}} 分钟前",
+    "hoursAgo": "{{n}} 小时前"
+  },
   "about": {
     "title": "关于",
     "tagline": "在群组里与智能体一起工作。",

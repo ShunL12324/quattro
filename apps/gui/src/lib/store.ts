@@ -13,6 +13,7 @@ import {
   type ImStatus,
   type Member,
   type Message,
+  type QuotaSnapshot,
   relabel,
   remoteGroup,
   type RemoteHost,
@@ -94,6 +95,8 @@ export interface State {
   draining: boolean;
   /** IM channels (WeChat …): login, push window, groups on them. */
   im: ImStatus[];
+  /** The engines' allowances, by engine (Codex, Antigravity). */
+  quota: Record<string, QuotaSnapshot>;
   /** This computer's remote control: whether others may use its groups, codes, requests, devices. */
   remoteHost: RemoteHostStatus | null;
   /** The paired computers whose groups this one shows (after its own), and how each is. */
@@ -199,6 +202,7 @@ let state: State = {
   liveRuns: {},
   draining: false,
   im: [],
+  quota: {},
   remoteHost: null,
   hosts: [],
   librarySeq: {},
@@ -422,6 +426,11 @@ export const actions = {
       // remote control: this computer as host, and the computers it uses
       void api.remoteHost().then(
         (remoteHost) => api === state.api && set({ remoteHost }),
+        () => undefined,
+      );
+      // the engines' allowances (an older daemon has none)
+      void api.quota().then(
+        (list) => api === state.api && set({ quota: Object.fromEntries(list.map((q) => [q.engine, q])) }),
         () => undefined,
       );
       // the IM channels, and the app's language for what they say
@@ -756,6 +765,9 @@ function applyEvent(e: DaemonEvent) {
       break;
     case "im":
       set({ im: e.channels });
+      break;
+    case "quota":
+      set((s) => ({ quota: { ...s.quota, [e.snapshot.engine]: e.snapshot } }));
       break;
     case "remote_host":
       set({ remoteHost: e.host });

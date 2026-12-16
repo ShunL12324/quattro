@@ -869,3 +869,49 @@
     flex-direction: column;
   }
 }
+
+/* ---- An engine's allowance (#664): a row per usage window, under the engine's own row */
+.quota {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  padding: 0 0 var(--u4) var(--u9);
+}
+.quota-window {
+  display: grid;
+  grid-template-columns: 4.5em minmax(60px, 1fr) auto auto;
+  align-items: center;
+  gap: var(--u4);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--muted);
+}
+.quota-window .meter-bar {
+  color: var(--info);
+}
+.quota-window.near .meter-bar {
+  color: var(--warn);
+}
+.quota[data-limited] .quota-window .meter-bar {
+  color: var(--bad);
+}
+/* a model group's windows sit under its name (Antigravity) */
+.quota-group {
+  margin-top: var(--u2);
+  font: var(--meta);
+  color: var(--body-ink);
+}
+.quota-used {
+  color: var(--body-ink);
+}
+.quota-reset,
+.quota-facts {
+  color: var(--dim);
+}
+.quota-limited {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  font: var(--meta);
+  color: var(--bad);
+}
