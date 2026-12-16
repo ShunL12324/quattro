@@ -208,8 +208,17 @@ impl App {
         let _ = self.events.send(e);
     }
 
+    /// A member's change, as the app shows it (Self::with_tokens). It reads the store: call it with
+    /// no store guard held.
     pub fn emit_member(&self, m: &Member) {
-        self.emit(Event::Member { group_id: m.group_id, member: m.clone() });
+        let member = self.with_tokens(m.clone());
+        self.emit(Event::Member { group_id: m.group_id, member });
+    }
+
+    /// A member as the app shows it: with the tokens of its finished turns (Member::tokens_total).
+    pub fn with_tokens(&self, mut m: Member) -> Member {
+        m.tokens_total = self.db().member_tokens_done(m.id).ok().flatten();
+        m
     }
 
     /// Works out again what the group's idle members wait on (crate::waiting): after a turn ends,
@@ -250,7 +259,7 @@ impl App {
             .into_iter()
             .map(|m| {
                 let usage = self.member_usage(&m)?;
-                let mut v = serde_json::to_value(&m)?;
+                let mut v = serde_json::to_value(self.with_tokens(m))?;
                 v["usage"] = usage;
                 Ok(v)
             })
@@ -1231,6 +1240,7 @@ mod tests {
             cursor: 0,
             created_at: String::new(),
             waiting: None,
+            tokens_total: None,
         }
     }
 

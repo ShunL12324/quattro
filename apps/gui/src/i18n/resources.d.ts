@@ -642,6 +642,12 @@ export interface Resources {
       "review": "Waiting for lead review";
       "boss": "Your call";
     };
+    "row": {
+      "thisTurn": "this turn";
+      "total": "total";
+      "recent": "Recent steps";
+      "openAsk": "Open this decision";
+    };
     "live": {
       "profile": "Member details";
       "stop": "Stop turn";
