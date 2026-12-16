@@ -93,6 +93,15 @@
   z-index: var(--z-dialog);
   animation: appear var(--fade) var(--ease);
 }
+/* a task's or a member's detail (#617): wide enough to read, a body that scrolls */
+.sheet-dialog[data-dialog="detail"] {
+  width: min(840px, calc(100% - 2 * var(--u9)));
+  max-height: min(85vh, calc(100% - 2 * var(--u8)));
+}
+.modal-title-tools {
+  flex: none;
+  gap: var(--u2);
+}
 .sheet-dialog {
   display: flex;
   flex-direction: column;

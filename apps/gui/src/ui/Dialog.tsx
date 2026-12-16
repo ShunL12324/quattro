@@ -32,18 +32,23 @@ export function DialogLayer({
   onClose,
   children,
   className = "",
+  focusField = true,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   /** Extra classes on the layer (a full-window overlay styles itself). */
   className?: string;
+  /** Whether the first field takes the focus (a form); a detail to read leaves it on the dialog. */
+  focusField?: boolean;
 }) {
   const layer = useRef<HTMLDialogElement>(null);
+  // read once, as the dialog opens
+  const focusFirst = useRef(focusField);
   useLayoutEffect(() => {
     const dialog = layer.current!;
     dialog.showModal();
-    dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
+    if (focusFirst.current) dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
     return () => {
       leaveLayer(dialog);
       dialog.close();
@@ -76,15 +81,20 @@ export function DialogLayer({
 export function Dialog({
   title,
   lead,
+  tools,
   onClose,
   children,
   foot,
   width,
   name,
+  focusField,
 }: {
   title: string;
   /** Optional leading icon/badge in the title row (e.g. Confirm's danger sign). */
   lead?: ReactNode;
+  /** Small tools in the title row, before the close button (a detail's copy, more). */
+  tools?: ReactNode;
+  focusField?: boolean;
   onClose: () => void;
   children: ReactNode;
   foot?: ReactNode;
@@ -101,7 +111,7 @@ export function Dialog({
     if (el) el.style.setProperty("--scroll-inset", (el.offsetWidth - el.clientWidth) / 2 + "px");
   });
   return (
-    <DialogLayer title={title} onClose={onClose}>
+    <DialogLayer title={title} onClose={onClose} focusField={focusField}>
       <div className="sheet-dialog" data-dialog={name} style={width ? { width } : undefined}>
         <div className="spread modal-title">
           {lead ? (
@@ -112,9 +122,12 @@ export function Dialog({
           ) : (
             <h2 className="clip">{title}</h2>
           )}
-          <button className="tool" aria-label={t("action.close")} title={t("action.close")} onClick={onClose}>
-            <Icon name="close" size={18} />
-          </button>
+          <span className="line modal-title-tools">
+            {tools}
+            <button className="tool" aria-label={t("action.close")} title={t("action.close")} onClick={onClose}>
+              <Icon name="close" size={18} />
+            </button>
+          </span>
         </div>
         <div className="stack" ref={body}>
           {children}
