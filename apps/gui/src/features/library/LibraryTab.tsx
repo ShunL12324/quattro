@@ -281,7 +281,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
           placeholder={t("filter")}
           aria-label={t("filter")}
           onChange={(e) => setFilter(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && filter && (e.stopPropagation(), setFilter(""))}
+          onKeyDown={(e) => e.key === "Escape" && filter && (e.preventDefault(), e.stopPropagation(), setFilter(""))}
         />
       </label>
       {!list.length && <small className="file-empty">{t("noMatch")}</small>}

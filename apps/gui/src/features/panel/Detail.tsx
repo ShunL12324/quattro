@@ -65,6 +65,7 @@ export function Detail({
       // member page, which is what the reader shows then
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
       if (getState().view === "member") return;
+      e.preventDefault();
       onBackRef.current();
     };
     window.addEventListener("keydown", esc);

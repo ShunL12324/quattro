@@ -7,6 +7,32 @@ import { Icon } from "../design";
 import { reduced } from "../design/motion";
 import { useScrollEdges } from "./scrollEdges";
 
+/** The open dialog layers' close actions, the top one last. */
+const layers: { close: () => void }[] = [];
+
+/** Esc, after every nearer handler has seen it: a handler that takes it (a menu, a field, the
+ *  reader) calls preventDefault; otherwise the top dialog closes. Either way the key ends handled,
+ *  because an Esc the page leaves goes back to macOS as cancelOperation:, which leaves the window's
+ *  full screen (the image viewer in a full-screen window, #card-623). The native <dialog> cancel is
+ *  not used for Esc for the same reason. */
+function lastEscape(e: KeyboardEvent) {
+  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+  e.preventDefault();
+  layers[layers.length - 1]?.close();
+}
+if (typeof window !== "undefined") {
+  // re-added on each Esc so it runs after the window listeners already there
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape") return;
+      window.removeEventListener("keydown", lastEscape);
+      window.addEventListener("keydown", lastEscape, { once: true });
+    },
+    true,
+  );
+}
+
 /** A closing dialog fades out as a copy of its layer, left over the page for 90 ms (overlays.css
  *  .dialog-layer.leaving): it takes no input, and fields keep what was typed in them. */
 function leaveLayer(dialog: HTMLDialogElement) {
@@ -45,11 +71,18 @@ export function DialogLayer({
   const layer = useRef<HTMLDialogElement>(null);
   // read once, as the dialog opens
   const focusFirst = useRef(focusField);
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  });
   useLayoutEffect(() => {
     const dialog = layer.current!;
+    const entry = { close: () => closeRef.current() };
+    layers.push(entry);
     dialog.showModal();
     if (focusFirst.current) dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
     return () => {
+      layers.splice(layers.indexOf(entry), 1);
       leaveLayer(dialog);
       dialog.close();
     };
