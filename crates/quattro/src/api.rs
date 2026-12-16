@@ -374,13 +374,12 @@ async fn engines() -> ApiResult {
 
 #[derive(Deserialize)]
 struct QuotaQuery {
-    #[serde(default)]
-    refresh: bool,
+    refresh: Option<String>,
 }
 
 /// The engines' usage allowances as last reported; `refresh` asks the engines first (crate::quota).
 async fn quota(State(app): AppState, Query(q): Query<QuotaQuery>) -> ApiResult {
-    if q.refresh {
+    if yes(&q.refresh) {
         crate::quota::refresh(&app).await;
     }
     ok(app.quota.list())
