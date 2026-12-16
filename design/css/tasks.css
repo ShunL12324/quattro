@@ -726,9 +726,11 @@
 .task-ring.bad {
   color: var(--bad);
 }
+/* a running ring turns as a whole: the <svg> box is composited, while turning the arc inside it
+ * would lay the SVG out again every frame */
 @media (prefers-reduced-motion: no-preference) {
-  [data-motion="full"] .task-ring.is-running .ring-arc,
-  :root:not([data-motion="reduce"]) .task-ring.is-running .ring-arc {
+  [data-motion="full"] .task-ring.is-running,
+  :root:not([data-motion="reduce"]) .task-ring.is-running {
     animation: turn var(--live-turn) linear infinite;
   }
 }

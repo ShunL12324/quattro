@@ -31,6 +31,7 @@ import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
 import { NewGroup } from "./NewGroup";
+import { PaintWarmup } from "./PaintWarmup";
 import { isMac } from "./platform";
 import { Rail } from "./Rail";
 import { RemoteRequests } from "./Remote";
@@ -446,6 +447,7 @@ export default function App() {
       <ImageViewer />
       <RemoteRequests />
       <ConfirmHost />
+      <PaintWarmup />
     </div>
   );
 }
