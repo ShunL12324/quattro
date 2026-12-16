@@ -130,6 +130,7 @@ pub fn routes() -> Router<Arc<App>> {
         )
         .route(&format!("{g}/attachments"), post(upload_attachment).get(attachment))
         .route("/api/engines", get(engines))
+        .route("/api/quota", get(quota))
         .route("/api/engines/{engine}/models", get(engine_models))
         .route(&format!("{g}/read"), post(read_unseen))
         .route(&format!("{g}/asks"), get(list_asks))
@@ -371,6 +372,19 @@ async fn engines() -> ApiResult {
     ok(crate::models::status())
 }
 
+#[derive(Deserialize)]
+struct QuotaQuery {
+    refresh: Option<String>,
+}
+
+/// The engines' usage allowances as last reported; `refresh` asks the engines first (crate::quota).
+async fn quota(State(app): AppState, Query(q): Query<QuotaQuery>) -> ApiResult {
+    if yes(&q.refresh) {
+        crate::quota::refresh(&app).await;
+    }
+    ok(app.quota.list())
+}
+
 /// Decisions still waiting on the boss (independent of how much chat the client has loaded).
 async fn list_asks(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
@@ -420,24 +434,13 @@ async fn group_graph(State(app): AppState, Path(key): Path<String>, Query(q): Qu
     let dir = std::path::PathBuf::from(&g.cwd);
     let (card_owners, members) = {
         let db = app.db();
-        let card_owners: std::collections::HashMap<i64, String> = db
-            .cards(g.id)?
-            .into_iter()
-            .filter_map(|c| c.assignee.map(|who| (c.id, who)))
-            .collect();
-        let members: std::collections::HashSet<String> =
-            db.members(g.id)?.into_iter().map(|m| m.name).collect();
+        let card_owners: std::collections::HashMap<i64, String> =
+            db.cards(g.id)?.into_iter().filter_map(|c| c.assignee.map(|who| (c.id, who))).collect();
+        let members: std::collections::HashSet<String> = db.members(g.id)?.into_iter().map(|m| m.name).collect();
         (card_owners, members)
     };
     let out = tokio::task::spawn_blocking(move || {
-        crate::changes::graph(
-            &dir,
-            q.root.as_deref(),
-            q.limit,
-            q.before.as_deref(),
-            &card_owners,
-            &members,
-        )
+        crate::changes::graph(&dir, q.root.as_deref(), q.limit, q.before.as_deref(), &card_owners, &members)
     })
     .await??;
     ok(out)

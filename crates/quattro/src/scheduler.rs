@@ -338,6 +338,11 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let run_dir = app.runs_dir().join(t.run.id.to_string());
     let log_path = run_dir.join("output.log");
     let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&t.group.cwd));
+    // Antigravity's allowance is asked while its members work and after each turn (crate::quota)
+    let agy = t.member.engine == "agy";
+    if agy {
+        app.quota.agy_turn(true);
+    }
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
@@ -416,6 +421,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 app.emit(Event::Run { group_id, run });
             }
         };
+        let quota = |q: crate::quota::Quota| app.quota.report(&app, q, true);
         let slot = t.handoff.clone();
         let handoff = move |state: serde_json::Value| *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
         let ctx = engine::TurnCtx {
@@ -435,6 +441,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             activity: &report,
             step: &step,
             usage: &usage,
+            quota: &quota,
             handoff: &handoff,
             reload: t.reload,
             adopt: t.adopt.as_ref(),
@@ -442,6 +449,10 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         engine::run_turn(&t.member.engine, ctx).await
     }
     .await;
+    if agy {
+        app.quota.agy_turn(false);
+        crate::quota::after_agy_turn(&app);
+    }
     let out = result.unwrap_or_else(|e| Outcome { error: Some(format!("{e:#}")), ..Default::default() });
     // the turn is over: messages from now on wait for the next one
     if let Some(rx) = t.live.as_mut() {

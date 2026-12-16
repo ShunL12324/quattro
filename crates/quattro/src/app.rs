@@ -70,6 +70,8 @@ pub struct App {
     pub im: crate::im::Hub,
     /// Remote control on the home network (crate::remote).
     pub remote: crate::remote::Remote,
+    /// The engines' usage allowances (crate::quota).
+    pub quota: crate::quota::Store,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -154,6 +156,7 @@ impl App {
             draining: std::sync::atomic::AtomicBool::new(false),
             im: crate::im::Hub::default(),
             remote,
+            quota: Default::default(),
         })
     }
 
