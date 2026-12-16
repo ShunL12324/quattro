@@ -21,8 +21,10 @@ import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberPage } from "../features/members/MemberPage";
 import { MachineContext, prefetchModels } from "../features/members/models";
+import { DetailDialog } from "../features/panel/DetailDialog";
 import { Panel } from "../features/panel/Panel";
 import { setReaderHost, useReaderState, useReaderTools } from "../features/panel/reader";
+import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
@@ -281,21 +283,16 @@ export default function App() {
 
   const head = groupsLoaded && active !== null;
   const panel = head;
+  // a member's and a task's detail are modals over the window (#617); files, documents and diffs
+  // open in the reader
   const memberOpen = head && view === "member" && !!focusMember;
-  const detailOpen = head && !memberOpen && !!reader.entry;
-  const reading = memberOpen || detailOpen;
+  const taskCard = useStore((s) =>
+    s.taskDetail === null || s.active === null ? undefined : s.cards[s.active]?.find((c) => c.id === s.taskDetail),
+  );
+  const detailOpen = head && !!reader.entry;
+  const reading = detailOpen;
   const readerWide = detailOpen && !!reader.entry?.wide;
   const hasCaption = inTauri && !isMac;
-
-  // Esc on a member page goes back to the conversation, as it does from a detail
-  useEffect(() => {
-    if (!memberOpen) return;
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) actions.setView("chat");
-    };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [memberOpen]);
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
 
   return (
@@ -350,15 +347,8 @@ export default function App() {
               <section
                 className={`reader plane ${readerWide ? "wide-reader" : ""}`}
                 hidden={!reading}
-                aria-label={memberOpen ? t("header.memberProfile") : reader.entry?.back}
+                aria-label={reader.entry?.back}
               >
-                {memberOpen && activeGroup && (
-                  <ReaderHeader
-                    groupName={activeGroup.name}
-                    section={focusMember}
-                    onBack={() => actions.setView("chat")}
-                  />
-                )}
                 {detailOpen && activeGroup && reader.entry && (
                   <ReaderHeader
                     groupName={activeGroup.name}
@@ -369,8 +359,7 @@ export default function App() {
                 )}
                 <div className="reader-scroll">
                   <div className="paper-content">
-                    {memberOpen && <MemberPage key={`${active}:${focusMember}`} groupId={active} name={focusMember} />}
-                    <div className="reader-portal" ref={setReaderHost} hidden={memberOpen} />
+                    <div className="reader-portal" ref={setReaderHost} />
                   </div>
                 </div>
               </section>
@@ -412,6 +401,12 @@ export default function App() {
         </div>
       )}
       {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
+      {/* one detail modal at a time: a member opened from a task replaces it, with a way back */}
+      {memberOpen ? (
+        <MemberDialog key={`${active}:${focusMember}`} groupId={active} name={focusMember} fromTask={!!taskCard} />
+      ) : (
+        head && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />
+      )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}
       <ImageViewer />
@@ -446,4 +441,29 @@ function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentT
 /** The open detail's tools in the reader's bar: they redraw on their own, not with the shell. */
 function ReaderToolsSlot() {
   return useReaderTools();
+}
+
+/** A member's page as a modal (#617). Opened from a task, its back returns to the task (still open
+ *  under it in the store); closing leaves both. */
+function MemberDialog({ groupId, name, fromTask }: { groupId: number; name: string; fromTask: boolean }) {
+  const { t } = useTranslation(["app", "tasks"]);
+  return (
+    <DetailDialog
+      label={t("header.memberProfile")}
+      back={
+        fromTask ? (
+          <button type="button" className="btn ghost mini" onClick={() => actions.setView("chat")}>
+            <Icon name="back" size={14} />
+            {t("tasks:back")}
+          </button>
+        ) : undefined
+      }
+      onClose={() => {
+        actions.setView("chat");
+        if (fromTask) actions.closeTask();
+      }}
+    >
+      <MemberPage groupId={groupId} name={name} />
+    </DetailDialog>
+  );
 }

@@ -214,11 +214,14 @@ function MemberRow({
       {t(m.status === "error" ? "list.error" : "list.stopped")}
     </span>
   ) : null;
+  // its page is open (a modal over the window): the row stays marked meanwhile
+  const profiled = useStore((s) => s.view === "member" && s.focusMember === m.name);
   const idleFor = last?.ended_at ? Math.max(0, (now - Date.parse(last.ended_at)) / 1000) : null;
   return (
     <article
       ref={row}
       className={`member ${state} ${shown ? "open" : ""}`}
+      aria-current={profiled ? "true" : undefined}
       data-status={live ? "live" : m.status}
       onContextMenu={(e) => {
         e.preventDefault();

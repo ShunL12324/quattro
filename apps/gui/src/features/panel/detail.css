@@ -38,12 +38,12 @@
   padding-top: var(--u2);
 }
 
-/* MemberPage mounted inside the main-area reader shares .reader-scroll as the single scroller. */
-.reader .profile {
+/* MemberPage inside its modal (#617): the dialog's body is the one scroller */
+.dialog-detail .profile {
   overflow: visible;
 }
 
-.reader .profile-in {
+.dialog-detail .profile-in {
   padding: 0;
 }
 
