@@ -372,6 +372,9 @@ export const unreachable = (e: unknown): boolean => e instanceof TypeError;
 export const unreachableError = () =>
   new ApiError("daemon_unreachable", {}, "Can't reach the daemon; it is reconnecting. Try again in a moment.");
 
+/** How soon a lost event stream is opened again, at the daemon's current address. */
+const RECONNECT_MS = 1_000;
+
 /** A lost connection makes the desktop shell start the daemon again once it has been gone this long
  * (a handover's new daemon is up within seconds, a crashed one never comes back by itself)... */
 export const REVIVE_AFTER_MS = 8_000;
@@ -529,7 +532,7 @@ export interface FilePreview {
 
 export class Api {
   constructor(
-    /** Changes when a daemon that took over listens on another port (see `relocate`). */
+    /** Changes when a daemon that took over listens on another port (see `locate`). */
     public base: string,
     private token: string | null,
   ) {}
@@ -575,7 +578,7 @@ export class Api {
     const until = Date.now() + WAIT_FOR_DAEMON_MS;
     for (let pause = 300; ; pause = Math.min(pause * 2, 3000)) {
       await new Promise((done) => setTimeout(done, pause));
-      await this.relocate().catch(() => false);
+      await this.locate();
       try {
         return await send();
       } catch (e) {
@@ -594,28 +597,28 @@ export class Api {
     return true;
   }
 
-  /** After a lost connection: where the daemon is now (a daemon that took over may have had to
-   * take another port); true when that moved. */
-  private async relocate(): Promise<boolean> {
-    if (!inTauri) return false;
-    const { invoke } = await import("@tauri-apps/api/core");
-    const d = await invoke<Daemon>("daemon_address").catch(() => null);
-    if (!d || d.url === this.base) return false;
+  /** Takes the daemon's address and token as the desktop shell gave them. */
+  private reach(d: Daemon) {
     this.base = d.url;
     this.token = d.token;
-    return true;
+  }
+
+  /** After a lost connection: where the daemon is now and its token, as the desktop shell reads
+   * them (a daemon that took over may have had to take another port). */
+  private async locate(): Promise<void> {
+    if (!inTauri) return;
+    const { invoke } = await import("@tauri-apps/api/core");
+    const d = await invoke<Daemon>("daemon_address").catch(() => null);
+    if (d) this.reach(d);
   }
 
   /** The daemon is gone: the desktop shell starts it again, as at launch (ensure_daemon: it answers
-   * at once if a daemon is up, else starts one and waits for it); true when its address changed. */
-  private async revive(): Promise<boolean> {
-    if (!inTauri) return false;
+   * at once if a daemon is up, else starts one and waits for it). */
+  private async revive(): Promise<void> {
+    if (!inTauri) return;
     const { invoke } = await import("@tauri-apps/api/core");
     const d = await invoke<Daemon>("ensure_daemon").catch(() => null);
-    if (!d || (d.url === this.base && d.token === this.token)) return false;
-    this.base = d.url;
-    this.token = d.token;
-    return true;
+    if (d) this.reach(d);
   }
 
   /** A GET URL that carries the token itself: for EventSource, <img> and links opened elsewhere. */
@@ -856,40 +859,35 @@ export class Api {
     // since when the connection is lost, and when the shell was last asked to start the daemon
     let lostAt: number | null = null;
     let lastTry: number | null = null;
+    // the app reconnects by itself rather than leave it to EventSource: WebView2 reports a lost
+    // stream once, then retries the same address quietly forever, so a daemon that came back on
+    // another port (a handover's new daemon may have to) would never be found
+    const reconnect = async () => {
+      if (shouldRevive(lostAt, lastTry, Date.now())) {
+        // still gone: a daemon that died is not coming back by itself
+        lastTry = Date.now();
+        await this.revive();
+      } else {
+        await this.locate();
+      }
+      if (!closed) open();
+    };
     const open = () => {
-      es = new EventSource(this.url("/api/events"));
-      es.onopen = () => {
+      const source = new EventSource(this.url("/api/events"));
+      es = source;
+      source.onopen = () => {
         lostAt = lastTry = null;
         onState(true);
       };
-      es.onerror = () => {
+      source.onerror = () => {
+        source.close();
+        if (closed || es !== source) return;
+        es = null;
         onState(false);
         lostAt ??= Date.now();
-        // a lost connection is retried by EventSource itself, unless the daemon is now elsewhere;
-        // a refusal (such as a 401 from a daemon that took over with a token) closes it for good,
-        // so open it again, token renewed
-        if (es?.readyState !== EventSource.CLOSED) {
-          const lost = es;
-          void this.relocate()
-            .then(async (moved) => {
-              if (moved || !shouldRevive(lostAt, lastTry, Date.now())) return moved;
-              // still gone: a daemon that died is not coming back by itself
-              lastTry = Date.now();
-              return this.revive();
-            })
-            .then((moved) => {
-              if (!moved || closed || es !== lost) return;
-              lost?.close();
-              open();
-            });
-          return;
-        }
-        es = null;
-        retry = setTimeout(() => {
-          if (!closed) void this.renewToken().finally(() => !closed && open());
-        }, 1000);
+        retry = setTimeout(() => void reconnect(), RECONNECT_MS);
       };
-      es.onmessage = (m) => {
+      source.onmessage = (m) => {
         if (!m.data) return;
         try {
           onEvent(JSON.parse(m.data));

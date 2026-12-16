@@ -1,7 +1,8 @@
 //! Where the daemon listens. It prefers its usual port (`--port`, 47821), but a taken port never
 //! keeps it from starting: something else may hold it (on Windows with WSL's mirrored networking,
 //! WSL reserves a block of ports at each start, somewhere around 37000-48700, that `netstat`
-//! does not show). It then listens on a free port. Either way it writes the port it got to
+//! does not show). It then listens on the port the daemon before it had, so a handover keeps the
+//! address, else on a free port. Either way it writes the port it got to
 //! `<home>/daemon.json`, where the app and the CLI look first; members are given the address.
 //!
 //! One daemon per home: it holds `<home>/daemon.lock` while it runs, so a second one started at
@@ -28,15 +29,21 @@ pub fn lock(home: &Path) -> Result<File> {
     }
 }
 
-/// The daemon's listener on 127.0.0.1: on `port`, else on a free one.
-pub async fn listen(port: u16) -> Result<TcpListener> {
-    match TcpListener::bind(("127.0.0.1", port)).await {
-        Ok(l) => Ok(l),
-        Err(e) => {
-            eprintln!("quattro: port {port} is not available ({e}); listening on a free port instead");
-            Ok(TcpListener::bind(("127.0.0.1", 0)).await?)
-        }
+/// The daemon's listener on 127.0.0.1: on `port`, else on the one the daemon before it had
+/// (`last`: after a handover the app and the members find it where it was), else on a free one.
+pub async fn listen(port: u16, last: Option<u16>) -> Result<TcpListener> {
+    let taken = match TcpListener::bind(("127.0.0.1", port)).await {
+        Ok(l) => return Ok(l),
+        Err(e) => e,
+    };
+    if let Some(last) = last.filter(|&l| l != port)
+        && let Ok(l) = TcpListener::bind(("127.0.0.1", last)).await
+    {
+        eprintln!("quattro: port {port} is not available ({taken}); listening on {last}, as before");
+        return Ok(l);
     }
+    eprintln!("quattro: port {port} is not available ({taken}); listening on a free port instead");
+    Ok(TcpListener::bind(("127.0.0.1", 0)).await?)
 }
 
 /// Writes the port the daemon listens on, for the app and the CLI.
@@ -62,10 +69,24 @@ mod tests {
         // a listener that is not a quattro daemon holds the port
         let foreign = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let taken = foreign.local_addr().unwrap().port();
-        let l = listen(taken).await.unwrap();
+        let l = listen(taken, None).await.unwrap();
         let got = l.local_addr().unwrap().port();
         assert_ne!(got, taken);
         assert!(got != 0);
+    }
+
+    #[tokio::test]
+    async fn a_taken_port_gives_the_last_one_when_free() {
+        let foreign = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let taken = foreign.local_addr().unwrap().port();
+        // the port a daemon before had, free again now that it has gone
+        let last = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+        assert_eq!(listen(taken, Some(last)).await.unwrap().local_addr().unwrap().port(), last);
+        // the last one taken as well: a free one
+        let held = std::net::TcpListener::bind(("127.0.0.1", last)).unwrap();
+        let got = listen(taken, Some(last)).await.unwrap().local_addr().unwrap().port();
+        assert!(got != taken && got != last && got != 0);
+        drop(held);
     }
 
     #[test]
