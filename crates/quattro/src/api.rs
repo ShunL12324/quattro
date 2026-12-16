@@ -296,9 +296,14 @@ async fn show_group(
     let db = app.db();
     let group = db.find_group(&key)?;
     let id = group.id;
+    // each with the tokens of its finished turns (App::with_tokens), from this same read
+    let mut members = db.members(id)?;
+    for m in &mut members {
+        m.tokens_total = db.member_tokens_done(m.id)?;
+    }
     Ok(Json(GroupDetail {
         group,
-        members: db.members(id)?,
+        members,
         cards: db.cards(id)?,
         messages: if q.conversation { Some(db.messages(id, 0, None, 200)?) } else { None },
         asks: if q.conversation { Some(db.open_asks(id)?) } else { None },

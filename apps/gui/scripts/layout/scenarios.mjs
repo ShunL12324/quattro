@@ -66,68 +66,44 @@ const tab = async (page, label) => {
 
 export const SCENARIOS = [
   {
-    name: "members, one open while working",
+    // option A (#622): nothing unfolds; a working row's peek opens beside the list on a hover and
+    // moves nothing in it
+    name: "members, a working row's peek",
     run: async ({ page, working }) => {
       await tab(page, "任务");
-      await page.locator(".member:visible").filter({ hasText: working }).locator(".member-summary").first().click();
+      const tops = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".team-list .member")]
+            .map((m) => Math.round(m.getBoundingClientRect().top))
+            .join(),
+        );
+      const before = await tops();
+      await page.locator(".member:visible").filter({ hasText: working }).locator(".member-summary").first().hover();
       await page.waitForTimeout(700);
+      const peek = await page.evaluate(() => {
+        const p = document.querySelector(".member-peek:popover-open")?.getBoundingClientRect();
+        const list = document.querySelector(".team-list")?.getBoundingClientRect();
+        return p && list ? { right: p.right, listLeft: list.left } : null;
+      });
+      const after = await tops();
       await page.mouse.move(2, 2);
       await page.waitForTimeout(250);
-      // the open card keeps the row's corners (boss #6227)
-      const rRow = await page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue("--r-row").trim(),
-      );
-      return checks(page, [
+      const out = await checks(page, [
         ...all(".team-surface"),
-        ["corners", ".member.open", rRow],
-        // right column of the card: elapsed time, step count, usage chevron, stop
-        [
-          "edges",
-          ".member.open",
-          "right",
-          [
-            // the time is a fixed, left-aligned column (#card-485): its box edge lines up, not its ink
-            "box:.member-state time",
-            ".progress-now > :last-child",
-            ".run-stats > svg",
-            ".member-tools > .btn:last-of-type",
-          ],
-          "open member card, right edge",
-        ],
-        // left text column: name, what it does now, section titles and their content
-        [
-          "edges",
-          ".member.open",
-          "left",
-          [
-            ".member-summary b.clip",
-            ".progress-now .clip",
-            ".changed h4",
-            ".changed .clip",
-            ".recent h4",
-            ".run-stats .fill",
-          ],
-          "open member card, text left edge",
-        ],
-        // the open card's icons (the engine mark included) sit on the portrait's axis and draw something
-        // (boss #6169: the engine mark looked blank)
-        [
-          "axis",
-          ".member.open",
-          ".portrait",
-          [".member-model svg", ".progress-now .action svg", ".waiting-for svg", ".member-details svg"],
-          "open member card",
-        ],
-        ["rowHeights", ".member:not(.open) .member-summary", ROW_SCALE],
-        ["iconCentre", ".member-summary, .recent-step, .progress-now"],
+        ["rowHeights", ".member-summary", ROW_SCALE],
+        ["iconCentre", ".member-summary"],
       ]);
+      if (!peek) out.push({ check: "member peek", detail: "the working row's peek did not open on a hover" });
+      else if (peek.right > peek.listLeft + 1)
+        out.push({ check: "member peek", detail: `the peek reaches over the list (${peek.right} > ${peek.listLeft})` });
+      if (before !== after) out.push({ check: "member peek", detail: "the rows moved while the peek was open" });
+      return out;
     },
   },
   {
     name: "members, collapsed",
     run: async ({ page }) => {
       await page.keyboard.press("Escape");
-      for (const open of await page.locator(".member.open .member-summary:visible").all()) await open.click();
       await page.waitForTimeout(400);
       return checks(page, [
         ...all(".team-surface"),

@@ -364,7 +364,9 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         // the turn's latest steps (a turn followed on goes on from those it had)
         let recent = std::sync::Mutex::new(t.run.recent.clone());
         let report = |a: engine::Activity| {
-            if let Ok(m) = app.db().set_activity(member_id, &a.line, Some(&a.action)) {
+            // the store is let go before the event (App::emit_member reads it again)
+            let set = app.db().set_activity(member_id, &a.line, Some(&a.action));
+            if let Ok(m) = set {
                 app.emit_member(&m);
             }
             if a.action.is_step() {
