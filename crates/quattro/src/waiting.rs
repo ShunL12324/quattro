@@ -333,6 +333,7 @@ mod tests {
             cursor: 0,
             created_at: String::new(),
             waiting: None,
+            tokens_total: None,
         }
     }
 

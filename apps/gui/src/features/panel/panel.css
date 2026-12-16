@@ -191,18 +191,6 @@
   max-width: 50%;
 }
 
-.member-summary small {
-  flex: none;
-}
-
-.member-summary .alert {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--xs);
-  color: var(--danger);
-}
-
 .waiting-for > .svgbox {
   flex: none;
 }
