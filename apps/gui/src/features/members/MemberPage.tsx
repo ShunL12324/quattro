@@ -348,12 +348,6 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
             </span>
           </div>
         </div>
-        {!m.is_lead && (
-          <button type="button" className="btn mini ghost profile-dismiss" onClick={() => void dismiss()}>
-            <Icon name="leave" size={15} />
-            {t("page.dismiss")}
-          </button>
-        )}
       </div>
 
       {(m.status === "error" || m.status === "stopped") && (
@@ -371,53 +365,52 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
         </section>
       )}
 
-      <div className="profile-grid">
-        <div className="profile-activity stack">
-          {m.status === "working" && (
-            <CurrentRun
-              groupId={groupId}
-              m={m}
-              busy={busyAct !== null}
-              onStop={() => void act("stop")}
-              onLog={showLog}
-            />
-          )}
-          {lastContext && (
-            <section className="panel-card context-sheet stack">
-              <div className="spread">
-                <b>{t("chat:run.usage.context")}</b>
-                <span className="meta">
-                  {amount(lastContext.used)}
-                  {lastContext.size ? ` / ${amount(lastContext.size)}` : ""}
-                </span>
+      {/* one column, in reading order: what it does now, its context, its settings, its runs, then
+          removing it (#628) */}
+      <div className="profile-body stack">
+        {m.status === "working" && (
+          <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} onLog={showLog} />
+        )}
+        {lastContext && (
+          <section className="panel-card context-sheet stack">
+            <div className="spread">
+              <b>{t("chat:run.usage.context")}</b>
+              <span className="meta">
+                {amount(lastContext.used)}
+                {lastContext.size ? ` / ${amount(lastContext.size)}` : ""}
+              </span>
+            </div>
+            {lastContext.size ? (
+              <div className="usage">
+                <span className="context-bar" style={{ "--percent": contextShown(lastContext) } as CSSProperties} />
               </div>
-              {lastContext.size ? (
-                <div className="usage">
-                  <span className="context-bar" style={{ "--percent": contextShown(lastContext) } as CSSProperties} />
-                </div>
-              ) : null}
-            </section>
-          )}
-          {runList}
-        </div>
-
-        <div className="profile-settings stack">
-          <section className="panel-card stack">
-            <h2>{t("page.settings")}</h2>
-            <MemberConfigRows groupId={groupId} m={m} />
-            <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
-              <button
-                type="button"
-                className="btn mini session-reset"
-                disabled={busyAct !== null}
-                onClick={() => void act("reset")}
-              >
-                <Icon name={resetDone ? "check" : "retry"} size={14} />
-                {resetDone ? t("page.newSessionDone") : t("page.newSession")}
-              </button>
-            </SettingRow>
+            ) : null}
           </section>
-        </div>
+        )}
+        <section className="panel-card stack">
+          <h2>{t("page.settings")}</h2>
+          <MemberConfigRows groupId={groupId} m={m} />
+          <SettingRow k={t("page.session")} d={t("page.sessionHelp")}>
+            <button
+              type="button"
+              className="btn mini session-reset"
+              disabled={busyAct !== null}
+              onClick={() => void act("reset")}
+            >
+              <Icon name={resetDone ? "check" : "retry"} size={14} />
+              {resetDone ? t("page.newSessionDone") : t("page.newSession")}
+            </button>
+          </SettingRow>
+        </section>
+        {runList}
+        {!m.is_lead && (
+          <div className="profile-end">
+            <button type="button" className="btn mini ghost profile-dismiss" onClick={() => void dismiss()}>
+              <Icon name="leave" size={15} />
+              {t("page.dismiss")}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
