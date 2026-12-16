@@ -1,6 +1,9 @@
 /* Decision cards and cross-group 待我决定 inbox kit styles (slice D3, 「银雕」). */
 :root {
-  --decision-max: calc(var(--measure) * 544 / 716);
+  /* the card fills the message column, so it grows with the chat column on wide windows */
+  --decision-max: 100%;
+  /* the 待我决定 inbox grows with the window: 600px up to 1500, 800px from 2000 */
+  --inbox-w: clamp(600px, 40vw, 800px);
   --decision-radius: var(--r4);
   --decision-answered-radius: var(--r3);
   --decision-option-h: var(--hit-l);
@@ -340,7 +343,7 @@
 /* ------------------------------------------------------------------ cross-group 待我决定 inbox */
 
 .sheet-dialog[data-dialog="inbox"] {
-  width: min(600px, 92vw);
+  width: min(var(--inbox-w), 92vw);
 }
 
 .inbox-dialog {
