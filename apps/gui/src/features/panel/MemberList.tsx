@@ -336,9 +336,10 @@ function MemberPeek({
       return;
     }
     if (!el.matches(":popover-open")) el.showPopover();
-    // to the left of the row, its middle on the row's
+    // left of the panel (over the chat), its middle on the row's
     const r = row.getBoundingClientRect();
-    el.style.left = `${Math.max(8, r.left - el.offsetWidth - 8)}px`;
+    const edge = row.closest(".side-dock")?.getBoundingClientRect().left ?? r.left;
+    el.style.left = `${Math.max(8, edge - el.offsetWidth - 8)}px`;
     el.style.top = `${Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, r.top + r.height / 2 - el.offsetHeight / 2))}px`;
   });
   // the steps before the current one, newest first
