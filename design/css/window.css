@@ -72,6 +72,23 @@
   grid-template-columns: var(--rail) minmax(0, 1fr);
 }
 
+/* A side panel in motion (App.tsx usePanelMotion): its column already belongs to the conversation,
+ * and the panel keeps its full size over the conversation's edge while the two move as one. */
+.desktop.rail-flying .columns {
+  grid-template-columns: var(--rail-compact) minmax(0, 1fr) var(--dock);
+}
+
+.desktop.rail-flying.no-panel .columns,
+.desktop.rail-flying .columns.single {
+  grid-template-columns: var(--rail-compact) minmax(0, 1fr);
+}
+
+.desktop.rail-flying .rail {
+  position: relative;
+  z-index: 4;
+  width: var(--rail);
+}
+
 /* ------------------------------------------------------------------ title bar & dock toggle */
 .chrome {
   position: relative;
@@ -930,6 +947,15 @@
 .desktop.no-panel .side-dock,
 .desktop.no-panel .dock-resize {
   display: none;
+}
+
+.desktop.dock-flying .side-dock {
+  display: flex;
+  position: absolute;
+  top: var(--top-inset);
+  right: var(--frame-inset);
+  bottom: var(--frame-inset);
+  width: var(--dock);
 }
 
 .dock-resize {
