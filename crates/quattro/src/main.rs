@@ -16,6 +16,7 @@ mod merge;
 mod model;
 mod models;
 mod prompts;
+mod quota;
 mod remote;
 mod scheduler;
 mod served;
@@ -82,6 +83,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     im::start(&app);
     remote::start(&app);
     models::start(&home);
+    quota::start(&app);
     axum::serve(listener, api::router(app)).await?;
     Ok(())
 }
