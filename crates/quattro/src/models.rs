@@ -199,13 +199,13 @@ async fn probe(engine: &str) -> Result<Vec<ModelInfo>> {
 // ---------------------------------------------------------------- process plumbing
 
 /// A line-oriented JSON conversation with a child process over stdin/stdout.
-struct Session {
+pub(crate) struct Session {
     child: Child,
     lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
 }
 
 impl Session {
-    async fn start(program: &str, args: &[&str]) -> Result<Self> {
+    pub(crate) async fn start(program: &str, args: &[&str]) -> Result<Self> {
         let mut cmd = Command::new(program);
         cmd.args(args)
             .env("PATH", &*crate::user_path::get().await)
@@ -221,15 +221,20 @@ impl Session {
         Ok(Self { child, lines })
     }
 
-    async fn send(&mut self, v: &Value) -> Result<()> {
+    pub(crate) async fn send(&mut self, v: &Value) -> Result<()> {
         let stdin = self.child.stdin.as_mut().context("no stdin")?;
         stdin.write_all(format!("{v}\n").as_bytes()).await?;
         stdin.flush().await?;
         Ok(())
     }
 
+    /// The process id, while it runs.
+    pub(crate) fn pid(&self) -> Option<u32> {
+        self.child.id()
+    }
+
     /// Reads lines until one satisfies `pick`.
-    async fn until<T>(&mut self, mut pick: impl FnMut(&Value) -> Option<T>) -> Result<T> {
+    pub(crate) async fn until<T>(&mut self, mut pick: impl FnMut(&Value) -> Option<T>) -> Result<T> {
         while let Some(line) = self.lines.next_line().await? {
             if let Ok(v) = serde_json::from_str::<Value>(&line)
                 && let Some(t) = pick(&v)

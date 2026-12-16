@@ -365,6 +365,10 @@ pub enum Event {
         id: i64,
         item: serde_json::Value,
     },
+    /// An engine's usage allowance changed (crate::quota).
+    Quota {
+        snapshot: crate::quota::Quota,
+    },
     /// An event of a paired computer, as it sent it.
     #[serde(rename = "remote_event")]
     Relayed {

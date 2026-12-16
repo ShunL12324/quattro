@@ -234,6 +234,13 @@ impl Server {
                 let answer = json!({ "id": id, "error": { "code": -32601, "message": format!("quattro does not answer {method}") } });
                 let _ = self.out.send(answer.to_string());
             }
+            // the account's usage allowance (pushed after each model response, with no thread):
+            // to every turn followed, which reports it (crate::quota)
+            (None, Some("account/rateLimits/updated")) => {
+                for tx in self.threads.lock().unwrap_or_else(|e| e.into_inner()).values() {
+                    let _ = tx.send(v.clone());
+                }
+            }
             // a notification: to the turn that follows its thread
             (None, Some(_)) => {
                 let thread = v.pointer("/params/threadId").and_then(Value::as_str).map(String::from);
@@ -536,6 +543,7 @@ async fn follow(
                             (ctx.usage)(used, context);
                         }
                     }
+                    "account/rateLimits/updated" => (ctx.quota)(crate::quota::codex(&[&p["rateLimits"]], None)),
                     "error" if p.get("willRetry").and_then(Value::as_bool) != Some(true) => {
                         last_error = str_at(p, "/error/message").map(|m| one_line(m, 300));
                     }

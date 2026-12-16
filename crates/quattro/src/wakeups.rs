@@ -331,7 +331,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
 }
 
 /// Stops a check and everything it started.
-async fn kill_tree(pid: u32) {
+pub(crate) async fn kill_tree(pid: u32) {
     #[cfg(windows)]
     let mut c = {
         let mut c = tokio::process::Command::new("taskkill");
