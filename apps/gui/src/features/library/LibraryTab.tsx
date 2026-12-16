@@ -25,6 +25,7 @@ import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
 import { Detail } from "../panel/Detail";
+import { type Step } from "../panel/DetailDialog";
 import { Organizer } from "./Organizer";
 
 const isMarkdown = (name: string) => /\.md$/i.test(name);
@@ -129,17 +130,6 @@ export function LibraryTab({ groupId }: { groupId: number }) {
 
   if (organizing && docs) return <Organizer groupId={groupId} docs={docs} onBack={() => setOrganizing(false)} />;
 
-  const reader = open && (
-    <DocView
-      key={open}
-      groupId={groupId}
-      name={open}
-      onBack={back}
-      onEdit={() => setSheet({ kind: "edit", name: open })}
-      onMore={() => setSheet({ kind: "more", name: open })}
-    />
-  );
-
   const all = docs ?? EMPTY;
   // the field above narrows the list by name, summary or who changed it
   const words = filter.trim().toLowerCase();
@@ -150,6 +140,28 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   for (const d of list) folders.set(folderOf(d.name), [...(folders.get(folderOf(d.name)) ?? []), d]);
   // folders first (by name), then the documents at the top level
   const named = [...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  // the documents in the list's order, for ← → in the open one
+  const order = [...named.flatMap((f) => folders.get(f) ?? []), ...(folders.get("") ?? [])].map((d) => d.name);
+  const at = open ? order.indexOf(open) : -1;
+  const step =
+    at < 0
+      ? undefined
+      : {
+          at: at + 1,
+          of: order.length,
+          prev: at > 0 ? () => setOpen(order[at - 1]) : undefined,
+          next: at < order.length - 1 ? () => setOpen(order[at + 1]) : undefined,
+        };
+  const reader = open && (
+    <DocView
+      groupId={groupId}
+      name={open}
+      step={step}
+      onBack={back}
+      onEdit={() => setSheet({ kind: "edit", name: open })}
+      onMore={() => setSheet({ kind: "more", name: open })}
+    />
+  );
   const removeDoc = async (name: string) => {
     if (
       !(await confirmAction({
@@ -364,12 +376,15 @@ export function LibraryTab({ groupId }: { groupId: number }) {
 function DocView({
   groupId,
   name,
+  step,
   onBack,
   onEdit,
   onMore,
 }: {
   groupId: number;
   name: string;
+  /** Its place in the list, for ← → (the dialog stays open while it steps). */
+  step?: Step;
   onBack: () => void;
   onEdit: () => void;
   onMore: () => void;
@@ -380,6 +395,13 @@ function DocView({
   const names = useStore((s) => s.members[groupId] ?? EMPTY);
   const [doc, setDoc] = useState<LibraryRead | { error: unknown } | null>(null);
   const [versions, setVersions] = useState(false);
+  // stepped to another document: start it afresh (one dialog for all, so it does not close between)
+  const [shown, setShown] = useState(name);
+  if (shown !== name) {
+    setShown(name);
+    setDoc(null);
+    setVersions(false);
+  }
   useEffect(() => {
     let live = true;
     api.libraryDoc(groupId, name).then(
@@ -397,6 +419,8 @@ function DocView({
   return (
     <Detail
       className="doc-reader"
+      wide={false}
+      step={step}
       back={t("back")}
       onBack={onBack}
       title={name}

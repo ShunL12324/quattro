@@ -1,8 +1,7 @@
 // Group header (Silver 40926a7 workspace.js/hosts.js): group name, remote host pill, project folder
 // link (opens Files tab), 待你决定 pin (1-item jump or N-item popover), and ⋯ menu (open project
-// folder / copy path / group settings). Also exports PanelToggle (dock edge) and ReaderHeader
-// (breadcrumb + back when a main-area reader is open).
-import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+// folder / copy path / group settings). Also exports PanelToggle (dock edge)
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
@@ -123,45 +122,6 @@ export function GroupHeader() {
         <span className="fill" />
         <DecisionPin groupId={group.id} />
         <Actions compact label={t("header.moreActions")} items={menuItems} />
-      </div>
-    </header>
-  );
-}
-
-/** Breadcrumb header at the top of the main-area `.reader` plane. */
-export function ReaderHeader({
-  groupName,
-  section,
-  onBack,
-  tools,
-}: {
-  groupName: string;
-  section: string;
-  onBack: () => void;
-  tools?: ReactNode;
-}) {
-  const { t } = useTranslation("app");
-  return (
-    <header className="group-head reader-head" data-tauri-drag-region="deep">
-      <div className="heading-in reader-head-in">
-        <button
-          type="button"
-          className="ib mini"
-          aria-label={t("header.backToChat")}
-          title={t("header.backToChat")}
-          onClick={onBack}
-        >
-          <Icon name="back" size={17} />
-        </button>
-        <button type="button" className="reader-crumb clip" onClick={onBack}>
-          {groupName}
-        </button>
-        <span className="reader-sep" aria-hidden="true">
-          <Icon name="chevron-right" size={12} />
-        </span>
-        <span className="reader-section clip">{section}</span>
-        <span className="fill" />
-        {tools && <div className="reader-tools">{tools}</div>}
       </div>
     </header>
   );

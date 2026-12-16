@@ -222,15 +222,7 @@
   --head-reserve: calc(var(--caption-offset) + var(--row));
 }
 
-.desktop.has-caption.no-panel .reader-head {
-  padding-right: var(--head-reserve);
-}
 
-@media (min-width: 2100px) {
-  .desktop.has-caption.no-panel .columns.reading > .chat-pane {
-    --head-reserve: var(--page-pad);
-  }
-}
 
 .release-note {
   min-width: 10em;
@@ -696,30 +688,19 @@
   overflow: hidden;
 }
 
-.columns > .main-card,
-.columns > .reader {
+.columns > .main-card {
   grid-column: 2;
   grid-row: 1;
   border-radius: var(--r4) 0 0 var(--r4);
 }
 
 .desktop.no-panel .columns > .main-card,
-.desktop.no-panel .columns > .reader,
 .columns.single > .main-card {
   border-radius: var(--r4);
 }
 
 .columns > .chat-pane {
   z-index: 2;
-}
-
-.columns > .reader {
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  /* it opens from display:none (hidden), which restarts this; closing is instant */
-  animation: arrive var(--step) var(--ease);
 }
 
 .main-body {
@@ -738,45 +719,7 @@
   align-content: end;
 }
 
-/* Reader layout: covers conversation below 2100px, sits beside it at >=2100px */
-.reader-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--page-pad);
-  scroll-padding: var(--u7);
-}
-
-.reader .paper-content {
-  width: min(100%, 900px);
-  margin-inline: auto;
-}
-
-.reader.wide-reader .paper-content {
-  width: min(100%, 1240px);
-}
-
-@media (min-width: 2100px) {
-  .columns.reading {
-    grid-template-columns: var(--rail) minmax(0, 1fr) minmax(0, 1.1fr) var(--dock);
-  }
-  .desktop.no-panel .columns.reading {
-    grid-template-columns: var(--rail) minmax(0, 1fr) minmax(0, 1.1fr);
-  }
-  .columns.reading > .reader {
-    grid-column: 3;
-    border-radius: 0;
-    border-left: var(--stroke) solid var(--seam);
-  }
-  .desktop.no-panel .columns.reading > .reader {
-    border-radius: 0 var(--r4) var(--r4) 0;
-  }
-  .columns.reading > .chat-pane {
-    --head-reserve: var(--u7);
-  }
-}
-
-/* ------------------------------------------------------------------ group header & reader breadcrumb */
+/* ------------------------------------------------------------------ group header */
 .group-head {
   position: relative;
   height: var(--ledge);
@@ -883,44 +826,6 @@
 
 .host-status.reconnecting {
   color: var(--warn);
-}
-
-/* Reader breadcrumb header */
-.reader-head-in {
-  gap: var(--u2);
-}
-
-.reader-crumb {
-  max-width: 34%;
-  min-height: var(--hit-s);
-  padding: var(--u2) var(--u3);
-  border-radius: var(--r2);
-  font: var(--label);
-  color: var(--dim);
-}
-
-.reader-crumb:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.reader-sep {
-  display: inline-flex;
-  color: var(--dim);
-  flex: none;
-}
-
-.reader-section {
-  font: var(--body);
-  font-weight: var(--strong);
-  color: var(--ink);
-}
-
-.reader-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  flex: none;
 }
 
 /* ------------------------------------------------------------------ right dock & resize handle */

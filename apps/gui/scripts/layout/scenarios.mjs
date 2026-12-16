@@ -183,7 +183,7 @@ export const SCENARIOS = [
       await tab(page, "任务");
       await page.locator(".task-card:visible").first().click();
       await page.waitForTimeout(600);
-      const out = await snap(await checks(page, [...all(".reader"), ...all(".panel-col")]));
+      const out = await snap(await checks(page, [...all('.sheet-dialog[data-dialog="detail"]'), ...all(".panel-col")]));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;
@@ -291,18 +291,18 @@ export const SCENARIOS = [
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(350);
 
-      // opening a detail in the main-area reader and closing it via the reader's back button
+      // a document's modal (#630) opens over the chat and closes with Esc: the chat keeps its end
       await tab(page, "资料");
       const doc = page.locator(".panel-tab:visible .document").first();
-      const readerBack = page.locator(".reader:visible .reader-head .ib").first();
+      const dialog = page.locator('.sheet-dialog[data-dialog="detail"]');
       if (await doc.count()) {
         await doc.click();
-        await readerBack.waitFor();
+        await dialog.waitFor();
         await page.waitForTimeout(350);
-        await readerBack.click();
+        await page.keyboard.press("Escape");
         await page.waitForTimeout(450);
         const g1 = await gap();
-        if (g1 > 2) out.push({ check: "chat end after reader close", detail: `${g1} px above newest end`, box });
+        if (g1 > 2) out.push({ check: "chat end after a detail closes", detail: `${g1} px above newest end`, box });
       }
 
       // window resize narrower and back
@@ -316,25 +316,6 @@ export const SCENARIOS = [
         await page.waitForTimeout(450);
         const g3 = await gap();
         if (g3 > 2) out.push({ check: "chat end on window restore", detail: `${g3} px above newest end`, box });
-
-        // wide viewport (>=2100px): reader sits beside the chat and narrows/widens the chat column
-        if (vp.width >= 1440 && (await doc.count())) {
-          await page.setViewportSize({ width: 2200, height: vp.height });
-          await page.waitForTimeout(450);
-          await doc.click();
-          await readerBack.waitFor();
-          await page.waitForTimeout(450);
-          const g4 = await gap();
-          if (g4 > 2)
-            out.push({ check: "chat end on side-by-side reader open", detail: `${g4} px above newest end`, box });
-          await readerBack.click();
-          await page.waitForTimeout(450);
-          const g5 = await gap();
-          if (g5 > 2)
-            out.push({ check: "chat end on side-by-side reader close", detail: `${g5} px above newest end`, box });
-          await page.setViewportSize(vp);
-          await page.waitForTimeout(450);
-        }
       }
       await tab(page, "任务");
       return out;

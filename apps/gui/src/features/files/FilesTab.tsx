@@ -18,6 +18,7 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
+import { type Step } from "../panel/DetailDialog";
 
 /** A file size with the locale's digits (the units are the same everywhere). */
 const size = (n: number | null) => (n === null ? "" : fileSize(n));
@@ -120,6 +121,20 @@ export function FilesTab({ groupId }: { groupId: number }) {
     });
   };
 
+  // the files of the open one's folder, in the tree's order, for ← → in its preview
+  const siblings = file ? (entries[parentOf(file.path)] ?? []).filter((e) => !e.dir) : [];
+  const at = file ? siblings.findIndex((e) => e.path === file.path) : -1;
+  const go = (e: TreeEntry) => (setCurrent(e.path), setFile(e));
+  const step =
+    at < 0
+      ? undefined
+      : {
+          at: at + 1,
+          of: siblings.length,
+          prev: at > 0 ? () => go(siblings[at - 1]) : undefined,
+          next: at < siblings.length - 1 ? () => go(siblings[at + 1]) : undefined,
+        };
+
   return (
     <>
       <Tree
@@ -135,7 +150,7 @@ export function FilesTab({ groupId }: { groupId: number }) {
         onReach={reach}
         onFile={(e) => (setCurrent(e.path), setFile(e))}
       />
-      {file && <Preview key={file.path} groupId={groupId} entry={file} cwd={cwd} onBack={() => setFile(null)} />}
+      {file && <Preview groupId={groupId} entry={file} cwd={cwd} step={step} onBack={() => setFile(null)} />}
     </>
   );
 }
@@ -362,17 +377,27 @@ function Preview({
   groupId,
   entry,
   cwd,
+  step,
   onBack,
 }: {
   groupId: number;
   entry: TreeEntry;
   cwd: string;
+  /** Its place among its folder's files, for ← → (the dialog stays open while it steps). */
+  step?: Step;
   onBack: () => void;
 }) {
   const { t } = useTranslation(["files", "common"]);
   const api = useStore((s) => s.api)!;
   const [data, setData] = useState<FilePreview | { error: unknown } | null>(null);
   const [copied, setCopied] = useState(false);
+  // stepped to another file: start it afresh
+  const [shown, setShown] = useState(entry.path);
+  if (shown !== entry.path) {
+    setShown(entry.path);
+    setData(null);
+    setCopied(false);
+  }
   useEffect(() => {
     let live = true;
     api.file(groupId, entry.path).then(
@@ -426,6 +451,7 @@ function Preview({
   return (
     <Detail
       className="files-reader"
+      step={step}
       back={t("back")}
       onBack={onBack}
       title={entry.name}
