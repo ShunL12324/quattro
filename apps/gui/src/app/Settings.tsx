@@ -155,6 +155,7 @@ function PxStepper({
                 e.preventDefault();
                 commit(e.currentTarget.value);
               } else if (e.key === "Escape") {
+                e.preventDefault();
                 setDraft(null);
               }
             }}
