@@ -68,56 +68,109 @@ function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+/** Room a moving plane's clip leaves on its still edges, so its shadow is not cut. */
+const SHADOW_ROOM = 48;
+
+/** Starts a panel's motion: the conversation planes' places now (the panel's column given away) and
+ *  with the panel laid out, read once by taking the flight classes off and back on before paint. */
+function fly(
+  app: HTMLElement | null,
+  flight: string[],
+  targets: Element[],
+  frames: (els: Element[]) => [Keyframe, Keyframe],
+  opening: boolean,
+): Animation[] {
+  if (!app) return [];
+  const planes = [...app.querySelectorAll<HTMLElement>(".columns > .main-card, .columns > .reader:not([hidden])")];
+  const toggle = app.querySelector<HTMLElement>(":scope > .dock-toggle");
+  const away = planes.map((p) => p.getBoundingClientRect());
+  const awayToggle = toggle?.getBoundingClientRect();
+  app.classList.remove(...flight);
+  const there = planes.map((p) => p.getBoundingClientRect());
+  const thereToggle = toggle?.getBoundingClientRect();
+  app.classList.add(...flight);
+
+  const timing = { duration: ms("shift"), easing: token("flow"), fill: "both" as FillMode };
+  // keyframes go from where things are with the panel laid out to where they are without it
+  const order = <T,>(laidOut: T, without: T) => (opening ? [without, laidOut] : [laidOut, without]);
+  const anims: Animation[] = [];
+  const [inPlace, gone] = frames(targets);
+  for (const el of targets) anims.push(el.animate(order(inPlace, gone), timing));
+  planes.forEach((plane, i) => {
+    const a = away[i],
+      t = there[i];
+    const left = t.left - a.left,
+      right = a.right - t.right;
+    if (Math.abs(left) < 0.5 && Math.abs(right) < 0.5) return;
+    const edge = (cut: number, laidOut: boolean) => (Math.abs(cut) < 0.5 ? -SHADOW_ROOM : laidOut ? cut : 0);
+    const clip = (laidOut: boolean) =>
+      `inset(${-SHADOW_ROOM}px ${edge(right, laidOut)}px ${-SHADOW_ROOM}px ${edge(left, laidOut)}px)`;
+    anims.push(plane.animate(order({ clipPath: clip(true) }, { clipPath: clip(false) }), timing));
+    const shift = (t.left + t.right - a.left - a.right) / 2;
+    for (const child of plane.children)
+      anims.push(child.animate(order({ translate: `${shift}px 0` }, { translate: "0 0" }), timing));
+  });
+  if (toggle && awayToggle && thereToggle) {
+    const dx = thereToggle.left - awayToggle.left;
+    if (Math.abs(dx) >= 0.5)
+      anims.push(toggle.animate(order({ translate: `${dx}px 0` }, { translate: "0 0" }), timing));
+  }
+  return anims;
+}
+
 /**
- * A side panel's laid-out state, which follows the asked one through a slide (#602). Closing slides
- * the panel away first and changes the layout after; opening changes the layout first and slides the
- * panel in. The panel moves on the compositor (transform, opacity, clip): the conversation is laid
- * out once per toggle, never per frame. Reduced motion: at once.
- * `frames(els)`: the keyframes of the panel's elements in place and away.
+ * A side panel opening or closing (#602, #card-624). While it moves, its column already belongs to
+ * the conversation (`laid` false, the `flight` classes on the app) and the panel keeps its full
+ * size over the conversation's edge (`shown` true). The conversation's planes are clipped to where
+ * that edge is and their content shifted to where it centres, so the panel and the edge move as one
+ * motion: only transform, opacity and clip run per frame, and the conversation is laid out once per
+ * toggle (closing: as it starts, opening: as it ends). Toggled again mid-way, the motion turns back
+ * from where it is. Reduced motion: at once.
+ * `els()`: the panel's elements; `frames(els)`: their keyframes in place and away.
  */
 function usePanelMotion(
   open: boolean,
+  root: () => HTMLElement | null,
+  flight: string[],
   els: () => Element[],
   frames: (els: Element[]) => [Keyframe, Keyframe],
-): boolean {
+): { shown: boolean; laid: boolean } {
   const [shown, setShown] = useState(open);
-  // opening (or anything under reduced motion) changes the layout at once
-  if (open !== shown && (open || reduced())) setShown(open);
-  const was = useRef(shown);
-  const leaving = useRef<Animation[]>([]);
-  const slide = (targets: Element[], frames: Keyframe[], fill: FillMode) =>
-    targets.map((el) => el.animate(frames, { duration: ms("shift"), easing: token("flow"), fill }));
-  // closing: slide away, then change the layout (the slide is held at its end until then, so the
-  // panel does not flash back for a frame)
+  const [laid, setLaid] = useState(open);
+  // opening shows the panel first, closing hands its column over first
+  if (reduced()) {
+    if (shown !== open) setShown(open);
+    if (laid !== open) setLaid(open);
+  } else if (open && !shown) setShown(true);
+  else if (!open && laid) setLaid(false);
+  const flying = shown && !laid;
+  const run = useRef<{ anims: Animation[]; opening: boolean } | null>(null);
+
   useLayoutEffect(() => {
-    if (open || !shown) return;
-    const targets = els();
-    const runs = slide(targets, frames(targets), "forwards");
-    leaving.current = runs;
+    const current = run.current;
+    if (!flying) {
+      current?.anims.forEach((a) => a.cancel());
+      run.current = null;
+      return;
+    }
+    if (!current) run.current = { anims: fly(root(), flight, els(), frames, open), opening: open };
+    else if (current.opening !== open) {
+      current.opening = open;
+      current.anims.forEach((a) => a.reverse());
+    }
     let live = true;
-    void Promise.all(runs.map((r) => r.finished)).then(
-      () => live && setShown(false),
+    void Promise.all(run.current!.anims.map((a) => a.finished)).then(
+      () => live && (open ? setLaid(true) : setShown(false)),
       () => {},
     );
     return () => {
       live = false;
-      if (leaving.current === runs) runs.forEach((r) => r.cancel());
     };
-  }, [open, shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the layout changed: a closed panel drops its held slide; an opened one slides in
-  useLayoutEffect(() => {
-    const before = was.current;
-    was.current = shown;
-    if (!shown) {
-      leaving.current.forEach((r) => r.cancel());
-      leaving.current = [];
-      return;
-    }
-    if (before || reduced()) return;
-    const targets = els();
-    slide(targets, frames(targets).reverse(), "backwards");
-  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  return shown;
+  }, [flying, open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => run.current?.anims.forEach((a) => a.cancel()), []);
+
+  return { shown, laid };
 }
 
 export default function App() {
@@ -155,8 +208,10 @@ export default function App() {
   }
   const railAsked = narrow ? !narrowExpanded : manualCompact;
   // the rail narrows to its icon column: the wide rail (and its brand) clipped from the right
-  const railCompact = !usePanelMotion(
+  const rail = usePanelMotion(
     !railAsked,
+    () => appRef.current,
+    ["rail-flying"],
     () => [...(appRef.current?.querySelectorAll(".rail, .titlebar .brand") ?? [])],
     (els) => {
       const narrowRail = parseFloat(getComputedStyle(els[0]).getPropertyValue("--rail-compact"));
@@ -164,9 +219,13 @@ export default function App() {
       return [{ clipPath: "inset(0 0px 0 0)" }, { clipPath: `inset(0 ${cut}px 0 0)` }];
     },
   );
+  const railCompact = !rail.shown;
   // the right panel slides out of its place to the right, and back in
-  const dockShown = usePanelMotion(
+  const dock = usePanelMotion(
     panelOpen,
+    // a group without the panel has no column to give
+    () => (appRef.current?.querySelector(".side-dock") ? appRef.current : null),
+    ["no-panel", "dock-flying"],
     () => [...(appRef.current?.querySelectorAll(".side-dock") ?? [])],
     () => [
       { translate: "0 0", opacity: 1 },
@@ -301,7 +360,10 @@ export default function App() {
       className={[
         "desktop app",
         railCompact ? "compact" : "",
-        !panel || !dockShown ? "no-panel panel-off" : "",
+        rail.shown && !rail.laid ? "rail-flying" : "",
+        !panel || !dock.laid ? "no-panel" : "",
+        !panel || !dock.shown ? "panel-off" : "",
+        panel && dock.shown && !dock.laid ? "dock-flying" : "",
         reading ? "reading" : "",
         hasCaption ? "has-caption" : "",
         inTauri && isMac ? "is-mac" : "",
