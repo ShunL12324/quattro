@@ -54,6 +54,30 @@
   animation: none;
 }
 
+/* app/PaintWarmup.tsx: the kit's control faces, drawn for a few frames after launch so the GPU builds
+ * their pipeline then, not while the first dialog opens; nearly transparent and out of reach */
+.paint-warmup {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: var(--u2);
+  opacity: 0.02;
+  pointer-events: none;
+}
+
+.paint-warmup > * {
+  width: var(--row);
+  height: var(--mark);
+}
+
+/* a menu that closed fades out as a copy left in its place (ui/Actions.tsx) */
+.action-pop.leaving {
+  z-index: var(--z-menu);
+  pointer-events: none;
+  animation: vanish var(--touch) var(--ease) forwards;
+}
+
 /* Image viewer layer overrides unlayered .dialog-layer alignment and backdrop shroud */
 .viewer-layer {
   place-items: stretch;

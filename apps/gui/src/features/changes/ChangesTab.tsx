@@ -1,7 +1,7 @@
 // The 改动 tab (「银雕」 design-next/work.js changesPanel): read-only view of every repository and
 // worktree under the group's directory, with collapsible branch sections, read-only merge/uncommitted
 // status, M/A/D/R/U file rows, unmerged commits, and recent commits. No human git actions.
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../../app/platform";
@@ -17,6 +17,7 @@ import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailDialog";
+import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { DiffView } from "./Diff";
 
 /** An open diff target. Heading getters run on render so they follow a language switch. */
@@ -138,10 +139,12 @@ export function ChangesTab({ groupId }: { groupId: number }) {
 
   const changes = useStore((s) => groupChanges(s, groupId));
   const roots = changes?.roots ?? EMPTY;
-  const [open, setOpen] = useState<OpenDiff | null>(null);
-  const [diff, setDiff] = useState<string | undefined>(undefined);
-  const [diffErr, setDiffErr] = useState<unknown>(null);
-  const [reloadTick, setReloadTick] = useState(0);
+  const detail = useLoadedDetail((o: OpenDiff) => o.load());
+  const open = detail.shown?.item ?? null;
+  const diff = detail.shown?.value;
+  const diffErr = detail.shown?.error ?? null;
+  // the row clicked is marked at once, before its diff shows
+  const current = detail.asked;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rowMenu, setRowMenu] = useState<{
     items: Action[];
@@ -149,29 +152,8 @@ export function ChangesTab({ groupId }: { groupId: number }) {
     returnEl: HTMLButtonElement | null;
   } | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    open.load().then(
-      (text) => live && setDiff(text),
-      (e) => live && setDiffErr(e),
-    );
-    return () => {
-      live = false;
-    };
-  }, [open, reloadTick]);
-
-  const show = (o: OpenDiff) => {
-    setDiff(undefined);
-    setDiffErr(null);
-    setOpen(o);
-  };
-
-  const retry = useCallback(() => {
-    setDiff(undefined);
-    setDiffErr(null);
-    setReloadTick((n) => n + 1);
-  }, []);
+  const show = detail.show;
+  const retry = detail.retry;
 
   const toggleRoot = (path: string) => setCollapsed((prev) => ({ ...prev, [path]: !prev[path] }));
   // every diff the list offers, in its order (filled while the list draws), for ← → in the open one
@@ -284,7 +266,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                         key={itemKey}
                         type="button"
                         className="file change-row"
-                        aria-current={open?.key === itemKey ? "page" : undefined}
+                        aria-current={current?.key === itemKey ? "page" : undefined}
                         title={f.path}
                         onClick={openFileDiff}
                         onContextMenu={(e) => {
@@ -339,7 +321,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                         <button
                           type="button"
                           className="file change-row"
-                          aria-current={open?.key === `${r.path}:ahead` ? "page" : undefined}
+                          aria-current={current?.key === `${r.path}:ahead` ? "page" : undefined}
                           onClick={openAheadDiff}
                           onContextMenu={(e) => {
                             e.preventDefault();
@@ -405,7 +387,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                             key={itemKey}
                             type="button"
                             className="file change-row"
-                            aria-current={open?.key === itemKey ? "page" : undefined}
+                            aria-current={current?.key === itemKey ? "page" : undefined}
                             {...tip(`${c.sha} · ${ago(c)}`)}
                             onClick={openCommitDiff}
                             onContextMenu={(e) => {
@@ -456,9 +438,9 @@ export function ChangesTab({ groupId }: { groupId: number }) {
       {open && (
         <Detail
           back={t("back")}
-          onBack={() => setOpen(null)}
+          onBack={detail.close}
           wide
-          step={stepOf(open)}
+          step={stepOf(current ?? open)}
           className="diff-reader"
           title={null}
           tools={

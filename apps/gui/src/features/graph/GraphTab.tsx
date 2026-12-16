@@ -18,6 +18,7 @@ import { tip } from "../../ui/tooltip";
 import { DiffView } from "../changes/Diff";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailDialog";
+import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { LANE_COLORS, layoutGraph, type RowLayout } from "./layout";
 
 const ROW_H = 44;
@@ -117,10 +118,18 @@ export function GraphTab({ groupId }: { groupId: number }) {
   const [refreshTick, setRefreshTick] = useState(0);
 
   // Open commit diff in the main-area reader (reusing D7's DiffView).
-  const [open, setOpen] = useState<GraphCommit | null>(null);
-  const [diff, setDiff] = useState<string | undefined>(undefined);
-  const [diffErr, setDiffErr] = useState<unknown>(null);
-  const [diffTick, setDiffTick] = useState(0);
+  // the commit clicked (marked at once) and the one shown with its diff (#card-632)
+  const detail = useLoadedDetail((c: GraphCommit) =>
+    graph?.root
+      ? api.diff(groupId, graph.root, c.sha).then((res) => res.text)
+      : Promise.reject(new Error("no repository")),
+  );
+  const open = detail.shown?.item ?? null;
+  const diff = detail.shown?.value;
+  const diffErr = detail.shown?.error ?? null;
+  const current = detail.asked;
+  const showCommit = detail.show;
+  const setOpen = (c: GraphCommit | null) => (c ? showCommit(c) : detail.close());
 
   // Right-click context menu state.
   const [menu, setMenu] = useState<{ commit: GraphCommit; pos: { x: number; y: number } } | null>(null);
@@ -181,21 +190,6 @@ export function GraphTab({ groupId }: { groupId: number }) {
       .finally(() => setLoadingMore(false));
   }, [api, groupId, graph, hasMore, loadingMore, nextBefore]);
 
-  // Load commit diff when a commit is selected.
-  useEffect(() => {
-    if (!open || !graph?.root) return;
-    let live = true;
-    setDiff(undefined);
-    setDiffErr(null);
-    api.diff(groupId, graph.root, open.sha).then(
-      (res) => live && setDiff(res.text),
-      (e) => live && setDiffErr(e),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, groupId, graph?.root, open, diffTick]);
-
   const layout = useMemo(() => layoutGraph(commits), [commits]);
   const displayCols = Math.min(Math.max(layout.maxCols, 1), MAX_DISPLAY_COLS);
   const svgWidth = PAD_X * 2 + (displayCols - 1) * LANE_W;
@@ -231,7 +225,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
         id: "diff",
         label: t("graph.openDiff"),
         icon: "diff",
-        onSelect: () => setOpen(c),
+        onSelect: () => showCommit(c),
       },
       {
         id: "copy-short",
@@ -248,10 +242,11 @@ export function GraphTab({ groupId }: { groupId: number }) {
         onSelect: () => void navigator.clipboard.writeText(c.sha),
       },
     ];
-  }, [menu, t]);
+  }, [menu, t, showCommit]);
 
   // ← → in an open commit: the neighbouring commits of the graph, kept in view behind the dialog
-  const openAt = open ? commits.findIndex((c) => c.sha === open.sha) : -1;
+  const stepFrom = current ?? open;
+  const openAt = stepFrom ? commits.findIndex((c) => c.sha === stepFrom.sha) : -1;
   const goTo = (i: number) => {
     virtualizer.scrollToIndex(i, { align: "auto" });
     setOpen(commits[i]);
@@ -391,7 +386,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
                   type="button"
                   className={`graph-row${c.is_head ? " is-head" : ""}`}
                   style={{ transform: `translateY(${vi.start - scrollMargin}px)` }}
-                  aria-current={open?.sha === c.sha ? "page" : undefined}
+                  aria-current={current?.sha === c.sha ? "page" : undefined}
                   {...tip(tipText)}
                   onClick={() => setOpen(c)}
                   onContextMenu={(e) => openMenu(e, c)}
@@ -476,7 +471,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
             sub={`${graph?.root_name ?? ""} · ${open.short} · ${open.author}${timeAgo(open.committed_at) ? ` · ${timeAgo(open.committed_at)}` : ""}`}
             text={diff}
             error={diffErr}
-            onRetry={() => setDiffTick((n) => n + 1)}
+            onRetry={detail.retry}
           />
         </Detail>
       )}

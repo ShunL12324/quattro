@@ -709,9 +709,17 @@
   border: none;
   border-radius: var(--r-menu);
   box-shadow: var(--lift);
+  transition:
+    opacity var(--touch) var(--ease),
+    display var(--touch) allow-discrete,
+    overlay var(--touch) allow-discrete;
 }
 .decision-list:popover-open {
   animation: arrive var(--step) var(--ease);
+}
+/* it stays in the page while it closes, so it fades out too */
+.decision-list:not(:popover-open) {
+  opacity: 0;
 }
 .decision-list button {
   width: 100%;

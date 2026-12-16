@@ -670,6 +670,14 @@
   color: var(--body-ink);
   font: var(--meta);
   animation: appear var(--short) var(--ease);
+  /* it stays in the page while it closes, so it fades out too */
+  transition:
+    opacity var(--touch) var(--ease),
+    display var(--touch) allow-discrete,
+    overlay var(--touch) allow-discrete;
+}
+.member-peek:not(:popover-open) {
+  opacity: 0;
 }
 .member-peek-now {
   display: flex;
