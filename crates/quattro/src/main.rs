@@ -70,8 +70,8 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     tokio::task::spawn_blocking(move || std::fs::remove_dir_all(old));
     // before the port opens: an answering daemon has its token in place for the app and the CLI
     let token = auth::load_or_create(&home)?;
-    // the usual port, else a free one, written where the app and the CLI find it
-    let listener = address::listen(port).await?;
+    // the usual port, else the last daemon's, else a free one, written where the app and the CLI find it
+    let listener = address::listen(port, address::published(&home)).await?;
     let port = listener.local_addr()?.port();
     address::publish(&home, port)?;
     let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin, token }, store);
