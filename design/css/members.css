@@ -711,3 +711,12 @@
     display: none;
   }
 }
+/* a member whose engine has used up its allowance (#664) */
+.member-limited {
+  flex: none;
+  padding: 0 var(--u2);
+  border-radius: var(--r1);
+  font: var(--micro);
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}

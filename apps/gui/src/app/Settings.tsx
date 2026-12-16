@@ -2,10 +2,11 @@
 // settings dialog (design/css/settings.css): section navigation on the left, active section on the
 // right (appearance & language, notifications, message channels, paired computers, updates, about,
 // engines). Group settings stay in the group's side panel.
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
+import { QuotaBars } from "../features/quota/Quota";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
 import { fullTime } from "../lib/format";
@@ -506,37 +507,46 @@ function AboutSection({
 function EnginesSection({ engines, onRecheck }: { engines: EngineStatus[] | null; onRecheck: () => void }) {
   const { t } = useTranslation("settings");
   const checking = engines === null;
+  const api = useStore((s) => s.api);
+  const quota = useStore((s) => s.quota);
+  // the allowances as of now: the engines are asked when the section opens (their answers arrive as
+  // quota events too)
+  useEffect(() => {
+    void api?.quota(true).catch(() => undefined);
+  }, [api]);
   return (
     <div className="engine-check" aria-live="polite">
       <div className="stack">
         {ENGINES.map(([id, name]) => {
           const s = engines?.find((e) => e.id === id);
           return (
-            <Row
-              key={id}
-              title={
-                <span className="line">
-                  <EngineMark id={id} size={16} color />
-                  {name}
-                </span>
-              }
-              help={!checking && s && !s.available && s.error ? s.error : undefined}
-            >
-              {checking ? (
-                <span className="engine-status">
-                  <Icon name="loading" size={15} />
-                  {t("engines.checking")}
-                </span>
-              ) : s?.available ? (
-                <span className="badge good">{t("engines.available")}</span>
-              ) : s?.missing ? (
-                <span className="badge">{t("engines.missing")}</span>
-              ) : (
-                <span className="badge bad" {...(s?.error ? tip(s.error) : {})}>
-                  {t("engines.unavailable")}
-                </span>
-              )}
-            </Row>
+            <Fragment key={id}>
+              <Row
+                title={
+                  <span className="line">
+                    <EngineMark id={id} size={16} color />
+                    {name}
+                  </span>
+                }
+                help={!checking && s && !s.available && s.error ? s.error : undefined}
+              >
+                {checking ? (
+                  <span className="engine-status">
+                    <Icon name="loading" size={15} />
+                    {t("engines.checking")}
+                  </span>
+                ) : s?.available ? (
+                  <span className="badge good">{t("engines.available")}</span>
+                ) : s?.missing ? (
+                  <span className="badge">{t("engines.missing")}</span>
+                ) : (
+                  <span className="badge bad" {...(s?.error ? tip(s.error) : {})}>
+                    {t("engines.unavailable")}
+                  </span>
+                )}
+              </Row>
+              <QuotaBars snapshot={quota[id]} />
+            </Fragment>
           );
         })}
       </div>

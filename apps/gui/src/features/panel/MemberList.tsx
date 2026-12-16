@@ -19,6 +19,7 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { StatusMark } from "../../ui/Status";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
+import { useEngineLimited } from "../quota/limits";
 import { amount, countText, currentAction, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 
@@ -150,6 +151,8 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
     .filter(Boolean)
     .join(" · ");
   const state = working ? "working" : waiting ? "waiting" : m.status;
+  // its engine has used up its allowance: no new turns until it resets
+  const limited = useEngineLimited(m.engine);
   const turnTokens = live && run.tokens ? tokenSum(run.tokens) : null;
   // the finished turns and the running one; left out when neither reported any (never a zero)
   const total = m.tokens_total == null && turnTokens === null ? null : (m.tokens_total ?? 0) + (turnTokens ?? 0);
@@ -209,6 +212,14 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
             {m.is_lead && (
               <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
                 <Icon name="crown" size={14} />
+              </span>
+            )}
+            {limited && (
+              <span
+                className="member-limited"
+                {...tip(t("row.limitedTip", { engine: ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine }))}
+              >
+                {t("row.limited")}
               </span>
             )}
             {state === "idle" && role && <small className="member-role clip">{role}</small>}

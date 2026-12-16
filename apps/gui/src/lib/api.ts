@@ -235,6 +235,27 @@ export interface LibraryVersion {
   size: number;
 }
 
+/** How much of an engine's allowance is used (Codex, Antigravity; #663/#664), per account. */
+export interface QuotaSnapshot {
+  engine: Engine;
+  plan: string | null;
+  credits: number | null;
+  windows: QuotaWindow[];
+  /** It can run no turns now; `limited_until` may be unknown. */
+  limited: boolean;
+  limited_until: string | null;
+  observed_at: string;
+}
+
+/** A usage window: "5h" or "weekly" (any other label shown as it is), used 0–100 %. */
+export interface QuotaWindow {
+  /** A model group (Antigravity's "Gemini Models"); null for the engine's main limit. */
+  group: string | null;
+  window: string;
+  used_pct: number;
+  resets_at: string | null;
+}
+
 export type DaemonEvent =
   | { kind: "group"; group: Group }
   | { kind: "group_removed"; group_id: number }
@@ -253,6 +274,8 @@ export type DaemonEvent =
   | { kind: "remote_host"; host: RemoteHostStatus }
   /** The computers this one is paired with changed (or how each is). */
   | { kind: "remote_hosts"; hosts: RemoteHost[] }
+  /** An engine's allowance changed (Codex, Antigravity). */
+  | { kind: "quota"; snapshot: QuotaSnapshot }
   /** An event of a paired computer, as it sent it (group ids are its own). */
   | { kind: "remote_event"; host: number; event: DaemonEvent };
 
@@ -708,6 +731,8 @@ export class Api {
 
   /** IM channels: their state, logging in and out, the language they speak in. */
   im = () => this.call<ImStatus[]>("GET", "/api/im");
+  /** The engines' allowances; `refresh` asks the engines now (up to ~30 s). */
+  quota = (refresh = false) => this.call<QuotaSnapshot[]>("GET", `/api/quota${refresh ? "?refresh=1" : ""}`);
   imLogin = (id: string) => this.call("POST", `/api/im/${id}/login`);
   imCode = (id: string, code: string) => this.call("POST", `/api/im/${id}/code`, { code });
   imCancel = (id: string) => this.call("POST", `/api/im/${id}/cancel`);

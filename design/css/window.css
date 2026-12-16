@@ -935,3 +935,11 @@
 .desktop:is(:has(.shade), :has(.dialog-layer[open])) :is(.group-head h2, .profile-in h1) {
   font-weight: 400;
 }
+
+/* the rail's quiet allowance chip (#664): only when an engine is nearly or wholly used up */
+.rail .quota-chip {
+  color: var(--warn);
+}
+.rail .quota-chip.limited {
+  color: var(--bad);
+}

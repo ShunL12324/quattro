@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, GroupMark, Icon } from "../design";
 import { animate } from "../design/motion";
+import { QuotaChip } from "../features/quota/Quota";
 import { errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { setPref } from "../lib/prefs";
@@ -404,6 +405,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       </nav>
 
       <div className="rail-foot">
+        <QuotaChip />
         {hasUpdateRow && (
           <button
             type="button"

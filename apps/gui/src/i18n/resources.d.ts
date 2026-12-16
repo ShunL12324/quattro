@@ -650,6 +650,8 @@ export interface Resources {
       "total": "total";
       "recent": "Recent steps";
       "openAsk": "Open this decision";
+      "limited": "limited";
+      "limitedTip": "{{engine}} has used up its allowance; no new turns for now";
     };
     "live": {
       "profile": "Member details";
@@ -942,6 +944,26 @@ export interface Resources {
       "missing": "Not installed";
       "unavailable": "Unavailable";
       "recheck": "Check again";
+    };
+    "quota": {
+      "window5h": "5 hours";
+      "windowWeekly": "Weekly";
+      "used": "{{pct}}% used";
+      "resets": "resets {{when}}";
+      "observed": "updated {{ago}}";
+      "plan": "plan {{plan}}";
+      "credits": "credits {{n}}";
+      "limited": "used up";
+      "limitedUntil": "used up · back {{when}}";
+      "chip": "{{engine}} {{pct}}% · resets {{when}}";
+      "chipNoReset": "{{engine}} {{pct}}% used";
+      "chipLimited": "{{engine}} used up";
+      "chipLimitedUntil": "{{engine}} used up · back {{when}}";
+      "none": "No allowance data yet";
+      "refreshing": "Reading the allowance…";
+      "justNow": "just now";
+      "minutesAgo": "{{n}} min ago";
+      "hoursAgo": "{{n}} h ago";
     };
     "about": {
       "title": "About";

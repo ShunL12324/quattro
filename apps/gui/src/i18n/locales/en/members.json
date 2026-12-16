@@ -22,7 +22,9 @@
     "thisTurn": "this turn",
     "total": "total",
     "recent": "Recent steps",
-    "openAsk": "Open this decision"
+    "openAsk": "Open this decision",
+    "limited": "limited",
+    "limitedTip": "{{engine}} has used up its allowance; no new turns for now"
   },
   "live": {
     "profile": "Member details",
