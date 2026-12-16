@@ -612,6 +612,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/health"),
     ("GET", "/api/events"),
     ("GET", "/api/engines"),
+    ("GET", "/api/quota"),
     ("GET", "/api/engines/{engine}/models"),
     ("GET", "/api/groups"),
     ("GET", "/api/groups/{g}"),

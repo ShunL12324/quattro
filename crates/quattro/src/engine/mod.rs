@@ -61,6 +61,9 @@ pub struct TurnCtx<'a> {
     /// Reports tokens the model used since the last report (added to the run), and how full its
     /// context is now when the engine says. Only what the engine itself reports: no estimates.
     pub usage: &'a (dyn Fn(crate::model::Usage, Option<crate::model::ContextUse>) + Send + Sync),
+    /// Reports the engine account's usage allowance as the engine pushed it during the turn: only
+    /// the limits it names (crate::quota).
+    pub quota: &'a (dyn Fn(crate::quota::Quota) + Send + Sync),
     /// The engine reports what another daemon would need to follow this turn on (adoptable
     /// engines, once the turn runs outside the daemon; again when it changes).
     pub handoff: &'a (dyn Fn(Value) + Send + Sync),
