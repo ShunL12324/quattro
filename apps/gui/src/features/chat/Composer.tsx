@@ -538,6 +538,7 @@ export function Composer({
                 }
               }
               if (e.key === "Escape" && replyId) {
+                e.preventDefault();
                 actions.reply(groupId, null);
                 return;
               }

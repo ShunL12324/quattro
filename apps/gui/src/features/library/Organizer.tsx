@@ -254,6 +254,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
                     choose(name);
                   }
                   if (e.key === "Escape") {
+                    e.preventDefault();
                     e.stopPropagation();
                     setNaming(null);
                   }
