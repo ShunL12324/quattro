@@ -87,6 +87,29 @@ fn compute() -> OsString {
     path
 }
 
+/// Git Bash (`<Git>\\bin\\bash.exe`, which puts Git's own tools on its PATH), as installed with Git for
+/// Windows: found from `git.exe` on `path`, else in the usual install folders. A bare `bash` on
+/// Windows is often WSL's launcher (System32, WindowsApps), where `C:/…` paths do not exist.
+#[cfg(windows)]
+pub fn git_bash(path: &OsStr) -> Option<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for dir in std::env::split_paths(path) {
+        // <Git>\cmd, <Git>\bin; <Git>\mingw64\bin, <Git>\usr\bin
+        if dir.join("git.exe").is_file() {
+            roots.extend(dir.parent().map(Path::to_path_buf));
+            roots.extend(dir.parent().and_then(Path::parent).map(Path::to_path_buf));
+        }
+    }
+    for var in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
+        roots.extend(std::env::var_os(var).map(|p| PathBuf::from(p).join("Git")));
+    }
+    roots.extend(std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Programs").join("Git")));
+    roots
+        .iter()
+        .flat_map(|r| [r.join("bin").join("bash.exe"), r.join("usr").join("bin").join("bash.exe")])
+        .find(|b| b.is_file())
+}
+
 /// The user's login shell (None on Windows, where engines are not started through one).
 pub fn login_shell() -> Option<PathBuf> {
     if cfg!(windows) {
@@ -366,6 +389,20 @@ mod tests {
         assert_eq!(lines, ["HOME=/Users/b", &format!("_={MARK}"), "PATH=/opt/homebrew/bin:/usr/bin", "X=1"]);
         #[cfg(not(windows))]
         assert_eq!(read_path(&lines).as_deref(), Some("/opt/homebrew/bin:/usr/bin"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn git_bash_is_found_not_wsl() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = dir.path().join("Git");
+        for d in ["cmd", "bin"] {
+            std::fs::create_dir_all(git.join(d)).unwrap();
+        }
+        std::fs::write(git.join("cmd").join("git.exe"), "").unwrap();
+        std::fs::write(git.join("bin").join("bash.exe"), "").unwrap();
+        let path = joined(&[r"C:\Windows\System32", &git.join("cmd").to_string_lossy()]);
+        assert_eq!(git_bash(&path), Some(git.join("bin").join("bash.exe")));
     }
 
     #[test]
