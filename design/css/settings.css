@@ -986,6 +986,20 @@
 .launch-word {
   color: var(--body-ink);
 }
+/* one variable a line; a long value (PATH) ends in … and shows whole in its tip */
+.launch-env-preview {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.launch-env-preview > .launch-word {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .launch-word.from-quattro {
   color: var(--dim);
 }
