@@ -385,7 +385,22 @@ pub struct Parts {
     pub before: Vec<String>,
     pub after: Vec<String>,
     pub env: Vec<EnvEntry>,
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
+}
+
+/// A remark on how an engine is started: a code the app translates (with its params), and the
+/// English text for everyone else.
+#[derive(Serialize, Debug)]
+pub struct Note {
+    pub code: &'static str,
+    pub params: BTreeMap<&'static str, String>,
+    pub text: &'static str,
+}
+
+impl Note {
+    pub fn new(code: &'static str, text: &'static str) -> Note {
+        Note { code, params: BTreeMap::new(), text }
+    }
 }
 
 /// The command an engine starts with, as Quattro would start it (a member's values as
@@ -397,8 +412,8 @@ pub struct Preview {
     pub cwd: String,
     /// The executable as found (None: not found).
     pub resolved: Option<String>,
-    /// What more holds for this engine, in English.
-    pub notes: Vec<String>,
+    /// What more holds for this engine.
+    pub notes: Vec<Note>,
 }
 
 /// Variables of a preview: passed on from the daemon, then the user's, which may override a

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
+import { tDynamic } from "../../i18n";
 import { type Engine, type EngineLaunch, errorText, type LaunchConfig, type LaunchPreview } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
@@ -218,7 +219,7 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
               {[
                 t("launch.cwd", { cwd: preview.cwd }),
                 preview.resolved ? t("launch.resolved", { path: preview.resolved }) : t("launch.notFound"),
-                ...preview.notes,
+                ...preview.notes.map((n) => tDynamic(`settings:launch.notes.${n.code}`, n.params) ?? n.text),
               ].join(" · ")}
             </small>
           </>

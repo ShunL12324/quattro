@@ -498,7 +498,8 @@ export interface LaunchPreview {
   cwd: string;
   /** The program as found on PATH; null when not found. */
   resolved: string | null;
-  notes: string[];
+  /** Remarks on how the engine starts: a code the app translates, its params, the English text. */
+  notes: { code: string; params: Record<string, string>; text: string }[];
 }
 
 export interface EngineLaunch {
