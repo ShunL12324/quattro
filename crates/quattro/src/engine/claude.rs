@@ -378,9 +378,15 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
         after: vec!["--".into(), "<message>".into()],
         env: super::launch::preview_env(env, &provider_env(), launch),
         notes: vec![
-            "--model and --effort are given when the member has them set.".into(),
-            "A session that is only woken (claude --bg --resume <session> -- <message>) keeps the flags it started with.".into(),
-            "The variables reach the session through its settings file (--settings), where its tools see them.".into(),
+            super::launch::Note::new("launch_note_claude_model", "--model and --effort are given when the member has them set."),
+            super::launch::Note::new(
+                "launch_note_claude_resume",
+                "A session that is only woken (claude --bg --resume <session> -- <message>) keeps the flags it started with.",
+            ),
+            super::launch::Note::new(
+                "launch_note_claude_env",
+                "The variables reach the session through its settings file (--settings), where its tools see them.",
+            ),
         ],
     }
 }

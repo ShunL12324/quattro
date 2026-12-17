@@ -95,7 +95,16 @@
     "fromDaemon": "来自后台的环境",
     "cwd": "在 {{cwd}} 里运行",
     "masked": "密钥已隐藏",
-    "hint": "新会话用新的启动指令；正在运行的成员在下次启动时才换。"
+    "hint": "新会话用新的启动指令；正在运行的成员在下次启动时才换。",
+    "notes": {
+      "launch_note_claude_model": "成员设了模型和思考强度时，才会加上 --model 和 --effort。",
+      "launch_note_claude_resume": "只是被唤醒的会话（claude --bg --resume <session> -- <message>）沿用它启动时的参数。",
+      "launch_note_claude_env": "环境变量经会话的设置文件（--settings）传入，会话里的工具都能读到。",
+      "launch_note_codex_shared": "所有 Codex 成员共用一个 app-server；每个成员的目录、模型和思考强度随各自的会话传入。",
+      "launch_note_codex_restart": "正在运行的 app-server 沿用原来的命令，下次启动才换（没有 Codex 成员在工作时它会停下）。",
+      "launch_note_agy_model": "模型（含思考强度）在会话打开后才选定。",
+      "launch_note_agy_restart": "正在运行的 agent 进程沿用原来的命令，下次启动才换。"
+    }
   },
   "quota": {
     "window5h": "5 小时",
