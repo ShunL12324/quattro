@@ -58,6 +58,8 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     std::fs::create_dir_all(&home)?;
     // before anything of the home is touched: a second daemon stops here (crate::address)
     let _lock = address::lock(&home)?;
+    // how the engines' CLIs are started (before any turn starts one)
+    engine::launch::load(&home);
     let store = store::Store::open(&home.join("quattro.db"))?;
     store.recover_interrupted()?;
     // what members run as `quattro`: a copy in a folder every version shares (crate::cli_copy)

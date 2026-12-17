@@ -50,17 +50,24 @@ const MAX_INLINE_PROMPT: usize = 12_000;
 // ---------------------------------------------------------------- where Claude Code keeps things
 
 fn config_dir() -> PathBuf {
-    std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"))
+    config_dir_var().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"))
 }
 
 /// The global config (`~/.claude.json`), where folder trust is recorded.
 fn global_config() -> PathBuf {
-    match std::env::var_os("CLAUDE_CONFIG_DIR") {
-        Some(d) => PathBuf::from(d).join(".claude.json"),
+    match config_dir_var() {
+        Some(d) => d.join(".claude.json"),
         None => dirs::home_dir().unwrap_or_default().join(".claude.json"),
     }
+}
+
+/// `CLAUDE_CONFIG_DIR` as the sessions get it: the engine's launch setting, else the daemon's.
+fn config_dir_var() -> Option<PathBuf> {
+    super::launch::get("claude")
+        .env
+        .get("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from))
 }
 
 /// A live session, from its file in `sessions/`.
@@ -206,8 +213,9 @@ fn hex(bytes: &[u8]) -> String {
 fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     let dir = ctx.home.join("members").join(ctx.member.id.to_string());
     std::fs::create_dir_all(&dir)?;
+    // passed on from the daemon, then the launch setting's, then Quattro's (each may override the one before)
     let mut env = serde_json::Map::new();
-    for (k, v) in provider_env().into_iter().chain(ctx.env.iter().cloned()) {
+    for (k, v) in provider_env().into_iter().chain(super::launch::get("claude").env).chain(ctx.env.iter().cloned()) {
         env.insert(k, v.into());
     }
     // the session reports its turns to the daemon as they happen (Claude Code http hooks)
@@ -245,10 +253,12 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
 // ---------------------------------------------------------------- the claude command
 
 async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
-    let mut cmd = Command::new("claude");
+    let launch = super::launch::get("claude");
+    let mut cmd = Command::new(launch.program("claude"));
     cmd.args(args)
         .current_dir(cwd)
         .env("PATH", &*crate::user_path::get().await)
+        .envs(&launch.env)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     #[cfg(windows)]
@@ -319,23 +329,60 @@ fn inline(ctx: &TurnCtx, text: &str) -> Result<String> {
 /// starts it with Claude Code's defaults (no member environment, no rules, permission prompts on).
 fn session_flags(ctx: &TurnCtx<'_>) -> Result<Vec<String>> {
     let (settings, _) = write_settings(ctx)?;
-    let system = ctx.home.join("members").join(ctx.member.id.to_string()).join("system.md");
+    let system = system_file(ctx.home, ctx.member);
     std::fs::write(&system, ctx.system)?;
+    Ok(flags(ctx.group_name, ctx.member, &settings, &system, &super::launch::get("claude").args))
+}
+
+fn system_file(home: &Path, member: &crate::model::Member) -> PathBuf {
+    home.join("members").join(member.id.to_string()).join("system.md")
+}
+
+/// The flags of [`session_flags`], with the launch setting's extra arguments after Quattro's.
+fn flags(
+    group_name: &str,
+    member: &crate::model::Member,
+    settings: &Path,
+    system: &Path,
+    extra: &[String],
+) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "--name".into(),
-        format!("quattro · {} · {}", ctx.group_name, ctx.member.name),
+        format!("quattro · {group_name} · {}", member.name),
         "--permission-mode".into(),
         "bypassPermissions".into(),
     ];
-    if let Some(m) = &ctx.member.model {
+    if let Some(m) = &member.model {
         args.extend(["--model".into(), m.clone()]);
     }
-    if let Some(e) = &ctx.member.effort {
+    if let Some(e) = &member.effort {
         args.extend(["--effort".into(), e.clone()]);
     }
     args.extend(["--settings".into(), settings.to_string_lossy().into_owned()]);
     args.extend(["--append-system-prompt-file".into(), system.to_string_lossy().into_owned()]);
-    Ok(args)
+    args.extend(extra.iter().cloned());
+    args
+}
+
+/// The command a new session starts with (`claude --bg`), a member's values as placeholders, and
+/// what the session's agent finds in its environment (the session's settings file).
+pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> super::launch::Parts {
+    let mut stand_in = crate::model::Member::stand_in("claude");
+    stand_in.model = Some("<model>".into());
+    stand_in.effort = Some("<effort>".into());
+    let dir = Path::new("<member folder>");
+    let mut before = vec![launch.program("claude"), "--bg".into()];
+    before.extend(flags("<group>", &stand_in, &dir.join("claude-settings.json"), &dir.join("system.md"), &[]));
+    super::launch::Parts {
+        before,
+        after: vec!["--".into(), "<message>".into()],
+        env: super::launch::preview_env(env, &provider_env(), launch),
+        notes: vec![
+            "--model and --effort are given when the member has them set.".into(),
+            "A session that is only woken (claude --bg --resume <session> -- <message>) keeps the flags it started with.".into(),
+            "The variables reach the session through its settings file (--settings), where its tools see them.".into(),
+        ],
+    }
 }
 
 async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
