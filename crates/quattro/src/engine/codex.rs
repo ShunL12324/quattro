@@ -156,8 +156,14 @@ pub fn preview(launch: &super::launch::Launch, home: &Path, env: &[(String, Stri
         after: vec![],
         env: super::launch::preview_env(&path, &[], launch),
         notes: vec![
-            "One app-server serves every Codex member: a member's folder, model and effort go with its thread and turns (thread/start, turn/start).".into(),
-            "A running app-server keeps its command until it starts again (it stops when no Codex member works).".into(),
+            super::launch::Note::new(
+                "launch_note_codex_shared",
+                "One app-server serves every Codex member: a member's folder, model and effort go with its thread and turns (thread/start, turn/start).",
+            ),
+            super::launch::Note::new(
+                "launch_note_codex_restart",
+                "A running app-server keeps its command until it starts again (it stops when no Codex member works).",
+            ),
         ],
     }
 }

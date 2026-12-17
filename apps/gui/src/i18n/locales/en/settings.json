@@ -95,7 +95,16 @@
     "fromDaemon": "From the daemon's environment",
     "cwd": "Runs in {{cwd}}",
     "masked": "secret hidden",
-    "hint": "New sessions use the new command; running members switch at their next start."
+    "hint": "New sessions use the new command; running members switch at their next start.",
+    "notes": {
+      "launch_note_claude_model": "--model and --effort are added when the member has them set.",
+      "launch_note_claude_resume": "A session that is only woken (claude --bg --resume <session> -- <message>) keeps the flags it started with.",
+      "launch_note_claude_env": "The variables reach the session through its settings file (--settings), where its tools see them.",
+      "launch_note_codex_shared": "One app-server serves every Codex member; each member's folder, model and effort go with its own thread and turns.",
+      "launch_note_codex_restart": "A running app-server keeps its command until it starts again (it stops when no Codex member is working).",
+      "launch_note_agy_model": "The model (with its effort) is chosen once the session opens.",
+      "launch_note_agy_restart": "A running agent process keeps its command until it starts again."
+    }
   },
   "quota": {
     "window5h": "5 hours",
