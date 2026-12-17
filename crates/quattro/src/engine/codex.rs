@@ -105,13 +105,10 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     std::fs::write(token_file(home), &token)?;
     let log = std::fs::File::create(home.join("codex-server.log"))?;
     let launch = super::launch::get("codex");
-    let mut cmd = Command::new(launch.program("codex"));
-    cmd.args(server_args(&format!("ws://127.0.0.1:{port}"), &token_file(home), &launch.args))
-        .env("PATH", path)
-        .envs(&launch.env)
-        .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log);
+    let mut cmd = launch
+        .command("codex", server_args(&format!("ws://127.0.0.1:{port}"), &token_file(home), launch.engine_args()))
+        .await;
+    cmd.env("PATH", path).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     #[cfg(unix)]

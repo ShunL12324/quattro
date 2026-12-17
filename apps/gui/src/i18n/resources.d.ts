@@ -507,7 +507,6 @@ export interface Resources {
     "dir_invalid": "This path is not valid: {{path}}";
     "dir_not_folder": "This is not a folder: {{path}}";
     "launch_program_missing": "Program not found: {{program}}";
-    "launch_check_failed": "{{program}} failed its check run: {{detail}}";
     "launch_reserved_flag": "{{flag}} is set by Quattro and can't be changed";
     "launch_reserved_env": "{{name}} is set by Quattro and can't be changed";
     "launch_env_name": "Not a valid variable name: {{name}}";
@@ -546,6 +545,9 @@ export interface Resources {
     "library_exists": "{{name}} is already in the library";
     "library_summary_missing": "A library document needs a one-line summary";
     "daemon_unreachable": "Can't reach the daemon; it is reconnecting. This was not done: try again in a moment.";
+    "launch_program_in_shell": "{{program}} is not a file on PATH, but your login shell runs it (an alias or a function)";
+    "launch_shell_missing": "{{shell}} does not know {{program}}";
+    "launch_program_not_executable": "{{file}} may not be run (chmod +x)";
   };
   "files": {
     "loading": "Loading…";
@@ -979,6 +981,14 @@ export interface Resources {
       "cwd": "Runs in {{cwd}}";
       "masked": "secret hidden";
       "hint": "New sessions use the new command; running members switch at their next start.";
+      "argsAt": "Where the extra arguments go";
+      "argsFirst": "Before Quattro's";
+      "argsLast": "After Quattro's";
+      "viaShell": "Start through my login shell ({{shell}}): aliases and shell functions work too";
+      "runsVia": "Started by {{shell}}";
+      "searched": "Folders searched ({{n}})";
+      "savedNoVersion": "Saved · it printed no version";
+      "useShell": "Start through the login shell";
       "notes": {
         "launch_note_claude_model": "--model and --effort are added when the member has them set.";
         "launch_note_claude_resume": "A session that is only woken (claude --bg --resume <session> -- <message>) keeps the flags it started with.";

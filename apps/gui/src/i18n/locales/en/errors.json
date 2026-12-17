@@ -13,7 +13,6 @@
   "dir_invalid": "This path is not valid: {{path}}",
   "dir_not_folder": "This is not a folder: {{path}}",
   "launch_program_missing": "Program not found: {{program}}",
-  "launch_check_failed": "{{program}} failed its check run: {{detail}}",
   "launch_reserved_flag": "{{flag}} is set by Quattro and can't be changed",
   "launch_reserved_env": "{{name}} is set by Quattro and can't be changed",
   "launch_env_name": "Not a valid variable name: {{name}}",
@@ -51,5 +50,8 @@
   "library_rollback_failed": "Some changes could not be rolled back. Refresh the library and check the documents before retrying.",
   "library_exists": "{{name}} is already in the library",
   "library_summary_missing": "A library document needs a one-line summary",
-  "daemon_unreachable": "Can't reach the daemon; it is reconnecting. This was not done: try again in a moment."
+  "daemon_unreachable": "Can't reach the daemon; it is reconnecting. This was not done: try again in a moment.",
+  "launch_program_in_shell": "{{program}} is not a file on PATH, but your login shell runs it (an alias or a function)",
+  "launch_shell_missing": "{{shell}} does not know {{program}}",
+  "launch_program_not_executable": "{{file}} may not be run (chmod +x)"
 }

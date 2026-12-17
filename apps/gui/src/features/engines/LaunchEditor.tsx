@@ -7,8 +7,17 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { tDynamic } from "../../i18n";
-import { type Engine, type EngineLaunch, errorText, type LaunchConfig, type LaunchPreview } from "../../lib/api";
+import {
+  ApiError,
+  type Engine,
+  type EngineLaunch,
+  errorText,
+  type LaunchConfig,
+  type LaunchPreview,
+} from "../../lib/api";
 import { useStore } from "../../lib/store";
+import { Toggle } from "../../ui/Form";
+import { Seg } from "../../ui/Seg";
 import { tip } from "../../ui/tooltip";
 
 type EnvRow = { key: string; value: string | null; secret?: boolean };
@@ -23,12 +32,15 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
   const [program, setProgram] = useState("");
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState<EnvRow[]>([]);
+  const [argsFirst, setArgsFirst] = useState(false);
+  const [shell, setShell] = useState(false);
   const [preview, setPreview] = useState<LaunchPreview | null>(null);
   // loading / previewing went wrong (cleared by the next good preview)
   const [err, setErr] = useState<unknown>(null);
   // saving went wrong: shown until the fields change, so a late preview does not hide it
   const [failed, setFailed] = useState<{ err: unknown; typed: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // after a save: the program's version line ("" when it printed none)
   const [version, setVersion] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -37,6 +49,8 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
     setProgram(l.config.executable ?? "");
     setArgs((Array.isArray(l.config.args) ? l.config.args : [l.config.args]).map(shellWord).join(" "));
     setEnv(l.config.env.map((e) => ({ ...e })));
+    setArgsFirst(!!l.config.args_first);
+    setShell(!!l.config.shell);
     setPreview(l.preview);
   };
   useEffect(() => {
@@ -55,6 +69,8 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
     executable: program.trim() || null,
     args: args.trim(),
     env: env.filter((e) => e.key.trim()).map((e) => ({ key: e.key.trim(), value: e.value })),
+    args_first: argsFirst,
+    shell,
   });
   // the command as typed so far (nothing saved), a moment after the last key
   const typed = JSON.stringify(config());
@@ -93,7 +109,7 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
       const l = await api.saveLaunch(engine, next);
       take(l);
       setErr(null);
-      setVersion(l.version ?? null);
+      setVersion(l.version ?? "");
     } catch (e) {
       setFailed({ err: e, typed: at });
     } finally {
@@ -101,6 +117,9 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
     }
   };
   const shown = failed && failed.typed === typed ? failed.err : err;
+  // the program is not a file, but the login shell runs it: offer to start it that way
+  const shellOnly = shown instanceof ApiError && shown.code === "launch_program_in_shell";
+  const loginShell = preview?.shell ?? saved?.preview.shell ?? null;
   const line = preview ? preview.argv.map((a) => shellWord(a.value)).join(" ") : "";
   const copy = () =>
     void navigator.clipboard.writeText(line).then(
@@ -115,21 +134,43 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
         <input
           className="input mono"
           value={program}
-          placeholder={t("launch.programDefault", { name: saved?.preview.argv[0]?.value ?? engine })}
+          placeholder={t("launch.programDefault", { name: engine })}
           spellCheck={false}
           onChange={(e) => setProgram(e.target.value)}
         />
       </label>
-      <label className="launch-field">
+      {loginShell && (
+        <div className="launch-field">
+          <span />
+          <div className="launch-option">
+            <Toggle on={shell} onChange={setShell} label={t("launch.viaShell", { shell: loginShell })} />
+            <span>{t("launch.viaShell", { shell: loginShell })}</span>
+          </div>
+        </div>
+      )}
+      <div className="launch-field">
         <span>{t("launch.args")}</span>
-        <input
-          className="input mono"
-          value={args}
-          placeholder={t("launch.argsPlaceholder")}
-          spellCheck={false}
-          onChange={(e) => setArgs(e.target.value)}
-        />
-      </label>
+        <div className="launch-args">
+          <input
+            className="input mono"
+            value={args}
+            placeholder={t("launch.argsPlaceholder")}
+            aria-label={t("launch.args")}
+            spellCheck={false}
+            onChange={(e) => setArgs(e.target.value)}
+          />
+          <Seg<"first" | "last">
+            small
+            label={t("launch.argsAt")}
+            value={argsFirst ? "first" : "last"}
+            onChange={(v) => setArgsFirst(v === "first")}
+            options={[
+              { value: "first", label: t("launch.argsFirst") },
+              { value: "last", label: t("launch.argsLast") },
+            ]}
+          />
+        </div>
+      </div>
       <div className="launch-field">
         <span>{t("launch.env")}</span>
         <div className="launch-env">
@@ -218,10 +259,20 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
             <small className="launch-facts">
               {[
                 t("launch.cwd", { cwd: preview.cwd }),
-                preview.resolved ? t("launch.resolved", { path: preview.resolved }) : t("launch.notFound"),
+                shell && loginShell
+                  ? t("launch.runsVia", { shell: loginShell })
+                  : preview.resolved
+                    ? t("launch.resolved", { path: preview.resolved })
+                    : t("launch.notFound"),
                 ...preview.notes.map((n) => tDynamic(`settings:launch.notes.${n.code}`, n.params) ?? n.text),
               ].join(" · ")}
             </small>
+            {!!preview.searched?.length && (
+              <details className="launch-searched">
+                <summary>{t("launch.searched", { n: preview.searched.length })}</summary>
+                <code>{preview.searched.join("\n")}</code>
+              </details>
+            )}
           </>
         )}
       </div>
@@ -229,13 +280,18 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
       {shown != null && (
         <div className="launch-error" role="alert">
           <Icon name="warning" size={14} />
-          {errorText(shown)}
+          <span>{errorText(shown)}</span>
+          {shellOnly && (
+            <button type="button" className="btn mini ghost" onClick={() => setShell(true)}>
+              {t("launch.useShell")}
+            </button>
+          )}
         </div>
       )}
-      {version && shown == null && (
+      {version != null && shown == null && (
         <div className="launch-ok">
           <Icon name="check" size={14} />
-          {t("launch.saved", { version })}
+          {version ? t("launch.saved", { version }) : t("launch.savedNoVersion")}
         </div>
       )}
       <div className="launch-actions">
@@ -244,7 +300,7 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
           type="button"
           className="btn mini ghost"
           disabled={busy}
-          onClick={() => void save({ executable: null, args: [], env: [] })}
+          onClick={() => void save({ executable: null, args: [], env: [], args_first: false, shell: false })}
         >
           {t("launch.reset")}
         </button>

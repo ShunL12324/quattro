@@ -942,6 +942,24 @@
 .launch-field > span {
   padding-top: var(--u3);
 }
+.launch-option {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  font: var(--meta);
+  color: var(--muted);
+}
+/* the field, then where its arguments go */
+.launch-args {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u2);
+  min-width: 0;
+}
+.launch-args > .input {
+  align-self: stretch;
+}
 .launch-env {
   display: flex;
   flex-direction: column;
@@ -1014,6 +1032,29 @@
 .launch-word.from-placeholder {
   color: var(--violet);
   font-style: italic;
+}
+.launch-word.from-shell {
+  color: var(--dim);
+  font-style: italic;
+}
+.launch-searched {
+  font: var(--meta);
+  color: var(--muted);
+}
+.launch-searched > summary {
+  cursor: pointer;
+}
+.launch-searched > code {
+  display: block;
+  max-height: 10em;
+  margin-top: var(--u2);
+  padding: var(--u3) var(--u4);
+  overflow: auto;
+  border-radius: var(--r2);
+  background: var(--paper);
+  font: var(--code);
+  white-space: pre;
+  user-select: text;
 }
 .launch-word.from-daemon {
   color: var(--muted);

@@ -16,7 +16,6 @@ use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, one_line, parse_json, str_at};
@@ -84,7 +83,10 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
                 "launch_note_agy_model",
                 "The model (its effort in the id) is chosen once the session opens (session/set_model).",
             ),
-            super::launch::Note::new("launch_note_agy_restart", "A running agent process keeps its command until it starts again."),
+            super::launch::Note::new(
+                "launch_note_agy_restart",
+                "A running agent process keeps its command until it starts again.",
+            ),
         ],
     }
 }
@@ -109,10 +111,8 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
         let _ = old.out.send(String::new()); // its writer ends; the process exits on EOF
     }
     let launch = super::launch::get("agy");
-    let mut cmd = Command::new(launch.program("agy"));
-    cmd.args(agent_args(&launch.args))
-        .current_dir(ctx.cwd)
-        .envs(&launch.env)
+    let mut cmd = launch.command("agy", agent_args(launch.engine_args())).await;
+    cmd.current_dir(ctx.cwd)
         .envs(quattro_env(ctx.env))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

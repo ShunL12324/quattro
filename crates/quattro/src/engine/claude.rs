@@ -24,7 +24,6 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
 
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, parse_json, str_at};
 use crate::model::{ContextUse, Usage};
@@ -253,14 +252,8 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
 // ---------------------------------------------------------------- the claude command
 
 async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
-    let launch = super::launch::get("claude");
-    let mut cmd = Command::new(launch.program("claude"));
-    cmd.args(args)
-        .current_dir(cwd)
-        .env("PATH", &*crate::user_path::get().await)
-        .envs(&launch.env)
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true);
+    let mut cmd = super::launch::get("claude").command("claude", args.iter().cloned()).await;
+    cmd.current_dir(cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let out = tokio::time::timeout(COMMAND, cmd.output())
@@ -331,7 +324,7 @@ fn session_flags(ctx: &TurnCtx<'_>) -> Result<Vec<String>> {
     let (settings, _) = write_settings(ctx)?;
     let system = system_file(ctx.home, ctx.member);
     std::fs::write(&system, ctx.system)?;
-    Ok(flags(ctx.group_name, ctx.member, &settings, &system, &super::launch::get("claude").args))
+    Ok(flags(ctx.group_name, ctx.member, &settings, &system, super::launch::get("claude").engine_args()))
 }
 
 fn system_file(home: &Path, member: &crate::model::Member) -> PathBuf {
@@ -378,7 +371,10 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
         after: vec!["--".into(), "<message>".into()],
         env: super::launch::preview_env(env, &provider_env(), launch),
         notes: vec![
-            super::launch::Note::new("launch_note_claude_model", "--model and --effort are given when the member has them set."),
+            super::launch::Note::new(
+                "launch_note_claude_model",
+                "--model and --effort are given when the member has them set.",
+            ),
             super::launch::Note::new(
                 "launch_note_claude_resume",
                 "A session that is only woken (claude --bg --resume <session> -- <message>) keeps the flags it started with.",

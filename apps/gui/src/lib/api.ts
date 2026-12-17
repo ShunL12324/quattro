@@ -489,15 +489,23 @@ export interface LaunchConfig {
   args: string[] | string;
   /** A secret's value comes back null (only its name); sending null keeps the saved one. */
   env: { key: string; value: string | null; secret?: boolean }[];
+  /** The extra arguments right after the program, before Quattro's (a wrapper's own). */
+  args_first?: boolean;
+  /** Started through the user's login shell (the program may be an alias or a function there). */
+  shell?: boolean;
 }
 
 /** The command an engine would run, with member-specific parts as <placeholders>. */
 export interface LaunchPreview {
-  argv: { value: string; from: "quattro" | "user" | "placeholder"; required: boolean }[];
+  argv: { value: string; from: "quattro" | "user" | "placeholder" | "shell"; required: boolean }[];
   env: { key: string; value: string; masked: boolean; from: "quattro" | "user" | "daemon" }[];
   cwd: string;
-  /** The program as found on PATH; null when not found. */
+  /** The program as found on PATH; null when not found, or run through the login shell. */
   resolved: string | null;
+  /** The folders looked in, when the program was not found. */
+  searched?: string[];
+  /** The user's login shell, which may run the command (null on Windows). */
+  shell: string | null;
   /** Remarks on how the engine starts: a code the app translates, its params, the English text. */
   notes: { code: string; params: Record<string, string>; text: string }[];
 }
@@ -505,8 +513,8 @@ export interface LaunchPreview {
 export interface EngineLaunch {
   config: LaunchConfig;
   preview: LaunchPreview;
-  /** After a save: the first line of `<program> --version`. */
-  version?: string;
+  /** After a save: the first line of `<program> --version` (null: it printed none). */
+  version?: string | null;
 }
 
 /** One repository under a group's directory (see the daemon's changes.rs). */

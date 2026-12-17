@@ -17,7 +17,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ModelInfo {
@@ -206,15 +206,13 @@ pub(crate) struct Session {
 
 impl Session {
     /// Starts an engine's CLI (`engine`: its usual name) as its launch setting says (the
-    /// executable and variables; the extra arguments are for the engine's sessions only).
+    /// executable, a wrapper's arguments and the variables; the arguments that follow Quattro's are
+    /// for the engine's sessions only).
     pub(crate) async fn start(engine: &str, args: &[&str]) -> Result<Self> {
         let launch = crate::engine::launch::get(engine);
         let program = launch.program(engine);
-        let mut cmd = Command::new(&program);
-        cmd.args(args)
-            .env("PATH", &*crate::user_path::get().await)
-            .envs(&launch.env)
-            .current_dir(std::env::temp_dir())
+        let mut cmd = launch.command(engine, args.iter().copied()).await;
+        cmd.current_dir(std::env::temp_dir())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
