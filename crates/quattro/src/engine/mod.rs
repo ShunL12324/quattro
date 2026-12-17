@@ -24,6 +24,7 @@ use crate::model::Member;
 pub mod agy;
 pub mod claude;
 pub mod codex;
+pub mod launch;
 
 /// Everything an engine needs to run one turn of a member.
 pub struct TurnCtx<'a> {

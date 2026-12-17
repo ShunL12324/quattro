@@ -57,6 +57,35 @@ fn hash(parts: &[&str]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The agent's arguments: Quattro's, then the launch setting's extra ones.
+fn agent_args(extra: &[String]) -> Vec<String> {
+    let mut args: Vec<String> = vec!["acp".into(), "--dangerously-skip-permissions".into()];
+    args.extend(extra.iter().cloned());
+    args
+}
+
+/// The member's environment, and Antigravity kept from updating itself under a running member.
+fn quattro_env(env: &[(String, String)]) -> Vec<(String, String)> {
+    let mut env = env.to_vec();
+    env.push(("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "true".into()));
+    env
+}
+
+/// The command a member's agent process starts with.
+pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> super::launch::Parts {
+    let mut before = vec![launch.program("agy")];
+    before.extend(agent_args(&[]));
+    super::launch::Parts {
+        before,
+        after: vec![],
+        env: super::launch::preview_env(&quattro_env(env), &[], launch),
+        notes: vec![
+            "The model (its effort in the id) is chosen once the session opens (session/set_model).".into(),
+            "A running agent process keeps its command until it starts again.".into(),
+        ],
+    }
+}
+
 /// The member's agent process, started on first use (again if it went down or its folder or
 /// environment changed).
 async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
@@ -76,11 +105,12 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
         old.alive.store(false, Ordering::SeqCst);
         let _ = old.out.send(String::new()); // its writer ends; the process exits on EOF
     }
-    let mut cmd = Command::new("agy");
-    cmd.args(["acp", "--dangerously-skip-permissions"])
+    let launch = super::launch::get("agy");
+    let mut cmd = Command::new(launch.program("agy"));
+    cmd.args(agent_args(&launch.args))
         .current_dir(ctx.cwd)
-        .envs(ctx.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
+        .envs(&launch.env)
+        .envs(quattro_env(ctx.env))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
