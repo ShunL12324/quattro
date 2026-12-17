@@ -95,6 +95,31 @@
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--seam);
 }
+/* The sender's portrait and name open its details. */
+.message-who,
+.message-name {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.message-who {
+  line-height: 0;
+  border-radius: 50%;
+}
+.message-who > .av {
+  --s: var(--avatar-chat);
+}
+.message-name {
+  border-radius: var(--r1);
+}
+.message-name:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .by b {
   flex: none;
   font: var(--label);

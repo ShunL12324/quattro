@@ -1,4 +1,4 @@
-// Side panel: the members on top (MemberList.tsx); below, five
+// Side panel: the members on top (MemberList.tsx), their height set by the divider (PanelSplit.tsx); below, five
 // tabs — 任务, 改动, 文件, 资料, 群设置 — each scrolling on its own. Decisions waiting on the boss
 // are not here: the pin beside the group title and the card in the conversation hold them.
 // Every tab stays rendered (React's Activity hides the others and pauses their effects), so a switch
@@ -19,6 +19,7 @@ import { Recruit } from "../members/Recruit";
 import { TasksTab } from "../tasks/TasksTab";
 import { GroupSettings } from "./GroupSettings";
 import { MemberList } from "./MemberList";
+import { PanelSplit } from "./PanelSplit";
 
 /** The tabs, by their words alone (`panel:tabs.<value>`); the open one is underlined. */
 const TABS: PanelTab[] = ["tasks", "changes", "graph", "files", "library", "settings"];
@@ -32,6 +33,7 @@ export function Panel({ groupId }: { groupId: number }) {
       <section className="team-surface">
         <MemberList groupId={groupId} members={members} forms={forms} onAdd={() => setAdding(true)} />
       </section>
+      <PanelSplit />
       <WorkList groupId={groupId} />
       {adding && <Recruit groupId={groupId} onClose={() => setAdding(false)} />}
     </aside>

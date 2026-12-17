@@ -32,5 +32,6 @@
     "recruit": "Recruit",
     "dangerZone": "Danger zone",
     "localHost": "This computer"
-  }
+  },
+  "resizeMembers": "Resize the members area"
 }

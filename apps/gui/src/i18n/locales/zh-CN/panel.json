@@ -31,5 +31,6 @@
     "recruit": "招募成员",
     "dangerZone": "危险操作",
     "localHost": "本机"
-  }
+  },
+  "resizeMembers": "调整成员区的高度"
 }

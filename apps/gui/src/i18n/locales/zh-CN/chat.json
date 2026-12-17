@@ -14,7 +14,7 @@
     "viaVoice": "{{channel}}语音",
     "pushedTo": "已推{{channel}}",
     "saveToLibrary": "把附件存入群资料",
-    "viewMember": "查看成员资料"
+    "viewMember": "查看 {{name}} 的资料"
   },
   "readMark": {
     "read": "已读",
