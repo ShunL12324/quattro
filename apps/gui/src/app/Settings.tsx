@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
 import { LaunchEditor } from "../features/engines/LaunchEditor";
+import { reloadEngines } from "../features/members/models";
 import { QuotaBars } from "../features/quota/Quota";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
 import { type Engine, ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
@@ -505,7 +506,16 @@ function AboutSection({
   );
 }
 
-function EnginesSection({ engines, onRecheck }: { engines: EngineStatus[] | null; onRecheck: () => void }) {
+function EnginesSection({
+  engines,
+  onRecheck,
+  onChanged,
+}: {
+  engines: EngineStatus[] | null;
+  onRecheck: () => void;
+  /** an engine's launch command was saved: its status is new */
+  onChanged: () => void;
+}) {
   const { t } = useTranslation("settings");
   const checking = engines === null;
   const api = useStore((s) => s.api);
@@ -558,7 +568,7 @@ function EnginesSection({ engines, onRecheck }: { engines: EngineStatus[] | null
                 )}
               </Row>
               <QuotaBars snapshot={quota[id]} />
-              {launch === id && <LaunchEditor engine={id} />}
+              {launch === id && <LaunchEditor engine={id} onSaved={onChanged} />}
             </Fragment>
           );
         })}
@@ -582,12 +592,23 @@ export function Settings() {
   const [daemon, setDaemon] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
 
+  // 重新检查: the daemon asks every engine again
   const checkEngines = useCallback(() => {
     setEngines(null);
     api
-      ?.engines()
+      ?.engines(null, true)
       .then(setEngines)
       .catch(() => setEngines([]));
+  }, [api]);
+  // a launch command was saved (the daemon already asked that engine again): the new status, here
+  // and in the pickers
+  const enginesChanged = useCallback(() => {
+    if (!api) return;
+    api
+      .engines()
+      .then(setEngines)
+      .catch(() => undefined);
+    void reloadEngines(api);
   }, [api]);
 
   useEffect(() => {
@@ -685,7 +706,9 @@ export function Settings() {
             {section === "remote" && <RemoteView />}
             {section === "updates" && <UpdateSection version={version} />}
             {section === "about" && <AboutSection version={version} daemon={daemon} base={api?.base} />}
-            {section === "engines" && <EnginesSection engines={engines} onRecheck={checkEngines} />}
+            {section === "engines" && (
+              <EnginesSection engines={engines} onRecheck={checkEngines} onChanged={enginesChanged} />
+            )}
           </section>
           <button
             type="button"

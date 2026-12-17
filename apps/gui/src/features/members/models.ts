@@ -99,6 +99,14 @@ export function useDefaultEngine(): Engine {
   return ENGINES.find(([id]) => st.find((x) => x.id === id)?.available)?.[0] ?? "claude";
 }
 
+/** Asks again which engines run on this computer and the models of those that do (an engine's
+ * launch command changed). */
+export async function reloadEngines(api: Api) {
+  await loadStatus(api);
+  for (const [e] of ENGINES)
+    if (status.get(null)?.find((x) => x.id === e)?.available) listOf(null, e).load(() => api.models(e), true);
+}
+
 /** Fetches every installed engine's models now and every REFRESH_MS; returns the stop function. */
 export function prefetchModels(api: Api) {
   const all = async (refresh: boolean) => {
