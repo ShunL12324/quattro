@@ -104,6 +104,8 @@
     "searched": "Folders searched ({{n}})",
     "savedNoVersion": "Saved · it printed no version",
     "useShell": "Start through the login shell",
+    "works": "the engine works",
+    "notWorking": "Saved, but the engine does not work with it: {{error}}",
     "notes": {
       "launch_note_claude_model": "--model and --effort are added when the member has them set.",
       "launch_note_claude_resume": "A session that is only woken (claude --bg --resume <session> -- <message>) keeps the flags it started with.",

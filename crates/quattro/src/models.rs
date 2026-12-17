@@ -136,6 +136,21 @@ pub async fn list(engine: &str, refresh: bool) -> Result<Vec<ModelInfo>> {
     fetch(engine).await
 }
 
+/// Forgets what was learned of the engine (its launch setting changed: what the old command
+/// listed says nothing of the new one) and probes it again.
+pub async fn reprobe(engine: &str) -> Result<Vec<ModelInfo>> {
+    with(|c| {
+        c.entries.remove(engine);
+        c.failures.remove(engine);
+    });
+    fetch(engine).await
+}
+
+/// Probes every engine again, now (Settings → 重新检查): a failure is not left for the TTL.
+pub async fn reprobe_all() {
+    let _ = tokio::join!(fetch("claude"), fetch("codex"), fetch("agy"));
+}
+
 /// Probes the engine and stores the result (one probe per engine at a time).
 async fn fetch(engine: &str) -> Result<Vec<ModelInfo>> {
     let busy = with(|c| {

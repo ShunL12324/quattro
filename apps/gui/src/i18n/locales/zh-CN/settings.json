@@ -104,6 +104,8 @@
     "searched": "找过的目录（{{n}} 个）",
     "savedNoVersion": "已保存 · 程序没有输出版本",
     "useShell": "改为通过登录 shell 启动",
+    "works": "引擎可用",
+    "notWorking": "已保存，但用这个命令引擎仍不可用：{{error}}",
     "notes": {
       "launch_note_claude_model": "成员设了模型和思考强度时，才会加上 --model 和 --effort。",
       "launch_note_claude_resume": "只是被唤醒的会话（claude --bg --resume <session> -- <message>）沿用它启动时的参数。",

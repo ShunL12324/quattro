@@ -25,7 +25,7 @@ type EnvRow = { key: string; value: string | null; secret?: boolean };
 /** A word of the command as a shell would need it written (quoted when it holds blanks). */
 const shellWord = (w: string) => (/[\s"]/.test(w) ? `'${w}'` : w);
 
-export function LaunchEditor({ engine }: { engine: Engine }) {
+export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: () => void }) {
   const { t } = useTranslation("settings");
   const api = useStore((s) => s.api);
   const [saved, setSaved] = useState<EngineLaunch | null>(null);
@@ -42,6 +42,8 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
   const [busy, setBusy] = useState(false);
   // after a save: the program's version line ("" when it printed none)
   const [version, setVersion] = useState<string | null>(null);
+  // after a save: whether the engine works with the new command, and why not
+  const [probe, setProbe] = useState<{ available: boolean; error: string | null } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const take = (l: EngineLaunch) => {
@@ -104,12 +106,15 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
     const at = typed;
     setBusy(true);
     setVersion(null);
+    setProbe(null);
     setFailed(null);
     try {
       const l = await api.saveLaunch(engine, next);
       take(l);
       setErr(null);
       setVersion(l.version ?? "");
+      setProbe({ available: l.available ?? true, error: l.probe_error ?? null });
+      onSaved?.();
     } catch (e) {
       setFailed({ err: e, typed: at });
     } finally {
@@ -292,6 +297,13 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
         <div className="launch-ok">
           <Icon name="check" size={14} />
           {version ? t("launch.saved", { version }) : t("launch.savedNoVersion")}
+          {probe?.available && ` · ${t("launch.works")}`}
+        </div>
+      )}
+      {probe && !probe.available && shown == null && (
+        <div className="launch-error" role="alert">
+          <Icon name="warning" size={14} />
+          <span>{t("launch.notWorking", { error: probe.error ?? "" })}</span>
         </div>
       )}
       <div className="launch-actions">
