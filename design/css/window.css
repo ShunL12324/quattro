@@ -513,23 +513,24 @@
   color: var(--off);
 }
 
+/* a group's 「折银」 mark (js/lib/groups.js): the app gives both finishes as --mark-dark / --mark-light
+ * images; the kit's pages draw the SVG inside */
 .group-icon {
   display: grid;
   place-items: center;
   width: var(--mark);
   height: var(--mark);
-  color: var(--dim);
   flex: none;
+  background: var(--mark-dark) center / contain no-repeat;
+}
+
+:is([data-theme="paper"], [data-theme="light"]) .group-icon {
+  background-image: var(--mark-light);
 }
 
 .group-row .group-icon svg {
   width: var(--mark);
   height: var(--mark);
-}
-
-.group-row.selected .group-icon,
-.group-row:hover .group-icon {
-  color: var(--ink);
 }
 
 .group-row.selected .pill {
