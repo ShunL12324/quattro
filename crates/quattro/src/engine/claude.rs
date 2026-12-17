@@ -217,7 +217,8 @@ fn trust_keys(cwd: &Path) -> Vec<String> {
     keys
 }
 
-/// Sets `hasTrustDialogAccepted` for the keys in one config file (created when missing), written
+/// Sets `hasTrustDialogAccepted` for the keys (and `bypassPermissionsModeAccepted`) in one config
+/// file (created when missing), written
 /// only when something changes, through a file beside it.
 fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
     let text = match std::fs::read_to_string(file) {
@@ -236,6 +237,14 @@ fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
             entry.insert("hasTrustDialogAccepted".into(), true.into());
             changed = true;
         }
+    }
+    // members run with bypassPermissions (--permission-mode, as Quattro starts them everywhere):
+    // `claude --bg` refuses that until its one-time warning was accepted, which a session in the
+    // background cannot answer (a config folder where Claude Code never ran that way, a wrapper's)
+    let root = cfg.as_object_mut().context("it is not a JSON object")?;
+    if root.get("bypassPermissionsModeAccepted") != Some(&Value::Bool(true)) {
+        root.insert("bypassPermissionsModeAccepted".into(), true.into());
+        changed = true;
     }
     if !changed {
         return Ok(());
@@ -403,16 +412,31 @@ fn strip_ansi(s: &str) -> String {
 }
 
 /// Text as given on the command line (a long one is read from a file instead).
-fn inline(ctx: &TurnCtx, text: &str) -> Result<String> {
-    if text.len() <= MAX_INLINE_PROMPT {
+/// A launch command that is a batch file (`.cmd`, `.bat`) cannot take a line break in an argument
+/// (Windows passes it through cmd.exe): a message of several lines goes in a file then too.
+async fn inline(ctx: &TurnCtx<'_>, text: &str) -> Result<String> {
+    let multiline = text.contains(['\n', '\r']);
+    if text.len() <= MAX_INLINE_PROMPT && !(multiline && batch_launcher().await) {
         return Ok(text.to_string());
     }
     let file = ctx.run_dir.join(format!("message-{}.md", &hex(&Sha256::digest(text.as_bytes()))[..12]));
     std::fs::write(&file, text)?;
     Ok(format!(
-        "[quattro] This turn's message is long, so it is in a file. Read all of {} first (in parts if needed), then act on it.",
+        "[quattro] This turn's message is in a file. Read all of {} first (in parts if needed), then act on it.",
         file.display()
     ))
+}
+
+/// Whether Claude Code is started through a batch file (a wrapper such as `claude-wrap.cmd`).
+async fn batch_launcher() -> bool {
+    let launch = super::launch::get("claude");
+    if !cfg!(windows) || launch.shell {
+        return false;
+    }
+    let path = crate::user_path::get().await;
+    super::launch::resolve(&launch.program("claude"), &path)
+        .and_then(|f| f.extension().map(|e| e.to_ascii_lowercase()))
+        .is_some_and(|e| e == "cmd" || e == "bat")
 }
 
 /// Starts the member's session with the prompt; returns the full session id.
@@ -490,7 +514,7 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
 async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     let mut args: Vec<String> = vec!["--bg".into()];
     args.extend(session_flags(ctx)?);
-    args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
+    args.extend(["--".into(), inline(ctx, ctx.prompt).await?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
     let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
     let Some(short) = backgrounded(&out) else {
@@ -670,7 +694,7 @@ fn has_job(session: &str) -> bool {
 /// under a new id instead. One without (`claude rm`: a member dismissed, then brought back) gets
 /// the member's flags again.
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
-    let prompt = inline(ctx, text)?;
+    let prompt = inline(ctx, text).await?;
     for attempt in 1..=2 {
         // asked each time: a first attempt that did not come up may have made the job
         let mut args: Vec<String> = vec!["--bg".into(), "--resume".into(), session.to_string()];
@@ -1146,6 +1170,7 @@ mod tests {
         }
         assert_eq!(cfg["projects"]["/elsewhere"], json!({ "allowedTools": ["x"] }));
         assert_eq!(cfg["theme"], "dark");
+        assert_eq!(cfg["bypassPermissionsModeAccepted"], true);
         assert_eq!(cfg["projects"].as_object().unwrap().len(), keys.len() + 1);
     }
 
