@@ -52,21 +52,55 @@ fn config_dir() -> PathBuf {
     config_dir_var().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"))
 }
 
-/// The global config (`~/.claude.json`), where folder trust is recorded.
-fn global_config() -> PathBuf {
-    match config_dir_var() {
-        Some(d) => d.join(".claude.json"),
-        None => dirs::home_dir().unwrap_or_default().join(".claude.json"),
-    }
+/// `CLAUDE_CONFIG_DIR` as the sessions get it.
+fn config_dir_var() -> Option<PathBuf> {
+    session_var("CLAUDE_CONFIG_DIR").map(PathBuf::from)
 }
 
-/// `CLAUDE_CONFIG_DIR` as the sessions get it: the engine's launch setting, else the daemon's.
-fn config_dir_var() -> Option<PathBuf> {
+/// The variables of the login shell a session is started through (the launch setting's `shell`),
+/// read before each turn: Claude Code finds its config through them.
+const SHELL_VARS: [&str; 2] = ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_CUSTOM_OAUTH_URL"];
+
+fn shell_vars() -> &'static std::sync::Mutex<Vec<(String, String)>> {
+    static VARS: std::sync::OnceLock<std::sync::Mutex<Vec<(String, String)>>> = std::sync::OnceLock::new();
+    VARS.get_or_init(Default::default)
+}
+
+async fn read_shell_vars() {
+    let vars =
+        if super::launch::get("claude").shell { crate::user_path::shell_vars(&SHELL_VARS).await } else { vec![] };
+    *shell_vars().lock().unwrap_or_else(|e| e.into_inner()) = vars;
+}
+
+/// A variable as the sessions get it: the launch setting's, else the login shell's (a session
+/// started through it), else the daemon's. Empty counts as unset.
+fn session_var(name: &str) -> Option<String> {
+    let shell = || {
+        shell_vars().lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+    };
     super::launch::get("claude")
         .env
-        .get("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from))
+        .get(name)
+        .cloned()
+        .or_else(shell)
+        .or_else(|| std::env::var(name).ok())
+        .filter(|v| !v.is_empty())
+}
+
+/// The config files a session reads folder trust from: `.claude.json` in the config folder (else
+/// the home folder; `.claude-custom-oauth.json` with a custom OAuth URL), and the legacy
+/// `.config.json` of the config folder when there is one (Claude Code reads it first).
+fn trust_files() -> Vec<PathBuf> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let dir = config_dir_var();
+    let suffix = if session_var("CLAUDE_CODE_CUSTOM_OAUTH_URL").is_some() { "-custom-oauth" } else { "" };
+    let primary = dir.clone().unwrap_or_else(|| home.clone()).join(format!(".claude{suffix}.json"));
+    let legacy = dir.unwrap_or_else(|| home.join(".claude")).join(".config.json");
+    let mut files = vec![primary];
+    if legacy.is_file() {
+        files.push(legacy);
+    }
+    files
 }
 
 /// A live session, from its file in `sessions/`.
@@ -141,26 +175,77 @@ fn transcript(session: &str) -> Option<PathBuf> {
 
 // ---------------------------------------------------------------- setup
 
-/// `claude --bg` refuses a folder whose trust prompt was never accepted: accept it for the
-/// group's folder (what running `claude` there once and answering yes would record).
+/// `claude --bg` refuses a folder whose trust prompt was never accepted (and a session in such a
+/// folder runs no hooks of its `--settings`, Quattro's included): accept it for the group's folder,
+/// what running `claude` there once and answering yes records, in every config file the session
+/// may read it from and under every spelling it may look it up by. Only that folder.
 fn trust(cwd: &Path) -> Result<()> {
-    let file = global_config();
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|_| "{}".into());
-    let mut cfg: Value = serde_json::from_str(&text).with_context(|| format!("reading {}", file.display()))?;
-    let key = cwd.to_string_lossy().replace('\\', "/");
-    let projects =
-        cfg.as_object_mut().context("~/.claude.json is not an object")?.entry("projects").or_insert(json!({}));
-    let entry = projects.as_object_mut().context("projects is not an object")?.entry(key).or_insert(json!({}));
-    if entry.get("hasTrustDialogAccepted") == Some(&Value::Bool(true)) {
+    let keys = trust_keys(cwd);
+    let files = trust_files();
+    for file in &files {
+        trust_in(file, &keys).with_context(|| format!("recording folder trust in {}", file.display()))?;
+    }
+    Ok(())
+}
+
+/// The spellings Claude Code may look the folder up by: as given and as the file system has it
+/// (symbolic links resolved: macOS `/tmp` is `/private/tmp`), Unicode in NFC, `/` on Windows.
+fn trust_keys(cwd: &Path) -> Vec<String> {
+    use unicode_normalization::UnicodeNormalization;
+    let real = std::fs::canonicalize(cwd).ok().map(|p| {
+        // Windows: `\\?\C:\x` is `C:\x` to Claude Code (a share `\\?\UNC\h\s` is `\\h\s`)
+        let s = p.to_string_lossy().into_owned();
+        match s.strip_prefix(r"\\?\UNC\") {
+            Some(share) => format!(r"\\{share}"),
+            None => s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s),
+        }
+    });
+    let mut keys: Vec<String> = Vec::new();
+    for spelling in std::iter::once(cwd.to_string_lossy().into_owned()).chain(real) {
+        let mut key: String = spelling.nfc().collect();
+        if cfg!(windows) {
+            key = key.replace('\\', "/");
+        }
+        // as Node's path.normalize leaves it: no trailing separator but the root's
+        while key.len() > 1 && key.ends_with('/') && !key.ends_with(":/") {
+            key.pop();
+        }
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    keys
+}
+
+/// Sets `hasTrustDialogAccepted` for the keys in one config file (created when missing), written
+/// only when something changes, through a file beside it.
+fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}".into(),
+        Err(e) => return Err(e.into()),
+    };
+    let mut cfg: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
+    let projects = cfg.as_object_mut().context("it is not a JSON object")?.entry("projects").or_insert(json!({}));
+    let projects = projects.as_object_mut().context("its projects are not an object")?;
+    let mut changed = false;
+    for key in keys {
+        let entry = projects.entry(key.clone()).or_insert(json!({}));
+        let entry = entry.as_object_mut().context("a project entry is not an object")?;
+        if entry.get("hasTrustDialogAccepted") != Some(&Value::Bool(true)) {
+            entry.insert("hasTrustDialogAccepted".into(), true.into());
+            changed = true;
+        }
+    }
+    if !changed {
         return Ok(());
     }
-    entry
-        .as_object_mut()
-        .context("a project entry is not an object")?
-        .insert("hasTrustDialogAccepted".into(), true.into());
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     let tmp = file.with_extension("json.quattro-tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(&cfg)?)?;
-    std::fs::rename(&tmp, &file)?;
+    std::fs::rename(&tmp, file)?;
     Ok(())
 }
 
@@ -264,9 +349,24 @@ async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
     let text =
         strip_ansi(&format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
     if !out.status.success() {
+        if text.contains("Workspace not trusted") {
+            bail!("{}", untrusted(cwd));
+        }
         bail!("{}", failure(&text));
     }
     Ok(text)
+}
+
+/// Claude Code refused the folder although its trust was recorded ([`trust`]): the launch command
+/// reads its config from somewhere Quattro cannot see (a wrapper that sets its own config folder).
+fn untrusted(cwd: &Path) -> String {
+    let files: Vec<String> = trust_files().iter().map(|f| f.display().to_string()).collect();
+    format!(
+        "Claude Code says the folder {} is not trusted, although Quattro recorded it as trusted in {}.          The launch command must read its config from another folder: set CLAUDE_CONFIG_DIR to that folder          in the engine's variables (Settings → Engines), or run claude in {} once and accept the trust prompt.",
+        cwd.display(),
+        files.join(", "),
+        cwd.display()
+    )
 }
 
 /// What a failed `claude` command printed, its telling line first (that line is what the chat and
@@ -497,6 +597,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
         out.session = Some(session);
         return Ok(out);
     }
+    read_shell_vars().await;
     trust(ctx.cwd)?;
     let setup = setup_of(&ctx);
     let state = state_file(&ctx);
@@ -1015,6 +1116,50 @@ pub async fn forget(session: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trust_is_recorded_for_the_folder_under_each_spelling() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("re\u{301}sume\u{301}"); // decomposed (NFD), as some macOS dialogs give names
+        std::fs::create_dir_all(&folder).unwrap();
+        let keys = trust_keys(&folder);
+        assert!(keys.iter().all(|k| !k.contains('\u{301}')), "{keys:?}");
+        assert!(keys.iter().any(|k| k.ends_with("résumé")));
+        if cfg!(windows) {
+            assert!(keys.iter().all(|k| !k.contains('\\') && !k.starts_with("//?/")), "{keys:?}");
+        }
+        // a trailing separator is not part of the key
+        let with_slash = PathBuf::from(format!("{}{}", folder.display(), std::path::MAIN_SEPARATOR));
+        assert_eq!(trust_keys(&with_slash)[0], keys[0]);
+
+        let file = dir.path().join("cfg").join(".claude.json");
+        trust_in(&file, &keys).unwrap();
+        // another folder's entry and other settings stay as they were
+        let mut cfg: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        cfg["projects"]["/elsewhere"] = json!({ "allowedTools": ["x"] });
+        cfg["theme"] = json!("dark");
+        std::fs::write(&file, cfg.to_string()).unwrap();
+        trust_in(&file, &keys).unwrap();
+        let cfg: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        for k in &keys {
+            assert_eq!(cfg["projects"][k]["hasTrustDialogAccepted"], true);
+        }
+        assert_eq!(cfg["projects"]["/elsewhere"], json!({ "allowedTools": ["x"] }));
+        assert_eq!(cfg["theme"], "dark");
+        assert_eq!(cfg["projects"].as_object().unwrap().len(), keys.len() + 1);
+    }
+
+    #[test]
+    fn trust_goes_where_the_session_reads_it() {
+        // default: ~/.claude.json, plus ~/.claude/.config.json only when it exists
+        let files = trust_files();
+        let home = dirs::home_dir().unwrap();
+        if std::env::var_os("CLAUDE_CONFIG_DIR").is_none() && std::env::var_os("CLAUDE_CODE_CUSTOM_OAUTH_URL").is_none()
+        {
+            assert_eq!(files[0], home.join(".claude.json"));
+            assert_eq!(files.len() == 2, home.join(".claude").join(".config.json").is_file());
+        }
+    }
 
     /// A tool call is open from its `tool_use` until the `tool_result` that answers it: a quiet
     /// turn waiting on one may still be going.
