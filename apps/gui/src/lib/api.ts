@@ -481,6 +481,33 @@ export interface EngineStatus {
   error: string | null;
 }
 
+/** How an engine is started (#673/#674): the program, extra arguments and environment. */
+export interface LaunchConfig {
+  /** null: the engine's own program, found on PATH. */
+  executable: string | null;
+  /** Saved as a list; sent as one line, split on blanks ('…' or "…" keep them). */
+  args: string[] | string;
+  /** A secret's value comes back null (only its name); sending null keeps the saved one. */
+  env: { key: string; value: string | null; secret?: boolean }[];
+}
+
+/** The command an engine would run, with member-specific parts as <placeholders>. */
+export interface LaunchPreview {
+  argv: { value: string; from: "quattro" | "user" | "placeholder"; required: boolean }[];
+  env: { key: string; value: string; masked: boolean; from: "quattro" | "user" | "daemon" }[];
+  cwd: string;
+  /** The program as found on PATH; null when not found. */
+  resolved: string | null;
+  notes: string[];
+}
+
+export interface EngineLaunch {
+  config: LaunchConfig;
+  preview: LaunchPreview;
+  /** After a save: the first line of `<program> --version`. */
+  version?: string;
+}
+
 /** One repository under a group's directory (see the daemon's changes.rs). */
 export interface ChangeRoot {
   path: string;
@@ -681,6 +708,14 @@ export class Api {
   health = () => this.call<{ ok: boolean; version: string; draining?: boolean }>("GET", "/api/health");
   /** Which engines a computer can run (this one, or a paired one for its groups). */
   engines = (host: number | null = null) => this.call<EngineStatus[]>("GET", `${this.root(host)}/engines`);
+  /** How an engine is started, and the command that makes (#673). */
+  launch = (engine: Engine) => this.call<EngineLaunch>("GET", `/api/engines/${engine}/launch`);
+  /** Saves it after a check run of the program (`--version`). */
+  saveLaunch = (engine: Engine, config: LaunchConfig) =>
+    this.call<EngineLaunch>("PUT", `/api/engines/${engine}/launch`, config);
+  /** The command an unsaved config would make (nothing checked, nothing saved). */
+  previewLaunch = (engine: Engine, config: LaunchConfig) =>
+    this.call<{ preview: LaunchPreview }>("POST", `/api/engines/${engine}/launch/preview`, config);
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>
