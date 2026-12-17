@@ -140,6 +140,24 @@ impl Notice {
         }
     }
 
+    /// A member's wake-up still waiting, whose check fails the same way every time (a check that
+    /// cannot work as written: a wrong folder, a missing program): said once, the wake-up stays.
+    pub fn wake_check_failing(member: &str, id: i64, note: &str, cmd: &str, code: i32, checks: u32, out: &str) -> Self {
+        let mut text = format!(
+            "@{member} wake-up #{id} ({note}) is still waiting, but its check `{cmd}` failed the same way {checks} times \
+             in a row (exit {code}), so as written it may never fire. Unless that is the expected \"not yet\", cancel it \
+             (`quattro wake --cancel {id}`) and set a corrected one."
+        );
+        if !out.is_empty() {
+            text.push_str(&format!("\n```\n{out}\n```"));
+        }
+        Self {
+            code: "wake_check_failing",
+            params: json!({ "member": member, "id": id, "note": note, "cmd": cmd, "code": code, "checks": checks, "output": out }),
+            text,
+        }
+    }
+
     /// A member's wake-up whose check can no longer run (its folder or program is gone).
     pub fn wake_failed(member: &str, id: i64, note: &str, why: &str) -> Self {
         Self {

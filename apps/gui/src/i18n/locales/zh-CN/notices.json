@@ -37,6 +37,8 @@
   "wake_met_card": "{{member}} 等的事有结果了，醒来继续 #card-{{card}}",
   "wake_lost": "{{member}} 的叫醒没法再检查了",
   "wake_lost_card": "{{member}} 为 #card-{{card}} 设的叫醒没法再检查了",
+  "wake_failing": "{{member}} 的叫醒检查一直出错",
+  "wake_check_failing_other": "{{member}} 的叫醒 #{{id}}（{{note}}）还在等，但它的检查 `{{cmd}}` 已连续 {{count}} 次同样失败（退出码 {{code}}），照这样可能永远不会触发",
   "kind": {
     "relay_failed": "跨群消息未送达",
     "member_joined": "成员加入",
@@ -64,6 +66,7 @@
     "wake_time": "定时叫醒",
     "wake_condition": "条件叫醒",
     "wake_failed": "叫醒失效",
+    "wake_check_failing": "叫醒检查出错",
     "plain": "系统提示"
   }
 }

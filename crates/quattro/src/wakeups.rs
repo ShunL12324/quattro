@@ -6,7 +6,10 @@
 //!   [`CHECK_FOR`] is stopped with its children, and whatever a check left running is ended with it
 //!   on Windows (a hung `ssh` would otherwise stay on the boss's machine for good). Stopped
 //!   [`MAX_STOPPED`] times in a row, the wake-up ends and wakes its member with why: it would
-//!   otherwise never fire.
+//!   otherwise never fire. One that fails the same way [`FAILING_TELL`] times in a row with
+//!   something to say (or exit 126/127: a program not found) is told to its member once, and stays.
+//! - On Windows a check's bare `bash` / `sh` is Git Bash: the one on PATH is often WSL's launcher,
+//!   where the `C:/…` paths a check names do not exist.
 //! - A wake-up is a notice from the system, so the turn it starts counts against the group's chain
 //!   budget like a member waking a member, and waits while the team is paused (a member re-arming
 //!   "in 1 minute" every turn would otherwise run up cost with nobody watching).
@@ -39,6 +42,8 @@ const STREAK_WINDOW_MINUTES: i64 = 30;
 const CHECK_FOR: Duration = Duration::from_secs(10 * 60);
 /// Checks stopped this many times in a row end the wake-up.
 const MAX_STOPPED: u32 = 3;
+/// Checks failing the same way this many times in a row are told to the member (once).
+const FAILING_TELL: u32 = 3;
 /// Lines of a check's output kept (shown when it fires).
 const TAIL_LINES: usize = 20;
 /// Bytes of a check's output read back (the tail is cut from these).
@@ -120,6 +125,29 @@ fn stopped_in_a_row(id: i64, stopped: bool) -> u32 {
     let n = s.entry(id).or_default();
     *n += 1;
     *n
+}
+
+/// A wake-up's last failure: exit code, output, in a row.
+type Failure = (i32, String, u32);
+
+/// The last failure per wake-up.
+static FAILING: Mutex<Option<HashMap<i64, Failure>>> = Mutex::new(None);
+
+/// Counts a failed check that says why (or could not find its program); clears the count for any
+/// other outcome (`None`). Returns how many in a row failed the same way.
+fn failing_in_a_row(id: i64, failed: Option<(i32, &str)>) -> u32 {
+    let mut f = FAILING.lock().unwrap_or_else(|e| e.into_inner());
+    let f = f.get_or_insert_with(HashMap::new);
+    let Some((code, out)) = failed.filter(|(code, out)| matches!(code, 126 | 127) || !out.is_empty()) else {
+        f.remove(&id);
+        return 0;
+    };
+    let entry = f.entry(id).or_insert((code, out.to_string(), 0));
+    if entry.0 != code || entry.1 != out {
+        *entry = (code, out.to_string(), 0);
+    }
+    entry.2 += 1;
+    entry.2
 }
 
 fn parse(t: &str) -> Option<DateTime<Local>> {
@@ -217,6 +245,13 @@ fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, St
         fire(app, w, Notice::wake_condition(&w.member, w.id, &w.note, &at, w.checks + 1, &cmd.join(" "), &out));
         return;
     }
+    let failing = failing_in_a_row(w.id, code.map(|c| (c, out.as_str())));
+    if failing == FAILING_TELL
+        && let Some(code) = code
+    {
+        let notice = Notice::wake_check_failing(&w.member, w.id, &w.note, &cmd.join(" "), code, failing, &out);
+        app.notify(w.group_id, notice, &[&w.member]);
+    }
     let stopped = stopped_in_a_row(w.id, code.is_none());
     if stopped >= MAX_STOPPED {
         stopped_in_a_row(w.id, false);
@@ -239,6 +274,7 @@ fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, St
 
 /// Posts the notice that wakes the member; the wake-up is gone after.
 fn fire(app: &App, w: &Wakeup, notice: Notice) {
+    failing_in_a_row(w.id, None);
     // (not in the match itself: the lock would be held while the notice posts)
     let deleted = app.db().delete_wakeup(w.id);
     match deleted {
@@ -260,10 +296,11 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
     if !Path::new(cwd).is_dir() {
         bail!("its folder {cwd} is gone");
     }
-    let mut c = tokio::process::Command::new(program);
+    let path = crate::user_path::get().await;
+    let mut c = tokio::process::Command::new(program_for(program, &path));
     c.args(args)
         .current_dir(cwd)
-        .env("PATH", &*crate::user_path::get().await)
+        .env("PATH", &*path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -328,6 +365,19 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
         tail.push_str(&format!("\n(stopped: still running after {}s)", limit.as_secs()));
     }
     Ok((code, tail.trim().to_string()))
+}
+
+/// The program a check names: on Windows a bare `bash` or `sh` is Git Bash's (crate::user_path::git_bash).
+fn program_for(name: &str, path: &std::ffi::OsStr) -> std::path::PathBuf {
+    #[cfg(windows)]
+    if matches!(name.to_ascii_lowercase().as_str(), "bash" | "bash.exe" | "sh" | "sh.exe")
+        && let Some(bash) = crate::user_path::git_bash(path)
+    {
+        return bash;
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+    std::path::PathBuf::from(name)
 }
 
 /// Stops a check and everything it started.
@@ -610,6 +660,70 @@ mod tests {
         assert!(got[0].text.contains("still running after 600s"), "{}", got[0].text);
         assert!(app.db().wakeup(w.id).is_err(), "removed");
         std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// A check that fails the same way, saying why, is told to its member once; the wake-up stays.
+    #[test]
+    fn a_check_failing_the_same_way_is_told_once() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = std::env::temp_dir().join(format!("quattro-wake-failing-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, otto) = {
+            let db = app.db();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            let g = db.create_group("g", &home.to_string_lossy()).unwrap();
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            (g.clone(), db.create_member(g.id, "otto", false, &claude).unwrap())
+        };
+        let cmd = vec!["bash".to_string(), "-c".into(), "cd C:/x && make".into()];
+        let w = app
+            .db()
+            .add_wakeup(&New {
+                group_id: g.id,
+                member_id: otto.id,
+                member: "otto".into(),
+                note: "the build".into(),
+                due_at: None,
+                cmd: Some(cmd.clone()),
+                cwd: Some(home.to_string_lossy().into_owned()),
+                every: 60,
+                card: None,
+            })
+            .unwrap();
+        let broken = || Ok((Some(1), "cd: C:/x: No such file or directory".to_string()));
+        // a quiet "not yet" is never told
+        for _ in 0..FAILING_TELL + 2 {
+            settle(&app, &w, &cmd, Ok((Some(1), String::new())));
+        }
+        // the same failure, broken once by another: counted from there
+        settle(&app, &w, &cmd, broken());
+        settle(&app, &w, &cmd, Ok((Some(2), "other".into())));
+        for _ in 1..FAILING_TELL {
+            settle(&app, &w, &cmd, broken());
+        }
+        assert!(app.db().pending(otto.id).unwrap().is_empty());
+        for _ in 0..FAILING_TELL + 2 {
+            settle(&app, &w, &cmd, broken());
+        }
+        let got = app.db().pending(otto.id).unwrap();
+        assert_eq!(got.len(), 1, "told once");
+        assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_check_failing");
+        assert!(got[0].text.contains("No such file or directory"), "{}", got[0].text);
+        assert!(app.db().wakeup(w.id).is_ok(), "the wake-up stays");
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// On Windows a check's `bash` is Git Bash: Windows paths work in it (WSL's has no C:/).
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn bash_in_a_check_is_git_bash() {
+        let dir = std::env::temp_dir().to_string_lossy().into_owned();
+        let cmd = ["bash".to_string(), "-c".into(), "cd C:/Users && exit 0".into()];
+        let (code, out) = check(&cmd, &dir, Duration::from_secs(30)).await.unwrap();
+        assert_eq!(code, Some(0), "{out}");
     }
 
     #[tokio::test]

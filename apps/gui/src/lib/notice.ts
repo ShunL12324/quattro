@@ -37,6 +37,15 @@ interface NoticeParams {
   wake_time: { member: string; id: number; note: string; set: string; due: string; late: string | null };
   wake_condition: { member: string; id: number; note: string; at: string; checks: number; cmd: string; output: string };
   wake_failed: { member: string; id: number; note: string; why: string };
+  wake_check_failing: {
+    member: string;
+    id: number;
+    note: string;
+    cmd: string;
+    code: number;
+    checks: number;
+    output: string;
+  };
 }
 export type NoticeCode = keyof NoticeParams;
 export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }[NoticeCode];
@@ -193,6 +202,13 @@ const NOTICES: {
       return card ? i18n.t("notices:wake_lost_card", { member, card }) : i18n.t("notices:wake_lost", { member });
     },
     detail: ({ member, id, note, why }) => i18n.t("notices:wake_failed", { member, id, note, why }),
+  },
+  wake_check_failing: {
+    icon: "warning",
+    tone: "warn",
+    text: ({ member }) => i18n.t("notices:wake_failing", { member }),
+    detail: ({ member, id, note, cmd, code, checks }) =>
+      i18n.t("notices:wake_check_failing", { member, id, note, cmd, code, count: checks }),
   },
   library_restored: {
     icon: "history",
