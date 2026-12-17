@@ -49,11 +49,6 @@
 
   /* ------------------------------------------------------------------ rail app glue */
 
-  /* On dark surfaces, stroke the 20px group mark with the rail base so its silhouette stays crisp. */
-  :root:not([data-theme="paper"]) .group-icon svg {
-    stroke: var(--base);
-  }
-
   .rail .pill {
     display: inline-flex;
     flex: none;
