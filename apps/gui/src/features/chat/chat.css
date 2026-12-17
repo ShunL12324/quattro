@@ -368,36 +368,6 @@ summary.steps-head {
   text-underline-offset: 3px;
 }
 
-/* a task chip outside a message's .text (task detail, library, a decision's body) looks the same as
- * the kit's .text .task-ref */
-:is(.md, .decision-body) .task-ref {
-  display: inline-flex;
-  gap: var(--u2);
-  max-width: min(100%, 20em);
-  align-items: center;
-  vertical-align: middle;
-  min-height: var(--mark);
-  padding: var(--stroke) var(--u3);
-  border: 0;
-  border-radius: var(--r1);
-  font: var(--meta);
-  font-weight: var(--strong);
-  white-space: nowrap;
-  color: var(--body-ink);
-  background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--seam);
-  cursor: pointer;
-}
-
-:is(.md, .decision-body) .task-ref:hover {
-  background: var(--tint);
-  color: var(--ink);
-}
-
-:is(.md, .decision-body) .task-ref:active {
-  background: var(--press);
-}
-
 /* focus rings on the conversation's own controls */
 :is(.quote, .sheet, .msg-file-chip, .conversation .tool):focus-visible {
   outline: var(--focus-ring);
@@ -503,18 +473,25 @@ summary.steps-head {
   color: var(--ink);
 }
 
-/* inline code: 「银雕」 quiet chip that keeps its shape when it wraps */
+/* inline code: 「银雕」 quiet chip, the kit's chip box (--chip-h, design/css/chat.css) like the
+ * mentions and task chips beside it; a long one wraps inside its own box */
 :is(.text, .md, .decision-body) code {
-  padding: var(--u1) var(--u2);
+  display: inline-block;
+  position: relative;
+  top: var(--chip-lift);
+  max-width: 100%;
+  vertical-align: middle;
+  padding: 0 var(--u2);
   border-radius: var(--r1);
   background: var(--hover);
   font: var(--code);
+  line-height: var(--chip-h);
   color: var(--accent);
-  box-decoration-break: clone;
 }
 
 :is(.text, .decision-body) code {
   font: var(--chat-code);
+  line-height: var(--chip-h);
 }
 
 :is(.text, .md, .decision-body) pre {
@@ -534,8 +511,12 @@ summary.steps-head {
 }
 
 :is(.text, .md, .decision-body) pre code {
+  display: inline;
+  position: static;
   padding: 0;
   background: none;
+  line-height: inherit;
+  vertical-align: baseline;
   color: var(--body-ink);
 }
 

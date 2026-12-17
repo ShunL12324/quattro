@@ -339,15 +339,31 @@
 .relay-why {
   color: inherit;
 }
+/* Chips in running text (@mention, #task, inline code) share one box, --chip-h tall and centred on
+ * the line, so a line with several reads level at every chat size. In a message it follows the chat
+ * size (the line is 1.5 x + 1, so a chip keeps a pixel above and below); elsewhere it is --mark.
+ * vertical-align: middle centres on the Latin x-height; --chip-lift raises a chip to the middle of
+ * the Chinese glyphs beside it (measured: 0.1 em at chat sizes 13, 14 and 20). */
+:is(.text, .decision-body) {
+  --chip-h: calc(var(--text-chat) + 6px);
+  --chip-lift: calc(var(--text-chat) * -0.1);
+}
+.md {
+  --chip-h: var(--mark);
+  --chip-lift: calc(var(--text-body) * -0.1);
+}
 /* Task links: 「银雕」 inline reference chip. The number never joins the ellipsis. */
-.text .task-ref {
+:is(.text, .md, .decision-body) .task-ref {
   display: inline-flex;
   gap: var(--u2);
   max-width: min(100%, 20em);
   align-items: center;
   vertical-align: middle;
-  min-height: var(--mark);
-  padding: var(--stroke) var(--u3);
+  position: relative;
+  top: var(--chip-lift);
+  height: var(--chip-h);
+  padding: 0 var(--u3);
+  border: 0;
   border-radius: var(--r1);
   font: var(--meta);
   font-weight: var(--strong);
@@ -355,27 +371,37 @@
   color: var(--body-ink);
   background: var(--hover);
   box-shadow: inset 0 0 0 1px var(--seam);
+  cursor: pointer;
+}
+:is(.text, .decision-body) .task-ref {
+  font: var(--chat-meta);
+  font-weight: var(--strong);
 }
 .task-ref > :first-child {
   flex: none;
   color: var(--dim);
   font-variant-numeric: var(--numbers);
 }
-.text .task-ref:not(:disabled):hover {
+.task-ref:not(:disabled):hover {
   background: var(--tint);
   color: var(--ink);
 }
-.text .task-ref:not(:disabled):active {
+.task-ref:not(:disabled):active {
   background: var(--press);
 }
 .mention {
-  display: inline;
-  padding: var(--stroke) var(--u2);
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  position: relative;
+  top: var(--chip-lift, 0);
+  height: var(--chip-h, var(--mark));
+  padding: 0 var(--u2);
   border-radius: var(--r1);
   background: var(--mention-bg);
   color: var(--info);
   font-weight: var(--weight-medium);
-  box-decoration-break: clone;
+  white-space: nowrap;
 }
 .mention--boss {
   background: var(--mention-boss-bg);
