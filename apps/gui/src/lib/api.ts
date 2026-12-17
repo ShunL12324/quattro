@@ -515,6 +515,10 @@ export interface EngineLaunch {
   preview: LaunchPreview;
   /** After a save: the first line of `<program> --version` (null: it printed none). */
   version?: string | null;
+  /** After a save: whether the engine works with the new command (it listed its models). */
+  available?: boolean;
+  /** After a save: why the engine does not work with it. */
+  probe_error?: string | null;
 }
 
 /** One repository under a group's directory (see the daemon's changes.rs). */
@@ -716,7 +720,9 @@ export class Api {
   /** Its version, and whether it is handing over to a newer daemon (after an update). */
   health = () => this.call<{ ok: boolean; version: string; draining?: boolean }>("GET", "/api/health");
   /** Which engines a computer can run (this one, or a paired one for its groups). */
-  engines = (host: number | null = null) => this.call<EngineStatus[]>("GET", `${this.root(host)}/engines`);
+  /** `refresh`: the daemon probes every engine first (a failure is otherwise kept for a while). */
+  engines = (host: number | null = null, refresh = false) =>
+    this.call<EngineStatus[]>("GET", `${this.root(host)}/engines${refresh ? "?refresh=1" : ""}`);
   /** How an engine is started, and the command that makes (#673). */
   launch = (engine: Engine) => this.call<EngineLaunch>("GET", `/api/engines/${engine}/launch`);
   /** Saves it after a check run of the program (`--version`). */

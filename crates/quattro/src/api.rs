@@ -369,8 +369,17 @@ async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): 
     }
 }
 
-/// Which engines this machine can run (an engine not installed is marked, not probed again).
-async fn engines() -> ApiResult {
+#[derive(Deserialize)]
+struct EnginesQuery {
+    refresh: Option<String>,
+}
+
+/// Which engines this machine can run (an engine not installed is marked, not probed again);
+/// `refresh` probes them all first (Settings → 重新检查).
+async fn engines(Query(q): Query<EnginesQuery>) -> ApiResult {
+    if yes(&q.refresh) {
+        crate::models::reprobe_all().await;
+    }
     ok(crate::models::status())
 }
 

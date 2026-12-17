@@ -411,12 +411,11 @@ fn strip_ansi(s: &str) -> String {
     out
 }
 
-/// Text as given on the command line (a long one is read from a file instead).
-/// A launch command that is a batch file (`.cmd`, `.bat`) cannot take a line break in an argument
-/// (Windows passes it through cmd.exe): a message of several lines goes in a file then too.
+/// Text as given on the command line; read from a file instead when it is long, or holds a line
+/// break the program cannot take (a Windows batch wrapper: cmd.exe arguments are one line).
 async fn inline(ctx: &TurnCtx<'_>, text: &str) -> Result<String> {
-    let multiline = text.contains(['\n', '\r']);
-    if text.len() <= MAX_INLINE_PROMPT && !(multiline && batch_launcher().await) {
+    let one_line = text.contains(['\n', '\r']) && super::launch::get("claude").batch("claude").await;
+    if text.len() <= MAX_INLINE_PROMPT && !one_line {
         return Ok(text.to_string());
     }
     let file = ctx.run_dir.join(format!("message-{}.md", &hex(&Sha256::digest(text.as_bytes()))[..12]));
@@ -425,18 +424,6 @@ async fn inline(ctx: &TurnCtx<'_>, text: &str) -> Result<String> {
         "[quattro] This turn's message is in a file. Read all of {} first (in parts if needed), then act on it.",
         file.display()
     ))
-}
-
-/// Whether Claude Code is started through a batch file (a wrapper such as `claude-wrap.cmd`).
-async fn batch_launcher() -> bool {
-    let launch = super::launch::get("claude");
-    if !cfg!(windows) || launch.shell {
-        return false;
-    }
-    let path = crate::user_path::get().await;
-    super::launch::resolve(&launch.program("claude"), &path)
-        .and_then(|f| f.extension().map(|e| e.to_ascii_lowercase()))
-        .is_some_and(|e| e == "cmd" || e == "bat")
 }
 
 /// Starts the member's session with the prompt; returns the full session id.
