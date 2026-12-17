@@ -104,11 +104,11 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     std::fs::write(token_file(home), &token)?;
     let log = std::fs::File::create(home.join("codex-server.log"))?;
-    let mut cmd = Command::new("codex");
-    cmd.args(["app-server", "--listen", &format!("ws://127.0.0.1:{port}"), "--ws-auth", "capability-token"])
-        .arg("--ws-token-file")
-        .arg(token_file(home))
+    let launch = super::launch::get("codex");
+    let mut cmd = Command::new(launch.program("codex"));
+    cmd.args(server_args(&format!("ws://127.0.0.1:{port}"), &token_file(home), &launch.args))
         .env("PATH", path)
+        .envs(&launch.env)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
@@ -135,6 +135,31 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     };
     std::fs::write(server_file(home), json!({ "pid": pid, "port": port }).to_string())?;
     Ok(srv)
+}
+
+/// The server's arguments: Quattro's, then the launch setting's extra ones.
+fn server_args(listen: &str, token: &Path, extra: &[String]) -> Vec<String> {
+    let mut args: Vec<String> =
+        ["app-server", "--listen", listen, "--ws-auth", "capability-token", "--ws-token-file"].map(String::from).into();
+    args.push(token.to_string_lossy().into_owned());
+    args.extend(extra.iter().cloned());
+    args
+}
+
+/// The command the app-server starts with (one for every Codex member).
+pub fn preview(launch: &super::launch::Launch, home: &Path, env: &[(String, String)]) -> super::launch::Parts {
+    let mut before = vec![launch.program("codex")];
+    before.extend(server_args("ws://127.0.0.1:<free port>", &token_file(home), &[]));
+    let path: Vec<(String, String)> = env.iter().filter(|(k, _)| k == "PATH").cloned().collect();
+    super::launch::Parts {
+        before,
+        after: vec![],
+        env: super::launch::preview_env(&path, &[], launch),
+        notes: vec![
+            "One app-server serves every Codex member: a member's folder, model and effort go with its thread and turns (thread/start, turn/start).".into(),
+            "A running app-server keeps its command until it starts again (it stops when no Codex member works).".into(),
+        ],
+    }
 }
 
 /// Connects to the server and introduces this daemon (`initialize`).
@@ -694,6 +719,25 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn extra_arguments_follow_quattros() {
+        let args = server_args("ws://127.0.0.1:1", Path::new("t"), &["-c".into(), "x=1".into()]);
+        assert_eq!(
+            args,
+            [
+                "app-server",
+                "--listen",
+                "ws://127.0.0.1:1",
+                "--ws-auth",
+                "capability-token",
+                "--ws-token-file",
+                "t",
+                "-c",
+                "x=1"
+            ]
+        );
+    }
 
     #[test]
     fn what_items_show() {

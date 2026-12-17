@@ -132,6 +132,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/engines", get(engines))
         .route("/api/quota", get(quota))
         .route("/api/engines/{engine}/models", get(engine_models))
+        .route("/api/engines/{engine}/launch", get(engine_launch).put(engine_launch_change))
+        .route("/api/engines/{engine}/launch/preview", post(engine_launch_preview))
         .route(&format!("{g}/read"), post(read_unseen))
         .route(&format!("{g}/asks"), get(list_asks))
         .route(&format!("{g}/changes"), get(group_changes))
@@ -848,6 +850,40 @@ struct ModelsQuery {
 /// Models and reasoning efforts an engine offers, as its own CLI reports them (cached).
 async fn engine_models(Path(engine): Path<String>, Query(q): Query<ModelsQuery>) -> ApiResult {
     ok(crate::models::list(&engine, q.refresh).await?)
+}
+
+/// An engine's launch setting (a secret's value left out) and the command it gives now
+/// (crate::engine::launch).
+async fn engine_launch(State(app): AppState, Path(engine): Path<String>) -> ApiResult {
+    known_engine(&engine)?;
+    ok(crate::engine::launch::show(&app, &engine).await)
+}
+
+/// Changes an engine's launch setting once `<executable> --version` answers with it.
+async fn engine_launch_change(
+    State(app): AppState,
+    Path(engine): Path<String>,
+    Json(change): Json<crate::engine::launch::Change>,
+) -> ApiResult {
+    known_engine(&engine)?;
+    ok(crate::engine::launch::change(&app, &engine, change).await?)
+}
+
+/// The command an unsaved setting would give (the app follows the fields as they are typed).
+async fn engine_launch_preview(
+    State(app): AppState,
+    Path(engine): Path<String>,
+    Json(change): Json<crate::engine::launch::Change>,
+) -> ApiResult {
+    known_engine(&engine)?;
+    ok(crate::engine::launch::try_change(&app, &engine, change).await?)
+}
+
+fn known_engine(engine: &str) -> anyhow::Result<()> {
+    if !crate::model::ENGINES.contains(&engine) {
+        anyhow::bail!("unknown engine {engine}");
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
