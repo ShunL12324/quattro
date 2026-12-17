@@ -20,7 +20,7 @@ import {
   type RemoteHostStatus,
   type Run,
 } from "./api";
-import { requestAttention } from "./attention";
+import { atWindow, requestAttention, whenBack } from "./attention";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
@@ -278,8 +278,7 @@ async function countUnread(api: Api, groups: Group[]) {
 
 /** The boss looks at the group (it shows in the focused window): what waited there is seen. */
 function lookedAt(groupId: number) {
-  if (state.attention[groupId] && !document.hidden && document.hasFocus())
-    set((s) => ({ attention: { ...s.attention, [groupId]: 0 } }));
+  if (state.attention[groupId] && atWindow()) set((s) => ({ attention: { ...s.attention, [groupId]: 0 } }));
 }
 
 function markSeen(groupId: number) {
@@ -755,7 +754,7 @@ function applyEvent(e: DaemonEvent) {
       const { notify: notifyMode, notifySound } = initialPrefs();
       if (shouldNotifyMessage(m, notifyMode)) {
         if (document.hidden || state.active !== e.group_id) void notify(e.group_id, m, notifySound);
-        const unfocused = document.hidden || !document.hasFocus();
+        const unfocused = !atWindow();
         if (unfocused || state.active !== e.group_id) {
           set((s) => ({ attention: { ...s.attention, [e.group_id]: (s.attention[e.group_id] ?? 0) + 1 } }));
         }
@@ -819,7 +818,7 @@ function hostsChanged(hosts: RemoteHost[]) {
 }
 
 // the window comes up on a group: what waited there is seen
-window.addEventListener("focus", () => {
+whenBack(() => {
   if (state.active !== null) lookedAt(state.active);
 });
 

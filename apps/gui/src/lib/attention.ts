@@ -7,6 +7,33 @@ import { inTauri } from "./api";
 
 const isWindows = navigator.userAgent.includes("Windows");
 
+// Whether the window has the system's focus. The page's own document.hasFocus() stays true in
+// WebView2 while the window is minimized or behind another, so the desktop app follows the
+// window's focus events; a plain browser (the UX test servers) has the page's.
+let focused = document.hasFocus();
+const comeBack = new Set<() => void>();
+const changed = (now: boolean) => {
+  const back = now && !focused;
+  focused = now;
+  if (back) comeBack.forEach((f) => f());
+};
+if (inTauri) {
+  void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+    getCurrentWindow().onFocusChanged(({ payload }) => changed(payload)),
+  );
+} else {
+  window.addEventListener("focus", () => changed(true));
+  window.addEventListener("blur", () => changed(false));
+}
+
+/** The boss is at the window: it has the focus and shows. */
+export const atWindow = () => focused && !document.hidden;
+
+/** Runs `f` each time the window gets the focus back. */
+export function whenBack(f: () => void) {
+  comeBack.add(f);
+}
+
 /** Flashes the taskbar button (until the window is focused) / bounces the Dock icon once. */
 export async function requestAttention() {
   if (!inTauri) return;
