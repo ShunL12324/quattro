@@ -113,7 +113,10 @@
 .message-who > .av {
   --s: var(--avatar-chat);
 }
+/* room around the name for its hover and focus, the text where it was */
 .message-name {
+  padding-inline: var(--u2);
+  margin-inline: calc(-1 * var(--u2));
   border-radius: var(--r1);
 }
 .message-name:hover b {
