@@ -20,6 +20,7 @@ import {
   type RemoteHostStatus,
   type Run,
 } from "./api";
+import { requestAttention } from "./attention";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 /** Shared empty list for selectors (a stable reference keeps memoized values stable). */
@@ -86,6 +87,10 @@ export interface State {
   seen: Record<number, number>;
   /** Messages from others since `seen`, per group (the rail's count; 100 means 99+). */
   unread: Record<number, number>;
+  /** Messages the notification level lets through that came while the boss was elsewhere (the
+   *  window not focused, or another group), per group: the Dock badge / taskbar overlay
+   *  (lib/attention.ts). Gone once the boss looks at the group in the focused window. */
+  attention: Record<number, number>;
   /** Increments on daemon run events so open member pages refresh live. */
   runSeq: number;
   /** Each working member's running turn (its steps and changed files grow as it goes), keyed by
@@ -198,6 +203,7 @@ let state: State = {
   drafts: {},
   seen: loadSeen(),
   unread: {},
+  attention: {},
   runSeq: 0,
   liveRuns: {},
   draining: false,
@@ -270,7 +276,14 @@ async function countUnread(api: Api, groups: Group[]) {
   }));
 }
 
+/** The boss looks at the group (it shows in the focused window): what waited there is seen. */
+function lookedAt(groupId: number) {
+  if (state.attention[groupId] && !document.hidden && document.hasFocus())
+    set((s) => ({ attention: { ...s.attention, [groupId]: 0 } }));
+}
+
 function markSeen(groupId: number) {
+  lookedAt(groupId);
   if (state.unread[groupId]) set((s) => ({ unread: { ...s.unread, [groupId]: 0 } }));
   const g = state.groups.find((x) => x.id === groupId);
   const last = Math.max(g?.last_message_id ?? 0, ...(state.messages[groupId] ?? []).map((m) => m.id));
@@ -740,8 +753,13 @@ function applyEvent(e: DaemonEvent) {
       if (m.kind === "ask" || m.sender === "boss") void refreshAsks(e.group_id).catch(() => {});
       if (state.active === e.group_id && !document.hidden) markSeen(e.group_id);
       const { notify: notifyMode, notifySound } = initialPrefs();
-      if (shouldNotifyMessage(m, notifyMode) && (document.hidden || state.active !== e.group_id)) {
-        void notify(e.group_id, m, notifySound);
+      if (shouldNotifyMessage(m, notifyMode)) {
+        if (document.hidden || state.active !== e.group_id) void notify(e.group_id, m, notifySound);
+        const unfocused = document.hidden || !document.hasFocus();
+        if (unfocused || state.active !== e.group_id) {
+          set((s) => ({ attention: { ...s.attention, [e.group_id]: (s.attention[e.group_id] ?? 0) + 1 } }));
+        }
+        if (unfocused) void requestAttention();
       }
       break;
     }
@@ -799,6 +817,11 @@ function hostsChanged(hosts: RemoteHost[]) {
   for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
   if (back.length) void actions.reload().catch((err) => actions.fail(errorText(err)));
 }
+
+// the window comes up on a group: what waited there is seen
+window.addEventListener("focus", () => {
+  if (state.active !== null) lookedAt(state.active);
+});
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.active !== null) {
