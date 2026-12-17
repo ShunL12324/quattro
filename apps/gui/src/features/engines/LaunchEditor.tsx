@@ -23,7 +23,10 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState<EnvRow[]>([]);
   const [preview, setPreview] = useState<LaunchPreview | null>(null);
+  // loading / previewing went wrong (cleared by the next good preview)
   const [err, setErr] = useState<unknown>(null);
+  // saving went wrong: shown until the fields change, so a late preview does not hide it
+  const [failed, setFailed] = useState<{ err: unknown; typed: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -81,19 +84,22 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
 
   const save = async (next: LaunchConfig) => {
     if (!api) return;
+    const at = typed;
     setBusy(true);
     setVersion(null);
+    setFailed(null);
     try {
       const l = await api.saveLaunch(engine, next);
       take(l);
       setErr(null);
       setVersion(l.version ?? null);
     } catch (e) {
-      setErr(e);
+      setFailed({ err: e, typed: at });
     } finally {
       setBusy(false);
     }
   };
+  const shown = failed && failed.typed === typed ? failed.err : err;
   const line = preview ? preview.argv.map((a) => shellWord(a.value)).join(" ") : "";
   const copy = () =>
     void navigator.clipboard.writeText(line).then(
@@ -194,7 +200,14 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
                   <code
                     key={e.key}
                     className={`launch-word from-${e.from}`}
-                    {...(e.from === "daemon" ? tip(t("launch.fromDaemon")) : e.masked ? tip(t("launch.masked")) : {})}
+                    {...tip(
+                      [
+                        e.from === "daemon" ? t("launch.fromDaemon") : e.masked ? t("launch.masked") : null,
+                        `${e.key}=${e.value}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    )}
                   >
                     {e.key}={e.value}
                   </code>
@@ -212,13 +225,13 @@ export function LaunchEditor({ engine }: { engine: Engine }) {
         )}
       </div>
 
-      {err != null && (
+      {shown != null && (
         <div className="launch-error" role="alert">
           <Icon name="warning" size={14} />
-          {errorText(err)}
+          {errorText(shown)}
         </div>
       )}
-      {version && !err && (
+      {version && shown == null && (
         <div className="launch-ok">
           <Icon name="check" size={14} />
           {t("launch.saved", { version })}
