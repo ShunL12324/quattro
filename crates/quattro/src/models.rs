@@ -205,10 +205,15 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) async fn start(program: &str, args: &[&str]) -> Result<Self> {
-        let mut cmd = Command::new(program);
+    /// Starts an engine's CLI (`engine`: its usual name) as its launch setting says (the
+    /// executable and variables; the extra arguments are for the engine's sessions only).
+    pub(crate) async fn start(engine: &str, args: &[&str]) -> Result<Self> {
+        let launch = crate::engine::launch::get(engine);
+        let program = launch.program(engine);
+        let mut cmd = Command::new(&program);
         cmd.args(args)
             .env("PATH", &*crate::user_path::get().await)
+            .envs(&launch.env)
             .current_dir(std::env::temp_dir())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

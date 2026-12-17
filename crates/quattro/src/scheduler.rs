@@ -346,25 +346,8 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
-        let temp = crate::leftovers::temp_dir(&app.cfg.home, t.member.id);
-        std::fs::create_dir_all(&temp)?;
-        let temp = temp.to_string_lossy().into_owned();
-        let env = vec![
-            ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
-            ("QUATTRO_GROUP".to_string(), t.group.id.to_string()),
-            ("QUATTRO_MEMBER".to_string(), t.member.name.clone()),
-            // where the CLI finds the daemon should it move to another port (crate::address)
-            ("QUATTRO_HOME".to_string(), home.to_string_lossy().into_owned()),
-            (crate::auth::ENV.to_string(), app.cfg.token.clone()),
-            // files its tools put in "the temp folder" land in a folder of its own (crate::leftovers)
-            ("TEMP".to_string(), temp.clone()),
-            ("TMP".to_string(), temp.clone()),
-            ("TMPDIR".to_string(), temp),
-            (
-                "PATH".to_string(),
-                path_with_bin(&app.cfg.bin, &crate::user_path::get().await).to_string_lossy().into_owned(),
-            ),
-        ];
+        std::fs::create_dir_all(crate::leftovers::temp_dir(&app.cfg.home, t.member.id))?;
+        let env = member_env(&app, t.group.id, &t.member).await;
         let member_id = t.member.id;
         // the turn's latest steps (a turn followed on goes on from those it had)
         let recent = std::sync::Mutex::new(t.run.recent.clone());
@@ -548,6 +531,30 @@ impl Stats {
 }
 
 /// `path` with the directory of this executable first, so agents find `quattro`.
+/// What Quattro puts in a member's engine environment: who it is, where the daemon is, its own
+/// temp folder, and PATH with `quattro` first.
+pub(crate) async fn member_env(app: &App, group_id: i64, member: &Member) -> Vec<(String, String)> {
+    let temp = crate::leftovers::temp_dir(&app.cfg.home, member.id).to_string_lossy().into_owned();
+    vec![
+        ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
+        ("QUATTRO_GROUP".to_string(), group_id.to_string()),
+        ("QUATTRO_MEMBER".to_string(), member.name.clone()),
+        // where the CLI finds the daemon should it move to another port (crate::address)
+        ("QUATTRO_HOME".to_string(), app.cfg.home.to_string_lossy().into_owned()),
+        (crate::auth::ENV.to_string(), app.cfg.token.clone()),
+        // files its tools put in "the temp folder" land in a folder of its own (crate::leftovers)
+        ("TEMP".to_string(), temp.clone()),
+        ("TMP".to_string(), temp.clone()),
+        ("TMPDIR".to_string(), temp),
+        ("PATH".to_string(), engine_path(app).await),
+    ]
+}
+
+/// The PATH engines run with: the user's, with the folder of `quattro` first.
+pub(crate) async fn engine_path(app: &App) -> String {
+    path_with_bin(&app.cfg.bin, &crate::user_path::get().await).to_string_lossy().into_owned()
+}
+
 fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
     let mut dirs: Vec<PathBuf> = bin.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default();
     dirs.extend(std::env::split_paths(path));

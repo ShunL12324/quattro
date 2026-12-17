@@ -377,6 +377,32 @@ pub enum Event {
     },
 }
 
+impl Member {
+    /// A member standing for any member of the engine in a preview (crate::engine::launch): its
+    /// own values as placeholders.
+    pub fn stand_in(engine: &str) -> Self {
+        Self {
+            id: 0,
+            group_id: 0,
+            name: "<member>".into(),
+            role: String::new(),
+            engine: engine.into(),
+            model: None,
+            effort: None,
+            instructions: String::new(),
+            is_lead: false,
+            session_id: None,
+            status: "idle".into(),
+            activity: String::new(),
+            action: None,
+            cursor: 0,
+            created_at: String::new(),
+            waiting: None,
+            tokens_total: None,
+        }
+    }
+}
+
 /// A valid member name: lowercase ASCII letters, digits, `-`, `_`; starts with a letter.
 pub fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
