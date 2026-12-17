@@ -537,7 +537,12 @@ async fn follow(
                 }
             }
             ev = events.recv() => {
-                let Some(v) = ev else { bail!("codex app-server stopped during the turn") };
+                let Some(v) = ev else {
+                    if stopping || super::stop_asked(ctx.stop) {
+                        return Ok(Outcome { stopped: true, session: Some(thread.to_string()), ..Default::default() });
+                    }
+                    bail!("codex app-server stopped during the turn")
+                };
                 log(ctx.log, &v.to_string());
                 progress.saw();
                 let method = str_at(&v, "/method").unwrap_or("");

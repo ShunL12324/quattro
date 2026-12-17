@@ -172,6 +172,8 @@ struct Turn {
     reload: bool,
     /// Where the engine's handoff reports go (RunHandle::handoff).
     handoff: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+    /// Set when the member is dismissed during the turn (RunHandle::dismissed).
+    dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Whether agents may start another agent-triggered run in a group.
@@ -316,6 +318,7 @@ fn begin(
         adopt,
         reload: false,
         handoff: Arc::default(),
+        dismissed: Arc::default(),
     };
     app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
         turn.member.id,
@@ -327,6 +330,7 @@ fn begin(
             hooks: hooks_tx,
             read_upto: Arc::new(read_upto.into()),
             handoff: turn.handoff.clone(),
+            dismissed: turn.dismissed.clone(),
         },
     );
     app.emit_member(&turn.member);
@@ -352,6 +356,9 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         // the turn's latest steps (a turn followed on goes on from those it had)
         let recent = std::sync::Mutex::new(t.run.recent.clone());
         let report = |a: engine::Activity| {
+            if t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
             // the store is let go before the event (App::emit_member reads it again)
             let set = app.db().set_activity(member_id, &a.line, Some(&a.action));
             if let Ok(m) = set {
@@ -447,6 +454,8 @@ async fn execute(app: Arc<App>, mut t: Turn) {
 /// Records the run's end and returns the member to the right state.
 fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
+    let dismissed =
+        t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
     app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, std::time::Instant::now());
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
@@ -464,24 +473,24 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
             db.release_run(t.run.id)?;
         }
         let run = db.finish_run(t.run.id, run_status, out.error.as_deref())?;
-        // The member may have been dismissed meanwhile.
-        let member = db.member(t.member.id).ok();
-        let member = match member {
-            Some(_) => {
-                let activity = if out.ok { String::new() } else { out.error.clone().unwrap_or_default() };
-                Some(db.set_status(t.member.id, member_status, &engine::one_line(&activity, 200))?)
-            }
-            None => None,
-        };
-        Ok((run, member))
+        // dismissed during the turn (and maybe back already): the turn ended because of that, so
+        // it leaves the member as it is, says nothing and wakes nobody (GitHub #2)
+        if dismissed {
+            return Ok((run, None));
+        }
+        let activity = if out.ok { String::new() } else { out.error.clone().unwrap_or_default() };
+        let member = db.set_status(t.member.id, member_status, &engine::one_line(&activity, 200))?;
+        Ok((run, Some(member)))
     })();
     match settled {
-        Ok((run, member)) => {
+        Ok((run, None)) => {
             app.changes.turn_ended(t.group.id);
             app.emit(Event::Run { group_id: t.group.id, run });
-            if let Some(m) = member {
-                app.emit_member(&m);
-            }
+        }
+        Ok((run, Some(m))) => {
+            app.changes.turn_ended(t.group.id);
+            app.emit(Event::Run { group_id: t.group.id, run });
+            app.emit_member(&m);
             // it asked to reload: woken to go on (its next turn reloads); a turn that did not end
             // well reloads next time without a wake
             if app.db().take_reload_wake(t.member.id).unwrap_or(false) && out.ok {
@@ -643,6 +652,66 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// GitHub #2: a member dismissed while its turn winds down. The turn ends (here as the engine
+    /// reported it: its process gone) a moment after the dismissal.
+    fn dismissed_mid_turn(rejoin: bool) {
+        let home = std::env::temp_dir().join(format!("quattro-dismiss-{rejoin}-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &agy).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &agy).unwrap();
+            (g, kai)
+        };
+        app.post(g.id, BOSS, "@kai go", &MessageExtra::default()).unwrap();
+        let turn = prepare(&app, &kai).unwrap().expect("kai's turn starts");
+        let mut events = app.subscribe();
+
+        app.dismiss(g.id, BOSS, "kai").unwrap();
+        if rejoin {
+            app.rejoin(g.id, BOSS, kai.id).unwrap();
+        }
+        let out = Outcome { error: Some("agy acp stopped during the turn".into()), ..Default::default() };
+        settle(&app, &turn, out);
+
+        // the member is as dismissal (or the rejoin) left it, not "error"
+        let row = app.db().member(kai.id).unwrap();
+        assert_eq!(row.status, if rejoin { "idle" } else { "working" });
+        assert!(!row.activity.contains("stopped during the turn"), "{row:?}");
+        // no member update after it left: the app would show it again
+        let mut left = false;
+        while let Ok(e) = events.try_recv() {
+            match e {
+                Event::MemberRemoved { .. } => left = true,
+                Event::Member { member, .. } if member.id == kai.id => {
+                    assert!(rejoin, "an update for a dismissed member after it left: {member:?}");
+                    assert_eq!(member.status, "idle", "only the rejoin's own update");
+                }
+                _ => {}
+            }
+        }
+        assert!(left);
+        // no "turn failed" notice for a turn ended by the dismissal
+        let notices: Vec<String> = app.db().messages(g.id, 0, None, 50).unwrap().into_iter().map(|m| m.text).collect();
+        assert!(!notices.iter().any(|t| t.contains("turn failed")), "{notices:?}");
+        assert!(app.running.lock().unwrap().get(&kai.id).is_none());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[tokio::test]
+    async fn a_member_dismissed_during_its_turn_stays_gone() {
+        dismissed_mid_turn(false);
+    }
+
+    #[tokio::test]
+    async fn a_member_dismissed_and_back_during_its_turn_keeps_the_rejoin() {
+        dismissed_mid_turn(true);
+    }
+
     #[tokio::test]
     async fn a_lead_starts_while_member_turns_fill_the_cap() {
         let home = std::env::temp_dir().join(format!("quattro-lead-cap-{}", std::process::id()));
@@ -668,6 +737,7 @@ mod tests {
                 hooks: None,
                 read_upto: Arc::default(),
                 handoff: Arc::default(),
+                dismissed: Arc::default(),
             };
             app.running.lock().unwrap().insert(10_000 + id, h);
         }

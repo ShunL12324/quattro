@@ -442,10 +442,7 @@ async fn follow(
                         Some("cancelled") => out.stopped = true,
                         other => out.error = Some(format!("the turn ended: {}", other.unwrap_or("unknown"))),
                     },
-                    Ok(Err(e)) if stopping => {
-                        let _ = e;
-                        out.stopped = true;
-                    }
+                    Ok(Err(_)) | Err(_) if stopping || super::stop_asked(ctx.stop) => out.stopped = true,
                     Ok(Err(e)) => out.error = Some(one_line(&e, 300)),
                     Err(_) => out.error = Some("agy acp stopped during the turn".into()),
                 }

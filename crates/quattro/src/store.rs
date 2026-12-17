@@ -761,6 +761,12 @@ impl Store {
         self.conn.query_row(&sql, [id], member_row).optional()?.with_context(|| format!("no member {id}"))
     }
 
+    /// The member while it is on the team (not dismissed).
+    pub fn active_member(&self, id: i64) -> Result<Member> {
+        let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE id = ? AND removed = 0");
+        self.conn.query_row(&sql, [id], member_row).optional()?.with_context(|| format!("no member {id} on the team"))
+    }
+
     pub fn member_by_name(&self, group_id: i64, name: &str) -> Result<Member> {
         let sql = format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND name = ? AND removed = 0");
         self.conn
@@ -902,7 +908,8 @@ impl Store {
 
     pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
         self.conn.execute(
-            "UPDATE members SET status = ?, activity = ?, action = NULL, waiting = NULL WHERE id = ?",
+            // a dismissed member keeps the state it left with (a turn ending after it is not its own)
+            "UPDATE members SET status = ?, activity = ?, action = NULL, waiting = NULL WHERE id = ? AND removed = 0",
             params![status, activity, id],
         )?;
         self.member(id)
@@ -922,7 +929,7 @@ impl Store {
     /// What the member is doing now: its line, and the same as an action.
     pub fn set_activity(&self, id: i64, activity: &str, action: Option<&crate::model::Action>) -> Result<Member> {
         self.conn.execute(
-            "UPDATE members SET activity = ?, action = ? WHERE id = ?",
+            "UPDATE members SET activity = ?, action = ? WHERE id = ? AND removed = 0",
             params![activity, action.map(serde_json::to_string).transpose()?, id],
         )?;
         self.member(id)
