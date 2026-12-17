@@ -80,8 +80,11 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
         after: vec![],
         env: super::launch::preview_env(&quattro_env(env), &[], launch),
         notes: vec![
-            "The model (its effort in the id) is chosen once the session opens (session/set_model).".into(),
-            "A running agent process keeps its command until it starts again.".into(),
+            super::launch::Note::new(
+                "launch_note_agy_model",
+                "The model (its effort in the id) is chosen once the session opens (session/set_model).",
+            ),
+            super::launch::Note::new("launch_note_agy_restart", "A running agent process keeps its command until it starts again."),
         ],
     }
 }
