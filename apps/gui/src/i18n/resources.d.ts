@@ -277,7 +277,7 @@ export interface Resources {
       "viaVoice": "{{channel}} voice";
       "pushedTo": "Sent to {{channel}}";
       "saveToLibrary": "Save the attached files to the group library";
-      "viewMember": "View member profile";
+      "viewMember": "View {{name}}'s profile";
     };
     "readMark": {
       "read": "Read";
@@ -886,6 +886,7 @@ export interface Resources {
       "dangerZone": "Danger zone";
       "localHost": "This computer";
     };
+    "resizeMembers": "Resize the members area";
   };
   "settings": {
     "title": "Settings";

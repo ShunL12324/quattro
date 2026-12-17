@@ -1,4 +1,6 @@
 .panel {
+  /* the tabs' least height when the divider gives the members more (PanelSplit.tsx) */
+  --tabs-min: 180px;
   grid-area: 1/2;
   min-width: 0;
   min-height: 0;
@@ -45,11 +47,47 @@
   grid-template-rows: auto minmax(0, 1fr);
   max-height: 60%;
 }
+/* a height set with the divider: the members may take what the tabs leave, their minimum kept
+   (also when the window gets shorter) */
+[data-team-sized] .team-surface {
+  max-height: calc(100% - var(--tabs-min));
+}
 /* Size the viewport from collapsed rows only. Expanding a member can scroll the
    list but cannot move the tabs. Leave room for a full card and one neighbour. */
 .team-surface > .team-list {
-  height: calc(max(6, var(--team-count)) * var(--panel-row) + var(--hair) + var(--panel-pad));
+  height: var(--team-size, calc(max(6, var(--team-count)) * var(--panel-row) + var(--hair) + var(--panel-pad)));
   max-height: 100%;
+}
+/* The divider between the members and the tabs: a line that takes a drag (10 px tall), shown on
+   hover and while moved or focused. */
+.panel-split {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 0;
+  outline: none;
+  touch-action: none;
+}
+.panel-split::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+  cursor: row-resize;
+}
+.panel-split::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  pointer-events: none;
+  background: transparent;
+  transition: background-color var(--short) var(--ease);
+}
+.panel-split:hover::after {
+  background: var(--line-strong);
+}
+.panel-split:is(:active, :focus-visible)::after {
+  background: var(--halo);
 }
 .work-list {
   box-shadow: inset 0 var(--stroke) var(--line);

@@ -360,15 +360,8 @@ export const MessageRow = memo(function MessageRow({
       onSelect: () => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e))),
     });
   }
-  if (m.sender !== "boss" && !from) {
-    contextItems.push({
-      id: "member",
-      label: t("message.viewMember"),
-      icon: "person",
-      separatorBefore: true,
-      onSelect: () => actions.setView("member", m.sender),
-    });
-  }
+  // the sender's portrait and name open its details (a member still in the group)
+  const openMember = m.sender !== "boss" && !from && forms[m.sender] ? () => actions.setView("member", m.sender) : null;
 
   const contextMenu = menuPos && (
     <ContextMenu
@@ -440,12 +433,28 @@ export const MessageRow = memo(function MessageRow({
         {/* another group's lead: that group's mark, its lead's own name, where it came from */}
         {from ? (
           <RelayAvatar from={from} groupId={groupId} />
+        ) : openMember ? (
+          // the name beside it is the keyboard's way in: one tab stop per message
+          <button type="button" className="message-who" tabIndex={-1} aria-hidden onClick={openMember}>
+            <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} />
+          </button>
         ) : (
           <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={m.sender} />
         )}
         <div className="message-in">
           <div className="by">
-            <b>{from ? from.lead : m.sender}</b>
+            {openMember ? (
+              <button
+                type="button"
+                className="message-name"
+                aria-label={t("message.viewMember", { name: m.sender })}
+                onClick={openMember}
+              >
+                <b>{m.sender}</b>
+              </button>
+            ) : (
+              <b>{from ? from.lead : m.sender}</b>
+            )}
             {!from && role && <small className="clip sender-role">{role}</small>}
             <RelayFrom m={m} groupId={groupId} />
             {m.meta?.im && <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>}
