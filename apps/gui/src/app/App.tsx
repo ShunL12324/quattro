@@ -24,6 +24,7 @@ import { DetailDialog } from "../features/panel/DetailDialog";
 import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
+import { showWaiting } from "../lib/attention";
 import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
@@ -320,6 +321,9 @@ export default function App() {
 
   // model lists load once at launch and refresh quietly; pickers read the cache
   useEffect(() => (api ? prefetchModels(api) : undefined), [api]);
+  // what waits for the boss, on the app's icon (Dock badge / taskbar overlay)
+  const waiting = useStore((s) => Object.values(s.attention).reduce((a, b) => a + b, 0));
+  useEffect(() => void showWaiting(waiting), [waiting]);
 
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {
