@@ -5,16 +5,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import { errorText, inTauri, isRemote } from "../../lib/api";
 import { fileName } from "../../lib/format";
-import { saveToLibrary } from "../../lib/library";
-import { openDownload, reveal } from "../../lib/reveal";
+import { openDownload } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
+import { fileMenu } from "./fileMenu";
 
 const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
 const isVideo = (p: string) => /\.(mp4|m4v|mov|webm)$/i.test(p);
@@ -56,48 +55,15 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
       index,
     );
 
-  const menuItems: Action[] = [];
-  if (menu) {
-    const p = menu.path;
-    if (menu.imageIndex !== null) {
-      menuItems.push({
-        id: "preview",
-        label: t("file.preview"),
-        icon: "eye",
-        onSelect: () => viewImage(menu.imageIndex!),
-      });
-    }
-    menuItems.push({
-      id: "open",
-      label: t("file.openExternal"),
-      icon: "external",
-      onSelect: () => void open(p),
-    });
-    if (inTauri && !remote) {
-      menuItems.push({
-        id: "reveal",
-        label: isMac ? t("common:action.revealMac") : t("common:action.reveal"),
-        icon: "folder",
-        onSelect: () => void reveal(p),
-      });
-    }
-    menuItems.push({
-      id: "save",
-      label: t("file.save"),
-      icon: "library",
-      separatorBefore: true,
-      onSelect: () => void saveToLibrary(api, groupId, [p]).catch((e) => actions.fail(errorText(e))),
-    });
-    menuItems.push({
-      id: "copy-path",
-      label: t("file.copyPath"),
-      icon: "copy",
-      onSelect: () =>
-        void navigator.clipboard
-          .writeText(remote ? fileName(p) : p)
-          .catch((e) => actions.fail(String((e as Error).message || t("message.copyFailed")))),
-    });
-  }
+  const menuItems: Action[] = menu
+    ? fileMenu({
+        api,
+        groupId,
+        path: menu.path,
+        open: () => void open(menu.path),
+        preview: menu.imageIndex !== null ? () => viewImage(menu.imageIndex!) : undefined,
+      })
+    : [];
 
   return (
     <div className="msg-files">
