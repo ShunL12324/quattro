@@ -47,6 +47,8 @@ pub struct RunHandle {
     /// What another daemon needs to follow the turn on, as its engine last reported it (adoptable
     /// engines; `None` until the turn runs outside the daemon).
     pub handoff: Arc<Mutex<Option<serde_json::Value>>>,
+    /// The member was dismissed while the turn ran: the turn ends without a word (App::dismiss).
+    pub dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub struct App {
@@ -214,6 +216,11 @@ impl App {
     /// A member's change, as the app shows it (Self::with_tokens). It reads the store: call it with
     /// no store guard held.
     pub fn emit_member(&self, m: &Member) {
+        // a member dismissed meanwhile: a late update (a turn winding down) would bring it back
+        // into the app's team list
+        if self.db().active_member(m.id).is_err() {
+            return;
+        }
         let member = self.with_tokens(m.clone());
         self.emit(Event::Member { group_id: m.group_id, member });
     }
@@ -761,6 +768,10 @@ impl App {
             self.notify(group_id, crate::coded::Notice::leftovers_on_dismiss(&m.name, &lead, &left), &[&lead]);
         }
         let _ = std::fs::remove_dir_all(crate::leftovers::temp_dir(&self.cfg.home, m.id));
+        // a turn it is on ends without a word: not a failure, not its state (it may come back)
+        if let Some(h) = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&m.id) {
+            h.dismissed.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         self.stop(m.id);
         forget_session(&m);
         self.db().remove_member(m.id, by)?;
@@ -1260,6 +1271,7 @@ mod tests {
             hooks: None,
             read_upto: Arc::default(),
             handoff: Arc::default(),
+            dismissed: Arc::default(),
         }
     }
 
@@ -1687,6 +1699,7 @@ mod tests {
             hooks: None,
             read_upto: Arc::default(),
             handoff: Arc::default(),
+            dismissed: Arc::default(),
         };
         app.running.lock().unwrap().insert(member.id, h);
         run.id

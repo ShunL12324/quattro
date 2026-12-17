@@ -148,6 +148,14 @@ pub async fn forget(member: &Member) {
     }
 }
 
+/// Whether a stop was asked for that the turn has not taken yet (the engine's process may go away
+/// before the turn sees the stop: a dismissed member's session is ended at once).
+pub(crate) fn stop_asked(stop: &Notify) -> bool {
+    let asked = stop.notified();
+    tokio::pin!(asked);
+    asked.as_mut().enable()
+}
+
 pub(crate) fn parse_json(line: &str) -> Option<Value> {
     serde_json::from_str(line.trim()).ok()
 }
@@ -368,6 +376,14 @@ pub(crate) fn log(path: &Path, line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_stop_not_taken_yet_is_seen() {
+        let stop = Notify::new();
+        assert!(!stop_asked(&stop));
+        stop.notify_one();
+        assert!(stop_asked(&stop));
+    }
     use crate::model::Action;
 
     /// The engines' tools as actions: one kind for the same thing however an engine names it, the
