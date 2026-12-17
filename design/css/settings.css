@@ -915,3 +915,119 @@
   font: var(--meta);
   color: var(--bad);
 }
+
+/* ---- An engine's launch command (#674): the fields, then the command they make */
+.engine-launch-toggle[aria-expanded="true"] {
+  background: var(--current);
+  color: var(--ink);
+}
+.launch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u4);
+  margin: 0 0 var(--u5) var(--u9);
+  padding: var(--u5);
+  border-radius: var(--r3);
+  background: var(--well);
+  box-shadow: var(--sunken);
+}
+.launch-field {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  align-items: start;
+  gap: var(--u4);
+  font: var(--label);
+  color: var(--body-ink);
+}
+.launch-field > span {
+  padding-top: var(--u3);
+}
+.launch-env {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  min-width: 0;
+}
+.launch-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
+  align-items: center;
+  gap: var(--u2);
+}
+.launch-env-add {
+  align-self: start;
+}
+.launch-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+  padding-top: var(--u4);
+  border-top: var(--stroke) solid var(--seam);
+}
+.launch-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: var(--label);
+  color: var(--body-ink);
+}
+.launch-argv,
+.launch-env-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u1) var(--u3);
+  padding: var(--u4);
+  border-radius: var(--r2);
+  background: var(--paper);
+  font: var(--code);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.launch-word {
+  color: var(--body-ink);
+}
+.launch-word.from-quattro {
+  color: var(--dim);
+}
+.launch-word.from-quattro.required {
+  text-decoration: underline dotted var(--off);
+  text-underline-offset: 3px;
+}
+.launch-word.from-user {
+  color: var(--info);
+  font-weight: var(--weight-medium);
+}
+.launch-word.from-placeholder {
+  color: var(--violet);
+  font-style: italic;
+}
+.launch-word.from-daemon {
+  color: var(--muted);
+}
+.launch-facts,
+.launch-hint {
+  font: var(--meta);
+  color: var(--dim);
+}
+.launch-error,
+.launch-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  font: var(--meta);
+}
+.launch-error {
+  color: var(--bad);
+}
+.launch-ok {
+  color: var(--good);
+}
+.launch-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+}
+.launch-hint {
+  flex: 1;
+  min-width: 0;
+}

@@ -506,6 +506,12 @@ export interface Resources {
     "home_missing": "The home folder could not be found.";
     "dir_invalid": "This path is not valid: {{path}}";
     "dir_not_folder": "This is not a folder: {{path}}";
+    "launch_program_missing": "Program not found: {{program}}";
+    "launch_check_failed": "{{program}} failed its check run: {{detail}}";
+    "launch_reserved_flag": "{{flag}} is set by Quattro and can't be changed";
+    "launch_reserved_env": "{{name}} is set by Quattro and can't be changed";
+    "launch_env_name": "Not a valid variable name: {{name}}";
+    "launch_args_quote": "An unpaired {{quote}} in the arguments";
     "dir_not_found": "This folder does not exist: {{path}}";
     "path_outside": "That path is outside the group's folder.";
     "folder_missing": "The group's folder is missing: {{path}}";
@@ -944,6 +950,35 @@ export interface Resources {
       "missing": "Not installed";
       "unavailable": "Unavailable";
       "recheck": "Check again";
+    };
+    "launch": {
+      "title": "Launch command";
+      "edit": "Launch command";
+      "program": "Program";
+      "programDefault": "Default: {{name}}";
+      "args": "Extra arguments";
+      "argsPlaceholder": "e.g. --verbose";
+      "env": "Environment";
+      "envAdd": "Add variable";
+      "envKey": "Name";
+      "envValue": "Value";
+      "secretKept": "saved (hidden)";
+      "remove": "Remove";
+      "preview": "Actual launch command";
+      "copy": "Copy command";
+      "copied": "Copied";
+      "save": "Save and check";
+      "checking": "Checking…";
+      "saved": "Saved · {{version}}";
+      "reset": "Reset to default";
+      "resolved": "Program: {{path}}";
+      "notFound": "Not found on PATH";
+      "required": "Required by Quattro, locked";
+      "user": "Yours";
+      "fromDaemon": "From the daemon's environment";
+      "cwd": "Runs in {{cwd}}";
+      "masked": "secret hidden";
+      "hint": "New sessions use the new command; running members switch at their next start.";
     };
     "quota": {
       "window5h": "5 hours";

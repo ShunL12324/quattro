@@ -1,0 +1,244 @@
+// How an engine is started (#673/#674), in Settings → 引擎: the program, extra arguments and extra
+// environment, with the command they make shown as it is typed. Quattro's own flags show but are
+// locked; member-specific parts are <placeholders>; secrets are never shown. Saving runs the program
+// once (`--version`) and says what went wrong in place.
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../../design";
+import { type Engine, type EngineLaunch, errorText, type LaunchConfig, type LaunchPreview } from "../../lib/api";
+import { useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
+
+type EnvRow = { key: string; value: string | null; secret?: boolean };
+
+/** A word of the command as a shell would need it written (quoted when it holds blanks). */
+const shellWord = (w: string) => (/[\s"]/.test(w) ? `'${w}'` : w);
+
+export function LaunchEditor({ engine }: { engine: Engine }) {
+  const { t } = useTranslation("settings");
+  const api = useStore((s) => s.api);
+  const [saved, setSaved] = useState<EngineLaunch | null>(null);
+  const [program, setProgram] = useState("");
+  const [args, setArgs] = useState("");
+  const [env, setEnv] = useState<EnvRow[]>([]);
+  const [preview, setPreview] = useState<LaunchPreview | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const take = (l: EngineLaunch) => {
+    setSaved(l);
+    setProgram(l.config.executable ?? "");
+    setArgs((Array.isArray(l.config.args) ? l.config.args : [l.config.args]).map(shellWord).join(" "));
+    setEnv(l.config.env.map((e) => ({ ...e })));
+    setPreview(l.preview);
+  };
+  useEffect(() => {
+    if (!api) return;
+    let live = true;
+    api.launch(engine).then(
+      (l) => live && take(l),
+      (e) => live && setErr(e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, engine]);
+
+  const config = (): LaunchConfig => ({
+    executable: program.trim() || null,
+    args: args.trim(),
+    env: env.filter((e) => e.key.trim()).map((e) => ({ key: e.key.trim(), value: e.value })),
+  });
+  // the command as typed so far (nothing saved), a moment after the last key
+  const typed = JSON.stringify(config());
+  useEffect(() => {
+    if (!api || !saved) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      api.previewLaunch(engine, JSON.parse(typed) as LaunchConfig).then(
+        (p) => {
+          if (!live) return;
+          setPreview(p.preview);
+          setErr(null);
+        },
+        (e) => live && setErr(e),
+      );
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [api, engine, saved, typed]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const save = async (next: LaunchConfig) => {
+    if (!api) return;
+    setBusy(true);
+    setVersion(null);
+    try {
+      const l = await api.saveLaunch(engine, next);
+      take(l);
+      setErr(null);
+      setVersion(l.version ?? null);
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const line = preview ? preview.argv.map((a) => shellWord(a.value)).join(" ") : "";
+  const copy = () =>
+    void navigator.clipboard.writeText(line).then(
+      () => setCopied(true),
+      () => undefined,
+    );
+
+  return (
+    <div className="launch">
+      <label className="launch-field">
+        <span>{t("launch.program")}</span>
+        <input
+          className="input mono"
+          value={program}
+          placeholder={t("launch.programDefault", { name: saved?.preview.argv[0]?.value ?? engine })}
+          spellCheck={false}
+          onChange={(e) => setProgram(e.target.value)}
+        />
+      </label>
+      <label className="launch-field">
+        <span>{t("launch.args")}</span>
+        <input
+          className="input mono"
+          value={args}
+          placeholder={t("launch.argsPlaceholder")}
+          spellCheck={false}
+          onChange={(e) => setArgs(e.target.value)}
+        />
+      </label>
+      <div className="launch-field">
+        <span>{t("launch.env")}</span>
+        <div className="launch-env">
+          {env.map((row, i) => (
+            <div key={i} className="launch-env-row">
+              <input
+                className="input mono"
+                value={row.key}
+                placeholder={t("launch.envKey")}
+                spellCheck={false}
+                aria-label={t("launch.envKey")}
+                onChange={(e) => setEnv((rows) => rows.map((r, j) => (j === i ? { ...r, key: e.target.value } : r)))}
+              />
+              <input
+                className="input mono"
+                value={row.value ?? ""}
+                placeholder={row.secret && row.value === null ? t("launch.secretKept") : t("launch.envValue")}
+                type={row.secret ? "password" : "text"}
+                spellCheck={false}
+                aria-label={t("launch.envValue")}
+                onChange={(e) => setEnv((rows) => rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
+              />
+              <button
+                type="button"
+                className="tool mini"
+                aria-label={t("launch.remove")}
+                {...tip(t("launch.remove"))}
+                onClick={() => setEnv((rows) => rows.filter((_, j) => j !== i))}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn mini ghost launch-env-add"
+            onClick={() => setEnv((rows) => [...rows, { key: "", value: "" }])}
+          >
+            <Icon name="add" size={14} />
+            {t("launch.envAdd")}
+          </button>
+        </div>
+      </div>
+
+      <div className="launch-preview">
+        <div className="launch-preview-head">
+          <span>{t("launch.preview")}</span>
+          <button type="button" className="btn mini ghost" disabled={!line} onClick={copy}>
+            <Icon name={copied ? "check" : "copy"} size={14} />
+            {copied ? t("launch.copied") : t("launch.copy")}
+          </button>
+        </div>
+        {preview && (
+          <>
+            <code className="launch-argv">
+              {preview.argv.map((a, i) => (
+                <span
+                  key={i}
+                  className={`launch-word from-${a.from} ${a.required ? "required" : ""}`}
+                  {...(a.required ? tip(t("launch.required")) : a.from === "user" ? tip(t("launch.user")) : {})}
+                >
+                  {shellWord(a.value)}
+                </span>
+              ))}
+            </code>
+            {preview.env.length > 0 && (
+              <div className="launch-env-preview">
+                {preview.env.map((e) => (
+                  <code
+                    key={e.key}
+                    className={`launch-word from-${e.from}`}
+                    {...(e.from === "daemon" ? tip(t("launch.fromDaemon")) : e.masked ? tip(t("launch.masked")) : {})}
+                  >
+                    {e.key}={e.value}
+                  </code>
+                ))}
+              </div>
+            )}
+            <small className="launch-facts">
+              {[
+                t("launch.cwd", { cwd: preview.cwd }),
+                preview.resolved ? t("launch.resolved", { path: preview.resolved }) : t("launch.notFound"),
+                ...preview.notes,
+              ].join(" · ")}
+            </small>
+          </>
+        )}
+      </div>
+
+      {err != null && (
+        <div className="launch-error" role="alert">
+          <Icon name="warning" size={14} />
+          {errorText(err)}
+        </div>
+      )}
+      {version && !err && (
+        <div className="launch-ok">
+          <Icon name="check" size={14} />
+          {t("launch.saved", { version })}
+        </div>
+      )}
+      <div className="launch-actions">
+        <small className="launch-hint">{t("launch.hint")}</small>
+        <button
+          type="button"
+          className="btn mini ghost"
+          disabled={busy}
+          onClick={() => void save({ executable: null, args: [], env: [] })}
+        >
+          {t("launch.reset")}
+        </button>
+        <button type="button" className="btn mini primary" disabled={busy} onClick={() => void save(config())}>
+          {busy && <Icon name="loading" size={14} />}
+          {busy ? t("launch.checking") : t("launch.save")}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -6,9 +6,10 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
+import { LaunchEditor } from "../features/engines/LaunchEditor";
 import { QuotaBars } from "../features/quota/Quota";
 import { currentLocale, type LocalePref, LOCALES } from "../i18n";
-import { ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
+import { type Engine, ENGINES, type EngineStatus, errorText, type ImStatus, inTauri } from "../lib/api";
 import { fullTime } from "../lib/format";
 import { channelName, hoursUntil } from "../lib/im";
 import {
@@ -509,6 +510,8 @@ function EnginesSection({ engines, onRecheck }: { engines: EngineStatus[] | null
   const checking = engines === null;
   const api = useStore((s) => s.api);
   const quota = useStore((s) => s.quota);
+  // the engine whose launch command is open for editing (one at a time)
+  const [launch, setLaunch] = useState<Engine | null>(null);
   // the allowances as of now: the engines are asked when the section opens (their answers arrive as
   // quota events too)
   useEffect(() => {
@@ -530,6 +533,15 @@ function EnginesSection({ engines, onRecheck }: { engines: EngineStatus[] | null
                 }
                 help={!checking && s && !s.available && s.error ? s.error : undefined}
               >
+                <button
+                  type="button"
+                  className="btn mini ghost engine-launch-toggle"
+                  aria-expanded={launch === id}
+                  onClick={() => setLaunch((cur) => (cur === id ? null : id))}
+                >
+                  <Icon name="terminal" size={14} />
+                  {t("launch.edit")}
+                </button>
                 {checking ? (
                   <span className="engine-status">
                     <Icon name="loading" size={15} />
@@ -546,6 +558,7 @@ function EnginesSection({ engines, onRecheck }: { engines: EngineStatus[] | null
                 )}
               </Row>
               <QuotaBars snapshot={quota[id]} />
+              {launch === id && <LaunchEditor engine={id} />}
             </Fragment>
           );
         })}
