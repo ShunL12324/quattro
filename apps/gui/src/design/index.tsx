@@ -1,6 +1,6 @@
 // React bindings for the design system: icons, avatars, engine marks, the logo,
 // stage pips and flags. The drawings themselves live in ./lib (shared with design/).
-import { useCallback, useMemo } from "react";
+import { type CSSProperties, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { avatars, lib, stageName, STAGES } from "./helpers";
@@ -37,11 +37,15 @@ export function Icon({ name, size = 16 }: { name: string; size?: number }) {
   return <Svg html={html} />;
 }
 
-/** A group's mark: one of the design's small pictures, chosen by a stable key (the group's id, or a
- *  computer-and-group key for one this app does not list), never by its name. */
+/** A group's mark: one of the design's folded-metal figures (「折银」), chosen by a stable key (the
+ *  group's id, or a computer-and-group key for one this app does not list), never by its name. Both
+ *  theme finishes are images the stylesheet picks from (.group-icon), so a theme change redraws nothing. */
 export function GroupMark({ id }: { id: number | string }) {
-  const html = useMemo(() => (lib("QGroupMarks").svg as (k: number | string) => string)(id), [id]);
-  return <span className="group-icon" ref={useDrawing(html)} />;
+  const style = useMemo(() => {
+    const url = lib("QGroupMarks").url as (k: number | string, size: number, light: boolean) => string;
+    return { "--mark-dark": `url("${url(id, 20, false)}")`, "--mark-light": `url("${url(id, 20, true)}")` };
+  }, [id]);
+  return <span className="group-icon" style={style as CSSProperties} />;
 }
 
 export type EngineId = "claude" | "codex" | "agy";
