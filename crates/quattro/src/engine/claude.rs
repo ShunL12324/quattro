@@ -302,15 +302,17 @@ fn strip_ansi(s: &str) -> String {
     out
 }
 
-/// Text as given on the command line (a long one is read from a file instead).
-fn inline(ctx: &TurnCtx, text: &str) -> Result<String> {
-    if text.len() <= MAX_INLINE_PROMPT {
+/// Text as given on the command line; read from a file instead when it is long, or holds a line
+/// break the program cannot take (a Windows batch wrapper: cmd.exe arguments are one line).
+async fn inline(ctx: &TurnCtx<'_>, text: &str) -> Result<String> {
+    let one_line = text.contains(['\n', '\r']) && super::launch::get("claude").batch("claude").await;
+    if text.len() <= MAX_INLINE_PROMPT && !one_line {
         return Ok(text.to_string());
     }
     let file = ctx.run_dir.join(format!("message-{}.md", &hex(&Sha256::digest(text.as_bytes()))[..12]));
     std::fs::write(&file, text)?;
     Ok(format!(
-        "[quattro] This turn's message is long, so it is in a file. Read all of {} first (in parts if needed), then act on it.",
+        "[quattro] This turn's message is in a file. Read all of {} first (in parts if needed), then act on it.",
         file.display()
     ))
 }
@@ -390,7 +392,7 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
 async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
     let mut args: Vec<String> = vec!["--bg".into()];
     args.extend(session_flags(ctx)?);
-    args.extend(["--".into(), inline(ctx, ctx.prompt)?]);
+    args.extend(["--".into(), inline(ctx, ctx.prompt).await?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
     let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
     let Some(short) = backgrounded(&out) else {
@@ -569,7 +571,7 @@ fn has_job(session: &str) -> bool {
 /// under a new id instead. One without (`claude rm`: a member dismissed, then brought back) gets
 /// the member's flags again.
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
-    let prompt = inline(ctx, text)?;
+    let prompt = inline(ctx, text).await?;
     for attempt in 1..=2 {
         // asked each time: a first attempt that did not come up may have made the job
         let mut args: Vec<String> = vec!["--bg".into(), "--resume".into(), session.to_string()];

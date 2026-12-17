@@ -77,6 +77,18 @@ impl Launch {
         cmd
     }
 
+    /// Whether the program runs as a Windows batch file (`.cmd`, `.bat`, a wrapper or an npm shim):
+    /// cmd.exe takes no line break in an argument.
+    pub async fn batch(&self, engine: &str) -> bool {
+        if self.shell || !cfg!(windows) {
+            return false;
+        }
+        let path = crate::user_path::get().await;
+        resolve(&self.program(engine), &path)
+            .and_then(|f| f.extension().map(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat")))
+            .unwrap_or(false)
+    }
+
     /// What is started for `rest` after the executable: the login shell, PowerShell for a `.ps1`
     /// script, else the executable as found on `path` (as named when it is not found).
     fn invocation(&self, engine: &str, rest: Vec<String>, path: &OsStr) -> (PathBuf, Vec<String>) {
@@ -454,13 +466,17 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
 }
 
 /// Checks a change, keeps it, and answers as [`show`] does, with the version that answered (none:
-/// the program printed none).
+/// the program printed none) and whether the engine now works: it is asked for its models with
+/// the new command (`available`; `probe_error`: why not), as the engine list and pickers see it.
 pub async fn change(app: &crate::app::App, engine: &str, change: Change) -> Result<serde_json::Value> {
     let launch = validate(engine, change)?;
     let version = check(engine, &launch).await?;
     save(engine, launch)?;
+    let probe = crate::models::reprobe(engine).await;
     let mut v = show(app, engine).await;
     v["version"] = version.into();
+    v["available"] = probe.as_ref().is_ok_and(|m| !m.is_empty()).into();
+    v["probe_error"] = probe.err().map(|e| format!("{e:#}")).into();
     Ok(v)
 }
 
