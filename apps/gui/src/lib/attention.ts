@@ -18,9 +18,12 @@ const changed = (now: boolean) => {
   if (back) comeBack.forEach((f) => f());
 };
 if (inTauri) {
-  void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
-    getCurrentWindow().onFocusChanged(({ payload }) => changed(payload)),
-  );
+  void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+    const w = getCurrentWindow();
+    await w.onFocusChanged(({ payload }) => changed(payload));
+    // a window opened behind others (or on a locked screen) never says it lost the focus
+    changed(await w.isFocused());
+  });
 } else {
   window.addEventListener("focus", () => changed(true));
   window.addEventListener("blur", () => changed(false));
