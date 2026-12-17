@@ -107,6 +107,22 @@ pub async fn shell_knows(program: &str) -> bool {
         .is_some_and(|lines| lines.iter().any(|l| l == "found"))
 }
 
+/// The variables of `names` the user's login shell sets (none on Windows, or when it does not answer).
+pub async fn shell_vars(names: &[&str]) -> Vec<(String, String)> {
+    let Some(shell) = login_shell() else { return vec![] };
+    let script: Vec<String> = names.iter().map(|n| format!("printf '%s=%s\\n' {n} \"${{{n}}}\"")).collect();
+    let script = script.join("; ");
+    let lines =
+        tokio::task::spawn_blocking(move || run_shell(shell.as_os_str(), &script)).await.ok().and_then(Result::ok);
+    lines
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, v)| names.contains(k) && !v.is_empty())
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
+
 /// A word for sh, zsh, bash and fish, in single quotes.
 pub fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
