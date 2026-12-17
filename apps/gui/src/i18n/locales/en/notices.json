@@ -45,6 +45,9 @@
   "wake_met_card": "{{member}} is back on #card-{{card}}: what it was waiting for happened",
   "wake_lost": "{{member}}'s wake-up can no longer be checked",
   "wake_lost_card": "{{member}}'s wake-up for #card-{{card}} can no longer be checked",
+  "wake_failing": "{{member}}'s wake-up check keeps failing",
+  "wake_check_failing_one": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} time in a row (exit {{code}}), so it may never fire",
+  "wake_check_failing_other": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} times in a row (exit {{code}}), so it may never fire",
   "kind": {
     "relay_failed": "Message from another group not received",
     "member_joined": "Member joined",
@@ -72,6 +75,7 @@
     "wake_time": "Timed wake-up",
     "wake_condition": "Wake-up on a condition",
     "wake_failed": "Wake-up lost",
+    "wake_check_failing": "Wake-up check failing",
     "plain": "System notice"
   }
 }
