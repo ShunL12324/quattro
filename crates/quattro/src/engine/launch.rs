@@ -2,17 +2,21 @@
 //! executable, extra arguments, extra environment variables. Kept in `<home>/engines.json`.
 //!
 //! Quattro drives each engine through flags and variables of its own; a setting that would change
-//! them is refused (`reserved_flags`, `reserved_env`). The extra arguments go where they cannot
-//! change what Quattro's flags mean:
+//! them is refused (`reserved_flags`, `reserved_env`). The extra arguments go either right after
+//! the executable, before Quattro's (a wrapper's own options: every run of the CLI gets them), or,
+//! by default, where they cannot change what Quattro's flags mean:
 //!   claude — after Quattro's flags when a session starts (`claude --bg …`), before the message;
 //!            not to `claude stop` / `claude rm`;
 //!   codex  — after `app-server` and its options (one server for every Codex member);
 //!   agy    — after `acp --dangerously-skip-permissions`.
-//! The executable and the variables apply to every run of the engine's CLI (also the model and
-//! quota probes). New engine processes use the setting; running ones keep theirs until they start
-//! again. Quattro never reads the CLIs' credential files: a preview only masks what it shows.
+//! The executable is found as the user's terminal finds it (crate::user_path), or the command runs
+//! through the user's login shell (an alias or a shell function). The executable and the variables
+//! apply to every run of the engine's CLI (also the model and quota probes). New engine processes
+//! use the setting; running ones keep theirs until they start again. Quattro never reads the CLIs'
+//! credential files: a preview only masks what it shows.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
@@ -20,6 +24,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tokio::process::Command;
 
 use crate::coded::coded;
 
@@ -36,12 +41,73 @@ pub struct Launch {
     pub args: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
+    /// The extra arguments right after the executable, before Quattro's (a wrapper's own).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub args_first: bool,
+    /// Started through the user's login shell, where the executable may be an alias or a function.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub shell: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Launch {
     /// The executable to run for `engine`.
     pub fn program(&self, engine: &str) -> String {
         self.program.clone().unwrap_or_else(|| engine.to_string())
+    }
+
+    /// The extra arguments where the engine puts them, after Quattro's (none when they go first).
+    pub fn engine_args(&self) -> &[String] {
+        if self.args_first { &[] } else { &self.args }
+    }
+
+    /// The engine's CLI with `args`, as the setting says: the executable as found, the extra
+    /// arguments first when they go first, through the login shell when so set, with PATH and the
+    /// setting's variables.
+    pub async fn command<S: Into<String>>(&self, engine: &str, args: impl IntoIterator<Item = S>) -> Command {
+        let path = crate::user_path::get().await;
+        let mut rest: Vec<String> = if self.args_first { self.args.clone() } else { vec![] };
+        rest.extend(args.into_iter().map(Into::into));
+        let (program, argv) = self.invocation(engine, rest, &path);
+        let mut cmd = Command::new(program);
+        cmd.args(argv).env("PATH", &*path).envs(&self.env);
+        cmd
+    }
+
+    /// What is started for `rest` after the executable: the login shell, PowerShell for a `.ps1`
+    /// script, else the executable as found on `path` (as named when it is not found).
+    fn invocation(&self, engine: &str, rest: Vec<String>, path: &OsStr) -> (PathBuf, Vec<String>) {
+        let program = self.program(engine);
+        if self.shell
+            && let Some(shell) = crate::user_path::login_shell()
+        {
+            let argv = shell_argv(&shell, &program).into_iter().chain(rest).collect();
+            return (shell, argv);
+        }
+        match resolve(&program, path) {
+            Some(found) if found.extension().is_some_and(|e| e.eq_ignore_ascii_case("ps1")) => {
+                let script = found.to_string_lossy().into_owned();
+                let argv = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"].map(String::from);
+                (PathBuf::from("powershell.exe"), argv.into_iter().chain([script]).chain(rest).collect())
+            }
+            Some(found) => (found, rest),
+            None => (PathBuf::from(program), rest),
+        }
+    }
+}
+
+/// The login shell's arguments that run `program` with the ones that follow: `-ilc '<program> "$@"'
+/// <program>` (sh, bash, zsh: the first one after the script is `$0`), `-ilc '<program> $argv'` (fish).
+/// The program is written as typed, so an alias is expanded.
+fn shell_argv(shell: &Path, program: &str) -> Vec<String> {
+    let fish = shell.file_name().is_some_and(|n| n == "fish");
+    if fish {
+        vec!["-ilc".into(), format!("{program} $argv")]
+    } else {
+        vec!["-ilc".into(), format!("{program} \"$@\""), program.to_string()]
     }
 }
 
@@ -214,6 +280,10 @@ pub struct Change {
     pub args: Args,
     #[serde(default)]
     pub env: Vec<EnvChange>,
+    #[serde(default)]
+    pub args_first: bool,
+    #[serde(default)]
+    pub shell: bool,
 }
 
 /// Extra arguments: a list, or one line as typed ([`split_args`]).
@@ -274,58 +344,117 @@ fn validate(engine: &str, change: Change) -> Result<Launch> {
         }
         env.insert(key, value);
     }
-    Ok(Launch { program, args, env })
+    // no login shell on Windows
+    let shell = change.shell && crate::user_path::login_shell().is_some();
+    Ok(Launch { program, args, env, args_first: change.args_first, shell })
 }
 
-/// The executable as it would be found: a path as given, else the first match on `path`.
-pub fn resolve(program: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
-    let p = Path::new(program);
-    if p.components().count() > 1 || p.is_absolute() {
-        return p.is_file().then(|| p.to_path_buf());
+/// `~/…` as the home folder's.
+fn expand_home(program: &str) -> PathBuf {
+    match (program.strip_prefix("~/").or_else(|| program.strip_prefix("~\\")), dirs::home_dir()) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => PathBuf::from(program),
     }
-    let names: Vec<String> = if cfg!(windows) && p.extension().is_none() {
-        vec![format!("{program}.exe"), program.to_string()]
-    } else {
-        vec![program.to_string()]
-    };
+}
+
+/// The names a program may have on disk: as written, or on Windows (without an extension) with each
+/// of PATHEXT's (`.exe`, `.cmd`, …), then `.ps1` (an npm shim).
+fn file_names(p: &Path) -> Vec<PathBuf> {
+    if !cfg!(windows) || p.extension().is_some() {
+        return vec![p.to_path_buf()];
+    }
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let mut names: Vec<PathBuf> = pathext
+        .split(';')
+        .filter(|e| e.starts_with('.'))
+        .map(|e| PathBuf::from(format!("{}{}", p.display(), e.to_ascii_lowercase())))
+        .collect();
+    names.push(PathBuf::from(format!("{}.ps1", p.display())));
+    names
+}
+
+/// The executable as the user's terminal would find it: a path as given (`~` for the home folder),
+/// else the first match on `path`.
+pub fn resolve(program: &str, path: &OsStr) -> Option<PathBuf> {
+    let p = expand_home(program);
+    if p.components().count() > 1 || p.is_absolute() {
+        return file_names(&p).into_iter().find(|c| c.is_file());
+    }
+    let names = file_names(&p);
     std::env::split_paths(path).find_map(|dir| names.iter().map(|n| dir.join(n)).find(|c| c.is_file()))
 }
 
-/// Runs `<program> --version` as the engine would be run; its first line.
-async fn check(engine: &str, launch: &Launch) -> Result<String> {
-    let program = launch.program(engine);
-    let path = crate::user_path::get().await;
-    let Some(found) = resolve(&program, &path) else {
-        return Err(coded(
-            "launch_program_missing",
-            json!({ "program": program }),
-            format!("{program} was not found (as a path, or on PATH)"),
-        ));
-    };
-    let mut cmd = tokio::process::Command::new(&found);
-    cmd.arg("--version").env("PATH", &*path).envs(&launch.env).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let failed = |detail: String| {
-        coded(
-            "launch_check_failed",
-            json!({ "program": program, "detail": detail }),
-            format!("{program} --version failed: {detail}"),
-        )
-    };
-    let out = match tokio::time::timeout(CHECK_TIMEOUT, cmd.output()).await {
-        Err(_) => return Err(failed(format!("no answer within {}s", CHECK_TIMEOUT.as_secs()))),
-        Ok(Err(e)) => return Err(failed(e.to_string())),
-        Ok(Ok(out)) => out,
-    };
-    let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    if !out.status.success() {
-        return Err(failed(format!("{} {}", out.status, super::one_line(&text, 200))));
+/// Whether the file may be run (on Windows, any file found: its extension says how).
+fn executable(file: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.metadata().is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
     }
-    Ok(super::one_line(&text, 200))
+    #[cfg(not(unix))]
+    {
+        file.is_file()
+    }
 }
 
-/// Checks a change, keeps it, and answers as [`show`] does, with the version that answered.
+/// Checks that the program can be started as set (found and runnable, or known to the login
+/// shell), PATH worked out again first (it may have been installed since). Then runs
+/// `--version` for information only (a wrapper may not take it): its first line, or None.
+async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
+    let program = launch.program(engine);
+    crate::user_path::renew().await;
+    if launch.shell {
+        if !crate::user_path::shell_knows(&program).await {
+            let shell = crate::user_path::login_shell().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            return Err(coded(
+                "launch_shell_missing",
+                json!({ "program": program, "shell": shell }),
+                format!("{shell} does not know {program}"),
+            ));
+        }
+    } else {
+        let path = crate::user_path::get().await;
+        match resolve(&program, &path) {
+            None if crate::user_path::shell_knows(&program).await => {
+                return Err(coded(
+                    "launch_program_in_shell",
+                    json!({ "program": program }),
+                    format!(
+                        "{program} is not a file on PATH, but the login shell runs it (an alias or a function): start it through the login shell"
+                    ),
+                ));
+            }
+            None => {
+                return Err(coded(
+                    "launch_program_missing",
+                    json!({ "program": program }),
+                    format!("{program} was not found (as a path, or on PATH: {})", path.to_string_lossy()),
+                ));
+            }
+            Some(found) if !executable(&found) => {
+                let file = found.to_string_lossy().into_owned();
+                return Err(coded(
+                    "launch_program_not_executable",
+                    json!({ "program": program, "file": file }),
+                    format!("{file} may not be run (chmod +x)"),
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    let mut cmd = launch.command(engine, ["--version"]).await;
+    cmd.stdin(std::process::Stdio::null()).kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let text = match tokio::time::timeout(CHECK_TIMEOUT, cmd.output()).await {
+        Ok(Ok(out)) if out.status.success() => super::one_line(&String::from_utf8_lossy(&out.stdout), 200),
+        _ => String::new(),
+    };
+    Ok((!text.is_empty()).then_some(text))
+}
+
+/// Checks a change, keeps it, and answers as [`show`] does, with the version that answered (none:
+/// the program printed none).
 pub async fn change(app: &crate::app::App, engine: &str, change: Change) -> Result<serde_json::Value> {
     let launch = validate(engine, change)?;
     let version = check(engine, &launch).await?;
@@ -349,7 +478,13 @@ pub async fn show(app: &crate::app::App, engine: &str) -> serde_json::Value {
         .iter()
         .map(|(k, v)| json!({ "key": k, "value": (!secret(k)).then_some(v), "secret": secret(k) }))
         .collect();
-    let config = json!({ "executable": launch.program, "args": launch.args, "env": env });
+    let config = json!({
+        "executable": launch.program,
+        "args": launch.args,
+        "env": env,
+        "args_first": launch.args_first,
+        "shell": launch.shell,
+    });
     json!({ "config": config, "preview": preview(app, engine, &launch).await })
 }
 
@@ -357,7 +492,8 @@ pub async fn show(app: &crate::app::App, engine: &str) -> serde_json::Value {
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Arg {
     pub value: String,
-    /// "quattro", "user" (the setting's), or "placeholder" (a member's value, in angle brackets).
+    /// "quattro", "user" (the setting's), "placeholder" (a member's value, in angle brackets), or
+    /// "shell" (the login shell that runs the command).
     pub from: &'static str,
     /// Quattro drives the engine through it (a flag of its own, or that flag's value).
     pub required: bool,
@@ -410,8 +546,13 @@ pub struct Preview {
     pub argv: Vec<Arg>,
     pub env: Vec<EnvEntry>,
     pub cwd: String,
-    /// The executable as found (None: not found).
+    /// The executable as found (None: not found, or run through the login shell).
     pub resolved: Option<String>,
+    /// The folders looked in, when the executable was not found.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub searched: Vec<String>,
+    /// The user's login shell, which may run the command (None on Windows).
+    pub shell: Option<String>,
     /// What more holds for this engine.
     pub notes: Vec<Note>,
 }
@@ -460,15 +601,37 @@ fn mark(engine: &str, parts: &Parts, user: &Launch) -> Vec<Arg> {
             argv.push(Arg { value: v.clone(), from, required });
         }
     };
+    let users = |argv: &mut Vec<Arg>| {
+        argv.extend(user.args.iter().map(|a| Arg { value: a.clone(), from: "user", required: false }))
+    };
     let mut argv = Vec::new();
     if let Some((program, rest)) = parts.before.split_first() {
         let from = if user.program.is_some() { "user" } else { "quattro" };
         argv.push(Arg { value: program.clone(), from, required: false });
+        if user.args_first {
+            users(&mut argv);
+        }
         quattro(rest, &mut argv);
     }
-    argv.extend(user.args.iter().map(|a| Arg { value: a.clone(), from: "user", required: false }));
+    if !user.args_first {
+        users(&mut argv);
+    }
     quattro(&parts.after, &mut argv);
     argv
+}
+
+/// `argv` as the login shell `shell` runs it: the shell's words in place of the executable.
+fn through_shell(shell: &Path, mut argv: Vec<Arg>) -> Vec<Arg> {
+    let program = argv.remove(0);
+    let mut words: Vec<Arg> = [shell.to_string_lossy().into_owned()]
+        .into_iter()
+        .chain(shell_argv(shell, &program.value))
+        .map(|value| Arg { value, from: "shell", required: false })
+        .collect();
+    // the script names the program as the user typed it
+    words[2].from = program.from;
+    words.extend(argv);
+    words
 }
 
 /// The command `engine` starts with under `launch`.
@@ -481,11 +644,24 @@ async fn preview(app: &crate::app::App, engine: &str, launch: &Launch) -> Option
         _ => return None,
     };
     let path = crate::user_path::get().await;
+    let shell = crate::user_path::login_shell();
+    let mut argv = mark(engine, &parts, launch);
+    let mut resolved = None;
+    let mut searched = vec![];
+    match shell.as_deref() {
+        Some(shell) if launch.shell => argv = through_shell(shell, argv),
+        _ => match resolve(&launch.program(engine), &path) {
+            Some(found) => resolved = Some(found.to_string_lossy().into_owned()),
+            None => searched = std::env::split_paths(&*path).map(|d| d.to_string_lossy().into_owned()).collect(),
+        },
+    }
     Some(Preview {
-        argv: mark(engine, &parts, launch),
+        argv,
         env: parts.env,
         cwd: "<group folder>".into(),
-        resolved: resolve(&launch.program(engine), &path).map(|f| f.to_string_lossy().into_owned()),
+        resolved,
+        searched,
+        shell: shell.map(|s| s.to_string_lossy().into_owned()),
         notes: parts.notes,
     })
 }
@@ -511,6 +687,8 @@ mod tests {
             executable: None,
             args: Args::Line(args.into()),
             env: env.iter().map(|(k, v)| EnvChange { key: k.to_string(), value: Some(v.to_string()) }).collect(),
+            args_first: false,
+            shell: false,
         };
         assert!(validate("claude", change("--model opus", &[])).is_err());
         assert!(validate("claude", change("--permission-mode=default", &[])).is_err());
@@ -524,7 +702,13 @@ mod tests {
         assert_eq!(ok.args, ["--add-dir", "C:\\x", "--verbose"]);
         assert_eq!(ok.env.get("HTTPS_PROXY").map(String::as_str), Some("http://p"));
         // the engine's own name is the default, not a setting
-        let named = Change { executable: Some(" codex ".into()), args: Args::List(vec![]), env: vec![] };
+        let named = Change {
+            executable: Some(" codex ".into()),
+            args: Args::List(vec![]),
+            env: vec![],
+            args_first: false,
+            shell: false,
+        };
         assert_eq!(validate("codex", named).unwrap(), Launch::default());
     }
 
@@ -563,6 +747,54 @@ mod tests {
             ("<message>", "placeholder", false),
         ];
         assert_eq!(got, want.map(|(v, f, r)| (v.to_string(), f, r)));
+
+        // first: right after the executable, before Quattro's flags
+        let first = Launch { args: vec!["--profile".into(), "w".into()], args_first: true, ..Default::default() };
+        let got: Vec<String> = mark("claude", &parts, &first).into_iter().map(|a| a.value).collect();
+        assert_eq!(got[..5], ["claude", "--profile", "w", "--bg", "--name"]);
+        assert_eq!(got.last().map(String::as_str), Some("<message>"));
+        assert!(!got.contains(&"--verbose".to_string()));
+    }
+
+    #[test]
+    fn through_the_login_shell_the_program_is_its_script() {
+        let argv = vec![
+            Arg { value: "cfuse".into(), from: "user", required: false },
+            Arg { value: "--bg".into(), from: "quattro", required: true },
+        ];
+        let got: Vec<(String, &str)> =
+            through_shell(Path::new("/bin/zsh"), argv).into_iter().map(|a| (a.value, a.from)).collect();
+        let want = [
+            ("/bin/zsh", "shell"),
+            ("-ilc", "shell"),
+            ("cfuse \"$@\"", "user"),
+            ("cfuse", "shell"),
+            ("--bg", "quattro"),
+        ];
+        assert_eq!(got, want.map(|(v, f)| (v.to_string(), f)));
+        assert_eq!(shell_argv(Path::new("/usr/local/bin/fish"), "cf"), ["-ilc", "cf $argv"]);
+    }
+
+    #[tokio::test]
+    async fn the_command_puts_first_arguments_after_the_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = if cfg!(windows) { "wrap.cmd" } else { "wrap" };
+        let file = dir.path().join(name);
+        std::fs::write(&file, "").unwrap();
+        let launch = Launch {
+            program: Some(file.to_string_lossy().into_owned()),
+            args: vec!["--profile".into()],
+            args_first: true,
+            ..Default::default()
+        };
+        let cmd = launch.command("claude", ["--version"]).await;
+        let std = cmd.as_std();
+        assert_eq!(std.get_program(), file.as_os_str());
+        assert_eq!(std.get_args().collect::<Vec<_>>(), ["--profile", "--version"]);
+        let after = Launch { args_first: false, ..launch };
+        assert_eq!(after.engine_args(), ["--profile"]);
+        let cmd = after.command("claude", ["--version"]).await;
+        assert_eq!(cmd.as_std().get_args().collect::<Vec<_>>(), ["--version"]);
     }
 
     #[test]
@@ -582,7 +814,19 @@ mod tests {
         assert_eq!(resolve("tool", &path), Some(dir.path().join(name)));
         assert_eq!(resolve("missing", &path), None);
         let full = dir.path().join(name);
-        assert_eq!(resolve(&full.to_string_lossy(), std::ffi::OsStr::new("")), Some(full));
+        assert_eq!(resolve(&full.to_string_lossy(), OsStr::new("")), Some(full));
+        if cfg!(windows) {
+            // a .cmd shim (npm, a wrapper) is found as a terminal finds it
+            std::fs::write(dir.path().join("shim.cmd"), "").unwrap();
+            assert_eq!(resolve("shim", &path), Some(dir.path().join("shim.cmd")));
+        }
+    }
+
+    #[test]
+    fn a_tilde_is_the_home_folder() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(expand_home("~/.local/bin/cfuse"), home.join(".local/bin/cfuse"));
+        assert_eq!(expand_home("cfuse"), PathBuf::from("cfuse"));
     }
 
     #[test]

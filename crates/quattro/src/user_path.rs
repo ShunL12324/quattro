@@ -4,8 +4,9 @@
 //! (Homebrew, npm globals, `~/.local/bin`) are missing and the engines look "not installed".
 //! On Unix the daemon asks the user's login shell for its PATH, keeps its own entries after it,
 //! and adds the usual install folders. It is worked out on first use and again when an engine
-//! is not found (it may have been installed since: the daemon outlives the app). Windows apps get
-//! the user's full PATH from the system, so it is used as is.
+//! is not found (it may have been installed since: the daemon outlives the app). On Windows the
+//! daemon reads the machine's and the user's PATH from the registry (as a new terminal gets them:
+//! the daemon's own may predate an install), then keeps its own entries and adds `~\.local\bin`.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader};
@@ -69,17 +70,51 @@ impl Slot {
 
 fn compute() -> OsString {
     let current = std::env::var_os("PATH");
-    if cfg!(windows) {
-        return current.unwrap_or_default();
-    }
-    let shell = login_shell_path().inspect_err(|e| eprintln!("quattro: reading PATH from the login shell: {e:#}")).ok();
-    let path = unix_path(shell.as_deref().map(OsStr::new), current.as_deref(), dirs::home_dir().as_deref());
+    let home = dirs::home_dir();
+    #[cfg(windows)]
+    let path = {
+        let registry = registry::path();
+        let extra: Vec<PathBuf> = home.iter().flat_map(|h| [h.join(".local").join("bin"), h.join("bin")]).collect();
+        merge(registry.as_deref(), current.as_deref(), &extra)
+    };
+    #[cfg(not(windows))]
+    let path = {
+        let shell =
+            login_shell_path().inspect_err(|e| eprintln!("quattro: reading PATH from the login shell: {e:#}")).ok();
+        unix_path(shell.as_deref().map(OsStr::new), current.as_deref(), home.as_deref())
+    };
     eprintln!("quattro: engines run with PATH={}", path.to_string_lossy());
     path
 }
 
+/// The user's login shell (None on Windows, where engines are not started through one).
+pub fn login_shell() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return None;
+    }
+    let default = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/sh" };
+    Some(PathBuf::from(std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| default.into())))
+}
+
+/// Whether the user's login shell can run `program` (a file on its PATH, an alias or a function).
+pub async fn shell_knows(program: &str) -> bool {
+    let Some(shell) = login_shell() else { return false };
+    let script = format!("command -v -- {} >/dev/null 2>&1 && echo found", quote(program));
+    tokio::task::spawn_blocking(move || run_shell(shell.as_os_str(), &script))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .is_some_and(|lines| lines.iter().any(|l| l == "found"))
+}
+
+/// A word for sh, zsh, bash and fish, in single quotes.
+pub fn quote(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
 /// The shell's PATH, the daemon's own, then the install folders: also those that do not exist
 /// yet, as an installer may create them later.
+#[cfg_attr(windows, allow(dead_code))]
 fn unix_path(shell: Option<&OsStr>, current: Option<&OsStr>, home: Option<&Path>) -> OsString {
     merge(shell, current, &install_dirs(home))
 }
@@ -97,6 +132,7 @@ fn merge(shell: Option<&OsStr>, current: Option<&OsStr>, extra: &[PathBuf]) -> O
 }
 
 /// Where CLIs are commonly installed on macOS and Linux, for when the login shell does not tell.
+#[cfg_attr(windows, allow(dead_code))]
 fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> =
         ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"]
@@ -113,16 +149,24 @@ fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
 }
 
 /// PATH as the user's interactive login shell sets it (`.zprofile`, `.zshrc`, `.bash_profile`, ...).
+#[cfg(not(windows))]
 fn login_shell_path() -> Result<String> {
-    let default = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/sh" };
-    ask_shell(&std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| default.into()))
+    ask_shell(login_shell().context("no login shell")?.as_os_str())
 }
 
+#[cfg(not(windows))]
 fn ask_shell(shell: &OsStr) -> Result<String> {
+    let lines = run_shell(shell, "/usr/bin/env")?;
+    read_path(&lines).with_context(|| format!("{} printed no PATH", shell.to_string_lossy()))
+}
+
+/// The lines `script` prints in the user's interactive login shell (what the rc files print is
+/// left out).
+fn run_shell(shell: &OsStr, script: &str) -> Result<Vec<String>> {
     let mut cmd = Command::new(shell);
     cmd.arg("-ilc")
         // the leading newline puts the mark on a line of its own even after rc output without one
-        .arg(format!("echo; echo {MARK}; /usr/bin/env; echo {MARK}"))
+        .arg(format!("echo; echo {MARK}; {script}; echo {MARK}"))
         // oh-my-zsh: no update prompt, no tmux taking over the shell
         .env("DISABLE_AUTO_UPDATE", "true")
         .env("ZSH_TMUX_AUTOSTART", "false")
@@ -136,14 +180,14 @@ fn ask_shell(shell: &OsStr) -> Result<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     // answers at the closing mark: a process the rc files started may keep stdout open
     std::thread::spawn(move || {
-        let _ = tx.send(read_path(BufReader::new(stdout)));
+        let _ = tx.send(between_marks(BufReader::new(stdout)));
     });
-    let path = rx.recv_timeout(SHELL_TIMEOUT);
+    let lines = rx.recv_timeout(SHELL_TIMEOUT);
     let _ = child.kill();
     let _ = child.wait();
-    match path {
-        Ok(Some(p)) => Ok(p),
-        Ok(None) => bail!("{} printed no PATH", shell.to_string_lossy()),
+    match lines {
+        Ok(Some(l)) => Ok(l),
+        Ok(None) => bail!("{} printed no answer", shell.to_string_lossy()),
         Err(_) => bail!("{} did not answer within {}s", shell.to_string_lossy(), SHELL_TIMEOUT.as_secs()),
     }
 }
@@ -164,27 +208,76 @@ fn own_session(cmd: &mut Command) {
     }
 }
 
-/// The `PATH=` line of `env` output between the two mark lines (whole lines only: `env` also
-/// shows `_=<mark>`, the last word the shell ran).
-fn read_path(out: impl BufRead) -> Option<String> {
-    let mut inside = false;
-    let mut path = None;
+/// The lines between the two mark lines (whole lines only: `env` also shows `_=<mark>`, the last
+/// word the shell ran); None without both.
+fn between_marks(out: impl BufRead) -> Option<Vec<String>> {
+    let mut inside: Option<Vec<String>> = None;
     for line in out.split(b'\n').map_while(Result::ok) {
         let line = String::from_utf8_lossy(&line);
         let line = line.trim_end_matches('\r');
-        if line == MARK {
-            if inside {
-                return path;
-            }
-            inside = true;
-        } else if inside
-            && path.is_none()
-            && let Some(p) = line.strip_prefix("PATH=")
-        {
-            path = Some(p.to_string());
+        match inside.as_mut() {
+            Some(_) if line == MARK => return inside,
+            None if line == MARK => inside = Some(Vec::new()),
+            Some(lines) => lines.push(line.to_string()),
+            None => {}
         }
     }
     None
+}
+
+/// The `PATH=` line of `env` output.
+#[cfg(not(windows))]
+fn read_path(lines: &[String]) -> Option<String> {
+    lines.iter().find_map(|l| l.strip_prefix("PATH=")).map(str::to_string)
+}
+
+/// The machine's and the user's PATH as the registry keeps them (what a new terminal starts with).
+#[cfg(windows)]
+mod registry {
+    use std::ffi::{OsStr, OsString};
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
+    };
+
+    pub fn path() -> Option<OsString> {
+        let machine = value(HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment");
+        let user = value(HKEY_CURRENT_USER, "Environment");
+        let both: Vec<OsString> = [machine, user].into_iter().flatten().filter(|p| !p.is_empty()).collect();
+        (!both.is_empty()).then(|| both.join(OsStr::new(";")))
+    }
+
+    /// `Path` under `key\sub`, its %VARIABLES% expanded.
+    #[allow(unsafe_code)]
+    fn value(key: HKEY, sub: &str) -> Option<OsString> {
+        let wide = |s: &str| OsStr::new(s).encode_wide().chain([0]).collect::<Vec<u16>>();
+        let (sub, name) = (wide(sub), wide("Path"));
+        let mut buf = vec![0u16; 8192];
+        loop {
+            let mut bytes = u32::try_from(buf.len() * 2).ok()?;
+            // SAFETY: both strings end in NUL; `bytes` is the size of `buf`, which the call fills.
+            let status = unsafe {
+                RegGetValueW(
+                    key,
+                    sub.as_ptr(),
+                    name.as_ptr(),
+                    RRF_RT_REG_SZ,
+                    std::ptr::null_mut(),
+                    buf.as_mut_ptr().cast(),
+                    &mut bytes,
+                )
+            };
+            match status {
+                0 => {
+                    let len = (bytes as usize / 2).saturating_sub(1).min(buf.len());
+                    return Some(OsString::from_wide(&buf[..len]));
+                }
+                234 if buf.len() < 1 << 20 => buf.resize(buf.len() * 4, 0), // ERROR_MORE_DATA
+                _ => return None,
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -249,11 +342,27 @@ mod tests {
     }
 
     #[test]
-    fn reads_path_between_the_marks_and_skips_rc_output() {
+    fn reads_between_the_marks_and_skips_rc_output() {
         let out = format!(
             "Welcome!\nPATH=/not/this\nno newline\n{MARK}\nHOME=/Users/b\n_={MARK}\nPATH=/opt/homebrew/bin:/usr/bin\nX=1\n{MARK}\nPATH=/after\n"
         );
-        assert_eq!(read_path(out.as_bytes()).as_deref(), Some("/opt/homebrew/bin:/usr/bin"));
+        let lines = between_marks(out.as_bytes()).unwrap();
+        assert_eq!(lines, ["HOME=/Users/b", &format!("_={MARK}"), "PATH=/opt/homebrew/bin:/usr/bin", "X=1"]);
+        #[cfg(not(windows))]
+        assert_eq!(read_path(&lines).as_deref(), Some("/opt/homebrew/bin:/usr/bin"));
+    }
+
+    #[test]
+    fn quoted_for_the_shell() {
+        assert_eq!(quote("cfuse"), "'cfuse'");
+        assert_eq!(quote("it's"), r"'it'\''s'");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_registry_has_a_path() {
+        let path = registry::path().expect("a PATH in the registry");
+        assert!(split(&path).iter().any(|d| d.to_ascii_lowercase().contains("windows")), "{path:?}");
     }
 
     #[cfg(unix)]
@@ -265,8 +374,8 @@ mod tests {
     }
 
     #[test]
-    fn no_path_without_both_marks() {
-        assert_eq!(read_path("PATH=/usr/bin\n".as_bytes()), None);
-        assert_eq!(read_path(format!("{MARK}\nPATH=/usr/bin\n").as_bytes()), None);
+    fn nothing_without_both_marks() {
+        assert_eq!(between_marks("PATH=/usr/bin\n".as_bytes()), None);
+        assert_eq!(between_marks(format!("{MARK}\nPATH=/usr/bin\n").as_bytes()), None);
     }
 }
