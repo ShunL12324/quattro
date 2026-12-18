@@ -358,7 +358,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
         }
     }
     let bytes = kept.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let text = String::from_utf8_lossy(&bytes);
+    let text = crate::console::text(&bytes);
     let lines: Vec<&str> = text.lines().collect();
     let mut tail = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");
     if stopped {

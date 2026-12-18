@@ -459,7 +459,7 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let text = match tokio::time::timeout(CHECK_TIMEOUT, cmd.output()).await {
-        Ok(Ok(out)) if out.status.success() => super::one_line(&String::from_utf8_lossy(&out.stdout), 200),
+        Ok(Ok(out)) if out.status.success() => super::one_line(&crate::console::text(&out.stdout), 200),
         _ => String::new(),
     };
     Ok((!text.is_empty()).then_some(text))
