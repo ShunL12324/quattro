@@ -106,10 +106,17 @@ impl Store {
                 q.windows = windows;
                 (q.limited, q.limited_until) = limits(&q.windows, q.limited);
             }
+            let was_limited = quotas.get(&q.engine).is_some_and(|old| old.limited);
             let changed = quotas.get(&q.engine).is_none_or(|old| !old.same(&q));
             quotas.insert(q.engine.clone(), q.clone());
-            changed
+            (changed, was_limited)
         };
+        let (changed, was_limited) = changed;
+        // leads with members on an engine that ran out are told (crate::alerts)
+        if q.limited || was_limited {
+            let until = q.limited_until.map(|t| t.to_rfc3339());
+            crate::alerts::engine_limited(app, &q.engine, q.limited, until.as_deref());
+        }
         if changed {
             app.emit(Event::Quota { snapshot: q });
         }

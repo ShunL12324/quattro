@@ -249,7 +249,7 @@ async fn list_groups(State(app): AppState, Query(q): Query<GroupListQuery>) -> A
     let mut out = vec![];
     for g in db.groups()? {
         let mut v = serde_json::to_value(&g)?;
-        v["last_message_id"] = json!(db.max_message_id(g.id)?);
+        v["last_message_id"] = json!(db.last_shown_message_id(g.id)?);
         if q.unread_limit > 0 {
             v["unread_ids"] = json!(db.unread_ids(g.id, q.unread_limit.min(100))?);
         }

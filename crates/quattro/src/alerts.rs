@@ -1,0 +1,172 @@
+//! Notes to a group's lead about its members' problems: a failed turn, a turn cut short by a
+//! daemon that went down, an engine that keeps retrying, a context nearly full, an engine out of
+//! its usage allowance. A note is a message of kind `note` from the system, routed to the lead
+//! (it wakes it, or reaches its running turn) and seen by no one else: the app's chat, its unread
+//! counts, search and IM never show it (crate::store filters it out).
+//!
+//! The same problem is told once: until it changes (another error) or clears (a turn that ends
+//! well, a context that shrank, an allowance back). The lead's own problems are not told: it is
+//! the one who would read them.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use crate::app::App;
+use crate::coded::Notice;
+use crate::model::Member;
+
+/// Context use (percent of the model's window) that is told, and below which that clears.
+pub const CONTEXT_FULL: i64 = 90;
+const CONTEXT_CLEAR: i64 = 70;
+/// API errors the engine retried within one turn before it is told.
+pub const RETRIES: u32 = 3;
+
+/// What was told last, by problem (`<member or group>:<kind>`).
+#[derive(Default)]
+pub struct Told(Mutex<HashMap<String, String>>);
+
+impl Told {
+    /// Whether `what` is new for `key` (and remembers it).
+    fn first(&self, key: &str, what: &str) -> bool {
+        let mut told = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if told.get(key).is_some_and(|w| w == what) {
+            return false;
+        }
+        told.insert(key.to_string(), what.to_string());
+        true
+    }
+
+    fn clear(&self, key: &str) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+    }
+}
+
+fn key(member: &Member, kind: &str) -> String {
+    format!("m{}:{kind}", member.id)
+}
+
+/// Tells the member's lead, once for this problem (`what` tells one from another).
+fn tell(app: &App, member: &Member, kind: &str, what: &str, notice: Notice) {
+    if member.is_lead || !app.told.first(&key(member, kind), what) {
+        return;
+    }
+    app.note_to_lead(member.group_id, notice);
+}
+
+/// A member's turn failed (`log`: the run's log).
+pub fn failed(app: &App, member: &Member, error: &str, log: &str) {
+    tell(app, member, "failed", error, Notice::lead_member_failed(&member.name, error, log));
+}
+
+/// A member's turn ended well: what was told about its failures and retries is done with.
+pub fn turn_ok(app: &App, member: &Member, retried: u32) {
+    app.told.clear(&key(member, "failed"));
+    if retried == 0 {
+        app.told.clear(&key(member, "retry"));
+    }
+}
+
+/// The engine retried an API error (`count`: retries so far this turn).
+pub fn retried(app: &App, member: &Member, count: u32, error: &str) {
+    if count == RETRIES {
+        tell(app, member, "retry", "", Notice::lead_member_retrying(&member.name, count, error));
+    }
+}
+
+/// How full the member's context is now.
+pub fn context(app: &App, member: &Member, used: i64, size: i64) {
+    if size <= 0 {
+        return;
+    }
+    let pct = used * 100 / size;
+    if pct >= CONTEXT_FULL {
+        tell(app, member, "context", "", Notice::lead_context_full(&member.name, pct));
+    } else if pct < CONTEXT_CLEAR {
+        app.told.clear(&key(member, "context"));
+    }
+}
+
+/// An engine's allowance is used up (`until`: when it is back, when known), or back.
+pub fn engine_limited(app: &App, engine: &str, limited: bool, until: Option<&str>) {
+    let groups = app.db().groups().unwrap_or_default();
+    for g in groups {
+        let k = format!("g{}:limited:{engine}", g.id);
+        if !limited {
+            app.told.clear(&k);
+            continue;
+        }
+        let members = app.db().members(g.id).unwrap_or_default();
+        let Some(lead) = members.iter().find(|m| m.is_lead) else { continue };
+        let affected: Vec<&str> =
+            members.iter().filter(|m| !m.is_lead && m.engine == engine).map(|m| m.name.as_str()).collect();
+        // a lead on that engine could not take the note
+        if affected.is_empty() || lead.engine == engine || !app.told.first(&k, until.unwrap_or("")) {
+            continue;
+        }
+        app.note_to_lead(g.id, Notice::lead_engine_limited(engine, until, &affected));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{MemberConfig, Store};
+
+    fn setup() -> (std::sync::Arc<App>, Member, Member) {
+        let home = std::env::temp_dir().join(format!("quattro-alerts-unit-{}", std::process::id()));
+        let cfg = crate::app::Config { home, port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (lead, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", ".").unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            let codex = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+            let lead = db.create_member(g.id, "lead", true, &claude).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &codex).unwrap();
+            (lead, kai)
+        };
+        (app, lead, kai)
+    }
+
+    fn notes(app: &App, lead: &Member) -> Vec<String> {
+        app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").map(|m| m.text).collect()
+    }
+
+    #[test]
+    fn warnings_are_told_once_until_they_clear() {
+        let (app, lead, kai) = setup();
+        // retries: from the third in a turn, once
+        for n in 1..=5 {
+            retried(&app, &kai, n, "stream disconnected");
+        }
+        // context: from 90 %, once, again after it fell below 70 %
+        for used in [80, 91, 95, 50, 92] {
+            context(&app, &kai, used, 100);
+        }
+        let n = notes(&app, &lead);
+        assert_eq!(n.iter().filter(|t| t.contains("retried API errors 3 times")).count(), 1, "{n:?}");
+        assert_eq!(n.iter().filter(|t| t.contains("context is")).count(), 2, "{n:?}");
+        // a turn with retries keeps the retry note told; one without clears it
+        turn_ok(&app, &kai, 4);
+        retried(&app, &kai, 3, "x");
+        turn_ok(&app, &kai, 0);
+        retried(&app, &kai, 3, "x");
+        assert_eq!(notes(&app, &lead).iter().filter(|t| t.contains("retried")).count(), 2);
+    }
+
+    #[test]
+    fn an_engine_out_of_allowance_is_told_to_leads_with_members_on_it() {
+        let (app, lead, _) = setup();
+        engine_limited(&app, "codex", true, Some("2026-12-20T08:00:00+00:00"));
+        engine_limited(&app, "codex", true, Some("2026-12-20T08:00:00+00:00"));
+        // an engine no member of the group uses: nothing
+        engine_limited(&app, "agy", true, None);
+        let n = notes(&app, &lead);
+        assert_eq!(n.len(), 1, "{n:?}");
+        assert!(n[0].contains("codex has used up its allowance until 2026-12-20") && n[0].contains("kai"), "{}", n[0]);
+        // back, then out again: told again
+        engine_limited(&app, "codex", false, None);
+        engine_limited(&app, "codex", true, None);
+        assert_eq!(notes(&app, &lead).len(), 2);
+    }
+}

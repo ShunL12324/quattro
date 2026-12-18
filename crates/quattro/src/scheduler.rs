@@ -347,6 +347,8 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     if agy {
         app.quota.agy_turn(true);
     }
+    // API errors the engine retried this turn (crate::alerts)
+    let retries = std::sync::atomic::AtomicU32::new(0);
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
@@ -402,8 +404,11 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 if !used.is_zero() {
                     s.tokens.get_or_insert_default().add(&used);
                 }
-                if context.is_some() {
-                    s.context = context;
+                if let Some(c) = context {
+                    s.context = Some(c);
+                    if let Some(size) = c.size {
+                        crate::alerts::context(&app, &t.member, c.used, size);
+                    }
                 }
                 (s.tokens, s.context)
             };
@@ -412,6 +417,10 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             }
         };
         let quota = |q: crate::quota::Quota| app.quota.report(&app, q, true);
+        let retried = |error: &str| {
+            let n = retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            crate::alerts::retried(&app, &t.member, n, error);
+        };
         let slot = t.handoff.clone();
         let handoff = move |state: serde_json::Value| *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
         let ctx = engine::TurnCtx {
@@ -432,6 +441,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             step: &step,
             usage: &usage,
             quota: &quota,
+            retried: &retried,
             handoff: &handoff,
             reload: t.reload,
             adopt: t.adopt.as_ref(),
@@ -448,11 +458,12 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     if let Some(rx) = t.live.as_mut() {
         rx.close();
     }
-    settle(&app, &t, out);
+    let retried = retries.load(std::sync::atomic::Ordering::SeqCst);
+    settle(&app, &t, out, retried);
 }
 
 /// Records the run's end and returns the member to the right state.
-fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
+fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
     let dismissed =
         t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
@@ -499,6 +510,12 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome) {
             if !out.ok && !out.stopped {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
                 app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why));
+                // and its lead hears of it, woken (only it sees this)
+                let log = app.runs_dir().join(t.run.id.to_string()).join("output.log");
+                crate::alerts::failed(app, &m, &why, &log.to_string_lossy());
+            }
+            if out.ok {
+                crate::alerts::turn_ok(app, &m, retried);
             }
         }
         Err(e) => eprintln!("quattro: settling run {}: {e:#}", t.run.id),
@@ -676,7 +693,7 @@ mod tests {
             app.rejoin(g.id, BOSS, kai.id).unwrap();
         }
         let out = Outcome { error: Some("agy acp stopped during the turn".into()), ..Default::default() };
-        settle(&app, &turn, out);
+        settle(&app, &turn, out, 0);
 
         // the member is as dismissal (or the rejoin) left it, not "error"
         let row = app.db().member(kai.id).unwrap();
@@ -710,6 +727,78 @@ mod tests {
     #[tokio::test]
     async fn a_member_dismissed_and_back_during_its_turn_keeps_the_rejoin() {
         dismissed_mid_turn(true);
+    }
+
+    /// #card-756: a member's failed turn wakes its lead with a note only it sees, told once per problem.
+    #[tokio::test]
+    async fn a_failed_turn_is_told_to_the_lead_only_and_once() {
+        let home = std::env::temp_dir().join(format!("quattro-alerts-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, lead, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let codex = MemberConfig { engine: Some("codex".into()), ..Default::default() };
+            let lead = db.create_member(g.id, "lead", true, &codex).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &codex).unwrap();
+            db.create_member(g.id, "mira", false, &codex).unwrap();
+            (g, lead, kai)
+        };
+        let run = |app: &Arc<App>, who: &Member, out: Outcome| {
+            app.post(g.id, BOSS, &format!("@{} go", who.name), &MessageExtra::default()).unwrap();
+            let member = app.db().member(who.id).unwrap();
+            let turn = prepare(app, &member).unwrap().expect("the turn starts");
+            settle(app, &turn, out, 0);
+        };
+        let failed = |e: &str| Outcome { error: Some(e.into()), ..Default::default() };
+        let notes = |app: &Arc<App>| -> Vec<Message> {
+            app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").collect()
+        };
+        let mut events = app.subscribe();
+        run(&app, &kai, failed("API Error: 500 token refresh failed"));
+
+        // the lead is woken with the note …
+        let n = notes(&app);
+        assert_eq!(n.len(), 1, "{n:?}");
+        assert!(n[0].text.contains("kai's turn failed: API Error: 500 token refresh failed"), "{}", n[0].text);
+        assert!(n[0].text.contains("message @kai"));
+        assert!(app.db().members_to_wake().unwrap().iter().any(|m| m.id == lead.id));
+        // … which nobody else sees: not the app's chat, search or unread marks, nor another member
+        let note = n[0].id;
+        {
+            let db = app.db();
+            let chat = db.messages(g.id, 0, None, 100).unwrap();
+            assert!(chat.iter().all(|m| m.id != note));
+            assert!(db.messages_matching(g.id, "token refresh", None, 100).unwrap().iter().all(|m| m.id != note));
+            assert!(!db.unread_ids(g.id, 100).unwrap().contains(&note));
+            assert!(db.last_shown_message_id(g.id).unwrap() < note);
+            assert!(db.unseen(g.id, 0, "mira", 100, usize::MAX).unwrap().iter().all(|m| m.id != note));
+            assert!(db.unseen(g.id, 0, "lead", 100, usize::MAX).unwrap().iter().any(|m| m.id == note));
+            // the visible notice in the chat stays as it was
+            assert!(chat.iter().any(|m| m.kind == "system" && m.text.starts_with("kai's turn failed")));
+        }
+        while let Ok(e) = events.try_recv() {
+            if let Event::Message { message, .. } = e {
+                assert_ne!(message.kind, "note", "a note went to the app");
+            }
+        }
+
+        // the same failure again: not told again; another one is
+        run(&app, &kai, failed("API Error: 500 token refresh failed"));
+        assert_eq!(notes(&app).len(), 1);
+        run(&app, &kai, failed("codex app-server stopped during the turn"));
+        assert_eq!(notes(&app).len(), 2);
+        // a turn that ends well clears it: the first failure is told again
+        run(&app, &kai, Outcome { ok: true, ..Default::default() });
+        run(&app, &kai, failed("API Error: 500 token refresh failed"));
+        assert_eq!(notes(&app).len(), 3);
+
+        // the lead's own failure: nobody to tell
+        run(&app, &lead, failed("boom"));
+        let all = app.db().unseen(g.id, 0, "lead", 1000, usize::MAX).unwrap();
+        assert!(!all.iter().any(|m| m.kind == "note" && m.text.contains("lead's turn")));
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[tokio::test]

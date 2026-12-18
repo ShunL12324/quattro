@@ -453,6 +453,9 @@ pub struct ChannelState {
 }
 
 /// Optional parts of a message beyond its text.
+/// A message member `?3` may see: anything but a note for others (crate::alerts).
+const MINE: &str = "(kind != 'note' OR instr(mentions, '\"' || ?3 || '\"') > 0)";
+
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct MessageExtra {
     pub reply_to: Option<i64>,
@@ -464,6 +467,9 @@ pub struct MessageExtra {
     /// A system notice's code and values (set by the daemon only, never read from a request).
     #[serde(skip)]
     pub meta: Option<serde_json::Value>,
+    /// A note for the members it names only (crate::alerts): kind `note`, never shown in the app.
+    #[serde(skip)]
+    pub note: bool,
     /// The lead pushes it to the boss on the group's IM channel (`quattro say|ask --im`).
     #[serde(default)]
     pub im: bool,
@@ -1035,9 +1041,18 @@ impl Store {
     /// After a daemon restart nothing is running but the turns a daemon handing over left to this
     /// one (`handoff`): interrupted members wait for an explicit retry, since their turn may have
     /// changed files.
-    pub fn recover_interrupted(&self) -> Result<()> {
+    /// Returns the members whose turn was cut short (now in error).
+    pub fn recover_interrupted(&self) -> Result<Vec<Member>> {
         use crate::model::INTERRUPTED;
         const LEFT: &str = "SELECT id FROM runs WHERE status = 'running' AND handoff IS NOT NULL";
+        let cut: Vec<i64> = {
+            let sql = format!(
+                "SELECT id FROM members WHERE status = 'working' AND removed = 0
+                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
+            );
+            let mut st = self.conn.prepare(&sql)?;
+            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+        };
         self.conn.execute(
             &format!("UPDATE inbox SET run_id = NULL WHERE acked = 0 AND (run_id IS NULL OR run_id NOT IN ({LEFT}))"),
             [],
@@ -1053,7 +1068,7 @@ impl Store {
             ),
             [INTERRUPTED],
         )?;
-        Ok(())
+        cut.into_iter().map(|id| self.member(id)).collect()
     }
 
     /// Runs still running (a daemon handing over leaves only when each can be followed on).
@@ -1319,6 +1334,15 @@ impl Store {
         )?)
     }
 
+    /// The newest message the app shows (notes for members left out).
+    pub fn last_shown_message_id(&self, group_id: i64) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ? AND kind != 'note'",
+            [group_id],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn max_message_id(&self, group_id: i64) -> Result<i64> {
         Ok(self
             .conn
@@ -1328,7 +1352,7 @@ impl Store {
     /// Other senders' IDs within the latest page. Each desktop applies its own read marker.
     pub fn unread_ids(&self, group_id: i64, limit: i64) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare(
-            "SELECT id FROM (SELECT id, sender FROM messages WHERE group_id = ? ORDER BY id DESC LIMIT ?) WHERE sender != 'boss'",
+            "SELECT id FROM (SELECT id, sender FROM messages WHERE group_id = ? AND kind != 'note' ORDER BY id DESC LIMIT ?) WHERE sender != 'boss'",
         )?;
         Ok(st.query_map(params![group_id, limit], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
@@ -1336,7 +1360,7 @@ impl Store {
     /// Messages oldest first. `before` pages backwards; `limit` keeps the newest.
     pub fn messages(&self, group_id: i64, after: i64, before: Option<i64>, limit: i64) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
-            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id > ? AND id < ? ORDER BY id DESC LIMIT ?) ORDER BY id",
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id > ? AND id < ? AND kind != 'note' ORDER BY id DESC LIMIT ?) ORDER BY id",
         )?;
         let before = before.unwrap_or(i64::MAX);
         Ok(st.query_map(params![group_id, after, before, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
@@ -1346,7 +1370,7 @@ impl Store {
     /// messages, beyond what the app has loaded; it filters out `#N0`, code and the like itself).
     pub fn messages_naming(&self, group_id: i64, card: i64, before: Option<i64>, limit: i64) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
-            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? \
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? AND kind != 'note' \
              AND (instr(text, ?) > 0 OR instr(text, ?) > 0) ORDER BY id DESC LIMIT ?) ORDER BY id",
         )?;
         let (long, short) = (format!("#card-{card}"), format!("#{card}"));
@@ -1367,7 +1391,7 @@ impl Store {
         limit: i64,
     ) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
-            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? AND kind != 'system' \
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? AND kind NOT IN ('system', 'note') \
              AND (instr(lower(text), lower(?)) > 0 OR instr(lower(sender), lower(?)) > 0) ORDER BY id DESC LIMIT ?) ORDER BY id",
         )?;
         let before = before.unwrap_or(i64::MAX);
@@ -1388,7 +1412,7 @@ impl Store {
     ) -> Result<Vec<Message>> {
         let mut st = self
             .conn
-            .prepare("SELECT * FROM messages WHERE group_id = ? AND id > ? AND sender != ? ORDER BY id DESC LIMIT ?")?;
+            .prepare(&format!("SELECT * FROM messages WHERE group_id = ?1 AND id > ?2 AND sender != ?3 AND {MINE} ORDER BY id DESC LIMIT ?4"))?;
         let mut out = vec![];
         let mut bytes = 0;
         for m in st.query_map(params![group_id, after, except, limit], message_row)? {
@@ -1406,7 +1430,7 @@ impl Store {
     /// Number of messages after `after`, not sent by `except`.
     pub fn count_unseen(&self, group_id: i64, after: i64, except: &str) -> Result<i64> {
         Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM messages WHERE group_id = ? AND id > ? AND sender != ?",
+            &format!("SELECT COUNT(*) FROM messages WHERE group_id = ?1 AND id > ?2 AND sender != ?3 AND {MINE}"),
             params![group_id, after, except],
             |r| r.get(0),
         )?)

@@ -577,7 +577,10 @@ async fn follow(
                         }
                     }
                     "account/rateLimits/updated" => (ctx.quota)(crate::quota::codex(&[&p["rateLimits"]], None)),
-                    "error" if p.get("willRetry").and_then(Value::as_bool) != Some(true) => {
+                    "error" if p.get("willRetry").and_then(Value::as_bool) == Some(true) => {
+                        (ctx.retried)(&one_line(str_at(p, "/error/message").unwrap_or("API error"), 200));
+                    }
+                    "error" => {
                         last_error = str_at(p, "/error/message").map(|m| one_line(m, 300));
                     }
                     "turn/completed" if str_at(p, "/turn/id") == Some(turn.as_str()) => {

@@ -178,6 +178,57 @@ impl Notice {
         }
     }
 
+    /// For the lead only (crate::alerts): a member's turn failed.
+    pub fn lead_member_failed(member: &str, error: &str, log: &str) -> Self {
+        let log_line = if log.is_empty() { String::new() } else { format!(", its run log is {log}") };
+        Self {
+            code: "lead_member_failed",
+            params: json!({ "member": member, "error": error, "log": log }),
+            text: format!(
+                "[for you only] {member}'s turn failed: {error}. Its messages are kept. To carry on: message @{member} \
+                 (that wakes it again), or ask the boss to retry it; `quattro team` shows its state{log_line}."
+            ),
+        }
+    }
+
+    /// For the lead only: a member's engine keeps retrying API errors in one turn.
+    pub fn lead_member_retrying(member: &str, count: u32, error: &str) -> Self {
+        Self {
+            code: "lead_member_retrying",
+            params: json!({ "member": member, "count": count, "error": error }),
+            text: format!(
+                "[for you only] {member}'s engine has retried API errors {count} times in its current turn \
+                 (last: {error}). It goes on by itself; if it then fails you are told."
+            ),
+        }
+    }
+
+    /// For the lead only: a member's context is nearly full.
+    pub fn lead_context_full(member: &str, pct: i64) -> Self {
+        Self {
+            code: "lead_context_full",
+            params: json!({ "member": member, "percent": pct }),
+            text: format!(
+                "[for you only] {member}'s context is {pct}% full. It may compact or lose earlier details: keep its \
+                 next tasks small and self-contained."
+            ),
+        }
+    }
+
+    /// For the lead only: an engine's usage allowance is used up.
+    pub fn lead_engine_limited(engine: &str, until: Option<&str>, members: &[&str]) -> Self {
+        let back = until.map(|u| format!(" until {u}")).unwrap_or_default();
+        Self {
+            code: "lead_engine_limited",
+            params: json!({ "engine": engine, "until": until, "members": members }),
+            text: format!(
+                "[for you only] {engine} has used up its allowance{back}: {} cannot work until then. Give urgent work \
+                 to members on another engine.",
+                members.join(", ")
+            ),
+        }
+    }
+
     pub fn turn_failed(member: &str, error: &str) -> Self {
         Self {
             code: "turn_failed",
