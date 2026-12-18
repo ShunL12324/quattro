@@ -8,6 +8,7 @@ mod changes;
 mod cli;
 mod cli_copy;
 mod coded;
+mod console;
 mod engine;
 mod files;
 mod im;

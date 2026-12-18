@@ -355,8 +355,7 @@ async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
         .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?
         .context("starting claude (is Claude Code installed and on PATH?)")?;
     // stderr last: a failure's telling line is looked for from the end
-    let text =
-        strip_ansi(&format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
+    let text = strip_ansi(&format!("{}\n{}", crate::console::text(&out.stdout), crate::console::text(&out.stderr)));
     if !out.status.success() {
         if text.contains("Workspace not trusted") {
             bail!("{}", untrusted(cwd));
