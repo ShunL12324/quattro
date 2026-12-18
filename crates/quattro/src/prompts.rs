@@ -72,7 +72,7 @@ pub fn guide(v: &Vars, topic: &str) -> Option<String> {
 pub fn format_message(m: &Message, for_me: bool) -> String {
     let time = m.created_at.get(11..16).unwrap_or("");
     let marker = if for_me { "►" } else { " " };
-    let sender = if m.kind == "system" { "(system)" } else { &m.sender };
+    let sender = if m.kind == "system" || m.kind == "note" { "(system)" } else { &m.sender };
     let ask = if m.kind == "ask" { "[decision request] " } else { "" };
     // the boss wrote it on an IM channel (WeChat …): answer there with `--im`
     let via = m.meta.as_ref().and_then(|v| v["via"].as_str()).map(|c| format!("[via {c}] ")).unwrap_or_default();

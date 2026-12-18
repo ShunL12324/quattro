@@ -74,6 +74,8 @@ pub struct App {
     pub remote: crate::remote::Remote,
     /// The engines' usage allowances (crate::quota).
     pub quota: crate::quota::Store,
+    /// What the leads were told about their members' problems (crate::alerts).
+    pub told: crate::alerts::Told,
 }
 
 /// The member's conversation is over: the engine may drop what it keeps for it (a Claude Code
@@ -159,6 +161,7 @@ impl App {
             im: crate::im::Hub::default(),
             remote,
             quota: Default::default(),
+            told: Default::default(),
         })
     }
 
@@ -442,7 +445,9 @@ impl App {
                 }
             }
             let extra = &extra;
-            let kind = if sender == SYSTEM {
+            let kind = if extra.note {
+                "note"
+            } else if sender == SYSTEM {
                 "system"
             } else if extra.ask {
                 "ask"
@@ -476,7 +481,10 @@ impl App {
             }
             (msg, woken, group, routed)
         };
-        self.emit(Event::Message { group_id, message: msg.clone() });
+        // a note is for its members only: the app never shows it (crate::alerts)
+        if !extra.note {
+            self.emit(Event::Message { group_id, message: msg.clone() });
+        }
         self.deliver_live(group_id, &routed);
         for m in &woken {
             self.emit_member(m);
@@ -594,6 +602,18 @@ impl App {
     /// A notice in the chat: English text for the agents, its code and values for the app.
     pub fn system_message(&self, group_id: i64, notice: crate::coded::Notice) {
         self.notify(group_id, notice, &[]);
+    }
+
+    /// A note for the group's lead only, which wakes it (crate::alerts).
+    pub fn note_to_lead(&self, group_id: i64, notice: crate::coded::Notice) {
+        let lead = match self.db().lead(group_id) {
+            Ok(l) => l.name,
+            Err(_) => return,
+        };
+        let extra = MessageExtra { meta: Some(notice.meta()), note: true, ..MessageExtra::default() };
+        if let Err(e) = self.post_waking(group_id, SYSTEM, &notice.text, &extra, &[&lead]) {
+            eprintln!("quattro: a note to the lead failed: {e:#}");
+        }
     }
 
     /// A notice that wakes the members it is for.
