@@ -1,14 +1,14 @@
 {
   "preparing": "准备中",
-  "thinking": "在思考",
-  "editingFiles": "在改文件",
-  "musing": "在整理思路",
-  "interrupted": "被中断：后台停止了",
+  "thinking": "思考中",
+  "editingFiles": "编辑文件中",
+  "musing": "梳理思路中",
+  "interrupted": "已中断：后台服务已停止",
   "log": {
     "added": "新建 {{path}}",
     "deleted": "删除 {{path}}",
-    "changed": "改 {{path}}",
-    "turnDone": "这一轮完成",
-    "turnFailed": "这一轮失败：{{error}}"
+    "changed": "修改 {{path}}",
+    "turnDone": "本轮完成",
+    "turnFailed": "本轮失败：{{error}}"
   }
 }

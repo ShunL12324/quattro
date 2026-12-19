@@ -1,15 +1,15 @@
 {
   "shell": {
-    "reconnecting": "与后台的连接断了，正在重连…",
-    "bootFailed": "没能启动后台",
+    "reconnecting": "与后台服务的连接已断开，正在重连…",
+    "bootFailed": "后台服务启动失败",
     "loadingGroups": "正在读取群列表…",
     "firstGroup": {
       "title": "先建一个群",
       "body": "一个群对应一个项目。负责人会按需要自己招人。"
     },
-    "draining": "正在切换到新版本的后台：成员做完手上这一轮后，由新后台接着处理。",
-    "drainingShort": "正在切换到新版后台…",
-    "bootHelp": "请退出 Quattro 后重新打开，或直接重试启动后台。",
+    "draining": "正在切换到新版后台服务：成员完成当前一轮后，由新后台服务继续处理。",
+    "drainingShort": "正在切换到新版后台服务…",
+    "bootHelp": "请退出 Quattro 后重新打开，或直接重试启动后台服务。",
     "bootDetail": "错误详情",
     "copyError": "复制错误信息",
     "copiedError": "已复制"
@@ -25,14 +25,14 @@
     "togglePanel": "收起 / 展开侧栏（{{keys}}）",
     "decisions": "待你决定 · {{count}} 条",
     "decisionList": "待你决定的问题",
-    "openFolder": "打开项目目录",
+    "openFolder": "打开工作目录",
     "copyPath": "复制路径",
     "pathCopied": "已复制路径",
     "copyFailed": "复制失败：{{error}}",
     "groupSettings": "群设置",
     "moreActions": "群操作",
     "backToChat": "返回对话",
-    "memberProfile": "成员资料",
+    "memberProfile": "成员详情",
     "resizePanel": "调整右侧面板宽度"
   },
   "rail": {
@@ -40,8 +40,8 @@
     "inbox": "待我决定",
     "groups": "群",
     "thisComputer": "本机",
-    "noGroups": "暂无群组",
-    "pairedComputers": "已配对电脑",
+    "noGroups": "暂无群",
+    "pairedComputers": "远程控制",
     "machineList": "按电脑分组的群列表",
     "newGroup": "新建群（{{keys}}）",
     "newGroupHere": "在{{where}}新建群",
@@ -55,7 +55,7 @@
     "theme": "切换主题",
     "updateReady": "有新版本 {{version}}",
     "hostRevoked": "已被移除",
-    "openGroup": "打开群组",
+    "openGroup": "打开群",
     "renameGroup": "重命名",
     "groupNameRequired": "请输入群名",
     "groupActions": "群操作",
@@ -68,15 +68,16 @@
     }
   },
   "palette": {
-    "placeholder": "搜索群、成员、任务、消息和资料",
+    "placeholder": "搜索群、成员、任务、消息和知识",
     "noMatch": "没有匹配的结果",
     "currentGroup": "当前群",
     "settings": "设置",
     "chat": "对话",
     "tasks": "任务",
     "changes": "改动",
+    "commits": "提交",
     "files": "文件",
-    "library": "资料",
+    "library": "知识",
     "groupSettings": "群设置",
     "categories": {
       "label": "搜索分类",
@@ -85,13 +86,13 @@
       "members": "成员",
       "tasks": "任务",
       "messages": "消息",
-      "library": "资料"
+      "library": "知识"
     },
     "kind": {
       "group": "群",
       "member": "成员",
       "task": "任务",
-      "library": "资料",
+      "library": "知识",
       "panel": "侧栏",
       "settings": "设置",
       "command": "命令"
@@ -102,7 +103,7 @@
       "members": "成员",
       "tasks": "任务",
       "messages": "消息",
-      "library": "资料"
+      "library": "知识"
     },
     "keys": {
       "select": "选择",
@@ -144,7 +145,7 @@
     "zoomOut": "缩小（-）",
     "fit": "适应窗口（0）",
     "actual": "原始大小",
-    "openExternal": "用系统应用打开",
+    "openExternal": "用系统默认应用打开",
     "failed": "这张图片打不开"
   },
   "inbox": {

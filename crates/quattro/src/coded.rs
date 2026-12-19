@@ -117,7 +117,7 @@ impl Notice {
         short: bool,
     ) -> Self {
         let when = match &late {
-            Some(fired) => format!("due {due}, fired {fired}: quattro was not running"),
+            Some(fired) => format!("due {due}, fired {fired}: Quattro was not running"),
             None => format!("set {set} for {due}"),
         };
         Self {

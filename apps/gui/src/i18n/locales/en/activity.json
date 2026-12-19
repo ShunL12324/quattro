@@ -1,9 +1,9 @@
 {
-  "preparing": "Getting ready",
+  "preparing": "Preparing",
   "thinking": "Thinking",
   "editingFiles": "Editing files",
   "musing": "Working it out",
-  "interrupted": "Interrupted: the daemon stopped",
+  "interrupted": "Interrupted: background service stopped",
   "log": {
     "added": "Created {{path}}",
     "deleted": "Deleted {{path}}",

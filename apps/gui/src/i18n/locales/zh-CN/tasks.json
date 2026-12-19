@@ -6,7 +6,7 @@
   "unassigned": "未分派",
   "leftTitle": "{{name}} 已离开群",
   "facts": {
-    "created": "建卡",
+    "created": "创建",
     "updated": "更新",
     "finished": "完成"
   },
@@ -14,10 +14,10 @@
   "related": "相关消息",
   "relatedRecent": "只看最近的",
   "relatedAll_other": "查看全部 {{count}} 条",
-  "noRelated": "群里还没有提到这张卡",
+  "noRelated": "群里尚未提及该任务",
   "usage": {
     "title": "用量",
-    "hint": "做这张卡的各轮用掉的 token（父任务包含子任务的）",
+    "hint": "处理该任务各轮消耗的 token（父任务包含子任务）",
     "tokens": "tokens",
     "runs_other": "{{count}} 轮",
     "parts": "输入 {{input}} · 缓存 {{cached}} · 输出 {{output}}"
@@ -59,11 +59,11 @@
     "parent": "父任务",
     "after": "前置",
     "unblocks": "后续",
-    "open": "查看这张卡",
+    "open": "查看该任务",
     "gone": "已删除"
   },
   "more_other": "再看 {{count}} 条",
   "boardProgress": "总进度 · 已完成 {{done}} / {{total}}",
   "record": "任务记录",
-  "recordUsage": "任务记录"
+  "recordUsage": "任务记录与用量"
 }

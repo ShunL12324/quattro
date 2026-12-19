@@ -45,7 +45,7 @@
     "newSessionDone": "New session started",
     "dismiss": "Remove from group",
     "dismissTitle": "Remove {{name}} from the group?",
-    "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.",
+    "dismissBody": "Its running turn stops; assigned tasks keep their assignee until the lead reassigns them; chat history stays.",
     "olderRuns": "Older runs",
     "current": "Current turn",
     "runLog": "Run log",
@@ -78,7 +78,7 @@
     "namePlaceholder": "fe · be2 · writer (lowercase letters, digits, - _)",
     "nameReserved": "This name is reserved",
     "nameRule": "Start with a lowercase letter; use only lowercase letters, digits, - and _",
-    "nameHelp": "The team wakes it with @name",
+    "nameHelp": "The team wakes this member with @name",
     "role": "Role",
     "rolePlaceholder": "One line: what it does"
   },

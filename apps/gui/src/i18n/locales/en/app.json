@@ -1,15 +1,15 @@
 {
   "shell": {
-    "reconnecting": "Lost the connection to the daemon. Reconnecting…",
-    "bootFailed": "The daemon did not start",
+    "reconnecting": "Lost connection to the background service. Reconnecting…",
+    "bootFailed": "Background service failed to start",
     "loadingGroups": "Loading groups…",
     "firstGroup": {
       "title": "Start with a group",
       "body": "A group is one project. The lead recruits members as the work needs them."
     },
-    "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.",
-    "drainingShort": "Switching to the new daemon…",
-    "bootHelp": "Retry starting the daemon, or quit and reopen Quattro.",
+    "draining": "Switching to the new background service: members finish their current turn, then the new service takes over.",
+    "drainingShort": "Switching to the new background service…",
+    "bootHelp": "Retry starting the background service, or quit and reopen Quattro.",
     "bootDetail": "Error details",
     "copyError": "Copy error",
     "copiedError": "Copied"
@@ -25,7 +25,7 @@
     "togglePanel": "Show / hide the side panel ({{keys}})",
     "decisions": "Your call · {{count}} waiting",
     "decisionList": "Questions waiting on you",
-    "openFolder": "Open project folder",
+    "openFolder": "Open working folder",
     "copyPath": "Copy path",
     "pathCopied": "Path copied",
     "copyFailed": "Copy failed: {{error}}",
@@ -41,7 +41,7 @@
     "groups": "Groups",
     "thisComputer": "This computer",
     "noGroups": "No groups yet",
-    "pairedComputers": "Paired computers",
+    "pairedComputers": "Remote control",
     "machineList": "Groups by computer",
     "newGroup": "New group ({{keys}})",
     "newGroupHere": "New group on {{where}}",
@@ -70,15 +70,16 @@
     }
   },
   "palette": {
-    "placeholder": "Search groups, members, tasks, messages and library",
+    "placeholder": "Search groups, members, tasks, messages and knowledge",
     "noMatch": "No matches",
     "currentGroup": "Current group",
     "settings": "Settings",
     "chat": "Chat",
     "tasks": "Tasks",
     "changes": "Changes",
+    "commits": "Commits",
     "files": "Files",
-    "library": "Library",
+    "library": "Knowledge",
     "groupSettings": "Group settings",
     "categories": {
       "label": "Search categories",
@@ -87,13 +88,13 @@
       "members": "Members",
       "tasks": "Tasks",
       "messages": "Messages",
-      "library": "Library"
+      "library": "Knowledge"
     },
     "kind": {
       "group": "Group",
       "member": "Member",
       "task": "Task",
-      "library": "Library",
+      "library": "Knowledge",
       "panel": "Panel",
       "settings": "Settings",
       "command": "Command"
@@ -104,7 +105,7 @@
       "members": "Members",
       "tasks": "Tasks",
       "messages": "Messages",
-      "library": "Library"
+      "library": "Knowledge"
     },
     "keys": {
       "select": "Select",
@@ -146,7 +147,7 @@
     "zoomOut": "Zoom out (-)",
     "fit": "Fit to window (0)",
     "actual": "Actual size",
-    "openExternal": "Open with the system's app",
+    "openExternal": "Open with default app",
     "failed": "This image could not be loaded"
   },
   "inbox": {

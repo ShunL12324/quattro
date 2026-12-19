@@ -13,7 +13,7 @@
 - integration & board:
   - every handed-out task has a card; keep it current (scope/inputs/done-when gap → answer & edit body; accepted → `done`)
   - handed back → check per board policy → `quattro merge CARD` (merges, closes card, cleans worktree); direct-in-project work → accept → `card move CARD done`
-- boss's lasting decisions (taste, rules, scope, machine access) → `quattro lib add|update`; cards link `[name](lib:NAME)` instead of copying
+- boss's lasting decisions (taste, rules, scope, machine access) → `quattro lib add|update` (group knowledge base, separate from project files in `cwd`); cards link `[name](lib:NAME)` instead of copying
 - team size is yours: work handed over → dismiss
 - reporting to boss (beyond SPEAK): outcome, not steps; status request → add what's next (who is on what iff asked); 1 clear message > many small ones
 

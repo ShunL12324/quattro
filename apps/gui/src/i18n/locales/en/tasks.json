@@ -15,10 +15,10 @@
   "relatedRecent": "Only the latest",
   "relatedAll_one": "Show all {{count}}",
   "relatedAll_other": "Show all {{count}}",
-  "noRelated": "Nobody has mentioned this card in the chat yet",
+  "noRelated": "Nobody has mentioned this task in the chat yet",
   "usage": {
     "title": "Usage",
-    "hint": "Tokens of the turns that worked on this card (a parent's include its subtasks')",
+    "hint": "Tokens of the turns that worked on this task (a parent's include its subtasks')",
     "tokens": "tokens",
     "runs_one": "{{count}} turn",
     "runs_other": "{{count}} turns",
@@ -31,7 +31,7 @@
   "reopen": "Reopen",
   "waitsOn": "waits on {{ids}}",
   "waitsOnDetail": "Waiting on #{{id}}",
-  "waitsOnTitle": "Can start once {{ids}} is done",
+  "waitsOnTitle": "Blocked until {{ids}} finished",
   "progress": "{{done}} of {{total}} subtasks done",
   "parentHint": "The parent is done when all its subtasks are.",
   "subtasksOf": "Subtasks of {{title}}",
@@ -56,17 +56,17 @@
   "afterLabel": "Waits on",
   "afterNone": "None",
   "links": {
-    "title": "Linked cards",
+    "title": "Linked tasks",
     "children": "Subtasks",
     "parent": "Parent",
     "after": "Waits on",
     "unblocks": "Unblocks",
-    "open": "Show this card",
+    "open": "Show this task",
     "gone": "Removed"
   },
   "more_other": "Show {{count}} more",
   "more_one": "Show {{count}} more",
   "boardProgress": "Overall · {{done}} of {{total}} done",
   "record": "Task record",
-  "recordUsage": "Task record"
+  "recordUsage": "Task record & usage"
 }

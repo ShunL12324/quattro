@@ -89,10 +89,10 @@ describe("notices", () => {
   it("says a wake-up in one line and keeps its note for the detail", () => {
     const note = "#card-138: take sample 2 with C:/tmp/memsample.ps1 -> s2.json, then verdict to @lead";
     const wake = { code: "wake_time", params: { member: "vic", id: 1, note, set: "15:04", due: "15:09", late: null } };
-    expect(noticeText({ text: "", meta: wake })).toBe("vic is back on #card-138 as planned");
+    expect(noticeText({ text: "", meta: wake })).toBe("vic resumed #card-138 on schedule");
     expect(noticeDetail(noticeOf({ text: "", meta: wake }))).toContain(note);
     const plain = { ...wake, params: { ...wake.params, note: "check the build" } };
-    expect(noticeText({ text: "", meta: plain })).toBe("vic is back as planned");
+    expect(noticeText({ text: "", meta: plain })).toBe("vic resumed on schedule");
     expect(noticeDetail(noticeOf({ text: "", meta: { code: "reloaded", params: { member: "vic" } } }))).toBeNull();
   });
 
@@ -128,7 +128,7 @@ describe("notices", () => {
     expect(error.message).toContain("The destination already contains “设计/发布.md”");
     await setLocalePref("zh-CN");
     try {
-      expect(noticeText(move)).toBe("你移动了 2 份资料到“设计”");
+      expect(noticeText(move)).toBe("你 移动了 2 篇文档到“设计”");
       expect(error.message).toBe("目标位置已有“设计/发布.md”。请换个名称或文件夹。");
     } finally {
       await setLocalePref("en");

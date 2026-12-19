@@ -3,9 +3,9 @@
     "label": "Group panel",
     "tasks": "Tasks",
     "changes": "Changes",
-    "graph": "Graph",
+    "graph": "Commits",
     "files": "Files",
-    "library": "Library",
+    "library": "Knowledge",
     "settings": "Settings"
   },
   "settings": {
@@ -15,7 +15,7 @@
     "chain": "Relay limit",
     "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.",
     "deleteTitle": "Delete the group {{name}}?",
-    "deleteBody": "Its members, messages and board are deleted with it; the files in its folder are not touched.",
+    "deleteBody": "Its members, messages and tasks are deleted with it; the files in its working folder are not touched.",
     "delete": "Delete this group",
     "im": "Message channel",
     "imHint": "The lead can push messages to your phone. Your replies there come into this group.",
@@ -29,7 +29,7 @@
     "memberCount_one": "{{count}} member",
     "memberCount_other": "{{count}} members",
     "overview": "Overview",
-    "recruit": "Recruit",
+    "recruit": "Add member",
     "dangerZone": "Danger zone",
     "localHost": "This computer"
   },

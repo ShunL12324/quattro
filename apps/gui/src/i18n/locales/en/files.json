@@ -3,7 +3,7 @@
   "readFailed": "Couldn't read the folder",
   "emptyFolder": "Empty folder",
   "emptyRoot": "This folder is empty",
-  "treeLabel": "Project files",
+  "treeLabel": "Working folder files",
   "back": "Files",
   "noPreview": "This file is too large or not text, so it isn't previewed here.",
   "download": "Download and open",

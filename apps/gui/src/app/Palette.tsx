@@ -167,6 +167,13 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
                     badge: kind.panel,
                     run: () => actions.showChanges(),
                   },
+                  {
+                    key: "commits",
+                    icon: icon("branch"),
+                    label: t("palette.commits"),
+                    badge: kind.panel,
+                    run: () => actions.showTab("graph"),
+                  },
                 ]
               : []),
             {

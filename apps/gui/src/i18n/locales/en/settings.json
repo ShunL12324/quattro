@@ -5,7 +5,7 @@
     "appearance": "Appearance & language",
     "notifications": "Notifications",
     "channels": "Message channels",
-    "remote": "Paired computers",
+    "remote": "Remote control",
     "updates": "Updates",
     "about": "About",
     "engines": "Engines"
@@ -30,7 +30,7 @@
     "install": "Update and restart",
     "auto": "Check for updates automatically",
     "autoHelp": "At launch and every 6 hours; the title bar shows when an update is ready",
-    "note": "The update downloads first, then the app restarts. Members' running turns are not interrupted: they finish, then the new version's daemon carries on.",
+    "note": "The update downloads first, then the app restarts. Members' running turns are not interrupted: they finish, then the new background service takes over.",
     "status": {
       "checking": "Checking…",
       "latest": "Up to date · checked {{time}}",
@@ -38,12 +38,12 @@
       "downloading": "Downloading",
       "downloadingPercent": "Downloading {{percent}}%",
       "restarting": "Installing and restarting…",
-      "failed": "Couldn't finish: {{error}}",
+      "failed": "Update failed: {{error}}",
       "never": "Not checked yet"
     }
   },
   "appearance": {
-    "title": "Appearance",
+    "title": "Appearance & language",
     "language": "Language",
     "followSystem": "System",
     "theme": "Theme",
@@ -92,7 +92,7 @@
     "notFound": "Not found on PATH",
     "required": "Required by Quattro, locked",
     "user": "Yours",
-    "fromDaemon": "From the daemon's environment",
+    "fromDaemon": "From the background service's environment",
     "cwd": "Runs in {{cwd}}",
     "masked": "secret hidden",
     "hint": "New sessions use the new command; running members switch at their next start.",
@@ -104,7 +104,7 @@
     "searched": "Folders searched ({{n}})",
     "savedNoVersion": "Saved · it printed no version",
     "useShell": "Start through the login shell",
-    "works": "the engine works",
+    "works": "Engine is ready",
     "notWorking": "Saved, but the engine does not work with it: {{error}}",
     "notes": {
       "launch_note_claude_model": "--model and --effort are added when the member has them set.",
@@ -142,12 +142,12 @@
     "desktop": "Desktop",
     "app": "App version",
     "browser": "(browser)",
-    "daemon": "Daemon version",
+    "daemon": "Background service",
     "notConnected": "Not connected",
     "source": "Repository"
   },
   "im": {
-    "title": "IM channels",
+    "title": "Message channels",
     "help": "Chat with your groups from your phone: the lead pushes what needs you; what you send goes into the group.",
     "empty": "No message channels available.",
     "login": "Log in with a QR code",
@@ -201,19 +201,19 @@
       "join": "Connect",
       "noneNearby": "No computer with remote control on was found on this Wi-Fi. Type its address instead (shown next to its code).",
       "pairing": "Connecting…",
-      "forget": "Forget",
+      "forget": "Remove",
       "state": {
         "connecting": "Connecting…",
         "waiting_approval": "Waiting to be allowed on that computer",
         "online": "Connected",
         "offline": "Offline",
-        "failed": "Could not connect"
+        "failed": "Connection failed"
       },
       "error": {
         "not_found": "No computer with that code was found",
         "code_wrong": "The code is wrong",
         "code_expired": "The code expired, or nobody allowed it in time",
-        "denied": "That computer said no",
+        "denied": "Connection request was denied",
         "revoked": "That computer removed this one",
         "unreachable": "Cannot reach that computer. Check that it is awake, on the same Wi-Fi, and has remote control on.",
         "other_network": "That computer is probably on another network. Connect both computers to the same Wi-Fi."
@@ -224,7 +224,7 @@
     "prompt": {
       "title": "{{name}} wants to connect",
       "body": "{{os}} · {{address}}, on your Wi-Fi.",
-      "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and change the board. It cannot delete groups, use IM or change remote control."
+      "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and update tasks. It cannot delete groups, use message channels or change remote control."
     }
   }
 }
