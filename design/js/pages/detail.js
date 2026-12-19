@@ -166,7 +166,10 @@
         if (value === values[field]) return;
         values[field] = value;
         app.groupPrefs.set(key, values);
-        if (field === "cwd") input.title = value;
+        if (field === "cwd") {
+          input.title = value;
+          Q.refreshFolder(app);
+        }
         if (field === "name") Q.refreshGroupNames(app);
       };
       if (field === "channel") input.onchange = commit;
@@ -189,8 +192,6 @@
       ${branchLine("quattro", clean ? "master" : "q/104-library-tab", "C:\\Projects\\quattro")}
       ${clean ? `<div class="panel-note line">${i("check", 16)}已全部提交</div>`
         : file("LibraryTab.tsx", "file", "diff", "+54  −8") + file("library.css", "file", "diff", "+32  −2") + file("zh-CN.json", "file", "diff", "+18")}
-      <h4>最近提交</h4>
-      ${file("支持浏览群资料", "", "diff", "", "a42f3c9")}${file("添加版本记录", "", "diff", "", "c8df972")}
       ${clean ? "" : branchLine("q/105-save", "q/105-save", "C:\\Projects\\quattro.worktrees\\105-save") + file("library.css", "file", "diff", "+4  −2")}
     </div>`;
   }
@@ -201,6 +202,8 @@
       libraryDoc: () => article(id, library),
       changes: () => changeList(false),
       changesClean: () => changeList(true),
+      graph: () => `<div class="stack listing change-list"><h4>最近提交</h4>
+        ${file("支持浏览群资料", "", "diff", "", "a42f3c9")}${file("添加版本记录", "", "diff", "", "c8df972")}</div>`,
       diff: () => Q.diff(id, changes[id]),
       files: () => Q.browser(),
       preview: () =>

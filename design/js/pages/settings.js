@@ -345,6 +345,7 @@
     $(".canvas", app).inert = true;
     $(".rail", app).inert = true;
     $(".chrome", app).inert = true;
+    if ($(".dock-toggle", app)) $(".dock-toggle", app).inert = true;
     const dialog = $(".sheet-dialog", app);
     if (key === "new") bindNewGroup(dialog);
     if (key === "palette") bindPalette(dialog);

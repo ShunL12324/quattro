@@ -24,10 +24,10 @@ window.Q = (() => {
   const modifier = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
   const keycap = (key, mod = false) => `<kbd aria-hidden="true" class="kbd">${mod ? (modifier === "Meta" ? "⌘ " : "Ctrl ") : ""}${esc(key)}</kbd>`;
   // Short keys are scoped to their open menu. There are no global letter shortcuts.
-  const actions = (label, items, compact = false) => {
+  const actions = (label, items, compact = false, icon = "more") => {
     const attrs = 'aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10"';
     const trigger = compact
-      ? tool("more", label, "actions", "mini", attrs)
+      ? tool(icon, label, "actions", "mini", attrs)
       : btn("操作", "actions", "more", "mini ghost", `aria-label="${esc(label)}" ${attrs}`);
     return trigger + `<div class="menu action-pop" popover="auto" role="menu" aria-label="${esc(label)}">
       ${items.map(([text, act, icon, key]) =>

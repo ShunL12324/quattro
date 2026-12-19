@@ -284,8 +284,9 @@
       [
         ["board", "任务"],
         ["changes", "改动"],
+        ["graph", "提交"],
         ["files", "文件"],
-        ["library", "资料"],
+        ["library", "知识"],
         ["group", "群设置"],
       ],
       key,

@@ -74,7 +74,7 @@
     const r = trigger.getBoundingClientRect();
     const w = menu.offsetWidth, h = menu.offsetHeight;
     const panel = trigger.closest(".panel")?.getBoundingClientRect();
-    const x = Math.max(panel ? panel.left + 8 : 8, r.right - w);
+    const x = trigger.closest(".folder-actions")?.getBoundingClientRect().left ?? Math.max(panel ? panel.left + 8 : 8, r.right - w);
     const y = r.bottom + h + 12 <= innerHeight ? r.bottom + 4 : r.top - h - 4;
     menu.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + "px";
     menu.style.top = Math.max(8, y) + "px";
@@ -203,7 +203,7 @@
       app.panelPositions.historyBoard = app.panelPositions.board;
     }
     app.classList.toggle("wide", Q.wide(key));
-    app.classList.remove("collapsed");
+    app.classList.remove("collapsed", "no-panel");
     $(".panel", app).inert = false;
     select(next);
     Q.swap(body, Q.panelContent(key, id, app.finishedTasks, app.library), direction, app.panelPositions[key] || 0);
@@ -381,6 +381,7 @@
       $("[data-submit]", form).click();
       return;
     }
+    if (app?.findKey?.(e)) return;
     if (e.key === "Escape") {
       if (bubble.matches(":popover-open")) return hideTip();
       if (e.target.closest(".decision-list:popover-open")) return;
@@ -575,8 +576,29 @@
       case "download":
         // These controls give their own progress feedback in examples.js.
         break;
+      case "rail":
+        app.classList.toggle("compact");
+        break;
+      case "decision":
+        go("decision");
+        break;
+      case "folderFiles":
+        show(app, "files");
+        break;
+      case "copyFolder": {
+        const link = $(".folder-link", app);
+        // Only preview the feedback. Do not put example paths on the clipboard.
+        $("svg", link).outerHTML = i("check", 15);
+        clearTimeout(link.restoreIcon);
+        link.restoreIcon = setTimeout(() => $("svg", link).outerHTML = i("folder", 15), 1200);
+        break;
+      }
+      case "openFolder":
+        feedback(app, "预览 · 打开工作目录", $(".folder-actions", app));
+        break;
       case "panel":
         $(".panel", app).inert = app.classList.toggle("collapsed");
+        app.classList.toggle("no-panel", app.classList.contains("collapsed"));
         break;
       case "back":
         if (!app) return;
