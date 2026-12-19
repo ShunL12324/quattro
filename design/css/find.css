@@ -117,7 +117,7 @@
   }
 }
 ::highlight(chat-hit) {
-  color: var(--ink);
+  color: var(--on-find-match);
   background-color: var(--find-match);
 }
 ::highlight(chat-active) {
@@ -132,7 +132,7 @@
   bottom: var(--u1);
   width: var(--indicator);
   border-radius: var(--round);
-  background: var(--find-active);
+  background: var(--find-indicator);
   pointer-events: none;
 }
 .own.find-current::before {

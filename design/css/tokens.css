@@ -51,6 +51,11 @@
   --bad: #eda29d;
   --warn: #dbc29c;
   --info: #b2c3da;
+  --find-match: #835509;
+  --on-find-match: #fff2a3;
+  --find-active: #ffdc36;
+  --on-find-active: #1f1904;
+  --find-indicator: var(--find-active);
   --violet: #c4bfda;
   --halo: #bbcce3;
   --mine: #2b2b2e;
@@ -159,6 +164,12 @@
   --bad: #9c383e;
   --warn: #855921;
   --info: #41587b;
+  --find-match: #ffec7c;
+  --on-find-match: #352000;
+  --find-active: #ff8c22;
+  --on-find-active: #221300;
+  /* The narrow current-row marker needs a deeper tone against paper. */
+  --find-indicator: #c14f00;
   --violet: #655389;
   --halo: #43597f;
   --mine: #eaeaed;
@@ -481,9 +492,6 @@
   /* 「银雕」 material shadows & engraved-metal surfaces */
   --tint: color-mix(in srgb, var(--accent) 7%, transparent);
   --tint-edge: color-mix(in srgb, var(--accent) 24%, transparent);
-  --find-match: color-mix(in srgb, var(--info) 22%, transparent);
-  --find-active: var(--info);
-  --on-find-active: var(--paper);
   --plane: inset 0 1px var(--rim), 0 0 0 1px var(--contact), 0 2px 5px var(--shade);
   --raised: inset 0 1px var(--light), inset 0 0 0 1px var(--rim), 0 0 0 1px var(--contact), 0 2px 3px var(--shade);
   --sunken: inset 0 1px 2px var(--shade), inset 0 0 0 1px var(--seam), 0 1px var(--rim);
