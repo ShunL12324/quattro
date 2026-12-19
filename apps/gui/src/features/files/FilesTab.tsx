@@ -11,7 +11,7 @@ import { Icon } from "../../design";
 import { arrive } from "../../design/motion";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { fileSize } from "../../lib/format";
-import { openDownload, reveal } from "../../lib/reveal";
+import { openDownload, openLocal, reveal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -303,6 +303,14 @@ function Tree({
       });
     } else {
       menuItems.push({ id: "preview", label: t("openPreview"), icon: "eye", onSelect: () => onFile(entry) });
+      // a file of this computer: with the app the system opens it with
+      if (!remote && inTauri)
+        menuItems.push({
+          id: "open",
+          label: t("common:action.openDefault"),
+          icon: "external",
+          onSelect: () => void openLocal(full),
+        });
     }
     menuItems.push({
       id: "copy-path",
@@ -442,10 +450,16 @@ function Preview({
     </button>
   ) : (
     inTauri && (
-      <button type="button" className="btn mini ghost" onClick={() => reveal(full)}>
-        <Icon name="folder" size={14} />
-        {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
-      </button>
+      <>
+        <button type="button" className="btn mini ghost" onClick={() => void openLocal(full)}>
+          <Icon name="external" size={14} />
+          {t("common:action.openDefault")}
+        </button>
+        <button type="button" className="btn mini ghost" onClick={() => reveal(full)}>
+          <Icon name="folder" size={14} />
+          {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
+        </button>
+      </>
     )
   );
   return (
@@ -477,7 +491,11 @@ function Preview({
               {
                 src: rawUrl,
                 name: entry.name,
-                open: remote ? () => void openDownload(rawUrl, entry.name) : inTauri ? () => reveal(full) : undefined,
+                open: remote
+                  ? () => void openDownload(rawUrl, entry.name)
+                  : inTauri
+                    ? () => void openLocal(full)
+                    : undefined,
               },
             ])
           }
