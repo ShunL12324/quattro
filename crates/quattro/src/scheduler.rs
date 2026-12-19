@@ -847,7 +847,12 @@ mod tests {
             let db = app.db();
             let chat = db.messages(g.id, 0, None, 100).unwrap();
             assert!(chat.iter().all(|m| m.id != note));
-            assert!(db.messages_matching(g.id, "token refresh", None, 100).unwrap().iter().all(|m| m.id != note));
+            assert!(
+                db.messages_matching(g.id, Some("token refresh"), None, None, 100)
+                    .unwrap()
+                    .iter()
+                    .all(|m| m.id != note)
+            );
             assert!(!db.unread_ids(g.id, 100).unwrap().contains(&note));
             assert!(db.last_shown_message_id(g.id).unwrap() < note);
             assert!(db.unseen(g.id, 0, "mira", 100, usize::MAX).unwrap().iter().all(|m| m.id != note));
