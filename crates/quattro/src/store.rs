@@ -1395,22 +1395,25 @@ impl Store {
     }
 
     /// The newest chat messages before `before` (app events left out) whose text or sender has `words`
-    /// in it, oldest first: the app's search across the whole history, beyond what it has loaded.
-    /// Case is ignored for ASCII letters; other scripts (Chinese) match as written.
+    /// in it and, with `sender`, sent by exactly that name; oldest first: the app's search across the
+    /// whole history, beyond what it has loaded. Case is ignored for ASCII letters in `words`; other
+    /// scripts (Chinese) match as written.
     pub fn messages_matching(
         &self,
         group_id: i64,
-        words: &str,
+        words: Option<&str>,
+        sender: Option<&str>,
         before: Option<i64>,
         limit: i64,
     ) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
-            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? AND kind NOT IN ('system', 'note') \
-             AND (instr(lower(text), lower(?)) > 0 OR instr(lower(sender), lower(?)) > 0) ORDER BY id DESC LIMIT ?) ORDER BY id",
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ?1 AND id < ?2 AND kind NOT IN ('system', 'note') \
+             AND (?3 IS NULL OR instr(lower(text), lower(?3)) > 0 OR instr(lower(sender), lower(?3)) > 0) \
+             AND (?4 IS NULL OR sender = ?4) ORDER BY id DESC LIMIT ?5) ORDER BY id",
         )?;
         let before = before.unwrap_or(i64::MAX);
         Ok(st
-            .query_map(params![group_id, before, words, words, limit], message_row)?
+            .query_map(params![group_id, before, words, sender, limit], message_row)?
             .collect::<rusqlite::Result<_>>()?)
     }
 
@@ -1995,13 +1998,37 @@ mod tests {
         say("virtual list moved", "system");
         let new = say("the VIRTUAL list again", "chat");
         let found = |w: &str, before| -> Vec<i64> {
-            s.messages_matching(g.id, w, before, 10).unwrap().iter().map(|m| m.id).collect()
+            s.messages_matching(g.id, Some(w), None, before, 10).unwrap().iter().map(|m| m.id).collect()
         };
         assert_eq!(found("virtual list", None), [old, new], "any case, app events left out");
         assert_eq!(found("跳转", None), [old]);
         assert_eq!(found("virtual list", Some(new)), [old], "pages back from `before`");
         assert_eq!(found("boss", None).len(), 7, "by sender too");
         assert!(found("100%_", None).is_empty(), "the words are plain text, not a pattern");
+    }
+
+    #[test]
+    fn a_search_can_keep_to_one_sender() {
+        let (s, g, _) = setup();
+        let say = |from: &str, t: &str, kind: &str| {
+            s.insert_message(g.id, from, t, &[], kind, &MessageExtra::default()).unwrap().id
+        };
+        let a1 = say("kai", "fixed the park timer", "chat");
+        let b1 = say("kaiser", "fixed the build", "chat");
+        let c1 = say("boss", "kai fixed it?", "chat");
+        say("kai", "fixed: a system note", "system");
+        let a2 = say("kai", "next: the search", "chat");
+        let a3 = say("kai", "fixed the search", "chat");
+        let found = |w: Option<&str>, from: Option<&str>, before| -> Vec<i64> {
+            s.messages_matching(g.id, w, from, before, 10).unwrap().iter().map(|m| m.id).collect()
+        };
+        assert_eq!(found(Some("fixed"), Some("kai"), None), [a1, a3], "words and sender both hold");
+        assert_eq!(found(Some("fixed"), None, None), [a1, b1, c1, a3], "without a sender, anyone's");
+        assert_eq!(found(None, Some("kai"), None), [a1, a2, a3], "the exact name only, chat only");
+        assert_eq!(found(None, Some("kai"), Some(a3)), [a1, a2], "pages back from `before`");
+        assert_eq!(s.messages_matching(g.id, None, Some("kai"), None, 2).unwrap().len(), 2, "the newest `limit`");
+        assert_eq!(found(None, Some("kai"), Some(a2)), [a1]);
+        assert!(found(None, Some("nobody"), None).is_empty(), "an unknown sender finds nothing");
     }
 
     #[test]
