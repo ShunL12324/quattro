@@ -138,13 +138,28 @@ export function GraphTab({ groupId }: { groupId: number }) {
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
 
+  // Where the list starts in the tab's scrolled content (the virtualizer's scrollMargin). Measured
+  // against the tab itself: offsetTop would count from the nearest positioned ancestor, above the
+  // member list and the tab bar, and put the drawn rows that far off (#809). Measured again when
+  // the header above the list changes height, and when the tab shows again after being hidden.
+  const hasList = commits.length > 0;
   useLayoutEffect(() => {
     const el = listRef.current;
-    if (!el) return;
-    const scroller = el.closest<HTMLElement>(".panel-tab");
+    const scroller = el?.closest<HTMLElement>(".panel-tab") ?? null;
     setScrollEl(scroller);
-    setScrollMargin(el.offsetTop);
-  }, [graph?.worktrees.length, graph?.roots.length]);
+    if (!el || !scroller) return;
+    const measure = () => {
+      // hidden (Activity): nothing to measure until it shows again
+      if (!scroller.clientHeight) return;
+      const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop;
+      setScrollMargin(Math.round(top + scroller.scrollTop));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(scroller);
+    for (const before of el.parentElement?.children ?? []) if (before !== el) watch.observe(before);
+    return () => watch.disconnect();
+  }, [hasList, graph?.root]);
 
   // Load page 1 whenever group, selected repo root, or live commit tips change.
   useEffect(() => {
