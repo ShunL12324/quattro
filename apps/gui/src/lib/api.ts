@@ -793,13 +793,15 @@ export class Api {
   /** A page of the group's messages: the newest ones between `after` and `before`; with `card`, only
    *  those that may name that card (an older daemon ignores it: the caller checks each message). */
   /** `q`: a search, the chat messages whose text or sender has these words (a daemon before 0.1.49
-   *  ignores it and gives the newest messages: the caller checks the words itself). */
+   *  ignores it and gives the newest messages: the caller checks the words itself). `sender`: exact
+   *  sender name filter (a daemon before #836 ignores it: the caller filters as well). */
   messages = (
     id: number,
-    opts: { after?: number; before?: number; limit?: number; card?: number; q?: string } = {},
+    opts: { after?: number; before?: number; limit?: number; card?: number; q?: string; sender?: string } = {},
   ) => {
     const q = new URLSearchParams();
     if (opts.q) q.set("q", opts.q);
+    if (opts.sender) q.set("sender", opts.sender);
     if (opts.card) q.set("card", String(opts.card));
     if (opts.after) q.set("after", String(opts.after));
     if (opts.before) q.set("before", String(opts.before));

@@ -158,11 +158,9 @@
     color: var(--dim);
   }
 
-  /* narrow group header keeps icon + count for DecisionPin and drops long folder link */
-  @container (max-width: 520px) {
-    .folder-link {
-      display: none;
-    }
+  /* React <Icon> wraps <svg> in .svgbox; match design/css/find.css's `.input-wrap > svg` tint */
+  .chat-find .input-wrap > .svgbox {
+    color: var(--dim);
   }
 
   @container (max-width: 398px) {

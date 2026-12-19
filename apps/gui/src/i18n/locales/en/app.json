@@ -26,11 +26,12 @@
     "decisions": "Your call · {{count}} waiting",
     "decisionList": "Questions waiting on you",
     "openFolder": "Open working folder",
+    "folderActions": "Working folder actions",
+    "viewFolderInFiles": "View working folder in Files",
     "copyPath": "Copy path",
     "pathCopied": "Path copied",
     "copyFailed": "Copy failed: {{error}}",
     "groupSettings": "Group settings",
-    "moreActions": "Group actions",
     "backToChat": "Back to conversation",
     "memberProfile": "Member profile",
     "resizePanel": "Resize side panel"

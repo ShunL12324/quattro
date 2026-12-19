@@ -26,11 +26,12 @@
     "decisions": "待你决定 · {{count}} 条",
     "decisionList": "待你决定的问题",
     "openFolder": "打开工作目录",
+    "folderActions": "工作目录操作",
+    "viewFolderInFiles": "在文件中查看工作目录",
     "copyPath": "复制路径",
     "pathCopied": "已复制路径",
     "copyFailed": "复制失败：{{error}}",
     "groupSettings": "群设置",
-    "moreActions": "群操作",
     "backToChat": "返回对话",
     "memberProfile": "成员详情",
     "resizePanel": "调整右侧面板宽度"
