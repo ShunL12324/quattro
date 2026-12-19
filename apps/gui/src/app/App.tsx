@@ -27,6 +27,7 @@ import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { actions, CACHED_VIEWS, ChatGroup, useStore } from "../lib/store";
 import { ConfirmHost } from "../ui/Confirm";
+import { NativeMenuGuard } from "../ui/nativeMenu";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
@@ -451,6 +452,8 @@ export default function App() {
       <ImageViewer />
       <RemoteRequests />
       <ConfirmHost />
+      {/* the WebView's own page menu never shows in the desktop app */}
+      {inTauri && <NativeMenuGuard />}
       <PaintWarmup />
     </div>
   );
