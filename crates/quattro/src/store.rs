@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     cwd TEXT NOT NULL,
-    chain_budget INTEGER NOT NULL DEFAULT 30,
+    chain_budget INTEGER NOT NULL DEFAULT 100,
     chain_used INTEGER NOT NULL DEFAULT 0,
     paused INTEGER NOT NULL DEFAULT 0,
     im_channel TEXT,
@@ -314,7 +314,17 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
 }
 
 /// Brings an older database up to the current schema.
+/// How many times members may wake each other before the boss speaks again (a group's default).
+pub const CHAIN_BUDGET: i64 = 100;
+
 fn migrate(conn: &Connection) -> Result<()> {
+    // version 1: the relay budget counts only members waking members, so the old default (30)
+    // moves to the new one; a group set to anything else keeps it
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version < 1 {
+        conn.execute("UPDATE groups SET chain_budget = ? WHERE chain_budget = 30", [CHAIN_BUDGET])?;
+        conn.execute_batch("PRAGMA user_version = 1;")?;
+    }
     // A delayed acknowledgement must never delete a later relay that reused its rowid.
     let schema: String =
         conn.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='relay_out'", [], |r| r.get(0))?;
@@ -600,7 +610,11 @@ impl Store {
     }
 
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
-        self.conn.execute("INSERT INTO groups (name, cwd, created_at) VALUES (?, ?, ?)", params![name, cwd, now()])?;
+        // given here: a database made before keeps the old column default
+        self.conn.execute(
+            "INSERT INTO groups (name, cwd, chain_budget, created_at) VALUES (?, ?, ?, ?)",
+            params![name, cwd, CHAIN_BUDGET, now()],
+        )?;
         self.group(self.conn.last_insert_rowid())
     }
 
@@ -1847,6 +1861,24 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn groups_at_the_old_relay_default_move_to_the_new_one_once() {
+        let s = Store::memory();
+        let a = s.create_group("a", ".").unwrap();
+        let b = s.create_group("b", ".").unwrap();
+        // as a database from before: the old default, and one set by hand
+        s.update_group(a.id, None, None, Some(30)).unwrap();
+        s.update_group(b.id, None, None, Some(12)).unwrap();
+        s.conn.execute_batch("PRAGMA user_version = 0;").unwrap();
+        migrate(&s.conn).unwrap();
+        assert_eq!(s.group(a.id).unwrap().chain_budget, CHAIN_BUDGET);
+        assert_eq!(s.group(b.id).unwrap().chain_budget, 12);
+        // once: a group the boss sets to 30 afterwards keeps it
+        s.update_group(a.id, None, None, Some(30)).unwrap();
+        migrate(&s.conn).unwrap();
+        assert_eq!(s.group(a.id).unwrap().chain_budget, 30);
+    }
 
     fn setup() -> (Store, Group, Member) {
         let s = Store::memory();
