@@ -6,6 +6,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import { iconMotion } from "../../design/helpers";
 import { animate, reveal } from "../../design/motion";
@@ -13,6 +14,7 @@ import { errorText, type Message } from "../../lib/api";
 import { sizesItself } from "../../lib/fieldSizing";
 import { askPrompt, plain } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "./Markdown";
 
 /** Supplementary text that can fold behind 查看说明: plain prose only. Anything with pictures, links,
@@ -180,14 +182,21 @@ export function Decision({
             el.style.height = `${el.scrollHeight}px`;
           }}
           onKeyDown={(e) => {
-            // Enter sends, Shift+Enter is a new line; never while an input method is choosing a word
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            // a decision cannot be taken back: Enter is a new line, Ctrl/⌘+Enter confirms (never
+            // while an input method is choosing a word)
+            if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.nativeEvent.isComposing) return;
             e.preventDefault();
             if (words) void confirm();
           }}
         />
       </label>
-      <button type="button" className="btn primary" disabled={!ready} onClick={confirm}>
+      <button
+        type="button"
+        className="btn primary"
+        disabled={!ready}
+        onClick={confirm}
+        {...tip(t("decision.confirmKey", { key: isMac ? "⌘" : "Ctrl" }))}
+      >
         {busy && <Icon name="stage-active" size={15} />}
         {busy ? t("decision.sending") : t("decision.confirm")}
       </button>
