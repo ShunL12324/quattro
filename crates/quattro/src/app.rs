@@ -605,13 +605,13 @@ impl App {
     }
 
     /// A note for the group's lead only, which wakes it (crate::alerts).
-    pub fn note_to_lead(&self, group_id: i64, notice: crate::coded::Notice) {
+    pub fn note_to_lead(&self, group_id: i64, text: &str) {
         let lead = match self.db().lead(group_id) {
             Ok(l) => l.name,
             Err(_) => return,
         };
-        let extra = MessageExtra { meta: Some(notice.meta()), note: true, ..MessageExtra::default() };
-        if let Err(e) = self.post_waking(group_id, SYSTEM, &notice.text, &extra, &[&lead]) {
+        let extra = MessageExtra { note: true, ..MessageExtra::default() };
+        if let Err(e) = self.post_waking(group_id, SYSTEM, text, &extra, &[&lead]) {
             eprintln!("quattro: a note to the lead failed: {e:#}");
         }
     }
