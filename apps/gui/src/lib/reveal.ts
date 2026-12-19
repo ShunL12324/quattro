@@ -1,5 +1,6 @@
-// Shows a file in the system's file manager (desktop app only); opens a file that is not on this
-// computer (a paired computer's, through the local daemon).
+// Opens a file of this computer with the system's default app, or shows it in the file manager
+// (desktop app only); opens a file that is not on this computer (a paired computer's, through the
+// local daemon).
 import { ApiError, errorText, inTauri } from "./api";
 import { actions } from "./store";
 
@@ -21,6 +22,12 @@ export async function openDownload(url: string, name: string) {
   } catch (e) {
     actions.fail(ApiError.from(String(e)).message);
   }
+}
+
+/** Opens a file of this computer with the app the system opens it with. */
+export async function openLocal(path: string) {
+  const { openPath } = await import("@tauri-apps/plugin-opener");
+  await openPath(path).catch((e) => actions.fail(errorText(e)));
 }
 
 export async function reveal(path: string) {
