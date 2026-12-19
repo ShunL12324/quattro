@@ -15,7 +15,7 @@ use tokio::sync::{Notify, mpsc};
 
 use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
-use crate::model::{BOSS, Event, Group, Member, Message, Run};
+use crate::model::{BOSS, Event, Group, Member, Message, Run, SYSTEM};
 use crate::prompts::{self, Vars, Wake};
 
 /// Unrouted chat shown as context in a wake prompt.
@@ -184,14 +184,21 @@ enum Budget {
     JustPaused(Group),
 }
 
-/// Messages from the boss always wake; agent-triggered runs spend the
-/// group's chain budget, which resets when the boss posts.
+/// Messages from the boss always wake. A member waking another (its own message) spends the
+/// group's chain budget, which resets when the boss posts; what the system wakes a member for (a
+/// card ready, a wake-up it set, a note for the lead, a message from another group) does not, but
+/// waits like the rest while the group is paused.
 fn check_budget(db: &crate::store::Store, group: &Group, pending: &[Message]) -> Result<Budget> {
     if pending.iter().any(|x| x.sender == BOSS) {
         return Ok(Budget::Allow);
     }
     if group.paused {
         return Ok(Budget::Deny);
+    }
+    // a member's name has no `@`: `lead@<group>` is another group's lead (crate::remote::relay)
+    let by_member = |x: &Message| x.sender != SYSTEM && !x.sender.contains('@');
+    if !pending.iter().any(by_member) {
+        return Ok(Budget::Allow);
     }
     if group.chain_used >= group.chain_budget {
         return Ok(if db.pause_chain(group.id)? { Budget::JustPaused(db.group(group.id)?) } else { Budget::Deny });
@@ -268,10 +275,18 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         im,
         boss_on: boss_device(app, group.id),
         library: app.library_for_wake(&member),
+        relay: member.is_lead.then(|| relay_line(app, group.id)).flatten(),
     });
     let mut turn = begin(app, member, group, run, system, prompt, None, 0);
     turn.reload = reload;
     Ok(Some(turn))
+}
+
+/// For the lead: how much of the relay budget is spent, once it is 70% or more.
+fn relay_line(app: &App, group_id: i64) -> Option<String> {
+    let g = app.db().group(group_id).ok()?;
+    (g.chain_budget > 0 && g.chain_used * 10 >= g.chain_budget * 7)
+        .then(|| prompts::relay(g.chain_used, g.chain_budget))
 }
 
 /// The paired computer the boss's latest message in the group came from (remote control).
@@ -798,6 +813,74 @@ mod tests {
         run(&app, &lead, failed("boom"));
         let all = app.db().unseen(g.id, 0, "lead", 1000, usize::MAX).unwrap();
         assert!(!all.iter().any(|m| m.kind == "note" && m.text.contains("lead's turn")));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// #card-819: only a member waking a member spends the relay budget; the lead sees it from 70%.
+    #[tokio::test]
+    async fn the_relay_budget_counts_members_waking_members() {
+        let home = std::env::temp_dir().join(format!("quattro-relay-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, lead, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            assert_eq!(g.chain_budget, 100, "the default");
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            let lead = db.create_member(g.id, "lead", true, &agy).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &agy).unwrap();
+            db.update_group(g.id, None, None, Some(3)).unwrap();
+            (g, lead, kai)
+        };
+        let start = |who: &Member| {
+            let member = app.db().member(who.id).unwrap();
+            prepare(&app, &member).unwrap()
+        };
+        let used = || app.db().group(g.id).unwrap().chain_used;
+
+        // the system waking members: a notice, a note for the lead, another group's lead
+        app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
+        assert!(start(&kai).is_some());
+        app.note_to_lead(g.id, "kai's turn failed: x");
+        assert!(start(&lead).is_some());
+        let from = serde_json::json!({ "group": "other", "lead": "lead", "computer": null });
+        app.relay_in(g.id, from, "hello from the other group", vec![], None).unwrap();
+        assert!(start(&lead).is_some());
+        assert_eq!(used(), 0, "nothing the system wakes for is counted");
+
+        // members waking members: counted, and the group pauses at the budget
+        for n in 1..=3 {
+            app.post(g.id, "lead", "@kai go on", &MessageExtra::default()).unwrap();
+            assert!(start(&kai).is_some());
+            assert_eq!(used(), n);
+        }
+        app.post(g.id, "lead", "@kai one more", &MessageExtra::default()).unwrap();
+        assert!(start(&kai).is_none(), "over the budget");
+        assert!(app.db().group(g.id).unwrap().paused);
+        // paused: a system wake waits too, until the boss speaks
+        app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
+        assert!(start(&kai).is_none());
+        app.post(g.id, BOSS, "carry on", &MessageExtra::default()).unwrap();
+        assert_eq!(used(), 0);
+        assert!(!app.db().group(g.id).unwrap().paused);
+        assert!(start(&kai).is_some());
+
+        // the lead's wake text names the budget from 70% (7 of 10), not below, not for others
+        app.db().update_group(g.id, None, None, Some(10)).unwrap();
+        let prompt_at = |n: i64, who: &Member| {
+            app.post(g.id, BOSS, "reset", &MessageExtra::default()).unwrap();
+            for _ in 0..n {
+                app.db().charge_chain(g.id).unwrap();
+            }
+            app.notify(g.id, crate::coded::Notice::reloaded(&who.name), &[&who.name]);
+            start(who).unwrap().prompt
+        };
+        assert!(prompt_at(7, &lead).contains("Relay budget: members have woken each other 7 of 10 times"));
+        assert!(!prompt_at(6, &lead).contains("Relay budget"));
+        assert!(!prompt_at(9, &kai).contains("Relay budget"));
+        app.db().update_group(g.id, None, None, Some(0)).unwrap();
+        assert!(!prompt_at(0, &lead).contains("Relay budget"), "0: members never wake each other; nothing to show");
         let _ = std::fs::remove_dir_all(&home);
     }
 

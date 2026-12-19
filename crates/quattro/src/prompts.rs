@@ -191,10 +191,24 @@ pub struct Wake<'a> {
     pub boss_on: Option<String>,
     /// The group library's index, or what changed in it since the member last looked (App::library_for_wake).
     pub library: Option<String>,
+    /// For the lead: the relay budget, once most of it is spent (`relay`).
+    pub relay: Option<String>,
+}
+
+/// The lead's line about the relay budget.
+pub fn relay(used: i64, budget: i64) -> String {
+    format!(
+        "Relay budget: members have woken each other {used} of {budget} times since the boss last spoke. At {budget} \
+         the team pauses until the boss speaks: bring the chain to a close, or tell the boss before it pauses.\n"
+    )
 }
 
 pub fn wake(w: &Wake) -> String {
     let mut s = format!("[quattro] You were woken up in \"{}\".\n\n## Team\n{}\n", w.group.name, format_team(w.team));
+    if let Some(r) = &w.relay {
+        s.push_str(r);
+        s.push('\n');
+    }
     s.push_str("## New messages (oldest first, ► = addressed to you)\n");
     for (m, mine) in w.messages {
         s.push_str(&format_message(m, *mine));
@@ -301,6 +315,7 @@ mod tests {
                 im: None,
                 boss_on,
                 library: None,
+                relay: None,
             })
         };
         let s = woken(Some("PC-1".into()));
