@@ -150,6 +150,7 @@
     "answered": "已答复",
     "answeredWith": "已答复 · {{choice}}",
     "yourAnswer": "你的答复",
-    "more": "查看说明"
+    "more": "查看说明",
+    "confirmKey": "确认 · {{key}}+Enter（Enter 换行）"
   }
 }

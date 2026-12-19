@@ -422,6 +422,7 @@ export interface Resources {
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
       "more": "Details";
+      "confirmKey": "Confirm · {{key}}+Enter (Enter starts a new line)";
     };
   };
   "common": {
