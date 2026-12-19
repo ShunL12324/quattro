@@ -14,8 +14,13 @@ export const chatMessageId = (groupId: number, id: number) => `g${groupId}-m${id
 
 /** Each open conversation's way to bring one of its messages into its drawn rows (its list is virtual:
  *  only the rows near the view are in the page). */
-const revealers = new Map<number, (id: number) => Promise<HTMLElement | null>>();
-export function registerReveal(groupId: number, reveal: (id: number) => Promise<HTMLElement | null>) {
+const revealers = new Map<number, (id: number, alive?: () => boolean) => Promise<HTMLElement | null>>();
+let focusSeq = 0;
+
+export function registerReveal(
+  groupId: number,
+  reveal: (id: number, alive?: () => boolean) => Promise<HTMLElement | null>,
+) {
   revealers.set(groupId, reveal);
   return () => {
     if (revealers.get(groupId) === reveal) revealers.delete(groupId);
@@ -24,20 +29,22 @@ export function registerReveal(groupId: number, reveal: (id: number) => Promise<
 
 /** Reveal a quoted message, decision or task reference, even outside the loaded history. */
 export async function focusChatMessage(groupId: number, id: number, behavior: ScrollBehavior) {
+  const seq = ++focusSeq;
+  const alive = () => seq === focusSeq && getState().active === groupId;
   let row = document.getElementById(chatMessageId(groupId, id));
   if (row) row.scrollIntoView({ block: "center", behavior });
   else {
     try {
       // older pages first when it is further back than the loaded history
-      await actions.loadThrough(groupId, id);
+      await actions.loadThrough(groupId, id, alive);
     } catch (err) {
-      actions.fail(errorText(err));
+      if (alive()) actions.fail(errorText(err));
       return;
     }
-    if (getState().active !== groupId) return;
-    row = (await revealers.get(groupId)?.(id)) ?? null;
+    if (!alive()) return;
+    row = (await revealers.get(groupId)?.(id, alive)) ?? null;
   }
-  if (!row || getState().active !== groupId || getState().view !== "chat") return;
+  if (!row || !alive() || getState().view !== "chat") return;
   row.focus({ preventScroll: true });
   return row;
 }

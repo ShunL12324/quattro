@@ -17,10 +17,13 @@ import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
 import {
   applyFindHighlights,
+  AT_END_THRESHOLD_PX,
   chatFind,
   clearFindHighlights,
   getChatFind,
+  nextJumpLatestState,
   registerChatScroll,
+  resolveDisplayedHitId,
   type ScrollBookmark,
   useChatFind,
 } from "./chatFind";
@@ -43,8 +46,6 @@ const USER_SCROLL_GRACE_MS = 200;
 const REVEAL_GRACE_MS = 1000;
 /** Keys that scroll the history list directly. */
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
-/** Scroll distance above the newest message before "回到最新" appears (matches header height). */
-const LATEST_REVEAL_PX = 48;
 const EMPTY_IDS = new Set<number>();
 
 /** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
@@ -89,23 +90,27 @@ export function ChatView({ groupId }: { groupId: number }) {
   // decisions answered with an option (the answer's `choice`) or in words (the boss's first reply to it),
   // and the last message of each turn (its summary goes under that one). An answer that only says the
   // option ("B: label", as the daemon words a bare pick) shows in place on its decision, not again as a bubble.
-  const { choices, replies, lastOfRun, shown } = useMemo(() => {
+  const { choices, replies, lastOfRun, shown, foldedToAsk } = useMemo(() => {
     const choices = new Map<number, string>();
     const replies = new Map<number, string>();
     const runs = new Map<number, number>();
     const folded = new Set<number>();
+    const foldedToAsk = new Map<number, number>();
     for (const m of messages) {
       if (m.answer) {
         choices.set(m.answer.ask, m.answer.choice);
         const label = byId.get(m.answer.ask)?.ask?.options.find((o) => o.id === m.answer!.choice)?.label;
-        if (label && m.text === `${m.answer.choice}: ${label}` && !m.attachments.length) folded.add(m.id);
+        if (label && m.text === `${m.answer.choice}: ${label}` && !m.attachments.length) {
+          folded.add(m.id);
+          foldedToAsk.set(m.id, m.answer.ask);
+        }
       } else if (m.sender === "boss" && m.reply_to && m.text && byId.get(m.reply_to)?.kind === "ask") {
         if (!replies.has(m.reply_to)) replies.set(m.reply_to, m.text);
       }
       if (m.run_id && m.sender !== "boss" && m.kind !== "system") runs.set(m.run_id, m.id);
     }
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
-    return { choices, replies, lastOfRun: new Set(runs.values()), shown };
+    return { choices, replies, lastOfRun: new Set(runs.values()), shown, foldedToAsk };
   }, [messages, byId]);
   // the boss's latest message: the ones before it keep their receipt line without the readers
   const lastOwn = useMemo(() => {
@@ -145,11 +150,15 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   const find = useChatFind();
   const findHere = find.groupId === groupId;
-  const findCurrentId = findHere ? (find.hits[find.index]?.id ?? null) : null;
+  const rawCurrentId = findHere ? (find.hits[find.index]?.id ?? null) : null;
+  const findCurrentId = rawCurrentId !== null ? resolveDisplayedHitId(rawCurrentId, foldedToAsk) : null;
   const findTerm = findHere ? find.query.trim().toLowerCase() : "";
   const findHitIds = useMemo(
-    () => (findHere && find.hits.length ? new Set(find.hits.map((m) => m.id)) : EMPTY_IDS),
-    [findHere, find.hits],
+    () =>
+      findHere && find.hits.length
+        ? new Set(find.hits.map((m) => resolveDisplayedHitId(m.id, foldedToAsk)))
+        : EMPTY_IDS,
+    [findHere, find.hits, foldedToAsk],
   );
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -230,6 +239,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   const lastSize = useRef<{ width: number; height: number } | null>(null);
   const holdUntil = useRef(-Infinity);
   const revealing = useRef(0);
+  const revealGen = useRef(0);
   const cancelResize = useRef<(() => void) | null>(null);
   const scheduleResizeSync = useRef<(() => void) | null>(null);
 
@@ -256,26 +266,22 @@ export function ChatView({ groupId }: { groupId: number }) {
     if (resizing.current?.mode === "end") return;
     const offset = virtualizer.scrollOffset ?? 0;
     const gap = Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
-    if (gap <= 4) {
-      if (showLatestRef.current) {
-        showLatestRef.current = false;
-        setShowLatest(false);
-      }
-      if (awayUnreadRef.current > 0 || awayMentionRef.current) {
-        awayUnreadRef.current = 0;
-        awayMentionRef.current = false;
-        setAwayUnread(0);
-        setAwayMention(false);
-      }
-    } else if (gap > LATEST_REVEAL_PX || awayUnreadRef.current > 0) {
-      if (!showLatestRef.current) {
-        showLatestRef.current = true;
-        setShowLatest(true);
-      }
+    const next = nextJumpLatestState(gap, showLatestRef.current, awayUnreadRef.current);
+    if (next.show !== showLatestRef.current) {
+      showLatestRef.current = next.show;
+      setShowLatest(next.show);
+    }
+    if (next.resetUnread && (awayUnreadRef.current > 0 || awayMentionRef.current)) {
+      awayUnreadRef.current = 0;
+      awayMentionRef.current = false;
+      setAwayUnread(0);
+      setAwayMention(false);
     }
   }, [virtualizer]);
 
   const scrollToEnd = useCallback(() => {
+    revealGen.current += 1;
+    virtualizer.cancelScroll();
     cancelResize.current?.();
     const el = scroller.current;
     atEnd.current = true;
@@ -297,7 +303,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     const el = scroller.current;
     if (!el) return { atEnd: atEnd.current };
     const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
-    if (atEnd.current || gap <= 4) return { atEnd: true };
+    if (atEnd.current || gap <= AT_END_THRESHOLD_PX) return { atEnd: true };
     const top = el.getBoundingClientRect().top;
     const stream = streamRef.current;
     if (stream) {
@@ -318,6 +324,8 @@ export function ChatView({ groupId }: { groupId: number }) {
         scrollToEnd();
         return;
       }
+      revealGen.current += 1;
+      virtualizer.cancelScroll();
       cancelResize.current?.();
       holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
       const el = scroller.current;
@@ -339,11 +347,12 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (alignRow()) return;
       const idx = latest.current.findIndex((r) => r.key === mark.key);
       if (idx < 0) return;
+      const gen = revealGen.current;
       revealing.current += 1;
       virtualizer.scrollToIndex(idx, {
         align: "start",
         onSettled: () => {
-          alignRow();
+          if (revealGen.current === gen) alignRow();
           revealing.current = Math.max(0, revealing.current - 1);
           holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
         },
@@ -411,6 +420,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       if (!raf) raf = requestAnimationFrame(sync);
     };
     const onUserInput = () => {
+      revealGen.current += 1;
       holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
       if (resizing.current) cancel();
     };
@@ -422,7 +432,7 @@ export function ChatView({ groupId }: { groupId: number }) {
     const follow = () => {
       if (resizing.current?.mode === "end") return;
       const offset = virtualizer.scrollOffset ?? 0;
-      const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= 2;
+      const end = virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0) <= AT_END_THRESHOLD_PX;
       if (end !== atEnd.current) {
         atEnd.current = end;
         el.style.overflowAnchor = end ? "none" : "auto";
@@ -612,11 +622,13 @@ export function ChatView({ groupId }: { groupId: number }) {
   // A message asked for from elsewhere (a quote, the pin, the palette, in-chat find): its row is
   // brought into the drawn range; a folded event opens its run.
   const revealRow = useCallback(
-    (id: number) => {
+    (id: number, alive?: () => boolean) => {
+      const gen = ++revealGen.current;
+      const isAlive = () => revealGen.current === gen && (alive ? alive() : true);
       cancelResize.current?.();
       holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
       revealing.current += 1;
-      return reveal(virtualizer, latest.current, id, groupId, byIdRef.current).finally(() => {
+      return reveal(virtualizer, latest.current, id, groupId, byIdRef.current, isAlive).finally(() => {
         revealing.current = Math.max(0, revealing.current - 1);
         holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
         syncLatest();
@@ -741,13 +753,14 @@ function DayLine({ m }: { m: Message }) {
   return <div className="notice day">{t("dayTime", { day: dayLabel(m.created_at), time: hhmm(m.created_at) })}</div>;
 }
 
-/** Scrolls message `id`'s row into view and resolves with its element (null if not loaded). */
+/** Scrolls message `id`'s row into view and resolves with its element (null if not loaded or cancelled). */
 function reveal(
   virtualizer: Virtualizer<HTMLDivElement, Element>,
   rows: Row[],
   id: number,
   groupId: number,
   byId?: Map<number, Message>,
+  alive: () => boolean = () => true,
 ): Promise<HTMLElement | null> {
   let targetId = id;
   let index = rows.findIndex((r) => rowHas(r, targetId));
@@ -770,19 +783,21 @@ function reveal(
   // The list scrolls to the row by its sizes as they were when it started; the rows drawn on the way
   // may measure differently from their estimates, so the drawn row is centred by its place in the
   // page once it is there (the rows in view then hold still, by the browser's scroll anchoring). A
-  // scroll that ends before the row is drawn (another scroll took over, the rows moved under it) is
-  // asked again.
+  // scroll that ends before the row is drawn is retried unless it was superseded (`!alive()`).
   return new Promise((resolve) => {
-    const attempt = (left: number) =>
+    const attempt = (left: number) => {
+      if (!alive()) return resolve(null);
       virtualizer.scrollToIndex(index, {
         align: "center",
         onSettled: () => {
+          if (!alive()) return resolve(null);
           const el = found();
           if (!el && left > 0) return attempt(left - 1);
           el?.scrollIntoView({ block: "center" });
           resolve(el);
         },
       });
+    };
     attempt(3);
   });
 }

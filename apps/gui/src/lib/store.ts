@@ -630,21 +630,34 @@ export const actions = {
     set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
   },
 
-  /** Loads older pages until message `messageId` is in the list (a related message far back). */
-  async loadThrough(id: number, messageId: number) {
-    while (state.active === id && (state.messages[id]?.[0]?.id ?? 0) > messageId) {
-      if (!(await actions.loadOlder(id, 1000))) return;
+  /** Loads older pages until message `messageId` is in the list (a related message far back).
+   *  Shares any in-flight `loadOlder` for the same group and stops as soon as `alive()` turns false. */
+  async loadThrough(id: number, messageId: number, alive: () => boolean = () => true) {
+    while (alive() && state.active === id && (state.messages[id]?.[0]?.id ?? 0) > messageId) {
+      const pending = olderInFlight.get(id);
+      const more = pending ? await pending : await actions.loadOlder(id, 1000);
+      if (!more) return;
     }
   },
 
   async loadOlder(id: number, limit = 100) {
+    const existing = olderInFlight.get(id);
+    if (existing) return existing;
     const list = state.messages[id] ?? [];
     const api = state.api;
     if (!list.length || !api) return false;
-    const older = await api.messages(id, { before: list[0].id, limit });
-    if (!older.length || state.api !== api || !state.groups.some((g) => g.id === id)) return false;
-    set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
-    return true;
+    const request = api
+      .messages(id, { before: list[0].id, limit })
+      .then((older) => {
+        if (!older.length || state.api !== api || !state.groups.some((g) => g.id === id)) return false;
+        set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
+        return true;
+      })
+      .finally(() => {
+        if (olderInFlight.get(id) === request) olderInFlight.delete(id);
+      });
+    olderInFlight.set(id, request);
+    return request;
   },
 
   /** A library document in the 资料 tab (a `lib:` link). */
@@ -671,6 +684,8 @@ export const actions = {
 };
 
 const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
+/** At most one in-flight `loadOlder` page request per group, shared by concurrent `loadThrough` callers. */
+const olderInFlight = new Map<number, Promise<boolean>>();
 
 function applyEvent(e: DaemonEvent) {
   switch (e.kind) {
