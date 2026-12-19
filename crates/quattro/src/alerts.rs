@@ -12,7 +12,6 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::app::App;
-use crate::coded::Notice;
 use crate::model::Member;
 
 /// Context use (percent of the model's window) that is told, and below which that clears.
@@ -46,16 +45,16 @@ fn key(member: &Member, kind: &str) -> String {
 }
 
 /// Tells the member's lead, once for this problem (`what` tells one from another).
-fn tell(app: &App, member: &Member, kind: &str, what: &str, notice: Notice) {
+fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
     if member.is_lead || !app.told.first(&key(member, kind), what) {
         return;
     }
-    app.note_to_lead(member.group_id, notice);
+    app.note_to_lead(member.group_id, &note);
 }
 
 /// A member's turn failed (`log`: the run's log).
 pub fn failed(app: &App, member: &Member, error: &str, log: &str) {
-    tell(app, member, "failed", error, Notice::lead_member_failed(&member.name, error, log));
+    tell(app, member, "failed", error, member_failed(&member.name, error, log));
 }
 
 /// A member's turn ended well: what was told about its failures and retries is done with.
@@ -69,7 +68,7 @@ pub fn turn_ok(app: &App, member: &Member, retried: u32) {
 /// The engine retried an API error (`count`: retries so far this turn).
 pub fn retried(app: &App, member: &Member, count: u32, error: &str) {
     if count == RETRIES {
-        tell(app, member, "retry", "", Notice::lead_member_retrying(&member.name, count, error));
+        tell(app, member, "retry", "", member_retrying(&member.name, count, error));
     }
 }
 
@@ -80,7 +79,7 @@ pub fn context(app: &App, member: &Member, used: i64, size: i64) {
     }
     let pct = used * 100 / size;
     if pct >= CONTEXT_FULL {
-        tell(app, member, "context", "", Notice::lead_context_full(&member.name, pct));
+        tell(app, member, "context", "", context_full(&member.name, pct));
     } else if pct < CONTEXT_CLEAR {
         app.told.clear(&key(member, "context"));
     }
@@ -103,8 +102,42 @@ pub fn engine_limited(app: &App, engine: &str, limited: bool, until: Option<&str
         if affected.is_empty() || lead.engine == engine || !app.told.first(&k, until.unwrap_or("")) {
             continue;
         }
-        app.note_to_lead(g.id, Notice::lead_engine_limited(engine, until, &affected));
+        app.note_to_lead(g.id, &engine_out(engine, until, &affected));
     }
+}
+
+// ---------------------------------------------------------------- what the lead reads
+// (English, as the rest of the wake prompt; the app never shows these, so they have no notice code)
+
+fn member_failed(member: &str, error: &str, log: &str) -> String {
+    let log_line = if log.is_empty() { String::new() } else { format!(", its run log is {log}") };
+    format!(
+        "[for you only] {member}'s turn failed: {error}. Its messages are kept. To carry on: message @{member} \
+             (that wakes it again), or ask the boss to retry it; `quattro team` shows its state{log_line}."
+    )
+}
+
+fn member_retrying(member: &str, count: u32, error: &str) -> String {
+    format!(
+        "[for you only] {member}'s engine has retried API errors {count} times in its current turn \
+             (last: {error}). It goes on by itself; if it then fails you are told."
+    )
+}
+
+fn context_full(member: &str, pct: i64) -> String {
+    format!(
+        "[for you only] {member}'s context is {pct}% full. It may compact or lose earlier details: keep its \
+             next tasks small and self-contained."
+    )
+}
+
+fn engine_out(engine: &str, until: Option<&str>, members: &[&str]) -> String {
+    let back = until.map(|u| format!(" until {u}")).unwrap_or_default();
+    format!(
+        "[for you only] {engine} has used up its allowance{back}: {} cannot work until then. Give urgent work \
+             to members on another engine.",
+        members.join(", ")
+    )
 }
 
 #[cfg(test)]
