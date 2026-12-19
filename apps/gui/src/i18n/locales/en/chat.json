@@ -157,6 +157,7 @@
     "answered": "Answered",
     "answeredWith": "Answered · {{choice}}",
     "yourAnswer": "Your answer",
-    "more": "Details"
+    "more": "Details",
+    "confirmKey": "Confirm · {{key}}+Enter (Enter starts a new line)"
   }
 }

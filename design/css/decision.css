@@ -178,9 +178,10 @@
   visibility: visible;
 }
 
+/* the button stays level with the box's last line as a longer reply grows it */
 .decision-foot {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--u4);
 }
 
