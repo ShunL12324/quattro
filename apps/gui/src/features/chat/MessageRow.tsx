@@ -291,7 +291,7 @@ export const MessageRow = memo(function MessageRow({
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api);
   const row = useRef<RowEl>(null);
-  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number; text?: string } | null>(null);
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
@@ -313,9 +313,10 @@ export const MessageRow = memo(function MessageRow({
     </time>
   );
 
-  const copyMessage = async () => {
+  // `text`: what was selected in this message when its menu opened; 复制 then copies that alone
+  const copyMessage = async (text?: string) => {
     try {
-      await navigator.clipboard.writeText(askPrompt(m));
+      await navigator.clipboard.writeText(text || askPrompt(m));
       setCopied((n) => n + 1);
     } catch (e) {
       actions.fail(String((e as Error).message || t("message.copyFailed")));
@@ -325,7 +326,9 @@ export const MessageRow = memo(function MessageRow({
   const openContext = (e: React.MouseEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("input, textarea")) return;
     e.preventDefault();
-    setMenuPos({ x: e.clientX, y: e.clientY });
+    const sel = window.getSelection();
+    const text = sel && !sel.isCollapsed && row.current?.contains(sel.anchorNode) ? sel.toString().trim() : "";
+    setMenuPos({ x: e.clientX, y: e.clientY, text });
   };
 
   const keyContext = (e: React.KeyboardEvent<HTMLElement>) => {
@@ -348,7 +351,7 @@ export const MessageRow = memo(function MessageRow({
       label: t("message.copy"),
       icon: "copy",
       key: "C",
-      onSelect: () => void copyMessage(),
+      onSelect: () => void copyMessage(menuPos?.text),
     },
   ];
   if (m.attachments.length > 0 && api) {
