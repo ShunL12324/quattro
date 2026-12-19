@@ -120,7 +120,7 @@ fn member_failed(member: &str, error: &str, log: &str) -> String {
 fn member_retrying(member: &str, count: u32, error: &str) -> String {
     format!(
         "[for you only] {member}'s engine has retried API errors {count} times in its current turn \
-             (last: {error}). It goes on by itself; if it then fails you are told."
+             (last: {error}). It goes on by itself; you will be notified if it fails."
     )
 }
 

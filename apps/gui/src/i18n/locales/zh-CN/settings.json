@@ -5,7 +5,7 @@
     "appearance": "外观与语言",
     "notifications": "通知",
     "channels": "消息通道",
-    "remote": "已配对电脑",
+    "remote": "远程控制",
     "updates": "更新",
     "about": "关于",
     "engines": "引擎"
@@ -30,7 +30,7 @@
     "install": "更新并重启",
     "auto": "自动检查更新",
     "autoHelp": "启动时和之后每 6 小时检查一次；有新版本时标题栏会出现提示",
-    "note": "更新会先下载，安装后重启应用。成员手上的这一轮不会被打断：做完之后，由新版本的后台接着处理。",
+    "note": "更新会先下载，安装后重启应用。成员手上的这一轮不会被打断：完成后，由新版后台服务继续处理。",
     "status": {
       "checking": "正在检查…",
       "latest": "已是最新版本 · {{time}} 检查",
@@ -38,12 +38,12 @@
       "downloading": "下载中",
       "downloadingPercent": "下载中 {{percent}}%",
       "restarting": "正在安装并重启…",
-      "failed": "没能完成：{{error}}",
+      "failed": "更新失败：{{error}}",
       "never": "还没检查过"
     }
   },
   "appearance": {
-    "title": "外观",
+    "title": "外观与语言",
     "language": "语言",
     "followSystem": "跟随系统",
     "theme": "主题",
@@ -92,7 +92,7 @@
     "notFound": "在 PATH 里找不到这个程序",
     "required": "Quattro 必需，不能改",
     "user": "你加的",
-    "fromDaemon": "来自后台的环境",
+    "fromDaemon": "来自后台服务的环境",
     "cwd": "在 {{cwd}} 里运行",
     "masked": "密钥已隐藏",
     "hint": "新会话用新的启动指令；正在运行的成员在下次启动时才换。",
@@ -107,12 +107,12 @@
     "works": "引擎可用",
     "notWorking": "已保存，但用这个命令引擎仍不可用：{{error}}",
     "notes": {
-      "launch_note_claude_model": "成员设了模型和思考强度时，才会加上 --model 和 --effort。",
+      "launch_note_claude_model": "成员设了模型和推理强度时，才会加上 --model 和 --effort。",
       "launch_note_claude_resume": "只是被唤醒的会话（claude --bg --resume <session> -- <message>）沿用它启动时的参数。",
       "launch_note_claude_env": "环境变量经会话的设置文件（--settings）传入，会话里的工具都能读到。",
-      "launch_note_codex_shared": "所有 Codex 成员共用一个 app-server；每个成员的目录、模型和思考强度随各自的会话传入。",
+      "launch_note_codex_shared": "所有 Codex 成员共用一个 app-server；每个成员的目录、模型和推理强度随各自的会话传入。",
       "launch_note_codex_restart": "正在运行的 app-server 沿用原来的命令，下次启动才换（没有 Codex 成员在工作时它会停下）。",
-      "launch_note_agy_model": "模型（含思考强度）在会话打开后才选定。",
+      "launch_note_agy_model": "模型（含推理强度）在会话打开后才选定。",
       "launch_note_agy_restart": "正在运行的 agent 进程沿用原来的命令，下次启动才换。"
     }
   },
@@ -142,7 +142,7 @@
     "desktop": "桌面版",
     "app": "应用版本",
     "browser": "（浏览器）",
-    "daemon": "后台版本",
+    "daemon": "后台服务版本",
     "notConnected": "没有连上",
     "source": "项目仓库"
   },
@@ -200,13 +200,13 @@
       "join": "连接",
       "noneNearby": "这个 Wi-Fi 下没找到打开了远程控制的电脑。可以直接输入它的地址（显示在加入码旁边）。",
       "pairing": "正在连接…",
-      "forget": "忘记",
+      "forget": "移除",
       "state": {
         "connecting": "正在连接…",
         "waiting_approval": "等对方在那台电脑上点允许",
         "online": "已连接",
         "offline": "离线",
-        "failed": "没能连接"
+        "failed": "连接失败"
       },
       "error": {
         "not_found": "没找到用这个码的电脑",
@@ -214,7 +214,7 @@
         "code_expired": "加入码过期了，或对方没及时点允许",
         "denied": "对方拒绝了",
         "revoked": "对方已经移除了这台电脑",
-        "unreachable": "连不上那台电脑。请确认它没睡着、在同一个 Wi-Fi 下，并且打开了远程控制。",
+        "unreachable": "无法连接该电脑。请确认对方未休眠、处于同一 Wi-Fi 且已开启远程控制。",
         "other_network": "那台电脑可能在另一个网络上，请把两台电脑连到同一个 Wi-Fi。"
       },
       "codeHint": "XXXX-XXXX-XXXX",
@@ -223,7 +223,7 @@
     "prompt": {
       "title": "{{name}} 想连接这台电脑",
       "body": "{{os}} · {{address}}，在你的 Wi-Fi 下。",
-      "rights": "允许后，它可以以你的身份查看和使用这台电脑上的群：看消息、发言、回决定、改看板。它不能删群、不能用 IM，也不能改远程控制。"
+      "rights": "允许后，对方可以你的身份查看和使用这台电脑上的群：阅读消息、发言、答复决定、修改任务。不能删除群、不能使用消息通道，也不能修改远程控制设置。"
     }
   }
 }

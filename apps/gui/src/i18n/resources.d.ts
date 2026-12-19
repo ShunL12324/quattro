@@ -2,11 +2,11 @@
 // Every key with its English text as a literal type, so i18next checks {{placeholder}} arguments.
 export interface Resources {
   "activity": {
-    "preparing": "Getting ready";
+    "preparing": "Preparing";
     "thinking": "Thinking";
     "editingFiles": "Editing files";
     "musing": "Working it out";
-    "interrupted": "Interrupted: the daemon stopped";
+    "interrupted": "Interrupted: background service stopped";
     "log": {
       "added": "Created {{path}}";
       "deleted": "Deleted {{path}}";
@@ -17,16 +17,16 @@ export interface Resources {
   };
   "app": {
     "shell": {
-      "reconnecting": "Lost the connection to the daemon. Reconnecting…";
-      "bootFailed": "The daemon did not start";
+      "reconnecting": "Lost connection to the background service. Reconnecting…";
+      "bootFailed": "Background service failed to start";
       "loadingGroups": "Loading groups…";
       "firstGroup": {
         "title": "Start with a group";
         "body": "A group is one project. The lead recruits members as the work needs them.";
       };
-      "draining": "Switching to the new daemon: members finish the turn they are on, then the new one carries on.";
-      "drainingShort": "Switching to the new daemon…";
-      "bootHelp": "Retry starting the daemon, or quit and reopen Quattro.";
+      "draining": "Switching to the new background service: members finish their current turn, then the new service takes over.";
+      "drainingShort": "Switching to the new background service…";
+      "bootHelp": "Retry starting the background service, or quit and reopen Quattro.";
       "bootDetail": "Error details";
       "copyError": "Copy error";
       "copiedError": "Copied";
@@ -42,7 +42,7 @@ export interface Resources {
       "togglePanel": "Show / hide the side panel ({{keys}})";
       "decisions": "Your call · {{count}} waiting";
       "decisionList": "Questions waiting on you";
-      "openFolder": "Open project folder";
+      "openFolder": "Open working folder";
       "copyPath": "Copy path";
       "pathCopied": "Path copied";
       "copyFailed": "Copy failed: {{error}}";
@@ -58,7 +58,7 @@ export interface Resources {
       "groups": "Groups";
       "thisComputer": "This computer";
       "noGroups": "No groups yet";
-      "pairedComputers": "Paired computers";
+      "pairedComputers": "Remote control";
       "machineList": "Groups by computer";
       "newGroup": "New group ({{keys}})";
       "newGroupHere": "New group on {{where}}";
@@ -87,15 +87,16 @@ export interface Resources {
       };
     };
     "palette": {
-      "placeholder": "Search groups, members, tasks, messages and library";
+      "placeholder": "Search groups, members, tasks, messages and knowledge";
       "noMatch": "No matches";
       "currentGroup": "Current group";
       "settings": "Settings";
       "chat": "Chat";
       "tasks": "Tasks";
       "changes": "Changes";
+      "commits": "Commits";
       "files": "Files";
-      "library": "Library";
+      "library": "Knowledge";
       "groupSettings": "Group settings";
       "categories": {
         "label": "Search categories";
@@ -104,13 +105,13 @@ export interface Resources {
         "members": "Members";
         "tasks": "Tasks";
         "messages": "Messages";
-        "library": "Library";
+        "library": "Knowledge";
       };
       "kind": {
         "group": "Group";
         "member": "Member";
         "task": "Task";
-        "library": "Library";
+        "library": "Knowledge";
         "panel": "Panel";
         "settings": "Settings";
         "command": "Command";
@@ -121,7 +122,7 @@ export interface Resources {
         "members": "Members";
         "tasks": "Tasks";
         "messages": "Messages";
-        "library": "Library";
+        "library": "Knowledge";
       };
       "keys": {
         "select": "Select";
@@ -163,7 +164,7 @@ export interface Resources {
       "zoomOut": "Zoom out (-)";
       "fit": "Fit to window (0)";
       "actual": "Actual size";
-      "openExternal": "Open with the system's app";
+      "openExternal": "Open with default app";
       "failed": "This image could not be loaded";
     };
     "inbox": {
@@ -242,12 +243,12 @@ export interface Resources {
       "after": "After";
     };
     "graph": {
-      "title": "Git graph";
+      "title": "Commit history";
       "empty": "No commits yet";
-      "loading": "Loading commit graph…";
+      "loading": "Loading commit history…";
       "loadMore": "Load more commits";
       "loadingMore": "Loading…";
-      "refresh": "Refresh commit graph";
+      "refresh": "Refresh commit history";
       "repo": "Repository";
       "copyShort": "Copy short hash";
       "copyFull": "Copy full hash";
@@ -265,7 +266,7 @@ export interface Resources {
     "emptyTitle": "Start the conversation";
     "empty": "Say what you need — the lead takes it from there.";
     "startMessage": "Write the first message";
-    "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.";
+    "paused": "Members reached their relay limit, so the team paused. Send a message to continue.";
     "dayTime": "{{day}} · {{time}}";
     "message": {
       "actions": "Message actions";
@@ -276,7 +277,7 @@ export interface Resources {
       "via": "via {{channel}}";
       "viaVoice": "{{channel}} voice";
       "pushedTo": "Sent to {{channel}}";
-      "saveToLibrary": "Save the attached files to the group library";
+      "saveToLibrary": "Save attached files to the knowledge base";
       "viewMember": "View {{name}}'s profile";
     };
     "readMark": {
@@ -298,7 +299,7 @@ export interface Resources {
     "composer": {
       "placeholder": "Message";
       "everyone": "Everyone (rarely needed)";
-      "busy": "busy";
+      "busy": "working";
       "pastedImage": "pasted-image.png";
       "notDelivered": "Not delivered";
       "replyingTo": "Replying to";
@@ -324,22 +325,22 @@ export interface Resources {
     };
     "file": {
       "open": "{{name}} · click to open";
-      "save": "Save to the group library";
+      "save": "Save to knowledge base";
       "preview": "Preview image";
       "copyPath": "Copy path";
       "actions": "Attachment actions";
     };
     "markdown": {
       "openTask": "Open task #{{id}} {{title}}";
-      "openLibrary": "Open {{name}} in the group library";
+      "openLibrary": "Open {{name}} in the knowledge base";
     };
     "relay": {
       "from": "from";
       "open": "Open this group";
       "delivered": "Delivered";
-      "sent": "Sent to that computer";
+      "sent": "Sent to the paired computer";
       "held": "Waits until {{computer}} is back";
-      "failed": "Not delivered: {{error}}";
+      "failed": "Delivery failed: {{error}}";
       "openNamed": "Open the source group {{group}}";
       "fromNamed": "From {{group}}";
     };
@@ -377,7 +378,7 @@ export interface Resources {
       "files_one": "{{count}} file";
       "files_other": "{{count}} files";
       "recent": "Show the latest steps";
-      "preparing": "Getting ready";
+      "preparing": "Preparing";
       "steps_one": "{{count}} step";
       "steps_other": "{{count}} steps";
       "usage": {
@@ -412,7 +413,7 @@ export interface Resources {
       "label": "A decision waiting on you";
       "waiting": "Your call";
       "options": "Options";
-      "recommended": "Suggested";
+      "recommended": "Recommended";
       "otherReply": "Or type another reply…";
       "confirm": "Confirm";
       "sending": "Sending your answer";
@@ -493,7 +494,7 @@ export interface Resources {
     };
   };
   "errors": {
-    "library_too_large": "Library files can be up to 64 MiB. Send larger files as attachments.";
+    "library_too_large": "Knowledge base files can be up to 64 MiB. Send larger files as attachments.";
     "message_too_large": "Message exceeds 2 MiB. Send the content as an attachment.";
     "group_name_empty": "The group needs a name.";
     "message_empty": "The message is empty.";
@@ -502,7 +503,7 @@ export interface Resources {
     "lead_not_dismissable": "The lead can't be dismissed.";
     "engine_unknown": "Unknown engine “{{engine}}”.";
     "engine_required": "Pick an engine.";
-    "dir_empty": "Enter the project folder.";
+    "dir_empty": "Enter the working folder.";
     "home_missing": "The home folder could not be found.";
     "dir_invalid": "This path is not valid: {{path}}";
     "dir_not_folder": "This is not a folder: {{path}}";
@@ -512,49 +513,49 @@ export interface Resources {
     "launch_env_name": "Not a valid variable name: {{name}}";
     "launch_args_quote": "An unpaired {{quote}} in the arguments";
     "dir_not_found": "This folder does not exist: {{path}}";
-    "path_outside": "That path is outside the group's folder.";
-    "folder_missing": "The group's folder is missing: {{path}}";
+    "path_outside": "That path is outside the working folder.";
+    "folder_missing": "The working folder is missing: {{path}}";
     "file_not_found": "No such file or folder.";
     "is_folder": "That is a folder.";
     "attachment_not_found": "The attachment is gone.";
     "upload_connection": "The upload connection was interrupted.";
     "daemon_bin_missing": "The Quattro background service was not found next to the app.";
-    "daemon_start_failed": "The background service did not start: {{detail}}";
+    "daemon_start_failed": "The background service failed to start: {{detail}}";
     "daemon_timeout": "The background service did not come up on port {{port}} within {{seconds}} s. See ~/.quattro/daemon.log.";
     "daemon_exited": "The background service stopped while starting ({{status}}). The end of ~/.quattro/daemon.log:\n{{log}}";
-    "card_parent_derived": "A parent card moves with its subtasks; it can't be moved by hand.";
+    "card_parent_derived": "A parent task moves with its subtasks; it can't be moved manually.";
     "card_waiting": "#{{id}} can't start yet: it waits on {{waiting_on}}.";
     "remote_offline": "That computer cannot be reached right now (it may be off, or busy). Try again in a moment.";
     "remote_forbidden": "That can only be done on the computer itself.";
     "revoked": "That computer has removed this one.";
-    "library_bad_name": "\"{{name}}\" is not a valid library name: use a relative path like rules/taste.md";
-    "library_not_found": "There is no library document \"{{name}}\"";
+    "library_bad_name": "\"{{name}}\" is not a valid document name: use a relative path like rules/taste.md";
+    "library_not_found": "There is no document \"{{name}}\" in the knowledge base";
     "library_destination_exists": "The destination already contains “{{name}}”. Choose a different name or folder.";
     "library_history_exists": "“{{name}}” has saved versions. Choose a different destination name.";
-    "library_batch_stale": "“{{name}}” has changed since the operation. Refresh the library before trying again.";
-    "library_batch_link": "The library path “{{name}}” contains a filesystem link. Choose a path inside the library.";
-    "library_not_document": "“{{name}}” is not a document. Select a library document.";
+    "library_batch_stale": "“{{name}}” has changed since the operation. Refresh the knowledge base before trying again.";
+    "library_batch_link": "The document path “{{name}}” contains a filesystem link. Choose a path inside the knowledge base.";
+    "library_not_document": "“{{name}}” is not a document. Select a document.";
     "library_selection_empty": "Select at least one document.";
     "library_same_name": "The document is already at “{{name}}”.";
     "library_invalid_version": "The version selected for “{{name}}” is invalid.";
     "library_version_missing": "The saved version of “{{name}}” is no longer available.";
     "library_selection_duplicate": "A document or destination appears twice. Check the selection and destination names.";
-    "library_batch_failed": "Could not complete the library operation. Refresh the library and check the files and destination folder.";
+    "library_batch_failed": "Could not complete the knowledge base operation. Refresh and check the documents and destination folder.";
     "library_batch_permission": "Access denied. Check write access to the documents and destination folder.";
-    "library_rollback_failed": "Some changes could not be rolled back. Refresh the library and check the documents before retrying.";
-    "library_exists": "{{name}} is already in the library";
-    "library_summary_missing": "A library document needs a one-line summary";
-    "daemon_unreachable": "Can't reach the daemon; it is reconnecting. This was not done: try again in a moment.";
+    "library_rollback_failed": "Some changes could not be rolled back. Refresh and check the documents before retrying.";
+    "library_exists": "{{name}} is already in the knowledge base";
+    "library_summary_missing": "A document needs a one-line summary";
+    "daemon_unreachable": "Reconnecting to the background service. Your last action didn't go through — try again in a moment.";
     "launch_program_in_shell": "{{program}} is not a file on PATH, but your login shell runs it (an alias or a function)";
-    "launch_shell_missing": "{{shell}} does not know {{program}}";
-    "launch_program_not_executable": "{{file}} may not be run (chmod +x)";
+    "launch_shell_missing": "{{program}} was not found in {{shell}}";
+    "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
   };
   "files": {
     "loading": "Loading…";
     "readFailed": "Couldn't read the folder";
     "emptyFolder": "Empty folder";
     "emptyRoot": "This folder is empty";
-    "treeLabel": "Project files";
+    "treeLabel": "Working folder files";
     "back": "Files";
     "noPreview": "This file is too large or not text, so it isn't previewed here.";
     "download": "Download and open";
@@ -575,8 +576,8 @@ export interface Resources {
     "listLabel_one": "{{count}} document";
     "listLabel_other": "{{count}} documents";
     "new": "New document";
-    "addFile": "Add a file";
-    "back": "Library";
+    "addFile": "Import file";
+    "back": "Knowledge";
     "changed": "changed {{when}}";
     "changedBy": "{{by}} · {{when}}";
     "edit": "Edit";
@@ -587,7 +588,7 @@ export interface Resources {
     "restoreTitle": "Restore an earlier {{name}}?";
     "restoreBody": "The version from {{time}} becomes the current one. The current text is kept among the versions.";
     "removeTitle": "Remove {{name}}?";
-    "removeBody": "It leaves the library. Its versions are kept, so it can be restored.";
+    "removeBody": "It leaves the knowledge base. Its versions are kept, so it can be restored.";
     "noPreview": "This file is not text, so it isn't shown here. Open it to see it.";
     "tooLarge": "This file is too large to show here. Open it to see it.";
     "newTitle": "New document";
@@ -597,14 +598,14 @@ export interface Resources {
     "summary": "Summary";
     "summaryHint": "One line on what it holds";
     "body": "Text (Markdown)";
-    "title": "Library";
+    "title": "Knowledge";
     "more": "More actions";
     "moreTitle": "Document actions";
     "remove": "Delete document";
     "versionsTitle": "Versions";
     "editTitle": "Edit document";
     "organize": "Organize";
-    "topLevel": "Library (top level)";
+    "topLevel": "Knowledge (top level)";
     "targetHint": "Choose where to move to";
     "newFolder": "New folder";
     "newFolderHint": "Folder name, then Enter";
@@ -623,15 +624,15 @@ export interface Resources {
     "newShort": "New";
     "newTitleCount_other": "New document · {{count}} in all";
     "newTitleCount_one": "New document · {{count}} in all";
-    "listActions": "Library actions";
+    "listActions": "Knowledge actions";
     "docActions": "Document actions";
     "versionsLong": "Versions";
     "moveOrDelete": "Rename, move or delete";
     "filter": "Filter documents";
     "noMatch": "No matching documents";
     "current": "Current";
-    "copyLink": "Copy library link";
-    "openExternal": "Open externally";
+    "copyLink": "Copy document link";
+    "openExternal": "Open with default app";
   };
   "members": {
     "list": {
@@ -680,7 +681,7 @@ export interface Resources {
       "newSessionDone": "New session started";
       "dismiss": "Remove from group";
       "dismissTitle": "Remove {{name}} from the group?";
-      "dismissBody": "Its running turn stops; the cards it owns keep it as owner until the lead reassigns them; the chat history stays.";
+      "dismissBody": "Its running turn stops; assigned tasks keep their assignee until the lead reassigns them; chat history stays.";
       "olderRuns": "Older runs";
       "current": "Current turn";
       "runLog": "Run log";
@@ -713,7 +714,7 @@ export interface Resources {
       "namePlaceholder": "fe · be2 · writer (lowercase letters, digits, - _)";
       "nameReserved": "This name is reserved";
       "nameRule": "Start with a lowercase letter; use only lowercase letters, digits, - and _";
-      "nameHelp": "The team wakes it with @name";
+      "nameHelp": "The team wakes this member with @name";
       "role": "Role";
       "rolePlaceholder": "One line: what it does";
     };
@@ -776,15 +777,15 @@ export interface Resources {
     "member_joined": "{{by}} added {{member}} ({{setup}}): {{role}}";
     "member_joined_plain": "{{by}} added {{member}} ({{setup}})";
     "member_left": "{{by}} dismissed {{member}}";
-    "member_rejoined": "{{by}} brought {{member}} back; it remembers its earlier work";
-    "member_rejoined_fresh": "{{by}} brought {{member}} back; its earlier conversation is gone, so it starts fresh";
-    "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team has paused. It carries on when you speak.";
-    "chain_paused_other": "Since you last spoke, members have woken each other {{count}} times in a row, so the team has paused. It carries on when you speak.";
-    "turn_failed": "{{member}}'s turn failed: {{error}}. The messages sent to it are kept: message it, or retry on its page, to carry on.";
-    "card_ready": "#card-{{done}} is done: {{member}} can start #card-{{card}} ({{title}}) now.";
-    "card_ready_nobody": "#card-{{done}} is done: #card-{{card}} ({{title}}) can start now, but nobody is assigned to it.";
-    "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done, so it is done too; the lead checks the result.";
-    "reloaded": "{{member}} reloaded its MCP servers and skills and carries on";
+    "member_rejoined": "{{by}} restored {{member}} (previous context kept)";
+    "member_rejoined_fresh": "{{by}} restored {{member}} (starting a fresh session)";
+    "chain_paused_one": "Since you last spoke, members have woken each other {{count}} time in a row, so the team paused. Send a message to continue.";
+    "chain_paused_other": "Since you last spoke, members have woken each other {{count}} times in a row, so the team paused. Send a message to continue.";
+    "turn_failed": "{{member}}'s turn failed: {{error}}. Pending messages are kept; send a message or retry on the member page to continue.";
+    "card_ready": "#card-{{done}} is done; {{member}} can start #card-{{card}} ({{title}})";
+    "card_ready_nobody": "#card-{{done}} is done; #card-{{card}} ({{title}}) is ready to assign";
+    "card_children_done": "All subtasks of #card-{{card}} ({{title}}) are done; ready for lead review";
+    "reloaded": "{{member}} reloaded MCP servers and skills and resumed";
     "library_renamed": "{{by}} renamed “{{from}}” to “{{to}}”";
     "library_moved_to_one": "{{by}} moved {{count}} document to {{folder}}";
     "library_moved_to_other": "{{by}} moved {{count}} documents to {{folder}}";
@@ -798,25 +799,25 @@ export interface Resources {
     "library_batch_recovered_other": "{{by}} restored {{count}} documents";
     "library_batch_organized_one": "{{by}} organized {{count}} document";
     "library_batch_organized_other": "{{by}} organized {{count}} documents";
-    "library_added": "{{by}} added {{name}} to the group library: {{summary}}";
-    "library_updated": "{{by}} updated {{name}} in the group library: {{summary}}";
-    "library_removed": "{{by}} removed {{name}} from the group library";
-    "library_restored": "{{by}} restored an earlier version of {{name}} in the group library";
-    "leftovers_on_done": "#card-{{card}} is done, but {{member}} still has: {{items}}. They should be stopped or cleared, or kept with a reason.";
-    "leftovers_on_dismiss": "{{member}} left these behind: {{items}}. The lead sees to them.";
-    "library_added_file": "{{by}} added {{name}} to the group library";
-    "library_updated_file": "{{by}} updated {{name}} in the group library";
-    "wake_time": "{{member}}'s wake-up #{{id}}: {{note}} (set {{set}} for {{due}})";
-    "wake_time_late": "{{member}}'s wake-up #{{id}}: {{note}} (due {{due}}, fired {{fired}}: quattro was not running)";
-    "wake_condition_one": "{{member}}'s wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} check)";
-    "wake_condition_other": "{{member}}'s wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} checks)";
-    "wake_failed": "{{member}}'s wake-up #{{id}} can no longer be checked: {{note}} ({{why}})";
-    "wake_back": "{{member}} is back as planned";
-    "wake_back_card": "{{member}} is back on #card-{{card}} as planned";
-    "wake_met": "{{member}} is back: what it was waiting for happened";
-    "wake_met_card": "{{member}} is back on #card-{{card}}: what it was waiting for happened";
-    "wake_lost": "{{member}}'s wake-up can no longer be checked";
-    "wake_lost_card": "{{member}}'s wake-up for #card-{{card}} can no longer be checked";
+    "library_added": "{{by}} added {{name}} to the knowledge base: {{summary}}";
+    "library_updated": "{{by}} updated {{name}} in the knowledge base: {{summary}}";
+    "library_removed": "{{by}} removed {{name}} from the knowledge base";
+    "library_restored": "{{by}} restored an earlier version of {{name}} in the knowledge base";
+    "leftovers_on_done": "#card-{{card}} is done, but {{member}} still has leftover items: {{items}}. Stop, clear, or keep them with a reason.";
+    "leftovers_on_dismiss": "{{member}} left behind: {{items}} (for the lead to handle)";
+    "library_added_file": "{{by}} added {{name}} to the knowledge base";
+    "library_updated_file": "{{by}} updated {{name}} in the knowledge base";
+    "wake_time": "{{member}} timed wake-up #{{id}}: {{note}} (set {{set}} for {{due}})";
+    "wake_time_late": "{{member}} timed wake-up #{{id}}: {{note}} (due {{due}}, fired {{fired}}: Quattro was not running)";
+    "wake_condition_one": "{{member}} condition wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} check)";
+    "wake_condition_other": "{{member}} condition wake-up #{{id}}: {{note}} (condition met at {{at}}, after {{count}} checks)";
+    "wake_failed": "{{member}} wake-up #{{id}} can no longer run: {{note}} ({{why}})";
+    "wake_back": "{{member}} resumed on schedule";
+    "wake_back_card": "{{member}} resumed #card-{{card}} on schedule";
+    "wake_met": "{{member}} resumed: waited condition met";
+    "wake_met_card": "{{member}} resumed #card-{{card}}: condition met";
+    "wake_lost": "{{member}}'s wake-up can no longer run";
+    "wake_lost_card": "{{member}}'s wake-up for #card-{{card}} can no longer run";
     "wake_failing": "{{member}}'s wake-up check keeps failing";
     "wake_check_failing_one": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} time in a row (exit {{code}}), so it may never fire";
     "wake_check_failing_other": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} times in a row (exit {{code}}), so it may never fire";
@@ -824,29 +825,29 @@ export interface Resources {
       "relay_failed": "Message from another group not received";
       "member_joined": "Member joined";
       "member_left": "Member left";
-      "member_rejoined": "Member back in the group";
+      "member_rejoined": "Member restored";
       "chain_paused": "Team paused";
       "turn_failed": "Turn failed";
       "card_ready": "Task ready";
       "card_assigned": "Task assigned";
       "card_children_done": "All subtasks done";
       "reloaded": "Reloaded";
-      "library_renamed": "Library: renamed";
-      "library_moved_to": "Library: moved";
-      "library_batch_moved": "Library: moved";
-      "library_batch_renamed": "Library: renamed";
-      "library_batch_removed": "Library: removed";
-      "library_batch_recovered": "Library: recovered";
-      "library_batch_organized": "Library: organized";
-      "library_added": "Library: added";
-      "library_updated": "Library: updated";
-      "library_removed": "Library: removed";
-      "library_restored": "Library: version restored";
-      "leftovers_on_done": "Left something running";
-      "leftovers_on_dismiss": "Left something running";
+      "library_renamed": "Knowledge: renamed";
+      "library_moved_to": "Knowledge: moved";
+      "library_batch_moved": "Knowledge: moved";
+      "library_batch_renamed": "Knowledge: renamed";
+      "library_batch_removed": "Knowledge: removed";
+      "library_batch_recovered": "Knowledge: recovered";
+      "library_batch_organized": "Knowledge: organized";
+      "library_added": "Knowledge: added";
+      "library_updated": "Knowledge: updated";
+      "library_removed": "Knowledge: removed";
+      "library_restored": "Knowledge: version restored";
+      "leftovers_on_done": "Leftover items";
+      "leftovers_on_dismiss": "Leftover items";
       "wake_time": "Timed wake-up";
-      "wake_condition": "Wake-up on a condition";
-      "wake_failed": "Wake-up lost";
+      "wake_condition": "Condition wake-up";
+      "wake_failed": "Wake-up failed";
       "wake_check_failing": "Wake-up check failing";
       "plain": "System notice";
     };
@@ -856,9 +857,9 @@ export interface Resources {
       "label": "Group panel";
       "tasks": "Tasks";
       "changes": "Changes";
-      "graph": "Graph";
+      "graph": "Commits";
       "files": "Files";
-      "library": "Library";
+      "library": "Knowledge";
       "settings": "Settings";
     };
     "settings": {
@@ -868,7 +869,7 @@ export interface Resources {
       "chain": "Relay limit";
       "chainHint": "How many times members may wake each other while you are away. At the limit they stop and wait for you.";
       "deleteTitle": "Delete the group {{name}}?";
-      "deleteBody": "Its members, messages and board are deleted with it; the files in its folder are not touched.";
+      "deleteBody": "Its members, messages and tasks are deleted with it; the files in its working folder are not touched.";
       "delete": "Delete this group";
       "im": "Message channel";
       "imHint": "The lead can push messages to your phone. Your replies there come into this group.";
@@ -882,7 +883,7 @@ export interface Resources {
       "memberCount_one": "{{count}} member";
       "memberCount_other": "{{count}} members";
       "overview": "Overview";
-      "recruit": "Recruit";
+      "recruit": "Add member";
       "dangerZone": "Danger zone";
       "localHost": "This computer";
     };
@@ -895,7 +896,7 @@ export interface Resources {
       "appearance": "Appearance & language";
       "notifications": "Notifications";
       "channels": "Message channels";
-      "remote": "Paired computers";
+      "remote": "Remote control";
       "updates": "Updates";
       "about": "About";
       "engines": "Engines";
@@ -920,7 +921,7 @@ export interface Resources {
       "install": "Update and restart";
       "auto": "Check for updates automatically";
       "autoHelp": "At launch and every 6 hours; the title bar shows when an update is ready";
-      "note": "The update downloads first, then the app restarts. Members' running turns are not interrupted: they finish, then the new version's daemon carries on.";
+      "note": "The update downloads first, then the app restarts. Members' running turns are not interrupted: they finish, then the new background service takes over.";
       "status": {
         "checking": "Checking…";
         "latest": "Up to date · checked {{time}}";
@@ -928,12 +929,12 @@ export interface Resources {
         "downloading": "Downloading";
         "downloadingPercent": "Downloading {{percent}}%";
         "restarting": "Installing and restarting…";
-        "failed": "Couldn't finish: {{error}}";
+        "failed": "Update failed: {{error}}";
         "never": "Not checked yet";
       };
     };
     "appearance": {
-      "title": "Appearance";
+      "title": "Appearance & language";
       "language": "Language";
       "followSystem": "System";
       "theme": "Theme";
@@ -982,7 +983,7 @@ export interface Resources {
       "notFound": "Not found on PATH";
       "required": "Required by Quattro, locked";
       "user": "Yours";
-      "fromDaemon": "From the daemon's environment";
+      "fromDaemon": "From the background service's environment";
       "cwd": "Runs in {{cwd}}";
       "masked": "secret hidden";
       "hint": "New sessions use the new command; running members switch at their next start.";
@@ -994,7 +995,7 @@ export interface Resources {
       "searched": "Folders searched ({{n}})";
       "savedNoVersion": "Saved · it printed no version";
       "useShell": "Start through the login shell";
-      "works": "the engine works";
+      "works": "Engine is ready";
       "notWorking": "Saved, but the engine does not work with it: {{error}}";
       "notes": {
         "launch_note_claude_model": "--model and --effort are added when the member has them set.";
@@ -1032,12 +1033,12 @@ export interface Resources {
       "desktop": "Desktop";
       "app": "App version";
       "browser": "(browser)";
-      "daemon": "Daemon version";
+      "daemon": "Background service";
       "notConnected": "Not connected";
       "source": "Repository";
     };
     "im": {
-      "title": "IM channels";
+      "title": "Message channels";
       "help": "Chat with your groups from your phone: the lead pushes what needs you; what you send goes into the group.";
       "empty": "No message channels available.";
       "login": "Log in with a QR code";
@@ -1091,19 +1092,19 @@ export interface Resources {
         "join": "Connect";
         "noneNearby": "No computer with remote control on was found on this Wi-Fi. Type its address instead (shown next to its code).";
         "pairing": "Connecting…";
-        "forget": "Forget";
+        "forget": "Remove";
         "state": {
           "connecting": "Connecting…";
           "waiting_approval": "Waiting to be allowed on that computer";
           "online": "Connected";
           "offline": "Offline";
-          "failed": "Could not connect";
+          "failed": "Connection failed";
         };
         "error": {
           "not_found": "No computer with that code was found";
           "code_wrong": "The code is wrong";
           "code_expired": "The code expired, or nobody allowed it in time";
-          "denied": "That computer said no";
+          "denied": "Connection request was denied";
           "revoked": "That computer removed this one";
           "unreachable": "Cannot reach that computer. Check that it is awake, on the same Wi-Fi, and has remote control on.";
           "other_network": "That computer is probably on another network. Connect both computers to the same Wi-Fi.";
@@ -1114,7 +1115,7 @@ export interface Resources {
       "prompt": {
         "title": "{{name}} wants to connect";
         "body": "{{os}} · {{address}}, on your Wi-Fi.";
-        "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and change the board. It cannot delete groups, use IM or change remote control.";
+        "rights": "If you allow it, it can see and use this computer's groups as you: read, write, answer decisions and update tasks. It cannot delete groups, use message channels or change remote control.";
       };
     };
   };
@@ -1135,10 +1136,10 @@ export interface Resources {
     "relatedRecent": "Only the latest";
     "relatedAll_one": "Show all {{count}}";
     "relatedAll_other": "Show all {{count}}";
-    "noRelated": "Nobody has mentioned this card in the chat yet";
+    "noRelated": "Nobody has mentioned this task in the chat yet";
     "usage": {
       "title": "Usage";
-      "hint": "Tokens of the turns that worked on this card (a parent's include its subtasks')";
+      "hint": "Tokens of the turns that worked on this task (a parent's include its subtasks')";
       "tokens": "tokens";
       "runs_one": "{{count}} turn";
       "runs_other": "{{count}} turns";
@@ -1151,7 +1152,7 @@ export interface Resources {
     "reopen": "Reopen";
     "waitsOn": "waits on {{ids}}";
     "waitsOnDetail": "Waiting on #{{id}}";
-    "waitsOnTitle": "Can start once {{ids}} is done";
+    "waitsOnTitle": "Blocked until {{ids}} finished";
     "progress": "{{done}} of {{total}} subtasks done";
     "parentHint": "The parent is done when all its subtasks are.";
     "subtasksOf": "Subtasks of {{title}}";
@@ -1176,18 +1177,18 @@ export interface Resources {
     "afterLabel": "Waits on";
     "afterNone": "None";
     "links": {
-      "title": "Linked cards";
+      "title": "Linked tasks";
       "children": "Subtasks";
       "parent": "Parent";
       "after": "Waits on";
       "unblocks": "Unblocks";
-      "open": "Show this card";
+      "open": "Show this task";
       "gone": "Removed";
     };
     "more_other": "Show {{count}} more";
     "more_one": "Show {{count}} more";
     "boardProgress": "Overall · {{done}} of {{total}} done";
     "record": "Task record";
-    "recordUsage": "Task record";
+    "recordUsage": "Task record & usage";
   };
 }

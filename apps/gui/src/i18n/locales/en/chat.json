@@ -2,7 +2,7 @@
   "emptyTitle": "Start the conversation",
   "empty": "Say what you need — the lead takes it from there.",
   "startMessage": "Write the first message",
-  "paused": "Members reached their hand-off limit, so the team has paused. Say something and they carry on.",
+  "paused": "Members reached their relay limit, so the team paused. Send a message to continue.",
   "dayTime": "{{day}} · {{time}}",
   "message": {
     "actions": "Message actions",
@@ -13,7 +13,7 @@
     "via": "via {{channel}}",
     "viaVoice": "{{channel}} voice",
     "pushedTo": "Sent to {{channel}}",
-    "saveToLibrary": "Save the attached files to the group library",
+    "saveToLibrary": "Save attached files to the knowledge base",
     "viewMember": "View {{name}}'s profile"
   },
   "readMark": {
@@ -35,7 +35,7 @@
   "composer": {
     "placeholder": "Message",
     "everyone": "Everyone (rarely needed)",
-    "busy": "busy",
+    "busy": "working",
     "pastedImage": "pasted-image.png",
     "notDelivered": "Not delivered",
     "replyingTo": "Replying to",
@@ -61,22 +61,22 @@
   },
   "file": {
     "open": "{{name}} · click to open",
-    "save": "Save to the group library",
+    "save": "Save to knowledge base",
     "preview": "Preview image",
     "copyPath": "Copy path",
     "actions": "Attachment actions"
   },
   "markdown": {
     "openTask": "Open task #{{id}} {{title}}",
-    "openLibrary": "Open {{name}} in the group library"
+    "openLibrary": "Open {{name}} in the knowledge base"
   },
   "relay": {
     "from": "from",
     "open": "Open this group",
     "delivered": "Delivered",
-    "sent": "Sent to that computer",
+    "sent": "Sent to the paired computer",
     "held": "Waits until {{computer}} is back",
-    "failed": "Not delivered: {{error}}",
+    "failed": "Delivery failed: {{error}}",
     "openNamed": "Open the source group {{group}}",
     "fromNamed": "From {{group}}"
   },
@@ -114,7 +114,7 @@
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "recent": "Show the latest steps",
-    "preparing": "Getting ready",
+    "preparing": "Preparing",
     "steps_one": "{{count}} step",
     "steps_other": "{{count}} steps",
     "usage": {
@@ -149,7 +149,7 @@
     "label": "A decision waiting on you",
     "waiting": "Your call",
     "options": "Options",
-    "recommended": "Suggested",
+    "recommended": "Recommended",
     "otherReply": "Or type another reply…",
     "confirm": "Confirm",
     "sending": "Sending your answer",

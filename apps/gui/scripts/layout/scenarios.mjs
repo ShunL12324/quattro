@@ -119,7 +119,7 @@ export const SCENARIOS = [
     run: async ({ page, snap }) => {
       const out = [];
       const starts = [];
-      for (const label of ["任务", "改动", "文件", "资料", "群设置"]) {
+      for (const label of ["任务", "改动", "文件", "知识", "群设置"]) {
         await tab(page, label);
         starts.push(
           await page.evaluate((label) => {
@@ -292,7 +292,7 @@ export const SCENARIOS = [
       await page.waitForTimeout(350);
 
       // a document's modal (#630) opens over the chat and closes with Esc: the chat keeps its end
-      await tab(page, "资料");
+      await tab(page, "知识");
       const doc = page.locator(".panel-tab:visible .document").first();
       const dialog = page.locator('.sheet-dialog[data-dialog="detail"]');
       if (await doc.count()) {

@@ -3,9 +3,9 @@
     "label": "群面板",
     "tasks": "任务",
     "changes": "改动",
-    "graph": "图谱",
+    "graph": "提交",
     "files": "文件",
-    "library": "资料",
+    "library": "知识",
     "settings": "群设置"
   },
   "settings": {
@@ -15,7 +15,7 @@
     "chain": "接力上限",
     "chainHint": "你不在时，成员之间可连续唤醒的次数。达到上限就停下等你。",
     "deleteTitle": "删除群 {{name}}？",
-    "deleteBody": "成员、消息和看板会一起删除；工作目录里的文件不受影响。",
+    "deleteBody": "成员、消息和任务列表会一并删除；工作目录里的文件不受影响。",
     "delete": "删除这个群",
     "im": "消息通道",
     "imHint": "负责人可推送消息到你的手机。你在手机上的回复会进这个群。",
@@ -28,7 +28,7 @@
     "members": "群成员",
     "memberCount_other": "{{count}} 名成员",
     "overview": "群概览",
-    "recruit": "招募成员",
+    "recruit": "添加成员",
     "dangerZone": "危险操作",
     "localHost": "本机"
   },

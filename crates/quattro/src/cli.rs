@@ -118,13 +118,13 @@ pub enum Cmd {
         #[arg(long)]
         former: bool,
     },
-    /// Show the task board
+    /// Show the group's task board
     Board {
         /// Include done cards
         #[arg(long)]
         all: bool,
     },
-    /// Create or change cards
+    /// Create or update task cards
     #[command(subcommand)]
     Card(CardCmd),
     /// Integrate a reviewed card, close it, and clean up its branch and worktree
@@ -145,7 +145,7 @@ pub enum Cmd {
     Dismiss { name: String },
     /// Bring a dismissed member back, with its role, setup and memory (lead only)
     Rejoin { name: String },
-    /// What members left behind: processes still running on this computer (found by themselves),
+    /// What members left behind: processes still running on this computer (detected automatically),
     /// things registered with `add` (another computer, a folder), temp files. Without a
     /// subcommand: yours (the lead and the boss: everyone's)
     Leftover {
@@ -155,8 +155,10 @@ pub enum Cmd {
         #[arg(long)]
         member: Option<String>,
     },
-    /// The group library: documents the boss and the team keep (decisions, rules, taste, machine
-    /// notes). Without a subcommand: the list, one line each
+    /// Group knowledge base (lasting group knowledge stored in Quattro — separate from project
+    /// files in cwd): decisions, rules, taste, machine notes. Without a subcommand: the list,
+    /// one line each
+    #[command(visible_alias = "kb")]
     Lib {
         #[command(subcommand)]
         cmd: Option<LibCmd>,
@@ -267,7 +269,7 @@ pub enum CardCmd {
 
 #[derive(Subcommand)]
 pub enum LeftoverCmd {
-    /// Register something you started that keeps running or stays, where quattro cannot see it
+    /// Register something you started that keeps running or stays, where Quattro cannot see it
     /// (another computer, a login item, files outside your temp folder)
     Add {
         /// What it is
@@ -941,7 +943,9 @@ pub fn run(cli: Cli) -> Result<()> {
             let v: Value = c.json("POST", &ctx.path("/wakeups"), Some(body))?;
             println!("{}", wake_line(&v["wakeup"]));
             if v["wakeup"]["cmd"].is_array() {
-                println!("the first check runs now: already true, or a program that does not start, wakes you at once");
+                println!(
+                    "first check runs now; if already true or the command fails to start, you will be woken immediately"
+                );
             }
             println!("end your turn now; you are woken then");
         }
@@ -1113,7 +1117,9 @@ fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
         None => {
             let docs: Vec<crate::library::Doc> = c.json("GET", &ctx.path(&format!("/library?by={by}")), None)?;
             if docs.is_empty() {
-                println!("the library is empty (`quattro lib add NAME --summary \"…\"` starts it)");
+                println!(
+                    "the group knowledge base is empty (`quattro lib add NAME --summary \"…\"` creates the first document)"
+                );
             }
             for d in &docs {
                 println!("{}", crate::library::format_doc(d));

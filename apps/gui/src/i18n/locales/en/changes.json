@@ -67,12 +67,12 @@
     "after": "After"
   },
   "graph": {
-    "title": "Git graph",
+    "title": "Commit history",
     "empty": "No commits yet",
-    "loading": "Loading commit graph…",
+    "loading": "Loading commit history…",
     "loadMore": "Load more commits",
     "loadingMore": "Loading…",
-    "refresh": "Refresh commit graph",
+    "refresh": "Refresh commit history",
     "repo": "Repository",
     "copyShort": "Copy short hash",
     "copyFull": "Copy full hash",

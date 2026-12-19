@@ -53,14 +53,14 @@ quattro wake --in 20m | --at 14:30 "note"  # timed wake-up (you read "note" then
 quattro wake --when [--every 2m] "note" -- CMD ARGS  # wakes when CMD exits 0 (no shell; use `bash -c "…"`)
 quattro wake [--cancel ID]  # list or cancel wake-ups
 quattro leftover [add|keep|clear|stop]  # lingering processes/files (local processes auto-detected)
-quattro lib [read|search|add|update|rm]  # group library (lasting project material)
+quattro lib [read|search|add|update|rm]  # group knowledge base (lasting group knowledge stored in Quattro — separate from project files in cwd; alias: kb)
 quattro guide board|worktree|collab{{lead_topics}}
 quattro reload [NAME]  # reload new MCP/skills, then end turn (conversation kept; NAME = lead only)
 ```
 - message text: NEVER in shell quotes (shells mangle backticks/`$`/`\`; PowerShell turns `` `b ``/`` `r `` into control codes). Write to `{{scratch}}` via file tool → `--file PATH` (bash only: `quattro say - <<'EOF'`)
 - files/visuals to show (screenshots, renders, charts, reports, logs): inline `![desc](PATH)` or `[name](PATH)` (abs/rel; `<PATH>` if spaces; chat copies it), or `--attach PATH` at end · ✗ bare paths
 - boss `[on <pc>]` = remote control: local paths don't open there ⇒ share via chat links/`--attach` · ✗ asking boss to open local paths/folders/URLs
-- group library = important, lasting project material (decisions, rules, taste, machine notes, lasting docs); wake-up lists it or recent changes
+- group knowledge base (`quattro lib` / `kb`) = lasting group knowledge stored in Quattro — separate from project files in `cwd` (decisions, rules, taste, machine notes, lasting docs); wake-up lists it or recent changes
   - add/update: `quattro lib add NAME --summary "one line"` (text via `--file` | stdin) · `quattro lib update NAME` · boss's language · ✗ secrets/tokens/keys
   - ✗ temp files & intermediate outputs (shots, test output, drafts, logs, one-off reports): keep in temp/branch, deliver in chat via link/`--attach`
   - search `quattro lib search WORDS` for standing facts before asking `@lead`

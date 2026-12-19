@@ -2,19 +2,19 @@
   "emptyTitle": "对话从这里开始",
   "empty": "说一句你要什么，负责人会接手。",
   "startMessage": "写第一条消息",
-  "paused": "成员之间的接力到了上限，团队先停下了。你说一句话，它们就会继续。",
+  "paused": "成员之间的接力达到上限，团队已暂停。发送消息即可继续。",
   "dayTime": "{{day}} · {{time}}",
   "message": {
     "actions": "消息操作",
-    "reply": "回复这条",
+    "reply": "回复",
     "copy": "复制",
     "copied": "已复制",
     "copyFailed": "复制失败",
     "via": "来自{{channel}}",
     "viaVoice": "{{channel}}语音",
-    "pushedTo": "已推{{channel}}",
-    "saveToLibrary": "把附件存入群资料",
-    "viewMember": "查看 {{name}} 的资料"
+    "pushedTo": "已推送至{{channel}}",
+    "saveToLibrary": "把附件存入群知识库",
+    "viewMember": "查看 {{name}} 的详情"
   },
   "readMark": {
     "read": "已读",
@@ -24,7 +24,7 @@
     "unreadBy": "{{names}} 未读"
   },
   "notice": {
-    "log": "看日志",
+    "log": "查看日志",
     "more": "显示完整备注",
     "less": "收起备注",
     "failed": "本轮失败",
@@ -33,7 +33,7 @@
   "composer": {
     "placeholder": "发消息",
     "everyone": "全体成员（很少需要）",
-    "busy": "忙",
+    "busy": "工作中",
     "pastedImage": "粘贴的图片.png",
     "notDelivered": "没有送达",
     "replyingTo": "回复",
@@ -45,7 +45,7 @@
     "mention": "提及成员，默认发给负责人",
     "send": "发送 · Enter（Shift+Enter 换行）",
     "dropHint": "松开即可附加",
-    "menuMention": "提到成员 · 会叫醒对方",
+    "menuMention": "提及成员 · 会唤醒对方",
     "menuCard": "引用任务",
     "viewImage": "查看 {{name}}",
     "label": "消息",
@@ -59,22 +59,22 @@
   },
   "file": {
     "open": "{{name}} · 点击打开",
-    "save": "存入群资料",
+    "save": "存入群知识库",
     "preview": "预览图片",
     "copyPath": "复制路径",
     "actions": "附件操作"
   },
   "markdown": {
     "openTask": "查看任务 #{{id}} {{title}}",
-    "openLibrary": "在群资料里打开 {{name}}"
+    "openLibrary": "在群知识库中打开 {{name}}"
   },
   "relay": {
     "from": "来自",
     "open": "打开这个群",
     "delivered": "已送达",
-    "sent": "已发到那台电脑",
+    "sent": "已发送至对方电脑",
     "held": "等 {{computer}} 上线后送达",
-    "failed": "没送到：{{error}}",
+    "failed": "发送失败：{{error}}",
     "openNamed": "打开来源群 {{group}}",
     "fromNamed": "来自 {{group}}"
   },
@@ -88,7 +88,7 @@
       "read": "查看",
       "search": "搜索",
       "edit": "编辑",
-      "write": "写",
+      "write": "写入",
       "run": "运行",
       "web": "打开",
       "think": "思考",
@@ -98,7 +98,7 @@
       "read": "正在查看",
       "search": "正在搜索",
       "edit": "正在编辑",
-      "write": "正在写",
+      "write": "正在写入",
       "run": "正在运行",
       "web": "正在打开",
       "think": "正在思考",
@@ -135,14 +135,14 @@
     },
     "nowShort": {
       "think": "思考中",
-      "edit": "在改"
+      "edit": "编辑中"
     }
   },
   "decision": {
     "label": "待你决定的事",
     "waiting": "待你决定",
     "options": "选项",
-    "recommended": "建议",
+    "recommended": "推荐",
     "otherReply": "或输入其他想法…",
     "confirm": "确认",
     "sending": "正在提交答复",

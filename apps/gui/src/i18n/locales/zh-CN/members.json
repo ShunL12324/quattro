@@ -42,7 +42,7 @@
     "newSessionDone": "已开启新会话",
     "dismiss": "移出群",
     "dismissTitle": "将 {{name}} 移出群？",
-    "dismissBody": "它正在跑的一轮会停止；它负责的卡片保留原负责人，需要负责人改派；聊天记录保留。",
+    "dismissBody": "当前正在执行的一轮会立即停止；名下任务仍保留原执行人，需由群负责人改派；聊天记录保留。",
     "olderRuns": "更早的运行",
     "current": "当前一轮",
     "runLog": "运行日志",
@@ -75,14 +75,14 @@
     "namePlaceholder": "fe · be2 · writer（小写字母、数字、- _）",
     "nameReserved": "这个名字已保留",
     "nameRule": "以小写字母开头，只用小写字母、数字、- _",
-    "nameHelp": "大家用 @名字 叫醒它",
+    "nameHelp": "团队用 @名字 唤醒该成员",
     "role": "职责",
-    "rolePlaceholder": "一句话：它负责什么"
+    "rolePlaceholder": "一句话说明负责内容"
   },
   "runLog": {
     "empty": "暂无日志",
     "steps_other": "{{count}} 步",
-    "showSteps": "看步骤",
+    "showSteps": "步骤",
     "showRaw": "原始日志",
     "output": "输出",
     "outputFailed": "输出（失败）",
