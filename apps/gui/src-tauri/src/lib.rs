@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use tauri_plugin_opener::OpenerExt;
 
 mod clipboard;
 #[cfg(target_os = "macos")]
@@ -299,6 +300,23 @@ fn daemon_address() -> Daemon {
     daemon(port())
 }
 
+fn validate_folder(path: &str) -> Result<&Path, String> {
+    let dir = Path::new(path);
+    let meta = std::fs::metadata(dir).map_err(|e| e.to_string())?;
+    if !meta.is_dir() {
+        return Err("Not a directory".into());
+    }
+    Ok(dir)
+}
+
+/// Opens a local directory itself in Explorer / Finder (unlike `revealItemInDir`, which opens its
+/// parent with the folder selected). Rejects non-directories so this command never executes files.
+#[tauri::command]
+fn open_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    validate_folder(&path)?;
+    app.opener().open_path(&path, None::<&str>).map_err(|e| e.to_string())
+}
+
 mod download;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -328,6 +346,7 @@ pub fn run() {
             ensure_daemon,
             daemon_address,
             daemon_token,
+            open_folder,
             clipboard::clipboard_files,
             download::open_download,
             #[cfg(target_os = "macos")]
@@ -343,6 +362,16 @@ mod tests {
 
     fn olds(bin: &Path) -> usize {
         std::fs::read_dir(bin).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "old")).count()
+    }
+
+    #[test]
+    fn open_folder_only_accepts_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("note.txt");
+        std::fs::write(&file, "hi").unwrap();
+        assert!(validate_folder(&dir.path().to_string_lossy()).is_ok());
+        assert!(validate_folder(&file.to_string_lossy()).is_err());
+        assert!(validate_folder(&dir.path().join("missing").to_string_lossy()).is_err());
     }
 
     #[test]

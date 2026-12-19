@@ -30,6 +30,12 @@ export async function openLocal(path: string) {
   await openPath(path).catch((e) => actions.fail(errorText(e)));
 }
 
+/** Opens a folder of this computer directly in Explorer / Finder (desktop app only). */
+export async function openFolder(path: string) {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("open_folder", { path }).catch((e) => actions.fail(errorText(e)));
+}
+
 export async function reveal(path: string) {
   const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
   await revealItemInDir(path).catch((e) => actions.fail(errorText(e)));
