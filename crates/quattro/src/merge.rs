@@ -206,6 +206,77 @@ fn cleanup(repo: &Repository, dir: &Path, reference: &str, target: &str, tip: Oi
     Ok(format!("{removed}; removed {reference}"))
 }
 
+/// A card's branch name: `q/<card>-<slug>`, the slug from the title's ASCII words (or "card").
+pub fn branch_name(id: i64, title: &str) -> String {
+    let words: Vec<String> = title
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let mut slug = String::new();
+    for w in words {
+        if !slug.is_empty() && slug.len() + 1 + w.len() > 40 {
+            break;
+        }
+        if !slug.is_empty() {
+            slug.push('-');
+        }
+        slug.push_str(&w[..w.len().min(40)]);
+    }
+    format!("q/{id}-{}", if slug.is_empty() { "card" } else { &slug })
+}
+
+/// Where a card branch is checked out: `<repo>.worktrees/<card>-<slug>` beside the primary checkout.
+pub fn worktree_dir(primary: &Path, branch: &str) -> PathBuf {
+    let name = primary.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
+    let leaf = branch.strip_prefix("q/").unwrap_or(branch);
+    primary.with_file_name(format!("{name}.worktrees")).join(leaf)
+}
+
+/// The card's worktree (`quattro worktree CARD`): its branch's checkout, made when missing, from
+/// the primary checkout's branch. The same names `run` looks for, so a merge finds and cleans it.
+/// Returns the folder (with `/`) and the branch.
+pub fn make_worktree(app: &App, group: &Group, id: i64, by: &str, slug: Option<&str>) -> Result<String> {
+    let card = app.db().card(group.id, id)?;
+    ensure!(card.status != "done", "#card-{id} is done");
+    ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; make a worktree for each of them");
+    ensure!(app.db().member_by_name(group.id, by).is_ok() || by == BOSS, "{by:?} is not in this group");
+    let folder = Path::new(&group.cwd);
+    ensure!(folder.join(".git").try_exists()?, "no Git checkout at {}", folder.display());
+    let repo = primary(folder)?;
+    let dir = repo.workdir().context("primary repository has no checkout")?.to_path_buf();
+    let branch = match branch_for(&repo, id, None)? {
+        Some(b) => b,
+        None => {
+            let name = match slug {
+                Some(s) => format!("q/{id}-{}", s.trim().trim_start_matches(&format!("{id}-"))),
+                None => branch_name(id, &card.title),
+            };
+            ensure!(git2::Reference::is_valid_name(&format!("refs/heads/{name}")), "invalid branch name {name:?}");
+            name
+        }
+    };
+    let reference = format!("refs/heads/{branch}");
+    let shown = |p: &Path| p.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/");
+    if let Some(tree) = worktree(&dir, &reference)? {
+        return Ok(format!("{}\nbranch {branch} (already there)", shown(&tree)));
+    }
+    // (git gives the work dir with a trailing separator)
+    let tree = worktree_dir(dir.components().as_path(), &branch);
+    ensure!(!tree.try_exists()?, "{} exists but is not {branch}'s worktree; look at it first", shown(&tree));
+    let path = tree.to_str().context("worktree path is not UTF-8")?;
+    if repo.find_branch(&branch, BranchType::Local).is_ok() {
+        git(&dir, &["worktree", "add", "--", path, &branch])?;
+    } else {
+        let head = repo.head().context("primary checkout needs a committed branch")?;
+        ensure!(head.is_branch(), "primary checkout is detached at {}", dir.display());
+        let base = head.shorthand().context("primary branch name is not UTF-8")?.to_owned();
+        ensure!(!base.starts_with("q/"), "primary checkout is on card branch {base}; switch to the integration branch");
+        git(&dir, &["worktree", "add", "-b", &branch, "--", path, &base])?;
+    }
+    Ok(format!("{}\nbranch {branch} (new)", shown(&tree)))
+}
+
 pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) -> Result<String> {
     ensure!(by == BOSS || app.db().lead(group.id)?.name == by, "only the lead or boss can integrate a card");
     let folder = Path::new(&group.cwd);
@@ -253,7 +324,7 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
     }
     let merged = format!("Merge: {branch} {} {target} ({tip})", if included { "already in" } else { "merged into" });
     if !done {
-        app.update_card(group.id, id, CardPatch { status: Some("done".into()), ..Default::default() })
+        app.update_card(group.id, by, id, CardPatch { status: Some("done".into()), ..Default::default() })
             .with_context(|| format!("{merged}\nCard: could not close #card-{id}; retry quattro merge {id}"))?;
     }
     let summary = format!("{merged}\nCard: #card-{id} done");
@@ -320,6 +391,42 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn card_branch_names() {
+        assert_eq!(branch_name(5, "Fix GitHub issue #2: dismiss"), "q/5-fix-github-issue-2-dismiss");
+        assert_eq!(branch_name(7, "成员出错时自动告知 lead"), "q/7-lead");
+        assert_eq!(branch_name(8, "全部中文"), "q/8-card");
+        assert_eq!(worktree_dir(Path::new("/w/quattro"), "q/8-card"), Path::new("/w/quattro.worktrees").join("8-card"));
+    }
+
+    #[test]
+    fn a_card_worktree_is_made_once_where_merge_finds_and_cleans_it() {
+        let p = Project::new("worktree");
+        p.init();
+        let made = make_worktree(&p.app, &p.group, p.card, "lead", None).unwrap();
+        let (path, note) = made.split_once('\n').unwrap();
+        assert!(path.ends_with(&format!("project.worktrees/{}-reviewed-work", p.card)), "{made}");
+        assert!(!path.contains('\\'), "{path}");
+        assert_eq!(note, format!("branch q/{}-reviewed-work (new)", p.card));
+        let tree = PathBuf::from(path);
+        assert!(tree.join("file.txt").is_file());
+        // again: the same folder, nothing new
+        let again = make_worktree(&p.app, &p.group, p.card, "lead", Some("other")).unwrap();
+        assert!(again.starts_with(path) && again.ends_with("(already there)"), "{again}");
+        // work there, then merge: merged, card done, worktree and branch gone
+        commit(&tree, "two");
+        let report = p.merge().unwrap();
+        assert!(p.done(), "{report}");
+        assert!(!tree.exists(), "{report}");
+        let repo = Repository::open(p.dir()).unwrap();
+        assert!(repo.find_branch(&format!("q/{}-reviewed-work", p.card), BranchType::Local).is_err());
+        assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "two");
+        // someone outside the group may not
+        let other = p.app.create_card(p.group.id, "lead", "next", "", None, None, &[]).unwrap().id;
+        assert!(make_worktree(&p.app, &p.group, other, "stranger", None).is_err());
+        let _ = std::fs::remove_dir_all(p.root.join("project.worktrees"));
     }
 
     fn commit(dir: &Path, body: &str) {

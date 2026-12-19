@@ -1106,11 +1106,37 @@ impl App {
         Ok(card)
     }
 
-    pub fn update_card(&self, group_id: i64, id: i64, patch: CardPatch) -> Result<Card> {
+    /// Changes a card as `by` asks. Only the lead and the boss (or `quattro merge`, as one of them)
+    /// close a card: done is what frees the cards waiting on it, and the lead checks the work
+    /// first. A card given to someone else wakes them, unless it still waits on other cards.
+    pub fn update_card(&self, group_id: i64, by: &str, id: i64, patch: CardPatch) -> Result<Card> {
         if let Some(a) = patch.assignee.as_deref().filter(|a| !a.is_empty()) {
             self.member(group_id, a)?;
         }
+        let lead = self.db().lead(group_id)?.name;
+        let before = self.db().card(group_id, id)?;
+        if patch.status.as_deref() == Some("done") && before.status != "done" && by != BOSS && by != lead {
+            return Err(coded(
+                "card_done_lead_only",
+                json!({ "card": id, "lead": lead }),
+                format!(
+                    "only the lead closes a card: hand #card-{id} back to @{lead} (what you did, where, how you \
+                     checked it); the lead moves it to done or runs quattro merge {id}"
+                ),
+            ));
+        }
         let card = self.change_cards(group_id, |db| db.update_card(group_id, id, &patch))?;
+        // given to someone else: they are told, once it can start (a card still waiting on others
+        // tells its assignee when it is free)
+        if let Some(to) = card.assignee.as_deref()
+            && patch.assignee.is_some()
+            && before.assignee.as_deref() != Some(to)
+            && to != by
+            && card.status != "done"
+            && card.waiting_on.is_empty()
+        {
+            self.notify(group_id, crate::coded::Notice::card_assigned(card.id, &card.title, to), &[to]);
+        }
         // started while its assignee works: that turn works on it (its tokens count for the card)
         if patch.status.as_deref() == Some("doing")
             && card.children.is_empty()
@@ -1238,6 +1264,70 @@ pub fn dunce(p: &std::path::Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #card-820: only the lead or the boss closes a card; a card given to someone wakes them.
+    #[test]
+    fn only_the_lead_closes_a_card_and_a_new_assignee_is_told() {
+        let home = std::env::temp_dir().join(format!("quattro-card-guard-{}", std::process::id()));
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai, mira) = {
+            let db = app.db();
+            let g = db.create_group("demo", ".").unwrap();
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &agy).unwrap();
+            let kai = db.create_member(g.id, "kai", false, &agy).unwrap();
+            let mira = db.create_member(g.id, "mira", false, &agy).unwrap();
+            (g, kai, mira)
+        };
+        let card = |title: &str, after: &[i64]| app.create_card(g.id, "lead", title, "", None, None, after).unwrap();
+        let status = |s: &str| CardPatch { status: Some(s.into()), ..Default::default() };
+        let assign = |to: &str| CardPatch { assignee: Some(to.into()), ..Default::default() };
+        let told = |m: &Member| {
+            app.db()
+                .pending(m.id)
+                .unwrap()
+                .iter()
+                .filter(|x| x.meta.as_ref().is_some_and(|v| v["code"] == "card_assigned"))
+                .count()
+        };
+
+        // done: a member is refused, with what to do instead; the lead and the boss may
+        let a = card("a", &[]);
+        app.update_card(g.id, "kai", a.id, status("doing")).unwrap();
+        let refused = app.update_card(g.id, "kai", a.id, status("done")).unwrap_err();
+        assert!(format!("{refused:#}").contains("hand #card-"), "{refused:#}");
+        assert_eq!(app.db().card(g.id, a.id).unwrap().status, "doing");
+        app.update_card(g.id, "lead", a.id, status("done")).unwrap();
+        let b = card("b", &[]);
+        app.update_card(g.id, BOSS, b.id, status("done")).unwrap();
+        // a parent still follows its subtasks
+        let parent = card("parent", &[]);
+        let child = app.create_card(g.id, "lead", "child", "", None, Some(parent.id), &[]).unwrap();
+        app.update_card(g.id, "lead", child.id, status("done")).unwrap();
+        assert_eq!(app.db().card(g.id, parent.id).unwrap().status, "done");
+
+        // reassigned: the new assignee is woken, once
+        let c = card("c", &[]);
+        app.update_card(g.id, "lead", c.id, assign("kai")).unwrap();
+        assert_eq!(told(&kai), 1);
+        app.update_card(g.id, "lead", c.id, assign("kai")).unwrap();
+        assert_eq!(told(&kai), 1, "the same assignee again");
+        app.update_card(g.id, "lead", c.id, assign("")).unwrap();
+        assert_eq!(told(&kai), 1, "unassigned");
+        // taken by oneself: nobody to wake
+        app.update_card(g.id, "mira", c.id, assign("mira")).unwrap();
+        assert_eq!(told(&mira), 0);
+        // still waiting on another card: told when it is free, not now
+        let first = card("first", &[]);
+        let later = card("later", &[first.id]);
+        app.update_card(g.id, "lead", later.id, assign("kai")).unwrap();
+        assert_eq!(told(&kai), 1);
+        app.update_card(g.id, "lead", first.id, status("done")).unwrap();
+        let ready = app.db().pending(kai.id).unwrap();
+        assert!(ready.iter().any(|x| x.meta.as_ref().is_some_and(|v| v["code"] == "card_ready")), "{ready:?}");
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn project_dirs_keep_the_typed_form() {
@@ -1407,7 +1497,7 @@ mod tests {
     }
 
     fn set_status(app: &App, g: &Group, id: i64, status: &str) {
-        app.update_card(g.id, id, CardPatch { status: Some(status.into()), ..Default::default() }).unwrap();
+        app.update_card(g.id, BOSS, id, CardPatch { status: Some(status.into()), ..Default::default() }).unwrap();
     }
 
     #[test]
@@ -1435,7 +1525,7 @@ mod tests {
         assert!(sent.contains(&b.id) && sent.contains(&c.id));
         // nothing more for later changes that free nothing
         set_status(&app, &g, a2.id, "done");
-        app.update_card(g.id, b.id, CardPatch { title: Some("b2".into()), ..Default::default() }).unwrap();
+        app.update_card(g.id, BOSS, b.id, CardPatch { title: Some("b2".into()), ..Default::default() }).unwrap();
         set_status(&app, &g, b.id, "doing");
         set_status(&app, &g, b.id, "done");
         assert_eq!(woken_by(&app, &g, "kai").len(), 1);
@@ -1667,7 +1757,7 @@ mod tests {
         // the card is done: otto is woken with what is not kept
         let card = app.create_card(g.id, "lead", "t", "", Some("otto"), None, &[]).unwrap();
         let done = CardPatch { status: Some("done".into()), ..Default::default() };
-        app.update_card(g.id, card.id, done).unwrap();
+        app.update_card(g.id, BOSS, card.id, done).unwrap();
         let notice = async {
             loop {
                 let found = app
