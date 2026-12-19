@@ -16,6 +16,11 @@ const PREFETCH_AHEAD = 10;
 /** Max pages to scan when an older daemon ignores `sender` and returns unfiltered rows. */
 const MAX_FALLBACK_PAGES = 5;
 
+/** Distance from the newest end (px) that still counts as pinned to bottom, shared by follow & jump-latest. */
+export const AT_END_THRESHOLD_PX = 2;
+/** Scroll distance above the newest message before "回到最新" appears (matches header height). */
+export const LATEST_REVEAL_PX = 48;
+
 export interface ScrollBookmark {
   atEnd: boolean;
   /** Virtual row key and its offset from the scroller's top, when not at the newest end. */
@@ -27,8 +32,54 @@ export interface ChatScrollController {
   bookmark: () => ScrollBookmark;
   restore: (mark: ScrollBookmark) => void;
   scrollToEnd: () => void;
-  reveal: (id: number) => Promise<HTMLElement | null>;
+  reveal: (id: number, alive?: () => boolean) => Promise<HTMLElement | null>;
   scroller: () => HTMLElement | null;
+}
+
+/** Platform-native in-chat find shortcut: ⌘F only on macOS (leaves Ctrl+F for Emacs cursor movement),
+ *  Ctrl+F only on Windows/Linux. */
+export function isFindShortcut(
+  e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "key">,
+  mac: boolean,
+): boolean {
+  const primary = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f";
+}
+
+/** Map a message id to the rendered row id (a folded bare-choice answer maps to its parent decision). */
+export function resolveDisplayedHitId(id: number, foldedToAsk: ReadonlyMap<number, number>): number {
+  return foldedToAsk.get(id) ?? id;
+}
+
+/** Compute the jump-to-latest pill visibility & unread reset using the same bottom threshold as follow(). */
+export function nextJumpLatestState(
+  gap: number,
+  wasShown: boolean,
+  awayUnread: number,
+  revealDistance = LATEST_REVEAL_PX,
+): { show: boolean; resetUnread: boolean } {
+  if (gap <= AT_END_THRESHOLD_PX) return { show: false, resetUnread: true };
+  if (gap > revealDistance || awayUnread > 0) return { show: true, resetUnread: false };
+  return { show: wasShown, resetUnread: false };
+}
+
+/** Resolve the current match index after an older page appends to `hits`.
+ *  Preserves the user's live position if they stepped while fetching; only applies `stepToIndex`
+ *  when the user has not moved since the fetch started. */
+export function resolveMoreHitsIndex(
+  liveHits: readonly Message[],
+  mergedHits: readonly Message[],
+  startIndex: number,
+  liveIndex: number,
+  stepToIndex?: number,
+): { index: number; shouldJump: boolean } {
+  if (stepToIndex !== undefined && liveIndex === startIndex && stepToIndex < mergedHits.length) {
+    return { index: stepToIndex, shouldJump: true };
+  }
+  const liveId = liveHits[liveIndex]?.id;
+  if (liveId === undefined) return { index: 0, shouldJump: false };
+  const found = mergedHits.findIndex((m) => m.id === liveId);
+  return { index: found >= 0 ? found : Math.min(liveIndex, Math.max(0, mergedHits.length - 1)), shouldJump: false };
 }
 
 export interface ChatFindState {
@@ -192,28 +243,29 @@ export function applyFindHighlights(
 
 async function jumpToHit(groupId: number, hit: Message, term: string) {
   const seq = ++jumpSeq;
+  const alive = () => seq === jumpSeq && state.groupId === groupId && getState().active === groupId;
   const loaded = getState().messages[groupId] ?? [];
   const oldestLoaded = loaded[0]?.id ?? Infinity;
   if (hit.id < oldestLoaded) {
     try {
-      await actions.loadThrough(groupId, hit.id);
+      await actions.loadThrough(groupId, hit.id, alive);
     } catch (err) {
-      if (seq === jumpSeq) actions.fail(errorText(err));
+      if (alive()) actions.fail(errorText(err));
       return;
     }
-    if (seq !== jumpSeq || state.groupId !== groupId || getState().active !== groupId) return;
+    if (!alive()) return;
   }
 
   const ctrl = controllers.get(groupId);
   if (!ctrl) return;
-  let row = await ctrl.reveal(hit.id);
+  let row = await ctrl.reveal(hit.id, alive);
   // If loadThrough just committed new rows to the store, wait a frame for React to commit them.
-  if (!row && seq === jumpSeq && state.groupId === groupId) {
+  if (!row && alive()) {
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    if (seq !== jumpSeq || state.groupId !== groupId) return;
-    row = await ctrl.reveal(hit.id);
+    if (!alive()) return;
+    row = await ctrl.reveal(hit.id, alive);
   }
-  if (!row || seq !== jumpSeq || state.groupId !== groupId) return;
+  if (!row || !alive()) return;
 
   const lower = term.trim().toLowerCase();
   if (lower) {
@@ -284,7 +336,7 @@ async function loadMoreHits(groupId: number, stepToIndex?: number) {
   const seq = searchSeq;
   const term = state.query.trim();
   const sender = state.sender;
-  const currentId = state.hits[state.index]?.id ?? null;
+  const startIndex = state.index;
   set({ loadingMore: true });
   try {
     const raw = await api.messages(groupId, {
@@ -297,17 +349,15 @@ async function loadMoreHits(groupId: number, stepToIndex?: number) {
     oldestFetchedId = raw.length ? raw[0].id : null;
     const hasMore = raw.length >= SEARCH_PAGE;
     const merged = filterSearchHits([...state.hits, ...raw], term, sender);
-    // Keep the current hit's id stable after appending older pages.
-    let nextIndex =
-      currentId !== null
-        ? Math.max(
-            0,
-            merged.findIndex((m) => m.id === currentId),
-          )
-        : 0;
-    if (stepToIndex !== undefined && stepToIndex < merged.length) nextIndex = stepToIndex;
+    const { index: nextIndex, shouldJump } = resolveMoreHitsIndex(
+      state.hits,
+      merged,
+      startIndex,
+      state.index,
+      stepToIndex,
+    );
     set({ hits: merged, index: nextIndex, hasMore, loadingMore: false });
-    if (stepToIndex !== undefined && merged[nextIndex]) void jumpToHit(groupId, merged[nextIndex], term);
+    if (shouldJump && merged[nextIndex]) void jumpToHit(groupId, merged[nextIndex], term);
   } catch (err) {
     if (seq !== searchSeq || state.groupId !== groupId) return;
     set({ loadingMore: false });

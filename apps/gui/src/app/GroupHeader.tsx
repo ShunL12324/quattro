@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { arrive } from "../design/motion";
-import { chatFind, getChatFind, useChatFind } from "../features/chat/chatFind";
+import { chatFind, getChatFind, isFindShortcut, useChatFind } from "../features/chat/chatFind";
 import { ChatFindBar } from "../features/chat/ChatFindBar";
 import { inTauri, type Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
@@ -59,7 +59,7 @@ export function GroupHeader() {
       if (document.querySelector("dialog[open]")) return;
       const st = getState();
       if (st.active === null || st.view !== "chat") return;
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
+      if (isFindShortcut(e, isMac)) {
         e.preventDefault();
         chatFind.open(st.active);
         return;
