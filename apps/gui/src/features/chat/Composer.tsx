@@ -27,6 +27,7 @@ export function Composer({
   members,
   cards,
   forms,
+  before,
   notice,
   remoteHost,
 }: {
@@ -34,6 +35,8 @@ export function Composer({
   members: Member[];
   cards: Card[];
   forms: Record<string, string>;
+  /** Floating control anchored above the dock (jump to latest). */
+  before?: ReactNode;
   /** A line above the composer (the team paused at its hand-off limit). */
   notice: ReactNode;
   /** Set when this remote group's paired computer is not online: read-only composer. */
@@ -353,6 +356,7 @@ export function Composer({
 
   return (
     <div className="dock">
+      {before}
       {notice}
       <div
         className={`composer ${drop ? "drop" : ""}`}

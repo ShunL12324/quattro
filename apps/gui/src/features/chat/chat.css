@@ -32,6 +32,11 @@
   overflow: hidden auto;
 }
 
+/* The app wraps .dock inside .compose-area (for OfflineBanner), so mirror find.css's fade rule. */
+.conversation:has(.dock > .jump-latest:not([hidden])) > .history {
+  mask-image: linear-gradient(transparent, #000 var(--row), #000 calc(100% - var(--row-xl)), transparent);
+}
+
 /* the group header, the messages and the composer share one centred column */
 .stream,
 .dock {

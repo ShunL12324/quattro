@@ -263,6 +263,7 @@ export const MessageRow = memo(function MessageRow({
   unreadBy,
   fresh,
   showsRun,
+  findCurrent = false,
 }: {
   m: Message;
   forms: Record<string, string>;
@@ -286,6 +287,8 @@ export const MessageRow = memo(function MessageRow({
   fresh: boolean;
   /** The last message of its turn: the turn's summary goes under it. */
   showsRun: boolean;
+  /** Active match of the in-conversation find bar (design/css/find.css .find-current). */
+  findCurrent?: boolean;
 }) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
@@ -385,7 +388,7 @@ export const MessageRow = memo(function MessageRow({
     body = (
       <article
         ref={row}
-        className={`message own ${earlier ? "earlier" : ""}`}
+        className={`message own${earlier ? " earlier" : ""}${findCurrent ? " find-current" : ""}`}
         tabIndex={-1}
         id={chatMessageId(groupId, m.id)}
         onContextMenu={openContext}
@@ -427,7 +430,7 @@ export const MessageRow = memo(function MessageRow({
     body = (
       <article
         ref={row}
-        className="message"
+        className={findCurrent ? "message find-current" : "message"}
         tabIndex={-1}
         id={chatMessageId(groupId, m.id)}
         onContextMenu={openContext}

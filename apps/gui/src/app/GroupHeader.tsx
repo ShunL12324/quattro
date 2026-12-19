@@ -1,11 +1,13 @@
-// Group header (Silver 40926a7 workspace.js/hosts.js): group name, remote host pill, project folder
-// link (opens Files tab), 待你决定 pin (1-item jump or N-item popover), and ⋯ menu (open project
-// folder / copy path / group settings). Also exports PanelToggle (dock edge)
+// Group header (Silver 40926a7 + #833/#837): group name, remote host pill, project folder
+// link (opens Files tab) with disclosure menu (open working folder / copy path), 待你决定 pin
+// (1-item jump or N-item popover), and in-chat message find trigger / bar. Also exports PanelToggle.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { arrive } from "../design/motion";
+import { chatFind, getChatFind, useChatFind } from "../features/chat/chatFind";
+import { ChatFindBar } from "../features/chat/ChatFindBar";
 import { inTauri, type Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
@@ -24,13 +26,16 @@ function shortPath(cwd: string) {
 }
 
 export function GroupHeader() {
-  const { t } = useTranslation("app");
+  const { t } = useTranslation(["app", "chat"]);
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
   const host = useStore((s) => (group?.host === undefined ? undefined : s.hosts.find((h) => h.id === group.host)));
+  const view = useStore((s) => s.view);
   const order = useStore((s) => s.groups.map((g) => g.id).join());
+  const find = useChatFind();
   const id = group?.id;
   const inner = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
+  const folderMenuTrigger = useRef<HTMLButtonElement>(null);
   // the path was just copied: the folder link shows a check for a moment
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -38,6 +43,40 @@ export function GroupHeader() {
     const timer = setTimeout(() => setCopied(false), 1200);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  // Close find when switching groups or leaving the conversation view.
+  useEffect(() => {
+    const activeFind = getChatFind().groupId;
+    if (activeFind !== null && (activeFind !== id || view !== "chat")) {
+      chatFind.close(false, false);
+    }
+  }, [id, view]);
+
+  // Global Ctrl/⌘F to open in-chat find and Escape to close & return to pre-search scroll position.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (document.querySelector("dialog[open]")) return;
+      const st = getState();
+      if (st.active === null || st.view !== "chat") return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        chatFind.open(st.active);
+        return;
+      }
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        getChatFind().groupId === st.active &&
+        !document.querySelector(":popover-open, .picker")
+      ) {
+        e.preventDefault();
+        chatFind.close(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // A group switch: the heading arrives from the side of the rail the selection came from.
   useLayoutEffect(() => {
@@ -55,13 +94,13 @@ export function GroupHeader() {
     actions.showTab(tab);
   };
 
-  const menuItems: Action[] = [
+  const folderItems: Action[] = [
     ...(!host && inTauri && group.cwd
       ? [
           {
             id: "open-folder",
             label: t("header.openFolder"),
-            icon: "folder",
+            icon: "folder-open",
             key: "O",
             onSelect: () => void reveal(group.cwd),
           },
@@ -82,14 +121,11 @@ export function GroupHeader() {
           },
         ]
       : []),
-    {
-      id: "group-settings",
-      label: t("header.groupSettings"),
-      icon: "dial",
-      key: "S",
-      onSelect: () => openTab("settings"),
-    },
   ];
+
+  const findOpen = find.groupId === group.id;
+  const findShortcut = isMac ? "Meta+F" : "Control+F";
+  const findKeys = `${isMac ? "⌘" : "Ctrl+"}F`;
 
   return (
     // the header row is the window's title bar here: it drags the window (its buttons still click)
@@ -109,19 +145,51 @@ export function GroupHeader() {
           </button>
         )}
         {group.cwd && (
-          <button
-            type="button"
-            className="folder-link"
-            {...tip(copied ? t("header.pathCopied") : group.cwd)}
-            onClick={() => openTab("files")}
+          <div
+            className="folder-actions"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              folderMenuTrigger.current?.click();
+            }}
+            onKeyDown={(e) => {
+              if (e.shiftKey && e.key === "F10") {
+                e.preventDefault();
+                folderMenuTrigger.current?.click();
+              }
+            }}
           >
-            <Icon name={copied ? "check" : "folder"} size={15} />
-            <span className="clip">{shortPath(group.cwd)}</span>
-          </button>
+            <button
+              type="button"
+              className="folder-link"
+              aria-label={t("header.viewFolderInFiles")}
+              {...tip(copied ? t("header.pathCopied") : group.cwd)}
+              onClick={() => openTab("files")}
+            >
+              <Icon name={copied ? "check" : "folder"} size={15} />
+              <span className="clip">{shortPath(group.cwd)}</span>
+            </button>
+            <Actions
+              compact
+              icon="chevron-down"
+              triggerRef={folderMenuTrigger}
+              label={t("header.folderActions")}
+              items={folderItems}
+            />
+          </div>
         )}
         <span className="fill" />
         <DecisionPin groupId={group.id} />
-        <Actions compact label={t("header.moreActions")} items={menuItems} />
+        <button
+          type="button"
+          className="ib find-trigger"
+          aria-label={t("chat:find.label")}
+          aria-keyshortcuts={findShortcut}
+          title={t("chat:find.triggerTitle", { keys: findKeys })}
+          onClick={(e) => chatFind.open(group.id, e.currentTarget)}
+        >
+          <Icon name="search" size={18} />
+        </button>
+        {findOpen && <ChatFindBar groupId={group.id} />}
       </div>
     </header>
   );
