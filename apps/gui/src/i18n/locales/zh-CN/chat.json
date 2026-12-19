@@ -152,5 +152,25 @@
     "yourAnswer": "你的答复",
     "more": "查看说明",
     "confirmKey": "确认 · {{key}}+Enter（Enter 换行）"
+  },
+  "find": {
+    "label": "搜索本群消息",
+    "placeholder": "搜索本群消息",
+    "triggerTitle": "搜索本群消息（{{keys}}）",
+    "loading": "搜索中…",
+    "none": "未找到消息",
+    "allSenders": "所有人",
+    "senderLabel": "发言人",
+    "senderTitle": "按发言人筛选",
+    "older": "更早一条 (Enter)",
+    "newer": "较新一条 (Shift+Enter)",
+    "close": "关闭搜索，留在此处 (Esc 返回原位)"
+  },
+  "latest": {
+    "label": "回到最新",
+    "newCount_other": "{{count}} 条新消息",
+    "mention": "@你",
+    "ariaNew_other": "回到最新，{{count}} 条新消息",
+    "ariaNewMention_other": "回到最新，{{count}} 条新消息，有人提及你"
   }
 }

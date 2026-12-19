@@ -21,6 +21,7 @@ export function Select({
   value,
   onChange,
   label,
+  title,
   placeholder,
   foot,
   empty,
@@ -31,6 +32,7 @@ export function Select({
   onChange: (id: string) => void;
   /** the accessible name of the trigger and its list */
   label?: string;
+  title?: string;
   placeholder?: string;
   foot?: ReactNode;
   empty?: ReactNode;
@@ -132,6 +134,7 @@ export function Select({
         type="button"
         className="select-trigger"
         role="combobox"
+        title={title}
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}

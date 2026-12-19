@@ -43,11 +43,12 @@ export interface Resources {
       "decisions": "Your call · {{count}} waiting";
       "decisionList": "Questions waiting on you";
       "openFolder": "Open working folder";
+      "folderActions": "Working folder actions";
+      "viewFolderInFiles": "View working folder in Files";
       "copyPath": "Copy path";
       "pathCopied": "Path copied";
       "copyFailed": "Copy failed: {{error}}";
       "groupSettings": "Group settings";
-      "moreActions": "Group actions";
       "backToChat": "Back to conversation";
       "memberProfile": "Member profile";
       "resizePanel": "Resize side panel";
@@ -423,6 +424,29 @@ export interface Resources {
       "yourAnswer": "Your answer";
       "more": "Details";
       "confirmKey": "Confirm · {{key}}+Enter (Enter starts a new line)";
+    };
+    "find": {
+      "label": "Search messages";
+      "placeholder": "Search messages";
+      "triggerTitle": "Search messages ({{keys}})";
+      "loading": "Searching…";
+      "none": "No matches";
+      "allSenders": "Everyone";
+      "senderLabel": "Sender";
+      "senderTitle": "Filter by sender";
+      "older": "Older match (Enter)";
+      "newer": "Newer match (Shift+Enter)";
+      "close": "Close search, stay here (Esc returns)";
+    };
+    "latest": {
+      "label": "Jump to latest";
+      "newCount_one": "{{count}} new message";
+      "newCount_other": "{{count}} new messages";
+      "mention": "@you";
+      "ariaNew_one": "Jump to latest, {{count}} new message";
+      "ariaNew_other": "Jump to latest, {{count}} new messages";
+      "ariaNewMention_one": "Jump to latest, {{count}} new message, someone mentioned you";
+      "ariaNewMention_other": "Jump to latest, {{count}} new messages, someone mentioned you";
     };
   };
   "common": {
