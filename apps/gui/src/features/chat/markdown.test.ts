@@ -4,9 +4,26 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { MarkdownBody } from "./Markdown";
-import { tokenize } from "./tokenize";
+import { separateLists, tokenize } from "./tokenize";
 
 const html = (text: string) => renderToStaticMarkup(createElement(MarkdownBody, { text, names: new Set<string>() }));
+
+describe("list separation", () => {
+  it("starts a new paragraph when an unindented sentence follows a list without a blank line", () => {
+    expect(html("- one\n- two\nNext sentence.")).toBe("<ul><li>one</li><li>two</li></ul><p>Next sentence.</p>");
+    expect(html("1. first\n2. second\nDone.")).toBe("<ol><li>first</li><li>second</li></ol><p>Done.</p>");
+  });
+
+  it("separates an unindented sentence after a multi-line or nested list item", () => {
+    expect(html("- one\n  continued\nNext sentence.")).toBe("<ul><li>one\ncontinued</li></ul><p>Next sentence.</p>");
+    expect(html("- one\n  - nested\nNext sentence.")).toContain("</ul><p>Next sentence.</p>");
+  });
+
+  it("keeps indented continuations inside the list item and leaves fenced code untouched", () => {
+    expect(html("- one\n  continued")).toBe("<ul><li>one\ncontinued</li></ul>");
+    expect(separateLists("```\n- one\nNext\n```")).toBe("```\n- one\nNext\n```");
+  });
+});
 
 describe("backslashes", () => {
   it("keeps a Windows path as written", () => {

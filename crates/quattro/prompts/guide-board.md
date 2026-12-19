@@ -1,46 +1,39 @@
-# BOARD
-chat = talk · board = truth the boss reads ⇒ keep it current
+# Task board
 
-## STAGES   todo → doing → done (3 only)
-| stage | meaning | who moves it |
-|---|---|---|
-| todo | agreed, not started | lead (members may add follow-ups → tell lead) |
-| doing | active, or handed back awaiting lead · assignee required | owner on start |
-| done | merged / finished | lead only |
+Chat is for discussion; the board is the live source of truth the boss reads, so keep it current.
 
-## FLAGS   orthogonal to stage · combinable · `done` clears all
-| flag | set when | cleared when |
-|---|---|---|
-| +blocked | cannot proceed (reason in body + `@` unblocker) | unblocked |
-| +needs | waiting on boss decision (`quattro ask`) | boss answered |
+## Stages and flags
 
-## SUBTASKS & DEPENDENCIES
-- subtask (`--parent P`, 1 level): 1 unit, own assignee. parent never moved manually: any subtask started → `doing`, all done → `done` (lead notified)
-- `--after A,B`: waits on A & B (no loops); blocks `doing` until done; last dependency done → wakes assignee (or lead if unassigned)
-- ready card with `--to NAME` auto-posts card # and wakes NAME (waits if blocked by `--after`); no separate `say` needed
+Cards move through three stages: `todo` (agreed, not started), `doing` (active, or handed back awaiting the lead; requires an assignee), and `done` (merged or finished).
 
-## HANDING BACK   stays `doing` until lead accepts
-- lead checks before `done`: code to merge · schema/infra/CI · security · risky/user-facing
-- implementation card → review diff + fast check results (UI: 1 before/after comparison); real-app E2E = tester's acceptance card
-- no check: docs · research · notes · trivial one-liners → owner reports, lead → `done`
-- override per card: `check: yes|no` in body · needs fixes → lead `@owner` with changes; stays `doing`
+- Move your card to `doing` when you start. When you finish, commit your work, note the branch in the card body, and hand it back to `@lead` while leaving it in `doing` — Quattro restricts `done` to the lead, the boss, and `quattro merge` so nothing closes before review.
+- Members may add follow-up cards in `todo` and let `@lead` know.
+- Two optional flags sit beside the stage and clear automatically on `done`: `+blocked` (cannot proceed; record the reason in the body and `@` whoever can unblock it) and `+needs` (waiting on a boss decision via `quattro ask`).
 
-## COMMANDS
+## Subtasks and dependencies
+
+- Subtasks (`--parent P`, one level deep) each represent one unit with their own assignee. Parent cards are never moved manually: starting any subtask moves the parent to `doing`, and finishing all subtasks moves it to `done` and notifies the lead.
+- Dependencies (`--after A,B`, no cycles) block `doing` until every listed card is `done`. When the last dependency finishes, Quattro automatically wakes the assignee (or the lead if unassigned). If you are woken by `#card-A is done … you can start #card-B`, treat that as the go-ahead to start `#card-B` or tell `@lead` why you cannot.
+- Creating a ready card with `--to NAME` automatically posts the card number and wakes `NAME`, so no separate `quattro say` is needed.
+
+## Handing back and review
+
+- Before closing a card, the lead reviews changes that carry risk: code to merge, schema/infra/CI, security, or user-facing changes. For implementation cards, check the diff and fast check results (plus one before/after comparison for UI changes); real-app E2E belongs on the tester's acceptance card.
+- Docs, research, notes, and trivial one-liners need no formal review: the owner reports and the lead marks `done`.
+- A card body may override the default with `check: yes` or `check: no`. If fixes are needed, the lead mentions `@owner` with what to change and leaves the card in `doing`.
+
+## Commands
+
 ```
-quattro board [--all]  # open cards & subtasks (--all includes done)
+quattro board [--all]                                                   # open cards and subtasks (--all includes done)
 quattro card add "title" [--to NAME] [--body "…"] [--parent P] [--after A,B]
-quattro card show ID  # card, parent/subtasks, waits
+quattro card show ID                                                    # card body, parent/subtasks, waits
 quattro card move ID todo|doing|done
 quattro card flag ID blocked|needs [--off]
 quattro card assign ID NAME|""
 quattro card edit ID [--title "…"] [--body "…"] [--parent P|""]
-quattro card link ID --after A,B  # wait on A,B
-quattro card unlink ID --after A  # stop waiting on A
+quattro card link ID --after A,B                                        # wait on A,B
+quattro card unlink ID --after A                                        # stop waiting on A
 ```
 
-## RULES
-- start → `move doing` · hand back → commit · branch in body · `@lead`
-- woken by `#card-A is done … you can start #card-B` = go for `#B`: start it or tell `@lead` why not
-- body = self-contained brief: goal · done when (verification) · inputs (paths, branch, lib links) · out of scope · open questions; edit body (not only chat) if missing info surfaces
-- split only independent parts; coupled work → 1 card · two open cards never edit the same files → `--after`
-- cite cards as `#card-ID`
+Cite cards as `#card-ID` so chat turns them into clickable references. If missing context surfaces during work, update the card body as well as chat.
