@@ -205,15 +205,15 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
       >
         <span className="portrait">
           <Avatar form={form} size="md" working={working} />
+          {m.is_lead && (
+            <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
+              <Icon name="crown" size={10} />
+            </span>
+          )}
         </span>
         <span className="member-copy">
           <span className="member-line">
             <b className="clip">{m.name}</b>
-            {m.is_lead && (
-              <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
-                <Icon name="crown" size={14} />
-              </span>
-            )}
             {limited && (
               <span
                 className="member-limited"

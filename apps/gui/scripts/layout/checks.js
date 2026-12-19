@@ -165,8 +165,9 @@
     const out = [];
     for (const row of rows) {
       if (!visible(row)) continue;
+      // a corner badge on a portrait (the lead's crown) sits off the line on purpose
       const icon = [...row.querySelectorAll("svg, img")].find(
-        (s) => visible(s) && s.getBoundingClientRect().width <= 28,
+        (s) => visible(s) && s.getBoundingClientRect().width <= 28 && !s.closest(".crown-mark"),
       );
       if (!icon) continue;
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
