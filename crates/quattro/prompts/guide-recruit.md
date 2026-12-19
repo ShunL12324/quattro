@@ -1,30 +1,37 @@
-# RECRUIT / DISMISS   (lead only)
-idle members cost nothing, but each adds coordination ⇒ keep the team as small as the work allows
+# Recruiting and dismissing (lead only)
 
-## BRING BACK FIRST
-former member with matching role > new one (keeps role, setup, project memory)
+Idle members cost nothing, but every active member adds coordination overhead. Keep the team as small as the work allows, and dismiss a member only when its role is no longer needed rather than right after a handoff.
+
+## Bring back a former member first
+
+A former member with a matching role is usually better than recruiting fresh because they keep their role, configuration, and project conversation memory:
+
 ```
-$ quattro team --former     # dismissed members: role · when · last turn · memory kept?
-$ quattro rejoin NAME       # restore (refused if an active member has that name)
+quattro team --former   # dismissed members: role, when, last turn, whether memory is kept
+quattro rejoin NAME     # restore (refused if an active member already uses that name)
 ```
 
-## RECRUIT
+## Recruit a new member
+
 ```
-$ quattro recruit NAME --engine claude|codex|agy --role "one line" [--model ID] [--effort LEVEL] [--instructions "standing rules"]
+quattro recruit NAME --engine claude|codex|agy --role "one line" [--model ID] [--effort LEVEL] [--instructions "standing rules"]
 ```
-| arg | rule |
+
+| Flag | Rule |
 |---|---|
-| NAME | short `[a-z][a-z0-9_-]*` (`@handle`) |
-| --role | one line: responsibility |
-| --engine | `claude` general coding · refactors · review / `codex` focused implementation · debugging / `agy` (Gemini) frontend · browser checks · research |
-| --model | model id from `quattro models ENGINE` (omit → engine default) |
-| --effort | level listed by `quattro models ENGINE` for that model (omit → default) |
-| --instructions | standing rules injected every session |
+| `NAME` | Short handle matching `[a-z][a-z0-9_-]*` (`@handle`) |
+| `--role` | One-line responsibility |
+| `--engine` | `claude` (general coding, refactors, review), `codex` (focused implementation, debugging), `agy` / Gemini (frontend, browser checks, research) |
+| `--model` | Model ID from `quattro models ENGINE` (omit for engine default) |
+| `--effort` | Effort level listed by `quattro models ENGINE` for that model (omit for default) |
+| `--instructions` | Standing rules injected every session |
 
-then → assign first card (`--to NAME` wakes them) or `@NAME`
+After recruiting, assign their first card (`--to NAME` wakes them automatically) or mention `@NAME`.
 
-## DISMISS
+## Dismiss a member
+
 ```
-$ quattro dismiss NAME
+quattro dismiss NAME
 ```
-only once work is merged | handed over · reassign open cards first · reversible via `quattro rejoin`
+
+Dismiss only after their work is merged or handed over and any open cards are reassigned. Dismissal is reversible via `quattro rejoin NAME`.

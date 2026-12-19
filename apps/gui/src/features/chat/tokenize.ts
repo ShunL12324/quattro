@@ -8,12 +8,20 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 export function separateLists(text: string) {
   const out: string[] = [];
   let fence = false;
-  let prevItem = false;
+  let inList = false;
   for (const line of text.split("\n")) {
-    if (/^\s*```/.test(line)) fence = !fence;
-    else if (!fence && prevItem && line.trim() && !LIST_ITEM.test(line) && !/^\s/.test(line)) out.push("");
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fence = !fence;
+      if (fence && !/^\s/.test(line)) inList = false;
+    } else if (!fence && inList && line.trim() && !LIST_ITEM.test(line) && !/^\s/.test(line)) {
+      out.push("");
+      inList = false;
+    }
     out.push(line);
-    prevItem = !fence && LIST_ITEM.test(line);
+    if (!fence) {
+      if (LIST_ITEM.test(line)) inList = true;
+      else if (!line.trim() || !/^\s/.test(line)) inList = false;
+    }
   }
   return out.join("\n");
 }

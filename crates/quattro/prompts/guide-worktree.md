@@ -1,22 +1,23 @@
-# WORKTREES
-parallel edits ⇒ code changes happen in your own git worktree
-main checkout `{{cwd}}` = lead's (others: read-only)
+# Worktrees
 
-## LAYOUT   1 card = 1 branch = 1 worktree = 1 owner
+Because multiple members work in parallel, every code change happens in its own git worktree while the main checkout `{{cwd}}` stays clean for the lead (read-only for other members). Each card has one branch, one worktree, and one owner.
+
+## Member workflow
+
+Run `quattro worktree CARD` (add `--slug NAME` if you want a custom suffix):
+
 ```
-path    {{worktrees}}/<id>-<slug>
-branch  q/<id>-<slug>          base: main|master (unless lead says otherwise)
-$ git -C "{{cwd}}" worktree add "{{worktrees}}/<id>-<slug>" -b q/<id>-<slug>
+quattro worktree CARD [--slug S]
 ```
 
-## RULES
-- ✗ edit someone else's worktree · ✗ merge into main/master yourself (unless lead asks)
-- ✗ merge someone's unmerged branch into yours → ask `@lead`
-- ✓ commit clearly in your worktree; finished → everything committed · branch in card body · `@lead`
+Quattro creates (or reuses) branch `q/<id>-<slug>` from the primary branch, checks it out at `{{worktrees}}/<id>-<slug>`, and prints the folder path.
 
-## LEAD
-- check diff + tests → `quattro merge CARD` merges into primary branch, closes card, removes clean worktree & merged branch
-- `--branch NAME` merges an explicitly reviewed local branch (works without a worktree)
-- post-merge cleanup failed → release folder and rerun same command (completed merge stays intact)
-- work done directly in project/folder → inspect → `quattro card move CARD done`
-- never discard unmerged work without asking its owner | boss (`quattro ask`)
+- Work and commit clearly inside your own worktree. Do not edit another member's worktree, merge into the primary branch yourself (unless the lead asks), or merge someone else's unmerged branch into yours (ask `@lead` to coordinate).
+- When finished, make sure everything is committed, record the branch in the card body, and hand the card back to `@lead`.
+
+## Lead workflow
+
+- After reviewing the diff and check results, run `quattro merge CARD` to merge into the primary branch, close the card, and remove the clean worktree and merged branch. Pass `--branch NAME` to merge an explicitly reviewed local branch that has no worktree.
+- If post-merge cleanup fails (for example, a shell still inside the folder), release the folder and rerun the same command — the completed merge stays intact.
+- For work done directly in `{{cwd}}` (outside a worktree), inspect it and run `quattro card move CARD done`.
+- Never discard unmerged work without asking its owner or the boss (`quattro ask`).

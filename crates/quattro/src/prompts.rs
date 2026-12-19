@@ -11,7 +11,6 @@ const LEAD: &str = include_str!("../prompts/lead.md");
 pub const GUIDES: &[(&str, &str)] = &[
     ("board", include_str!("../prompts/guide-board.md")),
     ("worktree", include_str!("../prompts/guide-worktree.md")),
-    ("collab", include_str!("../prompts/guide-collab.md")),
     ("recruit", include_str!("../prompts/guide-recruit.md")),
 ];
 
@@ -26,8 +25,6 @@ pub struct Vars<'a> {
 impl Vars<'_> {
     fn render(&self, template: &str) -> String {
         let lead_topics = if self.member.is_lead { "|recruit" } else { "" };
-        // the lead has the card basics in its own rules (lead.md ## BOARD)
-        let board_guide = if self.member.is_lead { "beyond ## BOARD" } else { "before touching cards" };
         template
             .replace("{{name}}", &self.member.name)
             .replace("{{role}}", self.member.role.trim().trim_end_matches('.'))
@@ -36,7 +33,6 @@ impl Vars<'_> {
             .replace("{{worktrees}}", &worktrees_dir(&self.group.cwd))
             .replace("{{scratch}}", self.scratch)
             .replace("{{lead_topics}}", lead_topics)
-            .replace("{{board_guide}}", board_guide)
     }
 }
 
@@ -101,17 +97,44 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     format!("{marker} #{} [{time}] {sender}: {via}{on}{ask}{reply}{text}{files}", m.id)
 }
 
-pub fn format_team(team: &[Member]) -> String {
-    format_team_with(team, |_| (String::new(), String::new()))
+/// Concise working state for wake-up prompts: action category instead of raw command lines.
+fn working_summary(m: &Member) -> &'static str {
+    match m.action.as_ref().map(|a| a.kind.as_str()) {
+        Some("run") => "working: running command",
+        Some("read") => "working: reading",
+        Some("edit") => "working: editing",
+        Some("search") => "working: searching",
+        Some("web") => "working: browsing web",
+        Some("write") => "working: writing",
+        Some("think") => "working: thinking",
+        Some("tool") => "working: using tool",
+        Some(_) => "working",
+        None => match m.activity.as_str() {
+            "starting" => "working: starting",
+            "thinking" => "working: thinking",
+            _ => "working",
+        },
+    }
 }
 
-/// The team, one line each; `more` adds to a member's state (inside the brackets) and after it.
+/// The team for wake-up prompts: concise action categories instead of raw shell commands.
+pub fn format_team(team: &[Member]) -> String {
+    format_team_lines(team, false, |_| (String::new(), String::new()))
+}
+
+/// The team, one line each with full live activity (`quattro team`); `more` adds to a member's
+/// state (inside the brackets) and after it.
 pub fn format_team_with(team: &[Member], more: impl Fn(&Member) -> (String, String)) -> String {
+    format_team_lines(team, true, more)
+}
+
+fn format_team_lines(team: &[Member], verbose: bool, more: impl Fn(&Member) -> (String, String)) -> String {
     let mut s = format!("- {BOSS}: the human boss\n");
     for m in team {
         let lead = if m.is_lead { ", lead" } else { "" };
         let state = match (m.status.as_str(), &m.waiting) {
-            ("working", _) if !m.activity.is_empty() => format!("working: {}", m.activity),
+            ("working", _) if verbose && !m.activity.is_empty() => format!("working: {}", m.activity),
+            ("working", _) => working_summary(m).to_string(),
             ("idle", Some(w)) => format!("waiting: {}", crate::waiting::describe(w)),
             (other, _) => other.to_string(),
         };
@@ -286,11 +309,50 @@ mod tests {
             let m = member(lead);
             let s = system(&Vars { member: &m, group: &g, scratch: "/s" });
             assert!(!s.contains("{{"), "unfilled placeholder (lead: {lead})");
-            // the lead has the card basics and lead-only sections inline; members read the board guide first
-            assert_eq!(s.contains("## BOARD"), lead);
-            assert_eq!(s.contains("## ASKING THE BOSS"), lead);
-            assert_eq!(s.contains("`quattro guide board` before touching cards"), !lead);
+            assert_eq!(s.contains("## Leading the team"), lead);
+            assert_eq!(s.contains("## Asking the boss"), lead);
+            assert_eq!(s.contains("## Board basics"), lead);
+            assert_eq!(s.contains("quattro guide board|worktree|recruit"), lead);
+            assert!(!s.contains("collab"), "removed collab guide still mentioned");
         }
+    }
+
+    #[test]
+    fn wake_team_hides_raw_commands_while_cli_keeps_them() {
+        let mut runner = member(false);
+        runner.name = "kai".into();
+        runner.status = "working".into();
+        runner.activity = "Bash: cd C:/repo && git diff HEAD~1 --stat".into();
+        runner.action = Some(crate::model::Action::new("run", "cd C:/repo && git diff HEAD~1 --stat"));
+
+        let mut opaque = member(false);
+        opaque.name = "mira".into();
+        opaque.status = "working".into();
+        opaque.activity = "Bash: some unparsed command".into();
+
+        let mut waiter = member(false);
+        waiter.name = "kite".into();
+        waiter.waiting = Some(crate::model::Waiting {
+            kind: "card".into(),
+            what: "Board guards".into(),
+            since: String::new(),
+            until: None,
+            wakeup: None,
+            card: Some(820),
+            pid: None,
+        });
+
+        let team = [runner, opaque, waiter];
+        let slim = format_team(&team);
+        assert!(slim.contains("- kai (claude): r [working: running command]"), "{slim}");
+        assert!(!slim.contains("git diff"), "raw command leaked into wake team: {slim}");
+        assert!(slim.contains("- mira (claude): r [working]"), "{slim}");
+        assert!(!slim.contains("unparsed command"), "raw fallback activity leaked: {slim}");
+        assert!(slim.contains("- kite (claude): r [waiting: #card-820 Board guards]"), "{slim}");
+
+        let full = format_team_with(&team, |_| (String::new(), String::new()));
+        assert!(full.contains("working: Bash: cd C:/repo && git diff HEAD~1 --stat"), "{full}");
+        assert!(full.contains("working: Bash: some unparsed command"), "{full}");
     }
 
     /// The boss on a paired computer: the message says so, and the wake-up tells what that means.
@@ -358,6 +420,7 @@ mod tests {
     fn guides_fill_every_placeholder() {
         let (m, g) = (member(true), group());
         let v = Vars { member: &m, group: &g, scratch: "/s" };
+        assert!(guide(&v, "collab").is_none());
         for (topic, _) in GUIDES {
             assert!(!guide(&v, topic).unwrap().contains("{{"), "unfilled placeholder in guide {topic}");
         }

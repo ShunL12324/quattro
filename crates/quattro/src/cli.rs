@@ -173,7 +173,7 @@ pub enum Cmd {
         #[command(subcommand)]
         cmd: Option<LibCmd>,
     },
-    /// Print detailed rules: board, worktree, collab, recruit
+    /// Print detailed rules: board, worktree, recruit
     Guide { topic: Option<String> },
     /// Show who you are acting as
     Whoami,
@@ -910,7 +910,7 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("{name} left the group");
         }
         Cmd::Guide { topic: None } => {
-            println!("Topics: board, worktree, collab, recruit. Run `quattro guide <topic>`.");
+            println!("Topics: board, worktree, recruit. Run `quattro guide <topic>`.");
         }
         Cmd::Guide { topic: Some(topic) } => {
             let member = if ctx.me == BOSS { String::new() } else { format!("?member={}", urlencode(&ctx.me)) };
