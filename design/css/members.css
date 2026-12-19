@@ -5,6 +5,9 @@
   --avatar-recruit: 56px;
   --member-open-bg: var(--layer);
   --member-open-edge: var(--seam);
+  /* the lead's crown, a disc on its portrait's top-right corner */
+  --crown-badge: 14px;
+  --crown-badge-out: -5px;
 }
 [data-theme="paper"],
 [data-theme="light"] {
@@ -52,12 +55,24 @@
 .member:is(:hover, .open) .member-summary b.clip {
   color: var(--ink);
 }
+/* The lead's crown: a small disc on the portrait's top-right corner, over the working arc. Its own
+ * plate and rim keep it clear on any row state (hover, open, current) in both themes. */
 .member .crown-mark {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  color: var(--muted);
-  margin-left: calc(-1 * var(--u2));
+  position: absolute;
+  z-index: 1;
+  top: var(--crown-badge-out);
+  right: var(--crown-badge-out);
+  display: grid;
+  place-items: center;
+  width: var(--crown-badge);
+  height: var(--crown-badge);
+  border-radius: var(--round);
+  color: var(--body-ink);
+  background: var(--float);
+  box-shadow:
+    0 0 0 var(--stroke) var(--edge),
+    0 1px 2px var(--shade);
+  pointer-events: auto;
 }
 .member-state [data-state="working"] {
   color: var(--good);
