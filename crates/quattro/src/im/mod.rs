@@ -773,7 +773,9 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
 /// The push's text: who and where it comes from, the message as plain text when the channel needs
 /// it, how to answer when it is not the focused group, and a note when pushes run low.
 fn compose(app: &App, g: &Group, m: &Message, ch: &dyn Channel, st: &ChannelState, w: Words) -> Result<String> {
-    let body = if ch.caps().plain_text { text::plain(&m.text, w) } else { m.text.clone() };
+    // a decision's options are marked in the boss's language here (the stored text is English)
+    let text = m.ask.as_ref().map_or_else(|| m.text.clone(), |a| crate::app::ask_text(a, &w.recommended()));
+    let body = if ch.caps().plain_text { text::plain(&text, w) } else { text };
     let head = if m.kind == "ask" {
         format!("❓ [{} · {} · {} #{}]", label(g), m.sender, w.decision(), m.id)
     } else {

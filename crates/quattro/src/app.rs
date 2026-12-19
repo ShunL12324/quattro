@@ -113,21 +113,20 @@ fn ask_options(prompt: &str, options: &[String], recommend: Option<&str>) -> Res
 }
 
 /// A decision as text, for apps and channels that show only the text: the prompt, then each
-/// option on its own line, the recommended one marked (in the prompt's language).
-fn ask_text(ask: &crate::model::Ask) -> String {
-    let zh = ask.prompt.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+/// option on its own line, the recommended one marked with `mark`. The stored text (what members
+/// read) is marked in English ([`RECOMMENDED`]); a channel to the boss marks it in its language.
+pub fn ask_text(ask: &crate::model::Ask, mark: &str) -> String {
     let mut s = ask.prompt.clone();
     s.push('\n');
     for o in &ask.options {
-        let mark = match (ask.recommended.as_deref() == Some(o.id.as_str()), zh) {
-            (false, _) => "",
-            (true, true) => "（建议）",
-            (true, false) => " (recommended)",
-        };
+        let mark = if ask.recommended.as_deref() == Some(o.id.as_str()) { mark } else { "" };
         s.push_str(&format!("\n- {}: {}{mark}", o.id, o.label));
     }
     s
 }
+
+/// How the recommended option of a decision is marked in its stored text.
+pub const RECOMMENDED: &str = " (recommended)";
 
 /// Who wakes for a message. Pure routing policy:
 /// - `@all` wakes every member except the sender;
@@ -374,7 +373,7 @@ impl App {
                 bail!("options go with a decision request (quattro ask)");
             }
             let ask = ask_options(&text, &extra.options, extra.recommend.as_deref())?;
-            text = ask_text(&ask);
+            text = ask_text(&ask, RECOMMENDED);
             extra.ask_options = Some(ask);
         }
         // the boss picks one of a decision's options
@@ -1834,7 +1833,7 @@ mod tests {
             [("A", "发 v0.1.20"), ("B", "先不发")]
         );
         assert_eq!(a.recommended.as_deref(), Some("A"));
-        assert_eq!(ask.text, "发新版吗？\n\n- A: 发 v0.1.20（建议）\n- B: 先不发");
+        assert_eq!(ask.text, "发新版吗？\n\n- A: 发 v0.1.20 (recommended)\n- B: 先不发");
         assert!(app.post(g.id, "lead", "q", &options(&["x"], Some("C"))).is_err(), "no option C");
         assert!(
             app.post(g.id, "lead", "q", &MessageExtra { options: vec!["x".into()], ..Default::default() }).is_err()

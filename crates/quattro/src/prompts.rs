@@ -263,9 +263,85 @@ pub fn wake(w: &Wake) -> String {
     s
 }
 
+/// The first line with Chinese, Japanese or Korean script, or full-width / CJK punctuation
+/// (「」，。：、（）…): what Quattro injects is English ([prompt-english]; the user's own words are
+/// passed on as written).
+#[cfg(test)]
+pub(crate) fn non_english(text: &str) -> Option<&str> {
+    let cjk = |c: char| {
+        matches!(c,
+            '\u{2E80}'..='\u{2FDF}' // radicals
+            | '\u{3000}'..='\u{303F}' // CJK symbols and punctuation
+            | '\u{3040}'..='\u{31FF}' // kana, bopomofo
+            | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' // ideographs
+            | '\u{AC00}'..='\u{D7AF}' // hangul
+            | '\u{FE30}'..='\u{FE4F}' // CJK compatibility forms
+            | '\u{FF00}'..='\u{FFEF}' // full-width forms
+        )
+    };
+    text.lines().find(|l| l.chars().any(cjk))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn templates_are_english() {
+        let (g, lead, member) = (group(), member(true), member(false));
+        let mut texts: Vec<(String, String)> =
+            vec![("playbook.md".into(), PLAYBOOK.into()), ("lead.md".into(), LEAD.into())];
+        texts.extend(GUIDES.iter().map(|(t, s)| (format!("guide {t}"), s.to_string())));
+        for m in [&lead, &member] {
+            let v = Vars { member: m, group: &g, scratch: "/s" };
+            texts.push((format!("system (lead: {})", m.is_lead), system(&v)));
+        }
+        texts.push(("relay".into(), relay(7, 10)));
+        texts.push(("live".into(), live(&[])));
+        for (what, text) in texts {
+            assert_eq!(non_english(&text), None, "{what}");
+        }
+        assert!(non_english("plain - text \u{2014} \"quoted\" \u{2026}").is_none(), "English typography is fine");
+        for s in ["中文", "a\u{FF0C}b", "\u{300C}x\u{300D}", "x\u{3002}", "\u{FF08}y\u{FF09}"] {
+            assert!(non_english(s).is_some(), "{s}");
+        }
+    }
+
+    /// The daemon's own strings outside tests and comments: none in Chinese. Allowed: the IM
+    /// channels (they talk to the boss in the boss's language) and the listed exceptions.
+    #[test]
+    fn daemon_strings_are_english() {
+        // (file, text on the line, why)
+        const ALLOWED: &[(&str, &str, &str)] =
+            &[("store.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role")];
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![src.clone()];
+        let mut found = vec![];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap().flatten() {
+                let path = e.path();
+                let rel = path.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+                if path.is_dir() {
+                    if rel != "im" {
+                        stack.push(path);
+                    }
+                    continue;
+                }
+                if path.extension().is_none_or(|x| x != "rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                let code = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
+                for line in code.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
+                    let line = line.split(" // ").next().unwrap_or(line);
+                    if non_english(line).is_some() && !ALLOWED.iter().any(|(f, t, _)| *f == rel && line.contains(t)) {
+                        found.push(format!("{rel}: {line}"));
+                    }
+                }
+            }
+        }
+        assert!(found.is_empty(), "non-English daemon strings:\n{}", found.join("\n"));
+    }
 
     fn member(is_lead: bool) -> Member {
         Member {

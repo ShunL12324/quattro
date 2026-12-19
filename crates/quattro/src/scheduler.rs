@@ -951,6 +951,81 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// [prompt-english]: for a group whose own words are all English, everything Quattro adds to a
+    /// member's turn (system prompt, wake-up sections, notices, decisions, cards, library) is too.
+    #[tokio::test]
+    async fn what_quattro_injects_is_english() {
+        let home = std::env::temp_dir().join(format!("quattro-english-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (g, lead, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            let lead = db.create_member(g.id, "lead", true, &agy).unwrap();
+            let role = MemberConfig { role: Some("backend".into()), ..agy };
+            let kai = db.create_member(g.id, "kai", false, &role).unwrap();
+            db.update_group(g.id, None, None, Some(10)).unwrap();
+            (g, lead, kai)
+        };
+        let lib = app.library_dir(g.id);
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("rules.md"), "---\nsummary: how we work\nby: lead\n---\nbody\n").unwrap();
+
+        // members waking members: the lead sees the relay budget (from 7 of 10)
+        for _ in 0..7 {
+            app.post(g.id, "lead", "@kai go on", &MessageExtra::default()).unwrap();
+            let member = app.db().member(kai.id).unwrap();
+            assert!(prepare(&app, &member).unwrap().is_some());
+        }
+        // cards: a parent, a dependency, an assignment
+        let parent = app.create_card(g.id, "lead", "Search", "the feature", None, None, &[]).unwrap();
+        let first =
+            app.create_card(g.id, "lead", "Backend filter", "do it", Some("kai"), Some(parent.id), &[]).unwrap();
+        app.create_card(g.id, "lead", "App search", "then this", Some("kai"), Some(parent.id), &[first.id]).unwrap();
+        // a decision with a recommended option (no answer: a boss message resets the relay budget)
+        let ask = MessageExtra {
+            ask: true,
+            options: vec!["Ship it".into(), "Wait".into()],
+            recommend: Some("A".into()),
+            ..Default::default()
+        };
+        app.post(g.id, "lead", "Release now?", &ask).unwrap();
+        // notices the system writes, a note for the lead, another group's lead
+        app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
+        app.notify(g.id, crate::coded::Notice::wake_failed("kai", 3, "check build", "no such command"), &["kai"]);
+        app.note_to_lead(g.id, "kai's turn failed: boom");
+        let from = serde_json::json!({ "group": "other", "lead": "lead", "computer": "Mac" });
+        app.relay_in(g.id, from, "hello from the other group", vec![], None).unwrap();
+        let waiting = crate::model::Waiting {
+            kind: "card".into(),
+            what: "Backend filter".into(),
+            since: String::new(),
+            until: None,
+            wakeup: None,
+            card: Some(first.id),
+            pid: None,
+        };
+        app.db().set_waiting(kai.id, Some(&waiting)).unwrap();
+
+        for who in [&lead, &kai] {
+            let member = app.db().member(who.id).unwrap();
+            let turn = prepare(&app, &member).unwrap().expect("a turn");
+            for (what, text) in [("system prompt", &turn.system), ("wake-up", &turn.prompt)] {
+                assert!(
+                    prompts::non_english(text).is_none(),
+                    "{}'s {what} has non-English text: {:?}\n{text}",
+                    who.name,
+                    prompts::non_english(text)
+                );
+            }
+            let shows = if who.is_lead { "Relay budget" } else { "- A: Ship it (recommended)" };
+            assert!(turn.prompt.contains(shows), "{}", turn.prompt);
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     #[tokio::test]
     async fn a_lead_starts_while_member_turns_fill_the_cap() {
         let home = std::env::temp_dir().join(format!("quattro-lead-cap-{}", std::process::id()));
