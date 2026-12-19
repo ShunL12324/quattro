@@ -26,7 +26,7 @@
    - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
      Use .cover for an absolute layer spanning its positioned container.
    - .message > .message-in > .text is the message body. .md is detail prose.
-   - .desktop contains .rail and .canvas. .canvas > .main-card holds .group-head + .main-body.
+   - .desktop > .columns holds .rail, .main-card and .side-dock. .main-card holds .group-head + .main-body.
      The body hosts .conversation or .profile. Use .main-card.blank-card without a header for .blank.
    - .panel contains .team-surface and .work-list. Keep the title outside the scrolling list:
      .team-surface > .section-title + .team-list.
@@ -48,6 +48,7 @@
 @import "./window.css";
 @import "./tasks.css";
 @import "./chat.css";
+@import "./find.css";
 @import "./decision.css";
 @import "./composer.css";
 @import "./pages.css";

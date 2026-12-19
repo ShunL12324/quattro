@@ -5,6 +5,70 @@
 #preview {
   height: 100dvh;
 }
+/* The same grid tracks as the desktop window. Only the preview mounts a
+   member profile directly inside the conversation and uses .inspecting. */
+.columns .side-dock > .panel {
+  flex: 1;
+  height: 100%;
+}
+.columns:not(.single) .chat-pane > .main-body {
+  grid-template-rows: minmax(0, 1fr);
+}
+.columns.inspecting .main-card {
+  grid-column: 2 / -1;
+}
+.columns.inspecting :is(.side-dock, .heading-in > :not(h2)),
+.desktop:has(.columns.inspecting) .panel-toggle {
+  visibility: hidden;
+}
+.desktop.has-caption .team-surface > .section-title {
+  margin-top: 0;
+  padding-right: var(--caption-reserve);
+  min-height: var(--ledge);
+}
+/* Keep the legacy expandable examples on a separate grid row, below the
+   current Silver member summary. Task demo controls share the title row. */
+.desktop .team-list .member {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.desktop .member-summary .portrait {
+  position: relative;
+}
+.desktop .stage .task-card {
+  display: grid;
+  grid-template-columns: var(--section) minmax(0, 1fr) auto;
+  align-items: center;
+  padding-left: var(--row-pad);
+}
+.desktop .task-card > .task-body {
+  padding-left: 0;
+}
+.desktop .stage .task-state {
+  color: var(--dim);
+}
+.desktop .stage .task-state svg {
+  width: var(--task-ring);
+  height: var(--task-ring);
+}
+.desktop .stage .subtasks {
+  grid-column: 2 / -1;
+}
+.desktop .stage .subtasks button {
+  min-height: var(--hit);
+  padding: 0 var(--row-pad);
+  color: var(--muted);
+}
+.desktop .stage .subtasks .clip {
+  text-align: left;
+}
+.desktop .stage .stack {
+  gap: var(--u1);
+}
+.desktop .stage .board-head {
+  margin-left: auto;
+  --task-dial: var(--mark);
+}
 [data-forgotten] .rail .host-label,
 [data-forgotten] .rail .host-label ~ .group-row {
   display: none;

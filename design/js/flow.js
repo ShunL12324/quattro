@@ -124,7 +124,7 @@
     const run = member?.liveRun || row?.[2]?.run;
     $(".main-body", canvas).insertAdjacentHTML("beforeend", Q.profile(name || "mira", status, run));
     canvas.classList.add("inspecting");
-    all(".conversation,.panel,[data-act=panel]", canvas).forEach((node) => (node.inert = true));
+    all(".conversation,.panel,[data-act=panel]", app).forEach((node) => (node.inert = true));
     const profile = $(".profile", canvas);
     cascade(all(".profile-in > *", profile), 55);
     arrive(profile, 30, 0);
@@ -137,7 +137,7 @@
     canvas.classList.remove("inspecting");
     $(".conversation", canvas).inert = false;
     $(".panel", canvas).inert = app.classList.contains("collapsed");
-    $("[data-act=panel]", canvas).inert = false;
+    $("[data-act=panel]", app).inert = false;
     app.origin?.focus({ preventScroll: true });
     app.origin = null;
     arrive($(".conversation", app), -14, 0, 50);
@@ -168,6 +168,7 @@
     );
     leave(shade);
     all(".canvas,.rail,.chrome", app).forEach((el) => (el.inert = false));
+    if ($(".dock-toggle", app)) $(".dock-toggle", app).inert = !!$(".inspecting", app);
     app.launcher?.focus({ preventScroll: true });
     app.launcher = null;
   }

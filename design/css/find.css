@@ -1,0 +1,206 @@
+/* The project path is still a direct link to Files. Its own disclosure
+   carries only directory actions. Keep a hit target even on narrow panes. */
+.chat-pane > .group-head > .heading-in:has(.find-trigger) {
+  /* Keep search next to the panel toggle even when the text column
+     reaches its maximum width or the side panel is folded. */
+  width: calc((100% + var(--column)) / 2 - var(--head-reserve, var(--row-xl)));
+}
+.folder-actions {
+  display: flex;
+  align-items: center;
+  min-width: calc(var(--hit) + var(--hit-s) + var(--u1));
+  max-width: 42%;
+  gap: var(--u1);
+}
+.folder-actions .folder-link {
+  max-width: none;
+  padding-right: var(--u2);
+}
+.folder-actions > .tool {
+  color: var(--dim);
+}
+.folder-actions > .tool[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--current);
+}
+@container (max-width: 540px) {
+  .folder-actions .folder-link .clip {
+    display: none;
+  }
+  .folder-actions .folder-link {
+    padding-right: var(--u4);
+  }
+}
+
+/* Find replaces the path and tools for one session. The ledge, panel
+   toggle, message viewport and draft all keep their original positions. */
+.heading-in:has(.chat-find) > :not(h2, .chat-find) {
+  display: none;
+}
+.heading-in:has(.chat-find) h2 {
+  max-width: 24%;
+}
+.chat-find {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  max-width: var(--measure);
+  margin-left: auto;
+  gap: var(--u1);
+  animation: appear var(--fade) var(--ease);
+}
+.chat-find .input-wrap {
+  flex: 1;
+  margin-inline: var(--find-gutter);
+  padding-inline: var(--row-pad);
+  gap: var(--u4);
+}
+.chat-find .input-wrap > svg {
+  color: var(--dim);
+}
+.find-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  flex: none;
+  color: var(--muted);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  white-space: nowrap;
+}
+.find-count:empty {
+  display: none;
+}
+.find-count svg {
+  animation: turn var(--spin) linear infinite;
+}
+.chat-find .select {
+  width: var(--find-sender);
+  margin-right: var(--u2);
+}
+.chat-find .select-trigger {
+  font: var(--meta);
+  color: var(--muted);
+}
+.chat-find .select-trigger:not(:hover, :active, :focus-visible, [aria-expanded="true"]) {
+  background: transparent;
+  box-shadow: none;
+}
+.chat-find .select-trigger:has(.av) {
+  color: var(--ink);
+}
+.chat-find .select-trigger:has(.av):not(:hover, :active, :focus-visible, [aria-expanded="true"]) {
+  background: var(--hover);
+}
+@container (max-width: 610px) {
+  .heading-in:has(.chat-find) h2 {
+    display: none;
+  }
+  .chat-find .input-wrap {
+    margin-left: 0;
+  }
+}
+@container (max-width: 450px) {
+  .chat-find .select {
+    width: var(--hit);
+  }
+  .chat-find .select-trigger {
+    justify-content: center;
+    padding: 0;
+  }
+  .chat-find .select-trigger .select-value {
+    flex: none;
+  }
+  .chat-find .select-trigger :is(.clip, .select-chev) {
+    display: none;
+  }
+}
+::highlight(chat-hit) {
+  color: var(--ink);
+  background-color: var(--find-match);
+}
+::highlight(chat-active) {
+  color: var(--on-find-active);
+  background-color: var(--find-active);
+}
+.message.find-current::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--find-gutter));
+  top: var(--u1);
+  bottom: var(--u1);
+  width: var(--indicator);
+  border-radius: var(--round);
+  background: var(--find-active);
+  pointer-events: none;
+}
+.own.find-current::before {
+  left: auto;
+  right: calc(-1 * var(--find-gutter));
+}
+
+/* One control above the entire dock, including a draft, reply or notice.
+   It never reserves space or changes the scroll position. */
+.conversation:has(> .dock > .jump-latest:not([hidden])) > .history {
+  mask-image: linear-gradient(transparent, #000 var(--row), #000 calc(100% - var(--row-xl)), transparent);
+}
+.jump-latest {
+  position: absolute;
+  bottom: calc(100% + var(--latest-gap));
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u3);
+  min-height: var(--hit);
+  padding: var(--u2) var(--u5);
+  border-radius: var(--round);
+  color: var(--ink);
+  background: var(--float);
+  box-shadow: var(--overlay), var(--hairline);
+  font: var(--label);
+  font-variant-numeric: var(--numbers);
+  white-space: nowrap;
+  transition:
+    background-color var(--short) var(--ease),
+    opacity var(--fade) var(--ease),
+    display var(--fade) allow-discrete;
+}
+.jump-latest[hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+.dock:has(.picker) > .jump-latest {
+  visibility: hidden;
+}
+@starting-style {
+  .jump-latest:not([hidden]) {
+    opacity: 0;
+  }
+}
+.jump-latest:not(:disabled):hover {
+  background: var(--surface-lift);
+}
+.jump-latest:not(:disabled):active {
+  background: var(--well);
+}
+@media (prefers-reduced-motion: reduce) {
+  .jump-latest,
+  .chat-find,
+  .find-count svg {
+    transition: none;
+    animation: none;
+  }
+}
+.latest-mention {
+  display: inline-flex;
+  align-items: center;
+  height: var(--mark);
+  padding-inline: var(--u3);
+  border-radius: var(--round);
+  margin-right: calc(-1 * var(--u3));
+  background: var(--signal-soft);
+  color: var(--signal);
+  font: var(--meta);
+}

@@ -186,14 +186,19 @@
     const detail = live ? progress(run) : `<div class="progress stack">
       ${wait ? `<div class="line waiting-for">${i(wait.icon, 14)}<span>${esc(wait.label)}</span></div>`
         : `<span class="member-idle">${note}</span>`}</div>`;
-    const value = state ? `<span class="member-state${wait?.icon === "beacon" ? " attention" : ""}">
-        ${live ? runCounts(run, true) : ""}${Q.statusMark(state)}${time}</span>`
+    const value = state ? `<span class="member-stamp${wait?.icon === "beacon" ? " attention" : ""}">
+        ${working ? Q.statusMark(state) : ""}${time}</span>`
       : status === "error" || status === "stopped" ? `<span class="line member-outcome${status === "error" ? " alert" : ""}">${i(status === "error" ? "warning" : "stop", 14)}${note}</span>` : "";
-    return `<article class="member ${state} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
+    return `<article class="member ${state || status} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
       <button class="member-summary" data-act="expand" aria-expanded="${open}" ${Q.tip(title)}>
-        <span class="portrait">${av(name, 28)}</span><b class="clip">${name}</b>
-        ${name === "lead" ? "<small>负责人</small>" : !working ? `<small class="member-role clip">${esc(role)}</small>` : ""}
-        ${value}
+        <span class="portrait">${av(name, 28)}${name === "lead" ? `<span class="crown-mark" title="组长">${i("crown", 10)}</span>` : ""}</span>
+        <span class="member-copy"><span class="member-line"><b class="clip">${name}</b>
+          ${live ? `<span class="member-doing">${currentActivity(run.recent.at(-1), true)}</span>`
+            : wait ? `<span class="member-why">${i(wait.icon, 14)}<span class="clip">${esc(wait.label)}</span></span>`
+            : !working && name !== "lead" ? `<small class="member-role clip">${esc(role)}</small>` : ""}
+          <span class="fill"></span>${value}</span>
+          ${live ? `<span class="member-counts">${runCounts(run, true)}${run.tokens ? " tokens" : ""}</span>` : ""}
+        </span>
       </button>
       <div class="unfold" ${open ? "" : "inert"}><div><div class="member-body stack">
         ${detail}

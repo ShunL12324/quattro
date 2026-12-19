@@ -1,5 +1,5 @@
 (() => {
-  const { $, i, tool, brand, chat, composer, members, tabs, board, pin } = Q;
+  const { $, i, tool, chat, composer, members, tabs, board, pin } = Q;
   const groups = [
     ["Quattro", ""],
     ["海报与插画", "3"],
@@ -28,30 +28,43 @@
   function groupRow([name, badge], selected = false) {
     const decision = badge?.includes("决定");
     const attention = decision || badge === "@";
-    return `<button class="group-row line ${selected ? "selected" : ""}" ${selected ? 'aria-current="true"' : ""} data-act="group" data-group="${name}" ${Q.tip(name)} aria-label="${Q.esc(name)}${!selected && badge ? " · " + badge : ""}">
+    return `<button class="group-row nav-row ${selected ? "selected" : ""}" ${selected ? 'aria-current="true"' : ""} data-act="group" data-group="${name}" ${Q.tip(name)} aria-label="${Q.esc(name)}${!selected && badge ? " · " + badge : ""}">
       ${groupIcon(name)}
-      <span class="clip fill">${name}</span>
+      <span class="wide clip fill">${name}</span>
       ${badge ? `<span class="pill${attention ? " need" : ""}">${decision ? i("beacon", 14) : ""}${badge}</span>` : ""}
     </button>`;
   }
   const hostLabel = (offline) =>
     `${i("link", 14)}<span class="clip">Shun 的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
-  const rail = (active, empty, offline, waiting, update) => `<aside class="rail stack">
-    <button class="search line" data-act="palette" aria-label="搜索" aria-keyshortcuts="${Q.modifier}+K">${i("search", 17)}<span class="fill">搜索</span></button>
-    <div class="rail-content fill">
-      <div class="spread rail-label">群 ${tool("plus", "新建群", "new", "mini")}</div>
-      ${empty ? "" : groups.map((g, j) => {
-        const row = j === 0 && waiting && active !== g[0] ? [g[0], waiting > 1 ? `决定 ${waiting}` : "决定"] : g;
-        return (j === 4 ? `<div class="line rail-label host-label" title="Shun 的 MacBook">${hostLabel(offline)}</div>` : "") + groupRow(row, g[0] === active);
-      }).join("")}
+  function machine(rows, active, waiting, connection) {
+    const remote = Boolean(connection);
+    const heading = remote
+      ? '<span class="machine-copy wide"><span class="machine-status"></span><span class="machine-name clip">Shun 的 MacBook</span></span>'
+      : '<span class="machine-name wide">本机</span>';
+    return `<div class="machine${remote ? " host-label" : ""}" data-connection="${connection || "local"}">
+      <div class="machine-bar"><div class="machine-toggle">${heading}</div>
+        ${remote ? "" : tool("plus", "新建群", "new", "mini machine-add wide")}</div>
+      <div class="machine-groups">${rows.map((g) => {
+        const pending = g === groups[0] && waiting && active !== g[0];
+        return groupRow(pending ? [g[0], waiting > 1 ? `决定 ${waiting}` : "决定"] : g, g[0] === active);
+      }).join("")}</div></div>`;
+  }
+  const rail = (active, empty, offline, waiting) => `<aside class="rail stack">
+    <button class="search search-trigger nav-row" data-act="palette" aria-label="搜索" aria-keyshortcuts="${Q.modifier}+K">${i("search", 17)}<span class="wide fill">搜索</span><span class="wide search-keys">${Q.modifier === "Meta" ? "⌘" : "Ctrl"} K</span></button>
+    <button class="inbox nav-row" data-act="decision" aria-label="待我决定">${i("inbox", 18)}<span class="wide fill">待我决定</span></button>
+    <div class="rail-content machine-list">
+      ${machine(empty ? [] : groups.slice(0, 4), active, waiting)}
+      ${empty ? "" : machine(groups.slice(4), active, waiting, offline ? "offline" : "connected")}
     </div>
-    <div class="spread">${Q.btn('<span class="settings-label">设置</span>' + (update ? '<span class="update-dot" title="有新版本"></span>' : ""), "settings", "dial", "ghost", 'aria-label="设置" title="设置"')}${tool("theme", "切换主题", "theme")}</div></aside>`;
-  const chrome = (page) => `<div class="chrome line">${brand()}<span class="fill"></span>
+    <div class="rail-foot"><button class="nav-row rail-util" data-act="remote" aria-label="远程控制">${i("remote")}<span class="wide">远程控制</span></button>
+    <div class="user-row"><span class="user-id wide">${Q.av("wheel", 20)}我</span>${tool("theme", "切换主题", "theme", "mini wide")}${tool("dial", "设置", "settings", "mini")}</div></div></aside>`;
+  const chrome = (page) => `<div class="chrome titlebar"><div class="brand"><span class="brand-mark wide">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>${tool("sidebar", "切换群列表", "rail", "mini rail-toggle")}</div><span class="fill"></span>
     ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">正在重连…</span></div>` : ""}
     ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}
-    ${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window")).join("")}</div>`;
+    <div class="windows">${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window", "ib")).join("")}</div></div>`;
   const pages = {
     chat: "工作中的群聊",
+    ...Q.findPages,
     activity: "任务引用与群动态",
     relay: "来自其他群的消息",
     story: "连续演示",
@@ -114,16 +127,16 @@
   }
   const panelKey = (page) =>
     ({ libraryFlat: "library", libraryEmpty: "library", libraryText: "library", groupRemote: "group", organize: "library", operationError: "library", diff: "changes", changesClean: "changes", preview: "files", libraryDoc: "library" })[page] ||
-    (["changes", "files", "library", "group"].includes(page) ? page : "board");
+    (["changes", "graph", "files", "library", "group"].includes(page) ? page : "board");
   const wide = (key) => ["preview", "diff", "libraryDoc", "libraryText", "organize"].includes(key);
   function panel(page, library) {
     const content = page === "libraryText" ? panelContent("libraryDoc", "协作约定.md")
       : library ? panelContent("library", undefined, undefined, library)
       : panelContent(page === "operationError" ? "library" : page);
-    return `<aside class="panel" ${page === "collapsed" ? "inert" : ""}>
+    return `<aside class="side-dock"><div class="panel" ${page === "collapsed" ? "inert" : ""}>
       <div class="team-surface">${members(page)}</div>
       <div class="work-list">${tabs(panelKey(page))}
-      <div class="panel-content">${content}</div></div></aside>`;
+      <div class="panel-content">${content}</div></div></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
   function shell(key, group, name = "mira", inbox, library) {
@@ -134,20 +147,23 @@
     group ??= offline || page === "preview" || page === "groupRemote" ? groups[5][0] : groups[0][0];
     const remote = groups.slice(4).some((g) => g[0] === group);
     const waiting = inbox ? (inbox.page === "decisionQueue" ? 2 : 1) - inbox.answers.size : 0;
-    const head = `<header class="group-head"><div class="heading-in line">
-      ${groupIcon(group)}
-      <div class="heading-copy line"><h2 class="clip" title="${Q.esc(group)}">${Q.esc(group)}</h2></div>
+    const head = `<header class="group-head"><div class="heading-in">
+      <h2 class="clip" title="${Q.esc(group)}">${Q.esc(group)}</h2>
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
-      <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}${profile ? "" : tool("panel", "切换侧栏", "panel", "panel-toggle")}
+      ${profile ? "" : Q.folderActions(remote)}
+      <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}
+      ${profile ? "" : Q.findTrigger()}
     </div></header>`;
     const body = empty
       ? Q.empty(page)
       : profile
         ? Q.profile(name, page)
-        : `<div class="conversation">${chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div></div>`;
-    return `<div class="desktop ${page === "reconnecting" ? "reconnecting" : ""} ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
-      ${chrome(page)}${rail(group, empty, offline, waiting, page === "update")}<div class="canvas ${profile || empty ? "single" : ""}">
-        <div class="main-card${empty ? " blank-card" : ""}">
+        : `<div class="conversation">${Object.hasOwn(Q.findPages, page) ? Q.findHistory() : chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div></div>`;
+    return `<div class="desktop has-caption ${page === "reconnecting" ? "reconnecting" : ""} ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed no-panel" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
+      ${chrome(page)}${profile || empty ? "" : tool("panel", "切换侧栏", "panel", "ib dock-toggle panel-toggle")}
+      <div class="canvas columns ${profile || empty ? "single" : ""}">
+        ${rail(group, empty, offline, waiting)}
+        <div class="main-card plane${empty ? " blank-card" : " chat-pane"}">
           ${empty ? "" : head}<section class="main-body">${body}</section>
         </div>
         ${profile || empty ? "" : panel(page, library)}
@@ -157,6 +173,7 @@
   function mount(container, key, group, name) {
     const previous = $(".group-row.selected", container)?.getBoundingClientRect();
     const old = $(".desktop", container);
+    old?.clearFind?.();
     const forgotten = group && old?.hasAttribute("data-forgotten");
     const error = group && old && $(".failure", old);
     const draft = $(".composer textarea", container);
@@ -177,6 +194,7 @@
     container.innerHTML = shell(key, group, name, inbox, library);
     const app = $(".desktop", container),
       history = $(".history", app);
+    app.classList.toggle("compact", old?.classList.contains("compact") ?? app.clientWidth <= 965);
     if (library) app.library = library;
     app.inbox = inbox;
     app.groupKey = $(".group-row.selected", app)?.dataset.group;
@@ -202,6 +220,7 @@
         if (history.scrollHeight - history.clientHeight - history.scrollTop < 4) follow = true;
         else if (history.scrollTop < previous) follow = false;
         previous = history.scrollTop;
+        app.updateLatest?.();
       });
       const observer = new ResizeObserver(() => {
         if (!history.isConnected) {
@@ -210,9 +229,12 @@
         }
         if (follow) history.scrollTop = history.scrollHeight;
         app.checkPin?.();
+        app.updateLatest?.();
       });
       observer.observe(history);
       observer.observe($(".stream", history));
+      Q.bindFind(app, key);
+      follow = history.scrollHeight - history.clientHeight - history.scrollTop < 4;
     }
     const fades = new ResizeObserver(() => {
       if (!app.isConnected) return fades.disconnect();
