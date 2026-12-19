@@ -35,6 +35,11 @@ impl Words {
         self.pick("待决定", "decision")
     }
 
+    /// The mark on a decision's recommended option.
+    pub fn recommended(&self) -> String {
+        self.pick("（建议）", crate::app::RECOMMENDED)
+    }
+
     pub fn reply_here(&self) -> String {
         self.pick("—— 直接回复即可", "— reply to answer")
     }
