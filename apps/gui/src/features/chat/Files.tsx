@@ -6,9 +6,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { errorText, inTauri, isRemote } from "../../lib/api";
+import { inTauri, isRemote } from "../../lib/api";
 import { fileName } from "../../lib/format";
-import { openDownload } from "../../lib/reveal";
+import { openDownload, openLocal } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -37,8 +37,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
       await openDownload(api.attachmentUrl(groupId, p), fileName(p));
       return;
     }
-    const { openPath } = await import("@tauri-apps/plugin-opener");
-    await openPath(p).catch((e) => actions.fail(errorText(e)));
+    await openLocal(p);
   };
 
   const images = paths.filter(isImage);

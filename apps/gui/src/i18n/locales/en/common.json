@@ -16,7 +16,8 @@
     "collapse": "Collapse",
     "expand": "Expand",
     "reveal": "Show in folder",
-    "revealMac": "Reveal in Finder"
+    "revealMac": "Reveal in Finder",
+    "openDefault": "Open with default app"
   },
   "stage": {
     "todo": "To do",
