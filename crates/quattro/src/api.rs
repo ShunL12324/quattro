@@ -158,6 +158,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
         .route(&format!("{g}/cards/{{id}}/merge"), post(merge_card))
+        .route(&format!("{g}/cards/{{id}}/worktree"), post(card_worktree))
         .route(&format!("{g}/runs"), get(list_runs))
         .route(&format!("{g}/guide/{{topic}}"), get(guide))
         .route("/api/runs/{id}", get(show_run))
@@ -1040,13 +1041,40 @@ async fn create_card(State(app): AppState, Path(key): Path<String>, Json(b): Jso
     ok(app.create_card(g.id, by, &b.title, &b.body, b.assignee.as_deref(), b.parent, &b.after)?)
 }
 
+#[derive(Deserialize)]
+struct CardChange {
+    /// Who changes it (default: the boss, as the app does).
+    by: Option<String>,
+    #[serde(flatten)]
+    patch: CardPatch,
+}
+
 async fn update_card(
     State(app): AppState,
     Path((key, id)): Path<(String, i64)>,
-    Json(b): Json<CardPatch>,
+    Json(b): Json<CardChange>,
 ) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.update_card(g.id, id, b)?)
+    ok(app.update_card(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.patch)?)
+}
+
+#[derive(Deserialize)]
+struct CardWorktree {
+    by: String,
+    /// The branch and folder name after `<card>-` (default: from the title).
+    slug: Option<String>,
+}
+
+/// The card's worktree and branch, made when missing (crate::merge::make_worktree).
+async fn card_worktree(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<CardWorktree>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    let made = tokio::task::spawn_blocking(move || crate::merge::make_worktree(&app, &g, id, &b.by, b.slug.as_deref()))
+        .await??;
+    ok(made)
 }
 
 // ---------------------------------------------------------------- runs and guides

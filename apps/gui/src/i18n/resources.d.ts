@@ -550,6 +550,7 @@ export interface Resources {
     "launch_program_in_shell": "{{program}} is not a file on PATH, but your login shell runs it (an alias or a function)";
     "launch_shell_missing": "{{program}} was not found in {{shell}}";
     "launch_program_not_executable": "{{file}} is not executable (chmod +x)";
+    "card_done_lead_only": "Only the lead closes a card: hand #card-{{card}} back to @{{lead}}, who moves it to done or merges it.";
   };
   "files": {
     "loading": "Loading…";

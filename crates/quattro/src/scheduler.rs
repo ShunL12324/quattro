@@ -636,7 +636,8 @@ mod tests {
         };
         let doing = |title: &str| {
             let c = app.create_card(g.id, "lead", title, "", Some("kai"), None, &[]).unwrap();
-            app.update_card(g.id, c.id, CardPatch { status: Some("doing".into()), ..Default::default() }).unwrap();
+            app.update_card(g.id, BOSS, c.id, CardPatch { status: Some("doing".into()), ..Default::default() })
+                .unwrap();
             c.id
         };
         let one = doing("one");

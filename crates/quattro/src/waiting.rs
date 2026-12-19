@@ -606,8 +606,13 @@ mod tests {
         assert!(again.same(&w) && again.since >= w.since, "{again:?}");
 
         // the card waited on is done: nothing to wait on
-        app.update_card(g.id, first.id, crate::store::CardPatch { status: Some("done".into()), ..Default::default() })
-            .unwrap();
+        app.update_card(
+            g.id,
+            crate::model::BOSS,
+            first.id,
+            crate::store::CardPatch { status: Some("done".into()), ..Default::default() },
+        )
+        .unwrap();
         assert_eq!(app.member(g.id, "mira").unwrap().waiting, None);
         let _ = std::fs::remove_dir_all(&home);
     }

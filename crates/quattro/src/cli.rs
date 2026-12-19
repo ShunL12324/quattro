@@ -135,6 +135,16 @@ pub enum Cmd {
         #[arg(long)]
         branch: Option<String>,
     },
+    /// Your card's worktree: its branch `q/<card>-<slug>` checked out in `<repo>.worktrees/<card>-<slug>`
+    /// (made when missing, from the primary checkout's branch; the names `quattro merge` cleans up).
+    /// Prints the folder
+    Worktree {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        /// The name after `<card>-` (default: from the card's title)
+        #[arg(long)]
+        slug: Option<String>,
+    },
     /// Add a member to the team (lead only)
     Recruit {
         name: String,
@@ -868,6 +878,14 @@ pub fn run(cli: Cli) -> Result<()> {
             )?;
             println!("{report}");
         }
+        Cmd::Worktree { id, slug } => {
+            let made: String = c.json(
+                "POST",
+                &ctx.path(&format!("/cards/{id}/worktree")),
+                Some(json!({ "by": ctx.me, "slug": slug })),
+            )?;
+            println!("{made}");
+        }
         Cmd::Recruit { name, cfg } => {
             let mut body = cfg.json();
             body["name"] = json!(name);
@@ -994,8 +1012,10 @@ pub fn run(cli: Cli) -> Result<()> {
 
 fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
     let c = &ctx.client;
-    let patch =
-        |id: i64, body: Value| -> Result<Card> { c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body)) };
+    let patch = |id: i64, mut body: Value| -> Result<Card> {
+        body["by"] = json!(ctx.me);
+        c.json("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body))
+    };
     let all = || -> Result<Vec<Card>> { c.json("GET", &ctx.path("/cards"), None) };
     let card: Card = match cmd {
         CardCmd::Add { title, to, body, parent, after } => c.json(
