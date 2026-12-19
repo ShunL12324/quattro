@@ -20,6 +20,7 @@ import {
   AT_END_THRESHOLD_PX,
   chatFind,
   clearFindHighlights,
+  foldedAskId,
   getChatFind,
   nextJumpLatestState,
   registerChatScroll,
@@ -99,10 +100,10 @@ export function ChatView({ groupId }: { groupId: number }) {
     for (const m of messages) {
       if (m.answer) {
         choices.set(m.answer.ask, m.answer.choice);
-        const label = byId.get(m.answer.ask)?.ask?.options.find((o) => o.id === m.answer!.choice)?.label;
-        if (label && m.text === `${m.answer.choice}: ${label}` && !m.attachments.length) {
+        const askId = foldedAskId(m, byId);
+        if (askId !== null) {
           folded.add(m.id);
-          foldedToAsk.set(m.id, m.answer.ask);
+          foldedToAsk.set(m.id, askId);
         }
       } else if (m.sender === "boss" && m.reply_to && m.text && byId.get(m.reply_to)?.kind === "ask") {
         if (!replies.has(m.reply_to)) replies.set(m.reply_to, m.text);

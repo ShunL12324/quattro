@@ -11,7 +11,7 @@ import { ChatFindBar } from "../features/chat/ChatFindBar";
 import { inTauri, type Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
-import { reveal } from "../lib/reveal";
+import { openFolder } from "../lib/reveal";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
 import { type Action, Actions } from "../ui/Actions";
 import { tip } from "../ui/tooltip";
@@ -102,7 +102,7 @@ export function GroupHeader() {
             label: t("header.openFolder"),
             icon: "folder-open",
             key: "O",
-            onSelect: () => void reveal(group.cwd),
+            onSelect: () => void openFolder(group.cwd),
           },
         ]
       : []),

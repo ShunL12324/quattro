@@ -6,6 +6,7 @@ import {
   AT_END_THRESHOLD_PX,
   filterSearchHits,
   findTextRanges,
+  foldedAskId,
   isFindShortcut,
   LATEST_REVEAL_PX,
   nextJumpLatestState,
@@ -55,6 +56,54 @@ describe("filterSearchHits", () => {
     expect(filterSearchHits(sample, "kaiser", "").map((m) => m.id)).toEqual([2]);
     expect(filterSearchHits(sample, "原图", "").map((m) => m.id)).toEqual([5]); // i18n-ignore: CJK search fixture
   });
+
+  it("collapses a decision and its folded option answer into one hit on the decision row", () => {
+    const decision: Message = {
+      ...msg(40, "lead", "Choose a plan\nA: Ship now\nB: Wait for review", "ask"),
+      ask: {
+        prompt: "Choose a plan",
+        options: [
+          { id: "A", label: "Ship now" },
+          { id: "B", label: "Wait for review" },
+        ],
+        recommended: "A",
+      },
+    };
+    const between = msg(41, "kai", "Wait for review check");
+    const foldedAnswer: Message = {
+      ...msg(42, "boss", "B: Wait for review"),
+      reply_to: 40,
+      answer: { ask: 40, choice: "B" },
+    };
+    const customAnswer: Message = {
+      ...msg(43, "boss", "Wait for review, plus extra context"),
+      reply_to: 40,
+      answer: { ask: 40, choice: "B" },
+    };
+    const attachedAnswer: Message = {
+      ...msg(44, "boss", "B: Wait for review"),
+      reply_to: 40,
+      attachments: ["note.png"],
+      answer: { ask: 40, choice: "B" },
+    };
+
+    const known = new Map([[40, decision]]);
+    expect(foldedAskId(foldedAnswer, known)).toBe(40);
+    expect(foldedAskId(customAnswer, known)).toBeNull();
+    expect(foldedAskId(attachedAnswer, known)).toBeNull();
+
+    // Decision + folded answer collapse to 1 hit (keeping the decision row id 40 in stream order).
+    const collapsed = filterSearchHits([decision, between, foldedAnswer], "Wait for review", "");
+    expect(collapsed.map((m) => m.id)).toEqual([41, 40]);
+
+    // When only the folded answer matched (e.g. sender=boss), it still surfaces once.
+    const answerOnly = filterSearchHits([foldedAnswer], "Wait for review", "boss", [decision]);
+    expect(answerOnly.map((m) => m.id)).toEqual([42]);
+
+    // Non-folded answers (custom text or attachments) stay as separate visible rows.
+    const separate = filterSearchHits([decision, customAnswer, attachedAnswer], "Wait for review", "");
+    expect(separate.map((m) => m.id)).toEqual([44, 43, 40]);
+  });
 });
 
 describe("findTextRanges", () => {
@@ -92,6 +141,15 @@ describe("resolveMoreHitsIndex", () => {
     expect(resolveMoreHitsIndex(initial, merged, 2, 2, 3)).toEqual({ index: 3, shouldJump: true });
     // User pressed newer (back to index 1) while waiting: do not overwrite with index 3.
     expect(resolveMoreHitsIndex(initial, merged, 2, 1, 3)).toEqual({ index: 1, shouldJump: false });
+  });
+
+  it("keeps focus on the decision row when a folded answer on page 1 collapses with its decision on page 2", () => {
+    const foldedAnswer: Message = { ...msg(42, "boss", "B: Ship"), answer: { ask: 40, choice: "B" } };
+    const decision: Message = msg(40, "lead", "Choose\nB: Ship", "ask");
+    expect(resolveMoreHitsIndex([msg(50, "kai", "x"), foldedAnswer], [msg(50, "kai", "x"), decision], 0, 1)).toEqual({
+      index: 1,
+      shouldJump: false,
+    });
   });
 });
 

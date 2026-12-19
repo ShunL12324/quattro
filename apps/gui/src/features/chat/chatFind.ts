@@ -46,6 +46,14 @@ export function isFindShortcut(
   return primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f";
 }
 
+/** If `m` is a bare option pick that folds into its parent decision row in the chat stream,
+ *  returns that decision's id; otherwise null. */
+export function foldedAskId(m: Message, known: ReadonlyMap<number, Message>): number | null {
+  if (!m.answer || m.attachments.length) return null;
+  const label = known.get(m.answer.ask)?.ask?.options.find((o) => o.id === m.answer!.choice)?.label;
+  return label && m.text === `${m.answer.choice}: ${label}` ? m.answer.ask : null;
+}
+
 /** Map a message id to the rendered row id (a folded bare-choice answer maps to its parent decision). */
 export function resolveDisplayedHitId(id: number, foldedToAsk: ReadonlyMap<number, number>): number {
   return foldedToAsk.get(id) ?? id;
@@ -76,9 +84,10 @@ export function resolveMoreHitsIndex(
   if (stepToIndex !== undefined && liveIndex === startIndex && stepToIndex < mergedHits.length) {
     return { index: stepToIndex, shouldJump: true };
   }
-  const liveId = liveHits[liveIndex]?.id;
-  if (liveId === undefined) return { index: 0, shouldJump: false };
-  const found = mergedHits.findIndex((m) => m.id === liveId);
+  const live = liveHits[liveIndex];
+  if (!live) return { index: 0, shouldJump: false };
+  const liveAsk = live.answer?.ask;
+  const found = mergedHits.findIndex((m) => m.id === live.id || (liveAsk !== undefined && m.id === liveAsk));
   return { index: found >= 0 ? found : Math.min(liveIndex, Math.max(0, mergedHits.length - 1)), shouldJump: false };
 }
 
@@ -173,18 +182,30 @@ export function clearFindHighlights() {
   reg?.delete("chat-active");
 }
 
-/** Deduplicate by id, drop app events, apply client-side filter (safety net for older daemons),
- *  and sort newest-first. */
-export function filterSearchHits(messages: Message[], term: string, sender: string): Message[] {
+/** Deduplicate by visible row (collapsing a decision and its folded option answer into one hit),
+ *  drop app events, apply client-side filter (safety net for older daemons), and sort newest-first. */
+export function filterSearchHits(
+  messages: Message[],
+  term: string,
+  sender: string,
+  extraKnown: readonly Message[] = [],
+): Message[] {
   const lower = term.trim().toLowerCase();
-  const byId = new Map<number, Message>();
+  const known = new Map<number, Message>();
+  for (const m of extraKnown) known.set(m.id, m);
+  for (const m of messages) known.set(m.id, m);
+
+  const byRow = new Map<number, Message>();
   for (const m of messages) {
     if (m.kind === "system") continue;
     if (sender && m.sender !== sender) continue;
     if (lower && !m.text.toLowerCase().includes(lower) && !m.sender.toLowerCase().includes(lower)) continue;
-    byId.set(m.id, m);
+    const rowId = foldedAskId(m, known) ?? m.id;
+    const existing = byRow.get(rowId);
+    // When both the decision and its folded bare-choice answer match, keep the decision row itself.
+    if (!existing || m.id === rowId) byRow.set(rowId, m);
   }
-  return [...byId.values()].sort((a, b) => b.id - a.id);
+  return [...byRow.values()].sort((a, b) => b.id - a.id);
 }
 
 /** Find all case-insensitive text ranges of `lowerTerm` inside a rendered message row,
@@ -246,9 +267,11 @@ async function jumpToHit(groupId: number, hit: Message, term: string) {
   const alive = () => seq === jumpSeq && state.groupId === groupId && getState().active === groupId;
   const loaded = getState().messages[groupId] ?? [];
   const oldestLoaded = loaded[0]?.id ?? Infinity;
-  if (hit.id < oldestLoaded) {
+  // If a folded answer matched without its parent decision in `hits`, ensure the parent decision is loaded too.
+  const loadTarget = hit.answer ? Math.min(hit.id, hit.answer.ask) : hit.id;
+  if (loadTarget < oldestLoaded) {
     try {
-      await actions.loadThrough(groupId, hit.id, alive);
+      await actions.loadThrough(groupId, loadTarget, alive);
     } catch (err) {
       if (alive()) actions.fail(errorText(err));
       return;
@@ -315,7 +338,7 @@ async function fetchInitial(groupId: number, term: string, sender: string, seq: 
       if (seq !== searchSeq || state.groupId !== groupId) return;
       oldestFetchedId = raw.length ? raw[0].id : null;
       hasMore = raw.length >= SEARCH_PAGE;
-      combined = filterSearchHits([...combined, ...raw], term, sender);
+      combined = filterSearchHits([...combined, ...raw], term, sender, getState().messages[groupId]);
       if (combined.length > 0 || !hasMore || oldestFetchedId === null) break;
       before = oldestFetchedId;
     }
@@ -348,7 +371,7 @@ async function loadMoreHits(groupId: number, stepToIndex?: number) {
     if (seq !== searchSeq || state.groupId !== groupId) return;
     oldestFetchedId = raw.length ? raw[0].id : null;
     const hasMore = raw.length >= SEARCH_PAGE;
-    const merged = filterSearchHits([...state.hits, ...raw], term, sender);
+    const merged = filterSearchHits([...state.hits, ...raw], term, sender, getState().messages[groupId]);
     const { index: nextIndex, shouldJump } = resolveMoreHitsIndex(
       state.hits,
       merged,
