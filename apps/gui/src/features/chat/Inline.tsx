@@ -5,8 +5,8 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useSta
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { errorText, inTauri, isRemote } from "../../lib/api";
-import { openDownload } from "../../lib/reveal";
+import { inTauri, isRemote } from "../../lib/api";
+import { openDownload, openLocal } from "../../lib/reveal";
 import { actions, ChatGroup, getState, useHostEpoch, useStore } from "../../lib/store";
 import { ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -33,8 +33,7 @@ function useAttachment(name: string) {
       await openDownload(url, shownName(name));
       return;
     }
-    const { openPath } = await import("@tauri-apps/plugin-opener");
-    await openPath(path()).catch((e) => actions.fail(errorText(e)));
+    await openLocal(path());
   };
   return { api, url, path, open, groupId };
 }

@@ -31,7 +31,7 @@ export function fileMenu({
   const t = i18n.t;
   const items: Action[] = [];
   if (preview) items.push({ id: "preview", label: t("chat:file.preview"), icon: "eye", onSelect: preview });
-  items.push({ id: "open", label: t("chat:file.openExternal"), icon: "external", onSelect: open });
+  items.push({ id: "open", label: t("common:action.openDefault"), icon: "external", onSelect: open });
   // a paired computer's folders are not on this one
   if (inTauri && !remote)
     items.push({

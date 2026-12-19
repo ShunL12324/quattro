@@ -326,7 +326,6 @@ export interface Resources {
       "open": "{{name}} · click to open";
       "save": "Save to the group library";
       "preview": "Preview image";
-      "openExternal": "Open externally";
       "copyPath": "Copy path";
       "actions": "Attachment actions";
     };
@@ -443,6 +442,7 @@ export interface Resources {
       "expand": "Expand";
       "reveal": "Show in folder";
       "revealMac": "Reveal in Finder";
+      "openDefault": "Open with default app";
     };
     "stage": {
       "todo": "To do";
