@@ -4,16 +4,26 @@
 // anchored to its end: it opens at the newest message and follows new ones while the reader is there;
 // older pages arriving above and rows growing out of view keep the reader's rows where they are.
 import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ChatLoading, EmptyGroup, OfflineBanner } from "../../app/Launch";
+import { Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
-import { chatMessageId, registerReveal } from "../../lib/focus";
+import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { dayLabel, hhmm, roleLabel } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { actions, EMPTY, useStore, workingMembers } from "../../lib/store";
+import {
+  applyFindHighlights,
+  chatFind,
+  clearFindHighlights,
+  getChatFind,
+  registerChatScroll,
+  type ScrollBookmark,
+  useChatFind,
+} from "./chatFind";
 import { Composer } from "./Composer";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { buildRows, estimateRow, type Row, rowHas } from "./rows";
@@ -33,6 +43,9 @@ const USER_SCROLL_GRACE_MS = 200;
 const REVEAL_GRACE_MS = 1000;
 /** Keys that scroll the history list directly. */
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
+/** Scroll distance above the newest message before "回到最新" appears (matches header height). */
+const LATEST_REVEAL_PX = 48;
+const EMPTY_IDS = new Set<number>();
 
 /** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
  *  again with its rows' real heights. Cleared when the UI or chat font size changes (#603). */
@@ -127,8 +140,26 @@ export function ChatView({ groupId }: { groupId: number }) {
   const rows = useMemo(() => buildRows(shown), [shown]);
   const latest = useRef(rows);
   latest.current = rows;
+  const byIdRef = useRef(byId);
+  byIdRef.current = byId;
+
+  const find = useChatFind();
+  const findHere = find.groupId === groupId;
+  const findCurrentId = findHere ? (find.hits[find.index]?.id ?? null) : null;
+  const findTerm = findHere ? find.query.trim().toLowerCase() : "";
+  const findHitIds = useMemo(
+    () => (findHere && find.hits.length ? new Set(find.hits.map((m) => m.id)) : EMPTY_IDS),
+    [findHere, find.hits],
+  );
 
   const scroller = useRef<HTMLDivElement>(null);
+  const streamRef = useRef<HTMLDivElement>(null);
+  const [showLatest, setShowLatest] = useState(false);
+  const [awayUnread, setAwayUnread] = useState(0);
+  const [awayMention, setAwayMention] = useState(false);
+  const showLatestRef = useRef(false);
+  const awayUnreadRef = useRef(0);
+  const awayMentionRef = useRef(false);
   // the scroller's width as the list last saw it (reading the element's would lay the page out)
   const width = useRef(700);
   // first estimates for unmeasured rows, frozen per row so a width change does not jump the unmounted
@@ -221,6 +252,106 @@ export function ChatView({ groupId }: { groupId: number }) {
     }
   }, [virtualizer, scheduleCommit]);
 
+  const syncLatest = useCallback(() => {
+    if (resizing.current?.mode === "end") return;
+    const offset = virtualizer.scrollOffset ?? 0;
+    const gap = Math.max(0, virtualizer.getTotalSize() - offset - (virtualizer.scrollRect?.height ?? 0));
+    if (gap <= 4) {
+      if (showLatestRef.current) {
+        showLatestRef.current = false;
+        setShowLatest(false);
+      }
+      if (awayUnreadRef.current > 0 || awayMentionRef.current) {
+        awayUnreadRef.current = 0;
+        awayMentionRef.current = false;
+        setAwayUnread(0);
+        setAwayMention(false);
+      }
+    } else if (gap > LATEST_REVEAL_PX || awayUnreadRef.current > 0) {
+      if (!showLatestRef.current) {
+        showLatestRef.current = true;
+        setShowLatest(true);
+      }
+    }
+  }, [virtualizer]);
+
+  const scrollToEnd = useCallback(() => {
+    cancelResize.current?.();
+    const el = scroller.current;
+    atEnd.current = true;
+    committed.current = { atEnd: true, anchor: null };
+    if (el) el.style.overflowAnchor = "none";
+    showLatestRef.current = false;
+    awayUnreadRef.current = 0;
+    awayMentionRef.current = false;
+    setShowLatest(false);
+    setAwayUnread(0);
+    setAwayMention(false);
+    virtualizer.scrollToEnd();
+    requestAnimationFrame(() => {
+      if (atEnd.current) virtualizer.scrollToEnd();
+    });
+  }, [virtualizer]);
+
+  const bookmark = useCallback((): ScrollBookmark => {
+    const el = scroller.current;
+    if (!el) return { atEnd: atEnd.current };
+    const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+    if (atEnd.current || gap <= 4) return { atEnd: true };
+    const top = el.getBoundingClientRect().top;
+    const stream = streamRef.current;
+    if (stream) {
+      for (let child = stream.firstElementChild; child; child = child.nextElementSibling) {
+        const rowEl = child as HTMLElement;
+        if (!rowEl.dataset.key) continue;
+        const rect = rowEl.getBoundingClientRect();
+        if (rect.bottom > top) return { atEnd: false, key: rowEl.dataset.key, top: rect.top - top };
+      }
+    }
+    if (anchor.current) return { atEnd: false, key: anchor.current.key, top: anchor.current.top };
+    return { atEnd: true };
+  }, []);
+
+  const restore = useCallback(
+    (mark: ScrollBookmark) => {
+      if (mark.atEnd || !mark.key) {
+        scrollToEnd();
+        return;
+      }
+      cancelResize.current?.();
+      holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
+      const el = scroller.current;
+      if (!el) return;
+      const alignRow = () => {
+        const stream = streamRef.current;
+        if (!stream) return false;
+        for (let child = stream.firstElementChild; child; child = child.nextElementSibling) {
+          const rowEl = child as HTMLElement;
+          if (rowEl.dataset.key === mark.key) {
+            const drift = rowEl.getBoundingClientRect().top - el.getBoundingClientRect().top - (mark.top ?? 0);
+            if (Math.abs(drift) > 0.5) el.scrollTop = Math.max(0, el.scrollTop + drift);
+            syncLatest();
+            return true;
+          }
+        }
+        return false;
+      };
+      if (alignRow()) return;
+      const idx = latest.current.findIndex((r) => r.key === mark.key);
+      if (idx < 0) return;
+      revealing.current += 1;
+      virtualizer.scrollToIndex(idx, {
+        align: "start",
+        onSettled: () => {
+          alignRow();
+          revealing.current = Math.max(0, revealing.current - 1);
+          holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
+        },
+      });
+    },
+    [scrollToEnd, syncLatest, virtualizer],
+  );
+
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -298,6 +429,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         scheduleCommit();
       }
       if (!end && !resizing.current) recordAnchor();
+      syncLatest();
     };
     const ro = new ResizeObserver((entries) => {
       const box = entries[entries.length - 1]?.contentRect;
@@ -342,6 +474,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           anchor.current = { key: done.key, top: done.top };
           committed.current = { atEnd: false, anchor: anchor.current };
         }
+        syncLatest();
       }, RESIZE_SETTLE_MS);
     });
     ro.observe(el);
@@ -363,8 +496,9 @@ export function ChatView({ groupId }: { groupId: number }) {
       el.removeEventListener("pointerdown", onUserInput);
       el.removeEventListener("keydown", onKeyDown);
     };
-  }, [virtualizer, recordAnchor, scheduleCommit]);
+  }, [virtualizer, recordAnchor, scheduleCommit, syncLatest]);
   const items = virtualizer.getVirtualItems();
+  const renderedKeys = items.map((it) => it.key).join(",");
   // the rows not drawn, as space before and after the drawn ones (the space under the last row is the
   // stream's own padding, part of the list's total as paddingEnd)
   const before = items[0]?.start ?? 0;
@@ -432,21 +566,82 @@ export function ChatView({ groupId }: { groupId: number }) {
     };
   }, [groupId, ready, top, messages.length]);
 
-  // A message asked for from elsewhere (a quote, the pin, the palette): its row is brought into the
-  // drawn range; a folded event opens its run.
+  // Keep CSS.highlights in sync as virtual rows mount/unmount or the current match changes.
+  useLayoutEffect(() => {
+    if (!findHere) return;
+    applyFindHighlights(streamRef.current, groupId, findHitIds, findCurrentId, findTerm);
+    return () => clearFindHighlights();
+  }, [findHere, groupId, findHitIds, findCurrentId, findTerm, renderedKeys]);
+
+  // Count incoming chat messages that arrive while the reader is scrolled away from the newest end.
+  // Visiting history or loading older pages never manufactures an unread count.
+  const lastNewestId = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const newest = shown[shown.length - 1]?.id ?? 0;
+    if (lastNewestId.current === null) {
+      lastNewestId.current = newest;
+      return;
+    }
+    if (newest <= lastNewestId.current) return;
+    const prev = lastNewestId.current;
+    lastNewestId.current = newest;
+    if (atEnd.current) return;
+    let added = 0;
+    let mentioned = false;
+    for (let i = shown.length - 1; i >= 0 && shown[i].id > prev; i--) {
+      const m = shown[i];
+      if (m.kind === "system" || m.sender === "boss") continue;
+      added += 1;
+      if (m.mentions.includes("boss") || m.kind === "ask") mentioned = true;
+    }
+    if (added > 0) {
+      awayUnreadRef.current += added;
+      setAwayUnread(awayUnreadRef.current);
+      if (mentioned && !awayMentionRef.current) {
+        awayMentionRef.current = true;
+        setAwayMention(true);
+      }
+      if (!showLatestRef.current) {
+        showLatestRef.current = true;
+        setShowLatest(true);
+      }
+    }
+  }, [ready, shown]);
+
+  // A message asked for from elsewhere (a quote, the pin, the palette, in-chat find): its row is
+  // brought into the drawn range; a folded event opens its run.
+  const revealRow = useCallback(
+    (id: number) => {
+      cancelResize.current?.();
+      holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
+      revealing.current += 1;
+      return reveal(virtualizer, latest.current, id, groupId, byIdRef.current).finally(() => {
+        revealing.current = Math.max(0, revealing.current - 1);
+        holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
+        syncLatest();
+      });
+    },
+    [groupId, syncLatest, virtualizer],
+  );
+  useEffect(() => registerReveal(groupId, revealRow), [groupId, revealRow]);
   useEffect(
     () =>
-      registerReveal(groupId, (id) => {
-        cancelResize.current?.();
-        holdUntil.current = Math.max(holdUntil.current, performance.now() + REVEAL_GRACE_MS);
-        revealing.current += 1;
-        return reveal(virtualizer, latest.current, id, groupId).finally(() => {
-          revealing.current = Math.max(0, revealing.current - 1);
-          holdUntil.current = Math.max(holdUntil.current, performance.now() + USER_SCROLL_GRACE_MS);
-        });
+      registerChatScroll(groupId, {
+        bookmark,
+        restore,
+        scrollToEnd,
+        reveal: revealRow,
+        scroller: () => scroller.current,
       }),
-    [groupId, virtualizer],
+    [groupId, bookmark, restore, scrollToEnd, revealRow],
   );
+
+  const handleJumpLatest = useCallback(() => {
+    if (getChatFind().groupId === groupId) chatFind.close(false, false);
+    scrollToEnd();
+    focusComposer();
+  }, [groupId, scrollToEnd]);
 
   const one = (m: Message) => (
     <MessageRow
@@ -465,6 +660,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       unreadBy={receipts.get(m.id)?.unread}
       fresh={baseline !== null && m.id > baseline}
       showsRun={lastOfRun.has(m.id)}
+      findCurrent={findCurrentId === m.id}
     />
   );
   const draw = (r: Row) =>
@@ -481,7 +677,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   return (
     <div className="conversation" data-chat-group={groupId}>
       <div className="history" ref={scroller}>
-        <div className="stream">
+        <div className="stream" ref={streamRef}>
           {!loaded && !messages.length && <ChatLoading />}
           {loaded && !messages.length && <EmptyGroup readonly={remoteOffline} />}
           {before > 0 && <div className="vspace" style={{ height: before }} />}
@@ -502,8 +698,40 @@ export function ChatView({ groupId }: { groupId: number }) {
           {after > 0 && <div className="vspace" style={{ height: after }} />}
         </div>
       </div>
-      <ChatComposer groupId={groupId} />
+      <ChatComposer
+        groupId={groupId}
+        jumpLatest={
+          <JumpLatest show={showLatest} unread={awayUnread} mention={awayMention} onClick={handleJumpLatest} />
+        }
+      />
     </div>
+  );
+}
+
+/** Floating shortcut above the composer's top-right to jump back to the newest message (design/css/find.css). */
+function JumpLatest({
+  show,
+  unread,
+  mention,
+  onClick,
+}: {
+  show: boolean;
+  unread: number;
+  mention: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation("chat");
+  const ariaLabel = unread
+    ? mention
+      ? t("latest.ariaNewMention", { count: unread })
+      : t("latest.ariaNew", { count: unread })
+    : t("latest.label");
+  return (
+    <button type="button" className="jump-latest" hidden={!show} aria-label={ariaLabel} onClick={onClick}>
+      <Icon name="end" size={16} />
+      {unread > 0 ? <span>{t("latest.newCount", { count: unread })}</span> : t("latest.label")}
+      {unread > 0 && mention && <span className="latest-mention">{t("latest.mention")}</span>}
+    </button>
   );
 }
 
@@ -519,11 +747,21 @@ function reveal(
   rows: Row[],
   id: number,
   groupId: number,
+  byId?: Map<number, Message>,
 ): Promise<HTMLElement | null> {
-  const index = rows.findIndex((r) => rowHas(r, id));
+  let targetId = id;
+  let index = rows.findIndex((r) => rowHas(r, targetId));
+  // Bare choice answers are folded into their parent decision row.
+  if (index < 0) {
+    const askId = byId?.get(id)?.answer?.ask;
+    if (askId) {
+      targetId = askId;
+      index = rows.findIndex((r) => rowHas(r, targetId));
+    }
+  }
   if (index < 0) return Promise.resolve(null);
   const found = () => {
-    const el = document.getElementById(chatMessageId(groupId, id));
+    const el = document.getElementById(chatMessageId(groupId, targetId));
     // an event folded into a run: open the run so it shows
     const run = el?.closest("details");
     if (run && !run.open) run.open = true;
@@ -550,7 +788,7 @@ function reveal(
 }
 
 /** The composer with what it reads of the group (members, cards, paused, remote offline), so their changes render it alone. */
-function ChatComposer({ groupId }: { groupId: number }) {
+function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: ReactNode }) {
   const { t } = useTranslation("chat");
   const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
@@ -571,6 +809,7 @@ function ChatComposer({ groupId }: { groupId: number }) {
         members={members}
         cards={cards}
         forms={forms}
+        before={jumpLatest}
         remoteHost={offlineHost}
         notice={paused && !working.length && !offlineHost ? <div className="composer-notice">{t("paused")}</div> : null}
       />

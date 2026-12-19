@@ -92,3 +92,23 @@ describe("opening a conversation on a paired computer", () => {
     );
   });
 });
+
+describe("message search query params", () => {
+  it("passes q, sender, before, and limit to GET /groups/{g}/messages", async () => {
+    const fetch = vi.fn().mockResolvedValue(ok([]));
+    vi.stubGlobal("fetch", fetch);
+    await new Api("http://127.0.0.1:1", "t").messages(4, {
+      q: "原图", // i18n-ignore: CJK search query fixture
+      sender: "kai",
+      before: 99,
+      limit: 500,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const url = new URL(fetch.mock.calls[0][0] as string);
+    expect(url.pathname).toBe("/api/groups/4/messages");
+    expect(url.searchParams.get("q")).toBe("原图"); // i18n-ignore: CJK search query fixture
+    expect(url.searchParams.get("sender")).toBe("kai");
+    expect(url.searchParams.get("before")).toBe("99");
+    expect(url.searchParams.get("limit")).toBe("500");
+  });
+});

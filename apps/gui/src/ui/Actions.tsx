@@ -49,10 +49,23 @@ function leaveMenu(pop: HTMLElement) {
   copy.addEventListener("animationend", done, { once: true });
   setTimeout(done, 1000);
 }
-export function Actions({ label, items, compact = false }: { label: string; items: Action[]; compact?: boolean }) {
+export function Actions({
+  label,
+  items,
+  compact = false,
+  icon = "more",
+  triggerRef: externalRef,
+}: {
+  label: string;
+  items: Action[];
+  compact?: boolean;
+  icon?: string;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const internalRef = useRef<HTMLButtonElement>(null);
+  const trigger = externalRef ?? internalRef;
 
   const close = (refocus = false) => {
     setOpen(false);
@@ -80,11 +93,11 @@ export function Actions({ label, items, compact = false }: { label: string; item
     <>
       {compact ? (
         <button className="tool mini" {...triggerProps}>
-          <Icon name="more" size={15} />
+          <Icon name={icon} size={15} />
         </button>
       ) : (
         <button className="btn mini ghost" {...triggerProps}>
-          <Icon name="more" size={14} />
+          <Icon name={icon} size={14} />
           {t("action.actions")}
         </button>
       )}
@@ -216,7 +229,9 @@ function ActionMenuPop({
     } else if (box) {
       const r = box.getBoundingClientRect();
       const panel = box.closest(".panel")?.getBoundingClientRect();
-      const x = Math.max(panel ? panel.left + 8 : 8, r.right - w);
+      const x =
+        box.closest(".folder-actions")?.getBoundingClientRect().left ??
+        Math.max(panel ? panel.left + 8 : 8, r.right - w);
       const y = r.bottom + h + 12 <= window.innerHeight ? r.bottom + 4 : r.top - h - 4;
       pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x)) + "px";
       pop.style.top = Math.max(8, y) + "px";

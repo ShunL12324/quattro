@@ -280,6 +280,103 @@ export const SCENARIOS = [
     },
   },
   {
+    // #837: header folder actions menu + Ctrl/⌘F in-chat search bar, stepping, and Escape restore.
+    name: "chat: header folder actions & in-chat search",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const history = page.locator(".history:visible").first();
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(250);
+
+      out.push(...(await snap(await checks(page, all(".chat-pane > .group-head")))));
+
+      // folder disclosure menu beside the path link
+      const folderBtn = page.locator(".folder-actions > .tool:visible").first();
+      await folderBtn.click();
+      await page.locator(".action-pop:popover-open").waitFor();
+      await page.waitForTimeout(200);
+      out.push(...(await snap(await checks(page, all(".action-pop:popover-open")))));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+
+      // open in-chat search with Ctrl+F, search across history, step older, then Esc restores bottom
+      await page.keyboard.press("Control+f");
+      const input = page.locator(".chat-find input[type='search']:visible");
+      await input.waitFor();
+      await input.fill("进度记录");
+      await page
+        .locator(".chat-find .find-count")
+        .filter({ hasText: /^1 \/ / })
+        .waitFor({ timeout: 5000 });
+      await page.waitForTimeout(350);
+      out.push(...(await snap(await checks(page, all(".chat-pane > .group-head")))));
+      const activeCount = await page.locator(".message.find-current:visible").count();
+      if (activeCount !== 1)
+        out.push({ check: "in-chat search", detail: `expected 1 .find-current row, got ${activeCount}` });
+
+      await input.press("Enter");
+      await page
+        .locator(".chat-find .find-count")
+        .filter({ hasText: /^2 \/ / })
+        .waitFor({ timeout: 5000 });
+      await page.waitForTimeout(200);
+
+      await input.press("Escape");
+      await page.waitForTimeout(400);
+      if (await page.locator(".chat-find").count())
+        out.push({ check: "in-chat search", detail: "Escape did not close .chat-find" });
+      const gap = await history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      if (gap > 4) out.push({ check: "in-chat search", detail: `Escape left chat ${gap} px above newest end` });
+      return out;
+    },
+  },
+  {
+    // #837: jump-to-latest pill appears when scrolled away from the newest end and returns on click.
+    name: "chat: jump to latest",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const history = page.locator(".history:visible").first();
+      const latest = page.locator(".conversation:visible .jump-latest").first();
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(250);
+      if (!(await latest.isHidden()))
+        out.push({ check: "jump to latest", detail: ".jump-latest should be hidden at the newest end" });
+
+      await history.evaluate((el) => {
+        el.scrollTop = Math.max(0, el.scrollTop - 500);
+      });
+      await page.waitForTimeout(300);
+      if (await latest.isHidden())
+        out.push({ check: "jump to latest", detail: ".jump-latest did not appear after scrolling up" });
+      out.push(...(await snap(await checks(page, all(".dock")))));
+      const geom = await page.evaluate(() => {
+        const convEl = [...document.querySelectorAll(".conversation")].find(window.__layout.visible);
+        const pill = convEl?.querySelector(".jump-latest")?.getBoundingClientRect();
+        const dock = convEl?.querySelector(".dock")?.getBoundingClientRect();
+        const conv = convEl?.getBoundingClientRect();
+        return pill && dock && conv ? { pill, dock, conv } : null;
+      });
+      if (geom) {
+        if (geom.pill.bottom > geom.dock.top + 1)
+          out.push({
+            check: "jump to latest",
+            detail: `.jump-latest overlaps .dock (${Math.round(geom.pill.bottom)} > ${Math.round(geom.dock.top)})`,
+            box: geom.pill,
+          });
+        if (geom.pill.right > geom.conv.right + 1 || geom.pill.left < geom.conv.left - 1)
+          out.push({ check: "jump to latest", detail: ".jump-latest overflows .conversation", box: geom.pill });
+      }
+
+      await latest.click();
+      await page.waitForTimeout(350);
+      const gap = await history.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+      if (gap > 4) out.push({ check: "jump to latest", detail: `click left chat ${gap} px above newest end` });
+      if (!(await latest.isHidden()))
+        out.push({ check: "jump to latest", detail: ".jump-latest stayed visible at the newest end" });
+      return out;
+    },
+  },
+  {
     // #560: narrowing or widening the chat column (opening a wide detail or resizing the window)
     // must keep the newest end pinned when the reader was already there.
     name: "chat: keeps the newest end on width change",
