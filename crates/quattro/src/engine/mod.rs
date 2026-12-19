@@ -116,6 +116,26 @@ pub async fn run_turn(engine: &str, ctx: TurnCtx<'_>) -> Result<Outcome> {
     }
 }
 
+/// How long a member stays idle before its engine process is put away: memory held against the
+/// seconds a restart adds to the next turn (about half of the next turns come within 2–3 minutes).
+pub fn park_after(engine: &str) -> std::time::Duration {
+    let minutes = match engine {
+        // a new process loads the session in ~2 s; ~200 MB a member
+        "agy" => 2,
+        // a resume takes ~3 s and keeps the server-side prompt cache; the heaviest (~600 MB private)
+        "claude" => 3,
+        // codex: one app-server for every member, ~6 s to restart with its MCP servers
+        _ => 10,
+    };
+    std::time::Duration::from_secs(minutes * 60)
+}
+
+/// Engines whose one process serves all their members (the Codex app-server): it is put away only
+/// once every one of them has been idle for [`park_after`].
+pub fn shared_process(engine: &str) -> bool {
+    engine == "codex"
+}
+
 /// The member is idle: put its engine process away to free memory. Its conversation is kept, and
 /// the next turn brings it back (a stopped Claude Code session is resumed, the Codex app-server
 /// restarted and the thread resumed, an Antigravity session loaded in a new process).

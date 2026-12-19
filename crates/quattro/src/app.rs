@@ -63,8 +63,8 @@ pub struct App {
     pub wake: Notify,
     /// member id -> running turn
     pub running: Mutex<HashMap<i64, RunHandle>>,
-    /// member id -> when its last turn ended, while its engine still holds it in memory
-    pub idle: Mutex<HashMap<i64, std::time::Instant>>,
+    /// member id -> since when it is idle, while its engine still holds it in memory
+    pub idle: Mutex<HashMap<i64, crate::scheduler::Idle>>,
     /// Handing over to a newer daemon: no new turns; exits once every running turn can be left to
     /// the next daemon (scheduler, [`App::leave_for_successor`]).
     draining: std::sync::atomic::AtomicBool,

@@ -6,9 +6,10 @@
 //! by the next daemon (engine::adoptable), they are left to it and this daemon exits. The next
 //! daemon takes them first thing ([`adopt`]) and settles them as if it had started them.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use tokio::sync::{Notify, mpsc};
@@ -84,10 +85,18 @@ fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
     Ok(engines)
 }
 
-/// A member whose last turn ended this long ago has its engine process put away (its
-/// conversation is kept; the next message brings it back). Most follow-up turns come within
-/// minutes, and a live session takes them at once (a woken one needs seconds to start).
-const PARK_AFTER: Duration = Duration::from_secs(10 * 60);
+/// A member not working whose engine still holds it in memory: since when, and on which engine
+/// (the one whose process it is, should the member's engine change meanwhile).
+pub struct Idle {
+    pub engine: String,
+    pub since: Instant,
+}
+
+impl Idle {
+    pub fn now(engine: &str) -> Self {
+        Self { engine: engine.to_string(), since: Instant::now() }
+    }
+}
 
 /// Members not working when the daemon starts count as idle from now: sessions a previous daemon
 /// left live are put away after a while too.
@@ -99,10 +108,28 @@ fn idle_from_start(app: &Arc<App>) {
     };
     let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
     let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-    let now = std::time::Instant::now();
     for m in members.into_iter().filter(|m| !running.contains_key(&m.id)) {
-        idle.entry(m.id).or_insert(now);
+        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine));
     }
+}
+
+/// The idle members whose engine process is put away now: idle for their engine's
+/// [`engine::park_after`] (its conversation is kept; the next message brings it back). A shared
+/// process counts from its most recently idle member, so one member idle for long does not take
+/// it from another that just finished.
+fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: Instant) -> Vec<i64> {
+    let mut latest: HashMap<&str, Instant> = HashMap::new();
+    for i in idle.values().filter(|i| engine::shared_process(&i.engine)) {
+        let at = latest.entry(i.engine.as_str()).or_insert(i.since);
+        *at = (*at).max(i.since);
+    }
+    idle.iter()
+        .filter(|(id, i)| {
+            let since = latest.get(i.engine.as_str()).copied().unwrap_or(i.since);
+            !running(**id) && now.saturating_duration_since(since) >= engine::park_after(&i.engine)
+        })
+        .map(|(id, _)| *id)
+        .collect()
 }
 
 /// Starts a turn for every member that needs one, within the concurrency cap (leads are exempt);
@@ -136,11 +163,7 @@ fn park_idle(app: &Arc<App>) {
     let due: Vec<i64> = {
         let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
         let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-        let due: Vec<i64> = idle
-            .iter()
-            .filter(|(id, at)| at.elapsed() >= PARK_AFTER && !running.contains_key(id))
-            .map(|(id, _)| *id)
-            .collect();
+        let due = due_to_park(&idle, |id| running.contains_key(&id), Instant::now());
         for id in &due {
             idle.remove(id);
         }
@@ -482,7 +505,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
     let dismissed =
         t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
-    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, std::time::Instant::now());
+    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine));
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
         if out.session.is_some() {
@@ -607,6 +630,44 @@ mod tests {
     use super::*;
     use crate::app::Config;
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
+
+    fn idle_for(now: Instant, engine: &str, minutes: u64) -> Idle {
+        Idle { engine: engine.into(), since: now.checked_sub(Duration::from_secs(minutes * 60)).unwrap() }
+    }
+
+    fn sorted(mut ids: Vec<i64>) -> Vec<i64> {
+        ids.sort();
+        ids
+    }
+
+    #[test]
+    fn each_engine_is_put_away_after_its_own_idle_time() {
+        let now = Instant::now();
+        let idle: HashMap<i64, Idle> = [
+            (1, idle_for(now, "agy", 1)),
+            (2, idle_for(now, "agy", 2)),
+            (3, idle_for(now, "claude", 2)),
+            (4, idle_for(now, "claude", 3)),
+            (5, idle_for(now, "codex", 9)),
+            (6, idle_for(now, "other", 10)),
+        ]
+        .into();
+        assert_eq!(sorted(due_to_park(&idle, |_| false, now)), vec![2, 4, 6]);
+        // a member working again is not put away
+        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, now)), vec![2, 6]);
+    }
+
+    #[test]
+    fn a_shared_process_waits_for_its_most_recently_idle_member() {
+        let now = Instant::now();
+        // codex member 1 idle for long, member 2 finished a minute ago: the app-server stays
+        let mut idle: HashMap<i64, Idle> =
+            [(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))].into();
+        assert_eq!(due_to_park(&idle, |_| false, now), vec![3]);
+        // all of them idle long enough: put away together
+        idle.insert(2, idle_for(now, "codex", 10));
+        assert_eq!(sorted(due_to_park(&idle, |_| false, now)), vec![1, 2, 3]);
+    }
 
     #[test]
     fn steps_and_the_files_they_change() {
