@@ -553,9 +553,30 @@
 /* ---- The member list's rows (option A, #622): one glanceable line per member, nothing unfolds.
  * A working row has a second line of counts; 待你决定 and 重试 are their own buttons at the row's end. */
 .team-list .member {
+  position: relative;
   flex-wrap: nowrap;
   gap: var(--u2);
   padding-right: var(--u2);
+}
+/* A row changing shape (idle ↔ working, #card-874; design/js/flow.js reshape): the old row stays
+ * for a moment as a still .outgoing copy over the new one, a .member inside the .member. The rules
+ * that differ by state below therefore read the row's own children (>), so the copy keeps its look. */
+/* The working arc on a row's portrait fades in and out with the row: it stays drawn on an idle
+ * portrait (identity.css), transparent and paused where it stopped, so it neither pops nor snaps back. */
+.team-list .member .av::after {
+  opacity: 0;
+  transition: opacity var(--fade) var(--ease);
+}
+.team-list .member .av.is-working::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .team-list .member .av::after {
+    animation: turn var(--live-turn) linear infinite paused;
+  }
+  .team-list .member .av.is-working::after {
+    animation-play-state: running;
+  }
 }
 .team-list .member-summary {
   height: auto;
@@ -563,12 +584,12 @@
   padding-block: var(--u2);
 }
 /* two lines (the command, then the counts) in one row of the scale (--row, 44 px) */
-.team-list .member.working .member-summary {
+.team-list .member.working > .member-summary {
   align-items: start;
   min-height: var(--row);
   padding-block: var(--u1);
 }
-.team-list .member.working .portrait {
+.team-list .member.working > .member-summary > .portrait {
   margin-top: var(--u1);
 }
 .member-copy {
@@ -622,7 +643,7 @@
   color: var(--dim);
   font-variant-numeric: var(--numbers);
 }
-.member.working .member-stamp {
+.member.working > .member-summary .member-stamp {
   color: var(--muted);
 }
 .member-stamp [data-state="working"] {
