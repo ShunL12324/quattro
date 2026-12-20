@@ -7,6 +7,8 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 
+import { DEMO_WEBM } from "./demo-clip.mjs";
+
 const MEMBERS = [
   ["mira", "claude", "desktop app frontend and Tauri shell (window chrome, platform-specific UI)"],
   ["otto", "agy", "daemon and platform integration (engine discovery, processes, OS differences)"],
@@ -66,6 +68,7 @@ function project(dir) {
   fs.writeFileSync(path.join(dir, "src", "App.tsx"), "export const App = () => null;\n");
   fs.writeFileSync(path.join(dir, "src", "features", "library", "LibraryTab.tsx"), "export {};\n");
   fs.writeFileSync(path.join(dir, "docs", "notes.md"), "notes\n");
+  fs.writeFileSync(path.join(dir, "docs", "demo.webm"), DEMO_WEBM);
   git("init", "-q", "-b", "master");
   git("-c", "user.name=layout", "-c", "user.email=layout@example.invalid", "add", ".");
   git("-c", "user.name=layout", "-c", "user.email=layout@example.invalid", "commit", "-qm", "First commit");
@@ -152,6 +155,9 @@ export function seed(d) {
   const img = path.join(scratch, "四季布偶.png");
   fs.writeFileSync(img, png(480, 270));
   say("iris", "新版头像和导出尺寸都在这里。", "--attach", img);
+  const clip = path.join(scratch, "流光片头.webm");
+  fs.writeFileSync(clip, DEMO_WEBM);
+  say("mira", "最新一版动效预览录屏在这里，片尾留了两秒定帧。", "--attach", clip);
   say(
     "kai",
     [

@@ -1,30 +1,41 @@
 // Attachments under a message (the boss's uploads and what members post with `--attach`):
-// images open in the built-in viewer; other files open with the system app (or download).
+// images and videos open in the built-in media viewer; other files open with the system app (or download).
 // Secondary actions (save to library, reveal in folder, copy path, open externally) live in each
-// attachment's right-click ContextMenu instead of floating over image corners on hover.
+// attachment's right-click ContextMenu instead of floating over media corners on hover.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { inTauri, isRemote } from "../../lib/api";
+import { isImageFile, isVideoFile } from "../../lib/fileKind";
 import { fileName } from "../../lib/format";
 import { openDownload, openLocal } from "../../lib/reveal";
 import { actions, useHostEpoch, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
+import { chatAttachmentKey } from "../media/chatMedia";
 import { fileMenu } from "./fileMenu";
 
-const isImage = (p: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(p);
-const isVideo = (p: string) => /\.(mp4|m4v|mov|webm)$/i.test(p);
-
-export function Files({ paths, groupId }: { paths: string[]; groupId: number }) {
+export function Files({
+  paths,
+  groupId,
+  messageId,
+  sender,
+  createdAt,
+}: {
+  paths: string[];
+  groupId: number;
+  messageId: number;
+  sender: string;
+  createdAt: string;
+}) {
   const { t } = useTranslation(["chat", "common"]);
   const api = useStore((s) => s.api);
   const epoch = useHostEpoch(groupId);
   const [menu, setMenu] = useState<{
     path: string;
-    imageIndex: number | null;
+    mediaKind: "image" | "video" | null;
     pos: { x: number; y: number };
     returnEl: HTMLElement | null;
   } | null>(null);
@@ -40,19 +51,20 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
     await openLocal(p);
   };
 
-  const images = paths.filter(isImage);
-  const videos = paths.filter(isVideo);
-  const others = paths.filter((p) => !isImage(p) && !isVideo(p));
+  const images = paths.filter(isImageFile);
+  const videos = paths.filter(isVideoFile);
+  const others = paths.filter((p) => !isImageFile(p) && !isVideoFile(p));
 
-  const viewImage = (index: number) =>
-    actions.viewImages(
-      images.map((q) => ({
-        src: api.attachmentUrl(groupId, q),
-        name: fileName(q),
-        open: () => void open(q),
-      })),
-      index,
-    );
+  const viewMedia = (p: string, kind: "image" | "video") =>
+    actions.viewChatMedia(groupId, chatAttachmentKey(messageId, p), {
+      key: chatAttachmentKey(messageId, p),
+      src: api.attachmentUrl(groupId, p),
+      name: fileName(p),
+      kind,
+      sender,
+      createdAt,
+      open: () => void open(p),
+    });
 
   const menuItems: Action[] = menu
     ? fileMenu({
@@ -60,29 +72,35 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
         groupId,
         path: menu.path,
         open: () => void open(menu.path),
-        preview: menu.imageIndex !== null ? () => viewImage(menu.imageIndex!) : undefined,
+        preview: menu.mediaKind ? () => viewMedia(menu.path, menu.mediaKind!) : undefined,
+        isVideo: menu.mediaKind === "video",
       })
     : [];
 
   return (
     <div className="msg-files">
-      {images.map((p, i) => (
+      {images.map((p) => (
         <div className="attachment" key={p}>
           <button
             type="button"
             className="sheet"
             title={t("file.open", { name: fileName(p) })}
-            onClick={() => viewImage(i)}
+            onClick={() => viewMedia(p, "image")}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              setMenu({ path: p, imageIndex: i, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+              setMenu({ path: p, mediaKind: "image", pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
             }}
             onKeyDown={(e) => {
               if (!isContextMenuKey(e)) return;
               e.preventDefault();
               e.stopPropagation();
-              setMenu({ path: p, imageIndex: i, pos: anchorFromElement(e.currentTarget), returnEl: e.currentTarget });
+              setMenu({
+                path: p,
+                mediaKind: "image",
+                pos: anchorFromElement(e.currentTarget),
+                returnEl: e.currentTarget,
+              });
             }}
           >
             <span className="sheet-preview">
@@ -95,18 +113,18 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
           </button>
         </div>
       ))}
-      {/* a video shows its first frame; it plays in the system's player */}
+      {/* a video shows its first frame and opens in the built-in media viewer (muted) */}
       {videos.map((p) => (
         <div className="attachment" key={p}>
           <button
             type="button"
             className="sheet is-video"
             title={t("file.open", { name: fileName(p) })}
-            onClick={() => void open(p)}
+            onClick={() => viewMedia(p, "video")}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              setMenu({ path: p, imageIndex: null, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+              setMenu({ path: p, mediaKind: "video", pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
             }}
             onKeyDown={(e) => {
               if (!isContextMenuKey(e)) return;
@@ -114,7 +132,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
               e.stopPropagation();
               setMenu({
                 path: p,
-                imageIndex: null,
+                mediaKind: "video",
                 pos: anchorFromElement(e.currentTarget),
                 returnEl: e.currentTarget,
               });
@@ -130,7 +148,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
                 tabIndex={-1}
                 aria-hidden="true"
               />
-              <span className="sheet-play" aria-hidden="true">
+              <span className="sheet-play" aria-hidden="true" data-layout-ignore>
                 <Icon name="play" size={18} />
               </span>
             </span>
@@ -153,7 +171,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                setMenu({ path: p, imageIndex: null, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
+                setMenu({ path: p, mediaKind: null, pos: { x: e.clientX, y: e.clientY }, returnEl: e.currentTarget });
               }}
               onKeyDown={(e) => {
                 if (!isContextMenuKey(e)) return;
@@ -161,7 +179,7 @@ export function Files({ paths, groupId }: { paths: string[]; groupId: number }) 
                 e.stopPropagation();
                 setMenu({
                   path: p,
-                  imageIndex: null,
+                  mediaKind: null,
                   pos: anchorFromElement(e.currentTarget),
                   returnEl: e.currentTarget,
                 });

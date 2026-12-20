@@ -20,18 +20,31 @@ export function fileMenu({
   path,
   open,
   preview,
+  isVideo = false,
 }: {
   api: Api;
   groupId: number;
   path: string;
   open: () => void;
   preview?: () => void;
+  isVideo?: boolean;
 }): Action[] {
   const remote = isRemote(groupId);
   const t = i18n.t;
   const items: Action[] = [];
-  if (preview) items.push({ id: "preview", label: t("chat:file.preview"), icon: "eye", onSelect: preview });
-  items.push({ id: "open", label: t("common:action.openDefault"), icon: "external", onSelect: open });
+  if (preview)
+    items.push({
+      id: "preview",
+      label: isVideo ? t("chat:file.previewVideo") : t("chat:file.preview"),
+      icon: isVideo ? "video" : "eye",
+      onSelect: preview,
+    });
+  items.push({
+    id: "open",
+    label: isVideo ? t("app:viewer.openPlayer") : t("common:action.openDefault"),
+    icon: "external",
+    onSelect: open,
+  });
   // a paired computer's folders are not on this one
   if (inTauri && !remote)
     items.push({

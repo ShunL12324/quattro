@@ -1,16 +1,22 @@
-// The built-in image viewer (「银雕」 darkroom): any image in the app opens here, never in the
-// system's viewer. Fits the window at first; a click on the image zooms in there (and back), the
-// wheel zooms around the pointer, dragging pans, a click beside it closes, ← → step through images.
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+// The built-in media viewer (「银雕」 darkroom): images and videos open here inside the app.
+// In chat mode, ‹ › and ← → step chronologically through all images and videos in the group,
+// loading older pages at the beginning without scrolling the conversation behind it.
+import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { actions, useStore } from "../lib/store";
+import { collectGroupMedia } from "../features/media/chatMedia";
+import { VideoPlayer } from "../features/media/VideoPlayer";
+import { fullTime, shortWhen } from "../lib/format";
+import { actions, getState, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
+import { tip } from "../ui/tooltip";
 
 const MAX_SCALE = 8;
 /** Room the fitted image leaves around it (header band above, floating toolbar below). */
 const FIT_PAD = { x: 80, y: 140 };
+/** Initial conversation snapshot size from the daemon (`api.rs`). */
+const INITIAL_SNAPSHOT = 200;
 
 export function ImageViewer() {
   const viewer = useStore((s) => s.viewer);
@@ -21,9 +27,49 @@ export function ImageViewer() {
 function Viewer() {
   const { t } = useTranslation(["app", "common"]);
   const viewer = useStore((s) => s.viewer)!;
-  const [index, setIndex] = useState(viewer.index);
-  const item = viewer.images[index];
-  const count = viewer.images.length;
+  const api = useStore((s) => s.api);
+  const chatGroupId = viewer.mode === "chat" ? viewer.groupId : null;
+  const messages = useStore((s) => (chatGroupId !== null ? s.messages[chatGroupId] : undefined));
+  const cwd = useStore((s) => (chatGroupId !== null ? (s.groups.find((g) => g.id === chatGroupId)?.cwd ?? "") : ""));
+
+  const items = useMemo(() => {
+    if (viewer.mode === "static") return viewer.images;
+    if (!api || !messages) return [viewer.fallback];
+    const list = collectGroupMedia(messages, api, viewer.groupId, cwd);
+    return list.length ? list : [viewer.fallback];
+  }, [viewer, api, messages, cwd]);
+
+  const [staticIndex, setStaticIndex] = useState(() => (viewer.mode === "static" ? viewer.index : 0));
+  const [currentKey, setCurrentKey] = useState(() => (viewer.mode === "chat" ? viewer.initialKey : ""));
+  const [stepped, setStepped] = useState(false);
+  const [reachedStart, setReachedStart] = useState(() =>
+    viewer.mode === "chat" ? (getState().messages[viewer.groupId]?.length ?? 0) < INITIAL_SNAPSHOT : true,
+  );
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const index = useMemo(() => {
+    if (viewer.mode === "static") return Math.min(Math.max(0, staticIndex), Math.max(0, items.length - 1));
+    return items.findIndex((x) => (x.key ?? x.src) === currentKey);
+  }, [viewer.mode, staticIndex, items, currentKey]);
+
+  const item = index >= 0 ? items[index] : viewer.mode === "chat" ? viewer.fallback : items[0];
+  const itemKey = item.key ?? item.src;
+  const isVideo = item.kind === "video";
+  const count = items.length;
+  const hasMoreOlder = viewer.mode === "chat" && !reachedStart;
+  const showNav = count > 1 || hasMoreOlder;
+  const canPrev = index > 0 || (index === 0 && hasMoreOlder && !loadingOlder);
+  const canNext = index >= 0 && index < count - 1;
+
   const stage = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -34,23 +80,80 @@ function Viewer() {
   const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean; onImage: boolean } | null>(null);
 
   useEffect(() => {
-    const el = stage.current!;
-    const observer = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    if (isVideo) return;
+    const el = stage.current;
+    if (!el) return;
+    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [isVideo]);
 
   const fit = natural ? Math.min(1, (box.w - FIT_PAD.x) / natural.w, (box.h - FIT_PAD.y) / natural.h) : 1;
   const scale = zoom ?? fit;
 
-  const go = (step: number) => {
-    if (count < 2) return;
-    setIndex((i) => (i + step + count) % count);
+  const resetViewState = useCallback(() => {
     setNatural(null);
     setFailed(false);
     setZoom(null);
     setPan({ x: 0, y: 0 });
-  };
+    setVideoError(false);
+  }, []);
+
+  const close = useCallback(() => actions.viewImages(null), []);
+
+  const go = useCallback(
+    async (step: -1 | 1) => {
+      if (loadingOlder) return;
+      if (viewer.mode === "static") {
+        const next = index + step;
+        if (next < 0 || next >= items.length) return;
+        setStaticIndex(next);
+        setStepped(true);
+        resetViewState();
+        return;
+      }
+      if (index < 0) return;
+      const next = index + step;
+      if (next >= 0 && next < items.length) {
+        const target = items[next];
+        setCurrentKey(target.key ?? target.src);
+        setStepped(true);
+        resetViewState();
+        return;
+      }
+      if (step < 0 && !reachedStart && api) {
+        const anchorKey = currentKey;
+        setLoadingOlder(true);
+        try {
+          while (mountedRef.current) {
+            const more = await actions.loadOlder(viewer.groupId, INITIAL_SNAPSHOT);
+            if (!mountedRef.current) return;
+            const freshMsgs = getState().messages[viewer.groupId] ?? [];
+            const freshCwd = getState().groups.find((g) => g.id === viewer.groupId)?.cwd ?? cwd;
+            const freshItems = collectGroupMedia(freshMsgs, api, viewer.groupId, freshCwd);
+            const anchorIdx = freshItems.findIndex((x) => (x.key ?? x.src) === anchorKey);
+            if (anchorIdx > 0) {
+              const target = freshItems[anchorIdx - 1];
+              setCurrentKey(target.key ?? target.src);
+              setStepped(true);
+              resetViewState();
+              return;
+            }
+            if (!more) {
+              setReachedStart(true);
+              return;
+            }
+          }
+        } finally {
+          if (mountedRef.current) setLoadingOlder(false);
+        }
+      }
+    },
+    [loadingOlder, viewer, index, items, reachedStart, api, currentKey, cwd, resetViewState],
+  );
+
   /** Zooms to `next`, keeping the point under (cx, cy) (relative to the stage's centre) in place. */
   const zoomTo = (next: number, cx = 0, cy = 0) => {
     const s = Math.min(MAX_SCALE, Math.max(Math.min(fit, 0.1), next));
@@ -69,9 +172,20 @@ function Viewer() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") go(-1);
-      else if (e.key === "ArrowRight") go(1);
-      else if (e.key === "0") zoomTo(fit);
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+        return;
+      if (document.fullscreenElement) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (target?.matches(".media-frame, .media-seek input, .media-volume input")) return;
+        if (target?.closest("input, textarea, select")) return;
+        e.preventDefault();
+        void go(e.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (isVideo) return;
+      if (target?.closest("input, textarea, select")) return;
+      if (e.key === "0") zoomTo(fit);
       else if (e.key === "+" || e.key === "=") zoomTo(scale * 1.25);
       else if (e.key === "-") zoomTo(scale / 1.25);
     };
@@ -100,7 +214,7 @@ function Viewer() {
     drag.current = null;
     if (!d || d.moved) return;
     // a plain click beside the image closes the viewer; on it, zooms in at that point or back to fit
-    if (!d.onImage) actions.viewImages(null);
+    if (!d.onImage) close();
     else if (natural) {
       const [cx, cy] = fromCentre(e);
       if (zoom !== null) zoomTo(fit);
@@ -108,148 +222,179 @@ function Viewer() {
     }
   };
 
+  const who = item.sender ? (item.sender === "boss" ? t("common:role.you") : item.sender) : "";
+  const origin = who ? (item.createdAt ? `${who} · ${shortWhen(item.createdAt)}` : who) : "";
+  const originTitle = who ? (item.createdAt ? `${who} · ${fullTime(item.createdAt)}` : who) : undefined;
+  const openLabel = isVideo ? t("viewer.openPlayer") : t("viewer.openExternal");
+  const showCount = index >= 0 && showNav;
+  const countLabel = `${index + 1} / ${count}${hasMoreOlder ? "+" : ""}`;
+
+  const bar = (
+    <header className="viewer-bar">
+      <Icon name={isVideo ? "video" : "image"} size={18} />
+      <span className="viewer-name" title={item.name}>
+        {item.name}
+      </span>
+      {origin && (
+        <span className="viewer-origin" title={originTitle}>
+          {origin}
+        </span>
+      )}
+      {showCount && <span className="viewer-count">{countLabel}</span>}
+      <span className="fill" />
+      {item.open && !(isVideo && videoError) && (
+        <button type="button" className="tool" aria-label={openLabel} {...tip(openLabel)} onClick={item.open}>
+          <Icon name="external" size={16} />
+        </button>
+      )}
+      <button
+        type="button"
+        className="tool"
+        aria-label={t("common:action.close")}
+        {...tip(t("common:action.close"))}
+        onClick={close}
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </header>
+  );
+
+  const edgeButtons = showNav && (
+    <>
+      <button
+        type="button"
+        className="tool viewer-edge viewer-edge--prev"
+        aria-label={loadingOlder ? t("viewer.loadingOlder") : t("viewer.previous")}
+        {...tip(loadingOlder ? t("viewer.loadingOlder") : t("viewer.previous"))}
+        disabled={!canPrev}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          void go(-1);
+        }}
+      >
+        <Icon name={loadingOlder ? "loading" : "back"} size={18} />
+      </button>
+      <button
+        type="button"
+        className="tool viewer-edge viewer-edge--next"
+        aria-label={t("viewer.next")}
+        {...tip(t("viewer.next"))}
+        disabled={!canNext}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          void go(1);
+        }}
+      >
+        <Icon name="next" size={18} />
+      </button>
+    </>
+  );
+
   const zoomed = zoom !== null;
   return (
-    <DialogLayer title={item.name} onClose={() => actions.viewImages(null)} className="viewer-layer">
-      <div className="viewer">
-        <header className="viewer-bar">
-          <Icon name="image" size={18} />
-          <span className="viewer-name" title={item.name}>
-            {item.name}
-          </span>
-          {count > 1 && (
-            <span className="viewer-count">
-              {index + 1} / {count}
-            </span>
-          )}
-          <span className="fill" />
-          <button
-            type="button"
-            className="tool"
-            aria-label={t("common:action.close")}
-            title={t("common:action.close")}
-            onClick={() => actions.viewImages(null)}
+    <DialogLayer title={item.name} onClose={close} className="viewer-layer">
+      {isVideo ? (
+        <VideoPlayer
+          key={itemKey}
+          src={item.src}
+          name={item.name}
+          autoPlayMuted={viewer.mode === "chat" && !stepped}
+          header={bar}
+          stageOverlay={edgeButtons}
+          openLabel={openLabel}
+          onOpenExternal={item.open}
+          onClose={close}
+          onErrorChange={setVideoError}
+        />
+      ) : (
+        <div className="viewer">
+          {bar}
+          <div
+            ref={stage}
+            className={`viewer-stage ${zoomed ? "zoomed" : ""}`}
+            onWheel={(e) => {
+              if (!natural) return;
+              const [cx, cy] = fromCentre(e);
+              zoomTo(scale * Math.exp(-e.deltaY * 0.0015), cx, cy);
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => (drag.current = null)}
           >
-            <Icon name="close" size={16} />
-          </button>
-        </header>
-        <div
-          ref={stage}
-          className={`viewer-stage ${zoomed ? "zoomed" : ""}`}
-          onWheel={(e) => {
-            if (!natural) return;
-            const [cx, cy] = fromCentre(e);
-            zoomTo(scale * Math.exp(-e.deltaY * 0.0015), cx, cy);
-          }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => (drag.current = null)}
-        >
-          {count > 1 && (
-            <button
-              type="button"
-              className="tool viewer-edge viewer-edge--prev"
-              aria-label={t("viewer.previous")}
-              title={t("viewer.previous")}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => go(-1)}
-            >
-              <Icon name="back" size={18} />
-            </button>
-          )}
-          {failed ? (
-            <span className="viewer-failed">{t("viewer.failed")}</span>
-          ) : (
-            <img
-              key={item.src}
-              src={item.src}
-              alt={item.name}
-              draggable={false}
-              className={natural ? "ready" : ""}
-              style={
-                natural
-                  ? {
-                      width: natural.w * scale,
-                      height: natural.h * scale,
-                      transform: `translate(${pan.x}px, ${pan.y}px)`,
-                    }
-                  : undefined
-              }
-              onLoad={(e) => {
-                // an SVG without a size of its own reports 0
-                const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-                setNatural(w && h ? { w, h } : { w: 800, h: 600 });
-              }}
-              onError={() => setFailed(true)}
-            />
-          )}
-          {count > 1 && (
-            <button
-              type="button"
-              className="tool viewer-edge viewer-edge--next"
-              aria-label={t("viewer.next")}
-              title={t("viewer.next")}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => go(1)}
-            >
-              <Icon name="next" size={18} />
-            </button>
-          )}
-        </div>
-        <div className="viewer-tools">
-          <button
-            type="button"
-            className="tool"
-            aria-label={t("viewer.zoomOut")}
-            title={t("viewer.zoomOut")}
-            disabled={!natural}
-            onClick={() => zoomTo(scale / 1.25)}
-          >
-            <Icon name="zoomOut" size={16} />
-          </button>
-          <button
-            type="button"
-            className="viewer-zoom"
-            title={zoomed ? t("viewer.fit") : t("viewer.actual")}
-            onClick={() => zoomTo(zoomed ? fit : 1)}
-            disabled={!natural}
-          >
-            {Math.round(scale * 100)}%
-          </button>
-          <button
-            type="button"
-            className="tool"
-            aria-label={t("viewer.zoomIn")}
-            title={t("viewer.zoomIn")}
-            disabled={!natural}
-            onClick={() => zoomTo(scale * 1.25)}
-          >
-            <Icon name="zoomIn" size={16} />
-          </button>
-          <button
-            type="button"
-            className="tool"
-            aria-label={t("viewer.fit")}
-            title={t("viewer.fit")}
-            disabled={!natural}
-            onClick={() => zoomTo(fit)}
-          >
-            <Icon name="fit" size={16} />
-          </button>
-          {item.open && (
+            {failed ? (
+              <span className="viewer-failed">{t("viewer.failed")}</span>
+            ) : (
+              <img
+                key={itemKey}
+                src={item.src}
+                alt={item.name}
+                draggable={false}
+                className={natural ? "ready" : ""}
+                style={
+                  natural
+                    ? {
+                        width: natural.w * scale,
+                        height: natural.h * scale,
+                        transform: `translate(${pan.x}px, ${pan.y}px)`,
+                      }
+                    : undefined
+                }
+                onLoad={(e) => {
+                  // an SVG without a size of its own reports 0
+                  const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+                  setNatural(w && h ? { w, h } : { w: 800, h: 600 });
+                }}
+                onError={() => setFailed(true)}
+              />
+            )}
+            {edgeButtons}
+          </div>
+          <div className="viewer-tools">
             <button
               type="button"
               className="tool"
-              aria-label={t("viewer.openExternal")}
-              title={t("viewer.openExternal")}
-              onClick={item.open}
+              aria-label={t("viewer.zoomOut")}
+              {...tip(t("viewer.zoomOut"))}
+              disabled={!natural}
+              onClick={() => zoomTo(scale / 1.25)}
             >
-              <Icon name="external" size={16} />
+              <Icon name="zoomOut" size={16} />
             </button>
-          )}
+            <button
+              type="button"
+              className="viewer-zoom"
+              {...tip(zoomed ? t("viewer.fit") : t("viewer.actual"))}
+              onClick={() => zoomTo(zoomed ? fit : 1)}
+              disabled={!natural}
+            >
+              {Math.round(scale * 100)}%
+            </button>
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("viewer.zoomIn")}
+              {...tip(t("viewer.zoomIn"))}
+              disabled={!natural}
+              onClick={() => zoomTo(scale * 1.25)}
+            >
+              <Icon name="zoomIn" size={16} />
+            </button>
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("viewer.fit")}
+              {...tip(t("viewer.fit"))}
+              disabled={!natural}
+              onClick={() => zoomTo(fit)}
+            >
+              <Icon name="fit" size={16} />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </DialogLayer>
   );
 }

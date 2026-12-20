@@ -159,14 +159,31 @@ export interface Resources {
       "since": "Since {{time}}";
     };
     "viewer": {
-      "previous": "Previous image";
-      "next": "Next image";
+      "previous": "Previous";
+      "next": "Next";
       "zoomIn": "Zoom in (+)";
       "zoomOut": "Zoom out (-)";
       "fit": "Fit to window (0)";
       "actual": "Actual size";
       "openExternal": "Open with default app";
+      "openPlayer": "Open in system player";
       "failed": "This image could not be loaded";
+      "play": "Play";
+      "pause": "Pause";
+      "mute": "Mute";
+      "unmute": "Unmute";
+      "seek": "Playback position";
+      "volume": "Volume";
+      "speed": "Playback speed";
+      "fullscreen": "Full screen";
+      "exitFullscreen": "Exit full screen";
+      "playbackControls": "Playback controls";
+      "loadingVideo": "Loading video";
+      "buffering": "Buffering";
+      "videoUnsupportedTitle": "Can't preview this video";
+      "videoUnsupportedBody": "Quattro doesn't support this video's codec.";
+      "videoFrameLabel": "{{name}} · Space to play or pause, Left/Right to seek 5s";
+      "loadingOlder": "Loading older media…";
     };
     "inbox": {
       "loading": "Loading pending decisions…";
@@ -329,6 +346,7 @@ export interface Resources {
       "open": "{{name}} · click to open";
       "save": "Save to knowledge base";
       "preview": "Preview image";
+      "previewVideo": "Preview video";
       "copyPath": "Copy path";
       "actions": "Attachment actions";
     };

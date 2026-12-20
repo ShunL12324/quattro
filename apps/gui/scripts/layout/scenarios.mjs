@@ -534,7 +534,7 @@ export const SCENARIOS = [
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(250);
 
-      await page.locator(".attachment .sheet:visible").first().click();
+      await page.locator(".attachment .sheet:not(.is-video):visible").first().click();
       await page.locator(".viewer-stage img.ready").waitFor();
       await page.waitForTimeout(200);
 
@@ -590,6 +590,7 @@ export const SCENARIOS = [
               });
               continue;
             }
+            if (btn.disabled) continue;
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             if (!hit || !btn.contains(hit))
               errs.push({
@@ -626,8 +627,112 @@ export const SCENARIOS = [
       }
 
       // close via the header button to confirm it receives real clicks
-      await page.locator(".viewer-bar .tool").click();
+      await page.locator(".viewer-bar .tool").last().click();
       await page.waitForTimeout(300);
+      return out;
+    },
+  },
+  {
+    // #872: chat video opens muted in the built-in viewer, steps across group media chronologically
+    // without scrolling chat behind it, and shows sender/time + controls cleanly.
+    name: "media viewer, video",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const history = page.locator(".history:visible").first();
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(250);
+
+      await page.locator(".attachment .sheet.is-video:visible").first().click();
+      await page.locator(".viewer--video .media-controls").waitFor({ timeout: 5000 });
+      await page.waitForTimeout(250);
+      const beforeTop = await history.evaluate((el) => Math.round(el.scrollTop));
+
+      out.push(...(await snap(await checks(page, all(".viewer")))));
+
+      const state = await page.evaluate(() => {
+        const v = document.querySelector(".viewer--video video");
+        const origin = document.querySelector(".viewer-origin")?.textContent?.trim() ?? "";
+        const count = document.querySelector(".viewer-count")?.textContent?.trim() ?? "";
+        const nextBtn = document.querySelector(".viewer-edge--next");
+        return {
+          muted: v?.muted ?? false,
+          hasFrame: (v?.videoWidth ?? 0) > 0 && (v?.videoHeight ?? 0) > 0,
+          origin,
+          count,
+          nextDisabled: !!nextBtn?.hasAttribute("disabled"),
+        };
+      });
+      if (!state.hasFrame) out.push({ check: "video viewer", detail: "video frame did not decode" });
+      if (!state.muted) out.push({ check: "video viewer", detail: "chat video should open muted" });
+      if (!state.origin.includes("mira"))
+        out.push({ check: "video viewer", detail: `expected sender mira in .viewer-origin, got "${state.origin}"` });
+      if (state.count !== "2 / 2")
+        out.push({ check: "video viewer", detail: `expected counter "2 / 2", got "${state.count}"` });
+      if (!state.nextDisabled)
+        out.push({ check: "video viewer", detail: "next button should be disabled on the newest item" });
+
+      // step back to the older image in the group's chat without moving the chat scroller
+      await page.keyboard.press("ArrowLeft");
+      await page.locator(".viewer-stage img.ready").waitFor({ timeout: 5000 });
+      await page.waitForTimeout(200);
+      const stepped = await page.evaluate(() => ({
+        origin: document.querySelector(".viewer-origin")?.textContent?.trim() ?? "",
+        count: document.querySelector(".viewer-count")?.textContent?.trim() ?? "",
+        prevDisabled: !!document.querySelector(".viewer-edge--prev")?.hasAttribute("disabled"),
+      }));
+      if (!stepped.origin.includes("iris"))
+        out.push({ check: "video viewer", detail: `expected sender iris after ArrowLeft, got "${stepped.origin}"` });
+      if (stepped.count !== "1 / 2")
+        out.push({ check: "video viewer", detail: `expected counter "1 / 2", got "${stepped.count}"` });
+      if (!stepped.prevDisabled)
+        out.push({ check: "video viewer", detail: "prev button should be disabled on the oldest item" });
+
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      const afterTop = await history.evaluate((el) => Math.round(el.scrollTop));
+      if (Math.abs(afterTop - beforeTop) > 2)
+        out.push({
+          check: "video viewer",
+          detail: `stepping scrolled chat by ${afterTop - beforeTop} px (${beforeTop} -> ${afterTop})`,
+        });
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(200);
+      return out;
+    },
+  },
+  {
+    // #872: selecting a video in the 文件 tab plays it inline inside the existing file preview modal.
+    name: "files, video preview",
+    run: async ({ page, snap }) => {
+      const out = [];
+      await tab(page, "文件");
+      const docs = page.locator('.file-tree:visible [data-path="docs"]').first();
+      const expanded = await docs.getAttribute("aria-expanded");
+      if (expanded !== "true") {
+        await docs.click();
+        await page.locator('.file-tree:visible [data-path="docs/demo.webm"]').waitFor();
+      }
+      await page.locator('.file-tree:visible [data-path="docs/demo.webm"]').first().click();
+      await page.locator('.sheet-dialog[data-dialog="detail-wide"] .viewer--inline .media-controls').waitFor({
+        timeout: 5000,
+      });
+      await page.waitForTimeout(250);
+
+      out.push(...(await snap(await checks(page, all('.sheet-dialog[data-dialog="detail-wide"]')))));
+
+      const state = await page.evaluate(() => {
+        const v = document.querySelector('.sheet-dialog[data-dialog="detail-wide"] .viewer--inline video');
+        return {
+          paused: v?.paused ?? false,
+          hasFrame: (v?.videoWidth ?? 0) > 0 && (v?.videoHeight ?? 0) > 0,
+        };
+      });
+      if (!state.hasFrame) out.push({ check: "files video preview", detail: "inline video frame did not decode" });
+      if (!state.paused) out.push({ check: "files video preview", detail: "文件 video preview should start paused" });
+
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      await tab(page, "任务");
       return out;
     },
   },

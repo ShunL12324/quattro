@@ -222,6 +222,16 @@
   font-weight: var(--weight-medium);
 }
 
+.viewer-origin {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: var(--meta);
+  color: var(--photo-muted);
+  white-space: nowrap;
+}
+
 .viewer-count {
   flex: none;
   font: var(--meta);
