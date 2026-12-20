@@ -55,8 +55,10 @@
   --dock: clamp(252px, var(--dock-size), min(560px, calc(100vw - var(--rail) - 494px)));
 }
 
-.desktop.compact {
-  --rail: var(--rail-compact);
+/* Compact rail sizes its few column/header consumers directly instead of mutating --rail on
+ * .desktop, so toggling .compact never triggers a full-tree inherited custom-property recalc. */
+.desktop.compact[style*="--dock-size"] {
+  --dock: clamp(252px, var(--dock-size), min(560px, calc(100vw - var(--rail-compact) - 494px)));
 }
 
 .columns {
@@ -72,21 +74,32 @@
   grid-template-columns: var(--rail) minmax(0, 1fr);
 }
 
-/* A side panel in motion (App.tsx usePanelMotion): its column already belongs to the conversation,
- * and the panel keeps its full size over the conversation's edge while the two move as one. */
+.desktop.compact .columns,
 .desktop.rail-flying .columns {
   grid-template-columns: var(--rail-compact) minmax(0, 1fr) var(--dock);
 }
 
+.desktop.compact.no-panel .columns,
+.desktop.compact .columns.single,
 .desktop.rail-flying.no-panel .columns,
 .desktop.rail-flying .columns.single {
   grid-template-columns: var(--rail-compact) minmax(0, 1fr);
 }
 
+/* Left rail in motion (App.tsx useRailMotion): the conversation stays in its wide grid column and
+ * glides on GPU transforms over the rail (z-index 2 > 1), with no clip-path masks or per-frame layout. */
 .desktop.rail-flying .rail {
   position: relative;
-  z-index: 4;
+  z-index: 1;
+}
+
+.desktop.rail-flying:not(.compact) .rail {
   width: var(--rail);
+}
+
+.desktop.rail-flying .columns > .main-card {
+  z-index: 2;
+  will-change: transform;
 }
 
 /* ------------------------------------------------------------------ title bar & dock toggle */
@@ -136,6 +149,7 @@
 }
 
 .desktop.compact .brand {
+  width: var(--rail-compact);
   justify-content: center;
   padding-inline: 0;
 }
@@ -268,6 +282,10 @@
   white-space: nowrap;
   pointer-events: none;
   animation: appear var(--fade) var(--ease);
+}
+
+.desktop.compact .connection-status {
+  max-width: calc(100% - 2 * var(--rail-compact));
 }
 
 /* ------------------------------------------------------------------ left rail */
@@ -920,12 +938,19 @@
   .columns {
     grid-template-columns: var(--rail) minmax(0, 1fr);
   }
+  .desktop.compact .columns,
+  .desktop.rail-flying .columns {
+    grid-template-columns: var(--rail-compact) minmax(0, 1fr);
+  }
   .side-dock {
     position: absolute;
     inset: calc(var(--top-inset) + var(--ledge)) var(--frame-inset) var(--frame-inset) auto;
     width: min(calc(100% - var(--rail) - var(--u5)), 340px);
     border-radius: var(--r4);
     box-shadow: var(--overlay);
+  }
+  .desktop.compact .side-dock {
+    width: min(calc(100% - var(--rail-compact) - var(--u5)), 340px);
   }
   .dock-resize {
     display: none;
