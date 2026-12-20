@@ -238,7 +238,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
             className="tool mini"
             disabled={renamingBusy}
             aria-label={t("common:action.save")}
-            title={t("common:action.save")}
+            {...tip(t("common:action.save"))}
           >
             <Icon name="check" size={15} />
           </button>
@@ -247,7 +247,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
             className="tool mini"
             disabled={renamingBusy}
             aria-label={t("common:action.cancel")}
-            title={t("common:action.cancel")}
+            {...tip(t("common:action.cancel"))}
             onClick={() => cancelGroupRename(g.id)}
           >
             <Icon name="close" size={14} />

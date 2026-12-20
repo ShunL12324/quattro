@@ -12,6 +12,7 @@ import { dayLabel, hhmm, roleLabel, runError } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
+import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { amount, contextShown, currentAction, tokenSum, useLiveRun, useRunSeconds, waitingText } from "../runs/format";
 import { ActionLine, Duration, RunMetrics, Usage } from "../runs/RunParts";
@@ -313,7 +314,7 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
                 {t("common:role.lead")}
               </span>
             )}
-            <span className={`profile-status profile-status--${statusTone}`} title={statusLabel}>
+            <span className={`profile-status profile-status--${statusTone}`} {...tip(statusLabel)}>
               {statusLabel}
             </span>
           </div>
@@ -324,13 +325,13 @@ export function MemberPage({ groupId, name }: { groupId: number; name: string })
               </span>
             ) : (
               <>
-                <span className="clip" title={role || undefined}>
+                <span className="clip" {...tip(role, { clipped: true })}>
                   {role || t("page.noRole")}
                 </span>
                 <button
                   type="button"
                   className="btn mini ghost"
-                  title={t("page.editRole")}
+                  {...tip(t("page.editRole"))}
                   onClick={() => setEditingRole(true)}
                 >
                   <Icon name="edit" size={13} />
@@ -487,7 +488,7 @@ function RunRow({ run, open, onToggle }: { run: Run; open: boolean; onToggle: ()
       id={`run-${run.id}`}
       className={`run-row run-${run.status}`}
       aria-expanded={open}
-      title={error ?? t(`run.status.${run.status}`)}
+      {...tip(error ?? t(`run.status.${run.status}`))}
       onClick={onToggle}
     >
       <span className="run-chevron" aria-hidden="true">

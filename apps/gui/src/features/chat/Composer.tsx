@@ -14,6 +14,7 @@ import { focusComposer } from "../../lib/focus";
 import { fileSize, previewText, roleLabel } from "../../lib/format";
 import { actions, getState, type Upload, useStore } from "../../lib/store";
 import { KindIcon } from "../../ui/KindIcon";
+import { tip } from "../../ui/tooltip";
 type MenuItem = { key: string; word: string; node: ReactNode };
 
 const NO_FILES: Upload[] = [];
@@ -388,7 +389,7 @@ export function Composer({
                 type="button"
                 className="tool mini"
                 aria-label={t("composer.cancelReply")}
-                title={t("composer.cancelReply")}
+                {...tip(t("composer.cancelReply"))}
                 onClick={() => actions.reply(groupId, null)}
               >
                 <Icon name="close" size={14} />
@@ -402,7 +403,7 @@ export function Composer({
               <span
                 className={`file-chip ${f.error ? "error" : f.path ? "" : "uploading"}`}
                 key={f.id}
-                title={f.error || f.path}
+                {...tip(f.error || f.path)}
                 style={{ "--progress": `${f.progress ?? 0}%` } as CSSProperties}
               >
                 {f.preview ? (
@@ -441,7 +442,7 @@ export function Composer({
                 <button
                   type="button"
                   className="tool mini"
-                  title={t("composer.remove")}
+                  {...tip(t("composer.remove"))}
                   aria-label={t("composer.remove")}
                   onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
                 >
@@ -558,7 +559,7 @@ export function Composer({
             type="button"
             className="tool"
             disabled={offline}
-            title={t("composer.attach")}
+            {...tip(t("composer.attach"))}
             aria-label={t("composer.attach")}
             onClick={() => fileInput.current?.click()}
           >
@@ -568,7 +569,7 @@ export function Composer({
             type="button"
             className="tool"
             disabled={offline}
-            title={t("composer.mention")}
+            {...tip(t("composer.mention"))}
             aria-label={t("composer.mention")}
             onClick={() => {
               const el = input.current!;
@@ -599,7 +600,7 @@ export function Composer({
             }}
           />
           <span className="composer-gap" />
-          <span className="composer-target clip" role={failed ? "alert" : undefined} title={failed || undefined}>
+          <span className="composer-target clip" role={failed ? "alert" : undefined} {...tip(failed)}>
             {target}
           </span>
           <button
@@ -608,7 +609,7 @@ export function Composer({
             aria-busy={sending}
             ref={sendBtn}
             className={`tool send ${ready && !offline ? "primary" : ""}`}
-            title={failed ? t("common:action.retry") : t("composer.send")}
+            {...tip(failed ? t("common:action.retry") : t("composer.send"))}
             aria-label={failed ? t("common:action.retry") : t("composer.send")}
             onClick={send}
           >

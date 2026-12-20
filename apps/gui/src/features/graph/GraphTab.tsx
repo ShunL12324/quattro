@@ -345,7 +345,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
               type="button"
               className="tool mini"
               aria-label={t("graph.refresh")}
-              title={t("graph.refresh")}
+              {...tip(t("graph.refresh"))}
               onClick={() => setRefreshTick((n) => n + 1)}
             >
               <Icon name="retry" size={14} />
@@ -361,7 +361,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
                     key={wt.path}
                     type="button"
                     className="graph-wt-chip"
-                    title={wt.owner ? t("graph.worktreeTitle", { branch: wt.branch, owner: wt.owner }) : wt.branch}
+                    {...tip(wt.owner ? t("graph.worktreeTitle", { branch: wt.branch, owner: wt.owner }) : wt.branch)}
                     onClick={() => jumpToWorktree(wt.head)}
                   >
                     {ownerMember ? (

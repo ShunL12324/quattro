@@ -269,7 +269,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         <button
           type="button"
           className="btn mini ghost"
-          title={t("newTitleCount", { count: all.length })}
+          {...tip(t("newTitleCount", { count: all.length }))}
           onClick={create}
         >
           <Icon name="plus" size={14} />
@@ -299,7 +299,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       {!list.length && <small className="file-empty">{t("noMatch")}</small>}
       {named.map((folder) => (
         <details key={folder} className="library-folder" open>
-          <summary className="line" title={folder}>
+          <summary className="line" {...tip(folder, { clipped: true })}>
             <Icon name="folder" />
             <span className="clip">{folder}</span>
             <Tally count={folders.get(folder)!.length} />
@@ -617,7 +617,7 @@ function Versions({ groupId, doc, onRestored }: { groupId: number; doc: LibraryR
       ) : (
         versions.map((v) => (
           <div key={v.id} className="doc-version" role="listitem">
-            <span className="fill clip" title={fullTime(v.saved_at)}>
+            <span className="fill clip" {...tip(fullTime(v.saved_at))}>
               {timeAgo(v.saved_at) ?? v.saved_at}
               <small> · {fileSize(v.size)}</small>
             </span>

@@ -56,10 +56,10 @@ export function MemberList({
       {/* the title stays in view; only the rows below it scroll */}
       <div className="section-title" data-tauri-drag-region="deep">
         <div className="section-caption">
-          <h3 title={t("list.count", { count: members.length })}>{t("list.title")}</h3>
+          <h3 {...tip(t("list.count", { count: members.length }))}>{t("list.title")}</h3>
           <span className="team-count">{members.length}</span>
         </div>
-        <button type="button" className="tool mini" title={t("list.add")} aria-label={t("list.add")} onClick={onAdd}>
+        <button type="button" className="tool mini" {...tip(t("list.add"))} aria-label={t("list.add")} onClick={onAdd}>
           <Icon name="invite" size={16} />
         </button>
       </div>
@@ -210,7 +210,7 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
         <span className="portrait" data-keep="portrait">
           <Avatar form={form} size="md" working={working} />
           {m.is_lead && (
-            <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
+            <span className="crown-mark" {...tip(t("common:role.lead"))} aria-label={t("common:role.lead")}>
               <Icon name="crown" size={10} />
             </span>
           )}
@@ -289,7 +289,7 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
         <button
           type="button"
           className="member-jump"
-          title={waiting.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk")}
+          {...tip(waiting.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
           onClick={decide}
         >
           {waitingText(waiting)}

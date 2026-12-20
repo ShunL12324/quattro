@@ -90,7 +90,6 @@ export function Avatar({
   return (
     <span
       className={`av ${SIZES[size]} ${working ? "is-working" : ""}`}
-      title={title}
       // a portrait with a title stands for that member; one beside the name is decoration
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
       ref={useDrawing(html)}

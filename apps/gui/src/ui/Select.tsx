@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
+import { tip } from "./tooltip";
 
 export interface SelectItem {
   id: string;
@@ -134,7 +135,7 @@ export function Select({
         type="button"
         className="select-trigger"
         role="combobox"
-        title={title}
+        {...tip(title)}
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
