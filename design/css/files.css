@@ -177,7 +177,8 @@
   --glyph-inset: var(--inset-round);
   color: var(--kind-config);
 }
-.kind[data-kind="image"] {
+.kind[data-kind="image"],
+.kind[data-kind="video"] {
   --glyph-inset: var(--inset-round);
   color: var(--kind-image);
 }

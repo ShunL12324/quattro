@@ -10,7 +10,7 @@
     library: ["LibraryTab.tsx", "library.css"],
     crates: [],
     design: ["brand", "design.html"],
-    brand: ["四季布偶.svg"],
+    brand: ["四季布偶.svg", ...Q.mediaFiles],
   };
   // The file tree: a folder opens under its row (a guide line down its contents); the path above is
   // the row last chosen, its middle folders folded into a menu when deep.
@@ -18,9 +18,9 @@
   // a file's kind (apps/gui lib/fileKind.ts): its glyph, drawn in the kind's tone (.kind)
   const kindOf = (k) =>
     isDir(k) ? "folder" : /\.(svg|png|jpe?g)$/.test(k) ? "image" : /\.(tsx?|css|js)$/.test(k) ? "code" : /\.md$/.test(k) ? "doc" : /\.(toml|json|ya?ml)$/.test(k) ? "config" : "other";
-  const glyphs = { folder: "folder", image: "image", code: "code", doc: "book", config: "gear", other: "file" };
+  const glyphs = { folder: "folder", image: "image", video: "video", code: "code", doc: "book", config: "gear", other: "file" };
   const glyph = (k, open) => {
-    const kind = kindOf(k);
+    const kind = /\.(mp4|mov)$/.test(k) ? "video" : kindOf(k);
     return `<span class="kind" data-kind="${kind}">${i(kind === "folder" && open ? "folder-open" : glyphs[kind], 16)}</span>`;
   };
   function rows(path, depth, open) {
@@ -30,7 +30,7 @@
       .map((k) => {
         const at = `${path}/${k}`;
         const expanded = isDir(k) && open.has(at);
-        const act = isDir(k) ? "folderIn" : k.startsWith("library.") || k.endsWith("tsx") ? "diff" : "preview";
+        const act = isDir(k) ? "folderIn" : Q.mediaFiles.includes(k) ? "previewMedia" : k.startsWith("library.") || k.endsWith("tsx") ? "diff" : "preview";
         return `<button class="file line tree-row" role="treeitem" style="--depth:${depth}" data-id="${k}" data-path="${at}" data-act="${act}" ${isDir(k) ? `aria-expanded="${expanded}"` : ""}>
      ${isDir(k) ? i("chevron-right", 12) : '<span class="tree-gap"></span>'}${glyph(k, expanded)}<span class="clip fill">${k}</span></button>${
        expanded ? `<div class="tree-group" role="group" style="--depth:${depth}">${rows(at, depth + 1, open)}</div>` : ""

@@ -270,3 +270,47 @@
 .device-grid .stack {
   gap: var(--tight);
 }
+
+/* Offline media fixtures, mirroring the attachment and file-detail shells. */
+.media-demo {
+  z-index: var(--z-dialog);
+  background: var(--photo-shroud);
+  outline: none;
+}
+.media-demo.shade {
+  background: var(--cover);
+}
+.media-demo .pdetail,
+.media-demo .pdetail-body {
+  min-width: 0;
+  gap: var(--u5);
+  color: var(--muted);
+}
+.media-demo .pdetail-title {
+  font: var(--display);
+  color: var(--ink);
+}
+.media-demo .pdetail-sub {
+  margin-top: calc(-1 * var(--u3));
+  font: var(--meta);
+  color: var(--dim);
+}
+.media-demo .still {
+  cursor: default;
+}
+.sheet-preview {
+  display: grid;
+  grid-template: 224px / minmax(0, 1fr);
+  place-items: center;
+  padding: var(--u2);
+  border-radius: calc(var(--r3) - var(--u2));
+  overflow: hidden;
+  background: var(--well);
+}
+.sheet-preview canvas {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--r1);
+}
