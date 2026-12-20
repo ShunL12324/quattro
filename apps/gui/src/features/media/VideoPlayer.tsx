@@ -49,6 +49,7 @@ export function VideoPlayer({
 }) {
   const { t } = useTranslation("app");
   const rootRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const [ready, setReady] = useState(false);
@@ -77,6 +78,12 @@ export function VideoPlayer({
     setPlaying(false);
     setBuffering(false);
   }, []);
+
+  // Keep initial focus on the video stage (never on an action button) so Space plays/pauses and
+  // Left/Right step between items until the user focuses the video frame or seek bar (#890).
+  useEffect(() => {
+    stageRef.current?.focus({ preventScroll: true });
+  }, [src]);
 
   // Configure initial volume/mute, optional muted autoplay, and guarantee clean release on unmount/switch.
   useEffect(() => {
@@ -215,6 +222,8 @@ export function VideoPlayer({
     <div ref={rootRef} className={`viewer viewer--video${inline ? " viewer--inline" : ""}`}>
       {!inline && header}
       <div
+        ref={stageRef}
+        tabIndex={-1}
         className="viewer-stage"
         onClick={(e) => {
           if (!inline && onClose && e.target === e.currentTarget && !isFullscreen) onClose();

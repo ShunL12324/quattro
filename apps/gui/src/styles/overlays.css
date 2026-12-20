@@ -86,6 +86,11 @@
   background: none;
 }
 
+.dialog-layer:focus,
+.viewer-stage:focus {
+  outline: none;
+}
+
 .viewer-layer::before {
   background: var(--photo-shroud);
 }
