@@ -236,7 +236,7 @@ export function TaskRow({
             className="tool mini"
             disabled={saving}
             aria-label={t("common:action.save")}
-            title={t("common:action.save")}
+            {...tip(t("common:action.save"))}
           >
             <Icon name="check" size={15} />
           </button>
@@ -245,7 +245,7 @@ export function TaskRow({
             className="tool mini"
             disabled={saving}
             aria-label={t("common:action.cancel")}
-            title={t("common:action.cancel")}
+            {...tip(t("common:action.cancel"))}
             onClick={cancelRename}
           >
             <Icon name="close" size={14} />
@@ -399,7 +399,7 @@ export function TaskFlags({ card, waiting }: { card: Card; waiting: number[] }) 
       {card.flags.includes("blocked") && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
       {card.flags.includes("needs") && <small className="task-flag warn">{t("common:flag.needs")}</small>}
       {waiting.length > 0 && (
-        <small className="task-flag dim" title={t("waitsOnTitle", { ids: waiting.map((id) => `#${id}`).join(", ") })}>
+        <small className="task-flag dim" {...tip(t("waitsOnTitle", { ids: waiting.map((id) => `#${id}`).join(", ") }))}>
           {t("waitsOn", { ids: waiting.map((id) => `#${id}`).join(", ") })}
         </small>
       )}

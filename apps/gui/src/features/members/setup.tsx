@@ -96,7 +96,7 @@ export function ModelPicker({
           <button
             type="button"
             className="tool mini"
-            title={t("setup.reload")}
+            {...tip(t("setup.reload"))}
             aria-label={t("setup.reload")}
             onMouseDown={(e) => e.preventDefault()}
             onClick={refresh}

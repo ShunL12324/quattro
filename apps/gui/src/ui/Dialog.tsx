@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../design";
 import { reduced } from "../design/motion";
 import { useScrollEdges } from "./scrollEdges";
+import { tip } from "./tooltip";
 
 /** The open dialog layers' close actions, the top one last. */
 const layers: { close: () => void }[] = [];
@@ -163,7 +164,7 @@ export function Dialog({
           )}
           <span className="line modal-title-tools">
             {tools}
-            <button className="tool" aria-label={t("action.close")} title={t("action.close")} onClick={onClose}>
+            <button className="tool" aria-label={t("action.close")} {...tip(t("action.close"))} onClick={onClose}>
               <Icon name="close" size={18} />
             </button>
           </span>

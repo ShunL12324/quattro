@@ -714,7 +714,7 @@ export function Settings() {
             type="button"
             className="ib settings-close"
             aria-label={t("common:action.close")}
-            title={t("common:action.close")}
+            {...tip(t("common:action.close"))}
             onClick={close}
           >
             <Icon name="close" size={18} />

@@ -13,6 +13,7 @@ import { focusComposer } from "../lib/focus";
 import { actions, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
 import { DialogFoot, Field, Help } from "../ui/Form";
+import { tip } from "../ui/tooltip";
 
 /** The group's default name: the directory's last part (either separator, trailing ones ignored). */
 const dirName = (dir: string) => dir.trim().split(/[\\/]/).filter(Boolean).pop() ?? "";
@@ -134,7 +135,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
               value={cwd}
               // i18n-ignore: an example path, the same in every language
               placeholder="~/projects/…"
-              title={cwd || undefined}
+              {...tip(cwd, { clipped: true })}
               onChange={(e) => {
                 setCwd(e.target.value);
                 setErr("");

@@ -9,6 +9,8 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+import noNativeTitle from "./scripts/eslint-no-native-title.mjs";
+
 export default defineConfig(
   globalIgnores(["dist", "src-tauri"]),
   {
@@ -20,12 +22,13 @@ export default defineConfig(
       reactRefresh.configs.vite(),
     ],
     languageOptions: { ecmaVersion: 2022, globals: globals.browser },
-    plugins: { "simple-import-sort": simpleImportSort },
+    plugins: { "simple-import-sort": simpleImportSort, quattro: { rules: { "no-native-title": noNativeTitle } } },
     rules: {
       "simple-import-sort/imports": "error",
       "simple-import-sort/exports": "error",
       "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "quattro/no-native-title": "error",
     },
   },
   prettier,

@@ -78,7 +78,7 @@ export function RunMetrics({ run, now }: { run: Run; now?: number }) {
         <Roll value={run.steps} /> {t("run.stepUnit", { count: run.steps })}
       </span>
       {total ? (
-        <span className="metrics-amount" title={t("run.tokensTitle", { n: exact(total) })}>
+        <span className="metrics-amount" {...tip(t("run.tokensTitle", { n: exact(total) }))}>
           <Roll value={amount(total)} /> {t("run.tokenUnit")}
         </span>
       ) : run.context ? (
@@ -114,7 +114,7 @@ export function ActionLine({ action, live = false }: { action: Action | null; li
   const tail = words.pop();
   const first = words.shift();
   return (
-    <span ref={ref} className="action" title={`${verb} ${action.target}`.trim()}>
+    <span ref={ref} className="action" {...tip(`${verb} ${action.target}`.trim())}>
       <Icon name={ACTION_ICON[action.kind]} size={14} />
       <span className="verb">{verb}</span>
       {tail && (
@@ -163,7 +163,7 @@ export function Usage({ run, recent }: { run: Run; recent: Action[] | null }) {
       {run.files.length > 0 && (
         <div className="usage-line">
           <span>{t("run.usage.files", { count: run.files.length })}</span>
-          <span className="clip usage-fill" title={run.files.join("\n")}>
+          <span className="clip usage-fill" {...tip(run.files.join("\n"))}>
             {run.files.map(fileName).join(" · ")}
           </span>
         </div>
@@ -287,7 +287,12 @@ export function Progress({ run, recent, current }: { run: Run; recent: Action[] 
           {prior.length > 0 && (
             <div className="stack recent" role="list" aria-label={t("run.usage.priorSteps")}>
               {prior.map((a, j) => (
-                <div key={j} className="line" role="listitem" title={`${t(`run.action.${a.kind}`)} ${a.target}`.trim()}>
+                <div
+                  key={j}
+                  className="line"
+                  role="listitem"
+                  {...tip(`${t(`run.action.${a.kind}`)} ${a.target}`.trim())}
+                >
                   {t(`run.action.${a.kind}`)}
                   <span className="clip fill">{subject(a, false)}</span>
                 </div>

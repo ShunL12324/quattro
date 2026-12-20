@@ -72,7 +72,7 @@ export function Board({ groupId, cards }: { groupId: number; cards: Card[] }) {
                   type="button"
                   className="tool mini"
                   aria-label={t("newTask")}
-                  title={t("newTask")}
+                  {...tip(t("newTask"))}
                   onClick={() => setCreating(true)}
                 >
                   <Icon name="add" size={15} />

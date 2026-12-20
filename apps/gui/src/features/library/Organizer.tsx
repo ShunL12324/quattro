@@ -11,6 +11,7 @@ import { animate, reduced, roll } from "../../design/motion";
 import { errorText, type LibraryDoc, type LibraryOp, type LibraryUndo } from "../../lib/api";
 import { fileName, fileSize } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 
 const folderOf = (name: string) => (name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "");
 const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
@@ -206,7 +207,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           className="collection"
           aria-haspopup="menu"
           aria-expanded={menu}
-          title={t("targetHint")}
+          {...tip(t("targetHint"))}
           onClick={() => setMenu((m) => !m)}
           onDragOver={(e) => dragging && toMove.length && e.preventDefault()}
           onDrop={(e) => {
@@ -275,7 +276,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           type="button"
           className="btn mini"
           disabled={!toMove.length || busy}
-          title={chosen.length && !toMove.length ? t("allThere") : undefined}
+          {...tip(chosen.length && !toMove.length ? t("allThere") : undefined)}
           onClick={() => void pack(true)}
         >
           <Icon name="folder" size={14} />
@@ -299,7 +300,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
                 inert={!!batch}
                 className="candidate"
                 aria-pressed={on}
-                title={d.name}
+                {...tip(d.name)}
                 onClick={() => pick(d.name)}
                 onDragStart={(e) => {
                   if (!on) pick(d.name, true);

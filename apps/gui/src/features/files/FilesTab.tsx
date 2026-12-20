@@ -222,7 +222,7 @@ function Tree({
       key={to}
       type="button"
       className="crumb"
-      title={title ?? label}
+      {...tip(title ?? label)}
       onClick={() => {
         wantReveal.current = true;
         onReach(to);
@@ -258,7 +258,7 @@ function Tree({
             data-path={e.path}
             aria-expanded={e.dir ? isOpen : undefined}
             aria-current={e.path === activeFile || undefined}
-            title={e.path}
+            {...tip(e.path)}
             onClick={() => {
               if (!e.dir) return onFile(e);
               if (!isOpen) opened.current = e.path;
@@ -345,7 +345,7 @@ function Tree({
           {crumb(root, "", cwd)}
           {keys.length > 1 && (
             <details className="ancestors">
-              <summary aria-label={t("ancestors")} title={t("ancestors")}>
+              <summary aria-label={t("ancestors")} {...tip(t("ancestors"))}>
                 <Icon name="more" size={16} />
               </summary>
               <div className="ancestors-menu">{keys.slice(0, -1).map((k, j) => crumb(k, path(j)))}</div>

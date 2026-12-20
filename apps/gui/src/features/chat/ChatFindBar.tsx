@@ -8,6 +8,7 @@ import { useForms } from "../../design/helpers";
 import type { Member } from "../../lib/api";
 import { EMPTY, useStore } from "../../lib/store";
 import { Select, type SelectItem } from "../../ui/Select";
+import { tip } from "../../ui/tooltip";
 import { chatFind, useChatFind } from "./chatFind";
 
 export function ChatFindBar({ groupId }: { groupId: number }) {
@@ -111,7 +112,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
       <button
         type="button"
         className="tool find-older"
-        title={t("find.older")}
+        {...tip(t("find.older"))}
         aria-label={t("find.older")}
         disabled={olderDisabled}
         onClick={() => {
@@ -124,7 +125,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
       <button
         type="button"
         className="tool find-newer"
-        title={t("find.newer")}
+        {...tip(t("find.newer"))}
         aria-label={t("find.newer")}
         disabled={newerDisabled}
         onClick={() => {
@@ -137,7 +138,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
       <button
         type="button"
         className="tool find-close"
-        title={t("find.close")}
+        {...tip(t("find.close"))}
         aria-label={t("find.close")}
         onClick={() => chatFind.close(false)}
       >
