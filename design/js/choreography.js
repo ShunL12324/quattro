@@ -204,6 +204,17 @@
     if (!(await wait(1330))) return;
     updateRun(app);
     streamText(append(Q.message("kai", "恢复成功，两台电脑都收到了新版本。", "14:25", Q.steps(latest, false))));
+    // kai's turn ends: its row goes back to one line (name and role)
+    for (const row of all('.team-list .member[data-name="kai"]', app)) {
+      Q.reshape(row, () => {
+        const next = document.createElement("template");
+        next.innerHTML = Q.member("kai", "idle");
+        const idle = next.content.firstElementChild;
+        row.className = idle.className;
+        row.dataset.status = idle.dataset.status;
+        row.replaceChildren(...idle.childNodes);
+      });
+    }
     if (!(await wait(1180))) return;
     const finish = $(".subtasks [data-act=complete]", app);
     if (finish) await Q.complete(finish);
