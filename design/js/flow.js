@@ -180,5 +180,97 @@
     if (Math.abs(start - end) > 1)
       el.resizing = animate(el, [{ height: start + "px" }, { height: end + "px" }], "shift", "flow");
   }
-  Object.assign(Q, { arrive, cascade, swap, select, enter, openProfile, closeProfile, dismiss, morph });
+  // A box whose content changes shape, as a member row going idle ↔ working: read before the
+  // change, played after it. Pieces marked [data-keep] stay and glide to their new place; the rest
+  // leaves as a still copy over the box, fading out while the new pieces fade in; and the space the
+  // box takes glides to its new height: the boxes after it slide (a translate, so the compositor
+  // carries it through a busy frame, added to any other box's, so several flipping at once add up)
+  // and the box's clip follows its edge. The box lays out its new content at once, so a flip back
+  // mid-way starts from what is on screen. Nothing under reduced motion.
+  const STILL = ["opacity", "rotate", "translate", "scale", "transform", "filter"];
+  const BLEED = 8;
+  // from a box's top to where the next box shows, both as drawn; the box's height for the last
+  const spaceOf = (el) =>
+    (el.nextElementSibling?.getBoundingClientRect().top ?? el.getBoundingClientRect().bottom) -
+    el.getBoundingClientRect().top;
+  function reshapeFrom(el) {
+    if (!el || reduced()) return;
+    const space = spaceOf(el);
+    const kept = new Map(
+      all("[data-keep]", el)
+        .filter((n) => !n.closest(".outgoing"))
+        .map((n) => [n.dataset.keep, n.getBoundingClientRect()]),
+    );
+    // the copy keeps how each moving piece looks right now: a turning mark, a piece still arriving
+    const copy = el.cloneNode(true);
+    const from = all("*", el),
+      to = all("*", copy);
+    for (const a of el.getAnimations({ subtree: true })) {
+      const target = a.effect?.target;
+      if (!target || target === el || a.effect.pseudoElement) continue;
+      const twin = to[from.indexOf(target)];
+      const style = getComputedStyle(target);
+      for (const p of STILL) twin?.style.setProperty(p, style.getPropertyValue(p));
+    }
+    for (const n of all(".outgoing, [popover]", copy)) n.remove();
+    for (const n of all("[data-keep]", copy)) n.style.visibility = "hidden";
+    for (const n of [copy, ...all("[id]", copy)]) n.removeAttribute("id");
+    copy.removeAttribute("aria-current");
+    copy.setAttribute("aria-hidden", "true");
+    copy.inert = true;
+    copy.classList.add("outgoing");
+    return () => {
+      el.reshaping?.forEach((a) => a.cancel());
+      const gap = space - spaceOf(el);
+      const runs = [];
+      if (Math.abs(gap) > 0.5) {
+        const clip = (bottom) => `inset(-${BLEED}px -${BLEED}px ${bottom}px -${BLEED}px)`;
+        runs.push(animate(el, [{ clipPath: clip(-gap) }, { clipPath: clip(0) }], "shift", "flow"));
+        for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {
+          const slide = animate(n, [{ translate: `0 ${gap}px` }, { translate: "0 0" }], "shift", "flow");
+          slide.effect.composite = "add";
+          runs.push(slide);
+        }
+      }
+      for (const n of all("[data-keep]", el)) {
+        const was = kept.get(n.dataset.keep);
+        if (!was || n.closest(".outgoing")) continue;
+        const now = n.getBoundingClientRect();
+        const dx = was.x - now.x,
+          dy = was.y - now.y;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)
+          runs.push(animate(n, [{ translate: `${dx}px ${dy}px` }, { translate: "none" }], "shift", "flow"));
+      }
+      const arriving = (box) =>
+        [...box.children].flatMap((c) =>
+          c.matches("[data-keep], [popover], .outgoing") ? [] : $("[data-keep]", c) ? arriving(c) : [c],
+        );
+      for (const n of arriving(el))
+        runs.push(
+          animate(n, [{ opacity: 0 }, { opacity: 1 }], "step", "ease", 40),
+        );
+      el.reshaping = runs;
+      Object.assign(copy.style, {
+        position: "absolute",
+        left: -el.clientLeft + "px",
+        top: -el.clientTop + "px",
+        width: el.offsetWidth + "px",
+        margin: "0",
+        boxSizing: "border-box",
+        background: "none",
+        boxShadow: "none",
+        zIndex: "1",
+      });
+      el.append(copy);
+      const fade = animate(copy, [{ opacity: 1 }, { opacity: 0 }], "step", "cross");
+      if (fade) fade.onfinish = fade.oncancel = () => copy.remove();
+      else copy.remove();
+    };
+  }
+  function reshape(el, change) {
+    const play = reshapeFrom(el);
+    change();
+    play?.();
+  }
+  Object.assign(Q, { arrive, cascade, swap, select, enter, openProfile, closeProfile, dismiss, morph, reshape });
 })();
