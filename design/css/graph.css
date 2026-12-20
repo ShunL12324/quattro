@@ -233,6 +233,21 @@
   color: var(--dim);
 }
 
+a.graph-sha {
+  cursor: pointer;
+}
+
+a.graph-sha:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+a.graph-sha:focus-visible {
+  border-radius: var(--r1);
+  outline-offset: var(--focus-inside);
+}
+
 .graph-refs {
   display: inline-flex;
   align-items: center;
@@ -286,6 +301,19 @@
 .graph-ref > .svgbox {
   flex: none;
   color: inherit;
+}
+
+a.graph-ref {
+  cursor: pointer;
+}
+
+a.graph-ref:is(:hover, :focus-visible) .clip {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+a.graph-ref:focus-visible {
+  outline-offset: var(--focus-inside);
 }
 
 .graph-author {

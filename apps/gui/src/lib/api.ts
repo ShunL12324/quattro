@@ -521,6 +521,12 @@ export interface EngineLaunch {
   probe_error?: string | null;
 }
 
+/** Where a repository is hosted on the web (GitHub / GitLab), when detected by the daemon. */
+export interface RepoWeb {
+  kind: "github" | "gitlab";
+  base: string;
+}
+
 /** One repository under a group's directory (see the daemon's changes.rs). */
 export interface ChangeRoot {
   path: string;
@@ -536,6 +542,10 @@ export interface ChangeRoot {
   /** How many there are in all (older daemons leave it out: then 30 may mean more). */
   ahead_total?: number;
   recent: Commit[];
+  /** Hosted repository web page, omitted when the remote is not GitHub/GitLab or on an older daemon. */
+  web?: RepoWeb;
+  /** True when `branch` exists on the linked remote. */
+  pushed?: boolean;
 }
 export interface Commit {
   sha: string;
@@ -549,6 +559,8 @@ export interface GraphRef {
   name: string;
   head?: boolean;
   owner?: string;
+  /** True on a local branch ref when that branch exists on the linked remote. */
+  pushed?: boolean;
 }
 export interface GraphCommit {
   sha: string;
@@ -565,6 +577,7 @@ export interface GraphWorktree {
   branch: string;
   owner?: string;
   head: string;
+  pushed?: boolean;
 }
 export interface GraphRootOption {
   path: string;
@@ -580,6 +593,7 @@ export interface Graph {
   commits: GraphCommit[];
   has_more: boolean;
   next_before: string | null;
+  web?: RepoWeb;
 }
 /** One entry of a folder in the group's directory (the 文件 tab's tree). */
 export interface TreeEntry {

@@ -30,6 +30,17 @@ export async function openLocal(path: string) {
   await openPath(path).catch((e) => actions.fail(errorText(e)));
 }
 
+/** Opens an http(s) web URL in the system browser (or a new tab in a plain browser). */
+export async function openExternalUrl(url: string) {
+  if (!/^https?:\/\//i.test(url)) return;
+  if (inTauri) {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url).catch((e) => actions.fail(errorText(e)));
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
 /** Opens a folder of this computer directly in Explorer / Finder (desktop app only). */
 export async function openFolder(path: string) {
   const { invoke } = await import("@tauri-apps/api/core");
