@@ -110,8 +110,8 @@ export interface State {
   librarySeq: Record<number, number>;
   /** A library document to show in the 资料 tab (a `lib:` link was clicked), until it opens. */
   libraryOpen: string | null;
-  /** The images open in the built-in viewer, and which one shows first (seq: a fresh viewer each time). */
-  viewer: { images: ViewerImage[]; index: number; seq: number } | null;
+  /** The media open in the built-in viewer (seq: a fresh viewer each time). */
+  viewer: ViewerState | null;
 }
 
 /** A file attached in the composer: uploading, uploaded (path) or failed (error). */
@@ -135,12 +135,23 @@ export interface Draft {
 
 const NO_DRAFT: Draft = { text: "", files: [] };
 
-/** An image the viewer can show; `open` hands it to the system's app (offered as a button). */
+/** An image or video the viewer can show; `open` hands it to the system's app (offered as a button). */
 export interface ViewerImage {
+  /** Stable key used to preserve selection when older chat history prepends. */
+  key?: string;
   src: string;
   name: string;
+  /** Defaults to "image". */
+  kind?: "image" | "video";
+  /** Chat origin metadata shown in the viewer header bar. */
+  sender?: string;
+  createdAt?: string;
   open?: () => void;
 }
+
+export type ViewerState =
+  | { mode: "static"; images: ViewerImage[]; index: number; seq: number }
+  | { mode: "chat"; groupId: number; initialKey: string; fallback: ViewerImage; seq: number };
 
 const SEEN_KEY = "quattro.seen";
 const STAGES_KEY = "quattro.stagesOpen";
@@ -677,9 +688,17 @@ export const actions = {
   fail(error: string | null) {
     set({ error });
   },
-  /** Opens the built-in viewer on `images[index]` (null closes it). */
+  /** Opens the built-in viewer on a static list of images/videos (null closes it). */
   viewImages(images: ViewerImage[] | null, index = 0) {
-    set((s) => ({ viewer: images?.length ? { images, index, seq: (s.viewer?.seq ?? 0) + 1 } : null }));
+    set((s) => ({
+      viewer: images?.length ? { mode: "static", images, index, seq: (s.viewer?.seq ?? 0) + 1 } : null,
+    }));
+  },
+  /** Opens the built-in viewer across all images and videos in `groupId`'s chat history. */
+  viewChatMedia(groupId: number, initialKey: string, fallback: ViewerImage) {
+    set((s) => ({
+      viewer: { mode: "chat", groupId, initialKey, fallback, seq: (s.viewer?.seq ?? 0) + 1 },
+    }));
   },
 };
 

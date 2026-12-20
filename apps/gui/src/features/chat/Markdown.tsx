@@ -8,7 +8,7 @@ import { type Card, errorText, inTauri } from "../../lib/api";
 import { shortTitle } from "../../lib/format";
 import { actions, ChatGroup, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
-import { InlineFile, InlineImage } from "./Inline";
+import { InlineExternalImage, InlineFile, InlineImage } from "./Inline";
 import { separateLists, tokenize } from "./tokenize";
 
 // Rendered messages (TanStack Markdown), kept across mounts: reopening a group (or scrolling back) does not parse every
@@ -71,16 +71,7 @@ function render(md: string): ReactNode {
         src.startsWith("attachment:") ? (
           <InlineImage name={src.slice(11)} alt={alt} />
         ) : (
-          <button
-            type="button"
-            className="sheet att-img"
-            title={i18n.t("chat:file.open", { name: alt || src })}
-            onClick={() => actions.viewImages([{ src, name: alt || src }])}
-          >
-            <span className="sheet-preview">
-              <img src={src} alt={alt} loading="lazy" />
-            </span>
-          </button>
+          <InlineExternalImage src={src} alt={alt} />
         ),
       a: ({ href = "", children }: { href?: string; children?: ReactNode }) => {
         if (href.startsWith("attachment:")) return <InlineFile name={href.slice(11)}>{children}</InlineFile>;

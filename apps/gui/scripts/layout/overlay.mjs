@@ -35,10 +35,29 @@ export function runningRun(group, member) {
   };
 }
 
+const VIDEO_MIME = { webm: "video/webm", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime" };
+
 export async function install(page, { groupId }) {
   let group = null;
   let working = null;
   let finished = null;
+  // Ensure video previews play cleanly even when the throwaway daemon binary predates #870.
+  await page.route(
+    (url) =>
+      (url.pathname === `/api/groups/${groupId}/attachments` || url.pathname === `/api/groups/${groupId}/file`) &&
+      /\.(webm|mp4|m4v|mov)$/i.test(url.searchParams.get("path") ?? url.searchParams.get("name") ?? ""),
+    async (route) => {
+      const res = await route.fetch();
+      const headers = { ...res.headers() };
+      if (!headers["content-type"]?.startsWith("video/")) {
+        const target = route.request().url();
+        const ext = /\.(webm|mp4|m4v|mov)\b/i.exec(decodeURIComponent(target))?.[1].toLowerCase() ?? "webm";
+        headers["content-type"] = VIDEO_MIME[ext] ?? "video/webm";
+        delete headers["content-disposition"];
+      }
+      await route.fulfill({ response: res, headers });
+    },
+  );
   await page.route(
     (url) => url.pathname === `/api/groups/${groupId}` && url.searchParams.has("conversation"),
     async (route) => {
