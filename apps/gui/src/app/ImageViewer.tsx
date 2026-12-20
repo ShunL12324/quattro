@@ -83,12 +83,13 @@ function Viewer() {
     if (isVideo) return;
     const el = stage.current;
     if (!el) return;
+    el.focus({ preventScroll: true });
     const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isVideo]);
+  }, [isVideo, itemKey]);
 
   const fit = natural ? Math.min(1, (box.w - FIT_PAD.x) / natural.w, (box.h - FIT_PAD.y) / natural.h) : 1;
   const scale = zoom ?? fit;
@@ -294,7 +295,7 @@ function Viewer() {
 
   const zoomed = zoom !== null;
   return (
-    <DialogLayer title={item.name} onClose={close} className="viewer-layer">
+    <DialogLayer title={item.name} onClose={close} className="viewer-layer" focusField={false}>
       {isVideo ? (
         <VideoPlayer
           key={itemKey}
@@ -313,6 +314,7 @@ function Viewer() {
           {bar}
           <div
             ref={stage}
+            tabIndex={-1}
             className={`viewer-stage ${zoomed ? "zoomed" : ""}`}
             onWheel={(e) => {
               if (!natural) return;

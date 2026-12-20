@@ -537,6 +537,9 @@ export const SCENARIOS = [
       await page.locator(".attachment .sheet:not(.is-video):visible").first().click();
       await page.locator(".viewer-stage img.ready").waitFor();
       await page.waitForTimeout(200);
+      const imageFocusOnButton = await page.evaluate(() => !!document.activeElement?.closest("button"));
+      if (imageFocusOnButton)
+        out.push({ check: "image viewer focus", detail: "initial focus landed on a button instead of the stage" });
 
       const zoomIn = page.locator(".viewer-tools button").nth(2);
       for (let i = 0; i < 6; i++) await zoomIn.click();
@@ -647,29 +650,47 @@ export const SCENARIOS = [
       await page.waitForTimeout(250);
       const beforeTop = await history.evaluate((el) => Math.round(el.scrollTop));
 
-      out.push(...(await snap(await checks(page, all(".viewer")))));
-
       const state = await page.evaluate(() => {
         const v = document.querySelector(".viewer--video video");
         const origin = document.querySelector(".viewer-origin")?.textContent?.trim() ?? "";
         const count = document.querySelector(".viewer-count")?.textContent?.trim() ?? "";
         const nextBtn = document.querySelector(".viewer-edge--next");
+        const active = document.activeElement;
         return {
           muted: v?.muted ?? false,
           hasFrame: (v?.videoWidth ?? 0) > 0 && (v?.videoHeight ?? 0) > 0,
           origin,
           count,
           nextDisabled: !!nextBtn?.hasAttribute("disabled"),
+          focusOnButton: !!active?.closest("button"),
+          focusOnStage: !!active?.classList.contains("viewer-stage"),
         };
       });
       if (!state.hasFrame) out.push({ check: "video viewer", detail: "video frame did not decode" });
       if (!state.muted) out.push({ check: "video viewer", detail: "chat video should open muted" });
+      if (state.focusOnButton || !state.focusOnStage)
+        out.push({ check: "video viewer focus", detail: "initial focus should be on .viewer-stage, not a button" });
       if (!state.origin.includes("mira"))
         out.push({ check: "video viewer", detail: `expected sender mira in .viewer-origin, got "${state.origin}"` });
       if (state.count !== "2 / 2")
         out.push({ check: "video viewer", detail: `expected counter "2 / 2", got "${state.count}"` });
       if (!state.nextDisabled)
         out.push({ check: "video viewer", detail: "next button should be disabled on the newest item" });
+
+      // Space right after opening toggles playback rather than activating an action button (#890)
+      const beforeSpace = await page.evaluate(() => document.querySelector(".viewer--video video")?.paused ?? null);
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(150);
+      const afterSpace = await page.evaluate(() => ({
+        open: !!document.querySelector(".viewer--video"),
+        paused: document.querySelector(".viewer--video video")?.paused ?? null,
+      }));
+      if (!afterSpace.open)
+        out.push({ check: "video viewer focus", detail: "Space closed the viewer instead of toggling playback" });
+      else if (beforeSpace !== null && afterSpace.paused === beforeSpace)
+        out.push({ check: "video viewer focus", detail: "Space did not toggle playback right after opening" });
+
+      out.push(...(await snap(await checks(page, all(".viewer")))));
 
       // step back to the older image in the group's chat without moving the chat scroller
       await page.keyboard.press("ArrowLeft");
@@ -679,6 +700,7 @@ export const SCENARIOS = [
         origin: document.querySelector(".viewer-origin")?.textContent?.trim() ?? "",
         count: document.querySelector(".viewer-count")?.textContent?.trim() ?? "",
         prevDisabled: !!document.querySelector(".viewer-edge--prev")?.hasAttribute("disabled"),
+        focusOnButton: !!document.activeElement?.closest("button"),
       }));
       if (!stepped.origin.includes("iris"))
         out.push({ check: "video viewer", detail: `expected sender iris after ArrowLeft, got "${stepped.origin}"` });
@@ -686,6 +708,8 @@ export const SCENARIOS = [
         out.push({ check: "video viewer", detail: `expected counter "1 / 2", got "${stepped.count}"` });
       if (!stepped.prevDisabled)
         out.push({ check: "video viewer", detail: "prev button should be disabled on the oldest item" });
+      if (stepped.focusOnButton)
+        out.push({ check: "video viewer focus", detail: "focus landed on a button after stepping" });
 
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
@@ -722,13 +746,30 @@ export const SCENARIOS = [
 
       const state = await page.evaluate(() => {
         const v = document.querySelector('.sheet-dialog[data-dialog="detail-wide"] .viewer--inline video');
+        const active = document.activeElement;
         return {
           paused: v?.paused ?? false,
           hasFrame: (v?.videoWidth ?? 0) > 0 && (v?.videoHeight ?? 0) > 0,
+          focusOnButton: !!active?.closest("button"),
+          focusOnStage: !!active?.classList.contains("viewer-stage"),
         };
       });
       if (!state.hasFrame) out.push({ check: "files video preview", detail: "inline video frame did not decode" });
       if (!state.paused) out.push({ check: "files video preview", detail: "文件 video preview should start paused" });
+      if (state.focusOnButton || !state.focusOnStage)
+        out.push({
+          check: "files video preview focus",
+          detail: "initial focus should be on .viewer-stage, not a button",
+        });
+
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(150);
+      const playingAfterSpace = await page.evaluate(
+        () =>
+          !(document.querySelector('.sheet-dialog[data-dialog="detail-wide"] .viewer--inline video')?.paused ?? true),
+      );
+      if (!playingAfterSpace)
+        out.push({ check: "files video preview focus", detail: "Space did not start playback right after opening" });
 
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);

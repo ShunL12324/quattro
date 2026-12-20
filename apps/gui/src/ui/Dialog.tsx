@@ -87,7 +87,11 @@ export function DialogLayer({
     const entry = { close: () => closeRef.current() };
     layers.push(entry);
     dialog.showModal();
-    if (focusFirst.current) dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
+    if (focusFirst.current) {
+      dialog.querySelector<HTMLElement>(".sheet-dialog > .stack :is(input, textarea)")?.focus();
+    } else {
+      dialog.focus({ preventScroll: true });
+    }
     return () => {
       layers.splice(layers.indexOf(entry), 1);
       leaveLayer(dialog);
@@ -97,6 +101,7 @@ export function DialogLayer({
   return (
     <dialog
       ref={layer}
+      tabIndex={-1}
       aria-label={title}
       className={`dialog-layer${className ? ` ${className}` : ""}`}
       onCancel={(e) => {
