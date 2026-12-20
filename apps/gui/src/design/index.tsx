@@ -1,9 +1,10 @@
 // React bindings for the design system: icons, avatars, engine marks, the logo,
 // stage pips and flags. The drawings themselves live in ./lib (shared with design/).
-import { type CSSProperties, useCallback, useMemo } from "react";
+import { Component, type CSSProperties, type RefObject, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { avatars, lib, stageName, STAGES } from "./helpers";
+import { reshapeFrom } from "./motion";
 
 // Each drawing's markup parsed once: a box gets a copy of the parsed nodes. Parsing the same SVG
 // again for every icon and portrait of every row was most of the work of drawing a chat row.
@@ -178,4 +179,21 @@ export function BusyBadge() {
       </svg>
     </span>
   );
+}
+
+/**
+ * Plays motion.ts reshapeFrom() on `target` whenever `shape` changes: read in the commit before React
+ * changes the DOM (only a class has that moment), played once it has. Nothing on the first render, so
+ * a list that mounts (a group switch) just shows its rows. Draws nothing itself.
+ */
+export class Reshape extends Component<{ shape: string; target: RefObject<HTMLElement | null> }> {
+  getSnapshotBeforeUpdate(prev: Readonly<{ shape: string }>) {
+    return prev.shape === this.props.shape ? null : (reshapeFrom(this.props.target.current) ?? null);
+  }
+  componentDidUpdate(_prev: unknown, _state: unknown, play: (() => void) | null) {
+    play?.();
+  }
+  render() {
+    return null;
+  }
 }

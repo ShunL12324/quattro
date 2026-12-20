@@ -8,7 +8,7 @@
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon } from "../../design";
+import { Avatar, Icon, Reshape } from "../../design";
 import i18n from "../../i18n";
 import { type Action as RunAction, ENGINES, errorText, type Member, type Waiting } from "../../lib/api";
 import { focusComposer, jumpToMessage } from "../../lib/focus";
@@ -92,6 +92,7 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
   const { run, recent } = useLiveRun(groupId, m, peek);
   const live = working && run !== undefined;
   const main = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   // its page is open (a modal over the window): the row stays marked meanwhile
@@ -151,6 +152,8 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
     .filter(Boolean)
     .join(" · ");
   const state = working ? "working" : waiting ? "waiting" : m.status;
+  // what the row looks like: a change glides (idle ↔ working, the counts arriving, a wait beginning)
+  const shape = `${state} ${live ? "live" : m.status} ${waiting?.kind ?? ""}`;
   // its engine has used up its allowance: no new turns until it resets
   const limited = useEngineLimited(m.engine);
   const turnTokens = live && run.tokens ? tokenSum(run.tokens) : null;
@@ -172,6 +175,7 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
 
   return (
     <article
+      ref={row}
       className={`member ${state}`}
       aria-current={profiled ? "true" : undefined}
       data-status={live ? "live" : m.status}
@@ -203,7 +207,7 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
         }}
         {...(working ? { "aria-describedby": peekId(groupId, m.name) } : tip(hint))}
       >
-        <span className="portrait">
+        <span className="portrait" data-keep="portrait">
           <Avatar form={form} size="md" working={working} />
           {m.is_lead && (
             <span className="crown-mark" title={t("common:role.lead")} aria-label={t("common:role.lead")}>
@@ -213,10 +217,13 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
         </span>
         <span className="member-copy">
           <span className="member-line">
-            <b className="clip">{m.name}</b>
+            <b className="clip" data-keep="name">
+              {m.name}
+            </b>
             {limited && (
               <span
                 className="member-limited"
+                data-keep="limited"
                 {...tip(t("row.limitedTip", { engine: ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine }))}
               >
                 {t("row.limited")}
@@ -304,6 +311,7 @@ function MemberRow({ groupId, m, form }: { groupId: number; m: Member; form?: st
           recent={recent}
         />
       )}
+      <Reshape shape={shape} target={row} />
       {menuPos && (
         <ContextMenu
           label={t("live.actions")}
