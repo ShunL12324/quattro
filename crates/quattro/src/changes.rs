@@ -52,6 +52,9 @@ pub struct GraphRef {
     /// Member owning the worktree for this branch, when known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// A branch that is on the linked remote ([`Graph::web`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pushed: bool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -74,6 +77,9 @@ pub struct GraphWorktree {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
     pub head: String,
+    /// The branch is on the linked remote ([`Graph::web`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pushed: bool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -94,6 +100,9 @@ pub struct Graph {
     pub commits: Vec<GraphCommit>,
     pub has_more: bool,
     pub next_before: Option<String>,
+    /// Where the repository is hosted (GitHub, GitLab), when it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<Web>,
 }
 
 #[derive(Default, Serialize, Clone, Debug)]
@@ -133,6 +142,12 @@ pub struct Root {
     /// … of this many.
     pub ahead_total: usize,
     pub recent: Vec<Commit>,
+    /// Where the repository is hosted (GitHub, GitLab), when it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<Web>,
+    /// `branch` is on that remote (a link to it opens).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pushed: bool,
 }
 
 /// A group's repositories with their changes, and how many more were found than are shown.
@@ -270,6 +285,77 @@ struct Checkout {
 fn branch(repo: &git2::Repository) -> Result<String> {
     let head = repo.find_reference("HEAD")?;
     Ok(head.symbolic_target()?.and_then(|r| r.strip_prefix("refs/heads/")).unwrap_or("HEAD").to_string())
+}
+
+/// Where a repository is hosted on the web, from its remote's URL: the app links branches,
+/// commits and tags there.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct Web {
+    /// github · gitlab
+    pub kind: &'static str,
+    /// The repository's page, e.g. `https://github.com/owner/repo`.
+    pub base: String,
+}
+
+/// The web page of a GitHub or GitLab remote URL (`git@host:o/r.git`, `ssh://git@host/o/r`,
+/// `https://user:token@host/o/r.git`), without credentials; `None` for other hosts and local paths.
+fn web_of(url: &str) -> Option<Web> {
+    let url = url.trim();
+    let (scheme, authority, path) = match url.split_once("://") {
+        Some((scheme, rest)) => {
+            let (authority, path) = rest.split_once('/')?;
+            (scheme.to_ascii_lowercase(), authority, path)
+        }
+        // scp-like `user@host:path` (a one-letter "host" is a Windows drive)
+        None => {
+            let (authority, path) = url.split_once(':')?;
+            if authority.len() < 2 || authority.contains(['/', '\\']) {
+                return None;
+            }
+            ("ssh".to_string(), authority, path)
+        }
+    };
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h).to_ascii_lowercase();
+    let http = matches!(scheme.as_str(), "http" | "https");
+    if !http && !matches!(scheme.as_str(), "ssh" | "git" | "git+ssh" | "ssh+git") {
+        return None;
+    }
+    // an ssh port is not the web server's
+    let host = if http { host_port.clone() } else { host_port.split(':').next().unwrap_or("").to_string() };
+    let name = host.split(':').next().unwrap_or("");
+    // `github.com-work`: an ssh config alias for github.com
+    let (kind, host) = match name {
+        n if n == "github.com" || n.starts_with("github.com-") => ("github", "github.com".to_string()),
+        n if n == "gitlab.com" || n.starts_with("gitlab.com-") => ("gitlab", "gitlab.com".to_string()),
+        n if n.contains("github") => ("github", host),
+        n if n.contains("gitlab") => ("gitlab", host),
+        _ => return None,
+    };
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path).trim_end_matches('/');
+    if path.split('/').filter(|s| !s.is_empty()).count() < 2 || path.contains(['?', '#', ' ']) {
+        return None;
+    }
+    let web_scheme = if scheme == "http" { "http" } else { "https" };
+    Some(Web { kind, base: format!("{web_scheme}://{host}/{path}") })
+}
+
+/// The remote the app links to (`origin`, else the one the current branch tracks) and its web
+/// page, when it is on GitHub or GitLab.
+fn remote_web(repo: &git2::Repository) -> Option<(String, Web)> {
+    let tracked = || -> Option<String> {
+        let name = format!("refs/heads/{}", branch(repo).ok()?);
+        String::from_utf8(repo.branch_upstream_remote(&name).ok()?.to_vec()).ok()
+    };
+    let name = repo.find_remote("origin").map(|_| "origin".to_string()).ok().or_else(tracked)?;
+    let remote = repo.find_remote(&name).ok()?;
+    web_of(remote.url().ok()?).map(|web| (name, web))
+}
+
+/// Whether `branch` is on `remote` (as last fetched or pushed): only then does a link to it open.
+fn on_remote(repo: &git2::Repository, remote: &str, branch: &str) -> bool {
+    // (a detached HEAD is no branch; `<remote>/HEAD` is the remote's default, not it)
+    !branch.is_empty() && branch != "HEAD" && repo.find_reference(&format!("refs/remotes/{remote}/{branch}")).is_ok()
 }
 
 fn worktrees(path: &Path) -> Result<(Vec<PathBuf>, Option<String>)> {
@@ -682,6 +768,11 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf]) -> Root {
         _ => ahead.len(),
     };
     let recent = if r.kind == "worktree" { vec![] } else { commits(&r.path, repo.as_ref(), None, 5) };
+    let remote = repo.as_ref().and_then(remote_web);
+    let pushed = match (&repo, &remote) {
+        (Some(repo), Some((name, _))) => on_remote(repo, name, &branch),
+        _ => false,
+    };
     Root {
         path: crate::app::dunce(&r.path),
         name,
@@ -692,6 +783,8 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf]) -> Root {
         ahead,
         ahead_total,
         recent,
+        web: remote.map(|(_, web)| web),
+        pushed,
     }
 }
 
@@ -841,7 +934,7 @@ fn parse_worktrees_porcelain(
         if let Some(ref who) = owner {
             owners.insert(branch.clone(), who.clone());
         }
-        list.push(GraphWorktree { path, branch, owner, head });
+        list.push(GraphWorktree { path, branch, owner, head, pushed: false });
     }
     (list, owners)
 }
@@ -859,7 +952,7 @@ fn parse_refs(
     for raw in decorations.split(", ").map(str::trim).filter(|s| !s.is_empty()) {
         if raw == "HEAD" {
             is_head = true;
-            refs.push(GraphRef { kind: "head", name: "HEAD".into(), head: true, owner: None });
+            refs.push(GraphRef { kind: "head", name: "HEAD".into(), head: true, owner: None, pushed: false });
             continue;
         }
         if let Some(target) = raw.strip_prefix("HEAD -> ") {
@@ -868,11 +961,11 @@ fn parse_refs(
                 .get(target)
                 .cloned()
                 .or_else(|| infer_owner(target, card_owners, members));
-            refs.push(GraphRef { kind: "branch", name: target.to_string(), head: true, owner });
+            refs.push(GraphRef { kind: "branch", name: target.to_string(), head: true, owner, pushed: false });
             continue;
         }
         if let Some(tag) = raw.strip_prefix("tag: ") {
-            refs.push(GraphRef { kind: "tag", name: tag.to_string(), head: false, owner: None });
+            refs.push(GraphRef { kind: "tag", name: tag.to_string(), head: false, owner: None, pushed: false });
             continue;
         }
         // Skip symbolic remote pointers like `origin/HEAD -> origin/master`.
@@ -881,13 +974,13 @@ fn parse_refs(
         }
         let is_remote = raw.split_once('/').is_some_and(|(prefix, _)| remotes.contains(prefix));
         if is_remote {
-            refs.push(GraphRef { kind: "remote", name: raw.to_string(), head: false, owner: None });
+            refs.push(GraphRef { kind: "remote", name: raw.to_string(), head: false, owner: None, pushed: false });
         } else {
             let owner = branch_owners
                 .get(raw)
                 .cloned()
                 .or_else(|| infer_owner(raw, card_owners, members));
-            refs.push(GraphRef { kind: "branch", name: raw.to_string(), head: false, owner });
+            refs.push(GraphRef { kind: "branch", name: raw.to_string(), head: false, owner, pushed: false });
         }
     }
     // Sort: HEAD first, then tags (rare release markers), then owned worktree branches, other branches, remotes.
@@ -978,6 +1071,7 @@ pub fn graph(
             commits: vec![],
             has_more: false,
             next_before: None,
+            web: None,
         });
     }
 
@@ -1066,7 +1160,20 @@ pub fn graph(
         }
     };
 
-    Ok(Graph { root: root_str, root_name, roots, head, worktrees, commits, has_more, next_before })
+    // branches on the linked remote can be opened on the web
+    let repo = git2::Repository::open(repo_path).ok();
+    let remote = repo.as_ref().and_then(remote_web);
+    let (mut worktrees, mut commits) = (worktrees, commits);
+    if let (Some(repo), Some((name, _))) = (&repo, &remote) {
+        for w in &mut worktrees {
+            w.pushed = on_remote(repo, name, &w.branch);
+        }
+        for r in commits.iter_mut().flat_map(|c| &mut c.refs).filter(|r| r.kind == "branch") {
+            r.pushed = on_remote(repo, name, &r.name);
+        }
+    }
+    let web = remote.map(|(_, web)| web);
+    Ok(Graph { root: root_str, root_name, roots, head, worktrees, commits, has_more, next_before, web })
 }
 
 #[cfg(test)]
@@ -1084,6 +1191,76 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "one\n").unwrap();
         run(dir, &["add", "."]);
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
+    }
+
+    #[test]
+    fn remote_urls_give_the_repository_page() {
+        let web = |url: &str| web_of(url).map(|w| format!("{} {}", w.kind, w.base));
+        let gh = Some("github https://github.com/o/r".to_string());
+        assert_eq!(web("git@github.com:o/r.git"), gh, "scp-like");
+        assert_eq!(web("git@github.com:o/r"), gh);
+        assert_eq!(web("ssh://git@github.com/o/r.git"), gh);
+        assert_eq!(web("ssh://git@github.com:22/o/r"), gh, "an ssh port is not the web's");
+        assert_eq!(web("https://github.com/o/r.git"), gh);
+        assert_eq!(web("https://github.com/o/r/"), gh);
+        assert_eq!(web("HTTPS://GitHub.com/o/r"), gh);
+        assert_eq!(web("https://ghp_secret@github.com/o/r.git"), gh, "a token is dropped");
+        assert_eq!(web("https://me:secret@github.com/o/r.git"), gh, "credentials are dropped");
+        assert_eq!(web("git@github.com-work:o/r.git"), gh, "an ssh config alias");
+        assert_eq!(web("git@gitlab.com:group/sub/r.git"), Some("gitlab https://gitlab.com/group/sub/r".into()));
+        assert_eq!(
+            web("http://gitlab.corp.local:8080/team/r.git"),
+            Some("gitlab http://gitlab.corp.local:8080/team/r".into()),
+            "self-hosted, its scheme and port kept"
+        );
+        assert_eq!(web("git@github.example.com:o/r.git"), Some("github https://github.example.com/o/r".into()));
+        for none in [
+            "git@bitbucket.org:o/r.git",
+            "https://example.com/o/r.git",
+            "C:\\repos\\r",
+            "C:/repos/github/r",
+            "/srv/git/github/r.git",
+            "file:///srv/github/r.git",
+            "https://github.com/o",
+            "",
+        ] {
+            assert_eq!(web(none), None, "{none}");
+        }
+    }
+
+    /// The repository's page, and which branches are on its remote, reach the app.
+    #[test]
+    fn hosted_repositories_and_their_pushed_branches() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("app");
+        repo(&dir);
+        run(&dir, &["remote", "add", "origin", "https://token@github.com/o/app.git"]);
+        run(&dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        run(&dir, &["branch", "local-only"]);
+        run(&dir, &["worktree", "add", "-q", "-b", "q/7-x", &home.path().join("app.worktrees/7-x").to_string_lossy()]);
+
+        let changes = collect(&dir);
+        let main = changes.roots.iter().find(|r| r.kind == "repo").unwrap();
+        assert_eq!(main.web, Some(Web { kind: "github", base: "https://github.com/o/app".into() }));
+        assert!(main.pushed, "main is on origin");
+
+        let g = graph(&dir, None, None, None, &HashMap::new(), &HashSet::new()).unwrap();
+        assert_eq!(g.web.as_ref().map(|w| w.base.as_str()), Some("https://github.com/o/app"));
+        let pushed: HashMap<&str, bool> = g
+            .commits
+            .iter()
+            .flat_map(|c| &c.refs)
+            .filter(|r| r.kind == "branch")
+            .map(|r| (r.name.as_str(), r.pushed))
+            .collect();
+        assert_eq!(pushed.get("main"), Some(&true));
+        assert_eq!(pushed.get("local-only"), Some(&false));
+        assert!(g.worktrees.iter().all(|w| w.pushed == (w.branch == "main")), "{:?}", g.worktrees);
+
+        // no hosted remote: nothing to link
+        run(&dir, &["remote", "set-url", "origin", "git@bitbucket.org:o/app.git"]);
+        assert_eq!(collect(&dir).roots[0].web, None);
+        assert!(graph(&dir, None, None, None, &HashMap::new(), &HashSet::new()).unwrap().web.is_none());
     }
 
     /// Repositories past the limit are counted, not dropped silently; a worktree's unmerged
@@ -1310,12 +1487,12 @@ mod tests {
         assert!(commits[0].is_head);
         assert_eq!(commits[0].parents, vec!["bbbb2222", "cccc3333"]);
         assert_eq!(commits[0].refs.len(), 3);
-        assert_eq!(commits[0].refs[0], GraphRef { kind: "branch", name: "master".into(), head: true, owner: None });
-        assert_eq!(commits[0].refs[1], GraphRef { kind: "tag", name: "v0.1.51".into(), head: false, owner: None });
-        assert_eq!(commits[0].refs[2], GraphRef { kind: "remote", name: "origin/master".into(), head: false, owner: None });
+        assert_eq!(commits[0].refs[0], GraphRef { kind: "branch", name: "master".into(), head: true, owner: None, pushed: false });
+        assert_eq!(commits[0].refs[1], GraphRef { kind: "tag", name: "v0.1.51".into(), head: false, owner: None, pushed: false });
+        assert_eq!(commits[0].refs[2], GraphRef { kind: "remote", name: "origin/master".into(), head: false, owner: None, pushed: false });
         assert_eq!(
             commits[1].refs,
-            vec![GraphRef { kind: "branch", name: "q/606-git-graph".into(), head: false, owner: Some("moss".into()) }]
+            vec![GraphRef { kind: "branch", name: "q/606-git-graph".into(), head: false, owner: Some("moss".into()), pushed: false }]
         );
     }
 
