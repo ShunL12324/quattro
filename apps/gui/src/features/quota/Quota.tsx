@@ -8,6 +8,7 @@ import { Icon } from "../../design";
 import i18n, { currentLocale } from "../../i18n";
 import { ENGINES, type QuotaSnapshot, type QuotaWindow } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
+import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
 import { resetText } from "./limits";
 
@@ -115,7 +116,7 @@ export function QuotaChip() {
     <button
       type="button"
       className={`nav-row rail-util quota-chip ${alert.limited ? "limited" : ""}`}
-      title={alert.text}
+      {...tip(alert.text)}
       onClick={() => actions.appSettings("engines")}
     >
       <Icon name={alert.limited ? "warning" : "activity"} size={18} />

@@ -29,7 +29,7 @@ function GroupLink({
     <button
       type="button"
       className="relay-name relay-name--link"
-      title={t("relay.open")}
+      {...tip(t("relay.open"))}
       onClick={() => void actions.open(target)}
     >
       {children}
@@ -103,7 +103,7 @@ export function RelayTo({ m, groupId }: { m: Message; groupId: number }) {
               ? t("relay.failed", { error: x.error ?? "" })
               : t(`relay.${x.state}`);
         return (
-          <span key={i} className={`relay-target relay-target--${x.state}`} title={why}>
+          <span key={i} className={`relay-target relay-target--${x.state}`} {...tip(why)}>
             <GroupLink from={groupId} name={name} computer={where ?? null}>
               {pc ? `${name}@${pc}` : name}
             </GroupLink>

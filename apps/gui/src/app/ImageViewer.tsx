@@ -232,11 +232,11 @@ function Viewer() {
   const bar = (
     <header className="viewer-bar">
       <Icon name={isVideo ? "video" : "image"} size={18} />
-      <span className="viewer-name" title={item.name}>
+      <span className="viewer-name" {...tip(item.name, { clipped: true })}>
         {item.name}
       </span>
       {origin && (
-        <span className="viewer-origin" title={originTitle}>
+        <span className="viewer-origin" {...tip(originTitle)}>
           {origin}
         </span>
       )}

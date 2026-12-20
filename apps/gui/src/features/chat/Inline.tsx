@@ -11,6 +11,7 @@ import { openDownload, openLocal } from "../../lib/reveal";
 import { actions, ChatGroup, getState, useHostEpoch, useStore } from "../../lib/store";
 import { ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { tip } from "../../ui/tooltip";
 import { chatInlineKey, ChatMessage, chatUrlKey, shownAttachmentName } from "../media/chatMedia";
 import { fileMenu } from "./fileMenu";
 
@@ -105,7 +106,7 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
       <button
         type="button"
         className="sheet att-img"
-        title={t("file.open", { name: alt || name })}
+        {...tip(t("file.open", { name: alt || name }))}
         onClick={view}
         {...handlers}
       >
@@ -144,7 +145,7 @@ export function InlineExternalImage({ src, alt }: { src: string; alt: string }) 
     else actions.viewImages([fallback]);
   };
   return (
-    <button type="button" className="sheet att-img" title={t("file.open", { name: alt || src })} onClick={view}>
+    <button type="button" className="sheet att-img" {...tip(t("file.open", { name: alt || src }))} onClick={view}>
       <span className="sheet-preview">
         <img src={src} alt={alt} loading="lazy" />
       </span>
@@ -179,7 +180,7 @@ export function InlineFile({ name, children }: { name: string; children: ReactNo
       <button
         type="button"
         className="btn ref att-inline"
-        title={t("file.open", { name: shownAttachmentName(name) })}
+        {...tip(t("file.open", { name: shownAttachmentName(name) }))}
         onClick={() => (video ? viewVideo() : void file.open())}
         {...handlers}
       >

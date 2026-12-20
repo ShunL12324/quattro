@@ -10,6 +10,7 @@ import { Icon, LogoMark, Wordmark } from "../design";
 import { iconMotion } from "../design/helpers";
 import { inTauri } from "../lib/api";
 import { useStore } from "../lib/store";
+import { tip } from "../ui/tooltip";
 import { isMac, win } from "./platform";
 
 const macLights = inTauri && isMac;
@@ -35,7 +36,7 @@ function SwitchHint() {
   }, [draining]);
   if (!shown) return null;
   return (
-    <div className="connection-status switch-status" role="status" title={t("shell.draining")}>
+    <div className="connection-status switch-status" role="status" {...tip(t("shell.draining"))}>
       <span className="switch-dot" />
       {t("shell.drainingShort")}
     </div>
@@ -122,7 +123,7 @@ export function TitleBar({ railCompact, onToggleRail }: { railCompact: boolean; 
           className="ib mini rail-toggle"
           aria-expanded={!railCompact}
           aria-label={t("titlebar.toggleRail")}
-          title={t("titlebar.toggleRail")}
+          {...tip(t("titlebar.toggleRail"))}
           onClick={onToggleRail}
         >
           <Icon name="sidebar" size={18} />
@@ -135,7 +136,7 @@ export function TitleBar({ railCompact, onToggleRail }: { railCompact: boolean; 
           <button
             type="button"
             className="ib"
-            title={t("titlebar.minimize")}
+            {...tip(t("titlebar.minimize"))}
             aria-label={t("titlebar.minimize")}
             onClick={async () => (await win()).minimize()}
           >
@@ -144,7 +145,7 @@ export function TitleBar({ railCompact, onToggleRail }: { railCompact: boolean; 
           <button
             type="button"
             className="ib"
-            title={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
+            {...tip(maximized ? t("titlebar.restore") : t("titlebar.maximize"))}
             aria-label={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
             onClick={async () => (await win()).toggleMaximize()}
           >
@@ -153,7 +154,7 @@ export function TitleBar({ railCompact, onToggleRail }: { railCompact: boolean; 
           <button
             type="button"
             className="ib close"
-            title={t("titlebar.close")}
+            {...tip(t("titlebar.close"))}
             aria-label={t("titlebar.close")}
             onClick={async () => (await win()).close()}
           >

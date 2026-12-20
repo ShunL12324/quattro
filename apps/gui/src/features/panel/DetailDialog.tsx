@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { Dialog } from "../../ui/Dialog";
+import { tip } from "../../ui/tooltip";
 
 /** Where the item stands in its list, and the way to its neighbours (absent at either end). */
 export interface Step {
@@ -77,7 +78,7 @@ export function DetailDialog({
         type="button"
         className="tool mini"
         aria-label={t("action.previous")}
-        title={t("action.previous")}
+        {...tip(t("action.previous"))}
         disabled={!step.prev}
         onClick={step.prev}
       >
@@ -90,7 +91,7 @@ export function DetailDialog({
         type="button"
         className="tool mini"
         aria-label={t("action.next")}
-        title={t("action.next")}
+        {...tip(t("action.next"))}
         disabled={!step.next}
         onClick={step.next}
       >

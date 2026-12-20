@@ -7,6 +7,7 @@ import type { RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { shortWhen } from "../lib/format";
 import { actions } from "../lib/store";
+import { tip } from "../ui/tooltip";
 
 const ORNAMENTS = {
   error: "M66 4 10 90h112ZM66 25v16m0 14v3",
@@ -181,7 +182,7 @@ export function OfflineBanner({ host }: { host: RemoteHost }) {
       <span className={`host-icon ${tone}`} aria-hidden="true">
         <Icon name="remote" size={14} />
       </span>
-      <span className="offline-note-text clip" title={title}>
+      <span className="offline-note-text clip" {...tip(title)}>
         {t("offline.readonly", { host: host.name, state: stateLabel })}
       </span>
       {since && <small className="offline-since">{t("offline.since", { time: since })}</small>}

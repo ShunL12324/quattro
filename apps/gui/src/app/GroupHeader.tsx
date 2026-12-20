@@ -131,7 +131,7 @@ export function GroupHeader() {
     // the header row is the window's title bar here: it drags the window (its buttons still click)
     <header className="group-head" data-tauri-drag-region="deep">
       <div className="heading-in" ref={inner}>
-        <h2 className="clip" title={group.name}>
+        <h2 className="clip" {...tip(group.name, { clipped: true })}>
           {group.name}
         </h2>
         {host && (
@@ -184,7 +184,7 @@ export function GroupHeader() {
           className="ib find-trigger"
           aria-label={t("chat:find.label")}
           aria-keyshortcuts={findShortcut}
-          title={t("chat:find.triggerTitle", { keys: findKeys })}
+          {...tip(t("chat:find.triggerTitle", { keys: findKeys }))}
           onClick={(e) => chatFind.open(group.id, e.currentTarget)}
         >
           <Icon name="search" size={18} />
@@ -205,7 +205,7 @@ export function PanelToggle() {
       type="button"
       className="ib dock-toggle"
       aria-expanded={open}
-      title={label}
+      {...tip(label)}
       aria-label={label}
       onClick={() => actions.togglePanel()}
     >
@@ -284,7 +284,7 @@ function DecisionPin({ groupId }: { groupId: number }) {
       <button
         type="button"
         className="pin"
-        title={label}
+        {...tip(label)}
         aria-label={label}
         onClick={() => void jumpTo(groupId, ask.id)}
       >
@@ -301,7 +301,7 @@ function DecisionPin({ groupId }: { groupId: number }) {
         ref={pin}
         type="button"
         className="pin multiple"
-        title={label}
+        {...tip(label)}
         aria-label={label}
         aria-expanded={listOpen}
         popoverTarget={listId}

@@ -14,6 +14,7 @@ import { actions, useHostEpoch, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
+import { tip } from "../../ui/tooltip";
 import { chatAttachmentKey } from "../media/chatMedia";
 import { fileMenu } from "./fileMenu";
 
@@ -84,7 +85,7 @@ export function Files({
           <button
             type="button"
             className="sheet"
-            title={t("file.open", { name: fileName(p) })}
+            {...tip(t("file.open", { name: fileName(p) }))}
             onClick={() => viewMedia(p, "image")}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -119,7 +120,7 @@ export function Files({
           <button
             type="button"
             className="sheet is-video"
-            title={t("file.open", { name: fileName(p) })}
+            {...tip(t("file.open", { name: fileName(p) }))}
             onClick={() => viewMedia(p, "video")}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -166,7 +167,7 @@ export function Files({
               type="button"
               className="msg-file-chip"
               key={p}
-              title={t("file.open", { name: p })}
+              {...tip(t("file.open", { name: p }))}
               onClick={() => void open(p)}
               onContextMenu={(e) => {
                 e.preventDefault();
