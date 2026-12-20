@@ -428,6 +428,11 @@
   --z-menu: 4;
   --z-dialog: 8;
   --z-toast: 12;
+  --media-controls-width: 816px;
+  --media-volume-width: 72px;
+  --media-thumb: var(--u5);
+  --media-rail: var(--u2);
+  --media-file-height: min(56dvh, max(200px, 88dvh - 240px));
 
   /* 「银雕」 motion durations & curves (no overshoot anywhere) */
   --snap: 80ms;
@@ -488,6 +493,10 @@
   --photo-hover: #fff2;
   --photo-surface: #333336;
   --photo-shroud: #08080adc;
+  --media-track: #ffffff36;
+  --media-buffer: #ffffff65;
+  --media-played: var(--photo-ink);
+  --media-scrim: #0d0d0fcb;
 
   /* 「银雕」 material shadows & engraved-metal surfaces */
   --tint: color-mix(in srgb, var(--accent) 7%, transparent);

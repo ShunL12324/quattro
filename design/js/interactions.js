@@ -622,6 +622,12 @@
       case "preview":
         app ? show(app, act, id) : go(act);
         break;
+      case "previewMedia":
+        Q.openMedia(app, "videoFile", Q.mediaFiles.indexOf(id));
+        break;
+      case "playVideo":
+        Q.openMedia(app, "videoChat");
+        break;
       case "moreTasks":
         Q.moreTasks(b);
         break;

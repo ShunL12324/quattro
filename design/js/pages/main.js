@@ -212,6 +212,7 @@
     轻舟工作室: ["MacBook 上能打开那张图吗？", "可以，刚刚打开了这份附件。"],
   };
   function chat(page, group, answers) {
+    if (Object.hasOwn(Q.mediaPages, page)) return Q.mediaHistory();
     if (conversations[group]) {
       const [request, response] = conversations[group];
       return `<div class="history"><div class="stream">${system("今天 · 14:20", "day")}${message("boss", request, "14:20")}${message("lead", response, "14:21", group === "轻舟工作室" ? sheet() : "")}</div></div>`;

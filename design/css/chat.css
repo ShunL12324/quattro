@@ -618,7 +618,7 @@
 .attachment .sheet {
   width: 100%;
 }
-/* a video's first frame, with a play mark over it; a click plays it in the system's player */
+/* First frame of a video attachment. Open the viewer on click. */
 .sheet.is-video {
   cursor: pointer;
 }
