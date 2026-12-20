@@ -63,6 +63,7 @@
     "open": "{{name}} · click to open",
     "save": "Save to knowledge base",
     "preview": "Preview image",
+    "previewVideo": "Preview video",
     "copyPath": "Copy path",
     "actions": "Attachment actions"
   },

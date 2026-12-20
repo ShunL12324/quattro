@@ -1,19 +1,18 @@
 // Files a message shows where they stand in its text: `![…](attachment:name)` as an image,
-// `[…](attachment:name)` as a file chip. The image opens in the built-in viewer, the file with the
-// system's app (in a browser: a new tab). Both have the attachments' right-click menu (fileMenu).
+// `[…](attachment:name)` as a file chip (videos open in the built-in media viewer; other files
+// open with the system's app or download). Both have the attachments' right-click menu (fileMenu).
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { inTauri, isRemote } from "../../lib/api";
+import { isVideoFile } from "../../lib/fileKind";
 import { openDownload, openLocal } from "../../lib/reveal";
 import { actions, ChatGroup, getState, useHostEpoch, useStore } from "../../lib/store";
 import { ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { chatInlineKey, ChatMessage, chatUrlKey, shownAttachmentName } from "../media/chatMedia";
 import { fileMenu } from "./fileMenu";
-
-/** The name a stored attachment was given: without the time stamp it is kept under. */
-const shownName = (name: string) => name.replace(/^\d{8}-\d{9}-/, "");
 
 function useAttachment(name: string) {
   const api = useStore((s) => s.api);
@@ -30,7 +29,7 @@ function useAttachment(name: string) {
     if (groupId === undefined) return;
     // in a browser, or a paired computer's file (it is not on this one): downloaded first
     if (!inTauri || isRemote(groupId)) {
-      await openDownload(url, shownName(name));
+      await openDownload(url, shownAttachmentName(name));
       return;
     }
     await openLocal(path());
@@ -39,7 +38,7 @@ function useAttachment(name: string) {
 }
 
 /** The file's right-click menu (or Shift+F10 / the menu key on it). */
-function useFileMenu(file: ReturnType<typeof useAttachment>, preview?: () => void) {
+function useFileMenu(file: ReturnType<typeof useAttachment>, preview?: () => void, isVideo = false) {
   const { t } = useTranslation("chat");
   const [pos, setPos] = useState<{ x: number; y: number; back: HTMLElement } | null>(null);
   const onContextMenu = (e: MouseEvent<HTMLElement>) => {
@@ -62,6 +61,7 @@ function useFileMenu(file: ReturnType<typeof useAttachment>, preview?: () => voi
         path: file.path(),
         open: () => void file.open(),
         preview,
+        isVideo,
       })}
       pos={pos}
       onClose={(refocus) => {
@@ -73,11 +73,32 @@ function useFileMenu(file: ReturnType<typeof useAttachment>, preview?: () => voi
   return { handlers: { onContextMenu, onKeyDown }, menu };
 }
 
+function originOf(groupId: number | undefined, messageId: number | null) {
+  if (groupId === undefined || messageId === null) return undefined;
+  return getState().messages[groupId]?.find((m) => m.id === messageId);
+}
+
 export function InlineImage({ name, alt }: { name: string; alt: string }) {
   const { t } = useTranslation("chat");
   const file = useAttachment(name);
-  const view = () => actions.viewImages([{ src: file.url, name: alt || shownName(name), open: file.open }]);
-  const { handlers, menu } = useFileMenu(file, view);
+  const messageId = useContext(ChatMessage);
+  const video = isVideoFile(name);
+  const view = () => {
+    const msg = originOf(file.groupId, messageId);
+    const fallback = {
+      key: messageId !== null ? chatInlineKey(messageId, name) : undefined,
+      src: file.url,
+      name: alt || shownAttachmentName(name),
+      kind: video ? ("video" as const) : ("image" as const),
+      sender: msg?.sender,
+      createdAt: msg?.created_at,
+      open: () => void file.open(),
+    };
+    if (file.groupId !== undefined && messageId !== null)
+      actions.viewChatMedia(file.groupId, chatInlineKey(messageId, name), fallback);
+    else actions.viewImages([fallback]);
+  };
+  const { handlers, menu } = useFileMenu(file, view, video);
   const epoch = useHostEpoch(file.groupId ?? 0);
   return (
     <>
@@ -93,7 +114,7 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
         </span>
         {alt && (
           <span className="sheet-meta">
-            <Icon name="image" size={16} />
+            <Icon name={video ? "video" : "image"} size={16} />
             <span className="sheet-name">{alt}</span>
           </span>
         )}
@@ -103,18 +124,63 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
   );
 }
 
+export function InlineExternalImage({ src, alt }: { src: string; alt: string }) {
+  const { t } = useTranslation("chat");
+  const chat = useContext(ChatGroup);
+  const messageId = useContext(ChatMessage);
+  const groupId = useStore((s) => s.groups.find((g) => g.id === (chat ?? s.active))?.id);
+  const view = () => {
+    const msg = originOf(groupId, messageId);
+    const fallback = {
+      key: messageId !== null ? chatUrlKey(messageId, src) : undefined,
+      src,
+      name: alt || src,
+      kind: "image" as const,
+      sender: msg?.sender,
+      createdAt: msg?.created_at,
+    };
+    if (groupId !== undefined && messageId !== null)
+      actions.viewChatMedia(groupId, chatUrlKey(messageId, src), fallback);
+    else actions.viewImages([fallback]);
+  };
+  return (
+    <button type="button" className="sheet att-img" title={t("file.open", { name: alt || src })} onClick={view}>
+      <span className="sheet-preview">
+        <img src={src} alt={alt} loading="lazy" />
+      </span>
+    </button>
+  );
+}
+
 export function InlineFile({ name, children }: { name: string; children: ReactNode }) {
   const { t } = useTranslation("chat");
   const file = useAttachment(name);
-  const { handlers, menu } = useFileMenu(file);
+  const messageId = useContext(ChatMessage);
+  const video = isVideoFile(name);
+  const viewVideo = () => {
+    const msg = originOf(file.groupId, messageId);
+    const fallback = {
+      key: messageId !== null ? chatInlineKey(messageId, name) : undefined,
+      src: file.url,
+      name: shownAttachmentName(name),
+      kind: "video" as const,
+      sender: msg?.sender,
+      createdAt: msg?.created_at,
+      open: () => void file.open(),
+    };
+    if (file.groupId !== undefined && messageId !== null)
+      actions.viewChatMedia(file.groupId, chatInlineKey(messageId, name), fallback);
+    else actions.viewImages([fallback]);
+  };
+  const { handlers, menu } = useFileMenu(file, video ? viewVideo : undefined, video);
   // the stored name starts with a time stamp; the label is what the message called it
   return (
     <>
       <button
         type="button"
         className="btn ref att-inline"
-        title={t("file.open", { name: shownName(name) })}
-        onClick={() => void file.open()}
+        title={t("file.open", { name: shownAttachmentName(name) })}
+        onClick={() => (video ? viewVideo() : void file.open())}
         {...handlers}
       >
         {children}

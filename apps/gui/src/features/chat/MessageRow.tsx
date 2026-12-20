@@ -16,6 +16,7 @@ import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
+import { ChatMessage } from "../media/chatMedia";
 import { Decision } from "./Decision";
 import { Files } from "./Files";
 import { MarkdownBody } from "./Markdown";
@@ -404,7 +405,13 @@ export const MessageRow = memo(function MessageRow({
                   <MarkdownBody text={m.text} names={names} />
                 </div>
               )}
-              <Files paths={m.attachments} groupId={groupId} />
+              <Files
+                paths={m.attachments}
+                groupId={groupId}
+                messageId={m.id}
+                sender={m.sender}
+                createdAt={m.created_at}
+              />
               <RelayTo m={m} groupId={groupId} />
             </div>
             <Avatar form="wheel" title={t("common:role.you")} />
@@ -477,7 +484,7 @@ export const MessageRow = memo(function MessageRow({
               </div>
             )
           )}
-          <Files paths={m.attachments} groupId={groupId} />
+          <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
           <RelayTo m={m} groupId={groupId} />
           {showsRun && m.run_id && <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />}
         </div>
@@ -485,5 +492,5 @@ export const MessageRow = memo(function MessageRow({
       </article>
     );
   }
-  return body;
+  return <ChatMessage.Provider value={m.id}>{body}</ChatMessage.Provider>;
 });

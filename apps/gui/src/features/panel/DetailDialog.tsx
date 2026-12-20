@@ -56,7 +56,7 @@ export function DetailDialog({
       const go = e.key === "ArrowLeft" ? step.prev : e.key === "ArrowRight" ? step.next : undefined;
       if (!go) return;
       const el = e.target as HTMLElement | null;
-      if (el?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+      if (el?.closest("input, textarea, select, .media-frame, [contenteditable]:not([contenteditable=false])")) return;
       e.preventDefault();
       go();
     };
