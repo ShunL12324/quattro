@@ -16,7 +16,7 @@ const layers: { close: () => void }[] = [];
  *  full screen (the image viewer in a full-screen window, #card-623). The native <dialog> cancel is
  *  not used for Esc for the same reason. */
 function lastEscape(e: KeyboardEvent) {
-  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || document.fullscreenElement) return;
   e.preventDefault();
   layers[layers.length - 1]?.close();
 }
@@ -47,6 +47,12 @@ function leaveLayer(dialog: HTMLDialogElement) {
     field.value = typed[i]?.value ?? "";
   });
   for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+  // Never let a closing fade-out clone play audio or start a background media fetch.
+  for (const media of copy.querySelectorAll<HTMLMediaElement>("video, audio")) {
+    media.autoplay = false;
+    media.pause();
+    media.removeAttribute("src");
+  }
   document.body.append(copy);
   const done = () => copy.remove();
   copy.addEventListener("animationend", done, { once: true });

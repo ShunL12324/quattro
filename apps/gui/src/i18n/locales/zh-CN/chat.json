@@ -61,6 +61,7 @@
     "open": "{{name}} · 点击打开",
     "save": "存入群知识库",
     "preview": "预览图片",
+    "previewVideo": "预览视频",
     "copyPath": "复制路径",
     "actions": "附件操作"
   },

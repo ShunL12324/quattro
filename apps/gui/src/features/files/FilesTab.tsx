@@ -10,6 +10,7 @@ import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import { arrive } from "../../design/motion";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
+import { isImageFile, isVideoFile } from "../../lib/fileKind";
 import { fileSize } from "../../lib/format";
 import { openDownload, openLocal, reveal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
@@ -17,6 +18,7 @@ import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
 import { tip } from "../../ui/tooltip";
+import { VideoPlayer } from "../media/VideoPlayer";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailDialog";
 
@@ -54,7 +56,6 @@ const LANGUAGES: Record<string, string> = {
   md: "Markdown",
 };
 /** The last part of a folder path (the group's folder shows under its own name). */
-const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
 const baseName = (p: string) =>
   p
     .replace(/[\\/]+$/, "")
@@ -395,18 +396,23 @@ function Preview({
   step?: Step;
   onBack: () => void;
 }) {
-  const { t } = useTranslation(["files", "common"]);
+  const { t } = useTranslation(["files", "common", "app"]);
   const api = useStore((s) => s.api)!;
   const [data, setData] = useState<FilePreview | { error: unknown } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [videoError, setVideoError] = useState(false);
   // stepped to another file: start it afresh
   const [shown, setShown] = useState(entry.path);
   if (shown !== entry.path) {
     setShown(entry.path);
     setData(null);
     setCopied(false);
+    setVideoError(false);
   }
+  const picture = isImageFile(entry.name);
+  const video = isVideoFile(entry.name);
   useEffect(() => {
+    if (picture || video) return;
     let live = true;
     api.file(groupId, entry.path).then(
       (p) => live && setData(p),
@@ -415,7 +421,7 @@ function Preview({
     return () => {
       live = false;
     };
-  }, [api, groupId, entry.path]);
+  }, [api, groupId, entry.path, picture, video]);
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(false), 1200);
@@ -433,35 +439,42 @@ function Preview({
     }
   };
   const text = data && !("error" in data) ? data.text : null;
-  const picture = isImage(entry.name);
   const rawUrl = api.fileUrl(groupId, entry.path);
+  const openExternal = remote
+    ? () => void openDownload(rawUrl, entry.name)
+    : inTauri
+      ? () => void openLocal(full)
+      : undefined;
+  const openLabel = video ? t("app:viewer.openPlayer") : t("common:action.openDefault");
   // what it is: the language (by extension), its size, and that it is read here only
   const kind = [
-    picture ? ext(entry.name).toUpperCase() : LANGUAGES[ext(entry.name)],
+    picture || video ? ext(entry.name).toUpperCase() : LANGUAGES[ext(entry.name)],
     size(data && !("error" in data) ? data.size : entry.size),
     t("readOnly"),
   ]
     .filter(Boolean)
     .join(" · ");
-  const revealBtn = remote ? (
-    <button type="button" className="btn mini ghost" onClick={() => void openDownload(rawUrl, entry.name)}>
-      <Icon name="download" size={14} />
-      {t("download")}
-    </button>
-  ) : (
-    inTauri && (
-      <>
-        <button type="button" className="btn mini ghost" onClick={() => void openLocal(full)}>
-          <Icon name="external" size={14} />
-          {t("common:action.openDefault")}
+  const revealBtn = remote
+    ? !(video && videoError) && (
+        <button type="button" className="btn mini ghost" onClick={() => void openDownload(rawUrl, entry.name)}>
+          <Icon name="download" size={14} />
+          {t("download")}
         </button>
-        <button type="button" className="btn mini ghost" onClick={() => reveal(full)}>
-          <Icon name="folder" size={14} />
-          {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
-        </button>
-      </>
-    )
-  );
+      )
+    : inTauri && (
+        <>
+          {!(video && videoError) && (
+            <button type="button" className="btn mini ghost" onClick={() => void openLocal(full)}>
+              <Icon name="external" size={14} />
+              {openLabel}
+            </button>
+          )}
+          <button type="button" className="btn mini ghost" onClick={() => reveal(full)}>
+            <Icon name="folder" size={14} />
+            {isMac ? t("common:action.revealMac") : t("common:action.reveal")}
+          </button>
+        </>
+      );
   return (
     <Detail
       className="files-reader"
@@ -491,17 +504,23 @@ function Preview({
               {
                 src: rawUrl,
                 name: entry.name,
-                open: remote
-                  ? () => void openDownload(rawUrl, entry.name)
-                  : inTauri
-                    ? () => void openLocal(full)
-                    : undefined,
+                open: openExternal,
               },
             ])
           }
         >
           <img src={rawUrl} alt={entry.name} />
         </button>
+      ) : video ? (
+        <VideoPlayer
+          key={rawUrl}
+          inline
+          src={rawUrl}
+          name={entry.name}
+          openLabel={openLabel}
+          onOpenExternal={openExternal}
+          onErrorChange={setVideoError}
+        />
       ) : data === null ? (
         <div className="panel-quiet">{t("loading")}</div>
       ) : "error" in data ? (
@@ -511,7 +530,7 @@ function Preview({
       ) : (
         <Source text={text} />
       )}
-      {(picture || (data !== null && !("error" in data))) && (
+      {(picture || video || (data !== null && !("error" in data))) && (
         <div className="file-meta-bar">
           <small className="file-kind">{kind}</small>
           {revealBtn}

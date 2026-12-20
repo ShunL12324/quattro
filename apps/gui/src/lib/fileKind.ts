@@ -1,9 +1,14 @@
 // What kind of file a name is, by its extension: the glyph and the tone it is drawn in (KindIcon).
 
-export type FileKind = "folder" | "code" | "doc" | "config" | "image" | "archive" | "other";
+export type FileKind = "folder" | "code" | "doc" | "config" | "image" | "video" | "archive" | "other";
+
+export const isImageFile = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+/** Video formats the daemon serves inline with HTTP Range (#card-870). */
+export const isVideoFile = (name: string) => /\.(mp4|m4v|webm|mov)$/i.test(name);
 
 const KINDS: [FileKind, RegExp][] = [
   ["image", /^(png|jpe?g|gif|webp|bmp|svg|ico|avif|heic|tiff?)$/],
+  ["video", /^(mp4|m4v|webm|mov|mkv|avi|ogv)$/],
   [
     "code",
     /^(tsx?|jsx?|mjs|cjs|rs|py|go|java|kt|swift|c|h|cc|cpp|hpp|cs|rb|php|lua|dart|scala|css|scss|less|html?|vue|svelte|sql|sh|bash|zsh|ps1|bat|cmd)$/,
@@ -42,6 +47,8 @@ export function kindIcon(kind: FileKind, open = false) {
       return "gear";
     case "image":
       return "image";
+    case "video":
+      return "video";
     case "archive":
       return "archive";
     default:
