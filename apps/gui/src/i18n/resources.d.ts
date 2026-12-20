@@ -253,6 +253,7 @@ export interface Resources {
       "repo": "Repository";
       "copyShort": "Copy short hash";
       "copyFull": "Copy full hash";
+      "openWeb": "Open on {{host}}";
       "openDiff": "View diff";
       "actions": "Commit actions";
       "worktreeTitle": "{{branch}} · {{owner}}";

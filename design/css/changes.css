@@ -111,6 +111,31 @@
   color: var(--ink);
 }
 
+.branch-caption > .branch-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.branch-link {
+  display: inline-block;
+  max-width: 100%;
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.branch-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.branch-link:focus-visible {
+  border-radius: var(--r1);
+  outline-offset: var(--focus-inside);
+}
+
 .merge-line {
   display: flex;
   align-items: center;

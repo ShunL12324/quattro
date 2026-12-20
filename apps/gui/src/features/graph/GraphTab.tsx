@@ -9,10 +9,13 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { errorText, type Graph, type GraphCommit, type Member } from "../../lib/api";
+import { errorText, type Graph, type GraphCommit, inTauri, type Member } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
+import { commitWebUrl, refWebUrl, webHostName, webUrlLabel } from "../../lib/gitWeb";
+import { openExternalUrl } from "../../lib/reveal";
 import { EMPTY, groupChanges, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
+import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
 import { DiffView } from "../changes/Diff";
@@ -235,6 +238,8 @@ export function GraphTab({ groupId }: { groupId: number }) {
   const menuItems: Action[] = useMemo(() => {
     if (!menu) return [];
     const c = menu.commit;
+    const web = graph?.web;
+    const commitUrl = commitWebUrl(web, c.sha);
     return [
       {
         id: "diff",
@@ -256,8 +261,19 @@ export function GraphTab({ groupId }: { groupId: number }) {
         icon: "copy",
         onSelect: () => void navigator.clipboard.writeText(c.sha),
       },
+      ...(web && commitUrl
+        ? [
+            {
+              id: "open-web",
+              label: t("graph.openWeb", { host: webHostName(web) }),
+              icon: "external",
+              separatorBefore: true,
+              onSelect: () => void openExternalUrl(commitUrl),
+            },
+          ]
+        : []),
     ];
-  }, [menu, t, showCommit]);
+  }, [menu, graph?.web, t, showCommit]);
 
   // ← → in an open commit: the neighbouring commits of the graph, kept in view behind the dialog
   const stepFrom = current ?? open;
@@ -394,16 +410,33 @@ export function GraphTab({ groupId }: { groupId: number }) {
               const tipText = `${c.short} · ${c.author}${when ? ` · ${when}` : ""}${refSummary}\n${c.subject}`;
               const shownRefs = c.refs.slice(0, 2);
               const extraRefs = c.refs.length - shownRefs.length;
+              const commitUrl = commitWebUrl(graph?.web, c.sha);
 
               return (
-                <button
+                <div
                   key={c.sha}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   className={`graph-row${c.is_head ? " is-head" : ""}`}
                   style={{ transform: `translateY(${vi.start - scrollMargin}px)` }}
                   aria-current={current?.sha === c.sha ? "page" : undefined}
                   {...tip(tipText)}
-                  onClick={() => setOpen(c)}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("a")) return;
+                    setOpen(c);
+                  }}
+                  onKeyDown={(e) => {
+                    if (isContextMenuKey(e)) {
+                      e.preventDefault();
+                      setMenu({ commit: c, pos: anchorFromElement(e.currentTarget) });
+                      return;
+                    }
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setOpen(c);
+                    }
+                  }}
                   onContextMenu={(e) => openMenu(e, c)}
                 >
                   <GraphSvg row={row} isHead={!!c.is_head} svgWidth={svgWidth} />
@@ -413,11 +446,71 @@ export function GraphTab({ groupId }: { groupId: number }) {
                       {when && <span className="graph-time">{when}</span>}
                     </span>
                     <span className="graph-meta">
-                      <span className="graph-sha">{c.short}</span>
+                      {commitUrl ? (
+                        <a
+                          className="graph-sha"
+                          href={commitUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          {...tip(webUrlLabel(commitUrl))}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (inTauri) {
+                              e.preventDefault();
+                              void openExternalUrl(commitUrl);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.stopPropagation();
+                          }}
+                        >
+                          {c.short}
+                        </a>
+                      ) : (
+                        <span className="graph-sha">{c.short}</span>
+                      )}
                       {shownRefs.length > 0 && (
                         <span className="graph-refs">
                           {shownRefs.map((r) => {
                             const refOwner = r.owner ? memberByLower.get(r.owner.toLowerCase()) : undefined;
+                            const refUrl = refWebUrl(graph?.web, r);
+                            const refContent = (
+                              <>
+                                {refOwner ? (
+                                  <Avatar form={forms[refOwner.name]} seed={refOwner.name} size="sm" />
+                                ) : r.kind === "branch" || r.kind === "head" ? (
+                                  <Icon name="branch" size={11} />
+                                ) : null}
+                                <span className="clip">{r.name}</span>
+                              </>
+                            );
+                            if (refUrl) {
+                              return (
+                                <a
+                                  key={`${r.kind}:${r.name}`}
+                                  className="graph-ref"
+                                  data-kind={r.kind}
+                                  data-head={r.head ? "true" : undefined}
+                                  data-owner={r.owner ? "true" : undefined}
+                                  href={refUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  {...tip(webUrlLabel(refUrl))}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (inTauri) {
+                                      e.preventDefault();
+                                      void openExternalUrl(refUrl);
+                                    }
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") e.stopPropagation();
+                                  }}
+                                >
+                                  {refContent}
+                                </a>
+                              );
+                            }
                             return (
                               <span
                                 key={`${r.kind}:${r.name}`}
@@ -426,12 +519,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
                                 data-head={r.head ? "true" : undefined}
                                 data-owner={r.owner ? "true" : undefined}
                               >
-                                {refOwner ? (
-                                  <Avatar form={forms[refOwner.name]} seed={refOwner.name} size="sm" />
-                                ) : r.kind === "branch" || r.kind === "head" ? (
-                                  <Icon name="branch" size={11} />
-                                ) : null}
-                                <span className="clip">{r.name}</span>
+                                {refContent}
                               </span>
                             );
                           })}
@@ -444,7 +532,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
                       </span>
                     </span>
                   </span>
-                </button>
+                </div>
               );
             })}
           </div>
