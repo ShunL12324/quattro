@@ -67,6 +67,7 @@
     "repo": "仓库",
     "copyShort": "复制短哈希",
     "copyFull": "复制完整哈希",
+    "openWeb": "在 {{host}} 中打开",
     "openDiff": "查看差异",
     "actions": "提交操作",
     "worktreeTitle": "{{branch}} · {{owner}}"

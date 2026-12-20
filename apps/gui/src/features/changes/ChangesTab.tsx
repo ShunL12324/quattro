@@ -9,7 +9,8 @@ import { Icon } from "../../design";
 import i18n from "../../i18n";
 import { type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
-import { reveal } from "../../lib/reveal";
+import { branchWebUrl, webUrlLabel } from "../../lib/gitWeb";
+import { openExternalUrl, reveal } from "../../lib/reveal";
 import { actions, EMPTY, groupChanges, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -193,6 +194,8 @@ export function ChangesTab({ groupId }: { groupId: number }) {
             );
           }
 
+          const branchUrl = branchWebUrl(r.web, r.branch, r.pushed);
+
           return (
             <section className="file-group" key={r.path}>
               <div className="repo-row" title={r.path}>
@@ -206,21 +209,56 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                 )}
               </div>
 
-              <button
-                type="button"
+              <div
+                role="button"
+                tabIndex={0}
                 className="branch-disclosure"
                 aria-expanded={isExpanded}
-                onClick={() => toggleRoot(r.path)}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("a")) return;
+                  toggleRoot(r.path);
+                }}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    toggleRoot(r.path);
+                  }
+                }}
               >
                 <span className="branch-caption">
                   <Icon name="chevron-down" size={14} />
-                  <b className="clip fill">{r.branch || r.name}</b>
+                  {branchUrl ? (
+                    <span className="branch-name fill">
+                      <a
+                        className="branch-link clip"
+                        href={branchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        {...tip(webUrlLabel(branchUrl))}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (inTauri) {
+                            e.preventDefault();
+                            void openExternalUrl(branchUrl);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.stopPropagation();
+                        }}
+                      >
+                        {r.branch}
+                      </a>
+                    </span>
+                  ) : (
+                    <b className="clip fill">{r.branch || r.name}</b>
+                  )}
                   <RootTotals root={r} />
                 </span>
                 <span className="merge-line">
                   <BranchStatus root={r} />
                 </span>
-              </button>
+              </div>
 
               <Unfold open={isExpanded}>
                 <div className="branch-body">
