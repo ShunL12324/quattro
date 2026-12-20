@@ -11,6 +11,7 @@ import { focusChatMessage } from "../lib/focus";
 import { fullTime, hhmm } from "../lib/format";
 import { actions, ChatGroup, useStore } from "../lib/store";
 import { Dialog } from "../ui/Dialog";
+import { tip } from "../ui/tooltip";
 
 interface AnsweredRecord {
   choice?: string;
@@ -119,14 +120,14 @@ export function Inbox({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     className="inbox-group-link"
-                    title={t("inbox.openInGroup", { group: groupName })}
+                    {...tip(t("inbox.openInGroup", { group: groupName }))}
                     onClick={() => jumpTo(groupId, m.id)}
                   >
                     <GroupMark id={groupId} />
                     <span className="clip">{groupName}</span>
                     {hostName && <span className="inbox-host">· {hostName}</span>}
                   </button>
-                  <small className="inbox-meta" title={fullTime(m.created_at)}>
+                  <small className="inbox-meta" {...tip(fullTime(m.created_at))}>
                     {m.sender} · {hhmm(m.created_at)}
                   </small>
                 </div>

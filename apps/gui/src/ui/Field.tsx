@@ -1,6 +1,8 @@
 // Text input that saves on blur / Enter.
 import { useState } from "react";
 
+import { tip } from "./tooltip";
+
 /** Text input that saves on blur / Enter, not on every keystroke. Reverts if saving fails. */
 export function Field({
   value,
@@ -71,7 +73,7 @@ export function Field({
     <input
       className={`input ${mono ? "input--mono" : ""} ${num ? "input--num" : ""}`}
       value={v}
-      title={v || undefined}
+      {...tip(v, { clipped: true })}
       placeholder={placeholder}
       aria-invalid={invalid || undefined}
       onChange={(e) => {

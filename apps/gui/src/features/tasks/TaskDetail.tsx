@@ -13,6 +13,7 @@ import { fullTime, hhmm } from "../../lib/format";
 import { actions, EMPTY, useStore } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { Field, Help } from "../../ui/Form";
+import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
 import { DetailDialog } from "../panel/DetailDialog";
 import { NewTaskDialog } from "./NewTaskDialog";
@@ -238,7 +239,7 @@ export function TaskDetail({ card }: { card: Card }) {
             type="button"
             className="tool mini"
             aria-label={copied ? t("copiedId") : t("copyId")}
-            title={copied ? t("copiedId") : t("copyId")}
+            {...tip(copied ? t("copiedId") : t("copyId"))}
             onClick={copyId}
           >
             <Icon name={copied ? "check" : "copy"} size={15} />
@@ -381,7 +382,7 @@ export function TaskDetail({ card }: { card: Card }) {
                 type="button"
                 className="tool mini"
                 aria-label={t("newSubtask")}
-                title={t("newSubtask")}
+                {...tip(t("newSubtask"))}
                 onClick={() => setAddingSub(true)}
               >
                 <Icon name="add" size={15} />
@@ -444,7 +445,7 @@ export function TaskDetail({ card }: { card: Card }) {
         <section className="task-history">
           <h4>{card.usage ? t("recordUsage") : t("record")}</h4>
           {card.usage && (
-            <div className="task-usage" title={t("usage.hint")}>
+            <div className="task-usage" {...tip(t("usage.hint"))}>
               <span>
                 {t("usage.runs", { count: card.usage.runs })} · {amount(totalTokens)} {t("usage.tokens")}
               </span>
@@ -458,11 +459,11 @@ export function TaskDetail({ card }: { card: Card }) {
             </div>
           )}
           <small className="task-facts-line">
-            <span title={fullTime(card.created_at)}>
+            <span {...tip(fullTime(card.created_at))}>
               {t("facts.created")} {card.created_by} {hhmm(card.created_at)}
             </span>
             {" · "}
-            <span title={fullTime(card.updated_at)}>
+            <span {...tip(fullTime(card.updated_at))}>
               {done ? t("facts.finished") : t("facts.updated")} {hhmm(card.updated_at)}
             </span>
           </small>

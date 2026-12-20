@@ -103,7 +103,7 @@ function FileCounts({ status, added, removed }: { status: string; added?: number
   const counted = typeof added === "number" && typeof removed === "number" && status !== "D" && status !== "U";
   const wordTone = status === "D" ? "is-bad" : status === "U" ? "is-warn" : "";
   return (
-    <span className="change-counts" title={name ? t(`status.${name}.full`) : status}>
+    <span className="change-counts" {...tip(name ? t(`status.${name}.full`) : status)}>
       {counted ? (
         <>
           {added > 0 && <small className="chg-add">+{added}</small>}
@@ -185,7 +185,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
           if (!hasBody) {
             return (
               <section className="file-group" key={r.path}>
-                <div className="repo-row" title={r.path}>
+                <div className="repo-row" {...tip(r.path)}>
                   <Icon name="folder" size={14} />
                   <span className="clip fill">{repoLabel}</span>
                   <span className="meta">{t("noChanges")}</span>
@@ -198,7 +198,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
 
           return (
             <section className="file-group" key={r.path}>
-              <div className="repo-row" title={r.path}>
+              <div className="repo-row" {...tip(r.path)}>
                 <Icon name="folder" size={14} />
                 <span className="clip fill">{repoLabel}</span>
                 {r.base && (
@@ -305,7 +305,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                         type="button"
                         className="file change-row"
                         aria-current={current?.key === itemKey ? "page" : undefined}
-                        title={f.path}
+                        {...tip(f.path)}
                         onClick={openFileDiff}
                         onContextMenu={(e) => {
                           e.preventDefault();
@@ -328,7 +328,7 @@ export function ChangesTab({ groupId }: { groupId: number }) {
                         <span
                           className="change-status"
                           data-kind={letter}
-                          title={statusKey ? t(`status.${statusKey}.full`) : f.status}
+                          {...tip(statusKey ? t(`status.${statusKey}.full`) : f.status)}
                         >
                           {letter}
                         </span>

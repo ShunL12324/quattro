@@ -82,7 +82,7 @@ function render(md: string): ReactNode {
             <button
               type="button"
               className="btn ref att-inline"
-              title={i18n.t("chat:markdown.openLibrary", { name })}
+              {...tip(i18n.t("chat:markdown.openLibrary", { name }))}
               onClick={() => actions.openLibrary(name)}
             >
               {children}
