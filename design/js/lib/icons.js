@@ -93,6 +93,10 @@ Object.assign(drawings,{
   zoomOut:['缩小','M18 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5 5','M8 11h6','down'],
   fit:['适应窗口','M3 9V3h6M15 3h6v6M3 15v6h6m6 0h6v-6','M8 9h8v6H8Z','lift'],
   expand:['全屏','M3 10V3h7m4 18h7v-7','M14 3h7v7M3 14v7h7','open'],
+  contract:['退出全屏','M10 3v7H3m18 4h-7v7','M14 3v7h7M3 14h7v7','left'],
+  video:['视频','M5 5h9q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Z','M16 10l5-3v10l-5-3Z','right'],
+  volume:['音量','M3 9h4l5-4v14l-5-4H3Z','M15.5 9a4.5 4.5 0 0 1 0 6M18 6a8 8 0 0 1 0 12','right'],
+  volumeOff:['取消静音','M3 9h4l5-4v14l-5-4H3Z','M16 10l5 5m0-5-5 5','glint'],
   hash:['编号','M9 4 6 20M18 4l-3 16','M4 9h17M3 15h17','right'],
   flag:['标志','M5 3v18','M5 5q3-3 7-1t7 0v10q-4 2-7 0t-7 1Z','right'],
   commit:['提交','M2 12h5m10 0h5','M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z','left'],
@@ -199,7 +203,7 @@ const alias = {
 };
 // The handbook's sections (design/js/sections/icons.js); drawings no name below lists go to 'more'.
 const sections = {
-  messaging: 'send at hash attach file image reply chat quote forward copy',
+  messaging: 'send at hash attach file image video volume volumeOff expand contract reply chat quote forward copy',
   tasks: 'tasks stage-queued stage-active stage-review stage-done stage-blocked beacon branch clock board',
   work: 'steps lamp wake process download tokens terminal code diff',
   team: 'team recruit person',
