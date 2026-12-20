@@ -65,6 +65,7 @@
   const pages = {
     chat: "工作中的群聊",
     ...Q.findPages,
+    ...Q.mediaPages,
     activity: "任务引用与群动态",
     relay: "来自其他群的消息",
     story: "连续演示",
@@ -118,6 +119,7 @@
     collapsed: "收起侧栏",
   };
   function panelContent(page, id, finished, library) {
+    if (page === "videoFile") return Q.browser();
     if (page === "emptyBoard")
       return '<div class="listing"><p class="panel-note">暂无任务</p></div>';
     if (page === "finish") return board(true, Q.lastSet());
@@ -126,6 +128,7 @@
     return Q.content(page, id, library) || board(page === "board", finished);
   }
   const panelKey = (page) =>
+    page === "videoFile" ? "files" :
     ({ libraryFlat: "library", libraryEmpty: "library", libraryText: "library", groupRemote: "group", organize: "library", operationError: "library", diff: "changes", changesClean: "changes", preview: "files", libraryDoc: "library" })[page] ||
     (["changes", "graph", "files", "library", "group"].includes(page) ? page : "board");
   const wide = (key) => ["preview", "diff", "libraryDoc", "libraryText", "organize"].includes(key);
@@ -263,6 +266,7 @@
     if (openMember) Q.fitMember(openMember);
     if (key === "task") Q.related(app);
     if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
+    if (Object.hasOwn(Q.mediaPages, key)) Q.bindMedia(app, key);
     return app;
   }
   Object.assign(Q, { groups, groupIcon, groupRow, refreshGroupNames, pages, panelContent, panelKey, pageName, wide, mount });

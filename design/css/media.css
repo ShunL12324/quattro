@@ -1,0 +1,189 @@
+/* The photo viewer owns the tracks and the stacking order. Video never grows a track.
+   In a file detail, the dialog already supplies the title, pager and external action. */
+.viewer--video .viewer-stage {
+  padding-inline: var(--row-xl);
+}
+.media-frame {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--r2);
+  cursor: pointer;
+}
+.media-frame:focus-visible {
+  outline: var(--stroke) solid var(--photo-ink);
+  outline-offset: calc(-1 * var(--u1));
+}
+.viewer--inline:not(:fullscreen) {
+  grid-template-rows: minmax(0, 1fr) var(--viewer-foot-h);
+  height: var(--media-file-height);
+  padding: var(--u5) var(--u5) 0;
+  border-radius: var(--r3);
+}
+.viewer--video:fullscreen .media-frame {
+  width: 100%;
+  height: 100%;
+}
+.viewer--inline .viewer-stage {
+  padding-inline: 0;
+}
+.viewer--inline:fullscreen {
+  grid-template-rows: minmax(0, 1fr) var(--viewer-foot-h);
+}
+.viewer--video:fullscreen {
+  background: var(--photo-shroud);
+}
+.media-controls {
+  width: min(100%, var(--media-controls-width));
+  color: var(--photo-ink);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  white-space: nowrap;
+}
+.media-time {
+  gap: var(--u2);
+}
+.media-duration {
+  color: var(--photo-muted);
+}
+.media-slider {
+  position: relative;
+  flex: 1;
+  min-width: var(--hit);
+  height: var(--hit);
+  margin-inline: var(--u2);
+}
+.media-volume {
+  flex: 0 1 var(--media-volume-width);
+}
+.media-slider::before {
+  content: "";
+  position: absolute;
+  inset-inline: calc(var(--media-thumb) / 2);
+  top: 50%;
+  translate: 0 -50%;
+  height: var(--media-rail);
+  border-radius: var(--round);
+  background: linear-gradient(to right,
+    var(--media-played) 0 var(--played),
+    var(--media-buffer) var(--played) var(--buffered, var(--played)),
+    var(--media-track) var(--buffered, var(--played)) 100%);
+}
+.media-slider input {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--r1);
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.media-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--media-thumb);
+  height: var(--media-thumb);
+  border-radius: var(--round);
+  background: var(--media-played);
+  box-shadow: 0 var(--stroke) var(--u2) var(--track-shadow);
+}
+.media-slider input::-moz-range-thumb {
+  width: var(--media-thumb);
+  height: var(--media-thumb);
+  border: 0;
+  border-radius: var(--round);
+  background: var(--media-played);
+}
+.media-slider input:active::-webkit-slider-thumb {
+  background: var(--thumb-hi);
+}
+.media-peek {
+  position: absolute;
+  bottom: calc(100% + var(--u2));
+  left: clamp(0%, var(--peek), 100%);
+  translate: -50% 0;
+  padding: var(--u2) var(--u4);
+  border-radius: var(--r2);
+  background: var(--photo-surface);
+  color: var(--photo-ink);
+  box-shadow: inset 0 0 0 var(--stroke) var(--photo-hover), 0 var(--u1) var(--u2) var(--track-shadow);
+  pointer-events: none;
+}
+.media-peek::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + var(--u2) + var(--hit) / 2);
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--u1);
+  height: var(--u5);
+  border-radius: var(--round);
+  background: var(--photo-ink);
+}
+.media-speed {
+  font-weight: var(--weight-medium);
+}
+.media-status {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u4);
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r3);
+  background: var(--media-scrim);
+  color: var(--photo-ink);
+  font: var(--label);
+  pointer-events: none;
+}
+.media-status .ic-loading {
+  animation: q-spin 1s linear infinite;
+}
+:root[data-motion="reduce"] .media-status .ic-loading {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .media-status .ic-loading {
+    animation: none;
+  }
+}
+.media-error {
+  display: grid;
+  justify-items: center;
+  gap: var(--u4);
+  text-align: center;
+  font: var(--body);
+  color: var(--photo-muted);
+}
+.media-error h3 {
+  margin-top: var(--u3);
+  font: var(--title);
+  color: var(--photo-ink);
+}
+.media-error .btn {
+  margin-top: var(--u4);
+  color: var(--photo-well);
+  background: var(--photo-ink);
+}
+.media-error .btn:not(:disabled):hover {
+  background: var(--thumb-hi);
+}
+.media-error .btn:not(:disabled):active {
+  background: var(--photo-muted);
+}
+.viewer--video:has(.media-error) {
+  grid-template-rows: var(--row-l) minmax(0, 1fr) var(--row-l);
+}
+.viewer--inline:has(.media-error) {
+  grid-template-rows: minmax(0, 1fr);
+}
+@media (width < 640px) {
+  .media-volume {
+    display: none;
+  }
+  .media-duration {
+    display: none;
+  }
+}
