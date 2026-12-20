@@ -524,4 +524,111 @@ export const SCENARIOS = [
       return out;
     },
   },
+  {
+    // #856: zooming and panning inside the image viewer must keep the header and floating toolbar
+    // inside the viewport, above the clipped stage, and clickable.
+    name: "image viewer, zoomed",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const history = page.locator(".history:visible").first();
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(250);
+
+      await page.locator(".attachment .sheet:visible").first().click();
+      await page.locator(".viewer-stage img.ready").waitFor();
+      await page.waitForTimeout(200);
+
+      const zoomIn = page.locator(".viewer-tools button").nth(2);
+      for (let i = 0; i < 6; i++) await zoomIn.click();
+      await page.waitForTimeout(200);
+
+      out.push(...(await snap(await checks(page, all(".viewer")))));
+
+      const verifyControls = async (phase) => {
+        const problems = await page.evaluate((phase) => {
+          const errs = [];
+          const vp = { x: 0, y: 0, width: innerWidth, height: innerHeight };
+          const viewer = document.querySelector(".viewer")?.getBoundingClientRect();
+          const bar = document.querySelector(".viewer-bar")?.getBoundingClientRect();
+          const stage = document.querySelector(".viewer-stage")?.getBoundingClientRect();
+          const tools = document.querySelector(".viewer-tools")?.getBoundingClientRect();
+          const img = document.querySelector(".viewer-stage img")?.getBoundingClientRect();
+          if (!viewer || !bar || !stage || !tools || !img) {
+            errs.push({ check: "image viewer", detail: `${phase}: missing viewer elements`, box: vp });
+            return errs;
+          }
+          if (viewer.top < -1 || viewer.left < -1 || viewer.bottom > innerHeight + 1 || viewer.right > innerWidth + 1)
+            errs.push({
+              check: "image viewer bounds",
+              detail: `${phase}: .viewer overflows viewport (${Math.round(viewer.left)},${Math.round(viewer.top)} ${Math.round(viewer.width)}×${Math.round(viewer.height)} in ${innerWidth}×${innerHeight})`,
+              box: vp,
+            });
+          if (stage.top < bar.bottom - 1 || stage.bottom > tools.top + 1)
+            errs.push({
+              check: "image viewer stage",
+              detail: `${phase}: stage [${Math.round(stage.top)}, ${Math.round(stage.bottom)}] invades bar/tools [${Math.round(bar.bottom)}, ${Math.round(tools.top)}]`,
+              box: vp,
+            });
+          if (phase === "zoomed") {
+            const dx = Math.abs(img.left + img.width / 2 - (stage.left + stage.width / 2));
+            const dy = Math.abs(img.top + img.height / 2 - (stage.top + stage.height / 2));
+            if (dx > 2 || dy > 2)
+              errs.push({
+                check: "image viewer centre",
+                detail: `zoomed image off stage centre by (${dx.toFixed(1)}, ${dy.toFixed(1)}) px`,
+                box: vp,
+              });
+          }
+          for (const btn of document.querySelectorAll(".viewer-bar button, .viewer-tools button, .viewer-edge")) {
+            const r = btn.getBoundingClientRect();
+            const label = btn.getAttribute("aria-label") || btn.textContent?.trim() || "button";
+            if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) {
+              errs.push({
+                check: "image viewer control",
+                detail: `${phase}: "${label}" outside viewport (${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)})`,
+                box: vp,
+              });
+              continue;
+            }
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            if (!hit || !btn.contains(hit))
+              errs.push({
+                check: "image viewer control",
+                detail: `${phase}: "${label}" covered by ${hit ? hit.tagName.toLowerCase() : "nothing"}`,
+                box: { x: r.left - 8, y: r.top - 8, width: r.width + 16, height: r.height + 16 },
+              });
+          }
+          return errs;
+        }, phase);
+        out.push(...(await snap(problems)));
+      };
+
+      await verifyControls("zoomed");
+
+      // pan up toward the header bar and down toward the toolbar
+      const stageBox = await page.locator(".viewer-stage").boundingBox();
+      if (stageBox) {
+        const cx = stageBox.x + stageBox.width / 2;
+        const cy = stageBox.y + stageBox.height / 2;
+        await page.mouse.move(cx, cy);
+        await page.mouse.down();
+        await page.mouse.move(cx + 120, cy - 180, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(100);
+        await verifyControls("panned up");
+
+        await page.mouse.move(cx, cy);
+        await page.mouse.down();
+        await page.mouse.move(cx - 120, cy + 220, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(100);
+        await verifyControls("panned down");
+      }
+
+      // close via the header button to confirm it receives real clicks
+      await page.locator(".viewer-bar .tool").click();
+      await page.waitForTimeout(300);
+      return out;
+    },
+  },
 ];
