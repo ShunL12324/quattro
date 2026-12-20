@@ -119,6 +119,175 @@ function fly(
   return anims;
 }
 
+/** Captured geometry of the rail and conversation plane right before a rail toggle (clean layout,
+ *  zero forced reflow). Used by `useRailMotion` to drive GPU-only transform/opacity animations. */
+interface RailSnap {
+  mainLeft: number;
+  toggle: { x: number; y: number } | null;
+  items: Map<Element, { x: number; y: number }>;
+}
+
+/** Measures the anchor point of a rail item: its icon when present (so icon-only compact rows align
+ *  on the glyph rather than the wider row plate), otherwise the element itself. */
+function railAnchor(el: Element): { x: number; y: number } {
+  const icon = el.matches(".nav-row") ? (el.querySelector("svg") ?? el) : el;
+  const r = icon.getBoundingClientRect();
+  return { x: r.left, y: r.top };
+}
+
+function captureRail(app: HTMLElement | null): RailSnap | null {
+  if (!app) return null;
+  const main = app.querySelector<HTMLElement>(".columns > .main-card");
+  if (!main) return null;
+  const toggleEl = app.querySelector<HTMLElement>(".titlebar .brand .rail-toggle");
+  const toggleRect = toggleEl?.getBoundingClientRect();
+  const items = new Map<Element, { x: number; y: number }>();
+  for (const el of app.querySelectorAll(
+    ".rail .search-trigger, .rail .inbox, .rail .machine-groups, .rail .rail-util, .rail .user-row button",
+  )) {
+    items.set(el, railAnchor(el));
+  }
+  return {
+    mainLeft: main.getBoundingClientRect().left,
+    toggle: toggleRect ? { x: toggleRect.left, y: toggleRect.top } : null,
+    items,
+  };
+}
+
+/**
+ * Smooth left-rail collapse & expand (#card-875): GPU-only transforms and opacity with zero
+ * clip-path masks, zero mid-flight layout, and no snap at start or end.
+ * - Collapse applies `.compact` immediately (one layout pass, no inherited `--rail` mutation) and
+ *   glides `.main-card` left from the wide edge while the toggle, rail icons and footer buttons
+ *   FLIP smoothly into their compact column.
+ * - Expand removes `.compact` while `.rail-flying` keeps `.columns` at `--rail-compact`, letting
+ *   `.main-card` glide right over the full-width rail (`z-index: 2 > 1`) to uncover it cleanly,
+ *   then clears `.rail-flying` and the transform in the same commit when finished.
+ */
+function useRailMotion(compact: boolean, root: () => HTMLElement | null) {
+  const [flying, setFlying] = useState(false);
+  const snapRef = useRef<RailSnap | null>(null);
+  const runRef = useRef<Animation[] | null>(null);
+
+  const snapshot = useCallback(() => {
+    if (reduced()) return;
+    const snap = captureRail(root());
+    if (!snap) return;
+    snapRef.current = snap;
+    setFlying(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    runRef.current?.forEach((a) => a.cancel());
+    runRef.current = null;
+    if (!flying) return;
+
+    let live = true;
+    const before = snapRef.current;
+    snapRef.current = null;
+    const app = root();
+    const main = app?.querySelector<HTMLElement>(".columns > .main-card");
+    const rail = app?.querySelector<HTMLElement>(".rail");
+    if (!before || !app || !main || !rail) {
+      void Promise.resolve().then(() => live && setFlying(false));
+      return () => {
+        live = false;
+      };
+    }
+
+    const timing: KeyframeAnimationOptions = { duration: ms("shift"), easing: token("flow"), fill: "both" };
+    const anims: Animation[] = [];
+
+    const afterMainLeft = main.getBoundingClientRect().left;
+    const compactW = parseFloat(getComputedStyle(app).getPropertyValue("--rail-compact")) || 60;
+    const wideW = rail.getBoundingClientRect().width;
+    const startX = before.mainLeft - afterMainLeft;
+    const endX = compact ? 0 : Math.max(0, wideW - compactW);
+    if (Math.abs(startX - endX) >= 0.5) {
+      anims.push(
+        main.animate([{ transform: `translateX(${startX}px)` }, { transform: `translateX(${endX}px)` }], timing),
+      );
+      for (const child of main.children) {
+        anims.push(
+          child.animate(
+            [{ transform: `translateX(${-startX / 2}px)` }, { transform: `translateX(${-endX / 2}px)` }],
+            timing,
+          ),
+        );
+      }
+    }
+
+    const toggleEl = app.querySelector<HTMLElement>(".titlebar .brand .rail-toggle");
+    if (toggleEl && before.toggle) {
+      const tr = toggleEl.getBoundingClientRect();
+      const dx = before.toggle.x - tr.left;
+      const dy = before.toggle.y - tr.top;
+      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) {
+        anims.push(
+          toggleEl.animate(
+            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0px, 0px)" }],
+            timing,
+          ),
+        );
+      }
+    }
+
+    for (const [el, prevPos] of before.items) {
+      if (!el.isConnected) continue;
+      const nextPos = railAnchor(el);
+      const dx = prevPos.x - nextPos.x;
+      const dy = prevPos.y - nextPos.y;
+      if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) {
+        anims.push(
+          el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0px, 0px)" }], timing),
+        );
+      }
+    }
+
+    if (compact) {
+      const fadeTiming: KeyframeAnimationOptions = { duration: ms("fade"), easing: token("ease"), fill: "both" };
+      for (const bar of app.querySelectorAll(".rail .machine-bar .machine-toggle")) {
+        anims.push(bar.animate([{ opacity: 0 }, { opacity: 1 }], fadeTiming));
+      }
+    } else {
+      const mark = app.querySelector<HTMLElement>(".titlebar .brand .brand-mark");
+      if (mark) {
+        anims.push(
+          mark.animate(
+            [
+              { opacity: 0, transform: "translateX(-10px)" },
+              { opacity: 1, transform: "translateX(0px)" },
+            ],
+            { duration: ms("fade"), delay: 60, easing: token("ease"), fill: "backwards" },
+          ),
+        );
+      }
+      const labelTiming: KeyframeAnimationOptions = {
+        duration: ms("fade"),
+        delay: 40,
+        easing: token("ease"),
+        fill: "backwards",
+      };
+      for (const el of app.querySelectorAll(".rail .wide")) {
+        anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], labelTiming));
+      }
+    }
+
+    runRef.current = anims;
+    void Promise.all(anims.map((a) => a.finished)).then(
+      () => live && setFlying(false),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [compact, flying]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => runRef.current?.forEach((a) => a.cancel()), []);
+
+  return { compact, flying, snapshot };
+}
+
 /**
  * A side panel opening or closing (#602, #card-624). While it moves, its column already belongs to
  * the conversation (`laid` false, the `flight` classes on the app) and the panel keeps its full
@@ -206,19 +375,8 @@ export default function App() {
     setNarrowExpanded(false);
   }
   const railAsked = narrow ? !narrowExpanded : manualCompact;
-  // the rail narrows to its icon column: the wide rail (and its brand) clipped from the right
-  const rail = usePanelMotion(
-    !railAsked,
-    () => appRef.current,
-    ["rail-flying"],
-    () => [...(appRef.current?.querySelectorAll(".rail, .titlebar .brand") ?? [])],
-    (els) => {
-      const narrowRail = parseFloat(getComputedStyle(els[0]).getPropertyValue("--rail-compact"));
-      const cut = Math.max(0, els[0].getBoundingClientRect().width - narrowRail);
-      return [{ clipPath: "inset(0 0px 0 0)" }, { clipPath: `inset(0 ${cut}px 0 0)` }];
-    },
-  );
-  const railCompact = !rail.shown;
+  const rail = useRailMotion(railAsked, () => appRef.current);
+  const railCompact = rail.compact;
   // the right panel slides out of its place to the right, and back in
   const dock = usePanelMotion(
     panelOpen,
@@ -233,6 +391,7 @@ export default function App() {
   );
 
   const toggleRail = useCallback(() => {
+    rail.snapshot();
     if (narrow) {
       setNarrowExpanded((v) => !v);
       return;
@@ -242,7 +401,7 @@ export default function App() {
       localStorage.setItem(RAIL_KEY, next ? "1" : "0");
       return next;
     });
-  }, [narrow]);
+  }, [narrow, rail.snapshot]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Resizable right dock (252–560 px), saved to localStorage.
   const [dockWidth, setDockWidth] = useState<number | null>(loadDockWidth);
@@ -359,7 +518,7 @@ export default function App() {
       className={[
         "desktop app",
         railCompact ? "compact" : "",
-        rail.shown && !rail.laid ? "rail-flying" : "",
+        rail.flying ? "rail-flying" : "",
         !panel || !dock.laid ? "no-panel" : "",
         !panel || !dock.shown ? "panel-off" : "",
         panel && dock.shown && !dock.laid ? "dock-flying" : "",
