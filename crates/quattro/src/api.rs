@@ -485,12 +485,13 @@ async fn group_file(
     State(app): AppState,
     Path(key): Path<String>,
     Query(q): Query<PathQuery>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Response, ApiError> {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
     if matches!(q.raw.as_deref(), Some("1" | "true")) {
         let path = tokio::task::spawn_blocking(move || crate::files::inside(&dir, &q.path)).await??;
-        return Ok(crate::served::file(&path).await?);
+        return Ok(crate::served::file(&path, &headers).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::files::read(&dir, &q.path)).await??)?.into_response())
 }
@@ -542,12 +543,13 @@ async fn library_doc(
     State(app): AppState,
     Path(key): Path<String>,
     Query(q): Query<LibraryQuery>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Response, ApiError> {
     let g = group(&app, &key)?;
     let root = app.library_dir(g.id);
     if yes(&q.raw) {
         let path = crate::library::path(&root, &q.name)?;
-        return Ok(crate::served::file(&path).await?);
+        return Ok(crate::served::file(&path, &headers).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::library::read(&root, &q.name)).await??)?.into_response())
 }
@@ -836,6 +838,7 @@ async fn attachment(
     State(app): AppState,
     Path(key): Path<String>,
     Query(q): Query<AttachmentQuery>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Response, ApiError> {
     let g = group(&app, &key)?;
     let cwd = std::path::Path::new(&g.cwd);
@@ -852,7 +855,7 @@ async fn attachment(
         }
         (None, None) => return Err(anyhow::anyhow!("name or path").into()),
     };
-    Ok(crate::served::file(&path).await?)
+    Ok(crate::served::file(&path, &headers).await?)
 }
 
 #[derive(Deserialize)]

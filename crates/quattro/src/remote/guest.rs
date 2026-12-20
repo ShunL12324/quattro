@@ -422,11 +422,14 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         url = format!("{url}?{}", query.join("&"));
     }
     let request = || {
-        let req = client.request(parts.method.clone(), &url).bearer_auth(&h.token);
-        match parts.headers.get(header::CONTENT_TYPE) {
-            Some(ct) => req.header(header::CONTENT_TYPE, ct),
-            None => req,
+        let mut req = client.request(parts.method.clone(), &url).bearer_auth(&h.token);
+        // (a range: a video or audio element seeking in a file on the other computer)
+        for name in [header::CONTENT_TYPE, header::RANGE] {
+            if let Some(v) = parts.headers.get(&name) {
+                req = req.header(name, v);
+            }
         }
+        req
     };
     let group_post = rest
         .strip_prefix("groups/")
@@ -513,6 +516,11 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
     crate::served::safe_headers(resp.headers_mut(), ct);
     if let Some(len) = res.content_length() {
         resp.headers_mut().insert(header::CONTENT_LENGTH, len.into());
+    }
+    for name in [header::ACCEPT_RANGES, header::CONTENT_RANGE] {
+        if let Some(v) = res.headers().get(&name) {
+            resp.headers_mut().insert(name, v.clone());
+        }
     }
     *resp.body_mut() = axum::body::Body::from_stream(res.bytes_stream());
     resp
