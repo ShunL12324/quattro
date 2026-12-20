@@ -37,7 +37,7 @@ function MessageActions({ m, groupId, copied }: { m: Message; groupId: number; c
       <button
         type="button"
         className="tool mini"
-        title={t("message.reply")}
+        {...tip(t("message.reply"))}
         aria-label={t("message.reply")}
         onClick={() => actions.reply(groupId, m.id)}
       >
@@ -63,12 +63,14 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
   return (
     <span
       className="read-mark"
-      title={[
-        read.length ? t("readMark.readBy", { names: read.join(sep) }) : "",
-        unread.length ? t("readMark.unreadBy", { names: unread.join(sep) }) : "",
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      {...tip(
+        [
+          read.length ? t("readMark.readBy", { names: read.join(sep) }) : "",
+          unread.length ? t("readMark.unreadBy", { names: unread.join(sep) }) : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      )}
     >
       {read.length > 0 && <Icon name="seen" size={14} />}
       {read.length > 0 && (
@@ -311,7 +313,7 @@ export const MessageRow = memo(function MessageRow({
   const from = m.meta?.from;
   const quote = quoted && <Quote groupId={groupId} quoted={quoted} />;
   const time = (
-    <time dateTime={m.created_at} title={fullTime(m.created_at)}>
+    <time dateTime={m.created_at} {...tip(fullTime(m.created_at))}>
       {hhmm(m.created_at)}
     </time>
   );

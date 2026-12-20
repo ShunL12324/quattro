@@ -659,10 +659,27 @@
   min-height: var(--hit-s);
   flex-wrap: wrap;
   gap: var(--u3);
-  padding: var(--u2) var(--u3);
+  padding: var(--u2) 0;
   border-radius: var(--r2);
   font: var(--meta);
   color: var(--dim);
+}
+.steps summary:is(:hover, :focus-visible),
+.steps[open] > summary {
+  background-color: transparent;
+  color: var(--ink);
+}
+.steps summary:active {
+  background-color: transparent;
+  color: var(--muted);
+  transition-duration: var(--snap);
+}
+.steps summary :is(time, .steps-sep) {
+  transition: color var(--short) var(--ease);
+}
+.steps summary:is(:hover, :focus-visible) :is(time, .steps-sep),
+.steps[open] > summary :is(time, .steps-sep) {
+  color: inherit;
 }
 .steps-sep {
   color: var(--off);

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import type { Run } from "../../lib/api";
 import { fileName } from "../../lib/format";
+import { tip } from "../../ui/tooltip";
 import { amount, contextShown, exact, tokenSum, useDuration, useRunSeconds } from "../runs/format";
 import { ActionLine, Roll } from "../runs/RunParts";
 import { useNow } from "./runs";
@@ -51,7 +52,7 @@ export function Steps({ run }: { run: Run }) {
   const sep = t("common:listSeparator");
   return (
     <details className="steps" onToggle={(e) => reveal(e.currentTarget)}>
-      <summary className="steps-head" title={t("run.recent")}>
+      <summary className="steps-head" {...tip(t("run.recent"))}>
         {live ? (
           <span className="rhythm">
             <Icon name="steps" size={15} />
@@ -88,7 +89,7 @@ export function Steps({ run }: { run: Run }) {
             )}
             {run.context && run.files.length > 0 && " · "}
             {run.files.length > 0 && (
-              <span title={run.files.join("\n")}>
+              <span {...tip(run.files.join("\n"))}>
                 {t("run.files", { count: run.files.length })}: {run.files.map(fileName).join(sep)}
               </span>
             )}
@@ -107,7 +108,7 @@ export function Steps({ run }: { run: Run }) {
             {total > 0 && (
               <>
                 {" · "}
-                <span title={t("run.tokensTitle", { n: exact(total) })}>
+                <span {...tip(t("run.tokensTitle", { n: exact(total) }))}>
                   {amount(total)} {t("run.tokenUnit")}
                 </span>
               </>
