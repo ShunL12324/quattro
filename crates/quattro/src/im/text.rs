@@ -44,7 +44,7 @@ impl Words {
         self.pick("—— 直接回复即可", "— reply to answer")
     }
 
-    pub fn elsewhere(&self, here: &str, id: i64) -> String {
+    pub fn elsewhere(&self, here: &str, id: &str) -> String {
         if self.zh {
             format!("—— 当前在 {here}；回 /{id} 内容 即可回复这个群")
         } else {
@@ -87,11 +87,11 @@ impl Words {
     pub fn help(&self, channel: &str) -> String {
         if self.zh {
             format!(
-                "/list 列出群\n/编号 切到这个群（顺带接入{channel}），/编号 内容 直接发过去\n/unbind 让当前群离开{channel}\n/status 当前群在做什么\n. 补发暂存的消息\n不带 / 的话发给当前群的负责人。"
+                "/list 列出群（也有远程接入的电脑上的群，编号像 2.3）\n/编号 切到这个群（顺带接入{channel}），/编号 内容 直接发过去\n/unbind 让当前群离开{channel}\n/status 当前群在做什么\n. 补发暂存的消息\n不带 / 的话发给当前群的负责人。"
             )
         } else {
             format!(
-                "/list groups\n/N switch to group N (and put it on {channel}); /N text sends there\n/unbind take the current group off {channel}\n/status what the current group is doing\n. send what was held back\nAnything else goes to the current group's lead."
+                "/list groups (also those on paired computers, numbered like 2.3)\n/N switch to group N (and put it on {channel}); /N text sends there\n/unbind take the current group off {channel}\n/status what the current group is doing\n. send what was held back\nAnything else goes to the current group's lead."
             )
         }
     }
@@ -134,6 +134,15 @@ impl Words {
 
     pub fn unbound(&self, group: &str, channel: &str) -> String {
         if self.zh { format!("{group} 已离开{channel}") } else { format!("{group} is off {channel}") }
+    }
+
+    /// A paired computer that cannot be reached now.
+    pub fn offline(&self, computer: &str) -> String {
+        if self.zh { format!("{computer}：现在连不上") } else { format!("{computer}: not reachable now") }
+    }
+
+    pub fn not_delivered(&self, group: &str, why: &str) -> String {
+        if self.zh { format!("没有送到 {group}：{why}") } else { format!("Not delivered to {group}: {why}") }
     }
 
     pub fn no_such_group(&self, key: &str) -> String {

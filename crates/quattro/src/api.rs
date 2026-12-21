@@ -256,6 +256,7 @@ async fn list_groups(State(app): AppState, Query(q): Query<GroupListQuery>) -> A
         }
         v["conversation_snapshot"] = json!(true);
         v["waiting"] = json!(db.boss_waiting(g.id)?);
+        v["working"] = json!(db.members(g.id)?.iter().filter(|m| m.status == "working").count());
         v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
         out.push(v);
     }
@@ -675,6 +676,12 @@ struct NewMessage {
     text: String,
     #[serde(flatten)]
     extra: MessageExtra,
+    /// From a paired computer: the boss wrote it on that computer's IM channel (crate::im::remote) …
+    #[serde(default)]
+    via: Option<String>,
+    /// … as a voice message.
+    #[serde(default)]
+    voice: bool,
 }
 
 async fn post_message(
@@ -687,7 +694,16 @@ async fn post_message(
     // the boss on a paired computer: members are told (prompts::format_message, the wake-up)
     if let Some(axum::Extension(d)) = device {
         b.extra.remote = true;
-        b.extra.meta = Some(json!({ "device": d.name }));
+        // written on that computer's IM channel: its lead pushes back there (crate::im::remote)
+        let mut meta = json!({ "device": d.name });
+        if let Some(via) = b.via.as_deref().filter(|v| crate::im::known(&app, v)) {
+            meta["via"] = json!(via);
+            meta["device_id"] = json!(d.id);
+            if b.voice {
+                meta["voice"] = json!(true);
+            }
+        }
+        b.extra.meta = Some(meta);
     }
     let m = app.post(g.id, b.sender.as_deref().unwrap_or(BOSS), &b.text, &b.extra)?;
     let mut out = serde_json::to_value(&m)?;
