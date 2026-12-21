@@ -84,11 +84,13 @@ function appIcon({ size = 160, platform = "mac" } = {}) {
   const inset = platform === "mac" ? 100 : 0;
   const body = 1024 - inset * 2;
   const rx = platform === "mac" ? 185 : 196;
-  const m = platform === "mac" ? 0.62 : 0.6;
+  // optical sizes: at 16–48 px the mark grows and its strokes get heavier, so it still reads
+  const grow = size <= 20 ? 1.24 : size <= 32 ? 1.16 : size <= 48 ? 1.06 : 1;
+  const m = (platform === "mac" ? 0.62 : 0.6) * grow;
   const markSize = body * m;
   const off = inset + (body - markSize) / 2;
   const s = markSize / 64;
-  const sw = size <= 24 ? 7.2 : size <= 40 ? 6.2 : 5.5;
+  const sw = size <= 20 ? 8.4 : size <= 24 ? 7.2 : size <= 40 ? 6.2 : 5.5;
   const arcs = MARK.arcs.map(([d]) => `<path d="${d}" stroke="#f2f0e9"/>`).join("");
   return `<svg width="${size}" height="${size}" viewBox="0 0 1024 1024" fill="none">
     <defs>
