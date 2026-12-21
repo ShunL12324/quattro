@@ -439,8 +439,11 @@ impl App {
                 if !members.iter().any(|m| m.name == sender && m.is_lead) {
                     bail!("only the lead messages the boss on IM; report to @lead");
                 }
+                // (on no channel here: pushed by the paired computer the boss last wrote from, crate::im::remote)
                 if let Some(c) = db.group(group_id)?.im_channel {
                     extra.meta = Some(json!({ "im": c }));
+                } else if let Some((device, c)) = db.boss_im_device(group_id)? {
+                    extra.meta = Some(json!({ "im": c, "im_device": device }));
                 }
             }
             let extra = &extra;

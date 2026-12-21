@@ -101,6 +101,11 @@ impl Remote {
         }
     }
 
+    /// The name of a computer allowed in here (host side), while it still is.
+    pub fn device_name(&self, id: i64) -> Option<String> {
+        self.saved().devices.iter().find(|d| d.id == id).map(|d| d.name.clone())
+    }
+
     fn saved(&self) -> MutexGuard<'_, Saved> {
         self.saved.lock().unwrap_or_else(|e| e.into_inner())
     }

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS im_channels (
     window_closed INTEGER NOT NULL DEFAULT 0,
     stale INTEGER NOT NULL DEFAULT 0,
     focus INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    focus_remote TEXT,
     recent TEXT NOT NULL DEFAULT '[]',
     lang TEXT NOT NULL DEFAULT 'zh-CN'
 );
@@ -56,6 +57,16 @@ CREATE TABLE IF NOT EXISTS im_outbox (
     channel TEXT NOT NULL,
     group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE
+);
+-- Pushes for groups on paired computers (crate::im::remote) held like im_outbox: the group
+-- (RemoteFocus as JSON in `label`) and the message are kept here (they are not in this database).
+CREATE TABLE IF NOT EXISTS im_outbox_remote (
+    id INTEGER PRIMARY KEY,
+    channel TEXT NOT NULL,
+    host INTEGER NOT NULL,
+    group_id INTEGER NOT NULL,
+    label TEXT NOT NULL,
+    message TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS members (
     id INTEGER PRIMARY KEY,
@@ -403,6 +414,11 @@ fn migrate(conn: &Connection) -> Result<()> {
              ALTER TABLE members ADD COLUMN action TEXT;",
         )?;
     }
+    let has_focus_remote =
+        conn.prepare("SELECT 1 FROM pragma_table_info('im_channels') WHERE name = 'focus_remote'")?.exists([])?;
+    if !has_focus_remote {
+        conn.execute_batch("ALTER TABLE im_channels ADD COLUMN focus_remote TEXT;")?;
+    }
     let has_waiting = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'waiting'")?.exists([])?;
     if !has_waiting {
         conn.execute_batch("ALTER TABLE members ADD COLUMN waiting TEXT;")?;
@@ -456,10 +472,22 @@ pub struct ChannelState {
     pub stale: bool,
     /// The group the boss writes to from the channel.
     pub focus: Option<i64>,
+    /// … or a group on a paired computer (then it comes first).
+    pub focus_remote: Option<RemoteFocus>,
     /// Ids of the boss's latest messages (a repeated delivery is skipped).
     pub recent: Vec<String>,
     /// The language of what the channel says itself (command replies, labels).
     pub lang: String,
+}
+
+/// A group on a paired computer the boss writes to from an IM channel (crate::im::remote).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RemoteFocus {
+    /// The paired computer (`remote::HostEntry::id`) and the group's id there.
+    pub host: i64,
+    pub group: i64,
+    pub name: String,
+    pub computer: String,
 }
 
 /// Optional parts of a message beyond its text.
@@ -665,6 +693,7 @@ impl Store {
                 window_closed: r.get("window_closed")?,
                 stale: r.get("stale")?,
                 focus: r.get("focus")?,
+                focus_remote: r.get::<_, Option<String>>("focus_remote")?.and_then(|f| serde_json::from_str(&f).ok()),
                 recent: serde_json::from_str(&r.get::<_, String>("recent")?).unwrap_or_default(),
                 lang: r.get("lang")?,
             })
@@ -674,7 +703,7 @@ impl Store {
     pub fn save_channel_state(&self, s: &ChannelState) -> Result<()> {
         self.conn.execute(
             "UPDATE im_channels SET auth = ?, owner = ?, cursor = ?, reply_token = ?, last_inbound_at = ?, sent = ?,
-             window_closed = ?, stale = ?, focus = ?, recent = ?, lang = ? WHERE id = ?",
+             window_closed = ?, stale = ?, focus = ?, focus_remote = ?, recent = ?, lang = ? WHERE id = ?",
             params![
                 s.auth.as_ref().map(serde_json::Value::to_string),
                 s.owner,
@@ -685,6 +714,7 @@ impl Store {
                 s.window_closed,
                 s.stale,
                 s.focus,
+                s.focus_remote.as_ref().map(serde_json::to_string).transpose()?,
                 serde_json::to_string(&s.recent)?,
                 s.lang,
                 s.channel
@@ -719,7 +749,63 @@ impl Store {
     }
 
     pub fn outbox_count(&self, channel: &str) -> Result<i64> {
-        Ok(self.conn.query_row("SELECT COUNT(*) FROM im_outbox WHERE channel = ?", [channel], |r| r.get(0))?)
+        Ok(self.conn.query_row(
+            "SELECT (SELECT COUNT(*) FROM im_outbox WHERE channel = ?1) + (SELECT COUNT(*) FROM im_outbox_remote WHERE channel = ?1)",
+            [channel],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Holds a push from a group on a paired computer (the message with it: it is not here).
+    pub fn outbox_remote_add(&self, channel: &str, group: &RemoteFocus, message: &Message) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO im_outbox_remote (channel, host, group_id, label, message) VALUES (?, ?, ?, ?, ?)",
+            params![channel, group.host, group.group, serde_json::to_string(group)?, serde_json::to_string(message)?],
+        )?;
+        Ok(())
+    }
+
+    /// The held pushes from paired computers, oldest first: (entry id, group, message).
+    pub fn outbox_remote(&self, channel: &str) -> Result<Vec<(i64, RemoteFocus, Message)>> {
+        let mut stmt =
+            self.conn.prepare("SELECT id, label, message FROM im_outbox_remote WHERE channel = ? ORDER BY id")?;
+        let rows =
+            stmt.query_map([channel], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+        let mut out = vec![];
+        let mut unreadable = vec![];
+        for row in rows {
+            let (id, group, m) = row?;
+            match (serde_json::from_str(&group), serde_json::from_str(&m)) {
+                (Ok(group), Ok(m)) => out.push((id, group, m)),
+                // (a newer version wrote it): dropped rather than holding up the rest
+                _ => unreadable.push(id),
+            }
+        }
+        self.outbox_remote_remove(&unreadable)?;
+        Ok(out)
+    }
+
+    pub fn outbox_remote_remove(&self, ids: &[i64]) -> Result<()> {
+        let mut stmt = self.conn.prepare("DELETE FROM im_outbox_remote WHERE id = ?")?;
+        for id in ids {
+            stmt.execute([id])?;
+        }
+        Ok(())
+    }
+
+    /// The paired computer whose IM channel the boss last wrote to this group from (crate::im::remote):
+    /// (its device id, the channel).
+    pub fn boss_im_device(&self, group_id: i64) -> Result<Option<(i64, String)>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT json_extract(meta, '$.device_id'), json_extract(meta, '$.via') FROM messages
+                 WHERE group_id = ? AND sender = 'boss' AND json_extract(meta, '$.device_id') IS NOT NULL
+                   AND json_extract(meta, '$.via') IS NOT NULL ORDER BY id DESC LIMIT 1",
+                [group_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
     }
 
     /// A member's latest chat message in a group.
@@ -1222,6 +1308,12 @@ impl Store {
     }
 
     // ------------------------------------------------------------ cross-group messages (crate::relay)
+
+    /// Notes a delivery as taken (`relay_received`): a repeat of it is skipped.
+    pub fn mark_relay_received(&self, receipt: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO relay_received VALUES (?)", [receipt])?;
+        Ok(())
+    }
 
     pub fn relay_received(&self, receipt: &str) -> Result<bool> {
         Ok(self.conn.prepare("SELECT 1 FROM relay_received WHERE receipt=?")?.exists([receipt])?)
