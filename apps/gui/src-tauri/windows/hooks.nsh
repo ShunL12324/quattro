@@ -12,6 +12,16 @@
 
 !include LogicLib.nsh
 
+; Looks (this file is included before Tauri's template sets up its pages):
+; - Microsoft YaHei UI instead of the language files' SimSun, in both languages;
+; - the header art on the right of the white strip, the title on the left;
+; - the art (installer/, from installer/art.html) is drawn at the exact size of its slot at 100%
+;   with this font (sidebar 191 × 410, header 175 × 74), so it is shown 1:1 there and scales
+;   evenly at other display scales, never stretched out of shape.
+; The branding line under the pages shows bundle.copyright (tauri.conf.json), not "Nullsoft".
+SetFont "Microsoft YaHei UI" 9
+!define MUI_HEADERIMAGE_RIGHT
+
 !macro QUATTRO_STOP_FROM_INSTDIR
   nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = '$INSTDIR\'; $$mine = { param($$names) Get-CimInstance Win32_Process | Where-Object { $$names -contains $$_.Name -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$dir, 'OrdinalIgnoreCase') } }; foreach ($$names in @('quattro-app.exe'), @('quattro.exe')) { & $$mine $$names | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue } }; for ($$i = 0; $$i -lt 50 -and (& $$mine @('quattro-app.exe', 'quattro.exe')); $$i++) { Start-Sleep -Milliseconds 100 }"`
 !macroend

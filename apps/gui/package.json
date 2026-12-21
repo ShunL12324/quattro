@@ -16,6 +16,7 @@
     "check": "node scripts/check.mjs",
     "i18n:types": "node scripts/check-i18n.mjs --write-types",
     "test": "vitest run",
+    "installer-art": "node scripts/installer-art.mjs",
     "layout": "node scripts/layout/run.mjs"
   },
   "dependencies": {

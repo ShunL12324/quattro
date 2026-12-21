@@ -1,52 +1,59 @@
 <!doctype html>
-<!-- Installer artwork (NSIS sidebar 164×314, header 150×57, DMG background 660×400), drawn with the
-     app's logo and wordmark. To change it: open this page over HTTP from the repository root, screenshot
-     each board at its exact size, save the NSIS ones as 24-bit BMP (nsis-*.bmp) and the DMG one as PNG. -->
+<!-- Installer artwork, drawn with the app's logo and wordmark (design/js/lib) in 「银雕」 colours.
+     Rendered by `node scripts/installer-art.mjs` (apps/gui), which screenshots each board at its exact
+     size: the NSIS sidebar and header match the slots of the installer's pages at 100% (Microsoft
+     YaHei UI 9 pt, set in windows/hooks.nsh), so they are drawn 1:1, never stretched out of shape;
+     the DMG background is rendered at 1x and 2x. -->
 <html><head><meta charset="utf-8">
 <style>
-  body { margin: 0; padding: 20px; background: #888; display: grid; gap: 20px; justify-items: start; font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; }
+  body { margin: 0; padding: 20px; background: #777; display: grid; gap: 20px; justify-items: start;
+    font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; }
   .board { position: relative; overflow: hidden; }
-  .dark { background: radial-gradient(120% 90% at 78% 82%, rgba(244,183,64,.20), rgba(244,183,64,0) 55%), linear-gradient(#252420, #0d0d0b); color: #f2f0e9; }
-  #sidebar { width: 164px; height: 314px; }
-  #header { width: 150px; height: 57px; background: #fff; }
+  .dark { color: #dfdfe2; background:
+      radial-gradient(90% 60% at 50% 34%, rgba(255,255,255,.055), rgba(255,255,255,0) 70%),
+      linear-gradient(#1c1c1f, #101012); }
+  .mark, .word { position: absolute; display: flex; justify-content: center; }
+  .mark svg, .word svg { display: block; }
+  .dark .q-arc { stroke: #e6e6e9; }
+  .q-tail, .wm-baton { stroke: #e1a546; }
+  .light .q-arc { stroke: #1a1a1c; }
+  /* NSIS sidebar (welcome and finish pages): 191 × 410 */
+  #sidebar { width: 191px; height: 410px; }
+  /* NSIS header (the other pages, right side of the white strip): 175 × 74 */
+  #header { width: 175px; height: 74px; background: #fff; }
+  /* DMG window content: 660 × 400; Finder puts the icons' centres at (190, 176) and (470, 176) */
   #dmg { width: 660px; height: 400px; }
-  .mark { position: absolute; }
-  .mark svg { display: block; }
-  .mark .q-arc { stroke: #f2f0e9; }
-  .mark .q-tail { stroke: #f4b740; }
-  .light .q-arc { stroke: #202020; }
-  .word { position: absolute; color: #f2f0e9; --signal: #f4b740; }
-  .light .word { color: #202020; --signal: #c98a1c; }
-  .grain { position: absolute; inset: 0; opacity: .05; background-image: radial-gradient(#fff 0.6px, transparent 0.6px); background-size: 3px 3px; }
-  .arrow { position: absolute; left: 0; top: 0; }
-  .arrow path { fill: none; stroke: #f2f0e9; stroke-opacity: .55; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-  .cap { position: absolute; left: 0; right: 0; top: 292px; text-align: center; font-size: 13px; letter-spacing: .02em; color: rgba(242,240,233,.55); }
+  #dmg .slot { position: absolute; top: 176px; width: 152px; height: 152px; margin: -76px 0 0 -76px; border-radius: 34px;
+    background: radial-gradient(closest-side, rgba(255,255,255,.06), rgba(255,255,255,0)); }
+  #dmg .arrow { position: absolute; left: 0; top: 0; }
+  #dmg .arrow path { fill: none; stroke: #b3b3ba; stroke-opacity: .5; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #dmg .cap { position: absolute; left: 0; right: 0; top: 304px; text-align: center; font-size: 12px; letter-spacing: .02em; color: #94949c; }
 </style></head>
 <body>
 <div id="sidebar" class="board dark">
-  <div class="grain"></div>
-  <div class="mark" id="sm" style="left:46px; top:92px"></div>
-  <div class="word" id="sw" style="left:0; right:0; top:182px; display:flex; justify-content:center"></div>
+  <div class="mark" id="sm" style="left:0; right:0; top:120px"></div>
+  <div class="word" id="sw" style="left:0; right:0; top:212px"></div>
 </div>
 <div id="header" class="board light">
-  <div class="mark" id="hm" style="right:12px; top:11px"></div>
+  <div class="mark" id="hm" style="right:22px; top:19px"></div>
 </div>
 <div id="dmg" class="board dark">
-  <div class="grain"></div>
-  <div class="word" id="dw" style="left:0; right:0; top:44px; display:flex; justify-content:center"></div>
+  <div class="word" id="dw" style="left:0; right:0; top:48px"></div>
+  <div class="slot" style="left:190px"></div>
+  <div class="slot" style="left:470px"></div>
   <svg class="arrow" width="660" height="400" viewBox="0 0 660 400">
-    <path d="M262 206 C 300 196, 348 214, 392 203" />
-    <path d="M380 192 Q 389 199 396 203 Q 386 208 379 215" />
+    <path d="M290 176 H370" />
+    <path d="M362 169 L370 176 L362 183" />
   </svg>
   <div class="cap">拖到 Applications 即可安装 · Drag Quattro to Applications</div>
 </div>
-<script src="../../src/design/lib/logo.js"></script>
-<script src="../../src/design/lib/wordmark.js"></script>
+<script src="../../../../design/js/lib/logo.js"></script>
+<script src="../../../../design/js/lib/wordmark.js"></script>
 <script>
   const mark = (size, stroke) => QLogo.mark({ size, variant: "signal", stroke });
-  document.getElementById("sm").innerHTML = mark(72, 5.5);
-  document.getElementById("hm").innerHTML = mark(34, 6.2);
-  document.getElementById("sw").innerHTML = QWordmark.wordmark({ height: 13, accent: "#f4b740" });
-  document.getElementById("dw").innerHTML = QWordmark.wordmark({ height: 16, accent: "#f4b740" });
+  document.getElementById("sm").innerHTML = mark(68, 5.6);
+  document.getElementById("hm").innerHTML = mark(36, 6.2);
+  document.getElementById("sw").innerHTML = QWordmark.wordmark({ height: 12, accent: "#e1a546" });
+  document.getElementById("dw").innerHTML = QWordmark.wordmark({ height: 15, accent: "#e1a546" });
 </script>
 </body></html>
