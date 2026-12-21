@@ -593,7 +593,8 @@ async fn deliver(app: &Arc<App>, ch: &dyn Channel, target: &Target, text: &str, 
                 None => Err(w.offline(&f.computer)),
             };
             return match sent {
-                Ok(()) => Ok(()),
+                Ok(false) => Ok(()),
+                Ok(true) => say(app, ch, &w.outdated(&f.computer)).await,
                 Err(why) => say(app, ch, &w.not_delivered(&remote::label(f), &why)).await,
             };
         }
@@ -653,11 +654,12 @@ fn label(g: &Group) -> String {
     format!("#{} {}", g.id, g.name)
 }
 
-/// A group by `#id`, id or exact name; one on a paired computer by `H.G`. `Err` (the computer's
-/// name) when that computer cannot be reached.
-async fn find_target(app: &App, key: &str) -> Result<Option<Target>, String> {
+/// A group by `#id`, id or exact name; one on a paired computer by `H.G` (and whether that
+/// computer is outdated, `remote::find`). `Err` (the computer's name) when that computer cannot be
+/// reached.
+async fn find_target(app: &App, key: &str) -> Result<Option<(Target, bool)>, String> {
     if let Some((host, group)) = remote::parse_key(key) {
-        return remote::find(app, host, group).await.map(|f| f.map(Target::There));
+        return remote::find(app, host, group).await.map(|f| f.map(|(f, old)| (Target::There(f), old)));
     }
     let key = key.trim().trim_start_matches('#');
     let db = app.db();
@@ -665,7 +667,7 @@ async fn find_target(app: &App, key: &str) -> Result<Option<Target>, String> {
         Ok(id) => db.group(id).ok(),
         Err(_) => db.groups().unwrap_or_default().into_iter().find(|g| g.name == key),
     };
-    Ok(found.map(Target::Here))
+    Ok(found.map(|g| (Target::Here(g), false)))
 }
 
 /// A command (the text after `/`).
@@ -682,7 +684,7 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
         } else {
             rest.split_once(char::is_whitespace).map_or((rest, ""), |(k, t)| (k, t.trim()))
         };
-        let g = match find_target(app, key).await {
+        let (g, outdated) = match find_target(app, key).await {
             Ok(Some(g)) => g,
             Ok(None) => return say(app, ch, &w.no_such_group(key)).await,
             Err(computer) => return say(app, ch, &w.offline(&computer)).await,
@@ -709,6 +711,9 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
                 if let Some(note) = note {
                     reply = format!("{note}\n\n{reply}");
                 }
+                if let (true, Target::There(f)) = (outdated, &g) {
+                    reply = format!("{reply}\n\n{}", w.outdated(&f.computer));
+                }
                 say(app, ch, &reply).await
             }
         };
@@ -716,7 +721,11 @@ async fn command(app: &Arc<App>, ch: &dyn Channel, cmd: &str, m: &Inbound, w: Wo
     match verb.as_str() {
         "list" | "ls" | "l" | "g" | "群" => say(app, ch, &list_text(app, id, w).await?).await,
         "unbind" | "u" | "解绑" => {
-            let target = if rest.is_empty() { focused(app, id)? } else { find_target(app, rest).await.ok().flatten() };
+            let target = if rest.is_empty() {
+                focused(app, id)?
+            } else {
+                find_target(app, rest).await.ok().flatten().map(|(g, _)| g)
+            };
             let Some(g) = target else { return say(app, ch, &w.no_such_group(rest)).await };
             match &g {
                 Target::Here(g) => {
@@ -894,7 +903,11 @@ async fn say(app: &App, ch: &dyn Channel, text: &str) -> Result<()> {
 /// Pushes a group's message to the boss on the group's channel (the lead's `--im`).
 pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pushed> {
     let g = app.db().group(group_id)?;
-    let Some(cid) = g.im_channel.clone() else { return relay_to_device(app, &g, message) };
+    // the boss last wrote from a paired computer's IM: that is where the push goes, whatever channel
+    // the group has here (this one's window and budget were not renewed by that message)
+    let Some(cid) = g.im_channel.clone().filter(|_| boss_device(app, &g).is_none()) else {
+        return relay_to_device(app, &g, message);
+    };
     let ch = app.im.channel(&cid)?;
     let st = app.db().channel_state(&cid)?;
     if st.auth.is_none() || st.stale {
@@ -1158,21 +1171,34 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
 
 // ---------------------------------------------------------------- for the lead's prompt
 
-/// The boss is away on the group's channel: the boss's latest message in the group came from it
-/// (for a group on no channel here: from the IM of a paired computer, crate::im::remote).
+/// The boss is away on IM: the boss's latest message in the group came from the group's channel,
+/// or from the IM of a paired computer (crate::im::remote).
 pub fn boss_away(app: &App, g: &Group) -> bool {
     let Ok(Some(m)) = app.db().last_boss_message(g.id) else { return false };
-    let via = m.meta.as_ref().and_then(|v| v["via"].as_str());
-    match g.im_channel.as_deref() {
-        Some(cid) => via == Some(cid),
-        None => via.is_some() && m.meta.as_ref().is_some_and(|v| v["device_id"].is_i64()),
+    if from_device(&m).is_some() {
+        return true;
     }
+    let via = m.meta.as_ref().and_then(|v| v["via"].as_str());
+    g.im_channel.as_deref().is_some_and(|cid| via == Some(cid))
+}
+
+/// The paired computer and channel a boss's message was written on (crate::im::remote).
+pub fn from_device(m: &Message) -> Option<(i64, String)> {
+    let meta = m.meta.as_ref()?;
+    Some((meta["device_id"].as_i64()?, meta["via"].as_str()?.to_string()))
+}
+
+/// The paired computer and channel the boss's latest message in the group was written on.
+fn boss_device(app: &App, g: &Group) -> Option<(i64, String)> {
+    app.db().last_boss_message(g.id).ok().flatten().as_ref().and_then(from_device)
 }
 
 /// The channel block of the lead's wake prompt: where the boss is reachable, and whether the
 /// boss is away on it (then the boss sees only what is pushed).
 pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
-    let Some(cid) = g.im_channel.as_deref() else { return device_block(app, g) };
+    let Some(cid) = g.im_channel.as_deref().filter(|_| boss_device(app, g).is_none()) else {
+        return device_block(app, g);
+    };
     let ch = app.im.channel(cid).ok()?;
     let away = boss_away(app, g);
     let db = app.db();
@@ -1538,6 +1564,41 @@ mod tests {
             let answer = host.db().last_boss_message(1).unwrap().unwrap();
             assert_eq!(answer.answer.map(|a| (a.ask, a.choice)), Some((asked.id, "B".into())));
 
+            // the same held push coming twice while the first is on its way is pushed once
+            let api = crate::remote::guest::hosts(&guest).into_iter().find_map(|(_, _, a)| a).unwrap();
+            let m = host.post(1, "lead", "pushed once", &report).unwrap();
+            let item = serde_json::json!({ "kind": "im", "group": 1, "message": m.id, "via": "wechat" });
+            let id = host.db().relay_hold(1, &item).unwrap();
+            let ev = serde_json::json!({ "kind": "relay", "id": id, "item": item });
+            remote::relayed(guest.clone(), api.clone(), ev.clone());
+            remote::relayed(guest.clone(), api.clone(), ev.clone());
+            assert!(until(&|| host.db().relay_held(1).unwrap().is_empty()).await);
+            remote::relayed(guest.clone(), api.clone(), ev);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let times = fake.sent.lock().unwrap().iter().filter(|t| t.contains("pushed once")).count();
+            assert_eq!(times, 1, "pushed once");
+
+            // one that can never be pushed (the message is gone there) is taken off, not retried
+            let item = serde_json::json!({ "kind": "im", "group": 1, "message": 99_999, "via": "wechat" });
+            let id = host.db().relay_hold(1, &item).unwrap();
+            remote::relayed(guest.clone(), api.clone(), serde_json::json!({ "kind": "relay", "id": id, "item": item }));
+            assert!(until(&|| host.db().relay_held(1).unwrap().is_empty()).await, "dropped");
+
+            // a group on the host's own channel: the boss's latest message (from here) decides
+            host.db().set_group_channel(1, Some("wechat")).unwrap();
+            say("from here again").await;
+            let g = host.db().group(1).unwrap();
+            assert!(boss_away(&host, &g));
+            assert!(
+                prompt_block(&host, &g).unwrap().contains("on the paired computer guest"),
+                "{:?}",
+                prompt_block(&host, &g)
+            );
+            let m = host.post(1, "lead", "back to you", &report).unwrap();
+            assert_eq!(m.meta.as_ref().unwrap()["im_device"], 1);
+            assert_eq!(push(&host, 1, &m).await.unwrap(), Pushed::Relayed, "not the host's own channel");
+            assert!(until(&|| last().contains("back to you")).await);
+
             // a computer that is not reachable: the boss is told, nothing is sent
             {
                 let db = guest.db();
@@ -1551,6 +1612,19 @@ mod tests {
             assert_eq!(last(), "No group \"7.3\".");
         });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = None);
+    }
+
+    /// A paired computer from before this (its `GET /groups` has no `working`) is told apart.
+    #[test]
+    fn an_outdated_paired_computer_is_known() {
+        let new = vec![serde_json::json!({ "id": 3, "name": "app", "waiting": 1, "working": 2 })];
+        let old = vec![serde_json::json!({ "id": 3, "name": "app", "waiting": 1 })];
+        assert!(!remote::outdated(&new) && remote::outdated(&old) && !remote::outdated(&[]));
+        let (f, working, waiting) = remote::groups_of(2, "Mac", &new).remove(0);
+        assert_eq!((remote::label(&f), working, waiting), ("#2.3 app @ Mac".to_string(), Some(2), 1));
+        assert_eq!(remote::groups_of(2, "Mac", &old)[0].1, None);
+        assert_eq!(remote::parse_key("2.3"), Some((2, 3)));
+        assert_eq!(remote::parse_key("23"), None);
     }
 
     /// Held pushes from a paired computer go out with the rest, labelled with where they come from.

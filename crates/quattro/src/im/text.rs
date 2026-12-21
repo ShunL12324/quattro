@@ -141,6 +141,15 @@ impl Words {
         if self.zh { format!("{computer}：现在连不上") } else { format!("{computer}: not reachable now") }
     }
 
+    /// A paired computer on a version whose lead cannot push back here.
+    pub fn outdated(&self, computer: &str) -> String {
+        if self.zh {
+            format!("{computer} 需要更新到新版，那边的回复才能推回微信")
+        } else {
+            format!("{computer} needs the new version before its replies can come back here")
+        }
+    }
+
     pub fn not_delivered(&self, group: &str, why: &str) -> String {
         if self.zh { format!("没有送到 {group}：{why}") } else { format!("Not delivered to {group}: {why}") }
     }
