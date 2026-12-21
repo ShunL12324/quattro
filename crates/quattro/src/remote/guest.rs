@@ -68,6 +68,121 @@ pub(super) fn links(app: &App) -> Vec<(HostEntry, Option<reqwest::Client>, bool)
         .collect()
 }
 
+/// A paired host's API as other parts of this daemon use it (crate::im::remote): paths are under
+/// its `/api`, requests go with this computer's device token over the pinned connection.
+#[derive(Clone)]
+pub struct HostApi {
+    pub id: i64,
+    pub name: String,
+    entry: HostEntry,
+    client: reqwest::Client,
+}
+
+/// Every paired host: (id, name, its API while it is online).
+pub fn hosts(app: &App) -> Vec<(i64, String, Option<HostApi>)> {
+    let mut out: Vec<_> = links(app)
+        .into_iter()
+        .map(|(h, client, online)| {
+            let api = client.filter(|_| online).map(|client| HostApi {
+                id: h.id,
+                name: h.name.clone(),
+                entry: h.clone(),
+                client,
+            });
+            (h.id, h.name, api)
+        })
+        .collect();
+    out.sort_by_key(|(id, ..)| *id);
+    out
+}
+
+/// The host answered and refused (a 4xx): asking again gets the same answer.
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Marks a delivery as being taken now: false when it already is (the same item again, from a
+/// reconnect, while the first is still on its way).
+pub fn taking(app: &App, receipt: &str) -> bool {
+    app.remote.guest_rt().receiving.insert(receipt.to_string())
+}
+
+pub fn taken(app: &App, receipt: &str) {
+    app.remote.guest_rt().receiving.remove(receipt);
+}
+
+impl HostApi {
+    fn url(&self, path: &str) -> String {
+        format!("https://{}/api{path}", self.entry.address)
+    }
+
+    async fn answer(res: reqwest::Response) -> Result<reqwest::Response> {
+        if res.status().is_success() {
+            return Ok(res);
+        }
+        let status = res.status();
+        let v: Value = res.json().await.unwrap_or_default();
+        let msg = v["error"].as_str().map_or_else(|| status.to_string(), String::from);
+        if status.is_client_error() {
+            return Err(Refused(msg).into());
+        }
+        Err(anyhow!(msg))
+    }
+
+    pub async fn get<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let req = self.client.get(self.url(path)).bearer_auth(&self.entry.token).timeout(Duration::from_secs(15));
+        Ok(Self::answer(req.send().await?).await?.json().await?)
+    }
+
+    pub async fn post(&self, path: &str, body: &Value) -> Result<Value> {
+        let req =
+            self.client.post(self.url(path)).bearer_auth(&self.entry.token).json(body).timeout(Duration::from_secs(30));
+        Ok(Self::answer(req.send().await?).await?.json().await?)
+    }
+
+    /// A file into a group's attachments there: the path it got.
+    pub async fn upload(&self, group: i64, name: &str, bytes: Vec<u8>) -> Result<String> {
+        let q: String = form_urlencoded::byte_serialize(name.as_bytes()).collect();
+        let req = self
+            .client
+            .post(self.url(&format!("/groups/{group}/attachments?name={q}")))
+            .bearer_auth(&self.entry.token)
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .body(bytes)
+            .timeout(Duration::from_secs(150));
+        let v: Value = Self::answer(req.send().await?).await?.json().await?;
+        v["path"].as_str().map(String::from).ok_or_else(|| anyhow!("the other computer kept no path"))
+    }
+
+    /// A file's bytes (`path` with its query); `None` when it is larger than `max`.
+    pub async fn bytes(&self, path: &str, max: u64) -> Result<Option<Vec<u8>>> {
+        let req = self.client.get(self.url(path)).bearer_auth(&self.entry.token).timeout(Duration::from_secs(150));
+        let res = Self::answer(req.send().await?).await?;
+        if res.content_length().is_some_and(|l| l > max) {
+            return Ok(None);
+        }
+        let bytes = res.bytes().await?;
+        Ok((bytes.len() as u64 <= max).then(|| bytes.to_vec()))
+    }
+
+    /// Tells the host a message it held for this computer was taken (crate::remote::relay).
+    pub async fn ack(&self, id: i64) -> Result<()> {
+        self.post(&format!("/relay/{id}/ack"), &json!({})).await.map(|_| ())
+    }
+
+    /// Identifies a delivery from this host across restarts.
+    pub fn receipt(&self, what: &str) -> String {
+        format!("{}:{what}", self.entry.fingerprint)
+    }
+}
+
 pub fn list(app: &App) -> Value {
     let mut v: Vec<View> = app.remote.guest_rt().hosts.values().map(|l| l.view.clone()).collect();
     v.sort_by_key(|h| h.id);
@@ -368,7 +483,11 @@ async fn events(
             if let Some(data) = line.trim_end().strip_prefix("data:")
                 && let Ok(event) = serde_json::from_str::<Value>(data.trim_start())
             {
-                if event["kind"] == "relay" {
+                if event["kind"] == "relay" && event["item"]["kind"] == "im" {
+                    // a push for the boss on this computer's IM channel (crate::im::remote)
+                    let api = HostApi { id: h.id, name: h.name.clone(), entry: h.clone(), client: client.clone() };
+                    crate::im::remote::relayed(app.clone(), api, event);
+                } else if event["kind"] == "relay" {
                     // a message from a group there for a group here (crate::remote::relay)
                     super::relay::receive(app.clone(), h.clone(), client.clone(), event, cancel.clone());
                 } else {

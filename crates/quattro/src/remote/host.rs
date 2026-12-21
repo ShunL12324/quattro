@@ -732,12 +732,14 @@ fn no() -> Response {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    struct Pair {
-        host: Arc<App>,
-        guest: Arc<App>,
+    /// A host and a guest paired over a real TLS link (each with a group `g` and its lead), and
+    /// the guest's local API at `base`.
+    pub(crate) struct Pair {
+        pub(crate) host: Arc<App>,
+        pub(crate) guest: Arc<App>,
         base: String,
         cancel: CancellationToken,
     }
@@ -750,7 +752,7 @@ mod tests {
 
     // Drop the runtime (all listeners, SSE tasks, and their SQLite handles) before
     // removing the test directory. Windows refuses to delete an open database.
-    fn with_pair<F: Future<Output = ()>>(test: impl FnOnce(Pair) -> F) {
+    pub(crate) fn with_pair<F: Future<Output = ()>>(test: impl FnOnce(Pair) -> F) {
         let home = tempfile::tempdir().unwrap();
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(async { test(paired(home.path()).await).await });
