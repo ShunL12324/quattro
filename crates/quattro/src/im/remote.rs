@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::channel::Channel;
@@ -45,6 +45,9 @@ pub fn api(app: &App, host: i64) -> Option<HostApi> {
     guest::hosts(app).into_iter().find(|(id, ..)| *id == host).and_then(|(.., api)| api)
 }
 
+/// How long `/list` waits for a paired computer: a slow one is shown as not reachable.
+const LIST_WAIT: Duration = Duration::from_secs(5);
+
 /// A paired computer's groups as `/list` shows them.
 pub struct Listed {
     pub computer: String,
@@ -52,48 +55,60 @@ pub struct Listed {
     pub groups: Option<Vec<(RemoteFocus, Option<usize>, i64)>>,
 }
 
-/// Every paired computer with its groups: (group, members working, decisions waiting).
-pub async fn list(app: &App) -> Vec<Listed> {
-    let mut out = vec![];
-    for (host, computer, api) in guest::hosts(app) {
-        let groups = match api {
-            Some(api) => api.get::<Vec<Value>>("/groups").await.ok().map(|gs| {
-                gs.iter()
-                    .filter_map(|g| {
-                        let f = RemoteFocus {
-                            host,
-                            group: g["id"].as_i64()?,
-                            name: g["name"].as_str()?.to_string(),
-                            computer: computer.clone(),
-                        };
-                        // (`working` is reported by versions that know this; older ones leave it out)
-                        let working = g["working"].as_u64().map(|n| n as usize);
-                        Some((f, working, g["waiting"].as_i64().unwrap_or(0)))
-                    })
-                    .collect()
-            }),
-            None => None,
-        };
-        out.push(Listed { computer, groups });
-    }
-    out
+/// A computer's groups as its `GET /groups` gives them: (group, members working, decisions waiting).
+pub(super) fn groups_of(host: i64, computer: &str, gs: &[Value]) -> Vec<(RemoteFocus, Option<usize>, i64)> {
+    gs.iter()
+        .filter_map(|g| {
+            let f = RemoteFocus {
+                host,
+                group: g["id"].as_i64()?,
+                name: g["name"].as_str()?.to_string(),
+                computer: computer.to_string(),
+            };
+            let working = g["working"].as_u64().map(|n| n as usize);
+            Some((f, working, g["waiting"].as_i64().unwrap_or(0)))
+        })
+        .collect()
 }
 
-/// The group `H.G`: `Ok(None)` when the computer has no such group; an error when it cannot be
-/// reached (or is not paired).
-pub async fn find(app: &App, host: i64, group: i64) -> Result<Option<RemoteFocus>, String> {
+/// A computer running a version from before groups were used from another computer's IM (its
+/// `GET /groups` has no `working`): it takes the boss's messages, but its lead's pushes do not
+/// come back here.
+pub(super) fn outdated(gs: &[Value]) -> bool {
+    gs.first().is_some_and(|g| g.get("working").is_none())
+}
+
+/// Every paired computer with its groups, asked all at once.
+pub async fn list(app: &App) -> Vec<Listed> {
+    let ask = guest::hosts(app).into_iter().map(|(host, computer, api)| async move {
+        let groups = match api {
+            Some(api) => tokio::time::timeout(LIST_WAIT, api.get::<Vec<Value>>("/groups"))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .map(|gs| groups_of(host, &computer, &gs)),
+            None => None,
+        };
+        Listed { computer, groups }
+    });
+    futures_util::future::join_all(ask).await
+}
+
+/// The group `H.G`, and whether that computer runs an outdated version (see [`outdated`]).
+/// `Ok(None)` when the computer has no such group; the computer's name when it cannot be reached.
+pub async fn find(app: &App, host: i64, group: i64) -> Result<Option<(RemoteFocus, bool)>, String> {
     let Some((_, computer, api)) = guest::hosts(app).into_iter().find(|(id, ..)| *id == host) else {
         return Ok(None);
     };
     let Some(api) = api else { return Err(computer) };
-    match api.get::<Value>(&format!("/groups/{group}")).await {
-        Ok(v) => Ok(v["group"]["name"].as_str().map(|name| RemoteFocus { host, group, name: name.into(), computer })),
-        Err(_) => Ok(None),
-    }
+    let Ok(gs) = api.get::<Vec<Value>>("/groups").await else { return Err(computer) };
+    let found = groups_of(host, &computer, &gs).into_iter().find(|(f, ..)| f.group == group);
+    Ok(found.map(|(f, ..)| (f, outdated(&gs))))
 }
 
 /// The boss's message into the group there: files uploaded first, a letter answering the one
-/// decision waiting there (as for groups here).
+/// decision waiting there (as for groups here). True when that computer is outdated (its lead's
+/// pushes will not come back here).
 pub async fn deliver(
     api: &HostApi,
     f: &RemoteFocus,
@@ -101,7 +116,7 @@ pub async fn deliver(
     files: Vec<(String, Vec<u8>)>,
     via: &str,
     voice: bool,
-) -> Result<()> {
+) -> Result<bool> {
     let mut paths = vec![];
     for (name, bytes) in files {
         paths.push(api.upload(f.group, &name, bytes).await?);
@@ -115,7 +130,8 @@ pub async fn deliver(
         body["choice"] = json!(letter);
         body["text"] = json!(rest);
     }
-    api.post(&format!("/groups/{}/messages", f.group), &body).await.map(|_| ())
+    api.post(&format!("/groups/{}/messages", f.group), &body).await?;
+    Ok(api.get::<Vec<Value>>("/groups").await.is_ok_and(|gs| outdated(&gs)))
 }
 
 async fn open_asks(api: &HostApi, group: i64) -> Result<Vec<Message>> {
@@ -144,38 +160,70 @@ pub async fn status(api: &HostApi, f: &RemoteFocus, w: Words) -> Result<Vec<Stri
 // ---------------------------------------------------------------- pushes held for this computer
 
 /// A push the host held for this computer (`{kind: "im", group, message, via}` on its event
-/// stream): pushed (or held here), then taken off the host's queue. A failure leaves it there; it
-/// comes again when the link reconnects.
+/// stream): pushed (or held here), then taken off the host's queue. The same item coming again
+/// while it is on its way (a reconnect sends what is not taken yet) is skipped. One that can never
+/// be pushed (its group or message is gone there, no such channel here) is taken off too; any other
+/// failure leaves it there, to come again when the link reconnects.
 pub fn relayed(app: Arc<App>, api: HostApi, ev: Value) {
     let Some(id) = ev["id"].as_i64() else { return };
     let receipt = api.receipt(&format!("im:{id}:{}", ev["item"]["message"]));
+    if !guest::taking(&app, &receipt) {
+        return;
+    }
     tokio::spawn(async move {
         let item = &ev["item"];
         for attempt in 0..3 {
             match take(&app, &api, item, &receipt).await {
                 Ok(()) => {
                     let _ = api.ack(id).await;
-                    return;
+                    break;
+                }
+                Err(e) if never(&e) => {
+                    eprintln!("quattro: a push from {} cannot be pushed: {e:#}", api.name);
+                    let _ = api.ack(id).await;
+                    break;
                 }
                 Err(e) if attempt == 2 => eprintln!("quattro: a push from {}: {e:#}", api.name),
                 Err(_) => tokio::time::sleep(Duration::from_secs(5 << attempt)).await,
             }
         }
+        guest::taken(&app, &receipt);
     });
+}
+
+/// Why a held push can never be pushed: asking again gives the same answer.
+#[derive(Debug)]
+struct Never(&'static str);
+
+impl std::fmt::Display for Never {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for Never {}
+
+fn never(e: &anyhow::Error) -> bool {
+    e.is::<Never>() || e.is::<guest::Refused>()
 }
 
 async fn take(app: &Arc<App>, api: &HostApi, item: &Value, receipt: &str) -> Result<()> {
     if app.db().relay_received(receipt)? {
         return Ok(());
     }
-    let group = item["group"].as_i64().context("no group")?;
-    let message = item["message"].as_i64().context("no message")?;
-    let via = item["via"].as_str().context("no channel")?;
+    let (Some(group), Some(message), Some(via)) =
+        (item["group"].as_i64(), item["message"].as_i64(), item["via"].as_str())
+    else {
+        return Err(Never("not a push").into());
+    };
+    if app.im.channel(via).is_err() {
+        return Err(Never("no such channel here").into());
+    }
     let detail: Value = api.get(&format!("/groups/{group}")).await?;
-    let name = detail["group"]["name"].as_str().context("no such group there")?.to_string();
+    let name = detail["group"]["name"].as_str().ok_or(Never("no such group there"))?.to_string();
     let f = RemoteFocus { host: api.id, group, name, computer: api.name.clone() };
     let page: Vec<Message> = api.get(&format!("/groups/{group}/messages?before={}&limit=1", message + 1)).await?;
-    let m = page.into_iter().find(|m| m.id == message).context("the message is gone there")?;
+    let m = page.into_iter().find(|m| m.id == message).ok_or(Never("the message is gone there"))?;
     push(app, via, &f, Some(api), &m).await?;
     app.db().mark_relay_received(receipt)
 }

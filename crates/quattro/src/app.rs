@@ -439,11 +439,21 @@ impl App {
                 if !members.iter().any(|m| m.name == sender && m.is_lead) {
                     bail!("only the lead messages the boss on IM; report to @lead");
                 }
-                // (on no channel here: pushed by the paired computer the boss last wrote from, crate::im::remote)
-                if let Some(c) = db.group(group_id)?.im_channel {
-                    extra.meta = Some(json!({ "im": c }));
-                } else if let Some((device, c)) = db.boss_im_device(group_id)? {
-                    extra.meta = Some(json!({ "im": c, "im_device": device }));
+                // the boss's latest message from a paired computer's IM sends it there; else the
+                // group's channel here; else the paired computer the boss last wrote from
+                // (crate::im::remote, crate::im::push)
+                let last = db.last_boss_message(group_id)?.as_ref().and_then(crate::im::from_device);
+                let to = match (last, db.group(group_id)?.im_channel) {
+                    (Some(d), _) => Some((Some(d.0), d.1)),
+                    (None, Some(c)) => Some((None, c)),
+                    (None, None) => db.boss_im_device(group_id)?.map(|(d, c)| (Some(d), c)),
+                };
+                if let Some((device, c)) = to {
+                    let mut meta = json!({ "im": c });
+                    if let Some(d) = device {
+                        meta["im_device"] = json!(d);
+                    }
+                    extra.meta = Some(meta);
                 }
             }
             let extra = &extra;

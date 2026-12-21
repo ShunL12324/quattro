@@ -96,6 +96,28 @@ pub fn hosts(app: &App) -> Vec<(i64, String, Option<HostApi>)> {
     out
 }
 
+/// The host answered and refused (a 4xx): asking again gets the same answer.
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Marks a delivery as being taken now: false when it already is (the same item again, from a
+/// reconnect, while the first is still on its way).
+pub fn taking(app: &App, receipt: &str) -> bool {
+    app.remote.guest_rt().receiving.insert(receipt.to_string())
+}
+
+pub fn taken(app: &App, receipt: &str) {
+    app.remote.guest_rt().receiving.remove(receipt);
+}
+
 impl HostApi {
     fn url(&self, path: &str) -> String {
         format!("https://{}/api{path}", self.entry.address)
@@ -107,7 +129,11 @@ impl HostApi {
         }
         let status = res.status();
         let v: Value = res.json().await.unwrap_or_default();
-        Err(anyhow!("{}", v["error"].as_str().map_or_else(|| status.to_string(), String::from)))
+        let msg = v["error"].as_str().map_or_else(|| status.to_string(), String::from);
+        if status.is_client_error() {
+            return Err(Refused(msg).into());
+        }
+        Err(anyhow!(msg))
     }
 
     pub async fn get<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T> {
