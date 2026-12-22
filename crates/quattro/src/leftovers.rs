@@ -8,6 +8,11 @@
 //! Codex app-server). What the engine itself keeps for the session (its MCP servers, its shells)
 //! is not a leftover: a process counts only when a shell stands between it and the session, or
 //! when whatever started it is gone (it was detached).
+//!
+//! Quattro's own processes never count, nor what they keep, whoever's turn started them and
+//! whatever started them: the engines' sessions and the hosts they run in (`claude daemon run` and
+//! its pty hosts, which one turn starts for every member's session; `codex app-server`; `agy acp`),
+//! and the installed app with its webviews. Only a tool command under them (a shell between) is.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -215,29 +220,51 @@ pub fn found_older(procs: &[Proc], group_id: i64, before: u64) -> HashMap<String
     out
 }
 
-/// An engine's own process: a session started in the background has no parent left either.
+/// An engine's process: a session, or a host the engine keeps for sessions (`claude daemon run`,
+/// `claude --bg-pty-host`, `codex app-server`, `agy acp` and what they start themselves).
 fn is_engine(p: &Proc) -> bool {
     crate::model::ENGINES.contains(&p.name.as_str())
         || (p.name == "node" && ["claude", "codex"].iter().any(|e| p.cmd.contains(e)))
 }
 
+/// The installed desktop app (its webviews are its children). A copy run from elsewhere (a test
+/// build a member unpacked) is not it.
+fn is_installed_app(p: &Proc) -> bool {
+    if p.name != "quattro-app" {
+        return false;
+    }
+    let path = p.cmd.to_lowercase().replace('\\', "/");
+    ["/appdata/local/quattro/", "/program files/quattro/", "/applications/quattro.app/"]
+        .iter()
+        .any(|d| path.contains(d))
+}
+
+/// Quattro's own: nothing it is or keeps is a leftover (see the module docs).
+fn is_own(p: &Proc) -> bool {
+    is_engine(p) || is_installed_app(p)
+}
+
 /// Up its tagged ancestors: a shell on the way means a tool command started it; whatever started
-/// it gone (detached; on macOS adopted by launchd) means nobody else will end it, unless the top is
-/// the engine's session itself; reaching an untagged process first means it is the engine's own
-/// (the session, its MCP servers).
+/// it gone (detached; on macOS adopted by launchd) means nobody else will end it; reaching one of
+/// Quattro's own processes, or an untagged one, first means it is theirs (a session's MCP servers,
+/// the app's webviews).
 fn left_behind(p: &Proc, by_pid: &HashMap<u32, &Proc>) -> bool {
+    if is_own(p) {
+        return false;
+    }
     let mut child = p;
     for _ in 0..64 {
         let parent = child.parent.and_then(|pp| by_pid.get(&pp).copied());
         let Some(parent) = parent.filter(|a| a.start <= child.start && a.pid > 1) else {
             // its parent is gone (or the pid was reused since, or it is init/launchd)
-            return !is_engine(child);
+            return true;
         };
         if is_shell(&parent.name) {
             return true;
         }
-        // an untagged process stops the walk, one whose environment cannot be read is looked through
-        if parent.tag.is_none() && parent.env_known {
+        // Quattro's own or an untagged process stops the walk; one whose environment cannot be
+        // read (another user's, a forked Git Bash) is looked through
+        if is_own(parent) || (parent.tag.is_none() && parent.env_known) {
             return false;
         }
         child = parent;
@@ -387,6 +414,39 @@ mod tests {
             temp: None,
         };
         assert_eq!(l.open(), ["node (pid 7, running 40 min)", "qshot loop in iTerm on mac (undo: pkill -f qshot)"]);
+    }
+
+    /// Quattro's own processes are nobody's leftovers, whichever member's turn started them: a
+    /// member's session resumed under the `claude --bg` host another member's turn started (itself
+    /// launched through WMI, a process whose environment cannot be read), the hosts, `agy acp`, the
+    /// Codex app-server, the installed app and its webviews. What a tool shell under them started
+    /// still is, and so is a test copy of the app.
+    #[test]
+    fn quattros_own_processes_are_nobodys_leftovers() {
+        let cmd = |p: Proc, cmd: &str| Proc { cmd: cmd.into(), ..p };
+        let procs = vec![
+            Proc { env_known: false, ..p(5, 4, 50, "wmiprvse", None) },
+            cmd(p(31, 5, 300, "claude", Some("iris")), "claude.exe daemon run --origin transient"),
+            cmd(p(32, 31, 310, "claude", Some("iris")), "claude.exe --bg-pty-host pipe 200 50"),
+            cmd(p(33, 32, 320, "claude", Some("kai")), "claude.exe --resume s.jsonl --name quattro · g · kai"),
+            p(34, 33, 330, "mcp-server", Some("kai")), // the session's own MCP server
+            p(35, 33, 340, "bash", Some("kai")),       // a tool shell …
+            p(36, 35, 350, "node", Some("kai")),       // … and the dev server it left
+            cmd(p(40, 99, 400, "agy", Some("mira")), "agy.exe acp --dangerously-skip-permissions"),
+            p(41, 40, 410, "agy", Some("mira")), // what agy starts itself
+            cmd(p(50, 98, 500, "codex", Some("stella")), "codex.exe app-server --listen ws://127.0.0.1:1"),
+            cmd(p(60, 97, 600, "quattro-app", Some("iris")), r"C:\Users\b\AppData\Local\Quattro\quattro-app.exe"),
+            p(61, 60, 610, "msedgewebview2", Some("iris")),
+            cmd(p(70, 96, 700, "quattro-app", Some("tess")), r"C:\Users\b\AppData\Local\Temp\t\quattro-app.exe"),
+            p(71, 70, 710, "msedgewebview2", Some("tess")),
+        ];
+        let found = found(&procs, 2, 1000);
+        let pids = |m: &str| found.get(m).map(|v| v.iter().map(|f| f.pid).collect::<Vec<_>>()).unwrap_or_default();
+        assert_eq!(pids("kai"), [36], "only the dev server");
+        assert_eq!(pids("iris"), Vec::<u32>::new(), "the claude host and the installed app are Quattro's");
+        assert_eq!(pids("mira"), Vec::<u32>::new());
+        assert_eq!(pids("stella"), Vec::<u32>::new());
+        assert_eq!(pids("tess"), [70, 71], "a test copy of the app is a leftover");
     }
 
     /// The scan reads this process's own tag (run with QUATTRO_GROUP/QUATTRO_MEMBER set).
