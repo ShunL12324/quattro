@@ -785,4 +785,75 @@ export const SCENARIOS = [
       return out;
     },
   },
+  {
+    // #923: complex Markdown tables (many columns, inline code, #card chips, links, long URLs,
+    // CJK+English) in both member messages, boss own bubbles, and 知识 documents never overlap cells
+    // or overflow their containers, including at larger chat font sizes.
+    name: "chat & library: complex markdown tables",
+    run: async ({ page, snap }) => {
+      const out = [];
+      const history = page.locator(".history:visible").first();
+      const complex = page.locator(".md-table").filter({ hasText: "Chat Markdown" }).first();
+      await complex.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(250);
+      out.push(...(await snap(await checks(page, [...all(".conversation"), ["tables", ".conversation"]]))));
+
+      // scroll the wide table horizontally to its right edge and re-check cell containment
+      await complex.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      await page.waitForTimeout(150);
+      out.push(...(await snap(await checks(page, [...all(".conversation"), ["tables", ".conversation"]]))));
+      await complex.evaluate((el) => {
+        el.scrollLeft = 0;
+      });
+
+      // boss own message bubble containing a multi-column table must stay inside .stream
+      const bossTable = page.locator(".message.own .md-table").first();
+      await bossTable.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(200);
+      out.push(...(await snap(await checks(page, [...all(".conversation"), ["tables", ".conversation"]]))));
+
+      // verify larger chat font (20px) re-measures virtual rows cleanly with no row overlap
+      await page.evaluate(() => document.documentElement.style.setProperty("--text-chat", "20px"));
+      await page.waitForTimeout(250);
+      const rowOverlap = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".stream > .vrow")];
+        for (let i = 0; i + 1 < rows.length; i++) {
+          const a = rows[i].getBoundingClientRect();
+          const b = rows[i + 1].getBoundingClientRect();
+          if (a.bottom > b.top + 1) return { i, px: Math.round(a.bottom - b.top) };
+        }
+        return null;
+      });
+      if (rowOverlap)
+        out.push({
+          check: "table row measure",
+          detail: `at 20px chat font, .vrow ${rowOverlap.i} overlaps next row by ${rowOverlap.px} px`,
+        });
+      out.push(...(await snap(await checks(page, [["tables", ".conversation"]]))));
+      await page.evaluate(() => document.documentElement.style.removeProperty("--text-chat"));
+      await page.waitForTimeout(150);
+
+      // library document (.doc-text) with complex 6-col and 8-col tables
+      await tab(page, "知识");
+      const folder = page.locator(".library-folder:visible > summary").filter({ hasText: "规范" }).first();
+      const open = await folder.evaluate((s) => s.parentElement?.hasAttribute("open"));
+      if (!open) {
+        await folder.click();
+        await page.waitForTimeout(200);
+      }
+      await page.locator(".document:visible").filter({ hasText: "表格样本" }).first().click();
+      await page.locator(".doc-reader .md-table").first().waitFor({ timeout: 5000 });
+      await page.waitForTimeout(250);
+      out.push(...(await snap(await checks(page, [...all(".sheet-dialog"), ["tables", ".sheet-dialog"]]))));
+
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(250);
+      await tab(page, "任务");
+      await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(200);
+      return out;
+    },
+  },
 ];

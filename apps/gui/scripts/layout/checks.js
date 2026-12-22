@@ -7,6 +7,9 @@
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth)
       return false;
+    // Closed <details> clips its body via ::details-content (block-size: 0), leaving child rects non-zero.
+    const det = el.closest("details:not([open])");
+    if (det && !el.closest("summary")) return false;
     for (let n = el; n && n !== document.body; n = n.parentElement) {
       const c = getComputedStyle(n);
       if (c.visibility === "hidden" || c.opacity === "0" || c.display === "none") return false;
@@ -78,14 +81,29 @@
       }
       // text outside the nearest ancestor that clips or paints a surface
       const t = ink(el);
+      if (el.matches("td, th")) {
+        const er = el.getBoundingClientRect();
+        if (t.right > er.right + 1 || t.left < er.left - 1) {
+          if (!ellipsis(el, c))
+            out.push({
+              check: "overflows",
+              detail: `${name(el)} sticks out of its own cell by ${Math.round(Math.max(t.right - er.right, er.left - t.left))} px`,
+              box: box(er, 4),
+            });
+        }
+        continue;
+      }
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
         const pc = getComputedStyle(p);
+        const scrollsX = /auto|scroll/.test(pc.overflowX) && p.scrollWidth > p.clientWidth + 1;
         const surface =
+          p.matches("td, th") ||
           clips(pc) ||
           pc.backgroundColor !== "rgba(0, 0, 0, 0)" ||
           pc.borderTopWidth !== "0px" ||
           pc.boxShadow !== "none";
         if (!surface) continue;
+        if (scrollsX) break;
         const pr = p.getBoundingClientRect();
         if (t.right > pr.right + 1 || t.left < pr.left - 1) {
           if (!ellipsis(el, c))
@@ -115,13 +133,31 @@
           !/absolute|fixed|sticky/.test(c.position) && c.display !== "contents" && !k.matches("[data-layout-ignore]")
         );
       });
+      // Wrapped inline siblings share a bounding box across lines without overlapping on any line:
+      // compare actual fragment rects for inline elements.
+      const rects = (el) => {
+        if (getComputedStyle(el).display === "inline") {
+          const rs = [...el.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
+          if (rs.length) return rs;
+        }
+        return [el.getBoundingClientRect()];
+      };
       for (let i = 0; i < kids.length; i++)
         for (let j = i + 1; j < kids.length; j++) {
-          const a = kids[i].getBoundingClientRect();
-          const b = kids[j].getBoundingClientRect();
-          const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-          const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-          if (w > 1 && h > 1) {
+          let hit = null;
+          for (const a of rects(kids[i])) {
+            for (const b of rects(kids[j])) {
+              const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (w > 1 && h > 1) {
+                hit = { a, b, w, h };
+                break;
+              }
+            }
+            if (hit) break;
+          }
+          if (hit) {
+            const { a, b, w, h } = hit;
             const key = name(kids[i]) + "|" + name(kids[j]);
             if (seen.has(key)) continue;
             seen.add(key);
@@ -377,6 +413,94 @@
     return out;
   }
 
+  /** Markdown tables: wrapper stays inside its text/document container, rows and cells never
+   *  overlap each other, and no text or inline chip/code/link paints outside its own cell box. */
+  function tables(els) {
+    const out = [];
+    for (const root of els) {
+      for (const wrap of root.querySelectorAll(".md-table")) {
+        if (!visible(wrap)) continue;
+        const wr = wrap.getBoundingClientRect();
+        const host = wrap.closest(".text, .md, .doc-text, .decision-body");
+        if (host) {
+          const hr = host.getBoundingClientRect();
+          if (wr.right > hr.right + 1 || wr.left < hr.left - 1)
+            out.push({
+              check: "table bounds",
+              detail: `.md-table sticks out of ${name(host)} by ${Math.round(Math.max(wr.right - hr.right, hr.left - wr.left))} px`,
+              box: box(wr, 4),
+            });
+        }
+        const stream = wrap.closest(".stream");
+        if (stream) {
+          const sr = stream.getBoundingClientRect();
+          const msg = wrap.closest(".message");
+          const mr = msg?.getBoundingClientRect();
+          if (mr && (mr.left < sr.left - 1 || mr.right > sr.right + 1))
+            out.push({
+              check: "table bounds",
+              detail: `${name(msg)} with table sticks out of .stream by ${Math.round(Math.max(sr.left - mr.left, mr.right - sr.right))} px`,
+              box: box(mr, 4),
+            });
+        }
+        const tbl = wrap.querySelector("table");
+        if (!tbl) continue;
+        const rows = [...tbl.querySelectorAll("tr")];
+        for (let i = 0; i + 1 < rows.length; i++) {
+          const a = rows[i].getBoundingClientRect();
+          const b = rows[i + 1].getBoundingClientRect();
+          if (a.bottom > b.top + 1)
+            out.push({
+              check: "table overlap",
+              detail: `table row ${i} overlaps row ${i + 1} by ${Math.round(a.bottom - b.top)} px`,
+              box: box(wr, 4),
+            });
+        }
+        for (const row of rows) {
+          const cells = [...row.children];
+          for (let i = 0; i + 1 < cells.length; i++) {
+            const a = cells[i].getBoundingClientRect();
+            const b = cells[i + 1].getBoundingClientRect();
+            if (a.right > b.left + 1)
+              out.push({
+                check: "table overlap",
+                detail: `table cell ${name(cells[i])} overlaps ${name(cells[i + 1])} by ${Math.round(a.right - b.left)} px`,
+                box: box(wr, 4),
+              });
+          }
+          for (const cell of cells) {
+            const cr = cell.getBoundingClientRect();
+            if (cr.width < 1 || cr.height < 1) continue;
+            const ti = ink(cell);
+            if (ti.right > cr.right + 1 || ti.left < cr.left - 1 || ti.bottom > cr.bottom + 1 || ti.top < cr.top - 1)
+              out.push({
+                check: "table cell overflow",
+                detail: `${name(cell)} text ink sticks out of its cell by ${Math.round(Math.max(ti.right - cr.right, cr.left - ti.left, ti.bottom - cr.bottom, cr.top - ti.top))} px`,
+                box: box(wr, 4),
+              });
+            for (const child of cell.querySelectorAll("code, a, strong, button, .mention, .task-ref")) {
+              const rects =
+                getComputedStyle(child).display === "inline"
+                  ? [...child.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5)
+                  : [child.getBoundingClientRect()];
+              for (const r of rects) {
+                if (r.right > cr.right + 1 || r.left < cr.left - 1 || r.bottom > cr.bottom + 1 || r.top < cr.top - 1) {
+                  out.push({
+                    check: "table cell overflow",
+                    detail: `${name(child)} sticks out of ${name(cell)} by ${Math.round(Math.max(r.right - cr.right, cr.left - r.left, r.bottom - cr.bottom, cr.top - r.top))} px`,
+                    box: box(wr, 4),
+                  });
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   /** Whether an element paints a plate of its own right now: a fill, a border or a shadow. */
   function painted(el) {
     const c = getComputedStyle(el);
@@ -401,6 +525,7 @@
     centred,
     padded,
     painted,
+    tables,
     $$,
   };
 })();
