@@ -418,7 +418,7 @@ summary.steps-head {
 
 /* ------------------------------------------------------------------ markdown (messages, tasks, library) */
 
-:is(.text, .md, .decision-body) {
+:is(.text, .md, .doc-text, .decision-body) {
   /* CJK: a little space between Chinese and Latin/numbers where the author left none, no
    * punctuation at a line start, proportional figures in running text */
   text-autospace: normal;
@@ -434,98 +434,53 @@ summary.steps-head {
 }
 
 /* none of the browser's own margins; the gaps between blocks are set just below */
-:is(.text, .md, .decision-body) :is(p, ul, ol, pre, blockquote) {
+:is(.text, .md, .doc-text, .decision-body) :is(p, ul, ol, pre, blockquote) {
   margin: 0;
 }
 
 /* a single line break in a message is a line break (the parser keeps it as a newline in the text) */
-:is(.text, .md, .decision-body, .needs-text) :is(p, li, td, th) {
+:is(.text, .md, .doc-text, .decision-body, .needs-text) :is(p, li) {
   white-space: pre-line;
 }
 
 /* blocks: paragraphs and blocks spaced cleanly, list items compact, so a report's structure shows */
-:is(.text, .md, .decision-body) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
+:is(.text, .md, .doc-text, .decision-body) :is(p, ul, ol, pre, blockquote, .md-table, h1, h2, h3, h4, h5, h6) + * {
   margin-top: var(--u5);
 }
 
-:is(.text, .md, .decision-body) li + li {
+:is(.text, .md, .doc-text, .decision-body) li + li {
   margin-top: var(--u2);
 }
 
 /* a paragraph that is only bold text acts as a section title: more room above than below */
-:is(.text, .md, .decision-body) > .md-title:not(:first-child) {
+:is(.text, .md, .doc-text, .decision-body) > .md-title:not(:first-child) {
   margin-top: var(--u6);
 }
 
-:is(.text, .md, .decision-body) > .md-title + * {
+:is(.text, .md, .doc-text, .decision-body) > .md-title + * {
   margin-top: var(--u3);
 }
 
-:is(.text, .md, .decision-body) > :first-child {
+:is(.text, .md, .doc-text, .decision-body) > :first-child {
   margin-top: 0;
 }
 
-:is(.text, .md, .decision-body) :is(ul, ol) {
+:is(.text, .md, .doc-text, .decision-body) :is(ul, ol) {
   padding-left: var(--u7);
 }
 
-:is(.text, .md, .decision-body) li::marker {
+:is(.text, .md, .doc-text, .decision-body) li::marker {
   color: var(--dim);
 }
 
-:is(.text, .md, .decision-body) :is(strong, b) {
+:is(.text, .md, .doc-text, .decision-body) :is(strong, b) {
   font-weight: var(--strong);
   color: var(--ink);
 }
 
-/* inline code: 「银雕」 quiet chip, the kit's chip box (--chip-h, design/css/chat.css) like the
- * mentions and task chips beside it; a long one wraps inside its own box */
-:is(.text, .md, .decision-body) code {
-  display: inline-block;
-  position: relative;
-  top: var(--chip-lift);
-  max-width: 100%;
-  vertical-align: middle;
-  padding: 0 var(--u2);
-  border-radius: var(--r1);
-  background: var(--hover);
-  font: var(--code);
-  line-height: var(--chip-h);
-  color: var(--accent);
-}
+/* inline code, pre, and .md-table live in design/css/chat.css (kit) */
 
-:is(.text, .decision-body) code {
-  font: var(--chat-code);
-  line-height: var(--chip-h);
-}
-
-:is(.text, .md, .decision-body) pre {
-  max-width: 100%;
-  padding: var(--u5);
-  border-radius: var(--r3);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--seam);
-  overflow-x: auto;
-  overflow-wrap: normal;
-  font: var(--code);
-  font-variant-numeric: var(--numbers);
-}
-
-:is(.text, .decision-body) pre {
-  font: var(--chat-code);
-}
-
-:is(.text, .md, .decision-body) pre code {
-  display: inline;
-  position: static;
-  padding: 0;
-  background: none;
-  line-height: inherit;
-  vertical-align: baseline;
-  color: var(--body-ink);
-}
-
-:is(.text, .md, .decision-body) :is(h1, h2) {
+:is(.text, .md, .doc-text, .decision-body) :is(h1, h2) {
   margin: var(--u6) 0 var(--u3);
   font: var(--heading);
   color: var(--ink);
@@ -535,7 +490,7 @@ summary.steps-head {
   font: var(--chat-heading);
 }
 
-:is(.text, .md, .decision-body) h3 {
+:is(.text, .md, .doc-text, .decision-body) h3 {
   margin: var(--u5) 0 var(--u2);
   font: var(--body);
   font-weight: var(--strong);
@@ -547,7 +502,7 @@ summary.steps-head {
   font-weight: var(--strong);
 }
 
-:is(.text, .md, .decision-body) :is(h4, h5, h6) {
+:is(.text, .md, .doc-text, .decision-body) :is(h4, h5, h6) {
   margin: var(--u4) 0 var(--u2);
   font: var(--label);
   font-weight: var(--strong);
@@ -559,77 +514,35 @@ summary.steps-head {
   font-weight: var(--strong);
 }
 
-.md-table {
-  width: fit-content;
-  max-width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--edge);
-  border-radius: var(--r2);
-}
-
-.md-table table {
-  border-collapse: collapse;
-  font: var(--label);
-  overflow-wrap: normal;
-  font-variant-numeric: var(--numbers);
-}
-
-:is(.text, .decision-body) .md-table table {
-  font: var(--chat-sub);
-}
-
-.md-table :is(th, td) {
-  padding: var(--u3) var(--u4);
-  border-bottom: 1px solid var(--seam);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.md-table th {
-  font: var(--meta);
-  font-weight: var(--strong);
-  color: var(--muted);
-  background: var(--layer);
-}
-
-:is(.text, .decision-body) .md-table th {
-  font: var(--chat-meta);
-  font-weight: var(--strong);
-}
-
-.md-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-:is(.text, .md, .decision-body) blockquote {
+:is(.text, .md, .doc-text, .decision-body) blockquote {
   padding: var(--u2) var(--u4);
   border-left: 3px solid var(--line-heavy);
   color: var(--muted);
 }
 
-:is(.text, .md, .decision-body) hr {
+:is(.text, .md, .doc-text, .decision-body) hr {
   margin: var(--u5) 0;
   border: 0;
   border-top: 1px solid var(--seam);
 }
 
-:is(.text, .md, .decision-body) a {
+:is(.text, .md, .doc-text, .decision-body) a {
   color: var(--info);
   text-decoration: none;
 }
 
-:is(.text, .md, .decision-body) a:hover {
+:is(.text, .md, .doc-text, .decision-body) a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-:is(.text, .md, .decision-body) li input[type="checkbox"] {
+:is(.text, .md, .doc-text, .decision-body) li input[type="checkbox"] {
   margin: 0 var(--u3) 0 0;
   vertical-align: -1px;
   accent-color: var(--accent);
 }
 
-:is(.text, .md, .decision-body) ul:has(input[type="checkbox"]) {
+:is(.text, .md, .doc-text, .decision-body) ul:has(input[type="checkbox"]) {
   padding-left: var(--u1);
   list-style: none;
 }

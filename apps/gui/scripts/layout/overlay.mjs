@@ -79,24 +79,45 @@ export async function install(page, { groupId }) {
         finished = ended.sender;
       }
       const last = body.messages.at(-1);
-      body.messages.push({
-        id: last.id + 1,
-        group_id: groupId,
-        sender: "system",
-        text: "rex 这一轮失败了",
-        mentions: [],
-        kind: "system",
-        reply_to: null,
-        attachments: [],
-        meta: {
-          code: "turn_failed",
-          params: {
-            member: "rex",
-            error: "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)",
-          },
+      body.messages.push(
+        {
+          id: last.id + 1,
+          group_id: groupId,
+          sender: "boss",
+          text: [
+            "我贴一张表看看气泡里有没有问题：",
+            "",
+            "| 选项 | 得到什么 | 失去 / 代价 |",
+            "| --- | --- | --- |",
+            "| **A：照常跑** | 本机的群和定时唤醒不中断，切回来就是最新的 | 两个后台同时在跑，占点资源，两边若绑了同一个微信可能重复推 |",
+            "| **B：停掉** | 简单、省资源、不会重复推 | 连服务器期间本机的群全部暂停，定时唤醒错过 |",
+          ].join("\n"),
+          mentions: [],
+          kind: "chat",
+          reply_to: null,
+          attachments: [],
+          meta: null,
+          created_at: new Date().toISOString(),
         },
-        created_at: new Date().toISOString(),
-      });
+        {
+          id: last.id + 2,
+          group_id: groupId,
+          sender: "system",
+          text: "rex 这一轮失败了",
+          mentions: [],
+          kind: "system",
+          reply_to: null,
+          attachments: [],
+          meta: {
+            code: "turn_failed",
+            params: {
+              member: "rex",
+              error: "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)",
+            },
+          },
+          created_at: new Date().toISOString(),
+        },
+      );
       await route.fulfill({ response: res, json: body });
     },
   );
