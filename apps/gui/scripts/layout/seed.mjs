@@ -152,6 +152,25 @@ export function seed(d) {
   for (let i = 1; i <= 60; i++)
     say(i % 2 ? "kai" : "mira", `较早的第 ${i} 条：${"进度记录，".repeat(1 + (i % 6) * 8)}完。`);
   say("mira", `#${plain} 开始做了，先把附件按钮放进消息菜单。`);
+  // #923: a complex Markdown table (many columns, CJK+English, inline code, #card chips, links,
+  // long URL, right-aligned column) followed by body text to guard against cell overlap.
+  const complexTable = [
+    "| 模块 / Module | 负责人 | 状态 | 改动路径与命令 | 说明与边界情况（中英混排） | 延迟 |",
+    "| --- | --- | --- | --- | --- | ---: |",
+    `| **Chat Markdown** | @mira | 进行中 | \`apps/gui/src/features/chat/Markdown.tsx\` & \`chat.css\` | 处理复杂 GFM 表格、\`white-space: nowrap\` 与 \`overflow-wrap: anywhere\` 冲突，关联 #${parent} 与 #${subs[0]} | 12 ms |`,
+    "| **Remote Relay** | @kai | 已完成 | `crates/quattro/src/im/remote.rs` (`cargo test -p quattro`) | 跨设备转发推送到 https://github.com/ShunL12324/quattro/releases/tag/v0.1.77 并去重 | 48 ms |",
+    "| **Installer Art** | @stella | 已完成 | `apps/gui/scripts/installer-art.mjs` | 同步生成 `icon.ico` / `icon.icns` / `dmg-background.tiff`，详见 [设计规范](lib:design-is-source.md) | 4 ms |",
+  ].join("\n");
+  say(
+    "kai",
+    [
+      "复杂表格渲染回归样本（多列、行内代码、卡片引用与长链接）：",
+      "",
+      complexTable,
+      "",
+      "表格下方紧跟的正文段落，用于检查行高测量与相邻内容不重叠。",
+    ].join("\n"),
+  );
   const img = path.join(scratch, "四季布偶.png");
   fs.writeFileSync(img, png(480, 270));
   say("iris", "新版头像和导出尺寸都在这里。", "--attach", img);
@@ -216,6 +235,21 @@ export function seed(d) {
   doc("design-is-source.md", "app 前端照 design/ 设计系统改；不符合的地方让 stella 改设计", "lead");
   doc("规范/字号.md", "只用 12/14/16 三档，字重 400/600", "iris");
   doc("规范/颜色.md", "中性灰，琥珀色只用于需要你处理", "stella");
+  doc(
+    "规范/表格样本.md",
+    "复杂 Markdown 表格在知识文档中的排版样本",
+    "kai",
+    [
+      "下面验证宽表在知识文档弹窗中的横向滚动与单元格换行：",
+      "",
+      complexTable,
+      "",
+      "| 场景 | 1440×900 深色 | 1440×900 浅色 | 960×600 深色 | 960×600 浅色 | 关键选择器 | 接口端点 | 备注 |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| 聊天长表 | `pass` (0px) | `pass` (0px) | `scroll-x` | `scroll-x` | `.md-table > table` | `GET /api/groups/{id}/messages?before=123456&limit=500` | 窄窗允许容器内横向滚动 |",
+      "| 纯长链接 | https://example.com/very/long/path/without/spaces/segment-alpha-beta-gamma | https://example.com/another/long/url/for/testing | [短链接](https://example.com) | [文档](lib:协作约定.md) | `.md-table td a` | `ws://127.0.0.1:17700/events` | 长 URL 不越界 |",
+    ].join("\n"),
+  );
   doc("机器笔记/显卡.md", "RTX PRO 6000 的驱动版本与 CUDA", "otto");
   return { groupName: "布局检查", groupId: 1, cards: { parent, subs, plain, later } };
 }
