@@ -365,6 +365,14 @@ export const SCENARIOS = [
           });
         if (geom.pill.right > geom.conv.right + 1 || geom.pill.left < geom.conv.left - 1)
           out.push({ check: "jump to latest", detail: ".jump-latest overflows .conversation", box: geom.pill });
+        const pillMid = (geom.pill.left + geom.pill.right) / 2;
+        const dockMid = (geom.dock.left + geom.dock.right) / 2;
+        if (Math.abs(pillMid - dockMid) > 1.5)
+          out.push({
+            check: "jump to latest",
+            detail: `.jump-latest is not centred over .dock (pill centre ${pillMid.toFixed(1)} vs dock centre ${dockMid.toFixed(1)})`,
+            box: geom.pill,
+          });
       }
 
       await latest.click();
