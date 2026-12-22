@@ -148,7 +148,9 @@
 .jump-latest {
   position: absolute;
   bottom: calc(100% + var(--latest-gap));
-  right: 0;
+  inset-inline: 0;
+  width: fit-content;
+  margin-inline: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
