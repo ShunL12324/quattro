@@ -2,7 +2,7 @@
 //! under one lock, and gives the rows it changed the next `rev`.
 
 use std::cell::Cell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use anyhow::Context;
@@ -262,6 +262,41 @@ fn now() -> Ms {
     Ms(i64::try_from(since.as_millis()).unwrap_or(0))
 }
 
+/// How many copies from before an upgrade are kept.
+const BACKUPS: usize = 2;
+
+/// Keeps a copy of the data as `version` left it, beside `file`, and only the newest [`BACKUPS`] of them.
+fn back_up(conn: &Connection, file: &Path, version: usize) -> anyhow::Result<()> {
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+    let prefix = format!("{stem}.before-upgrade-from-");
+    // (it has its name only once it is whole and on the disk: a power cut leaves no half copy that looks good)
+    let part = file.with_file_name(format!("{stem}.backup.part"));
+    if part.exists() {
+        std::fs::remove_file(&part)?;
+    }
+    conn.execute("vacuum into ?1", [part.to_str().context("the path is not Unicode")?])?;
+    std::fs::File::options().write(true).open(&part)?.sync_all()?;
+    let copy = file.with_file_name(format!("{prefix}{version}.db"));
+    std::fs::rename(&part, &copy)?;
+
+    let mut old = Vec::new();
+    for entry in file.parent().unwrap_or(Path::new("")).read_dir()? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let from = name.strip_prefix(&prefix).and_then(|n| n.strip_suffix(".db"));
+        if from.is_some_and(|n| n.parse::<usize>().is_ok()) && entry.path() != copy {
+            old.push((entry.metadata()?.modified()?, entry.path()));
+        }
+    }
+    old.sort();
+    old.truncate((old.len() + 1).saturating_sub(BACKUPS));
+    for (_, path) in old {
+        // (one too many is no reason not to start)
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
 impl Store {
     pub fn open(file: &Path) -> anyhow::Result<Self> {
         let conn = Connection::open(file).with_context(|| format!("opening {}", file.display()))?;
@@ -284,6 +319,10 @@ impl Store {
             .get(version..)
             .with_context(|| format!("this data was written by a newer Quattro (version {version})"))?;
         if !missing.is_empty() {
+            let file = conn.path().filter(|f| !f.is_empty()).map(PathBuf::from);
+            if let Some(file) = file.filter(|_| version > 0) {
+                back_up(&conn, &file, version).context("backing up the data before its upgrade")?;
+            }
             let tx = conn.transaction()?;
             for step in missing {
                 tx.execute_batch(step)?;
@@ -1472,5 +1511,57 @@ mod tests {
         assert_eq!((rows.comment.len(), rows.session[0].state, rows.work.len()), (1, SessionState::Queued, 0));
         assert_eq!(rows.post[0].seen_at, Some(rows.post[0].active_at), "nothing in it is new");
         assert_eq!(store.write(|tx| tx.ready()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_upgrade_keeps_a_copy_and_only_the_newest_two() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("quattro.db");
+        let copies = || {
+            let names = home.path().read_dir().unwrap().map(|e| e.unwrap().file_name().into_string().unwrap());
+            let mut names: Vec<_> = names.filter(|n| n.contains("before") || n.contains("part")).collect();
+            names.sort();
+            names
+        };
+        let old = |version: usize| {
+            let _ = std::fs::remove_file(&file);
+            let conn = Connection::open(&file).unwrap();
+            for step in &VERSIONS[..version] {
+                conn.execute_batch(step).unwrap();
+            }
+            conn.execute("insert into meta (id, db, token) values (1, 'd', 't')", []).unwrap();
+            conn.pragma_update(None, "user_version", i64::try_from(version).unwrap()).unwrap();
+        };
+        drop(Store::open(&file).unwrap());
+        drop(Store::open(&file).unwrap());
+        assert!(copies().is_empty(), "nothing to keep: new data, then nothing to upgrade");
+
+        // a copy that was cut short is in nobody's way
+        std::fs::write(home.path().join("quattro.backup.part"), "half").unwrap();
+        for version in 1..=3 {
+            old(version);
+            drop(Store::open(&file).unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(copies(), ["quattro.before-upgrade-from-2.db", "quattro.before-upgrade-from-3.db"]);
+
+        let copy = Connection::open(home.path().join("quattro.before-upgrade-from-3.db")).unwrap();
+        let version: i64 = copy.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        let db: String = copy.query_row("select db from meta", [], |r| r.get(0)).unwrap();
+        assert_eq!((version, db.as_str()), (3, "d"));
+    }
+
+    #[test]
+    fn without_a_copy_there_is_no_upgrade() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("quattro.db");
+        let conn = Connection::open(&file).unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        // (a folder in its place cannot be removed as a file)
+        std::fs::create_dir(home.path().join("quattro.backup.part")).unwrap();
+        assert!(Store::open(&file).is_err());
+        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(version, 1);
     }
 }
