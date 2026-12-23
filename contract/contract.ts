@@ -21,7 +21,8 @@ export type Project = { id: Id, rev: Rev, name: string,
  */
 path: string, 
 /**
- * What its posts can be filed under.
+ * What its posts can be filed under. A new project has Feature, Issue, Design, Discussion and Question,
+ * which the app shows in its own language; any other is shown as it is.
  */
 sections: Array<string>, };
 
