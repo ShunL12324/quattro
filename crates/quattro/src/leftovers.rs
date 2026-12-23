@@ -301,8 +301,8 @@ pub fn stop(group_id: i64, pid: u32) -> anyhow::Result<usize> {
 }
 
 /// A member's temp folder (its tools' TEMP/TMP/TMPDIR).
-pub fn temp_dir(home: &Path, member_id: i64) -> PathBuf {
-    home.join("members").join(member_id.to_string()).join("tmp")
+pub fn temp_dir(home: &Path, seat: crate::model::Seat) -> PathBuf {
+    seat.dir(home).join("tmp")
 }
 
 /// What is in a temp folder, when anything is.

@@ -283,7 +283,7 @@ fn provider_env() -> Vec<(String, String)> {
 
 /// The member's state kept between turns: its session and the setup it was started with.
 fn state_file(ctx: &TurnCtx) -> PathBuf {
-    ctx.home.join("members").join(ctx.member.id.to_string()).join("claude.json")
+    ctx.member.seat().dir(ctx.home).join("claude.json")
 }
 
 /// What a session was started with: a different one needs a new session.
@@ -304,7 +304,7 @@ fn hex(bytes: &[u8]) -> String {
 /// happen in the group's folder (not a worktree), and its tools know who they are. Returns the
 /// file, and whether it changed (a session reads it when its process starts).
 fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
-    let dir = ctx.home.join("members").join(ctx.member.id.to_string());
+    let dir = ctx.member.seat().dir(ctx.home);
     std::fs::create_dir_all(&dir)?;
     // passed on from the daemon, then the launch setting's, then Quattro's (each may override the one before)
     let mut env = serde_json::Map::new();
@@ -313,7 +313,7 @@ fn write_settings(ctx: &TurnCtx) -> Result<(PathBuf, bool)> {
     }
     // the session reports its turns to the daemon as they happen (Claude Code http hooks)
     let base = ctx.env.iter().find(|(k, _)| k == "QUATTRO_URL").map_or("", |(_, v)| v.as_str());
-    let url = format!("{base}/api/hooks/claude?member={}", ctx.member.id);
+    let url = format!("{base}/api/hooks/claude?member={}&topic={}", ctx.member.id, ctx.member.topic);
     let token = ctx.env.iter().find(|(k, _)| k == crate::auth::ENV).map_or("", |(_, v)| v.as_str());
     let auth = json!({ "Authorization": format!("Bearer {token}") });
     let hook = json!([{ "hooks": [{ "type": "http", "url": url, "headers": auth, "timeout": 5 }] }]);
@@ -438,7 +438,7 @@ fn session_flags(ctx: &TurnCtx<'_>) -> Result<Vec<String>> {
 }
 
 fn system_file(home: &Path, member: &crate::model::Member) -> PathBuf {
-    home.join("members").join(member.id.to_string()).join("system.md")
+    member.seat().dir(home).join("system.md")
 }
 
 /// The flags of [`session_flags`], with the launch setting's extra arguments after Quattro's.

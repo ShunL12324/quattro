@@ -59,6 +59,8 @@ pub struct New {
     pub cwd: Option<String>,
     pub every: i64,
     pub card: Option<i64>,
+    /// The topic of the conversation it wakes.
+    pub topic: i64,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -80,6 +82,7 @@ pub struct Wakeup {
     pub last_at: Option<String>,
     pub last_code: Option<i64>,
     pub last_out: Option<String>,
+    pub topic: i64,
 }
 
 pub fn row(r: &Row) -> rusqlite::Result<Wakeup> {
@@ -100,6 +103,7 @@ pub fn row(r: &Row) -> rusqlite::Result<Wakeup> {
         last_at: r.get("last_at")?,
         last_code: r.get("last_code")?,
         last_out: r.get("last_out")?,
+        topic: r.get("topic_id")?,
     })
 }
 
@@ -250,7 +254,7 @@ fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, St
         && let Some(code) = code
     {
         let notice = Notice::wake_check_failing(&w.member, w.id, &w.note, &cmd.join(" "), code, failing, &out);
-        app.notify(w.group_id, notice, &[&w.member]);
+        app.notify_in(w.group_id, w.topic, notice, &[&w.member]);
     }
     let stopped = stopped_in_a_row(w.id, code.is_none());
     if stopped >= MAX_STOPPED {
@@ -279,7 +283,7 @@ fn fire(app: &App, w: &Wakeup, notice: Notice) {
     let deleted = app.db().delete_wakeup(w.id);
     match deleted {
         Ok(true) => {
-            app.notify(w.group_id, notice, &[&w.member]);
+            app.notify_in(w.group_id, w.topic, notice, &[&w.member]);
             app.waiting_changed(w.group_id);
         }
         Ok(false) => {} // fired or cancelled meanwhile
@@ -411,6 +415,9 @@ pub struct Create {
     pub cwd: Option<String>,
     pub every: Option<i64>,
     pub card: Option<i64>,
+    /// The topic of the conversation setting it.
+    #[serde(default)]
+    pub topic: i64,
 }
 
 /// `POST /api/groups/{g}/wakeups`: a member sets a wake-up for itself. A condition is checked
@@ -423,6 +430,7 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
     if b.note.trim().is_empty() {
         bail!("a note is needed: it is what you read when woken");
     }
+    app.db().check_topic(group, b.topic)?;
     let every = b.every.unwrap_or(EVERY).max(1);
     let new = |due_at: Option<String>, cmd: Option<Vec<String>>, cwd: Option<String>| New {
         group_id: group.id,
@@ -434,6 +442,7 @@ pub async fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
         cwd,
         every,
         card: b.card,
+        topic: b.topic,
     };
     match (b.due_at.as_deref(), b.cmd.is_empty()) {
         (Some(due), true) => {

@@ -227,7 +227,7 @@ pub fn apply(app: &App, group_id: i64, procs: &HashMap<String, Vec<Found>>) -> R
         let last_said = app.db().last_message_from(group_id, &m.name)?;
         let theirs = Theirs { procs: procs.get(&m.name).map_or(&[][..], Vec::as_slice), last_said: last_said.as_ref() };
         let w = compute(m, &known, &theirs, m.waiting.as_ref(), &now);
-        let changed = app.db().set_waiting(m.id, w.as_ref())?;
+        let changed = app.db().set_waiting(m.seat(), w.as_ref())?;
         if let Some(m) = changed {
             app.emit_member(&m);
         }

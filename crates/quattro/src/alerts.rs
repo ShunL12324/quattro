@@ -41,7 +41,7 @@ impl Told {
 }
 
 fn key(member: &Member, kind: &str) -> String {
-    format!("m{}:{kind}", member.id)
+    format!("m{}.{}:{kind}", member.id, member.topic)
 }
 
 /// Tells the member's lead, once for this problem (`what` tells one from another).
@@ -49,7 +49,7 @@ fn tell(app: &App, member: &Member, kind: &str, what: &str, note: String) {
     if member.is_lead || !app.told.first(&key(member, kind), what) {
         return;
     }
-    app.note_to_lead(member.group_id, &note);
+    app.note_to_lead(member.group_id, member.topic, &note);
 }
 
 /// A member's turn failed (`log`: the run's log).
@@ -102,7 +102,7 @@ pub fn engine_limited(app: &App, engine: &str, limited: bool, until: Option<&str
         if affected.is_empty() || lead.engine == engine || !app.told.first(&k, until.unwrap_or("")) {
             continue;
         }
-        app.note_to_lead(g.id, &engine_out(engine, until, &affected));
+        app.note_to_lead(g.id, 0, &engine_out(engine, until, &affected));
     }
 }
 

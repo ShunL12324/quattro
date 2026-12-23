@@ -12,7 +12,7 @@ use tokio::sync::{Notify, broadcast, mpsc};
 
 use crate::coded::coded;
 
-use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions, valid_name};
+use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, Seat, parse_mentions, valid_name};
 use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
 
 /// Text one `quattro read` returns at most (the CLI reads an answer up to 64 MiB: room for JSON
@@ -25,6 +25,8 @@ pub struct Config {
     /// Member turns that may run at the same time, across all groups. Leads are not counted: a
     /// lead can always wake and coordinate.
     pub max_running: usize,
+    /// How many topics a member works in at the same time (a lead's desk does not count).
+    pub topics_per_member: usize,
     /// The `quattro` members run: its folder goes first on their PATH (crate::cli_copy).
     pub bin: PathBuf,
     /// What every API request must carry (crate::auth).
@@ -61,10 +63,10 @@ pub struct App {
     events: broadcast::Sender<Event>,
     /// Pinged whenever someone may need waking.
     pub wake: Notify,
-    /// member id -> running turn
-    pub running: Mutex<HashMap<i64, RunHandle>>,
-    /// member id -> since when it is idle, while its engine still holds it in memory
-    pub idle: Mutex<HashMap<i64, crate::scheduler::Idle>>,
+    /// a member's conversation -> its running turn
+    pub running: Mutex<HashMap<Seat, RunHandle>>,
+    /// a member's conversation -> since when it is idle, while its engine still holds it in memory
+    pub idle: Mutex<HashMap<Seat, crate::scheduler::Idle>>,
     /// Handing over to a newer daemon: no new turns; exits once every running turn can be left to
     /// the next daemon (scheduler, [`App::leave_for_successor`]).
     draining: std::sync::atomic::AtomicBool,
@@ -131,12 +133,14 @@ pub const RECOMMENDED: &str = " (recommended)";
 /// Who wakes for a message. Pure routing policy:
 /// - `@all` wakes every member except the sender;
 /// - `@name` wakes that member (never the sender);
-/// - a boss message that mentions no member goes to the lead.
-pub fn route<'a>(sender: &str, mentions: &[String], members: &'a [Member]) -> Vec<&'a Member> {
+/// - a boss message that mentions no member goes to the lead, and so does a member's written into
+///   a topic from another conversation (`crossing`: there even the sender's own name is another
+///   conversation, which it can wake).
+pub fn route<'a>(sender: &str, mentions: &[String], members: &'a [Member], crossing: bool) -> Vec<&'a Member> {
     let everyone = mentions.iter().any(|m| m == ALL);
     let mut targets: Vec<&Member> =
-        members.iter().filter(|m| m.name != sender && (everyone || mentions.contains(&m.name))).collect();
-    if targets.is_empty() && sender == BOSS {
+        members.iter().filter(|m| (crossing || m.name != sender) && (everyone || mentions.contains(&m.name))).collect();
+    if targets.is_empty() && (sender == BOSS || crossing) {
         targets.extend(members.iter().filter(|m| m.is_lead));
     }
     targets
@@ -190,7 +194,7 @@ impl App {
             let mut left = vec![];
             for run in &runs {
                 // (a turn without a handle is being set up or settled right now: wait for it)
-                let Some(h) = running.get(&run.member_id).filter(|h| h.run_id == run.id) else { return Ok(false) };
+                let Some(h) = running.get(&run.seat()).filter(|h| h.run_id == run.id) else { return Ok(false) };
                 let state = h.handoff.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let Some(state) = state.filter(|_| crate::engine::adoptable(&run.engine)) else { return Ok(false) };
                 left.push((run.id, state, h.read_upto.load(Ordering::SeqCst)));
@@ -223,12 +227,19 @@ impl App {
         if self.db().active_member(m.id).is_err() {
             return;
         }
-        let member = self.with_tokens(m.clone());
+        let Ok(whole) = self.db().member(m.id) else { return };
+        let member = self.with_tokens(whole);
         self.emit(Event::Member { group_id: m.group_id, member });
     }
 
-    /// A member as the app shows it: with the tokens of its finished turns (Member::tokens_total).
+    /// A member as the app shows it: with the tokens of its finished turns (Member::tokens_total),
+    /// and working while it works in any topic.
     pub fn with_tokens(&self, mut m: Member) -> Member {
+        if m.status != "working"
+            && let Some(busy) = self.db().seats(m.id).ok().and_then(|all| all.into_iter().find(|s| s.status == "working"))
+        {
+            (m.status, m.activity, m.action, m.waiting) = (busy.status, busy.activity, busy.action, None);
+        }
         m.tokens_total = self.db().member_tokens_done(m.id).ok().flatten();
         m
     }
@@ -248,7 +259,11 @@ impl App {
     /// What a member's model used: its running turn (steps, tokens, context; `null` when not
     /// working), and its tokens today and in all (`null` when its engine reported none).
     pub fn member_usage(&self, m: &Member) -> Result<serde_json::Value> {
-        let run_id = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&m.id).map(|h| h.run_id);
+        let run_id = {
+            let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            let own = running.get(&m.seat());
+            own.or_else(|| running.iter().find(|(s, _)| s.member == m.id).map(|(_, h)| h)).map(|h| h.run_id)
+        };
         let db = self.db();
         let turn = match run_id {
             Some(id) => {
@@ -278,9 +293,9 @@ impl App {
             .collect()
     }
 
-    /// A member's own folder outside the project, for message drafts and other scratch files.
-    pub fn scratch_dir(&self, member_id: i64) -> PathBuf {
-        self.cfg.home.join("members").join(member_id.to_string()).join("scratch")
+    /// A conversation's own folder outside the project, for message drafts and other scratch files.
+    pub fn scratch_dir(&self, seat: Seat) -> PathBuf {
+        seat.dir(&self.cfg.home).join("scratch")
     }
 
     // ------------------------------------------------------------ groups
@@ -325,8 +340,8 @@ impl App {
     pub fn delete_group(&self, id: i64) -> Result<()> {
         let members = self.db().members(id)?;
         for m in &members {
-            self.stop(m.id);
-            forget_session(m);
+            self.stop(m.id, None);
+            self.forget_all(m.id);
         }
         self.db().delete_group(id)?;
         self.changes.remove(id);
@@ -353,11 +368,13 @@ impl App {
         notify: &[&str],
     ) -> Result<Message> {
         let mut extra = extra.clone();
+        self.place(group_id, sender, &mut extra)?;
+        let from = Some(extra.from_topic.unwrap_or(0));
         // the sender's own turn in progress, if it is a member working now (never an older turn)
         if sender != BOSS && sender != SYSTEM {
             let member = self.db().members(group_id)?.into_iter().find(|m| m.name == sender).map(|m| m.id);
             let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-            extra.run_id = member.and_then(|id| running.get(&id)).map(|h| h.run_id).filter(|id| *id > 0);
+            extra.run_id = member.and_then(|id| running.get(&Seat { member: id, topic: from.unwrap_or(0) })).map(|h| h.run_id).filter(|id| *id > 0);
         }
         let mut text = text.trim().to_string();
         // local files the text links to are kept with the group and the links pointed at the
@@ -420,7 +437,7 @@ impl App {
             // Replying to a message wakes its author, as if they had been mentioned.
             if let Some(id) = extra.reply_to {
                 let author = db.message(group_id, id)?.sender;
-                if author != sender && members.iter().any(|m| m.name == author) && !mentions.contains(&author) {
+                if (author != sender || from != Some(extra.topic)) && members.iter().any(|m| m.name == author) && !mentions.contains(&author) {
                     mentions.push(author);
                 }
             }
@@ -468,7 +485,17 @@ impl App {
             };
             let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
 
-            let group = if sender == BOSS {
+            // the boss answers a decision: by its options, or by replying to it
+            if sender == BOSS
+                && let Some(id) = extra.reply_to
+                && db.message(group_id, id)?.answered_by.is_none()
+            {
+                db.answer(id, msg.id)?;
+            }
+            let group = if sender == BOSS && extra.topic != 0 {
+                db.reset_topic_chain(extra.topic)?;
+                None
+            } else if sender == BOSS {
                 db.reset_chain(group_id)?;
                 Some(db.group(group_id)?)
             } else {
@@ -476,7 +503,8 @@ impl App {
             };
             let mut woken = vec![];
             let mut routed = vec![];
-            let mut targets = route(sender, &mentions, &members);
+            let agent = sender != BOSS && sender != SYSTEM;
+            let mut targets = route(sender, &mentions, &members, agent && from != Some(extra.topic));
             // from an IM the boss talks to the lead: a member it names gets it too, the lead always
             if sender == BOSS
                 && extra.meta.as_ref().is_some_and(|m| m.get("via").is_some())
@@ -486,10 +514,11 @@ impl App {
                 targets.push(lead);
             }
             for m in targets {
-                if let Some(member) = db.wake_with(m, msg.id)? {
+                let seat = Seat::new(m.id, extra.topic);
+                if let Some(member) = db.wake_with(&db.member_at(seat)?, msg.id)? {
                     woken.push(member);
                 }
-                routed.push(m.id);
+                routed.push(seat);
             }
             (msg, woken, group, routed)
         };
@@ -506,6 +535,137 @@ impl App {
         }
         self.wake.notify_one();
         Ok(msg)
+    }
+
+    /// Settles which topic a message goes to: a reply goes where the message it answers is (a member
+    /// answering another conversation of a member: to that conversation), the rest where it says.
+    fn place(&self, group_id: i64, sender: &str, extra: &mut MessageExtra) -> Result<()> {
+        let db = self.db();
+        let group = db.group(group_id)?;
+        if !group.topics_on {
+            (extra.topic, extra.card, extra.from_topic) = (0, None, None);
+            return Ok(());
+        }
+        let agent = sender != BOSS && sender != SYSTEM;
+        if !agent {
+            extra.from_topic = None;
+        }
+        if let Some(id) = extra.reply_to {
+            let to = db.message(group_id, id)?;
+            let here = to.topic.unwrap_or(0);
+            extra.topic = match to.from_topic {
+                Some(theirs) if agent && theirs != here && extra.from_topic.unwrap_or(0) == here => theirs,
+                _ => here,
+            };
+        }
+        db.check_topic(&group, extra.topic)
+    }
+
+    /// The boss opens a topic: the post is its first message, which wakes the lead (or whom it
+    /// names) in the topic's own conversation. Without a title the first line stands in for it until
+    /// the lead writes one.
+    pub fn open_topic(&self, group_id: i64, title: &str, text: &str, extra: &MessageExtra) -> Result<Card> {
+        if !self.db().group(group_id)?.topics_on {
+            bail!("this group has no topics (forum mode is off)");
+        }
+        let text = text.trim();
+        let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches('#').trim();
+        let title = Some(title.trim()).filter(|t| !t.is_empty()).unwrap_or(first);
+        let title: String = title.chars().take(80).collect();
+        let card = self.create_card(group_id, BOSS, &title, text, None, None, &[], 0)?;
+        let body = if text.is_empty() { &title } else { text };
+        let extra = MessageExtra { topic: card.id, opening: true, reply_to: None, ..extra.clone() };
+        self.post(group_id, BOSS, body, &extra)?;
+        Ok(card)
+    }
+
+    /// The lead files a message of the desk in a topic (Store::forward).
+    pub fn forward(&self, group_id: i64, by: &str, id: i64, topic: i64) -> Result<Message> {
+        self.require_lead_or_boss(group_id, by)?;
+        let (msg, seats) = {
+            let db = self.db();
+            let to = self.filed_to(&db, group_id, id)?;
+            (db.forward(group_id, id, topic, &to)?, to.iter().map(|m| Seat::new(m.id, topic)).collect::<Vec<_>>())
+        };
+        self.filed(group_id, std::slice::from_ref(&msg), &seats);
+        Ok(msg)
+    }
+
+    /// The lead merges a topic into another (Store::merge_topic).
+    pub fn merge_topic(&self, group_id: i64, by: &str, from: i64, into: i64) -> Result<Vec<Message>> {
+        self.require_lead_or_boss(group_id, by)?;
+        let lead = self.db().lead(group_id)?;
+        let seats = [Seat::new(lead.id, into)];
+        let mut copies = vec![];
+        self.change_cards(group_id, |db| {
+            copies = db.merge_topic(group_id, from, into, std::slice::from_ref(&lead))?;
+            db.card(group_id, from)
+        })?;
+        self.filed(group_id, &copies, &seats);
+        Ok(copies)
+    }
+
+    /// Whom a filed message wakes in its topic: whom it names, else the lead.
+    fn filed_to(&self, db: &Store, group_id: i64, id: i64) -> Result<Vec<Member>> {
+        let m = db.message(group_id, id)?;
+        let members = db.members(group_id)?;
+        Ok(route(BOSS, &m.mentions, &members, false).into_iter().cloned().collect())
+    }
+
+    fn filed(&self, group_id: i64, messages: &[Message], seats: &[Seat]) {
+        for m in messages {
+            self.emit(Event::Message { group_id, message: m.clone() });
+        }
+        self.deliver_live(group_id, seats);
+        self.wake.notify_one();
+    }
+
+    /// The lead settles a decision the boss answered in plain words.
+    pub fn close_ask(&self, group_id: i64, by: &str, ask: i64, answer: i64) -> Result<Message> {
+        self.require_lead_or_boss(group_id, by)?;
+        let db = self.db();
+        if db.message(group_id, ask)?.kind != "ask" {
+            bail!("message #{ask} is not a decision");
+        }
+        if db.message(group_id, answer)?.sender != BOSS {
+            bail!("message #{answer} is not from the boss: only what the boss said answers a decision");
+        }
+        if answer <= ask {
+            bail!("message #{answer} is older than decision #{ask}");
+        }
+        db.answer(ask, answer)?;
+        let msg = db.message(group_id, ask)?;
+        drop(db);
+        self.emit(Event::Message { group_id, message: msg.clone() });
+        Ok(msg)
+    }
+
+    /// Turns a group's forum mode on or off (Store::topics_enable, topics_disable), with a copy of
+    /// the database kept first.
+    pub fn set_topics(&self, group_id: i64, on: bool) -> Result<Group> {
+        let again = {
+            let db = self.db();
+            if db.group(group_id)?.topics_on == on {
+                return db.group(group_id);
+            }
+            if on {
+                let at = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
+                db.backup(&self.cfg.home.join(format!("before-forum-group-{group_id}-{at}.db")))?;
+                let names = ["Features", "Issues", "Design", "Discussion", "Announcements"];
+                let sections: Vec<crate::model::Section> =
+                    (1..).zip(names).map(|(id, n)| crate::model::Section { id, name: n.into() }).collect();
+                db.topics_enable(group_id, &sections)?
+            } else {
+                db.topics_disable(group_id)?
+            }
+        };
+        for m in again {
+            self.emit(Event::Message { group_id, message: m });
+        }
+        let group = self.db().group(group_id)?;
+        self.emit(Event::Group { group: group.clone() });
+        self.wake.notify_one();
+        Ok(group)
     }
 
     /// A message from another group's lead (crate::remote::relay), `from` = `{group, lead,
@@ -528,7 +688,7 @@ impl App {
         let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
         let (msg, lead, revived) = self.db().receive_relay(group_id, &sender, text, &extra, receipt)?;
         self.emit(Event::Message { group_id, message: msg.clone() });
-        self.deliver_live(group_id, &[lead]);
+        self.deliver_live(group_id, &[Seat::desk(lead)]);
         if let Some(m) = &revived {
             self.emit_member(m);
         }
@@ -539,28 +699,28 @@ impl App {
     /// Hands routed messages to members whose running turn takes input, so they see them now
     /// rather than next turn: claimed by that run (settled with it) and marked read. A turn that
     /// has just ended refuses them, and they stay pending for the next one.
-    pub fn deliver_live(&self, group_id: i64, member_ids: &[i64]) {
+    pub fn deliver_live(&self, group_id: i64, seats: &[Seat]) {
         // handing over: what arrives now waits for the next daemon, which hands it to the turns it
         // follows on (a message in flight to a turn left behind would be lost)
         if self.draining() {
             return;
         }
-        for &id in member_ids {
+        for &seat in seats {
             let target = {
                 let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
                 running
-                    .get(&id)
+                    .get(&seat)
                     .and_then(|h| Some((h.run_id, h.input.clone()?, h.hooks.is_some(), h.read_upto.clone())))
             };
             let Some((run_id, tx, reports, read_upto)) = target else { continue };
             let result = (|| -> Result<Option<Member>> {
                 let db = self.db();
-                let messages = db.pending(id)?;
+                let messages = db.pending(seat)?;
                 if messages.is_empty() {
                     return Ok(None);
                 }
                 let ids: Vec<i64> = messages.iter().map(|m| m.id).collect();
-                db.claim_ids(id, run_id, &ids)?;
+                db.claim_ids(seat.member, run_id, &ids)?;
                 if tx.send(crate::prompts::live(&messages)).is_err() {
                     db.unclaim_ids(run_id, &ids)?;
                     return Ok(None);
@@ -571,8 +731,8 @@ impl App {
                     read_upto.fetch_max(upto, std::sync::atomic::Ordering::SeqCst);
                     return Ok(None);
                 }
-                db.advance_cursor(id, upto)?;
-                Ok(Some(db.member(id)?))
+                db.advance_cursor(seat, upto)?;
+                Ok(Some(db.member_at(seat)?))
             })();
             match result {
                 Ok(Some(member)) => self.emit_member(&member),
@@ -584,12 +744,12 @@ impl App {
 
     /// A report from a member's Claude Code session (its hooks): passed on to the member's running
     /// turn; a prompt the session takes marks what was handed to it as read.
-    pub fn claude_hook(&self, member_id: i64, event: serde_json::Value) {
+    pub fn claude_hook(&self, seat: Seat, event: serde_json::Value) {
         let Some((tx, read_upto)) = self
             .running
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&member_id)
+            .get(&seat)
             .and_then(|h| Some((h.hooks.clone()?, h.read_upto.clone())))
         else {
             return; // no turn running: nothing waits on it (a session finishing after a stop)
@@ -599,8 +759,8 @@ impl App {
             if upto > 0 {
                 let member = (|| -> Result<Member> {
                     let db = self.db();
-                    db.advance_cursor(member_id, upto)?;
-                    db.member(member_id)
+                    db.advance_cursor(seat, upto)?;
+                    db.member_at(seat)
                 })();
                 match member {
                     Ok(m) => self.emit_member(&m),
@@ -616,13 +776,13 @@ impl App {
         self.notify(group_id, notice, &[]);
     }
 
-    /// A note for the group's lead only, which wakes it (crate::alerts).
-    pub fn note_to_lead(&self, group_id: i64, text: &str) {
+    /// A note for the group's lead only, which wakes it in that topic (crate::alerts).
+    pub fn note_to_lead(&self, group_id: i64, topic: i64, text: &str) {
         let lead = match self.db().lead(group_id) {
             Ok(l) => l.name,
             Err(_) => return,
         };
-        let extra = MessageExtra { note: true, ..MessageExtra::default() };
+        let extra = MessageExtra { note: true, topic, ..MessageExtra::default() };
         if let Err(e) = self.post_waking(group_id, SYSTEM, text, &extra, &[&lead]) {
             eprintln!("quattro: a note to the lead failed: {e:#}");
         }
@@ -630,7 +790,17 @@ impl App {
 
     /// A notice that wakes the members it is for.
     pub fn notify(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) {
-        let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
+        self.notify_in(group_id, 0, notice, to);
+    }
+
+    /// A notice about a card, in the card's topic.
+    fn notify_card(&self, group_id: i64, card: &Card, notice: crate::coded::Notice, to: &[&str]) {
+        self.notify_in(group_id, card.parent.unwrap_or(card.id), notice, to);
+    }
+
+    /// A notice in a topic (0: the desk), waking the members it is for there.
+    pub fn notify_in(&self, group_id: i64, topic: i64, notice: crate::coded::Notice, to: &[&str]) {
+        let extra = MessageExtra { meta: Some(notice.meta()), topic, ..MessageExtra::default() };
         if let Err(e) = self.post_waking(group_id, SYSTEM, &notice.text, &extra, to) {
             eprintln!("quattro: posting a system message failed: {e:#}");
         }
@@ -639,14 +809,14 @@ impl App {
     /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks
     /// it seen and its routed messages read. Returns how many were left out too: all older than the
     /// first returned, found with `quattro read --before`.
-    pub fn read_unseen(&self, member_id: i64, limit: i64) -> Result<(Vec<Message>, i64)> {
+    pub fn read_unseen(&self, seat: Seat, limit: i64) -> Result<(Vec<Message>, i64)> {
         let db = self.db();
-        let m = db.member(member_id)?;
-        let msgs = db.unseen(m.group_id, m.cursor, &m.name, limit, READ_BYTES)?;
-        let total = db.count_unseen(m.group_id, m.cursor, &m.name)?;
+        let m = db.member_at(seat)?;
+        let msgs = db.unseen(&m, limit, READ_BYTES)?;
+        let total = db.count_unseen(&m)?;
         let upto = db.max_message_id(m.group_id)?;
-        db.advance_cursor(m.id, upto)?;
-        db.ack_upto(m.id, upto)?;
+        db.advance_cursor(seat, upto)?;
+        db.ack_upto(seat, upto)?;
         Ok((msgs.clone(), total - msgs.len() as i64))
     }
 
@@ -727,9 +897,9 @@ impl App {
     /// The library lines a member's wake-up carries: the whole index when its session is new (or it
     /// has never looked), else the documents changed since it last looked; marks it looked now.
     pub fn library_for_wake(&self, m: &Member) -> Option<String> {
-        let seen = self.db().library_seen(m.id).ok().flatten();
+        let seen = self.db().library_seen(m.seat()).ok().flatten();
         let docs = crate::library::index(&self.library_dir(m.group_id)).ok()?;
-        self.library_looked(m.id);
+        self.library_looked(m.seat());
         let fresh = m.session_id.is_none() || seen.is_none();
         let shown: Vec<String> = docs
             .iter()
@@ -745,8 +915,8 @@ impl App {
 
     /// A member looked at the library (its wake-up, or `quattro lib`): what its next wake-up lists
     /// as changed starts from now.
-    pub fn library_looked(&self, member_id: i64) {
-        if let Err(e) = self.db().set_library_seen(member_id, chrono::Utc::now().timestamp_millis()) {
+    pub fn library_looked(&self, seat: Seat) {
+        if let Err(e) = self.db().set_library_seen(seat, chrono::Utc::now().timestamp_millis()) {
             eprintln!("quattro: marking the library seen: {e:#}");
         }
     }
@@ -799,13 +969,15 @@ impl App {
             let lead = self.db().lead(group_id)?.name;
             self.notify(group_id, crate::coded::Notice::leftovers_on_dismiss(&m.name, &lead, &left), &[&lead]);
         }
-        let _ = std::fs::remove_dir_all(crate::leftovers::temp_dir(&self.cfg.home, m.id));
+        for s in self.db().seats(m.id)? {
+            let _ = std::fs::remove_dir_all(crate::leftovers::temp_dir(&self.cfg.home, s.seat()));
+        }
         // a turn it is on ends without a word: not a failure, not its state (it may come back)
-        if let Some(h) = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&m.id) {
+        for (_, h) in self.running.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(s, _)| s.member == m.id) {
             h.dismissed.store(true, std::sync::atomic::Ordering::SeqCst);
         }
-        self.stop(m.id);
-        forget_session(&m);
+        self.stop(m.id, None);
+        self.forget_all(m.id);
         self.db().remove_member(m.id, by)?;
         // its wake-ups go with it
         self.db().delete_wakeups_of(m.id)?;
@@ -831,7 +1003,7 @@ impl App {
             let db = self.db();
             let m = db.restore_member(group_id, id)?;
             if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
-                db.set_session(m.id, None)?;
+                db.set_session(m.seat(), None)?;
             }
             db.member(m.id)?
         };
@@ -851,23 +1023,41 @@ impl App {
         Ok(m)
     }
 
-    /// Forgets the member's conversation; its next turn starts fresh.
-    pub fn reset_session(&self, group_id: i64, name: &str) -> Result<Member> {
+    /// The engine may drop what it keeps for each of the member's conversations.
+    fn forget_all(&self, member_id: i64) {
+        for s in self.db().seats(member_id).unwrap_or_default() {
+            forget_session(&s);
+        }
+    }
+
+    /// The member's conversations a command is for: one topic's, or all of them.
+    fn seats_in(&self, member_id: i64, topic: Option<i64>) -> Result<Vec<Member>> {
+        let db = self.db();
+        match topic {
+            Some(t) => Ok(vec![db.member_at(Seat::new(member_id, t))?]),
+            None => db.seats(member_id),
+        }
+    }
+
+    /// Forgets the member's conversation (in one topic, or all); its next turn there starts fresh.
+    pub fn reset_session(&self, group_id: i64, name: &str, topic: Option<i64>) -> Result<Member> {
         let m = self.member(group_id, name)?;
-        forget_session(&m);
-        self.db().set_session(m.id, None)?;
+        for s in self.seats_in(m.id, topic)? {
+            forget_session(&s);
+            self.db().set_session(s.seat(), None)?;
+        }
         let m = self.db().member(m.id)?;
         self.emit_member(&m);
         Ok(m)
     }
 
     /// Lets a failed or stopped member run its pending messages again.
-    pub fn retry(&self, group_id: i64, name: &str) -> Result<Member> {
+    pub fn retry(&self, group_id: i64, name: &str, topic: Option<i64>) -> Result<Member> {
         let m = self.member(group_id, name)?;
-        if m.status == "working" {
-            return Ok(m);
+        for s in self.seats_in(m.id, topic)?.iter().filter(|s| s.status != "working") {
+            self.db().set_status(s.seat(), "idle", "")?;
         }
-        let m = self.db().set_status(m.id, "idle", "")?;
+        let m = self.db().member(m.id)?;
         self.waiting_changed(group_id);
         self.emit_member(&m);
         self.wake.notify_one();
@@ -880,7 +1070,7 @@ impl App {
     /// - the lead (or the boss) for anyone: no wake, the member's next turn reloads.
     ///
     /// Returns the member.
-    pub fn reload(&self, group_id: i64, by: &str, name: Option<&str>) -> Result<Member> {
+    pub fn reload(&self, group_id: i64, by: &str, name: Option<&str>, topic: i64) -> Result<Member> {
         let name = name.filter(|n| !n.is_empty() && *n != by);
         let m = match name {
             None => self.member(group_id, by).map_err(|_| anyhow::anyhow!("name the member to reload"))?,
@@ -893,25 +1083,32 @@ impl App {
             }
         };
         let own = name.is_none();
-        self.db().request_reload(m.id, own)?;
+        // for itself: the conversation it asks from; asked by the lead: all of them
+        let seat = Seat::new(m.id, topic);
+        if !own {
+            for s in self.seats_in(m.id, None)? {
+                self.db().request_reload(s.seat(), false)?;
+            }
+            return Ok(m);
+        }
+        self.db().request_reload(seat, true)?;
         // asked outside a turn of its own: woken now
-        let running = self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id);
-        if own && !running && self.db().take_reload_wake(m.id)? {
-            self.notify(group_id, crate::coded::Notice::reloaded(&m.name), &[&m.name]);
+        let running = self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&seat);
+        if !running && self.db().take_reload_wake(seat)? {
+            self.notify_in(group_id, topic, crate::coded::Notice::reloaded(&m.name), &[&m.name]);
         }
         Ok(m)
     }
 
-    /// Asks a running turn to stop; no-op when the member is not running.
-    pub fn stop(&self, member_id: i64) -> bool {
+    /// Asks the member's running turns to stop (in one topic, or all); false when none runs.
+    pub fn stop(&self, member_id: i64, topic: Option<i64>) -> bool {
         let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-        match running.get(&member_id) {
-            Some(h) => {
-                h.stop.notify_one();
-                true
-            }
-            None => false,
+        let mut any = false;
+        for (_, h) in running.iter().filter(|(s, _)| s.member == member_id && topic.is_none_or(|t| t == s.topic)) {
+            h.stop.notify_one();
+            any = true;
         }
+        any
     }
 
     fn require_lead_or_boss(&self, group_id: i64, by: &str) -> Result<()> {
@@ -973,7 +1170,8 @@ impl App {
             }
         }
         for m in members.iter().filter(|m| member.is_none_or(|x| x == m.name)) {
-            if let Some(t) = temp(&temp_dir(&self.cfg.home, m.id)) {
+            // (the desk's; a topic's is inside its own folder: Seat::dir)
+            if let Some(t) = temp(&temp_dir(&self.cfg.home, m.seat())) {
                 let i = entry(&mut out, &m.name);
                 out[i].temp = Some(t);
             }
@@ -987,7 +1185,8 @@ impl App {
     fn open_leftovers(&self, group_id: i64, member: &Member) -> Vec<String> {
         let busy_since = {
             let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-            running.get(&member.id).map(|h| h.run_id)
+            // (of several turns, the one that began first)
+            running.iter().filter(|(s, _)| s.member == member.id).map(|(_, h)| h.run_id).min()
         }
         .and_then(|run| self.db().run(run).ok())
         .and_then(|r| chrono::DateTime::parse_from_rfc3339(&r.started_at).ok())
@@ -1077,7 +1276,8 @@ impl App {
             let items = app.open_leftovers(group_id, &member);
             if !items.is_empty() {
                 let notice = crate::coded::Notice::leftovers_on_done(card, &member.name, &items);
-                app.notify(group_id, notice, &[&member.name]);
+                let topic = app.db().topic_of_card(group_id, card).unwrap_or(0);
+                app.notify_in(group_id, topic, notice, &[&member.name]);
             }
         });
     }
@@ -1094,6 +1294,7 @@ impl App {
         assignee: Option<&str>,
         parent: Option<i64>,
         after: &[i64],
+        from_topic: i64,
     ) -> Result<Card> {
         if title.trim().is_empty() {
             bail!("the card needs a title");
@@ -1101,7 +1302,7 @@ impl App {
         let assignee = assignee.filter(|a| !a.is_empty());
         let mut handoff = None;
         let card = self.change_cards(group_id, |db| {
-            let (card, message) = db.create_card(group_id, title.trim(), body, assignee, by, parent, after)?;
+            let (card, message) = db.create_card(group_id, title.trim(), body, assignee, by, parent, after, from_topic)?;
             handoff = message;
             Ok(card)
         })?;
@@ -1110,8 +1311,8 @@ impl App {
             if let Some(member) = handoff.revived {
                 self.emit_member(&member);
             }
-            if let Some(id) = handoff.recipient {
-                self.deliver_live(group_id, &[id]);
+            if let Some(seat) = handoff.recipient {
+                self.deliver_live(group_id, &[seat]);
                 self.wake.notify_one();
             }
         }
@@ -1147,7 +1348,8 @@ impl App {
             && card.status != "done"
             && card.waiting_on.is_empty()
         {
-            self.notify(group_id, crate::coded::Notice::card_assigned(card.id, &card.title, to), &[to]);
+            let notice = crate::coded::Notice::card_assigned(card.id, &card.title, to);
+            self.notify_card(group_id, &card, notice, &[to]);
         }
         // started while its assignee works: that turn works on it (its tokens count for the card)
         if patch.status.as_deref() == Some("doing")
@@ -1155,7 +1357,8 @@ impl App {
             && let Some(owner) = card.assignee.as_deref()
         {
             let member = self.member(group_id, owner)?;
-            let run = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&member.id).map(|h| h.run_id);
+            let seat = Seat::new(member.id, self.db().topic_of_card(group_id, card.id)?);
+            let run = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&seat).map(|h| h.run_id);
             if let Some(run) = run.filter(|r| *r > 0) {
                 self.db().set_run_card(run, Some(card.id))?;
             }
@@ -1192,9 +1395,19 @@ impl App {
                 }
             }
         }
-        for done in &finished {
-            if !done.children.is_empty() {
-                self.notify(group_id, crate::coded::Notice::card_children_done(done.id, &done.title, &lead), &[&lead]);
+        if self.db().group(group_id)?.topics_on {
+            // a topic stays open until its lead closes it: told in the topic when its last subtask is done
+            for c in after.iter().filter(|c| !c.children.is_empty() && c.status != "done") {
+                let open = |id: &i64| after.iter().any(|k| k.id == *id && k.status != "done");
+                if finished.iter().any(|d| d.parent == Some(c.id)) && !c.children.iter().any(open) {
+                    let notice = crate::coded::Notice::topic_children_done(c.id, &c.title, &lead);
+                    self.notify_card(group_id, c, notice, &[&lead]);
+                }
+            }
+        } else {
+            for done in finished.iter().filter(|c| !c.children.is_empty()) {
+                let notice = crate::coded::Notice::card_children_done(done.id, &done.title, &lead);
+                self.notify(group_id, notice, &[&lead]);
             }
         }
         // a card freed by several finishing at once is announced once, naming the first of them
@@ -1207,7 +1420,7 @@ impl App {
                 }
                 let who = c.assignee.as_deref();
                 let notice = crate::coded::Notice::card_ready(done.id, c.id, &c.title, who);
-                self.notify(group_id, notice, &[who.unwrap_or(&lead)]);
+                self.notify_card(group_id, c, notice, &[who.unwrap_or(&lead)]);
             }
         }
         self.waiting_changed(group_id);

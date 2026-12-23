@@ -10,7 +10,11 @@ use serde_json::json;
 
 use crate::coded::coded;
 
-use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Usage, now};
+use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Seat, Usage, now};
+
+mod topics;
+pub use topics::GROUP_BUDGET;
+use topics::TOPIC;
 
 pub struct Store {
     conn: Connection,
@@ -19,7 +23,7 @@ pub struct Store {
 /// A committed handoff to broadcast and, when the assignee is running, deliver live.
 pub struct CardHandoff {
     pub message: Message,
-    pub recipient: Option<i64>,
+    pub recipient: Option<Seat>,
     pub revived: Option<Member>,
 }
 
@@ -237,6 +241,9 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
         paused: r.get("paused")?,
         im_channel: r.get("im_channel")?,
         created_at: r.get("created_at")?,
+        topics_on: r.get("topics_on")?,
+        topics_from: r.get("topics_from")?,
+        sections: serde_json::from_str(&r.get::<_, String>("sections")?).unwrap_or_default(),
     })
 }
 
@@ -259,6 +266,7 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
         created_at: r.get("created_at")?,
         waiting: r.get::<_, Option<String>>("waiting")?.and_then(|w| serde_json::from_str(&w).ok()),
         tokens_total: None,
+        topic: 0,
     })
 }
 
@@ -278,6 +286,14 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         run_id: r.get("run_id")?,
         ask: r.get::<_, Option<String>>("ask")?.and_then(|a| serde_json::from_str(&a).ok()),
         answer: r.get::<_, Option<String>>("answer")?.and_then(|a| serde_json::from_str(&a).ok()),
+        topic: r.get("topic_id")?,
+        card: r.get("card_id")?,
+        from_topic: r.get("from_topic")?,
+        answered_by: r.get("answered_by")?,
+        forwarded_from: r.get("forwarded_from")?,
+        floor: r.get("floor")?,
+        floor_id: r.get("floor_id")?,
+        settled: r.get("settled")?,
     })
 }
 
@@ -300,6 +316,11 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         waiting_on: vec![],
         unblocks: vec![],
         usage: None,
+        section: r.get("section")?,
+        pinned: r.get("pinned")?,
+        conclusion: r.get("conclusion")?,
+        result_message: r.get("result_message")?,
+        merged_into: r.get("merged_into")?,
     })
 }
 
@@ -321,6 +342,7 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
         context: r.get::<_, Option<String>>("context")?.and_then(|t| serde_json::from_str(&t).ok()),
         card_id: r.get("card_id")?,
         recent: serde_json::from_str(&r.get::<_, String>("recent")?).unwrap_or_default(),
+        topic: r.get("topic_id")?,
     })
 }
 
@@ -492,7 +514,10 @@ pub struct RemoteFocus {
 
 /// Optional parts of a message beyond its text.
 /// A message member `?3` may see: anything but a note for others (crate::alerts).
-const MINE: &str = "(kind != 'note' OR instr(mentions, '\"' || ?3 || '\"') > 0)";
+const MINE: &str = "(m.kind != 'note' OR instr(m.mentions, '\"' || ?3 || '\"') > 0)";
+/// A message not written by the conversation reading it (`?3`: the member's name, `?4`: its topic):
+/// what the same member wrote from another topic is news here. Without topics, from anywhere.
+const OTHERS: &str = "(m.sender != ?3 OR (g.topics_on AND COALESCE(m.from_topic, 0) != ?4))";
 
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct MessageExtra {
@@ -531,6 +556,20 @@ pub struct MessageExtra {
     pub ask_options: Option<Ask>,
     #[serde(skip)]
     pub answer: Option<Answer>,
+    /// The topic it goes to (0: the desk); a reply goes where the message it answers is.
+    #[serde(default)]
+    pub topic: i64,
+    /// The subtask it is about.
+    #[serde(default)]
+    pub card: Option<i64>,
+    /// The topic the sender's conversation is in (a member's; from its environment).
+    #[serde(default)]
+    pub from_topic: Option<i64>,
+    /// Set by the daemon: filed from this message; the topic's opening post.
+    #[serde(skip)]
+    pub forwarded_from: Option<i64>,
+    #[serde(skip)]
+    pub opening: bool,
 }
 
 /// Fields of a member that can be set on creation or edited later.
@@ -561,6 +600,13 @@ pub struct CardPatch {
     pub link: Option<Vec<i64>>,
     /// Cards it no longer waits on.
     pub unlink: Option<Vec<i64>>,
+    /// A topic's section; `Some(0)`: none.
+    pub section: Option<i64>,
+    pub pinned: Option<bool>,
+    /// What the topic has come to; needed to close it.
+    pub conclusion: Option<String>,
+    /// The post with the result.
+    pub result_message: Option<i64>,
 }
 
 /// A parent's status, from its children's: all done → done; any started (doing or done) → doing;
@@ -600,7 +646,14 @@ impl Store {
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
         conn.execute_batch(SCHEMA)?;
+        if topics::is_older(&conn)? {
+            // kept as it was before forum mode's columns (a copy from an upgrade cut short is replaced)
+            let to = path.with_extension("before-topics.db");
+            let _ = std::fs::remove_file(&to);
+            topics::copy_to(&conn, &to)?;
+        }
         migrate(&conn)?;
+        topics::migrate(&conn)?;
         Ok(Self { conn })
     }
 
@@ -609,6 +662,7 @@ impl Store {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         conn.execute_batch(SCHEMA).unwrap();
+        topics::migrate(&conn).unwrap();
         Self { conn }
     }
 
@@ -918,7 +972,8 @@ impl Store {
             self.conn.execute("UPDATE members SET engine = ? WHERE id = ?", params![v, id])?;
             if *v != before.engine {
                 // Another engine cannot resume this conversation.
-                self.set_session(id, None)?;
+                self.set_session(Seat::desk(id), None)?;
+                self.conn.execute("UPDATE sessions SET session_id = NULL WHERE member_id = ?", [id])?;
             }
         }
         if let Some(v) = &cfg.model {
@@ -991,67 +1046,93 @@ impl Store {
              cursor = ? WHERE id = ?",
             params![seen, id],
         )?;
+        self.conn.execute("UPDATE sessions SET status = 'idle', activity = '' WHERE member_id = ?", [id])?;
         self.member(id)
     }
 
     /// The member's engine reloads its setup (MCP servers, skills) when its next turn starts;
     /// `wake`: the member is woken for that turn once its current one ends.
-    pub fn request_reload(&self, id: i64, wake: bool) -> Result<()> {
+    pub fn request_reload(&self, seat: Seat, wake: bool) -> Result<()> {
         let level = if wake { 2 } else { 1 };
-        self.conn.execute("UPDATE members SET reload = MAX(reload, ?) WHERE id = ?", params![level, id])?;
+        let (table, row) = self.seat_row(seat)?;
+        self.conn.execute(
+            &format!("UPDATE {table} SET reload = MAX(reload, ?3) WHERE {row}"),
+            [seat.member, seat.topic, level],
+        )?;
         Ok(())
     }
 
     /// The member's turn ended: whether it is to be woken for its reload (asked once).
-    pub fn take_reload_wake(&self, id: i64) -> Result<bool> {
-        Ok(self.conn.execute("UPDATE members SET reload = 1 WHERE id = ? AND reload = 2", [id])? > 0)
+    pub fn take_reload_wake(&self, seat: Seat) -> Result<bool> {
+        let (table, row) = self.seat_row(seat)?;
+        let sql = format!("UPDATE {table} SET reload = 1 WHERE {row} AND reload = 2");
+        Ok(self.conn.execute(&sql, [seat.member, seat.topic])? > 0)
     }
 
     /// Whether the member's turn starting now reloads its setup (the request is taken).
-    pub fn take_reload(&self, id: i64) -> Result<bool> {
-        Ok(self.conn.execute("UPDATE members SET reload = 0 WHERE id = ? AND reload = 1", [id])? > 0)
+    pub fn take_reload(&self, seat: Seat) -> Result<bool> {
+        let (table, row) = self.seat_row(seat)?;
+        let sql = format!("UPDATE {table} SET reload = 0 WHERE {row} AND reload = 1");
+        Ok(self.conn.execute(&sql, [seat.member, seat.topic])? > 0)
     }
 
-    pub fn set_status(&self, id: i64, status: &str, activity: &str) -> Result<Member> {
+    pub fn set_status(&self, seat: Seat, status: &str, activity: &str) -> Result<Member> {
+        let (table, row) = self.seat_row(seat)?;
         self.conn.execute(
             // a dismissed member keeps the state it left with (a turn ending after it is not its own)
-            "UPDATE members SET status = ?, activity = ?, action = NULL, waiting = NULL WHERE id = ? AND removed = 0",
-            params![status, activity, id],
+            &format!("UPDATE {table} SET status = ?3, activity = ?4, action = NULL, waiting = NULL WHERE {row}"),
+            params![seat.member, seat.topic, status, activity],
         )?;
-        self.member(id)
+        self.member_at(seat)
     }
 
     /// What an idle member waits on (crate::waiting); the member when it changed. A member that
     /// is not idle (any more) is left as it is.
-    pub fn set_waiting(&self, id: i64, waiting: Option<&crate::model::Waiting>) -> Result<Option<Member>> {
+    pub fn set_waiting(&self, seat: Seat, waiting: Option<&crate::model::Waiting>) -> Result<Option<Member>> {
+        let (table, row) = self.seat_row(seat)?;
         let w = waiting.map(serde_json::to_string).transpose()?;
         let n = self.conn.execute(
-            "UPDATE members SET waiting = ?1 WHERE id = ?2 AND status = 'idle' AND waiting IS NOT ?1",
-            params![w, id],
+            &format!("UPDATE {table} SET waiting = ?3 WHERE {row} AND status = 'idle' AND waiting IS NOT ?3"),
+            params![seat.member, seat.topic, w],
         )?;
-        Ok(if n > 0 { Some(self.member(id)?) } else { None })
+        Ok(if n > 0 { Some(self.member_at(seat)?) } else { None })
     }
 
     /// What the member is doing now: its line, and the same as an action.
-    pub fn set_activity(&self, id: i64, activity: &str, action: Option<&crate::model::Action>) -> Result<Member> {
+    pub fn set_activity(&self, seat: Seat, activity: &str, action: Option<&crate::model::Action>) -> Result<Member> {
+        let (table, row) = self.seat_row(seat)?;
         self.conn.execute(
-            "UPDATE members SET activity = ?, action = ? WHERE id = ? AND removed = 0",
-            params![activity, action.map(serde_json::to_string).transpose()?, id],
+            &format!("UPDATE {table} SET activity = ?3, action = ?4 WHERE {row}"),
+            params![seat.member, seat.topic, activity, action.map(serde_json::to_string).transpose()?],
         )?;
-        self.member(id)
+        self.member_at(seat)
     }
 
-    pub fn set_session(&self, id: i64, session: Option<&str>) -> Result<()> {
-        self.conn.execute("UPDATE members SET session_id = ? WHERE id = ?", params![session, id])?;
+    pub fn set_session(&self, seat: Seat, session: Option<&str>) -> Result<()> {
+        // (a dismissed member's too: it is what brings it back with its memory)
+        let (table, row) = match seat.topic {
+            0 => ("members", "id = ?1 AND ?2 = 0"),
+            _ => self.seat_row(seat)?,
+        };
+        self.conn.execute(
+            &format!("UPDATE {table} SET session_id = ?3 WHERE {row}"),
+            params![seat.member, seat.topic, session],
+        )?;
         Ok(())
     }
 
-    pub fn library_seen(&self, id: i64) -> Result<Option<i64>> {
-        Ok(self.conn.query_row("SELECT library_seen FROM members WHERE id = ?", [id], |r| r.get(0))?)
+    pub fn library_seen(&self, seat: Seat) -> Result<Option<i64>> {
+        let (table, row) = self.seat_row(seat)?;
+        let sql = format!("SELECT library_seen FROM {table} WHERE {row}");
+        Ok(self.conn.query_row(&sql, [seat.member, seat.topic], |r| r.get(0))?)
     }
 
-    pub fn set_library_seen(&self, id: i64, ms: i64) -> Result<()> {
-        self.conn.execute("UPDATE members SET library_seen = ? WHERE id = ?", params![ms, id])?;
+    pub fn set_library_seen(&self, seat: Seat, ms: i64) -> Result<()> {
+        let (table, row) = self.seat_row(seat)?;
+        self.conn.execute(
+            &format!("UPDATE {table} SET library_seen = ?3 WHERE {row}"),
+            [seat.member, seat.topic, ms],
+        )?;
         Ok(())
     }
 
@@ -1133,8 +1214,12 @@ impl Store {
         Ok(())
     }
 
-    pub fn advance_cursor(&self, id: i64, to: i64) -> Result<()> {
-        self.conn.execute("UPDATE members SET cursor = MAX(cursor, ?) WHERE id = ?", params![to, id])?;
+    pub fn advance_cursor(&self, seat: Seat, to: i64) -> Result<()> {
+        let (table, row) = self.seat_row(seat)?;
+        self.conn.execute(
+            &format!("UPDATE {table} SET cursor = MAX(cursor, ?3) WHERE {row}"),
+            [seat.member, seat.topic, to],
+        )?;
         Ok(())
     }
 
@@ -1145,13 +1230,16 @@ impl Store {
     pub fn recover_interrupted(&self) -> Result<Vec<Member>> {
         use crate::model::INTERRUPTED;
         const LEFT: &str = "SELECT id FROM runs WHERE status = 'running' AND handoff IS NOT NULL";
-        let cut: Vec<i64> = {
+        let cut: Vec<Seat> = {
             let sql = format!(
-                "SELECT id FROM members WHERE status = 'working' AND removed = 0
-                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
+                "SELECT member, topic FROM (
+                   SELECT id AS member, 0 AS topic FROM members WHERE status = 'working' AND removed = 0
+                   UNION ALL SELECT s.member_id, s.topic_id FROM sessions s JOIN members m ON m.id = s.member_id
+                     WHERE s.status = 'working' AND m.removed = 0)
+                 WHERE NOT EXISTS (SELECT 1 FROM runs r WHERE r.id IN ({LEFT}) AND r.member_id = member AND r.topic_id = topic)"
             );
             let mut st = self.conn.prepare(&sql)?;
-            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+            st.query_map([], |r| Ok(Seat::new(r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
         };
         self.conn.execute(
             &format!("UPDATE inbox SET run_id = NULL WHERE acked = 0 AND (run_id IS NULL OR run_id NOT IN ({LEFT}))"),
@@ -1161,14 +1249,7 @@ impl Store {
             "UPDATE runs SET status = 'failed', error = ?, ended_at = started_at WHERE status = 'running' AND handoff IS NULL",
             [INTERRUPTED],
         )?;
-        self.conn.execute(
-            &format!(
-                "UPDATE members SET status = 'error', activity = ? WHERE status = 'working'
-                 AND id NOT IN (SELECT member_id FROM runs WHERE id IN ({LEFT}))"
-            ),
-            [INTERRUPTED],
-        )?;
-        cut.into_iter().map(|id| self.member(id)).collect()
+        cut.into_iter().map(|seat| self.set_status(seat, "error", INTERRUPTED)).collect()
     }
 
     /// Runs still running (a daemon handing over leaves only when each can be followed on).
@@ -1209,8 +1290,10 @@ impl Store {
         kind: &str,
         extra: &MessageExtra,
     ) -> Result<Message> {
+        let (floor, floor_id) = self.place(kind, extra)?;
         self.conn.execute(
-            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer, topic_id, card_id, from_topic, forwarded_from, floor, floor_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 group_id,
                 sender,
@@ -1224,6 +1307,12 @@ impl Store {
                 extra.run_id,
                 extra.ask_options.as_ref().map(serde_json::to_string).transpose()?,
                 extra.answer.as_ref().map(serde_json::to_string).transpose()?,
+                Some(extra.topic).filter(|t| *t != 0),
+                extra.card,
+                extra.from_topic.filter(|t| *t != 0),
+                extra.forwarded_from,
+                floor,
+                floor_id,
             ],
         )?;
         let id = self.conn.last_insert_rowid();
@@ -1259,8 +1348,8 @@ impl Store {
 
     pub fn add_wakeup(&self, w: &crate::wakeups::New) -> Result<crate::wakeups::Wakeup> {
         self.conn.execute(
-            "INSERT INTO wakeups (group_id, member_id, member, note, due_at, cmd, cwd, every, card, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO wakeups (group_id, member_id, member, note, due_at, cmd, cwd, every, card, created_at, topic_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 w.group_id,
                 w.member_id,
@@ -1271,7 +1360,8 @@ impl Store {
                 w.cwd,
                 w.every,
                 w.card,
-                now()
+                now(),
+                w.topic
             ],
         )?;
         self.wakeup(self.conn.last_insert_rowid())
@@ -1332,7 +1422,7 @@ impl Store {
         let msg = self.insert_message(group, sender, text, std::slice::from_ref(&lead.name), "chat", extra)?;
         self.route(lead.id, msg.id)?;
         let revived = if lead.status == "error" || lead.status == "stopped" {
-            Some(self.set_status(lead.id, "idle", "")?)
+            Some(self.set_status(lead.seat(), "idle", "")?)
         } else {
             None
         };
@@ -1412,7 +1502,22 @@ impl Store {
     /// Open decision requests (kind `ask`), oldest first. One is answered by a reply to it, or by a
     /// plain boss message that reaches its asker (no `@`, `@all`, or `@asker`); a boss message to
     /// someone else, or a reply to another message, leaves it open.
+    ///
+    /// In forum mode nothing is guessed: a decision is open until what settled it is written down.
     pub fn open_asks(&self, group_id: i64) -> Result<Vec<Message>> {
+        let group = self.group(group_id)?;
+        if group.topics_on {
+            let mut st = self.conn.prepare(
+                "SELECT * FROM messages WHERE group_id = ? AND kind = 'ask' AND answered_by IS NULL AND id > ? ORDER BY id",
+            )?;
+            let from = group.topics_from.unwrap_or(0);
+            return Ok(st.query_map([group_id, from], message_row)?.collect::<rusqlite::Result<_>>()?);
+        }
+        self.asks_open_by_reading(group_id)
+    }
+
+    /// Decisions open by reading the chat (without `answered_by`: what an older daemon sees too).
+    fn asks_open_by_reading(&self, group_id: i64) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
             "SELECT a.* FROM messages a WHERE a.group_id = ?1 AND a.kind = 'ask' AND NOT EXISTS
                (SELECT 1 FROM messages b WHERE b.group_id = ?1 AND b.sender = 'boss' AND b.id > a.id
@@ -1509,22 +1614,17 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The newest messages after `after` not sent by `except`, oldest first: at most `limit`, and
-    /// within about `max_bytes` of text (the newest one always).
-    pub fn unseen(
-        &self,
-        group_id: i64,
-        after: i64,
-        except: &str,
-        limit: i64,
-        max_bytes: usize,
-    ) -> Result<Vec<Message>> {
-        let mut st = self
-            .conn
-            .prepare(&format!("SELECT * FROM messages WHERE group_id = ?1 AND id > ?2 AND sender != ?3 AND {MINE} ORDER BY id DESC LIMIT ?4"))?;
+    /// What a member has not read in its conversation's topic (after its cursor, not written by that
+    /// same conversation), oldest first: the newest, at most `limit`, and within about `max_bytes`
+    /// of text (the newest one always).
+    pub fn unseen(&self, m: &Member, limit: i64, max_bytes: usize) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT m.* FROM messages m JOIN groups g ON g.id = m.group_id
+             WHERE m.group_id = ?1 AND m.id > ?2 AND {TOPIC} = ?4 AND {OTHERS} AND {MINE} ORDER BY m.id DESC LIMIT ?5"
+        ))?;
         let mut out = vec![];
         let mut bytes = 0;
-        for m in st.query_map(params![group_id, after, except, limit], message_row)? {
+        for m in st.query_map(params![m.group_id, m.cursor, m.name, m.topic, limit], message_row)? {
             let m = m?;
             bytes += m.text.len();
             if bytes > max_bytes && !out.is_empty() {
@@ -1536,11 +1636,14 @@ impl Store {
         Ok(out)
     }
 
-    /// Number of messages after `after`, not sent by `except`.
-    pub fn count_unseen(&self, group_id: i64, after: i64, except: &str) -> Result<i64> {
+    /// How many messages [`Store::unseen`] picks from.
+    pub fn count_unseen(&self, m: &Member) -> Result<i64> {
         Ok(self.conn.query_row(
-            &format!("SELECT COUNT(*) FROM messages WHERE group_id = ?1 AND id > ?2 AND sender != ?3 AND {MINE}"),
-            params![group_id, after, except],
+            &format!(
+                "SELECT COUNT(*) FROM messages m JOIN groups g ON g.id = m.group_id
+                 WHERE m.group_id = ?1 AND m.id > ?2 AND {TOPIC} = ?4 AND {OTHERS} AND {MINE}"
+            ),
+            params![m.group_id, m.cursor, m.name, m.topic],
             |r| r.get(0),
         )?)
     }
@@ -1558,38 +1661,40 @@ impl Store {
     pub fn wake_with(&self, member: &Member, message_id: i64) -> Result<Option<Member>> {
         self.route(member.id, message_id)?;
         if matches!(member.status.as_str(), "error" | "stopped") {
-            return Ok(Some(self.set_status(member.id, "idle", "")?));
+            return Ok(Some(self.set_status(member.seat(), "idle", "")?));
         }
         Ok(None)
     }
 
-    /// Idle members with unclaimed, unacked routed messages.
+    /// The idle conversations with unclaimed, unacked routed messages: those the boss wrote to
+    /// first, then by who has waited longest.
     pub fn members_to_wake(&self) -> Result<Vec<Member>> {
-        let sql = format!(
-            "SELECT {MEMBER_COLS} FROM members m WHERE removed = 0 AND status = 'idle' AND EXISTS
-             (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL)
-             ORDER BY id"
-        );
-        let mut st = self.conn.prepare(&sql)?;
-        Ok(st.query_map([], member_row)?.collect::<rusqlite::Result<_>>()?)
+        let seats: Vec<Seat> = {
+            let mut st = self.conn.prepare(&format!(
+                "SELECT i.member_id, {TOPIC} AS topic FROM inbox i JOIN messages m ON m.id = i.message_id
+                   JOIN groups g ON g.id = m.group_id JOIN members x ON x.id = i.member_id
+                 WHERE i.acked = 0 AND i.run_id IS NULL AND x.removed = 0
+                 GROUP BY i.member_id, topic ORDER BY MAX(m.sender = 'boss') DESC, MIN(m.id), i.member_id"
+            ))?;
+            st.query_map([], |r| Ok(Seat::new(r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        let mut idle = vec![];
+        for seat in seats {
+            let m = self.member_at(seat)?;
+            if m.status == "idle" {
+                idle.push(m);
+            }
+        }
+        Ok(idle)
     }
 
-    /// Pending routed messages of a member, oldest first.
-    pub fn pending(&self, member_id: i64) -> Result<Vec<Message>> {
-        let mut st = self.conn.prepare(
-            "SELECT m.* FROM inbox i JOIN messages m ON m.id = i.message_id
-             WHERE i.member_id = ? AND i.acked = 0 AND i.run_id IS NULL ORDER BY m.id",
-        )?;
-        Ok(st.query_map([member_id], message_row)?.collect::<rusqlite::Result<_>>()?)
-    }
-
-    /// Gives every pending routed message of the member to a run.
-    pub fn claim(&self, member_id: i64, run_id: i64) -> Result<()> {
-        self.conn.execute(
-            "UPDATE inbox SET run_id = ? WHERE member_id = ? AND acked = 0 AND run_id IS NULL",
-            params![run_id, member_id],
-        )?;
-        Ok(())
+    /// Pending routed messages of a member's conversation, oldest first.
+    pub fn pending(&self, seat: Seat) -> Result<Vec<Message>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT m.* FROM inbox i JOIN messages m ON m.id = i.message_id JOIN groups g ON g.id = m.group_id
+             WHERE i.member_id = ? AND {TOPIC} = ? AND i.acked = 0 AND i.run_id IS NULL ORDER BY m.id"
+        ))?;
+        Ok(st.query_map([seat.member, seat.topic], message_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Gives these pending routed messages of the member to a running run (delivered mid-turn).
@@ -1626,10 +1731,15 @@ impl Store {
         Ok(())
     }
 
-    /// The member read messages up to `upto` itself.
-    pub fn ack_upto(&self, member_id: i64, upto: i64) -> Result<()> {
-        self.conn
-            .execute("UPDATE inbox SET acked = 1 WHERE member_id = ? AND message_id <= ?", params![member_id, upto])?;
+    /// The member read its conversation's messages up to `upto` itself.
+    pub fn ack_upto(&self, seat: Seat, upto: i64) -> Result<()> {
+        self.conn.execute(
+            &format!(
+                "UPDATE inbox SET acked = 1 WHERE member_id = ?1 AND message_id <= ?3 AND message_id IN
+                   (SELECT m.id FROM messages m JOIN groups g ON g.id = m.group_id WHERE {TOPIC} = ?2 AND m.id <= ?3)"
+            ),
+            [seat.member, seat.topic, upto],
+        )?;
         Ok(())
     }
 
@@ -1704,6 +1814,7 @@ impl Store {
         by: &str,
         parent: Option<i64>,
         after: &[i64],
+        from_topic: i64,
     ) -> Result<(Card, Option<CardHandoff>)> {
         let tx = self.conn.unchecked_transaction()?;
         let owner = assignee.map(|name| self.member_by_name(group_id, name)).transpose()?;
@@ -1718,7 +1829,13 @@ impl Store {
         let card = self.card(group_id, id)?;
         let handoff = if let Some(owner) = owner.filter(|_| card.waiting_on.is_empty()) {
             let notice = crate::coded::Notice::card_assigned(card.id, &card.title, &owner.name);
-            let extra = MessageExtra { meta: Some(notice.meta()), ..Default::default() };
+            let topic = self.topic_of_card(group_id, card.id)?;
+            let extra = MessageExtra {
+                meta: Some(notice.meta()),
+                topic,
+                card: card.parent.map(|_| card.id),
+                ..Default::default()
+            };
             let message = self.insert_message(
                 group_id,
                 crate::model::SYSTEM,
@@ -1727,8 +1844,12 @@ impl Store {
                 "system",
                 &extra,
             )?;
-            let recipient = (by != owner.name).then_some(owner.id);
-            let revived = if recipient.is_some() { self.wake_with(&owner, message.id)? } else { None };
+            // (the same member in another conversation is told too: it is that one that will work)
+            let recipient = (by != owner.name || from_topic != topic).then_some(Seat::new(owner.id, topic));
+            let revived = match recipient {
+                Some(seat) => self.wake_with(&self.member_at(seat)?, message.id)?,
+                None => None,
+            };
             Some(CardHandoff { message, recipient, revived })
         } else {
             None
@@ -1760,7 +1881,11 @@ impl Store {
         {
             bail!("unknown flag {bad:?} (use {})", crate::model::CARD_FLAGS.join(", "));
         }
-        if p.status.as_ref().is_some_and(|s| *s != card.status) && !card.children.is_empty() {
+        let forum = self.group(group_id)?.topics_on;
+        if forum {
+            self.check_topic_change(card, p)?;
+        }
+        if !forum && p.status.as_ref().is_some_and(|s| *s != card.status) && !card.children.is_empty() {
             return Err(coded(
                 "card_parent_derived",
                 json!({ "id": id, "children": card.children }),
@@ -1816,16 +1941,26 @@ impl Store {
         if let Some(f) = flags {
             self.conn.execute("UPDATE cards SET flags = ? WHERE id = ?", params![f, id])?;
         }
-        let fields: [(&str, Option<Option<&str>>); 4] = [
+        let fields: [(&str, Option<Option<&str>>); 5] = [
             ("title", p.title.as_deref().map(Some)),
             ("body", p.body.as_deref().map(Some)),
             ("status", p.status.as_deref().map(Some)),
+            ("conclusion", p.conclusion.as_deref().map(|c| Some(c.trim()))),
             ("assignee", p.assignee.as_deref().map(|a| Some(a).filter(|a| !a.is_empty()))),
         ];
         for (col, value) in fields {
             if let Some(v) = value {
                 self.conn.execute(&format!("UPDATE cards SET {col} = ? WHERE id = ?"), params![v, id])?;
             }
+        }
+        if let Some(s) = p.section {
+            self.conn.execute("UPDATE cards SET section = ? WHERE id = ?", params![Some(s).filter(|s| *s != 0), id])?;
+        }
+        if let Some(on) = p.pinned {
+            self.conn.execute("UPDATE cards SET pinned = ? WHERE id = ?", params![on, id])?;
+        }
+        if let Some(m) = p.result_message {
+            self.conn.execute("UPDATE cards SET result_message = ? WHERE id = ?", params![m, id])?;
         }
         if let Some(parent) = p.parent {
             self.conn
@@ -1842,7 +1977,11 @@ impl Store {
     }
 
     /// Brings every parent's status in line with its children's.
+    /// In forum mode a topic is its lead's to move: it closes with a conclusion, not by itself.
     fn derive_parents(&self, group_id: i64) -> Result<()> {
+        if self.group(group_id)?.topics_on {
+            return Ok(());
+        }
         let cards = self.cards(group_id)?;
         for c in cards.iter().filter(|c| !c.children.is_empty()) {
             let children = cards.iter().filter(|k| k.parent == Some(c.id)).map(|k| k.status.as_str());
@@ -1863,8 +2002,8 @@ impl Store {
 
     pub fn create_run(&self, m: &Member, log_path: &str) -> Result<Run> {
         self.conn.execute(
-            "INSERT INTO runs (group_id, member_id, member, engine, started_at, log_path) VALUES (?, ?, ?, ?, ?, ?)",
-            params![m.group_id, m.id, m.name, m.engine, now(), log_path],
+            "INSERT INTO runs (group_id, member_id, member, engine, started_at, log_path, topic_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![m.group_id, m.id, m.name, m.engine, now(), log_path, m.topic],
         )?;
         self.run(self.conn.last_insert_rowid())
     }

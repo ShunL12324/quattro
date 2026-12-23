@@ -2,6 +2,42 @@
 
 use serde::{Deserialize, Serialize};
 
+/// One conversation of a member: in a topic (a top-level card's id), or at the group's desk (0).
+/// What runs, is pending, was read and is stopped belongs to a seat, never to the bare member.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Seat {
+    pub member: i64,
+    pub topic: i64,
+}
+
+impl Seat {
+    pub fn new(member: i64, topic: i64) -> Self {
+        Self { member, topic }
+    }
+
+    pub fn desk(member: i64) -> Self {
+        Self { member, topic: 0 }
+    }
+
+    /// The seat's own folder: the member's for the desk (as before forum mode), one inside it for
+    /// each topic.
+    pub fn dir(self, home: &std::path::Path) -> std::path::PathBuf {
+        let member = home.join("members").join(self.member.to_string());
+        if self.topic == 0 { member } else { member.join("topics").join(self.topic.to_string()) }
+    }
+}
+
+/// A section of a group's forum: the group's own, renamed freely (topics hold its id).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Section {
+    pub id: i64,
+    pub name: String,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
+}
+
 /// Reserved sender name of the human boss.
 pub const BOSS: &str = "boss";
 /// Reserved sender name of daemon notices.
@@ -34,6 +70,14 @@ pub struct Group {
     /// can write to it from there. At most one per group.
     pub im_channel: Option<String>,
     pub created_at: String,
+    /// Forum mode: work is in topics, each member with one conversation per topic.
+    #[serde(default)]
+    pub topics_on: bool,
+    /// The newest message when forum mode was first turned on: up to it is history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topics_from: Option<i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<Section>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -69,6 +113,9 @@ pub struct Member {
     /// adds the running turn's. `None` when no turn reported any, or not filled in (not stored).
     #[serde(default)]
     pub tokens_total: Option<i64>,
+    /// The topic whose conversation this is (its session, status, cursor …); 0: the desk's.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub topic: i64,
 }
 
 /// What a member between turns waits on, from what the daemon knows (crate::waiting).
@@ -185,6 +232,29 @@ pub struct Message {
     /// The option the boss picked, when this answers a decision with options.
     #[serde(default)]
     pub answer: Option<Answer>,
+    /// The topic it is in; `None`: the desk, or a group without topics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<i64>,
+    /// The subtask it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<i64>,
+    /// The topic its sender's conversation is in (a member writing into another topic).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_topic: Option<i64>,
+    /// A decision: the message that settled it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<i64>,
+    /// Filed from the desk: the original message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forwarded_from: Option<i64>,
+    /// A post's number in its topic; a comment has the post it is under instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floor: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floor_id: Option<i64>,
+    /// What the exchange under this post came to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -218,6 +288,20 @@ pub struct Card {
     /// Tokens of the turns that worked on it (a parent's include its subtasks'); `None` when none.
     #[serde(default)]
     pub usage: Option<CardUsage>,
+    /// A topic's section (Group::sections).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<i64>,
+    #[serde(default)]
+    pub pinned: bool,
+    /// What the topic has come to so far; its result once it is closed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub conclusion: String,
+    /// The post with the result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_message: Option<i64>,
+    /// Closed because it went into this topic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_into: Option<i64>,
 }
 
 /// What a card's turns used.
@@ -261,6 +345,15 @@ pub struct Run {
     /// Its latest steps, newest last ([`RECENT_STEPS`] at most).
     #[serde(default)]
     pub recent: Vec<Action>,
+    /// The topic the turn was in.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub topic: i64,
+}
+
+impl Run {
+    pub fn seat(&self) -> Seat {
+        Seat::new(self.member_id, self.topic)
+    }
 }
 
 /// Steps a run keeps in `recent`.
@@ -378,6 +471,15 @@ pub enum Event {
 }
 
 impl Member {
+    pub fn seat(&self) -> Seat {
+        Seat::new(self.id, self.topic)
+    }
+
+    /// Whether this conversation wrote the message (not the member from another topic).
+    pub fn wrote(&self, m: &Message) -> bool {
+        m.sender == self.name && m.from_topic.unwrap_or(0) == self.topic
+    }
+
     /// A member standing for any member of the engine in a preview (crate::engine::launch): its
     /// own values as placeholders.
     pub fn stand_in(engine: &str) -> Self {
@@ -399,6 +501,7 @@ impl Member {
             created_at: String::new(),
             waiting: None,
             tokens_total: None,
+            topic: 0,
         }
     }
 }

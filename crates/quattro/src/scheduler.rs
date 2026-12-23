@@ -16,7 +16,7 @@ use tokio::sync::{Notify, mpsc};
 
 use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
-use crate::model::{BOSS, Event, Group, Member, Message, Run, SYSTEM};
+use crate::model::{BOSS, Event, Group, Member, Message, Run, SYSTEM, Seat};
 use crate::prompts::{self, Vars, Wake};
 
 /// Unrouted chat shown as context in a wake prompt.
@@ -65,7 +65,7 @@ fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
     for (run, handoff) in left {
         let found = {
             let db = app.db();
-            db.member(run.member_id).and_then(|m| Ok((m, db.group(run.group_id)?)))
+            db.member_at(run.seat()).and_then(|m| Ok((m, db.group(run.group_id)?)))
         };
         let Ok((member, group)) = found else {
             // (its member or group is gone: nothing to follow it for)
@@ -78,9 +78,9 @@ fn adopt(app: &Arc<App>) -> Result<Vec<String>> {
         let state = handoff.get("engine").cloned().unwrap_or_default();
         eprintln!("quattro: following on the turn of {} (run {})", member.name, run.id);
         let turn = begin(app, member, group, run, String::new(), String::new(), Some(state), read_upto);
-        let (group_id, member_id) = (turn.group.id, turn.member.id);
+        let (group_id, seat) = (turn.group.id, turn.member.seat());
         tokio::spawn(execute(app.clone(), turn));
-        app.deliver_live(group_id, &[member_id]);
+        app.deliver_live(group_id, &[seat]);
     }
     Ok(engines)
 }
@@ -104,12 +104,17 @@ fn idle_from_start(app: &Arc<App>) {
     let members: Vec<Member> = {
         let db = app.db();
         let groups = db.groups().unwrap_or_default();
-        groups.iter().flat_map(|g| db.members(g.id).unwrap_or_default()).collect()
+        groups
+            .iter()
+            .flat_map(|g| db.members(g.id).unwrap_or_default())
+            .flat_map(|m| db.seats(m.id).unwrap_or_default())
+            .filter(|m| m.topic == 0 || m.session_id.is_some())
+            .collect()
     };
     let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
     let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
-    for m in members.into_iter().filter(|m| !running.contains_key(&m.id)) {
-        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine));
+    for m in members.into_iter().filter(|m| !running.contains_key(&m.seat())) {
+        idle.entry(m.seat()).or_insert_with(|| Idle::now(&m.engine));
     }
 }
 
@@ -117,7 +122,7 @@ fn idle_from_start(app: &Arc<App>) {
 /// [`engine::park_after`] (its conversation is kept; the next message brings it back). A shared
 /// process counts from its most recently idle member, so one member idle for long does not take
 /// it from another that just finished.
-fn due_to_park(idle: &HashMap<i64, Idle>, running: impl Fn(i64) -> bool, now: Instant) -> Vec<i64> {
+fn due_to_park(idle: &HashMap<Seat, Idle>, running: impl Fn(Seat) -> bool, now: Instant) -> Vec<Seat> {
     let mut latest: HashMap<&str, Instant> = HashMap::new();
     for i in idle.values().filter(|i| engine::shared_process(&i.engine)) {
         let at = latest.entry(i.engine.as_str()).or_insert(i.since);
@@ -143,7 +148,7 @@ fn tick(app: &Arc<App>) -> Result<()> {
     let candidates = app.db().members_to_wake()?;
     for m in candidates {
         // (a member over the cap waits; a lead later in the list still starts)
-        if !m.is_lead && member_turns(app) >= app.cfg.max_running {
+        if !has_room(app, &m) {
             continue;
         }
         if let Some(turn) = prepare(app, &m)? {
@@ -154,13 +159,27 @@ fn tick(app: &Arc<App>) -> Result<()> {
     Ok(())
 }
 
+/// Whether a turn of this conversation may start now. The desk of a lead always may (it is what
+/// takes the boss's words and frees everyone else); a lead's topics count for its own limit only.
+fn has_room(app: &App, m: &Member) -> bool {
+    if m.is_lead && m.topic == 0 {
+        return true;
+    }
+    if !m.is_lead && member_turns(app) >= app.cfg.max_running {
+        return false;
+    }
+    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+    let own = running.keys().filter(|s| s.member == m.id && !(m.is_lead && s.topic == 0)).count();
+    own < app.cfg.topics_per_member
+}
+
 /// Running turns that count toward the cap: every turn but a lead's.
 fn member_turns(app: &App) -> usize {
     app.running.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|h| !h.lead).count()
 }
 
 fn park_idle(app: &Arc<App>) {
-    let due: Vec<i64> = {
+    let due: Vec<Seat> = {
         let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
         let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
         let due = due_to_park(&idle, |id| running.contains_key(&id), Instant::now());
@@ -169,9 +188,9 @@ fn park_idle(app: &Arc<App>) {
         }
         due
     };
-    for id in due {
+    for seat in due {
         // the member may have left meanwhile
-        if let Ok(m) = app.db().member(id) {
+        if let Ok(m) = app.db().member_at(seat) {
             tokio::spawn(async move { engine::park(&m).await });
         }
     }
@@ -205,17 +224,21 @@ enum Budget {
     Deny,
     /// Denied, and this call is the one that paused the group.
     JustPaused(Group),
+    /// The same for one topic: its budget is spent, the group goes on.
+    TopicPaused,
 }
 
 /// Messages from the boss always wake. A member waking another (its own message) spends the
 /// group's chain budget, which resets when the boss posts; what the system wakes a member for (a
 /// card ready, a wake-up it set, a note for the lead, a message from another group) does not, but
 /// waits like the rest while the group is paused.
-fn check_budget(db: &crate::store::Store, group: &Group, pending: &[Message]) -> Result<Budget> {
+///
+/// In forum mode each topic has that budget, and the group a few times it as the outer limit.
+fn check_budget(db: &crate::store::Store, group: &Group, topic: i64, pending: &[Message]) -> Result<Budget> {
     if pending.iter().any(|x| x.sender == BOSS) {
         return Ok(Budget::Allow);
     }
-    if group.paused {
+    if group.paused || (topic != 0 && db.topic_chain(topic)?.1) {
         return Ok(Budget::Deny);
     }
     // a member's name has no `@`: `lead@<group>` is another group's lead (crate::remote::relay)
@@ -223,10 +246,17 @@ fn check_budget(db: &crate::store::Store, group: &Group, pending: &[Message]) ->
     if !pending.iter().any(by_member) {
         return Ok(Budget::Allow);
     }
-    if group.chain_used >= group.chain_budget {
+    let whole = if group.topics_on { group.chain_budget * crate::store::GROUP_BUDGET } else { group.chain_budget };
+    if group.chain_used >= whole {
         return Ok(if db.pause_chain(group.id)? { Budget::JustPaused(db.group(group.id)?) } else { Budget::Deny });
     }
-    db.charge_chain(group.id)?;
+    if topic == 0 {
+        db.charge_chain(group.id)?;
+    } else if db.topic_chain(topic)?.0 >= group.chain_budget {
+        return Ok(if db.pause_topic(topic)? { Budget::TopicPaused } else { Budget::Deny });
+    } else {
+        db.charge_topic(group.id, topic)?;
+    }
     Ok(Budget::Allow)
 }
 
@@ -235,29 +265,35 @@ fn check_budget(db: &crate::store::Store, group: &Group, pending: &[Message]) ->
 fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     let db = app.db();
     let group = db.group(m.group_id)?;
-    let pending = db.pending(m.id)?;
-    match check_budget(&db, &group, &pending)? {
+    let seat = m.seat();
+    let pending = db.pending(seat)?;
+    match check_budget(&db, &group, m.topic, &pending)? {
         Budget::Allow => {}
         Budget::Deny => return Ok(None),
         Budget::JustPaused(g) => {
             drop(db);
             app.emit(Event::Group { group: g.clone() });
-            app.system_message(g.id, crate::coded::Notice::chain_paused(g.chain_budget));
+            app.system_message(g.id, crate::coded::Notice::chain_paused(g.chain_used));
+            return Ok(None);
+        }
+        Budget::TopicPaused => {
+            drop(db);
+            app.notify_in(group.id, m.topic, crate::coded::Notice::chain_paused(group.chain_budget), &[]);
             return Ok(None);
         }
     }
 
-    app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&m.id);
+    app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&seat);
     let run = db.create_run(m, "")?;
-    db.claim(m.id, run.id)?;
+    db.claim_ids(m.id, run.id, &pending.iter().map(|x| x.id).collect::<Vec<_>>())?;
     // everything posted so far is now read by this member (the "working" event carries it: 已读)
     let read_to = db.max_message_id(m.group_id)?;
-    db.advance_cursor(m.id, read_to)?;
-    let member = db.set_status(m.id, "working", "starting")?;
-    let reload = db.take_reload(m.id)?;
+    db.advance_cursor(seat, read_to)?;
+    let member = db.set_status(seat, "working", "starting")?;
+    let reload = db.take_reload(seat)?;
 
     // Routed messages always; recent unrouted chat as context, capped.
-    let ambient = db.unseen(m.group_id, m.cursor, &m.name, AMBIENT_LIMIT, usize::MAX)?;
+    let ambient = db.unseen(m, AMBIENT_LIMIT, usize::MAX)?;
     // unseen messages left out are all older than the window (routed ones older still are shown)
     let window = ambient.first().map_or(0, |x| x.id);
     let mut messages: Vec<(Message, bool)> = pending.into_iter().map(|x| (x, true)).collect();
@@ -267,20 +303,24 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         }
     }
     messages.sort_by_key(|(x, _)| x.id);
-    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && x.sender != m.name).count() as i64;
-    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - shown).max(0);
+    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && !m.wrote(x)).count() as i64;
+    let omitted = (db.count_unseen(m)? - shown).max(0);
 
     let team = db.members(m.group_id)?;
     let cards = db.cards(m.group_id)?;
     let my_cards: Vec<_> =
-        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done").cloned().collect();
+        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done")
+        // in a topic: what there is to do here; at the desk: everything
+        .filter(|c| m.topic == 0 || c.parent.unwrap_or(c.id) == m.topic)
+        .cloned().collect();
     // the turn works on the member's one card in progress, if it has exactly one (not a parent)
     if let [one] = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect::<Vec<_>>()[..] {
         db.set_run_card(run.id, Some(one.id))?;
     }
+    let topic = if group.topics_on { Some(topic_view(&db, m, &cards)?) } else { None };
     drop(db);
 
-    let scratch_dir = app.scratch_dir(member.id);
+    let scratch_dir = app.scratch_dir(seat);
     std::fs::create_dir_all(&scratch_dir)?;
     let scratch = scratch_dir.to_string_lossy().replace('\\', "/");
     let vars = Vars { member: &member, group: &group, scratch: &scratch };
@@ -299,17 +339,30 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
         boss_on: boss_device(app, group.id),
         library: app.library_for_wake(&member),
         relay: member.is_lead.then(|| relay_line(app, group.id)).flatten(),
+        topic: topic.as_deref(),
     });
     let mut turn = begin(app, member, group, run, system, prompt, None, 0);
     turn.reload = reload;
     Ok(Some(turn))
 }
 
+/// In forum mode, what the conversation is in: its topic (state, brief, conclusion, open decisions),
+/// or the desk; and the group's other open topics, one line each.
+fn topic_view(db: &crate::store::Store, m: &Member, cards: &[crate::model::Card]) -> Result<String> {
+    let asks = db.open_asks(m.group_id)?;
+    let here: Vec<&Message> = asks.iter().filter(|a| a.topic.unwrap_or(0) == m.topic).collect();
+    let topic = cards.iter().find(|c| c.id == m.topic);
+    let mut others: Vec<&crate::model::Card> =
+        cards.iter().filter(|c| c.parent.is_none() && c.status != "done" && c.id != m.topic).collect();
+    others.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    Ok(prompts::topic(m, topic, cards, &here, &others))
+}
+
 /// For the lead: how much of the relay budget is spent, once it is 70% or more.
 fn relay_line(app: &App, group_id: i64) -> Option<String> {
     let g = app.db().group(group_id).ok()?;
-    (g.chain_budget > 0 && g.chain_used * 10 >= g.chain_budget * 7)
-        .then(|| prompts::relay(g.chain_used, g.chain_budget))
+    let budget = if g.topics_on { g.chain_budget * crate::store::GROUP_BUDGET } else { g.chain_budget };
+    (budget > 0 && g.chain_used * 10 >= budget * 7).then(|| prompts::relay(g.chain_used, budget))
 }
 
 /// The paired computer the boss's latest message in the group came from (remote control).
@@ -359,7 +412,7 @@ fn begin(
         dismissed: Arc::default(),
     };
     app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
-        turn.member.id,
+        turn.member.seat(),
         RunHandle {
             stop: turn.stop.clone(),
             run_id: turn.run.id,
@@ -390,9 +443,9 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let result = async {
         std::fs::create_dir_all(&run_dir)?;
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
-        std::fs::create_dir_all(crate::leftovers::temp_dir(&app.cfg.home, t.member.id))?;
+        std::fs::create_dir_all(crate::leftovers::temp_dir(&app.cfg.home, t.member.seat()))?;
         let env = member_env(&app, t.group.id, &t.member).await;
-        let member_id = t.member.id;
+        let seat = t.member.seat();
         // the turn's latest steps (a turn followed on goes on from those it had)
         let recent = std::sync::Mutex::new(t.run.recent.clone());
         let report = |a: engine::Activity| {
@@ -400,7 +453,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                 return;
             }
             // the store is let go before the event (App::emit_member reads it again)
-            let set = app.db().set_activity(member_id, &a.line, Some(&a.action));
+            let set = app.db().set_activity(seat, &a.line, Some(&a.action));
             if let Ok(m) = set {
                 app.emit_member(&m);
             }
@@ -424,7 +477,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             tokens: t.run.tokens,
             context: t.run.context,
         });
-        let scratch = app.scratch_dir(member_id);
+        let scratch = app.scratch_dir(seat);
         let (run_id, group_id) = (t.run.id, t.group.id);
         let step = |files: Vec<String>| {
             let (steps, files) = {
@@ -502,14 +555,14 @@ async fn execute(app: Arc<App>, mut t: Turn) {
 
 /// Records the run's end and returns the member to the right state.
 fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
-    app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.id);
+    app.running.lock().unwrap_or_else(|e| e.into_inner()).remove(&t.member.seat());
     let dismissed =
         t.dismissed.load(std::sync::atomic::Ordering::SeqCst) || app.db().active_member(t.member.id).is_err();
-    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine));
+    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.seat(), Idle::now(&t.member.engine));
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
         if out.session.is_some() {
-            db.set_session(t.member.id, out.session.as_deref())?;
+            db.set_session(t.member.seat(), out.session.as_deref())?;
         }
         let (run_status, member_status) = match (out.ok, out.stopped) {
             (true, _) => ("ok", "idle"),
@@ -528,7 +581,7 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             return Ok((run, None));
         }
         let activity = if out.ok { String::new() } else { out.error.clone().unwrap_or_default() };
-        let member = db.set_status(t.member.id, member_status, &engine::one_line(&activity, 200))?;
+        let member = db.set_status(t.member.seat(), member_status, &engine::one_line(&activity, 200))?;
         Ok((run, Some(member)))
     })();
     match settled {
@@ -542,12 +595,12 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             app.emit_member(&m);
             // it asked to reload: woken to go on (its next turn reloads); a turn that did not end
             // well reloads next time without a wake
-            if app.db().take_reload_wake(t.member.id).unwrap_or(false) && out.ok {
-                app.notify(t.group.id, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
+            if app.db().take_reload_wake(t.member.seat()).unwrap_or(false) && out.ok {
+                app.notify_in(t.group.id, t.member.topic, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
             }
             if !out.ok && !out.stopped {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
-                app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why));
+                app.notify_in(t.group.id, t.member.topic, crate::coded::Notice::turn_failed(&t.member.name, &why), &[]);
                 // and its lead hears of it, woken (only it sees this)
                 let log = app.runs_dir().join(t.run.id.to_string()).join("output.log");
                 crate::alerts::failed(app, &m, &why, &log.to_string_lossy());
@@ -598,11 +651,13 @@ impl Stats {
 /// What Quattro puts in a member's engine environment: who it is, where the daemon is, its own
 /// temp folder, and PATH with `quattro` first.
 pub(crate) async fn member_env(app: &App, group_id: i64, member: &Member) -> Vec<(String, String)> {
-    let temp = crate::leftovers::temp_dir(&app.cfg.home, member.id).to_string_lossy().into_owned();
+    let temp = crate::leftovers::temp_dir(&app.cfg.home, member.seat()).to_string_lossy().into_owned();
     vec![
         ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
         ("QUATTRO_GROUP".to_string(), group_id.to_string()),
         ("QUATTRO_MEMBER".to_string(), member.name.clone()),
+        // the topic of this conversation: where its messages, reads and wake-ups go (0: the desk)
+        ("QUATTRO_TOPIC".to_string(), member.topic.to_string()),
         // where the CLI finds the daemon should it move to another port (crate::address)
         ("QUATTRO_HOME".to_string(), app.cfg.home.to_string_lossy().into_owned()),
         (crate::auth::ENV.to_string(), app.cfg.token.clone()),
