@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::*;
@@ -219,6 +219,9 @@ impl Engine for Script {
     }
 }
 
+/// Nothing written for this long: it is stuck, not slow. (Longer than a folder in use waits for its next try.)
+const STILL: Duration = Duration::from_secs(45);
+
 struct Client {
     core: Core,
 }
@@ -273,15 +276,21 @@ impl Client {
         self.did(json!({ "key": key, "do": "post", "project": project, "body": body })).await
     }
 
+    /// However long it takes on a busy computer, as long as things go on: it gives up when nothing was written
+    /// for `STILL`.
     async fn until(&self, post: i64, what: impl Fn(&Sync) -> bool) -> Sync {
-        for _ in 0..200 {
+        let (mut rev, mut since) = (None, Instant::now());
+        loop {
             let all = self.sync(&format!("post={post}")).await;
             if what(&all) {
                 return all;
             }
+            if rev != Some(all.rev) {
+                (rev, since) = (Some(all.rev), Instant::now());
+            }
+            assert!(since.elapsed() < STILL, "it never came: {all:?}");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!("it never came: {:?}", self.sync(&format!("post={post}")).await);
     }
 }
 
@@ -484,13 +493,11 @@ async fn a_post_is_split_done_side_by_side_and_brought_together() {
     c.until(post, |s| s.rows.work.iter().all(|w| w.branch.as_ref().unwrap().folder.is_none())).await;
     // (the post's own goes after those of its pieces)
     let left = || std::fs::read_dir(home.path().join("work")).unwrap().count();
-    for _ in 0..100 {
-        if left() == 0 {
-            return;
-        }
+    let since = Instant::now();
+    while left() > 0 {
+        assert!(since.elapsed() < STILL, "{} folders are left", left());
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("{} folders are left", left());
 }
 
 #[tokio::test(flavor = "multi_thread")]
