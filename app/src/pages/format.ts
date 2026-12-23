@@ -34,7 +34,8 @@ export function workOwnerLight(work: Pick<Work, "id" | "state">, ownerSession: S
 export function postHeadTitle(post: Pick<Post, "title" | "body">): string | undefined {
   const title = post.title.trim();
   if (!title) return undefined;
-  if (post.body.trimStart().startsWith(title)) return undefined;
+  const stem = title.endsWith("…") && title.length > 1 ? title.slice(0, -1).trimEnd() : title;
+  if (stem && post.body.trimStart().startsWith(stem)) return undefined;
   return post.title;
 }
 

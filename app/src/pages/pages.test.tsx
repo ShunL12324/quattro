@@ -460,6 +460,7 @@ describe("Home and Post pages", () => {
         branch: null,
       },
     ];
+    sync.rows.post[0].work = ["done", "doing"];
     sync.rev = 20;
     store.applySync(sync);
     const { connection } = createMockTransport(store);
@@ -483,12 +484,18 @@ describe("Home and Post pages", () => {
     expect(articleChildren[3].querySelector("#c5")).not.toBeNull();
   });
 
-  it("hides PostHead title while the body begins with it and shows it once renamed", async () => {
+  it("hides PostHead title while the body begins with it (including … truncation) and shows it once renamed", async () => {
     const store = new Store();
-    store.applySync(structuredClone(postFixture) as Sync);
+    const sync = structuredClone(postFixture) as Sync;
+    const longBody = "在外面常要看两台电脑的项目进展，希望微信能直接收到并且按编号回复，不用回到电脑前操作。".repeat(4);
+    sync.rows.post[1] = {
+      ...sync.rows.post[1],
+      title: `${longBody.slice(0, 120)}…`,
+      body: longBody,
+    };
+    store.applySync(sync);
     const { connection } = createMockTransport(store);
 
-    // Post #109 in fixture has title === body ("搜索结果点进去，跳到了错误的位置")
     await act(async () => {
       root.render(
         <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
@@ -497,7 +504,7 @@ describe("Home and Post pages", () => {
       );
     });
     expect(host.querySelector("[data-post] h1")).toBeNull();
-    expect(host.querySelector("[data-prose]")?.textContent).toContain("搜索结果点进去，跳到了错误的位置");
+    expect(host.querySelector("[data-prose]")?.textContent).toContain(longBody.slice(0, 40));
 
     // Once the moderator sets a separate title, <h1> renders
     const post109 = store.getPost(2)!;
@@ -518,6 +525,73 @@ describe("Home and Post pages", () => {
       });
     });
     expect(host.querySelector("[data-post] h1")?.textContent).toBe("修复搜索跳转偏差");
+  });
+
+  it("keeps newly split pieces folded when the post was opened before splitting", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.post[0] = { ...sync.rows.post[0], work: [] };
+    sync.rows.comment = [];
+    sync.rows.work = [];
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    expect(host.querySelectorAll("section.work").length).toBe(0);
+
+    // Moderator splits out the first piece while the post is already open: must stay folded (not auto-open)
+    const post1 = store.getPost(1)!;
+    await act(async () => {
+      store.applySync({
+        db: "fixture",
+        rev: 60,
+        reset: false,
+        post: 1,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...post1, rev: 60, work: ["doing"] }],
+          comment: [
+            {
+              id: 21,
+              rev: 60,
+              key: "split-1",
+              post: 1,
+              parent: null,
+              author: 7,
+              body: "@kai 先做后台",
+              created_at: 1798014000000,
+            },
+          ],
+          work: [
+            {
+              id: 21,
+              rev: 60,
+              post: 1,
+              title: "后台部分",
+              owner: 1,
+              helpers: [],
+              after: [],
+              state: "doing",
+              result: null,
+              last: null,
+              branch: null,
+            },
+          ],
+          session: [],
+        },
+      });
+    });
+    const works = [...host.querySelectorAll("section.work")];
+    expect(works.length).toBe(1);
+    expect(works[0].getAttribute("data-open")).toBe("false");
+    expect(host.querySelector("#c21")).toBeNull();
   });
 
   it("shows halted session status in the sidebar people list", async () => {
@@ -588,6 +662,7 @@ describe("Home and Post pages", () => {
     }
     sync.rows.comment = comments;
     sync.rows.work = works;
+    sync.rows.post[0].work = works.map((w) => w.state);
     sync.rev = 1000;
     store.applySync(sync);
     const { connection } = createMockTransport(store);
@@ -656,6 +731,7 @@ describe("Home and Post pages", () => {
     }
     sync.rows.comment = comments;
     sync.rows.work = [];
+    sync.rows.post[0].work = [];
     sync.rev = 1000;
     store.applySync(sync);
     const { connection } = createMockTransport(store);
@@ -809,6 +885,7 @@ describe("Home and Post pages", () => {
     });
     sync.rows.comment = comments;
     sync.rows.work = [];
+    sync.rows.post[0].work = [];
     sync.rev = 701;
     store.applySync(sync);
     const { connection } = createMockTransport(store);

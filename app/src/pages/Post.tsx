@@ -697,7 +697,8 @@ function PostContent({
     return map;
   }, [pendingComments]);
 
-  const allWorksLoaded = workIds.length > 0 && workIds.every((id) => workMetaById.has(id));
+  const allWorksLoaded =
+    post.work.length === 0 ? true : workIds.length >= post.work.length && workIds.every((id) => workMetaById.has(id));
 
   const initialWorks = useMemo(() => {
     if (!allWorksLoaded) return EMPTY_ID_SET;

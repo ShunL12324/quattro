@@ -179,9 +179,13 @@ describe("comment open-set tree helpers", () => {
 });
 
 describe("format helpers for Step 2", () => {
-  it("omits PostHead title while the body begins with it", () => {
+  it("omits PostHead title while the body begins with it (including 120-char core truncation ending with …)", () => {
     expect(postHeadTitle({ title: "搜索结果点进去", body: "搜索结果点进去" } as Post)).toBeUndefined();
     expect(postHeadTitle({ title: "第一行", body: "  第一行\n第二行补充" } as Post)).toBeUndefined();
+    const longBody = "这是一段超过一百二十个字的长开帖说明".repeat(10);
+    const truncatedTitle = `${longBody.slice(0, 120)}…`;
+    expect(postHeadTitle({ title: truncatedTitle, body: longBody } as Post)).toBeUndefined();
+    expect(postHeadTitle({ title: "修复远程连接…", body: "在外面常要看 Mac 上的进展" } as Post)).toBe("修复远程连接…");
     expect(postHeadTitle({ title: "微信也能看到远程电脑", body: "在外面常要看 Mac 上的进展" } as Post)).toBe(
       "微信也能看到远程电脑",
     );

@@ -131,6 +131,7 @@ async function startBigCore(mode) {
   }
   fixture.rows.comment = comments;
   fixture.rows.work = works;
+  fixture.rows.post[0].work = works.map((w) => w.state);
   fixture.rev = 1000;
   const dbName = `big600-${mode}`;
   const token = dbName;
