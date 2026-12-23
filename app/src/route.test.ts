@@ -270,7 +270,13 @@ describe("text", () => {
     expect(zh.work.who("kai", [], true)).toBe("kai 做的");
     expect(zh.work.who("stella", ["rex"], false)).toBe("stella 来做，rex 帮看");
     expect(zh.work.who("stella", ["rex", "vic"], true)).toBe("stella 做的，rex、vic 帮看");
-    expect(zh.work.stage).toEqual({ waiting: "等待", doing: "进行中", review: "待合并", done: "已完成" });
+    expect(zh.work.stage).toEqual({
+      waiting: "等待",
+      asking: "等你",
+      doing: "进行中",
+      review: "待合并",
+      done: "已完成",
+    });
     expect(zh.work.waitingFor(["后台部分", "界面部分"])).toBe("等 后台部分、界面部分");
     expect(zh.work.waitingFor([])).toBe("等待前置完成");
     expect(zh.work.files(3)).toBe("3 个文件");
@@ -287,7 +293,13 @@ describe("text", () => {
     expect(en.work.who("kai", [], true)).toBe("Done by kai");
     expect(en.work.who("stella", ["rex"], false)).toBe("stella, rex helping");
     expect(en.work.who("stella", ["rex"], true)).toBe("Done by stella, rex helped");
-    expect(en.work.stage).toEqual({ waiting: "Waiting", doing: "In progress", review: "In review", done: "Done" });
+    expect(en.work.stage).toEqual({
+      waiting: "Waiting",
+      asking: "Waiting for you",
+      doing: "In progress",
+      review: "In review",
+      done: "Done",
+    });
     expect(en.work.waitingFor(["Backend", "UI"])).toBe("Waiting on Backend, UI");
     expect(en.work.waitingFor([])).toBe("Waiting on earlier work");
     expect(en.work.files(1)).toBe("1 file");

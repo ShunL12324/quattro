@@ -440,10 +440,22 @@ pub enum Act {
     Resume { post: Id },
     /// Boss: a comment that answers the question, with one of its options, with words, or both. Any answer to
     /// that comment with `say` is one too. The id is the comment's.
-    Answer { question: Id, option: Option<i64>, body: Option<String> },
+    Answer {
+        question: Id,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        option: Option<i64>,
+        body: Option<String>,
+    },
     /// Moderator: a question to the boss. It takes the place of an open one about the same piece. The id is the
     /// comment's.
-    Ask { post: Id, work: Option<Id>, body: String, options: Vec<String>, best: Option<i64> },
+    Ask {
+        post: Id,
+        work: Option<Id>,
+        body: String,
+        options: Vec<String>,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        best: Option<i64>,
+    },
     /// Moderator: no longer asked. The id is the question's.
     Withdraw { question: Id },
     /// Boss: a new standing member (`member` is `null`), or a change of one. The id is the member's.

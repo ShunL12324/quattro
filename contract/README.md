@@ -120,9 +120,54 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
   the project's folder. The moderator then lets only one piece at a time change files.
 
+## Posts split off and joined
+
+What makes one project's threads fork without end is that something else comes up and stays where it came up. So:
+
+- **Split off**: every comment can become a post of its own in one step. `origin` says where it was; the comment stays
+  where it is, and the app shows the new post below it. Nobody works on it in both places.
+- The boss splits off anything, with a sentence of their own or without. A moderator splits off only what the **boss**
+  wrote in its post and what is another matter; what members find by themselves they mention, and the boss may split
+  it off. So posts never beget posts on their own.
+- The new moderator gets, besides the new post: the title, text and state of the one it came from, and the branch of
+  comments from the top down to that one. The rest it reads with `quattro read '#12'`.
+- The old moderator is not woken. Its next turn begins with one line for each post split off from its own: number,
+  title, state, result.
+- **Join**: two posts are about the same thing. `into` gets the text of the other as a comment of the same author with
+  its number, which wakes its moderator (and opens it, if it was done); the other is `done` with `joined`. Refused
+  (`conflict`) while pieces of work there are not done, and into a post that was itself joined. The boss's next
+  comment in a joined post opens it again.
+- A new moderator's first turn lists the project's posts that are not done, and the 20 last done, a line each: if one is
+  about the same thing, it joins its post to that one before it does anything else.
+- `#12` in a text is a link to that post.
+- `GET /find?project=1&q=words`: `Found` lines. All words must be there, in any order; a title counts more than a
+  result, a result more than a text or a comment, newer more than older. `#12` finds that post.
+
+## Questions, stops, and coming back
+
+- Only a moderator asks, and only what it cannot decide: a wrong guess would cost much, or it is the boss's taste or
+  money. It says what it would take. Whatever does not hang on the answer goes on.
+- A question about a piece of work hangs below that piece and makes it `asking`; when it is answered, asker and owner are
+  both woken.
+- A post is `asking` with an open question, else `halted` (see `PostState`), else `doing` or `done`.
+- **No post is left lying.** When the last turn in a post ends, it is `doing`, and nothing in it is queued or asked: its
+  moderator is woken with "nobody is on this". If that turn leaves it so again, the post is `halted`.
+- `stop` ends the running turns; what had woken them stays, and is taken up again by `resume` or the boss's next
+  comment. `resume` is also the way to try again after a failure.
+- `news` and `seen_at` are for coming back. The app sends `seen` when a post is on the screen and the window has the
+  focus, once on opening and again when `news` turns true there. It keeps the `seen_at` it found on opening: members'
+  comments after it are `fresh` until the post is left.
+
+## Files
+
+- `POST /file?name=…` with the bytes as the body, up to 100 MB; `GET /file/ID?token=…` gives them back. In a text:
+  `![name](quattro:file/ID)` or `[name](quattro:file/ID)`.
+- A member is told the path of each file in what it reads, and sends one with `quattro say --attach PATH`.
+- Files copied in the file manager are not uploaded when pasted: the app inserts their paths.
+
 ## Standing members
 
-There is no page for them before step 4. The boss asks for one in a post, in their own words, and its moderator runs
+There is no page for them before step 4 (`member`, `leave`, `GET /engines` are for it). The boss asks for one in a post, in their own words, and its moderator runs
 `hire … --stay`; it does so only when the boss asked. Helpers for one post it hires as it needs them. A name is one
 lowercase word, not taken in the project. All members run on Claude in step 2.
 
@@ -140,6 +185,11 @@ The session token says who and in which post; the running turn says about which 
 | `quattro start "TITLE" --to NAME [--with NAME]… [--after WORK]… -` | `start` (moderator), what to do from stdin; prints the piece's id                |
 | `quattro merge WORK`                                               | `merge` (moderator)                                                              |
 | `quattro drop WORK "WHY"`                                          | `drop` (moderator)                                                               |
+| `quattro ask [--work WORK] [--option "…"]… [--best N] -`           | `ask` (moderator); N counts from 1                                               |
+| `quattro withdraw QUESTION`                                        | `withdraw` (moderator)                                                           |
+| `quattro post [--from COMMENT] -`                                  | `post` (moderator), split off from that comment of the boss's; prints `#N`       |
+| `quattro join '#N'`                                                | `join` (moderator): this post into that one                                      |
+| `quattro find WORDS`                                               | `GET /find` as text                                                              |
 | `quattro branch`                                                   | `branch` (owner), for the piece the turn is about; prints the folder             |
 | `quattro done "…"`                                                 | `done` (owner), for the piece the turn is about                                  |
 
@@ -178,3 +228,17 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - Beside the post: the people, then a `Step` for each piece, then one `Change` with the sum over all branches. The
   last two are left out when there is nothing to show.
 - `PostHead` gets no `title` while the text begins with it (the core calls a new post by its first line).
+
+### The pages with questions and other posts
+
+- Home: 等你 (`asking`, `halted`), 进行中, 已解决. `news` marks a row. A `halted` row says why: the failed session's error
+  if there is one, else that it stopped and goes on when the boss writes.
+- The rail counts, for each project, what waits for the boss; no number when nothing does. Posts at work are not counted.
+- Searching replaces the lists by `Hit` lines while there are words in the field.
+- Below a comment that is an open question: `Ask`. Its writer answers it; an option is one click, without a second one.
+- Every comment has 回复 and 另开一帖. The second opens the same writer with another placeholder; it may be sent empty.
+- `PostLink` parts: below a comment, what was split off from it; under the post's text, where it came from or what it was
+  joined to; beside the post, all of them.
+- The menu of a post: stop or go on, join to another post (which one: the search, in the same menu).
+- A notification of the computer when a post turns `asking`, `halted` or `done` and the window has no focus. A click goes
+  there.

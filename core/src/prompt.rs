@@ -129,6 +129,10 @@ mod tests {
                 body: "How long can it be?".into(),
                 author: None,
                 moderator: Id(7),
+                origin: None,
+                joined: None,
+                news: false,
+                seen_at: None,
                 state: PostState::Doing,
                 result: None,
                 last: None,
@@ -176,6 +180,7 @@ mod tests {
             engine: Engine::Claude,
             model: None,
             role: None,
+            left: false,
             post: Some(Id(1)),
         };
         let project = Project { id: Id(1), rev: Rev(1), name: "demo".into(), path: "/demo".into(), sections: vec![] };

@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
+import { type Tone } from "./link.tsx";
 import { Beads, type Stage } from "./work.tsx";
 
 /** The home page's column: the writer, then the groups. */
@@ -13,14 +14,8 @@ export function Home(p: { writer: ReactNode; children: ReactNode }) {
   );
 }
 
-/** Posts of one state. `done` is quieter. */
-export function PostGroup(p: {
-  title: string;
-  count: number;
-  tone: "doing" | "done";
-  children: ReactNode;
-  more?: ReactNode;
-}) {
+/** Posts of one state. `asking` wait for the boss, `done` is quieter. */
+export function PostGroup(p: { title: string; count: number; tone: Tone; children: ReactNode; more?: ReactNode }) {
   return (
     <section data-tone={p.tone}>
       <h3>
@@ -43,13 +38,22 @@ export function PostRow(p: {
   work?: { stages: Stage[]; label: string };
   section?: string;
   time: string;
-  tone: "doing" | "done";
+  tone: Tone;
+  /** Something for the boss came since they last looked. */
+  news?: boolean;
   /** Not at the core yet. */
   pending?: boolean;
   onOpen: () => void;
 }) {
   return (
-    <button type="button" className="post-row" data-tone={p.tone} data-pending={p.pending} onClick={p.onOpen}>
+    <button
+      type="button"
+      className="post-row"
+      data-tone={p.tone}
+      data-pending={p.pending}
+      data-news={p.news}
+      onClick={p.onOpen}
+    >
       <Avatar face={p.face} size={36} />
       <span className="post-summary">
         <b className="clip" title={p.title}>

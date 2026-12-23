@@ -73,7 +73,7 @@ const HomePostRow = memo(function HomePostRow({
       working={working}
       section={post.section ? t.sectionName(post.section) : undefined}
       time={t.formatTime(post.active_at)}
-      tone={post.state}
+      tone={isDone ? "done" : "doing"}
       onOpen={handleOpen}
     />
   );

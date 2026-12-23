@@ -5,7 +5,7 @@ import { type ReactNode } from "react";
 import { Avatar, type Face } from "./avatar.tsx";
 
 /** How a piece of work stands. Its shape tells it as well as its light. */
-export type Stage = "waiting" | "doing" | "review" | "done";
+export type Stage = "waiting" | "asking" | "doing" | "review" | "done";
 
 /** One bead for each piece of work, in their order. `label` says it in words. */
 export function Beads(p: { stages: Stage[]; label: string }) {

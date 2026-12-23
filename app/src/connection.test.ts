@@ -236,7 +236,15 @@ test("clears stale now lines on reconnect and when a session stops working", asy
     rev: 999,
     reset: false,
     post: 1,
-    rows: { project: [], member: [], post: [], comment: [], work: [], session: [{ ...s2, state: "resting" }] },
+    rows: {
+      project: [],
+      member: [],
+      post: [],
+      comment: [],
+      work: [],
+      question: [],
+      session: [{ ...s2, state: "resting" }],
+    },
   });
   expect(store.getNow(2)).toBeNull();
 
@@ -266,7 +274,7 @@ test("groups 600 comments by parent in one pass for O(1) child lookups", () => {
     rev: 600,
     reset: true,
     post: 1,
-    rows: { project: [], member: [], post: [], comment: comments, work: [], session: [] },
+    rows: { project: [], member: [], post: [], comment: comments, work: [], question: [], session: [] },
   });
 
   expect(store.getChildCommentIds(1, null)).toEqual([1]);
@@ -369,6 +377,7 @@ test("work row updates wake only that row's subscriber, and reset clears work ta
         { id: 3, rev: 3, key: "k3", post: 1, parent: 2, author: null, body: "boss follow-up", created_at: 3000 },
       ],
       work: [baseWork(10, "后台部分"), baseWork(11, "界面部分")],
+      question: [],
       session: [],
     },
   });
@@ -396,6 +405,7 @@ test("work row updates wake only that row's subscriber, and reset clears work ta
       post: [],
       comment: [],
       work: [{ ...baseWork(10, "后台部分"), rev: 11, state: "review", result: "改好了" }],
+      question: [],
       session: [],
     },
   });
@@ -417,6 +427,7 @@ test("work row updates wake only that row's subscriber, and reset clears work ta
       post: [],
       comment: [],
       work: [baseWork(12, "一起验收")],
+      question: [],
       session: [],
     },
   });
@@ -429,7 +440,7 @@ test("work row updates wake only that row's subscriber, and reset clears work ta
     rev: 1,
     reset: true,
     post: 1,
-    rows: { project: [], member: [], post: [], comment: [], work: [], session: [] },
+    rows: { project: [], member: [], post: [], comment: [], work: [], question: [], session: [] },
   });
   expect(store.work.size).toBe(0);
   expect(store.getPostWorkIds(1)).toEqual([]);
