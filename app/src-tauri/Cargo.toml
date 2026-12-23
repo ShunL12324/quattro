@@ -35,6 +35,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_DataExchange",
     "Win32_System_Ole",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
@@ -47,14 +48,18 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
     "NSApplication",
     "NSPasteboard",
+    "NSWindow",
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
+    "block2",
     "NSArray",
     "NSBundle",
     "NSDictionary",
     "NSError",
+    "NSNotification",
     "NSObject",
+    "NSOperation",
     "NSString",
     "NSURL",
     "NSValue",

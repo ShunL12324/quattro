@@ -99,12 +99,27 @@ pub fn install(app: &AppHandle) {
     platform::install(app);
 }
 
+/// On Windows `is_focused` turns false as soon as the page inside the window has the keyboard.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn in_front(window: &tauri::WebviewWindow) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: takes nothing, and the handle it returns is only compared.
+    let front = unsafe { GetForegroundWindow() };
+    window.hwnd().is_ok_and(|own| own.0 == front)
+}
+
+#[cfg(not(windows))]
+fn in_front(window: &tauri::WebviewWindow) -> bool {
+    window.is_focused().unwrap_or(false)
+}
+
 #[tauri::command]
 pub fn send_notification(app: AppHandle, title: String, body: String, project: i64, post_n: i64) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main")
         && window.is_visible().unwrap_or(false)
         && !window.is_minimized().unwrap_or(false)
-        && window.is_focused().unwrap_or(false)
+        && in_front(&window)
     {
         return Ok(());
     }

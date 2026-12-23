@@ -5,12 +5,13 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
+#[cfg(not(windows))]
+use std::io::BufReader;
 #[cfg(any(not(windows), test))]
 use std::{io::BufRead, process::Command};
-#[cfg(not(windows))]
-use std::{io::BufReader, process::Stdio};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
@@ -26,6 +27,11 @@ const MARK: &str = "__QUATTRO_ENV__";
 
 /// A short grace period lets simultaneous engine checks share one shell or registry read.
 const FRESH: Duration = Duration::from_secs(10);
+/// A login shell that gave no answer (a slow start after a boot, say) is asked again after this long.
+const GUESSED: Duration = Duration::from_secs(5 * 60);
+/// How long a program that was tried counts as working.
+const TRIED: Duration = Duration::from_secs(60);
+const ANSWER: Duration = Duration::from_secs(10);
 
 const PROXY: &[&str] =
     &["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"];
@@ -41,6 +47,8 @@ pub struct UserEnv {
     pub without: &'static [&'static str],
     /// What the engine's command needs to take a key in `vars`.
     pub args: Vec<String>,
+    /// The login shell gave no answer: only the usual folders, no keys or proxies.
+    pub guessed: bool,
 }
 
 impl UserEnv {
@@ -77,7 +85,7 @@ async fn user_env(
 ) -> UserEnv {
     let mut cached = cache.lock().await;
     if let Some((at, env)) = &*cached
-        && (at.elapsed() < FRESH || find(program, &env.path).is_some())
+        && (at.elapsed() < FRESH || (find(program, &env.path).is_some() && (!env.guessed || at.elapsed() < GUESSED)))
     {
         return env.clone();
     }
@@ -99,7 +107,7 @@ fn compute() -> UserEnv {
     {
         let mut env = login_shell_env()
             .inspect_err(|e| eprintln!("reading the login shell environment: {e:#}"))
-            .unwrap_or_default();
+            .unwrap_or_else(|_| UserEnv { guessed: true, ..Default::default() });
         env.path = merge(Some(&env.path), current.as_deref(), &install_dirs(home.as_deref()));
         env
     }
@@ -107,18 +115,87 @@ fn compute() -> UserEnv {
 
 /// The program as the user's terminal would find it.
 pub fn find(program: &str, path: &OsStr) -> Option<PathBuf> {
-    let names = file_names(Path::new(program));
-    std::env::split_paths(path).find_map(|dir| names.iter().map(|n| dir.join(n)).find(|c| c.is_file()))
+    all(program, path).next()
 }
 
-/// The names a program may have on disk: on Windows with each of PATHEXT's (`.exe`, `.cmd`, …).
-fn file_names(p: &Path) -> Vec<PathBuf> {
-    if !cfg!(windows) || p.extension().is_some() {
-        return vec![p.to_path_buf()];
+/// As [`find`], but where there are several, the first that runs: an old install may be left behind
+/// without what it needs (its Node, say).
+pub async fn working(program: &str, path: &OsStr) -> Option<PathBuf> {
+    static KEPT: Mutex<Vec<(Instant, Vec<PathBuf>, PathBuf)>> = Mutex::const_new(Vec::new());
+    let mut found: Vec<PathBuf> = Vec::new();
+    for exe in all(program, path) {
+        if !found.contains(&exe) {
+            found.push(exe);
+        }
     }
-    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-    let with = |e: &str| PathBuf::from(format!("{}{}", p.display(), e.to_ascii_lowercase()));
-    pathext.split(';').filter(|e| e.starts_with('.')).map(with).collect()
+    if found.len() < 2 {
+        return found.pop();
+    }
+    let mut kept = KEPT.lock().await;
+    kept.retain(|(at, ..)| at.elapsed() < TRIED);
+    if let Some((.., exe)) = kept.iter().find(|(_, of, _)| *of == found) {
+        return Some(exe.clone());
+    }
+    let mut works = None;
+    for exe in &found {
+        if runs(exe, path).await {
+            works = Some(exe);
+            break;
+        }
+        crate::log(&format!("{} does not run: looking for another {program}", exe.display()));
+    }
+    let exe = works.unwrap_or(&found[0]).clone();
+    kept.push((Instant::now(), found, exe.clone()));
+    Some(exe)
+}
+
+/// Whether it can tell its version. (One that is only slow is not broken.)
+async fn runs(exe: &Path, path: &OsStr) -> bool {
+    let mut cmd = tokio::process::Command::new(exe);
+    cmd.arg("--version").env("PATH", path).current_dir(std::env::temp_dir()).kill_on_drop(true);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    match tokio::time::timeout(ANSWER, cmd.status()).await {
+        Ok(ended) => ended.is_ok_and(|status| status.success()),
+        Err(_) => true,
+    }
+}
+
+/// Every one there is, in the order of `path`.
+fn all(program: &str, path: &OsStr) -> impl Iterator<Item = PathBuf> {
+    let names = file_names(program);
+    std::env::split_paths(path)
+        // (a relative folder would mean another one wherever the program is started)
+        .filter(|dir| dir.is_absolute() && !store_apps(dir))
+        .flat_map(move |dir| names.iter().map(|n| dir.join(n)).collect::<Vec<_>>())
+        .filter(|file| executable(file))
+}
+
+/// Windows keeps the commands of Store apps there, before most of PATH. `Claude.exe` is the desktop app's:
+/// it opens a window. What is in an app's own folder cannot be started from outside.
+fn store_apps(dir: &Path) -> bool {
+    cfg!(windows) && dir.components().any(|c| c.as_os_str().eq_ignore_ascii_case("WindowsApps"))
+}
+
+fn executable(file: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    file.is_file()
+}
+
+/// The names a program may have on disk: on Windows only those that can be started without a shell
+/// (PATHEXT also lists scripts, and is cut short under some apps).
+fn file_names(program: &str) -> Vec<String> {
+    if cfg!(windows) {
+        [".com", ".exe", ".bat", ".cmd"].map(|e| format!("{program}{e}")).to_vec()
+    } else {
+        vec![program.into()]
+    }
 }
 
 /// Entries of `shell`, then of `current`, then `extra`, each once and in that order.
@@ -275,6 +352,9 @@ fn login_shell_env() -> Result<UserEnv> {
         let _ = tx.send(between_marks(BufReader::new(stdout)));
     });
     let lines = rx.recv_timeout(SHELL_TIMEOUT);
+    if lines.is_err() {
+        end_group(&child);
+    }
     let _ = child.kill();
     let _ = child.wait();
     match lines {
@@ -297,6 +377,16 @@ pub fn own_session(cmd: &mut Command) {
             libc::setsid();
             Ok(())
         });
+    }
+}
+
+/// What a shell that hangs waits for goes with it. (Its session is a group of its own.)
+#[cfg(not(windows))]
+#[allow(unsafe_code)]
+fn end_group(shell: &std::process::Child) {
+    if let Ok(pid) = i32::try_from(shell.id()) {
+        // SAFETY: only sends a signal, to the group of a child that is not waited for yet.
+        unsafe { libc::kill(-pid, libc::SIGKILL) };
     }
 }
 
@@ -396,9 +486,73 @@ mod tests {
     fn a_program_is_found_on_the_path() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(if cfg!(windows) { "tool.cmd" } else { "tool" });
-        std::fs::write(&file, "").unwrap();
+        program(&file, "");
         assert_eq!(find("tool", dir.path().as_os_str()), Some(file));
         assert_eq!(find("other", dir.path().as_os_str()), None);
+    }
+
+    /// One that can be started, with these lines.
+    fn program(file: &Path, lines: &str) {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, if cfg!(windows) { format!("@{lines}") } else { format!("#!/bin/sh\n{lines}") }).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn one_that_is_broken_is_passed_over_for_one_that_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = if cfg!(windows) { "tool.cmd" } else { "tool" };
+        let [broken, works, later] = ["a", "b", "c"].map(|d| dir.path().join(d).join(name));
+        program(&broken, "exit 1");
+        program(&works, "exit 0");
+        program(&later, "exit 0");
+        let path = |files: &[&PathBuf]| std::env::join_paths(files.iter().map(|f| f.parent().unwrap())).unwrap();
+        assert_eq!(working("tool", &path(&[&broken, &works, &later])).await, Some(works));
+        assert_eq!(
+            working("tool", &path(&[&broken])).await,
+            Some(broken),
+            "the only one: it says itself what is wrong"
+        );
+        assert_eq!(working("other", &path(&[&later])).await, None);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_store_apps_command_is_not_the_cli() {
+        let home = tempfile::tempdir().unwrap();
+        let desktop = home.path().join(r"AppData\Local\Microsoft\WindowsApps\Claude.exe");
+        let cli = home.path().join(r".local\bin\claude.exe");
+        let script = home.path().join(r"scripts\claude.js");
+        for file in [&desktop, &cli, &script] {
+            program(file, "");
+        }
+        let path = std::env::join_paths([&desktop, &script, &cli].map(|f| f.parent().unwrap())).unwrap();
+        assert_eq!(find("claude", &path), Some(cli));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_file_that_cannot_be_started_is_no_program() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("tool"), "").unwrap();
+        assert_eq!(find("tool", dir.path().as_os_str()), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_login_shell_that_gave_no_answer_is_asked_again() {
+        let dir = tempfile::tempdir().unwrap();
+        program(&dir.path().join(if cfg!(windows) { "claude.cmd" } else { "claude" }), "");
+        let cache = Mutex::new(None);
+        let env = |guessed| UserEnv { path: dir.path().into(), guessed, ..Default::default() };
+        assert!(user_env(&cache, "claude", async || env(true)).await.guessed);
+        tokio::time::advance(FRESH).await;
+        assert!(user_env(&cache, "claude", async || panic!("not each time: it may hang")).await.guessed);
+        tokio::time::advance(GUESSED).await;
+        assert!(!user_env(&cache, "claude", async || env(false)).await.guessed);
     }
 
     #[tokio::test(start_paused = true)]
@@ -411,9 +565,8 @@ mod tests {
             user_env(&cache, "codex", async || UserEnv { path: original.into_os_string(), ..Default::default() }).await;
         assert!(find("codex", &path.path).is_none());
 
-        std::fs::create_dir(&installed).unwrap();
         let exe = installed.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
-        std::fs::write(&exe, "").unwrap();
+        program(&exe, "");
         tokio::time::advance(FRESH).await;
         let path =
             user_env(&cache, "codex", async || UserEnv { path: installed.into_os_string(), ..Default::default() })
@@ -437,10 +590,9 @@ mod tests {
             ".yarn/bin",
         ] {
             let dir = home.path().join(folder);
-            std::fs::create_dir_all(&dir).unwrap();
             let tool = "quattro-install-path-test";
             let exe = dir.join(tool).with_extension(if cfg!(windows) { "cmd" } else { "" });
-            std::fs::write(&exe, "").unwrap();
+            program(&exe, "");
             let path = merge(None, None, &install_dirs(Some(home.path())));
             assert_eq!(find(tool, &path), Some(exe.clone()), "{folder}");
             std::fs::remove_file(exe).unwrap();

@@ -91,7 +91,7 @@ fn codex_provider(env: &UserEnv) -> Vec<String> {
 }
 
 async fn look(program: &str, env: &UserEnv, keys: &[&str]) -> Result<SignIn> {
-    let exe = path::find(program, &env.path).context("not installed")?;
+    let exe = path::working(program, &env.path).await.context("not installed")?;
     let mut cmd = Command::new(exe);
     cmd.env("PATH", &env.path).envs(env.vars.iter().map(|(k, v)| (k, v)));
     for k in keys {
