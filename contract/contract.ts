@@ -370,6 +370,16 @@ by: string | null,
  */
 text: string, };
 
+export type ChangeKind = "added" | "changed" | "removed";
+
+export type ChangeType = "text" | "image" | "binary";
+
+export type ChangedFile = { path: string, kind: ChangeKind, added: number, removed: number, type: ChangeType, };
+
+export type ChangeList = { files: Array<ChangedFile>, total: number, };
+
+export type FilePatch = { patch: string, cut: boolean, };
+
 /**
  * The answer to `GET /engines`.
  */
@@ -434,7 +444,7 @@ export type Refused = { code: Refusal,
  */
 message: string, };
 
-export type Refusal = "invalid" | "unknown" | "not_allowed" | "not_found" | "conflict";
+export type Refusal = "invalid" | "unknown" | "not_allowed" | "not_found" | "conflict" | "gone";
 
 /**
  * `<data folder>/core.json`, there while a core runs. How the app and the command line find it.
