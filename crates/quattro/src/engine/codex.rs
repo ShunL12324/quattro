@@ -338,13 +338,12 @@ fn thread_params(ctx: &TurnCtx) -> Value {
 
 /// The member's thread on this server: its own (resumed if this server has not loaded it) when
 /// the setup is unchanged, else a new one.
-async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
-    let state = ctx.home.join("members").join(ctx.member.id.to_string()).join("codex.json");
+/// Returns it with the prompt to give it (super::go_on).
+async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<(String, String)> {
+    let state = ctx.member.seat().dir(ctx.home).join("codex.json");
     let setup = setup_of(ctx);
     let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
-    let same = ctx.session.filter(|s| {
-        saved.as_ref().is_some_and(|v| str_at(v, "/thread") == Some(*s) && str_at(v, "/setup") == Some(&setup))
-    });
+    let (same, mut text) = super::go_on(ctx, saved.as_ref(), "/thread", &setup);
     let id = match same {
         Some(id) if srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).contains(id) => id.to_string(),
         Some(id) => {
@@ -363,6 +362,7 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
                 }
                 Err(e) => {
                     log(ctx.log, &format!("--- codex: could not resume the thread ({e:#}); a new one ---"));
+                    text = super::with_recap(ctx);
                     start_thread(srv, ctx).await?
                 }
             }
@@ -371,22 +371,22 @@ async fn thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     };
     srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
     std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
-    std::fs::write(&state, json!({ "thread": id, "setup": setup }).to_string())?;
-    Ok(id)
+    let own = super::own_setup(ctx.member);
+    std::fs::write(&state, json!({ "thread": id, "setup": setup, "own": own }).to_string())?;
+    Ok((id, text))
 }
 
 async fn start_thread(srv: &Server, ctx: &TurnCtx<'_>) -> Result<String> {
     if let Some(old) = ctx.session {
         let _ = srv.call("thread/archive", json!({ "threadId": old })).await;
     }
+    let name = match ctx.member.topic {
+        0 => format!("quattro · {} · {}", ctx.group_name, ctx.member.name),
+        topic => format!("quattro · {} · {} · #{topic}", ctx.group_name, ctx.member.name),
+    };
     let r = srv.call("thread/start", thread_params(ctx)).await?;
     let id = str_at(&r, "/thread/id").context("thread/start returned no thread id")?.to_string();
-    let _ = srv
-        .call(
-            "thread/name/set",
-            json!({ "threadId": id, "name": format!("quattro · {} · {}", ctx.group_name, ctx.member.name) }),
-        )
-        .await;
+    let _ = srv.call("thread/name/set", json!({ "threadId": id, "name": name })).await;
     log(ctx.log, "--- codex: a new thread ---");
     Ok(id)
 }
@@ -422,11 +422,11 @@ async fn turn(srv: &Server, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
         srv.call("config/mcpServer/reload", Value::Null).await?;
         log(ctx.log, "--- codex: reloaded the MCP servers ---");
     }
-    let thread = thread(srv, ctx).await?;
-    std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
+    let (thread, text) = thread(srv, ctx).await?;
+    std::fs::write(ctx.run_dir.join("prompt.md"), &text)?;
     let (tx, mut events) = mpsc::unbounded_channel();
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
-    let out = follow(srv, ctx, &thread, &mut events, None).await;
+    let out = follow(srv, ctx, &thread, &mut events, Begin::With(&text)).await;
     srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
     let mut out = out?;
     out.session = Some(thread);
@@ -462,7 +462,7 @@ async fn rejoin(
     let turn = str_at(last, "/id").context("a turn without an id")?.to_string();
     if str_at(last, "/status") == Some("inProgress") {
         (ctx.handoff)(json!({ "thread": thread, "turn": turn }));
-        return follow(srv, ctx, thread, events, Some(turn)).await;
+        return follow(srv, ctx, thread, events, Begin::Left(turn)).await;
     }
     log(ctx.log, &format!("--- the turn ended in between: {last} ---"));
     Ok(ended(last, false, None))
@@ -491,19 +491,25 @@ fn ended(turn: &Value, stopping: bool, last_error: Option<String>) -> Outcome {
 
 /// Follows a turn on the thread to its end: `turn` when it runs already, else one started with
 /// the prompt.
+/// The turn [`follow`] follows: one it begins with this prompt, or one left by another daemon.
+enum Begin<'a> {
+    With(&'a str),
+    Left(String),
+}
+
 async fn follow(
     srv: &Server,
     ctx: &mut TurnCtx<'_>,
     thread: &str,
     events: &mut mpsc::UnboundedReceiver<Value>,
-    turn: Option<String>,
+    begin: Begin<'_>,
 ) -> Result<Outcome> {
     let mut out = Outcome::default();
     // a turn followed on from another daemon may be inside a step this one did not see start
-    let mut unseen_step = turn.is_some();
-    let mut turn = match turn {
-        Some(t) => t,
-        None => start_turn(srv, ctx, thread, ctx.prompt).await?,
+    let mut unseen_step = matches!(begin, Begin::Left(_));
+    let mut turn = match begin {
+        Begin::Left(t) => t,
+        Begin::With(text) => start_turn(srv, ctx, thread, text).await?,
     };
     let mut progress = Progress::new();
     // steps started and not completed yet (by item id): a command may run quietly for long

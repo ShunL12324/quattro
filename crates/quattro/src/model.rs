@@ -34,7 +34,7 @@ pub struct Section {
     pub name: String,
 }
 
-fn is_zero(n: &i64) -> bool {
+pub(crate) fn is_zero(n: &i64) -> bool {
     *n == 0
 }
 

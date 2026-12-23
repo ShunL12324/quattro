@@ -25,7 +25,10 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, parse_json, str_at};
+use super::{
+    Activity, Outcome, Progress, Resume, TurnCtx, command_running, edited_files, log, own_setup, parse_json, resume,
+    str_at, with_recap,
+};
 use crate::model::{ContextUse, Usage};
 
 /// How often the session's status and transcript are read while a turn runs.
@@ -294,50 +297,6 @@ fn setup_of(ctx: &TurnCtx) -> String {
         h.update([0]);
     }
     hex(&h.finalize())
-}
-
-/// The part of the setup that is the member's own (its name, role, instructions, model, effort):
-/// what is left of [`setup_of`] is Quattro's rules.
-fn own_setup(m: &crate::model::Member) -> String {
-    let lead = if m.is_lead { "lead" } else { "" };
-    let (model, effort) = (m.model.as_deref().unwrap_or(""), m.effort.as_deref().unwrap_or(""));
-    let mut h = Sha256::new();
-    for part in [m.name.as_str(), &m.role, &m.instructions, lead, model, effort] {
-        h.update(part.as_bytes());
-        h.update([0]);
-    }
-    hex(&h.finalize())
-}
-
-/// How a turn goes on from the member's saved state.
-#[derive(Debug, PartialEq)]
-enum Resume<'a> {
-    /// The session as it is.
-    Same(&'a str),
-    /// The session, told Quattro's rules again: they changed since it was told.
-    NewRules(&'a str),
-    /// A new session; the old one, if any, is over.
-    New(Option<&'a str>),
-}
-
-/// `kept`: forum mode, where a conversation outlives a change of Quattro's rules, and one whose
-/// transcript is gone starts anew instead of failing at each turn.
-fn resume<'a>(
-    session: Option<&'a str>,
-    saved: Option<&Value>,
-    (setup, own): (&str, &str),
-    kept: bool,
-    has_transcript: impl Fn(&str) -> bool,
-) -> Resume<'a> {
-    let Some(s) = session else { return Resume::New(None) };
-    let Some(saved) = saved.filter(|v| str_at(v, "/session") == Some(s)) else { return Resume::New(Some(s)) };
-    if kept && !has_transcript(s) {
-        return Resume::New(Some(s));
-    }
-    if str_at(saved, "/setup") == Some(setup) {
-        return Resume::Same(s);
-    }
-    if kept && str_at(saved, "/own") == Some(own) { Resume::NewRules(s) } else { Resume::New(Some(s)) }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -661,7 +620,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
     // continue the session only if it was started here with the same setup
     let (session, prompt) =
-        match resume(ctx.session, saved.as_ref(), (&setup, &own), ctx.recap.is_some(), has_transcript) {
+        match resume(ctx.session, (saved.as_ref(), "/session"), (&setup, &own), ctx.recap.is_some(), has_transcript) {
             Resume::Same(s) => (Some(s), ctx.prompt.to_string()),
             Resume::NewRules(s) => {
                 log(ctx.log, "--- Quattro's rules changed: told with this message ---");
@@ -673,9 +632,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
                 if let Some(old) = old {
                     log(ctx.log, "--- the member's setup changed (or its session is gone): a new session ---");
                     forget(old).await;
-                    if let Some(recap) = ctx.recap.filter(|r| !r.is_empty()) {
-                        prompt = format!("{recap}\n{prompt}");
-                    }
+                    prompt = with_recap(&ctx);
                 }
                 (None, prompt)
             }
@@ -1239,7 +1196,7 @@ mod tests {
     fn a_conversation_goes_on_unless_the_member_itself_changed() {
         let saved = json!({ "session": "s1", "setup": "rules1+own1", "own": "own1" });
         let go = |setup: &str, own: &str, kept: bool, there: bool| {
-            format!("{:?}", resume(Some("s1"), Some(&saved), (setup, own), kept, |_| there))
+            format!("{:?}", resume(Some("s1"), (Some(&saved), "/session"), (setup, own), kept, |_| there))
         };
         // without forum mode: as it always was
         assert_eq!(go("rules1+own1", "own1", false, false), r#"Same("s1")"#);
@@ -1249,8 +1206,14 @@ mod tests {
         assert_eq!(go("rules2+own1", "own1", true, true), r#"NewRules("s1")"#);
         assert_eq!(go("rules1+own2", "own2", true, true), r#"New(Some("s1"))"#);
         assert_eq!(go("rules1+own1", "own1", true, false), r#"New(Some("s1"))"#);
-        assert_eq!(resume(Some("s2"), Some(&saved), ("rules1+own1", "own1"), true, |_| true), Resume::New(Some("s2")));
-        assert_eq!(resume(None, Some(&saved), ("rules1+own1", "own1"), true, |_| true), Resume::New(None));
+        assert_eq!(
+            resume(Some("s2"), (Some(&saved), "/session"), ("rules1+own1", "own1"), true, |_| true),
+            Resume::New(Some("s2"))
+        );
+        assert_eq!(
+            resume(None, (Some(&saved), "/session"), ("rules1+own1", "own1"), true, |_| true),
+            Resume::New(None)
+        );
     }
 
     #[test]

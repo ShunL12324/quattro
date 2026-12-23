@@ -1235,8 +1235,9 @@ fn leftover(ctx: &Ctx, cmd: Option<LeftoverCmd>, member: Option<String>) -> Resu
                     let keep = i.keep.as_deref().map(|k| format!("  [kept: {k}]")).unwrap_or_default();
                     println!("- {} {}{card}{keep}", i.id, describe_item(i));
                 }
-                if let Some(t) = &l.temp {
-                    println!("- temp folder: {} files, {} KB · {}", t.files, t.bytes.div_ceil(1024), t.path);
+                for t in l.temp.iter().chain(&l.topic_temps) {
+                    let of = if t.topic == 0 { String::new() } else { format!(" (topic #{})", t.topic) };
+                    println!("- temp folder{of}: {} files, {} KB · {}", t.files, t.bytes.div_ceil(1024), t.path);
                 }
             }
             if !list.is_empty() {

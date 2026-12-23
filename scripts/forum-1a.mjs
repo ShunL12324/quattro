@@ -3,6 +3,8 @@
 //
 //   cargo build -p quattro
 //   node scripts/forum-1a.mjs [--only two,stop,…] [--model ID] [--keep]
+//   node scripts/forum-1a.mjs --engine codex|agy   (the member kai on that engine, the lead on Claude Code:
+//                                                   the parts about one member in two topics)
 //
 // QUATTRO_BIN: the daemon tested (default target/debug); QUATTRO_OLD: one from before forum mode
 // (default: the installed one). Each check prints PASS or FAIL; the exit code is the number of FAILs.
@@ -24,8 +26,15 @@ const repo = path.resolve(import.meta.dirname, "..");
 const exe = process.platform === "win32" ? "quattro.exe" : "quattro";
 const NEW = process.env.QUATTRO_BIN ?? path.join(repo, "target", "debug", exe);
 const OLD = process.env.QUATTRO_OLD ?? path.join(os.homedir(), ".quattro", "cli", exe);
+const engine = arg("engine", "claude");
 const model = arg("model", "claude-haiku-5-5");
-const only = arg("only")?.split(",");
+const only = (arg("only") ?? (engine === "claude" ? undefined : "two,stop,fail,handover,crash"))?.split(",");
+/** What kai runs on. */
+const own = {
+  claude: { engine, model },
+  codex: { engine, effort: "low" },
+  agy: { engine, model: arg("agy-model", "gemini-4-neon-low") },
+}[engine];
 const WAIT = 120_000;
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-forum1a-"));
@@ -167,7 +176,8 @@ const session = (m, topic) =>
     : rows("SELECT session_id s FROM members WHERE id = ?", m)[0]?.s;
 /** Ends a conversation's Claude Code session in the middle of its turn. (Killing its process is not
  *  enough: Claude Code starts it again and the turn goes on.) */
-function crash(m, topic) {
+function crash(m, topic, gate) {
+  if (engine !== "claude" && m === kai) return killEngine(gate);
   // (written as soon as the session starts; the database has it once the turn ends)
   const state = path.join(home, "members", String(m), ...(topic ? ["topics", String(topic)] : []), "claude.json");
   const id = JSON.parse(fs.readFileSync(state, "utf8")).session;
@@ -176,6 +186,22 @@ function crash(m, topic) {
       .on("error", no)
       .on("exit", (code) => (code ? no(new Error(`claude stop ${id}: exit ${code}`)) : ok()));
   });
+}
+/** Kills kai's engine: the Codex app-server, or the Antigravity process above the command held at `gate`. */
+function killEngine(gate) {
+  if (engine === "codex") {
+    const file = path.join(home, "codex-server.json");
+    if (!fs.existsSync(file)) return;
+    return void spawnSync("taskkill", ["/PID", String(JSON.parse(fs.readFileSync(file, "utf8")).pid), "/T", "/F"], { stdio: "ignore" });
+  }
+  const ps = `$all = @{}; Get-CimInstance Win32_Process | ForEach-Object { $all[[int]$_.ProcessId] = $_ }
+    foreach ($p in $all.Values | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'gate.mjs"? ${gate}' }) {
+      while ($p -and $p.Name -ne 'agy.exe') { $p = $all[[int]$p.ParentProcessId] }
+      if ($p) { taskkill /PID $p.ProcessId /T /F; exit 0 }
+    }
+    exit 3`;
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8", timeout: 30_000 });
+  if (r.status === 3) throw new Error(`no agy process above gate ${gate}`);
 }
 const hold = (gate, word) =>
   `@kai Step 1: run \`node gate.mjs ${gate}\` with Bash in the foreground (not in the background) and wait until it ends. Step 2: post exactly \`${word}\` once with \`quattro say\`. Then end your turn.`;
@@ -204,14 +230,14 @@ async function group(name, forum) {
     "(a notice, a failed turn, small talk) needs no reply and no action: end your turn. The script that runs this test tries failed turns again itself: never ask a member to redo one.";
   const cfg = { engine: "claude", model, instructions: rule };
   const made = await api("POST", "/groups", { name, cwd, lead: { ...cfg, name: "lead", role: "leads the test" } });
-  const m = await api("POST", `/groups/${made.id}/members`, { ...cfg, name: "kai", role: "does what the test asks" });
+  const m = await api("POST", `/groups/${made.id}/members`, { ...cfg, name: "kai", role: "does what the test asks", model: undefined, ...own });
   const l = (await api("GET", `/groups/${made.id}/members`)).find((x) => x.is_lead);
   if (forum) await api("POST", `/groups/${made.id}/forum`, { on: true });
   return { id: made.id, kai: m.id, lead: l.id, leadName: l.name };
 }
 
 async function main() {
-  console.log(`daemon ${NEW}\nhome   ${home}\nmodel  ${model}`);
+  console.log(`daemon ${NEW}\nhome   ${home}\nkai    ${JSON.stringify(own)}`);
   await start(NEW);
   const plain = await group("plain", false);
   const f = await group("forum", true);
@@ -272,13 +298,17 @@ async function main() {
 
   await part("fail", "the engine dies in one topic", async () => {
     const from = await both("fail", "FAIL-APPLE", "FAIL-PEAR");
-    await crash(kai, a);
+    await crash(kai, a, "fail-a");
     await until("the failure", () => runs(kai, a, from)[0]?.status === "failed");
-    check("the other topic's turn goes on", runs(kai, b, from)[0]?.status === "running", runs(kai, b, from));
+    // one app-server runs every Codex thread: its end is the end of both turns
+    const shared = engine === "codex";
+    if (shared) await until("the other's failure", () => runs(kai, b, from)[0]?.status === "failed");
+    else check("the other topic's turn goes on", runs(kai, b, from)[0]?.status === "running", runs(kai, b, from));
     check("the message is still pending", pending(kai, a) === 1, pending(kai, a));
-    check("the lead hears of it in that topic", rows("SELECT topic_id t FROM messages WHERE kind = 'note' ORDER BY id DESC LIMIT 1")[0]?.t === a);
+    check("the lead hears of it in that topic", rows("SELECT topic_id t FROM messages WHERE kind = 'note' ORDER BY id DESC LIMIT 2").some((n) => n.t === a));
     open("fail-a");
     open("fail-b");
+    if (shared) await api("POST", `/groups/${g}/members/kai/retry?topic=${b}`);
     await once("FAIL-PEAR", b);
     await api("POST", `/groups/${g}/members/kai/retry?topic=${a}`);
     await once("FAIL-APPLE", a);
@@ -288,10 +318,17 @@ async function main() {
     const from = await both("hand", "HAND-APPLE", "HAND-PEAR");
     const before = child;
     await api("POST", "/handover");
+    if (engine === "agy") {
+      // (an Antigravity turn cannot go on in another daemon: the old one waits for both to end)
+      await sleep(1500);
+      check("the old daemon waits for both turns", before.exitCode === null && rows("SELECT 1 FROM runs WHERE status = 'running' AND member_id = ?", kai).length === 2);
+      open("hand-a");
+      open("hand-b");
+    }
     await gone(before);
     await start(NEW);
     // said while no daemon followed the turn, or right after: still that turn's
-    await boss("@kai also: nothing more to do for this", a);
+    if (engine !== "agy") await boss("@kai also: nothing more to do for this", a);
     open("hand-a");
     open("hand-b");
     await once("HAND-APPLE", a);
@@ -304,7 +341,9 @@ async function main() {
     const from = await both("crash", "CRASH-APPLE", "CRASH-PEAR");
     child.kill("SIGKILL");
     await gone(child);
-    await Promise.all([crash(kai, a), crash(kai, b)]);
+    if (engine === "claude") await Promise.all([crash(kai, a), crash(kai, b)]);
+    else if (engine === "codex") await crash(kai, a);
+    // (an Antigravity process ends with the daemon: its input closes)
     await start(NEW);
     const state = [a, b].map((t) => runs(kai, t, from)[0]?.status);
     check("both turns are marked as interrupted", state.every((s) => s === "failed"), state);

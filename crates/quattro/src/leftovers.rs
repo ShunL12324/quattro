@@ -39,6 +39,8 @@ pub struct Proc {
     pub brief: String,
     /// `(group id, member)` from its environment.
     pub tag: Option<(i64, String)>,
+    /// The topic of the conversation it is from (`QUATTRO_TOPIC`; 0: the desk, or no forum mode).
+    pub topic: i64,
     /// Its environment could be read. Git Bash's own programs (a forked bash, its `sleep`) keep
     /// theirs where Windows does not show it, and another user's processes show none.
     pub env_known: bool,
@@ -58,6 +60,9 @@ pub struct Found {
     pub start: u64,
     /// Why it stays, when someone marked it "keep".
     pub keep: Option<String>,
+    /// The topic of the conversation it is from (0: the desk, or no forum mode).
+    #[serde(default, skip_serializing_if = "crate::model::is_zero")]
+    pub topic: i64,
 }
 
 /// Something a member registered (it cannot be seen from here), or a process marked "keep".
@@ -82,6 +87,9 @@ pub struct Temp {
     pub path: String,
     pub files: u64,
     pub bytes: u64,
+    /// The topic whose conversation it belongs to (0: the desk, or no forum mode).
+    #[serde(default, skip_serializing_if = "crate::model::is_zero")]
+    pub topic: i64,
 }
 
 /// Everything one member has left.
@@ -91,6 +99,9 @@ pub struct Leftovers {
     pub processes: Vec<Found>,
     pub items: Vec<Item>,
     pub temp: Option<Temp>,
+    /// Its topics' temp folders that are not empty (forum mode).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub topic_temps: Vec<Temp>,
 }
 
 impl Leftovers {
@@ -154,12 +165,15 @@ pub fn processes() -> Vec<Proc> {
         .map(|p| {
             let mut group = None;
             let mut member = None;
+            let mut topic = 0;
             for e in p.environ() {
                 let e = e.to_string_lossy();
                 if let Some(g) = e.strip_prefix("QUATTRO_GROUP=") {
                     group = g.parse::<i64>().ok();
                 } else if let Some(m) = e.strip_prefix("QUATTRO_MEMBER=") {
                     member = Some(m.to_string());
+                } else if let Some(t) = e.strip_prefix("QUATTRO_TOPIC=") {
+                    topic = t.parse().unwrap_or(0);
                 }
             }
             let cmd: Vec<String> = p.cmd().iter().map(|c| c.to_string_lossy().into_owned()).collect();
@@ -179,6 +193,7 @@ pub fn processes() -> Vec<Proc> {
                 cmd,
                 brief,
                 tag: group.zip(member),
+                topic,
                 env_known: !p.environ().is_empty(),
             }
         })
@@ -212,6 +227,7 @@ pub fn found_older(procs: &[Proc], group_id: i64, before: u64) -> HashMap<String
             brief: p.brief.clone(),
             start: p.start,
             keep: None,
+            topic: p.topic,
         });
     }
     for list in out.values_mut() {
@@ -321,7 +337,7 @@ pub fn temp(dir: &Path) -> Option<Temp> {
     }
     let (mut files, mut bytes) = (0, 0);
     walk(dir, &mut files, &mut bytes);
-    (files > 0).then(|| Temp { path: dir.to_string_lossy().replace('\\', "/"), files, bytes })
+    (files > 0).then(|| Temp { path: dir.to_string_lossy().replace('\\', "/"), files, bytes, topic: 0 })
 }
 
 #[cfg(test)]
@@ -337,6 +353,7 @@ mod tests {
             cmd: format!("{name} …"),
             brief: name.into(),
             tag: tag.map(|m| (2, m.to_string())),
+            topic: 0,
             env_known: true,
         }
     }
@@ -376,6 +393,22 @@ mod tests {
         assert_eq!(pids("rex"), [60]);
     }
 
+    /// Two topics of one member: each process is known by the conversation it is from.
+    #[test]
+    fn a_process_belongs_to_its_topic() {
+        let at = |topic: i64, p: Proc| Proc { topic, ..p };
+        let procs = vec![
+            at(7, p(20, 1, 200, "agy", Some("kai"))),
+            at(7, p(21, 20, 210, "bash", Some("kai"))),
+            at(7, p(22, 21, 220, "cargo", Some("kai"))),
+            at(9, p(30, 1, 200, "agy", Some("kai"))),
+            at(9, p(31, 30, 210, "bash", Some("kai"))),
+            at(9, p(32, 31, 220, "vite", Some("kai"))),
+        ];
+        let found = found(&procs, 2, 1000);
+        assert_eq!(found["kai"].iter().map(|f| (f.pid, f.topic)).collect::<Vec<_>>(), [(22, 7), (32, 9)]);
+    }
+
     #[test]
     fn the_warning_names_what_is_not_kept() {
         let now = chrono::Utc::now().timestamp() as u64;
@@ -390,6 +423,7 @@ mod tests {
                     brief: "node".into(),
                     start: now - 2400,
                     keep: None,
+                    topic: 0,
                 },
                 Found {
                     pid: 8,
@@ -399,6 +433,7 @@ mod tests {
                     brief: "vite".into(),
                     start: now,
                     keep: Some("for #card-94".into()),
+                    topic: 0,
                 },
             ],
             items: vec![Item {
@@ -412,6 +447,7 @@ mod tests {
                 created_at: String::new(),
             }],
             temp: None,
+            topic_temps: vec![],
         };
         assert_eq!(l.open(), ["node (pid 7, running 40 min)", "qshot loop in iTerm on mac (undo: pkill -f qshot)"]);
     }

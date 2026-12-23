@@ -17,6 +17,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 use crate::model::Member;
@@ -95,11 +96,6 @@ pub struct Outcome {
     pub did_work: bool,
 }
 
-/// The engine keeps a conversation per topic (forum mode); the others have one per member.
-pub fn per_topic(engine: &str) -> bool {
-    engine == "claude"
-}
-
 /// Whether the engine takes messages while a turn runs.
 pub fn live_input(engine: &str) -> bool {
     matches!(engine, "claude" | "codex" | "agy")
@@ -153,7 +149,7 @@ pub async fn park(member: &Member) {
     match (member.engine.as_str(), member.session_id.as_deref()) {
         ("claude", Some(s)) => claude::park(s).await,
         ("codex", _) => codex::park().await,
-        ("agy", _) => agy::park(member.id).await,
+        ("agy", _) => agy::park(member.seat()).await,
         _ => {}
     }
 }
@@ -175,8 +171,75 @@ pub async fn forget(member: &Member) {
     match (member.engine.as_str(), member.session_id.as_deref()) {
         ("claude", Some(s)) => claude::forget(s).await,
         ("codex", Some(s)) => codex::forget(s).await,
-        ("agy", _) => agy::forget(member.id).await,
+        ("agy", _) => agy::forget(member.seat()).await,
         _ => {}
+    }
+}
+
+/// The part of the setup that is the member's own (its name, role, instructions, model, effort):
+/// what is left of an engine's whole setup is Quattro's rules.
+pub(crate) fn own_setup(m: &Member) -> String {
+    let lead = if m.is_lead { "lead" } else { "" };
+    let (model, effort) = (m.model.as_deref().unwrap_or(""), m.effort.as_deref().unwrap_or(""));
+    let mut h = Sha256::new();
+    for part in [m.name.as_str(), &m.role, &m.instructions, lead, model, effort] {
+        h.update(part.as_bytes());
+        h.update([0]);
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// How a turn goes on from the member's saved state.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Resume<'a> {
+    /// The session as it is.
+    Same(&'a str),
+    /// The session, told Quattro's rules again: they changed since it was told.
+    NewRules(&'a str),
+    /// A new session; the old one, if any, is over.
+    New(Option<&'a str>),
+}
+
+/// `key`: where `saved` names the conversation. `kept`: forum mode, where a conversation outlives a change of Quattro's rules, and one whose
+/// transcript is gone starts anew instead of failing at each turn.
+pub(crate) fn resume<'a>(
+    session: Option<&'a str>,
+    (saved, key): (Option<&Value>, &str),
+    (setup, own): (&str, &str),
+    kept: bool,
+    has_transcript: impl Fn(&str) -> bool,
+) -> Resume<'a> {
+    let Some(s) = session else { return Resume::New(None) };
+    let Some(saved) = saved.filter(|v| str_at(v, key) == Some(s)) else { return Resume::New(Some(s)) };
+    if kept && !has_transcript(s) {
+        return Resume::New(Some(s));
+    }
+    if str_at(saved, "/setup") == Some(setup) {
+        return Resume::Same(s);
+    }
+    if kept && str_at(saved, "/own") == Some(own) { Resume::NewRules(s) } else { Resume::New(Some(s)) }
+}
+
+/// Continues the conversation as [`resume`] says, for the engines that load it by id: the id when it
+/// goes on, and the prompt to give it (with Quattro's new rules, or what went before in a lost one).
+pub(crate) fn go_on<'a>(ctx: &TurnCtx<'a>, saved: Option<&Value>, key: &str, setup: &str) -> (Option<&'a str>, String) {
+    let own = own_setup(ctx.member);
+    match resume(ctx.session, (saved, key), (setup, &own), ctx.recap.is_some(), |_| true) {
+        Resume::Same(s) => (Some(s), ctx.prompt.to_string()),
+        Resume::NewRules(s) => {
+            log(ctx.log, "--- Quattro's rules changed: told with this message ---");
+            (Some(s), format!("{}\n{}", crate::prompts::new_rules(ctx.system), ctx.prompt))
+        }
+        Resume::New(Some(_)) => (None, with_recap(ctx)),
+        Resume::New(None) => (None, ctx.prompt.to_string()),
+    }
+}
+
+/// The prompt for a conversation started anew in place of an earlier one.
+pub(crate) fn with_recap(ctx: &TurnCtx<'_>) -> String {
+    match ctx.recap.filter(|r| !r.is_empty()) {
+        Some(recap) => format!("{recap}\n{}", ctx.prompt),
+        None => ctx.prompt.to_string(),
     }
 }
 
@@ -385,14 +448,16 @@ impl Progress {
     }
 }
 
-/// A tool command of the member still runs on this computer (a build, a test, a download, with
+/// A tool command of this conversation of the member still runs on this computer (a build, a test, a download, with
 /// everything it started): a quiet turn waiting on it is not stalled. Reads every process, so it is
 /// asked only once a turn has gone quiet.
 pub(crate) async fn command_running(member: &Member) -> bool {
-    let (group_id, name) = (member.group_id, member.name.clone());
+    let (group_id, name, topic) = (member.group_id, member.name.clone(), member.topic);
     tokio::task::spawn_blocking(move || {
         let procs = crate::leftovers::processes();
-        crate::leftovers::found_older(&procs, group_id, u64::MAX).contains_key(&name)
+        // (another topic's build says nothing about this one)
+        let found = crate::leftovers::found_older(&procs, group_id, u64::MAX);
+        found.get(&name).is_some_and(|all| all.iter().any(|p| p.topic == topic))
     })
     .await
     .unwrap_or(false)

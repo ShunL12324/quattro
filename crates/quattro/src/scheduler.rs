@@ -1523,22 +1523,20 @@ mod tests {
         assert_eq!(f.pending(&f.lead, a), ["@kai build it"]);
     }
 
+    /// Members of every engine work in forum mode, also those who come later or change engines.
     #[tokio::test]
-    async fn forum_mode_takes_only_engines_with_a_conversation_per_topic() {
-        for engine in ["agy", "codex"] {
+    async fn forum_mode_takes_every_engine() {
+        for engine in crate::model::ENGINES {
             let f = Forum::new(&format!("engine-{engine}"));
             let g = f.group.id;
-            let cfg = || MemberConfig { engine: Some(engine.into()), ..Default::default() };
-            let other = f.app.db().create_member(g, "mira", false, &cfg()).unwrap();
-            let e = f.app.set_topics(g, true).unwrap_err().to_string();
-            assert!(e.contains("@mira") && e.contains(engine), "{e}");
-            assert!(!f.app.db().group(g).unwrap().topics_on);
-            // nor do they come in later
-            f.app.dismiss(g, "lead", "mira").unwrap();
+            let cfg =
+                || MemberConfig { engine: Some(engine.to_string()), role: Some("x".into()), ..Default::default() };
+            let mira = f.app.db().create_member(g, "mira", false, &cfg()).unwrap();
             f.app.set_topics(g, true).unwrap();
-            assert!(f.app.rejoin(g, "lead", other.id).is_err());
-            assert!(f.app.recruit(g, "lead", "rex", cfg()).is_err());
-            assert!(f.app.configure(g, "kai", cfg()).is_err());
+            f.app.dismiss(g, "lead", "mira").unwrap();
+            f.app.rejoin(g, "lead", mira.id).unwrap();
+            f.app.recruit(g, "lead", "rex", cfg()).unwrap();
+            f.app.configure(g, "kai", cfg()).unwrap();
         }
     }
 

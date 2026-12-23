@@ -130,14 +130,6 @@ pub fn ask_text(ask: &crate::model::Ask, mark: &str) -> String {
 /// How the recommended option of a decision is marked in its stored text.
 pub const RECOMMENDED: &str = " (recommended)";
 
-/// Forum mode needs an engine that keeps a conversation per topic.
-fn check_topics_engine(member: &str, engine: &str) -> Result<()> {
-    if !crate::engine::per_topic(engine) {
-        bail!("forum mode works with claude members only so far: @{member} is on {engine}");
-    }
-    Ok(())
-}
-
 /// Who wakes for a message. Pure routing policy:
 /// - `@all` wakes every member except the sender;
 /// - `@name` wakes that member (never the sender);
@@ -658,9 +650,6 @@ impl App {
                 return db.group(group_id);
             }
             if on {
-                for m in db.members(group_id)? {
-                    check_topics_engine(&m.name, &m.engine)?;
-                }
                 let at = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
                 db.backup(&self.cfg.home.join(format!("before-forum-group-{group_id}-{at}.db")))?;
                 let names = ["Features", "Issues", "Design", "Discussion", "Announcements"];
@@ -959,9 +948,6 @@ impl App {
                     format!("there already is a member named {name}"),
                 ));
             }
-            if db.group(group_id)?.topics_on {
-                check_topics_engine(name, cfg.engine.as_deref().unwrap_or(""))?;
-            }
             db.create_member(group_id, name, false, &cfg)?
         };
         self.emit_member(&m);
@@ -979,7 +965,7 @@ impl App {
             return Err(coded("lead_not_dismissable", json!({}), "the lead cannot be dismissed"));
         }
         // what it leaves behind goes to the lead (with how to undo it); its temp folder goes
-        let left = self.open_leftovers(group_id, &m);
+        let left = self.open_leftovers(group_id, &m, None);
         if !left.is_empty() {
             let lead = self.db().lead(group_id)?.name;
             self.notify(group_id, crate::coded::Notice::leftovers_on_dismiss(&m.name, &lead, &left), &[&lead]);
@@ -1016,10 +1002,6 @@ impl App {
         self.require_lead_or_boss(group_id, by)?;
         let m = {
             let db = self.db();
-            if db.group(group_id)?.topics_on {
-                let m = db.member(id)?;
-                check_topics_engine(&m.name, &m.engine)?;
-            }
             let m = db.restore_member(group_id, id)?;
             if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
                 db.set_session(m.seat(), None)?;
@@ -1037,11 +1019,6 @@ impl App {
             check_engine(cfg.engine.as_deref())?;
         }
         let m = self.member(group_id, name)?;
-        if let Some(engine) = cfg.engine.as_deref()
-            && self.db().group(group_id)?.topics_on
-        {
-            check_topics_engine(name, engine)?;
-        }
         let m = self.db().configure_member(m.id, &cfg)?;
         self.emit_member(&m);
         Ok(m)
@@ -1194,32 +1171,44 @@ impl App {
             }
         }
         for m in members.iter().filter(|m| member.is_none_or(|x| x == m.name)) {
-            // (the desk's; a topic's is inside its own folder: Seat::dir)
-            if let Some(t) = temp(&temp_dir(&self.cfg.home, m.seat())) {
+            for seat in self.db().seats(m.id)?.iter().map(Member::seat) {
+                let Some(mut t) = temp(&temp_dir(&self.cfg.home, seat)) else { continue };
                 let i = entry(&mut out, &m.name);
-                out[i].temp = Some(t);
+                t.topic = seat.topic;
+                match seat.topic {
+                    0 => out[i].temp = Some(t),
+                    _ => out[i].topic_temps.push(t),
+                }
             }
         }
-        out.retain(|l| !l.processes.is_empty() || !l.items.is_empty() || l.temp.is_some());
+        out.retain(|l| !l.processes.is_empty() || !l.items.is_empty() || l.temp.is_some() || !l.topic_temps.is_empty());
         out.sort_by(|a, b| a.member.cmp(&b.member));
         Ok(out)
     }
 
-    /// What a member left that is not kept, without what its running turn has in flight.
-    fn open_leftovers(&self, group_id: i64, member: &Member) -> Vec<String> {
-        let busy_since = {
+    /// What a member left that is not kept, without what its running turns have in flight; of
+    /// processes, only those from one topic's conversation when one is given.
+    fn open_leftovers(&self, group_id: i64, member: &Member, topic: Option<i64>) -> Vec<String> {
+        // each conversation's running turn, and since when
+        let runs: Vec<(i64, i64)> = {
             let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-            // (of several turns, the one that began first)
-            running.iter().filter(|(s, _)| s.member == member.id).map(|(_, h)| h.run_id).min()
-        }
-        .and_then(|run| self.db().run(run).ok())
-        .and_then(|r| chrono::DateTime::parse_from_rfc3339(&r.started_at).ok())
-        .map(|t| t.timestamp().max(0) as u64);
+            running.iter().filter(|(s, _)| s.member == member.id).map(|(s, h)| (s.topic, h.run_id)).collect()
+        };
+        let busy: HashMap<i64, u64> = runs
+            .into_iter()
+            .filter_map(|(topic, run)| {
+                let started = self.db().run(run).ok()?.started_at;
+                let at = chrono::DateTime::parse_from_rfc3339(&started).ok()?;
+                Some((topic, at.timestamp().max(0) as u64))
+            })
+            .collect();
         match self.leftovers(group_id, Some(&member.name)) {
             Ok(list) => list
                 .into_iter()
                 .flat_map(|mut l| {
-                    l.processes.retain(|p| busy_since.is_none_or(|t| p.start < t));
+                    l.processes.retain(|p| {
+                        topic.is_none_or(|t| p.topic == t) && busy.get(&p.topic).is_none_or(|t| p.start < *t)
+                    });
                     l.open()
                 })
                 .collect(),
@@ -1297,10 +1286,11 @@ impl App {
     fn check_leftovers_on_done(self: &Arc<Self>, group_id: i64, card: i64, member: Member) {
         let app = self.clone();
         tokio::task::spawn_blocking(move || {
-            let items = app.open_leftovers(group_id, &member);
+            let topic = app.db().topic_of_card(group_id, card).unwrap_or(0);
+            // (0: no forum mode, every process of the member's)
+            let items = app.open_leftovers(group_id, &member, Some(topic).filter(|t| *t != 0));
             if !items.is_empty() {
                 let notice = crate::coded::Notice::leftovers_on_done(card, &member.name, &items);
-                let topic = app.db().topic_of_card(group_id, card).unwrap_or(0);
                 app.notify_in(group_id, topic, notice, &[&member.name]);
             }
         });

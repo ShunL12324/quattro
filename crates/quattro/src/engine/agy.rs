@@ -19,14 +19,14 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, one_line, parse_json, str_at};
-use crate::model::{ContextUse, Usage};
+use crate::model::{ContextUse, Seat, Usage};
 
 /// How long setup requests (initialize, session/new, …) may take.
 const ANSWER: Duration = Duration::from_secs(90);
 /// The text the agent is writing is reported at most this often.
 const TEXT_EVERY: Duration = Duration::from_secs(2);
 
-/// One member's `agy acp` process.
+/// The `agy acp` process of one of a member's conversations.
 struct Agent {
     out: mpsc::UnboundedSender<String>,
     next: AtomicI64,
@@ -42,8 +42,11 @@ struct Agent {
     alive: AtomicBool,
 }
 
-fn agents() -> &'static tokio::sync::Mutex<HashMap<i64, Arc<Agent>>> {
-    static AGENTS: OnceLock<tokio::sync::Mutex<HashMap<i64, Arc<Agent>>>> = OnceLock::new();
+/// One process per conversation (a member's in one topic). A process can hold several sessions at
+/// once, but their tools all get the process's environment, which says who and in which topic they
+/// are (`QUATTRO_TOPIC`): two topics in one process would answer in each other's place.
+fn agents() -> &'static tokio::sync::Mutex<HashMap<Seat, Arc<Agent>>> {
+    static AGENTS: OnceLock<tokio::sync::Mutex<HashMap<Seat, Arc<Agent>>>> = OnceLock::new();
     AGENTS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
 }
 
@@ -100,13 +103,13 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
     if let Some(a) =
         // (a reload starts a new process: one that runs reads its MCP servers only now and then)
         all
-            .get(&ctx.member.id)
+            .get(&ctx.member.seat())
             .filter(|a| a.alive.load(Ordering::SeqCst) && a.started_with == started_with && !ctx.reload)
     {
         a.turns.fetch_add(1, Ordering::SeqCst);
         return Ok(a.clone());
     }
-    if let Some(old) = all.remove(&ctx.member.id) {
+    if let Some(old) = all.remove(&ctx.member.seat()) {
         old.alive.store(false, Ordering::SeqCst);
         let _ = old.out.send(String::new()); // its writer ends; the process exits on EOF
     }
@@ -162,7 +165,7 @@ async fn agent(ctx: &TurnCtx<'_>) -> Result<Arc<Agent>> {
         .await
         .context("agy acp did not initialize")?;
     a.turns.fetch_add(1, Ordering::SeqCst);
-    all.insert(ctx.member.id, a.clone());
+    all.insert(ctx.member.seat(), a.clone());
     Ok(a)
 }
 
@@ -250,18 +253,17 @@ fn model_id(model: Option<&str>, effort: Option<&str>, current: Option<&str>) ->
 }
 
 fn state_file(ctx: &TurnCtx) -> PathBuf {
-    ctx.home.join("members").join(ctx.member.id.to_string()).join("agy.json")
+    ctx.member.seat().dir(ctx.home).join("agy.json")
 }
 
 /// The member's session in its process: its own (loaded if the process has not opened it) while
 /// the setup is unchanged, else a new one with the member's rules and model.
-async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
+/// Returns it with the prompt to give it (super::go_on).
+async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<(String, String)> {
     let setup =
         hash(&[ctx.system, ctx.member.model.as_deref().unwrap_or(""), ctx.member.effort.as_deref().unwrap_or("")]);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
-    let mine = ctx.session.filter(|s| {
-        saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s) && str_at(v, "/setup") == Some(&setup))
-    });
+    let (mine, mut text) = super::go_on(ctx, saved.as_ref(), "/session", &setup);
     let open = a.open.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let cwd = ctx.cwd.to_string_lossy().into_owned();
     let meta = json!({ "antigravity": { "systemPrompt": { "append": ctx.system } } });
@@ -278,6 +280,7 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
                 }
                 Err(e) => {
                     log(ctx.log, &format!("--- agy: could not load the session ({e:#}); a new one ---"));
+                    text = super::with_recap(ctx);
                     new_session(a, ctx, &cwd, &meta).await?
                 }
             }
@@ -287,8 +290,9 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
     *a.open.lock().unwrap_or_else(|e| e.into_inner()) = Some((id.clone(), setup.clone()));
     let file = state_file(ctx);
     std::fs::create_dir_all(file.parent().unwrap_or(ctx.home))?;
-    std::fs::write(file, json!({ "session": id, "setup": setup }).to_string())?;
-    Ok(id)
+    let own = super::own_setup(ctx.member);
+    std::fs::write(file, json!({ "session": id, "setup": setup, "own": own }).to_string())?;
+    Ok((id, text))
 }
 
 async fn new_session(a: &Agent, ctx: &TurnCtx<'_>, cwd: &str, meta: &Value) -> Result<String> {
@@ -317,11 +321,11 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
 }
 
 async fn turn(a: &Agent, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
-    let session = session(a, ctx).await?;
-    std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
+    let (session, text) = session(a, ctx).await?;
+    std::fs::write(ctx.run_dir.join("prompt.md"), &text)?;
     let (tx, mut updates) = mpsc::unbounded_channel();
     a.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone(), tx);
-    let out = follow(a, ctx, &session, &mut updates).await;
+    let out = follow(a, ctx, (&session, &text), &mut updates).await;
     a.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&session);
     let mut out = out?;
     out.session = Some(session);
@@ -331,13 +335,13 @@ async fn turn(a: &Agent, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
 async fn follow(
     a: &Agent,
     ctx: &mut TurnCtx<'_>,
-    session: &str,
+    (session, first): (&str, &str),
     updates: &mut mpsc::UnboundedReceiver<Value>,
 ) -> Result<Outcome> {
     let mut out = Outcome::default();
     // the newest prompt: the turn is over when it is answered (an earlier one ends when a newer
     // one takes over)
-    let mut answer = prompt(a, session, ctx.prompt)?;
+    let mut answer = prompt(a, session, first)?;
     let mut stopping = false;
     // what the agent shows now: the text it is writing (since its last step), or thinking
     let mut text = String::new();
@@ -462,20 +466,20 @@ async fn follow(
     }
 }
 
-/// The member is idle: end its process (its session is loaded again next turn).
-pub async fn park(member_id: i64) {
+/// The conversation is idle: end its process (its session is loaded again next turn).
+pub async fn park(seat: Seat) {
     let mut all = agents().lock().await;
-    if all.get(&member_id).is_some_and(|a| a.turns.load(Ordering::SeqCst) == 0)
-        && let Some(a) = all.remove(&member_id)
+    if all.get(&seat).is_some_and(|a| a.turns.load(Ordering::SeqCst) == 0)
+        && let Some(a) = all.remove(&seat)
     {
         a.alive.store(false, Ordering::SeqCst);
         let _ = a.out.send(String::new());
     }
 }
 
-/// The member's conversation is over: end its process (a new session starts next time).
-pub async fn forget(member_id: i64) {
-    if let Some(a) = agents().lock().await.remove(&member_id) {
+/// The conversation is over: end its process (a new session starts next time).
+pub async fn forget(seat: Seat) {
+    if let Some(a) = agents().lock().await.remove(&seat) {
         a.alive.store(false, Ordering::SeqCst);
         let _ = a.out.send(String::new());
     }

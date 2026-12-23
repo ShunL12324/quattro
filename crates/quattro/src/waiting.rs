@@ -391,6 +391,7 @@ mod tests {
             brief: brief.into(),
             start,
             keep: None,
+            topic: 0,
         }
     }
 
@@ -557,6 +558,7 @@ mod tests {
             brief: name.into(),
             tag: tag.map(|(g, m)| (g, m.to_string())),
             env_known: true,
+            topic: 0,
         };
         let procs = vec![
             p(30, 5, 300, "claude", Some((2, "kai"))),
