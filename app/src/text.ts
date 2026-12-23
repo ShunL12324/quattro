@@ -145,6 +145,13 @@ export interface Text {
   };
   /** A post that nobody goes on with. */
   stop: { stopped: string; quota: string; because: (why: string) => string; later: string };
+  /** A post in progress waiting to try again by itself (`retry_at`). */
+  retry: {
+    away: (when: string) => string;
+    quota: (when: string) => string;
+    now: string;
+    formatWhen: (ms: Ms, now?: Ms) => string;
+  };
   refusal: Record<Refusal, string>;
   /** It was not refused: it did not come to the core. */
   unreachable: string;
@@ -206,6 +213,31 @@ function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlde
         ? `${m}/${day}`
         : `${d.getFullYear()}/${m}/${day}`;
   return withClockOnOlder ? `${date} ${clock}` : date;
+}
+
+function formatRetryWhenFor(locale: Locale, ms: Ms, now = Date.now()): string {
+  const d = new Date(ms);
+  const t = new Date(now);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const clock = `${hh}:${mm}`;
+
+  const sameDay = d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
+  if (sameDay) return locale === "zh" ? clock : `at ${clock}`;
+
+  const tom = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+  const isTomorrow =
+    d.getFullYear() === tom.getFullYear() && d.getMonth() === tom.getMonth() && d.getDate() === tom.getDate();
+  if (isTomorrow) return locale === "zh" ? `明天 ${clock}` : `tomorrow at ${clock}`;
+
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const sameYear = d.getFullYear() === t.getFullYear();
+  if (locale === "zh") {
+    return sameYear ? `${m}月${day}日 ${clock}` : `${d.getFullYear()}年${m}月${day}日 ${clock}`;
+  }
+  const date = sameYear ? `${m}/${day}` : `${d.getFullYear()}/${m}/${day}`;
+  return `on ${date} at ${clock}`;
 }
 
 function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: Record<WorkState, string>): string {
@@ -404,6 +436,12 @@ const ZH: Text = {
     because: (why) => `已停下 · ${why}`,
     later: "额度恢复后可以继续",
   },
+  retry: {
+    away: (when) => `连不上服务，${when} 再试`,
+    quota: (when) => `额度已用完，${when} 再试`,
+    now: "现在就试",
+    formatWhen: (ms, now) => formatRetryWhenFor("zh", ms, now),
+  },
   refusal: {
     invalid: "内容无效，请检查后重试。",
     unknown: "连接凭证无效，请重新连接。",
@@ -563,6 +601,12 @@ const EN: Text = {
     quota: "usage limit reached",
     because: (why) => `Stopped · ${why}`,
     later: "it can go on once the limit resets",
+  },
+  retry: {
+    away: (when) => `Cannot reach the service, trying again ${when}`,
+    quota: (when) => `Usage limit reached, trying again ${when}`,
+    now: "Try now",
+    formatWhen: (ms, now) => formatRetryWhenFor("en", ms, now),
   },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",

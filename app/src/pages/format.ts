@@ -61,14 +61,37 @@ export function postHeadTitle(post: Pick<Post, "title" | "body">): string | unde
   return post.title;
 }
 
+const QUOTA_RE = /\b(usage|rate|session|weekly) limit|hit your limit|quota|usageLimitExceeded/i;
+
+/** Whether an engine error reports a used-up quota or usage limit. */
+export function isQuotaError(error: string | null): boolean {
+  return error !== null && QUOTA_RE.test(error);
+}
+
 /** Why a stopped post stopped, in one line. An engine's own words stay, but for the one reason that passes by itself. */
 export function stoppedWhy(
   error: string | null,
   labels: { stopped: string; quota: string; because: (why: string) => string },
 ): { line: string; quota: boolean } {
   if (error === null) return { line: labels.stopped, quota: false };
-  const quota = /\b(usage|rate|session|weekly) limit|hit your limit|quota/i.test(error);
+  const quota = isQuotaError(error);
   return { line: labels.because(quota ? labels.quota : error), quota };
+}
+
+/** One line for a `doing` post waiting to try again by itself (`retry_at`). */
+export function retryWhy(
+  error: string | null,
+  retryAt: Ms,
+  labels: {
+    away: (when: string) => string;
+    quota: (when: string) => string;
+    formatWhen: (ms: Ms, now?: Ms) => string;
+  },
+  now?: Ms,
+): { line: string; quota: boolean } {
+  const quota = isQuotaError(error);
+  const when = labels.formatWhen(retryAt, now);
+  return { line: quota ? labels.quota(when) : labels.away(when), quota };
 }
 
 /** A plain line, where members call the boss by name. */

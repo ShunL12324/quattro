@@ -355,7 +355,7 @@
         "origin": null,
         "joined": null,
         "state": "doing",
-        "error": null,
+        "error": "API Error: 503 Service Unavailable",
         "result": null,
         "last": {
           "by": 6,
@@ -363,11 +363,8 @@
         },
         "news": false,
         "seen_at": 1798010400000,
-        "retry_at": null,
-        "working": [
-          6,
-          1
-        ],
+        "retry_at": 1798063920000,
+        "working": [],
         "work": [
           "done",
           "doing"
