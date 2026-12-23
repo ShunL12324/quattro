@@ -125,7 +125,7 @@ pub enum Cmd {
         #[arg(long)]
         by: i64,
     },
-    /// Forum mode: file messages in topics, merge topics, write what one came to
+    /// Forum mode: open topics, file messages in them
     #[command(subcommand)]
     Topic(TopicCmd),
     /// Turn forum mode of this group on or off (boss)
@@ -263,24 +263,6 @@ pub enum TopicCmd {
         message: i64,
         #[arg(long = "in", value_parser = card_id)]
         topic: i64,
-    },
-    /// Move a topic's posts into another topic and close it (lead only)
-    Merge {
-        #[arg(value_parser = card_id)]
-        id: i64,
-        #[arg(long, value_parser = card_id)]
-        into: i64,
-    },
-    /// Write what a topic has come to so far
-    Conclude {
-        #[arg(value_parser = card_id)]
-        id: i64,
-        /// Close the topic with it
-        #[arg(long)]
-        close: bool,
-        #[arg(long)]
-        file: Option<PathBuf>,
-        text: Vec<String>,
     },
 }
 
@@ -1143,19 +1125,6 @@ fn topic(ctx: &Ctx, cmd: TopicCmd) -> Result<()> {
             let body = json!({ "by": ctx.me, "topic": topic });
             let m: Message = c.json("POST", &ctx.path(&format!("/messages/{message}/forward")), Some(body))?;
             println!("filed #{message} in topic #{topic} (there: #{})", m.id);
-        }
-        TopicCmd::Merge { id, into } => {
-            let body = json!({ "by": ctx.me, "into": into });
-            let moved: Vec<Message> = c.json("POST", &ctx.path(&format!("/topics/{id}/merge")), Some(body))?;
-            println!("merged topic #{id} into #{into} ({} messages)", moved.len());
-        }
-        TopicCmd::Conclude { id, close, file, text } => {
-            let mut body = json!({ "by": ctx.me, "conclusion": text_arg(file, text)? });
-            if close {
-                body["status"] = json!("done");
-            }
-            c.send("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body))?;
-            println!("topic #{id}: conclusion written{}", if close { ", closed" } else { "" });
         }
     }
     Ok(())

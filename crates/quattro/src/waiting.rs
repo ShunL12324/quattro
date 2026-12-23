@@ -379,10 +379,6 @@ mod tests {
             unblocks: vec![],
             usage: None,
             section: None,
-            pinned: false,
-            conclusion: String::new(),
-            result_message: None,
-            merged_into: None,
         }
     }
 
@@ -429,7 +425,6 @@ mod tests {
             ask: None,
             answer: None,
             topic: None,
-            card: None,
             from_topic: None,
             answered_by: None,
             forwarded_from: None,

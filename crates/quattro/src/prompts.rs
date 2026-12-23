@@ -253,9 +253,6 @@ pub fn topic(me: &Member, topic: Option<&Card>, cards: &[Card], asks: &[&Message
     match topic {
         Some(t) => {
             s.push_str(&format!("## This topic\n{}\n", format_card(t, cards)));
-            if !t.conclusion.is_empty() {
-                s.push_str(&format!("So far: {}\n", t.conclusion));
-            }
             let body: String = t.body.chars().take(TOPIC_TEXT).collect();
             if !body.trim().is_empty() {
                 s.push_str(&format!("\n{}\n", body.trim()));

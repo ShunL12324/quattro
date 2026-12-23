@@ -289,7 +289,6 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         ask: r.get::<_, Option<String>>("ask")?.and_then(|a| serde_json::from_str(&a).ok()),
         answer: r.get::<_, Option<String>>("answer")?.and_then(|a| serde_json::from_str(&a).ok()),
         topic: r.get("topic_id")?,
-        card: r.get("card_id")?,
         from_topic: r.get("from_topic")?,
         answered_by: r.get("answered_by")?,
         forwarded_from: r.get("forwarded_from")?,
@@ -316,10 +315,6 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         unblocks: vec![],
         usage: None,
         section: r.get("section")?,
-        pinned: r.get("pinned")?,
-        conclusion: r.get("conclusion")?,
-        result_message: r.get("result_message")?,
-        merged_into: r.get("merged_into")?,
     })
 }
 
@@ -558,9 +553,6 @@ pub struct MessageExtra {
     /// The topic it goes to (0: the desk); a reply goes where the message it answers is.
     #[serde(default)]
     pub topic: i64,
-    /// The subtask it is about.
-    #[serde(default)]
-    pub card: Option<i64>,
     /// The topic the sender's conversation is in (a member's; from its environment).
     #[serde(default)]
     pub from_topic: Option<i64>,
@@ -599,11 +591,6 @@ pub struct CardPatch {
     pub unlink: Option<Vec<i64>>,
     /// A topic's section; `Some(0)`: none.
     pub section: Option<i64>,
-    pub pinned: Option<bool>,
-    /// What the topic has come to; needed to close it.
-    pub conclusion: Option<String>,
-    /// The post with the result.
-    pub result_message: Option<i64>,
 }
 
 /// A parent's status, from its children's: all done → done; any started (doing or done) → doing;
@@ -1286,8 +1273,8 @@ impl Store {
         extra: &MessageExtra,
     ) -> Result<Message> {
         self.conn.execute(
-            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer, topic_id, card_id, from_topic, forwarded_from)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer, topic_id, from_topic, forwarded_from)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 group_id,
                 sender,
@@ -1302,7 +1289,6 @@ impl Store {
                 extra.ask_options.as_ref().map(serde_json::to_string).transpose()?,
                 extra.answer.as_ref().map(serde_json::to_string).transpose()?,
                 Some(extra.topic).filter(|t| *t != 0),
-                extra.card,
                 extra.from_topic.filter(|t| *t != 0),
                 extra.forwarded_from,
             ],
@@ -1822,12 +1808,7 @@ impl Store {
         let handoff = if let Some(owner) = owner.filter(|_| card.waiting_on.is_empty()) {
             let notice = crate::coded::Notice::card_assigned(card.id, &card.title, &owner.name);
             let topic = self.topic_of_card(group_id, card.id)?;
-            let extra = MessageExtra {
-                meta: Some(notice.meta()),
-                topic,
-                card: card.parent.map(|_| card.id),
-                ..Default::default()
-            };
+            let extra = MessageExtra { meta: Some(notice.meta()), topic, ..Default::default() };
             let message = self.insert_message(
                 group_id,
                 crate::model::SYSTEM,
@@ -1933,11 +1914,10 @@ impl Store {
         if let Some(f) = flags {
             self.conn.execute("UPDATE cards SET flags = ? WHERE id = ?", params![f, id])?;
         }
-        let fields: [(&str, Option<Option<&str>>); 5] = [
+        let fields: [(&str, Option<Option<&str>>); 4] = [
             ("title", p.title.as_deref().map(Some)),
             ("body", p.body.as_deref().map(Some)),
             ("status", p.status.as_deref().map(Some)),
-            ("conclusion", p.conclusion.as_deref().map(|c| Some(c.trim()))),
             ("assignee", p.assignee.as_deref().map(|a| Some(a).filter(|a| !a.is_empty()))),
         ];
         for (col, value) in fields {
@@ -1947,12 +1927,6 @@ impl Store {
         }
         if let Some(s) = p.section {
             self.conn.execute("UPDATE cards SET section = ? WHERE id = ?", params![Some(s).filter(|s| *s != 0), id])?;
-        }
-        if let Some(on) = p.pinned {
-            self.conn.execute("UPDATE cards SET pinned = ? WHERE id = ?", params![on, id])?;
-        }
-        if let Some(m) = p.result_message {
-            self.conn.execute("UPDATE cards SET result_message = ? WHERE id = ?", params![m, id])?;
         }
         if let Some(parent) = p.parent {
             self.conn
@@ -1969,7 +1943,7 @@ impl Store {
     }
 
     /// Brings every parent's status in line with its children's.
-    /// In forum mode a topic is its lead's to move: it closes with a conclusion, not by itself.
+    /// In forum mode a topic is its lead's to move: it closes by its word, not by itself.
     fn derive_parents(&self, group_id: i64) -> Result<()> {
         if self.group(group_id)?.topics_on {
             return Ok(());

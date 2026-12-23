@@ -235,9 +235,6 @@ pub struct Message {
     /// The topic it is in; `None`: the desk, or a group without topics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic: Option<i64>,
-    /// The subtask it is about.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub card: Option<i64>,
     /// The topic its sender's conversation is in (a member writing into another topic).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_topic: Option<i64>,
@@ -283,17 +280,6 @@ pub struct Card {
     /// A topic's section (Group::sections).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<i64>,
-    #[serde(default)]
-    pub pinned: bool,
-    /// What the topic has come to so far; its result once it is closed.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub conclusion: String,
-    /// The post with the result.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result_message: Option<i64>,
-    /// Closed because it went into this topic.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub merged_into: Option<i64>,
 }
 
 /// What a card's turns used.

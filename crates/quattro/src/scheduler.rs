@@ -360,7 +360,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     Ok(Some(turn))
 }
 
-/// In forum mode, what the conversation is in: its topic (state, brief, conclusion, open decisions),
+/// In forum mode, what the conversation is in: its topic (state, brief, open decisions),
 /// or the desk; and the group's other open topics, one line each.
 fn topic_view(db: &crate::store::Store, m: &Member, cards: &[crate::model::Card]) -> Result<String> {
     let asks = db.open_asks(m.group_id)?;

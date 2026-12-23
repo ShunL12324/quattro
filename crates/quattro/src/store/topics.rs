@@ -43,9 +43,8 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "topics_from", "INTEGER"),
     // the group's sections (JSON list of model::Section)
     ("groups", "sections", "TEXT NOT NULL DEFAULT '[]'"),
-    // the topic it is in (NULL: the desk, or history), and the subtask it is about
+    // the topic it is in (NULL: the desk, or history)
     ("messages", "topic_id", "INTEGER"),
-    ("messages", "card_id", "INTEGER"),
     // the topic its sender's conversation is in: tells two conversations of one member apart
     ("messages", "from_topic", "INTEGER"),
     // a decision: the message that answered it
@@ -56,11 +55,6 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ("wakeups", "topic_id", "INTEGER NOT NULL DEFAULT 0"),
     ("leftovers", "topic_id", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "section", "INTEGER"),
-    ("cards", "pinned", "INTEGER NOT NULL DEFAULT 0"),
-    // what the topic has come to so far; its result once closed
-    ("cards", "conclusion", "TEXT NOT NULL DEFAULT ''"),
-    ("cards", "result_message", "INTEGER"),
-    ("cards", "merged_into", "INTEGER"),
     ("cards", "chain_used", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "paused", "INTEGER NOT NULL DEFAULT 0"),
 ];
@@ -339,17 +333,9 @@ impl Store {
         Ok(new)
     }
 
-    /// What a topic's change needs in forum mode: a conclusion to close it; a subtask becomes a
+    /// What a topic's change needs in forum mode: a subtask becomes a
     /// topic only before it starts, and a topic with a conversation never becomes a subtask.
     pub(super) fn check_topic_change(&self, card: &Card, p: &CardPatch) -> Result<()> {
-        let conclusion = p.conclusion.as_deref().unwrap_or(&card.conclusion).trim();
-        let closes = p.status.as_deref() == Some("done") && card.status != "done";
-        if closes && card.parent.is_none() && conclusion.is_empty() && card.merged_into.is_none() {
-            bail!(
-                "topic #{} closes with its result: give it a conclusion (what came of it, five sentences at most)",
-                card.id
-            );
-        }
         match p.parent {
             Some(0) if card.parent.is_some() && card.status != "todo" => {
                 bail!("#{} has started: only a subtask not started yet becomes a topic of its own", card.id)
@@ -401,13 +387,6 @@ impl Store {
     /// twice; the same message goes to one topic once.
     pub fn forward(&self, group_id: i64, id: i64, topic: i64, to: &[Member]) -> Result<Message> {
         let tx = self.conn.unchecked_transaction()?;
-        let copy = self.forward_in(group_id, id, topic, to)?;
-        tx.commit()?;
-        Ok(copy)
-    }
-
-    /// [`Store::forward`] in the caller's transaction.
-    fn forward_in(&self, group_id: i64, id: i64, topic: i64, to: &[Member]) -> Result<Message> {
         let group = self.group(group_id)?;
         if topic == 0 {
             bail!("name the topic to file it in");
@@ -440,6 +419,7 @@ impl Store {
             self.wake_with(&self.member_at(Seat::new(x.id, topic))?, copy.id)?;
         }
         self.conn.execute("UPDATE inbox SET acked = 1 WHERE message_id = ?", [id])?;
+        tx.commit()?;
         Ok(copy)
     }
 
@@ -449,32 +429,6 @@ impl Store {
             "SELECT id FROM messages WHERE forwarded_from = ?1 AND (?2 IS NULL OR topic_id = ?2) ORDER BY id",
         )?;
         Ok(st.query_map(params![id, topic], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
-    }
-
-    /// Puts a topic's posts from the boss into another and closes it as merged there.
-    pub fn merge_topic(&self, group_id: i64, from: i64, into: i64, to: &[Member]) -> Result<Vec<Message>> {
-        let tx = self.conn.unchecked_transaction()?;
-        let card = self.card(group_id, from)?;
-        if !card.children.is_empty() {
-            bail!("#{from} has subtasks: it cannot be merged into another topic");
-        }
-        let ids: Vec<i64> = {
-            let mut st = self.conn.prepare(
-                "SELECT id FROM messages WHERE topic_id = ? AND sender = 'boss' AND kind = 'chat' ORDER BY id",
-            )?;
-            st.query_map([from], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
-        };
-        if ids.is_empty() {
-            bail!("#{from} has nothing from the boss to merge");
-        }
-        let mut copies = vec![];
-        for id in ids {
-            copies.push(self.forward_in(group_id, id, into, to)?);
-        }
-        tx.execute("UPDATE cards SET merged_into = ? WHERE id = ?", [into, from])?;
-        self.apply(group_id, from, &CardPatch { status: Some("done".into()), ..Default::default() })?;
-        tx.commit()?;
-        Ok(copies)
     }
 
     /// A topic's newest `limit` messages after `after` (and before `before`), oldest first.

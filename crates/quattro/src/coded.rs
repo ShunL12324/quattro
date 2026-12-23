@@ -305,8 +305,7 @@ impl Notice {
             code: "topic_children_done",
             params: json!({ "card": card, "title": title }),
             text: format!(
-                "All subtasks of topic #{card} ({title}) are done: @{lead}, check the result, then close the topic \
-                 with its conclusion."
+                "All subtasks of topic #{card} ({title}) are done: @{lead}, check the result, then close the topic."
             ),
         }
     }

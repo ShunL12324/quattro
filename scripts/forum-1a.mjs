@@ -69,7 +69,10 @@ async function start(bin, extra = ["--topics-per-member", "2"]) {
       s.close(() => ok(p));
     });
   });
-  const copy = path.join(home, `daemon-${Date.now()}-${exe}`);
+  // (named as the command is: members get the folder of a copy of it first in their PATH)
+  const dir = path.join(home, `bin-${Date.now()}`);
+  fs.mkdirSync(dir);
+  const copy = path.join(dir, exe);
   fs.copyFileSync(bin, copy);
   const log = fs.openSync(path.join(home, "daemon.out"), "a");
   child = spawn(copy, ["daemon", "--port", String(port), ...extra], { env, stdio: ["ignore", log, log] });

@@ -550,7 +550,7 @@ impl App {
         let db = self.db();
         let group = db.group(group_id)?;
         if !group.topics_on {
-            (extra.topic, extra.card, extra.from_topic) = (0, None, None);
+            (extra.topic, extra.from_topic) = (0, None);
             return Ok(());
         }
         let agent = sender != BOSS && sender != SYSTEM;
@@ -598,20 +598,6 @@ impl App {
         };
         self.filed(group_id, std::slice::from_ref(&msg), &seats);
         Ok(msg)
-    }
-
-    /// The lead merges a topic into another (Store::merge_topic).
-    pub fn merge_topic(&self, group_id: i64, by: &str, from: i64, into: i64) -> Result<Vec<Message>> {
-        self.require_lead_or_boss(group_id, by)?;
-        let lead = self.db().lead(group_id)?;
-        let seats = [Seat::new(lead.id, into)];
-        let mut copies = vec![];
-        self.change_cards(group_id, |db| {
-            copies = db.merge_topic(group_id, from, into, std::slice::from_ref(&lead))?;
-            db.card(group_id, from)
-        })?;
-        self.filed(group_id, &copies, &seats);
-        Ok(copies)
     }
 
     /// Whom a filed message wakes in its topic: whom it names, else the lead.

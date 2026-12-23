@@ -160,7 +160,6 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/forum"), post(topics_switch))
         .route(&format!("{g}/sections"), axum::routing::put(set_sections))
         .route(&format!("{g}/topics"), post(open_topic))
-        .route(&format!("{g}/topics/{{id}}/merge"), post(merge_topic))
         .route(&format!("{g}/messages/{{id}}/forward"), post(forward_message))
         .route(&format!("{g}/asks/{{id}}/close"), post(close_ask))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
@@ -1104,21 +1103,6 @@ async fn forward_message(
 ) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.forward(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.topic)?)
-}
-
-#[derive(Deserialize)]
-struct MergeTopic {
-    by: Option<String>,
-    into: i64,
-}
-
-async fn merge_topic(
-    State(app): AppState,
-    Path((key, id)): Path<(String, i64)>,
-    Json(b): Json<MergeTopic>,
-) -> ApiResult {
-    let g = group(&app, &key)?;
-    ok(app.merge_topic(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.into)?)
 }
 
 #[derive(Deserialize)]
