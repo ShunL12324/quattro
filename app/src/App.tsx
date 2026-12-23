@@ -29,7 +29,9 @@ import {
 } from "./hooks.tsx";
 import { listenNotificationClicks, startPostNotifications } from "./notify.ts";
 import { Home } from "./pages/Home.tsx";
+import { Members } from "./pages/Members.tsx";
 import { Post } from "./pages/Post.tsx";
+import { Settings } from "./pages/Settings.tsx";
 
 function isMac(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
@@ -101,7 +103,12 @@ function ProjectRailRow({
     <>
       <RailRow label={project.name} selected={selected} count={waitingCount} onClick={() => openProject(project.id)} />
       {showMembers && (
-        <RailRow label={membersLabel} selected={membersSelected} onClick={() => openMembers(project.id)} />
+        <RailRow
+          icon="members"
+          label={membersLabel}
+          selected={membersSelected}
+          onClick={() => openMembers(project.id)}
+        />
       )}
     </>
   );
@@ -207,7 +214,12 @@ function Shell() {
           />
         ))}
       </RailGroup>
-      <RailRow label={t.settings.title} selected={route.page === "settings"} onClick={() => openSettings()} />
+      <RailRow
+        icon="settings"
+        label={t.settings.title}
+        selected={route.page === "settings"}
+        onClick={() => openSettings()}
+      />
     </>
   );
 
@@ -230,17 +242,9 @@ function Shell() {
   } else if (route.page === "home") {
     content = <Home projectId={route.project} />;
   } else if (route.page === "members") {
-    content = (
-      <Page title={t.members.title} onBack={() => openProject(route.project)}>
-        <Empty>{t.members.title}</Empty>
-      </Page>
-    );
+    content = <Members projectId={route.project} memberId={route.member} />;
   } else if (route.page === "settings") {
-    content = (
-      <Page title={t.settings.title}>
-        <Empty>{t.settings.title}</Empty>
-      </Page>
-    );
+    content = <Settings />;
   } else {
     content = (
       <Page title={t.appName}>

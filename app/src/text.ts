@@ -98,12 +98,6 @@ export interface Text {
     halted: string;
     done: string;
   };
-  members: {
-    title: string;
-  };
-  settings: {
-    title: string;
-  };
   work: {
     who: (owner: string, helpers: readonly string[], done: boolean) => string;
     stage: Record<WorkState, string>;
@@ -350,12 +344,6 @@ const ZH: Text = {
     halted: "已停下",
     done: "已解决",
   },
-  members: {
-    title: "成员",
-  },
-  settings: {
-    title: "设置",
-  },
   work: {
     who: (owner, helpers, done) => {
       const base = done ? `${owner} 做的` : `${owner} 来做`;
@@ -506,12 +494,6 @@ const EN: Text = {
     asking: "Waiting for your answer",
     halted: "Stopped",
     done: "Solved",
-  },
-  members: {
-    title: "Members",
-  },
-  settings: {
-    title: "Settings",
   },
   work: {
     who: (owner, helpers, done) => {

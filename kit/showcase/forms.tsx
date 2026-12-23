@@ -13,10 +13,10 @@ import {
   Ready,
   Roster,
   Select,
+  setTheme,
   SettingGroup,
   SettingRow,
   Settings,
-  setTheme,
   Switch,
   TextInput,
 } from "../src/index.ts";
