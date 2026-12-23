@@ -196,42 +196,92 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
     if (req.do === "stop") {
       const post = store.getPost(req.post);
       if (post) {
-        store.applySync({
-          db: "fixture",
-          rev,
-          reset: false,
-          post: req.post,
-          rows: {
-            project: [],
-            member: [],
-            post: [{ ...post, rev, state: "halted", working: [] }],
-            comment: [],
-            work: [],
-            question: [],
-            session: [],
-          },
-        });
+        if (req.work !== null) {
+          const w = store.getWork(req.work);
+          const haltedSessions = [...store.session.values()]
+            .filter((s) => s.post === req.post && s.work === req.work)
+            .map((s) => ({ ...s, rev, state: "halted" as const, work: null }));
+          const stoppedMembers = new Set(haltedSessions.map((s) => s.member));
+          const remainingWorking = post.working.filter((m) => !stoppedMembers.has(m));
+          store.applySync({
+            db: "fixture",
+            rev,
+            reset: false,
+            post: req.post,
+            rows: {
+              project: [],
+              member: [],
+              post: [{ ...post, rev, working: remainingWorking }],
+              comment: [],
+              work: w ? [{ ...w, rev, stopped: true }] : [],
+              question: [],
+              session: haltedSessions,
+            },
+          });
+        } else {
+          store.applySync({
+            db: "fixture",
+            rev,
+            reset: false,
+            post: req.post,
+            rows: {
+              project: [],
+              member: [],
+              post: [{ ...post, rev, state: "halted", working: [] }],
+              comment: [],
+              work: [],
+              question: [],
+              session: [],
+            },
+          });
+        }
       }
       return new Response(JSON.stringify({ rev, id: req.post }), { status: 200 });
     }
     if (req.do === "resume") {
       const post = store.getPost(req.post);
       if (post) {
-        store.applySync({
-          db: "fixture",
-          rev,
-          reset: false,
-          post: req.post,
-          rows: {
-            project: [],
-            member: [],
-            post: [{ ...post, rev, state: "doing" }],
-            comment: [],
-            work: [],
-            question: [],
-            session: [],
-          },
-        });
+        if (req.work !== null) {
+          const w = store.getWork(req.work);
+          const resumedSessions = [...store.session.values()]
+            .filter((s) => s.post === req.post && s.state === "halted")
+            .map((s) => ({ ...s, rev, state: "working" as const, work: req.work }));
+          const working = [...new Set([...post.working, ...resumedSessions.map((s) => s.member)])];
+          store.applySync({
+            db: "fixture",
+            rev,
+            reset: false,
+            post: req.post,
+            rows: {
+              project: [],
+              member: [],
+              post: [{ ...post, rev, working }],
+              comment: [],
+              work: w ? [{ ...w, rev, stopped: false }] : [],
+              question: [],
+              session: resumedSessions,
+            },
+          });
+        } else {
+          const resumedWorks = [...store.work.values()]
+            .filter((w) => w.post === req.post && w.stopped)
+            .map((w) => ({ ...w, rev, stopped: false }));
+          store.applySync({
+            db: "fixture",
+            rev,
+            reset: false,
+            post: req.post,
+            rows: {
+              project: [],
+              member: [],
+              post: [{ ...post, rev, state: "doing" }],
+              comment: [],
+              work: resumedWorks,
+              question: [],
+              session: [],
+            },
+          });
+        }
       }
       return new Response(JSON.stringify({ rev, id: req.post }), { status: 200 });
     }
@@ -646,6 +696,70 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() =>
       store.getChildCommentIds(1, 7).some((id) => store.getComment(id)?.body === "编号规则就按这个定"),
     );
+  });
+
+  it("stops and resumes a single piece while another keeps running, showing stopped state in both row and opened view", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    // Have two pieces running concurrently: iris (member 3) on piece #3, stella (member 4) on piece #7
+    sync.rows.work[2] = { ...sync.rows.work[2], state: "doing", stopped: false };
+    sync.rows.question = [];
+    sync.rows.session[3] = { ...sync.rows.session[3], state: "working", work: 3 };
+    sync.rows.post[0] = { ...sync.rows.post[0], state: "doing", working: [3, 4, 5] };
+    store.applySync(sync);
+    const { connection, sent } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const t = getText();
+    const workEls = [...host.querySelectorAll("section.work")];
+    // Finished pieces (#1, #2) have no stop/resume button; unfinished pieces (#3, #7, #13) show Stop without hunting
+    expect(workEls[0].querySelector(".work-bar > .button")).toBeNull();
+    expect(workEls[1].querySelector(".work-bar > .button")).toBeNull();
+    expect(workEls[2].querySelector(".work-bar > .button")?.textContent).toBe(t.post.stop);
+    expect(workEls[3].querySelector(".work-bar > .button")?.textContent).toBe(t.post.stop);
+    expect(workEls[4].querySelector(".work-bar > .button")?.textContent).toBe(t.post.stop);
+
+    // Stop piece #7 (open): sends stop(1, 7), marks piece #7 stopped in row & opened view, while piece #3 keeps running
+    await act(async () => {
+      (workEls[3].querySelector(".work-bar > .button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => store.getWork(7)?.stopped === true);
+    expect(sent.find((r) => r.do === "stop")).toMatchObject({ do: "stop", post: 1, work: 7 });
+    expect(workEls[3].getAttribute("data-stopped")).toBe("true");
+    expect(workEls[3].querySelector(".work-line")?.textContent).toBe(t.work.stopped);
+    expect(workEls[3].querySelector(".work-bar > .button")?.textContent).toBe(t.post.resume);
+    expect(workEls[3].querySelector('.work-body > [role="status"]')?.textContent).toContain(t.work.stoppedNote);
+    expect(workEls[3].querySelector('.work-body > [role="status"] .button')?.textContent).toBe(t.post.resume);
+
+    // Piece #3 is untouched and still running (owner iris still lit "work")
+    expect(workEls[2].getAttribute("data-stopped")).toBeNull();
+    expect(workEls[2].querySelector(".work-bar > .button")?.textContent).toBe(t.post.stop);
+    expect(workEls[2].querySelector('.work-head [role="img"]')?.getAttribute("data-light")).toBe("work");
+    expect(store.getPost(1)?.working).toContain(3);
+
+    // Fold piece #7: folded row still clearly shows stopped status and Resume button
+    await act(async () => {
+      (workEls[3].querySelector(".work-head") as HTMLButtonElement).click();
+    });
+    expect(workEls[3].getAttribute("data-open")).toBe("false");
+    expect(workEls[3].querySelector(".work-line")?.textContent).toBe(t.work.stopped);
+    expect(workEls[3].querySelector(".work-bar > .button")?.textContent).toBe(t.post.resume);
+
+    // Resume piece #7 from the row button: sends resume(1, 7) and restores running state
+    await act(async () => {
+      (workEls[3].querySelector(".work-bar > .button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => store.getWork(7)?.stopped === false);
+    expect(sent.find((r) => r.do === "resume")).toMatchObject({ do: "resume", post: 1, work: 7 });
+    expect(workEls[3].getAttribute("data-stopped")).toBeNull();
+    expect(workEls[3].querySelector(".work-bar > .button")?.textContent).toBe(t.post.stop);
   });
 
   it("shows origin link under post text on #113 and supports Menu stop / resume / join", async () => {

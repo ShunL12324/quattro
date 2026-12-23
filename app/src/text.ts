@@ -107,6 +107,8 @@ export interface Text {
     files: (count: number) => string;
     beadsLabel: (stages: readonly WorkState[]) => string;
     replyPlaceholder: string;
+    stopped: string;
+    stoppedNote: string;
   };
   members: {
     title: string;
@@ -360,6 +362,8 @@ const ZH: Text = {
     files: (count) => `${count} 个文件`,
     beadsLabel: (stages) => formatBeadsLabel("zh", stages, WORK_STAGE_ZH),
     replyPlaceholder: "回复这件事",
+    stopped: "已停下",
+    stoppedNote: "这件事已停下，点继续或回复即可恢复",
   },
   members: {
     title: "成员",
@@ -518,6 +522,8 @@ const EN: Text = {
     files: (count) => (count === 1 ? "1 file" : `${count} files`),
     beadsLabel: (stages) => formatBeadsLabel("en", stages, WORK_STAGE_EN),
     replyPlaceholder: "Reply to this piece",
+    stopped: "Stopped",
+    stoppedNote: "This piece is stopped. Resume or reply to continue",
   },
   members: {
     title: "Members",

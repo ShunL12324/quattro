@@ -185,6 +185,17 @@ export const SCENARIOS = [
       await splitTa.press("Enter");
       await page.locator("#c8 .post-link").first().waitFor({ timeout: 5000 });
 
+      // Stop piece #7 alone, verify stopped status in opened view & row, check layout, then resume it.
+      const work7 = page.locator("section.work").nth(3);
+      await work7.locator(".work-bar > .button").click();
+      await work7.locator('.work-body > [role="status"]').waitFor({ timeout: 5000 });
+      out.push(...(await snap(await checks(page, all("[data-frame]")))));
+      await work7.locator('.work-body > [role="status"] .button').click();
+      await page.waitForFunction(
+        () => document.querySelectorAll("section.work")[3]?.getAttribute("data-stopped") === null,
+        { timeout: 5000 },
+      );
+
       // Jump to folded piece #1 via sidebar Step #1 -> unfolds #1 and lights #c1.
       await page.locator("aside button.step").first().click();
       await page.locator("#c1").waitFor({ timeout: 5000 });
