@@ -52,7 +52,8 @@ export function formatPostNotification(
   } else {
     body = post.result?.trim() || t.notify.done;
   }
-  return { title, body: body.slice(0, 240), project: post.project, postN: post.n };
+  // (whole characters: half an emoji is refused on its way to the desktop, and the notification is lost)
+  return { title, body: [...body].slice(0, 240).join(""), project: post.project, postN: post.n };
 }
 
 export async function deliverNotification(payload: NotificationPayload): Promise<void> {

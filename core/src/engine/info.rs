@@ -87,7 +87,7 @@ async fn info(engine: Engine, models: impl Future<Output = Result<Vec<String>>>)
 
 async fn command(name: &str, args: &[&str]) -> Result<Command> {
     let shell = path::user(name).await;
-    let program = path::find(name, &shell.path).with_context(|| format!("{name} is not installed"))?;
+    let program = path::working(name, &shell.path).await.with_context(|| format!("{name} is not installed"))?;
     let mut cmd = Command::new(program);
     cmd.args(args)
         .args(shell.args)

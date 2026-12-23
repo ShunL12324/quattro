@@ -81,8 +81,8 @@ impl Engine for Claude {
 }
 
 impl Claude {
-    fn program(path: &std::ffi::OsStr) -> Result<PathBuf> {
-        path::find("claude", path).context("Claude Code is not installed (no `claude` on PATH)")
+    async fn program(path: &std::ffi::OsStr) -> Result<PathBuf> {
+        path::working("claude", path).await.context("Claude Code is not installed (no `claude` on PATH)")
     }
 
     /// Gives the message to the conversation, or starts one with everything. Returns its id and where
@@ -130,7 +130,7 @@ impl Claude {
 
     async fn claude(&self, cwd: &Path, args: &[String]) -> Result<String> {
         let shell = path::user("claude").await;
-        let mut cmd = tokio::process::Command::new(Self::program(&shell.path)?);
+        let mut cmd = tokio::process::Command::new(Self::program(&shell.path).await?);
         cmd.args(args).current_dir(cwd).env("PATH", shell.path).envs(shell.vars);
         for k in shell.without {
             cmd.env_remove(k);
@@ -159,7 +159,7 @@ impl Claude {
     /// The message as given on the command line; a long one, or one with line breaks for a batch file
     /// (cmd.exe takes none in an argument), is read from a file instead.
     async fn inline(&self, job: &Job, text: &str) -> Result<String> {
-        let batch = Self::program(&path::user("claude").await.path)?.extension().is_some_and(|e| {
+        let batch = Self::program(&path::user("claude").await.path).await?.extension().is_some_and(|e| {
             let e = e.to_ascii_lowercase();
             e == "cmd" || e == "bat"
         });
