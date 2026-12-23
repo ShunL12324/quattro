@@ -35,6 +35,7 @@ export {
   getSavedScroll,
   goBack,
   goForward,
+  leavePost,
   navigate,
   type NavKind,
   openPost,
