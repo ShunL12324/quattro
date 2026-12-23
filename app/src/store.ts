@@ -651,8 +651,17 @@ export class Store {
         changedRows.push(`post:${r.id}`);
         this.projectPostIdsCache.delete(r.project);
         this.projectPostGroupsCache.delete(r.project);
-        this.projectPostTitlesCache.delete(r.project);
         changedTopics.add(`posts:${r.project}`);
+
+        const titleChanged = !prev || prev.project !== r.project || prev.n !== r.n || prev.title !== r.title;
+        if (titleChanged) {
+          this.projectPostTitlesCache.delete(r.project);
+          changedTopics.add(`postTitles:${r.project}`);
+          if (prev && prev.project !== r.project) {
+            this.projectPostTitlesCache.delete(prev.project);
+            changedTopics.add(`postTitles:${prev.project}`);
+          }
+        }
 
         const workingChanged =
           !prev ||
@@ -668,7 +677,6 @@ export class Store {
         if (prev && prev.project !== r.project) {
           this.projectPostIdsCache.delete(prev.project);
           this.projectPostGroupsCache.delete(prev.project);
-          this.projectPostTitlesCache.delete(prev.project);
           changedTopics.add(`posts:${prev.project}`);
         }
         if (r.origin) {

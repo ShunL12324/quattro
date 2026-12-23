@@ -1,7 +1,7 @@
 // Root application frame: left project rail, top connection/boot notice, non-Mac window controls,
 // and the page the address names.
 import { type Id, type Refusal } from "@quattro/contract";
-import { Button, Empty, Frame, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
+import { Button, Empty, Frame, ImageView, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { isTauri, RefusedError } from "./connection.ts";
@@ -121,14 +121,18 @@ function Shell() {
   const routeComment = route.page === "post" ? route.comment : null;
   const openImg = useOpenImage();
 
+  // Prevent dropping files outside a Writer from navigating the webview away to that file.
   useEffect(() => {
-    if (!openImg) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeImage();
+    const preventFileNav = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openImg]);
+    window.addEventListener("dragover", preventFileNav);
+    window.addEventListener("drop", preventFileNav);
+    return () => {
+      window.removeEventListener("dragover", preventFileNav);
+      window.removeEventListener("drop", preventFileNav);
+    };
+  }, []);
 
   // Record the current `[data-scroll]` scroll offset for the active history entry as the user reads.
   useEffect(() => {
@@ -260,12 +264,7 @@ function Shell() {
   return (
     <Frame rail={rail} windowButtons={<WindowButtons />} notice={notice}>
       {content}
-      {openImg && (
-        <dialog open aria-label={openImg.alt || t.post.closeImage} onClick={closeImage}>
-          <img src={openImg.src} alt={openImg.alt} onClick={(e) => e.stopPropagation()} />
-          <Button onClick={closeImage}>{t.post.closeImage}</Button>
-        </dialog>
-      )}
+      {openImg && <ImageView src={openImg.src} alt={openImg.alt} closeLabel={t.post.closeImage} onClose={closeImage} />}
     </Frame>
   );
 }

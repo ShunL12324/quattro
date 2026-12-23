@@ -667,7 +667,31 @@ test("step 3 actions: split, join, answer, stop/resume, seen, find, members, eng
   const groups = store.getProjectPostGroups(1);
   expect(groups.asking.length).toBeGreaterThan(0);
   expect(store.getProjectWaitingCount(1)).toBe(groups.asking.length);
-  expect(store.getProjectPostTitles(1).get(112)).toBe(store.getPost(1)?.title);
+  const titlesBefore = store.getProjectPostTitles(1);
+  expect(titlesBefore.get(112)).toBe(store.getPost(1)?.title);
+
+  // Updating another post's activity/state without changing its number or title keeps postTitles stable.
+  let titleNotified = 0;
+  const unsubTitles = store.subscribeTable("postTitles:1", () => titleNotified++);
+  cleanup.push(unsubTitles);
+  const post1 = store.getPost(1)!;
+  store.applySync({
+    db: "fixture",
+    rev: post1.rev + 1000,
+    reset: false,
+    post: null,
+    rows: {
+      project: [],
+      member: [],
+      post: [{ ...post1, rev: post1.rev + 1000, active_at: post1.active_at + 1000, news: !post1.news }],
+      comment: [],
+      work: [],
+      question: [],
+      session: [],
+    },
+  });
+  expect(titleNotified).toBe(0);
+  expect(store.getProjectPostTitles(1)).toBe(titlesBefore);
 
   // Working posts map is cached and returns the same reference until working changes.
   const workingA = store.getWorkingPosts(1);

@@ -126,7 +126,7 @@ mod platform {
     use objc2::runtime::{Bool, ProtocolObject};
     use objc2::{DefinedClass, MainThreadMarker, define_class, msg_send};
     use objc2_app_kit::NSApplication;
-    use objc2_foundation::{NSError, NSObject, NSObjectProtocol, NSString};
+    use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationPresentationOptions,
         UNNotificationRequest, UNNotificationResponse, UNNotificationSound, UNUserNotificationCenter,
@@ -196,7 +196,14 @@ mod platform {
     static AUTH_REQUESTED: AtomicBool = AtomicBool::new(false);
     static SEQ: AtomicU64 = AtomicU64::new(1);
 
+    fn has_bundle_id() -> bool {
+        NSBundle::mainBundle().bundleIdentifier().is_some()
+    }
+
     pub fn install(app: &AppHandle) {
+        if !has_bundle_id() {
+            return;
+        }
         let app = app.clone();
         let _ = app.run_on_main_thread(move || {
             let delegate = NotificationDelegate::new(app);
@@ -208,16 +215,7 @@ mod platform {
         });
     }
 
-    pub fn send(_app: &AppHandle, title: &str, body: &str, project: i64, post_n: i64) -> Result<(), String> {
-        let center = UNUserNotificationCenter::currentNotificationCenter();
-        if !AUTH_REQUESTED.swap(true, Ordering::SeqCst) {
-            let block = RcBlock::new(|_granted: Bool, _err: *mut NSError| {});
-            center.requestAuthorizationWithOptions_completionHandler(
-                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
-                &block,
-            );
-        }
-
+    fn post_request(center: &UNUserNotificationCenter, title: &str, body: &str, project: i64, post_n: i64) {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(title));
         content.setBody(&NSString::from_str(body));
@@ -227,6 +225,30 @@ mod platform {
         let id = NSString::from_str(&format_notification_id(project, post_n, seq));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
         center.addNotificationRequest_withCompletionHandler(&request, None);
+    }
+
+    pub fn send(_app: &AppHandle, title: &str, body: &str, project: i64, post_n: i64) -> Result<(), String> {
+        if !has_bundle_id() {
+            return Ok(());
+        }
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        if !AUTH_REQUESTED.swap(true, Ordering::SeqCst) {
+            let title = title.to_string();
+            let body = body.to_string();
+            let block = RcBlock::new(move |granted: Bool, _err: *mut NSError| {
+                if granted.as_bool() {
+                    let center = UNUserNotificationCenter::currentNotificationCenter();
+                    post_request(&center, &title, &body, project, post_n);
+                }
+            });
+            center.requestAuthorizationWithOptions_completionHandler(
+                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+                &block,
+            );
+            return Ok(());
+        }
+
+        post_request(&center, title, body, project, post_n);
         Ok(())
     }
 }

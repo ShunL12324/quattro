@@ -239,7 +239,7 @@ describe("files helpers", () => {
     expect(isImageName("report.pdf")).toBe(false);
 
     expect(formatFileMarkdown({ id: 5, name: "screen.png" })).toBe("![screen.png](quattro:file/5)");
-    expect(formatFileMarkdown({ id: 6, name: "spec [v1].pdf" })).toBe("[spec \\[v1\\].pdf](quattro:file/6)");
+    expect(formatFileMarkdown({ id: 6, name: "spec [v1]\\draft.pdf" })).toBe("[spec (v1)draft.pdf](quattro:file/6)");
 
     expect(appendFilesToBody("", [{ id: 5, name: "a.png" }])).toBe("![a.png](quattro:file/5)");
     expect(appendFilesToBody("看下图", [{ id: 5, name: "a.png" }])).toBe("看下图\n\n![a.png](quattro:file/5)");
