@@ -23,26 +23,32 @@ test("reads everything once, then only what changed", async () => {
   expect(Object.values(none.rows).flat()).toEqual([]);
 });
 
-test("a post is answered and solved over /live, and a repeated key does nothing", async () => {
-  core = await serve({ fixture: "empty", pace: 5 });
+test("a repeated key does nothing", async () => {
+  core = await serve({ fixture: "empty" });
   const project = (await (await send({ key: "a", do: "project", path: "C:/work/demo" })).json()) as Did;
   const asked: Request = { key: "b", do: "post", project: project.id, body: "能发多少字？" };
-  const first = (await (await send(asked)).json()) as Did;
+  const first = await (await send(asked)).json();
   expect(await (await send(asked)).json()).toEqual(first);
+  expect((await read()).rows.post).toHaveLength(1);
+});
 
+test("a comment is answered and the post solved over /live", async () => {
+  core = await serve({ fixture: "post", pace: 5 });
   const socket = new WebSocket(`${core.url.replace("http", "ws")}/live?token=${core.token}`);
-  socket.onopen = () => socket.send(JSON.stringify({ db: null, since: 0, post: first.id, post_since: 0 }));
-  const lines: string[] = [];
+  socket.onopen = () => socket.send(JSON.stringify({ db: null, since: 0, post: 1, post_since: 0 }));
+  const lines: (string | null)[] = [];
   const said = await new Promise<string>((done) => {
     socket.onmessage = ({ data }) => {
       const push = JSON.parse(data) as Push;
-      if ("now" in push) return void (push.now.text && lines.push(push.now.text));
-      if (push.sync.rows.post.some((p) => p.state === "done")) done(push.sync.rows.comment.at(-1)!.body);
+      if ("now" in push) return void lines.push(push.now.text);
+      // Speak only once the post is followed: the script starts then, however slow the machine.
+      if (push.sync.reset) return void send({ key: "a", do: "say", post: 1, parent: null, body: "好了吗？" });
+      if (push.sync.rows.post.some((p) => p.id === 1 && p.state === "done")) done(push.sync.rows.comment.at(-1)!.body);
     };
   });
   socket.close();
   expect(said).toContain("假后台");
-  expect(lines).toContain("正在写回复");
+  expect(lines).toEqual(["正在看帖子", "正在写回复", null]);
 });
 
 test("refuses with a code", async () => {

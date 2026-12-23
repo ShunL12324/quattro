@@ -232,6 +232,8 @@ impl Claude {
         let mut idle_since: Option<Instant> = None;
         let mut delivered: Option<Instant> = None;
         let mut checked = Instant::now();
+        // a process that died and left its status file behind
+        let mut dead: Option<u32> = None;
         let mut tick = tokio::time::interval(LOOK);
         loop {
             tokio::select! {
@@ -267,7 +269,8 @@ impl Claude {
                                 Some(why.unwrap_or_default().trim().to_string())
                             }
                             "SessionEnd" if run.seen.working => {
-                                Some("the Claude Code session ended before it was done".to_string())
+                                run.catch_up(report);
+                                return over(cut_short(&run.seen));
                             }
                             _ => continue,
                         };
@@ -280,18 +283,25 @@ impl Claude {
                 },
                 _ = tick.tick() => {
                     run.catch_up(report);
-                    let mut now = live(session);
-                    // now and then: is the process behind the status file still there?
-                    if checked.elapsed() > Duration::from_secs(5) {
+                    let mut now = live(session).filter(|l| dead != Some(l.pid));
+                    let settled = idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
+                    // now and then, and before it counts as over: is the process still there?
+                    if let Some(l) = &now
+                        && (settled || checked.elapsed() > Duration::from_secs(5))
+                    {
                         checked = Instant::now();
-                        now = now.filter(|l| alive(l.pid));
+                        if !alive(l.pid) {
+                            dead = Some(l.pid);
+                            now = None;
+                        }
                     }
                     match now.as_ref().map(|l| l.status.as_str()) {
                         Some("busy" | "shell") => (run.seen.working, idle_since) = (true, None),
                         Some("idle") | None if run.seen.working => {
-                            if idle_since.get_or_insert_with(Instant::now).elapsed() >= SETTLE {
+                            idle_since.get_or_insert_with(Instant::now);
+                            if settled {
                                 run.catch_up(report);
-                                return over(run.seen.error);
+                                return over(if now.is_some() { run.seen.error } else { cut_short(&run.seen) });
                             }
                         }
                         _ => {}
@@ -307,6 +317,12 @@ impl Claude {
             }
         }
     }
+}
+
+/// How a run ended whose process is gone: well only if it had said its last.
+fn cut_short(seen: &Seen) -> Option<String> {
+    let cut = || (!seen.ended).then(|| "the Claude Code session ended before it was done".to_string());
+    seen.error.clone().or_else(cut)
 }
 
 fn over(error: Option<String>) -> Result<()> {
@@ -518,6 +534,23 @@ fn nothing_running(tasks: Option<&Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A crash or a restart of the computer in the middle of a run is not its end.
+    #[test]
+    fn a_process_that_is_gone_ended_well_only_after_its_last_word() {
+        let said = |kind: &str, reason: &str| json!({"type":"assistant","message":{"id":"m","content":[{"type":kind}],"stop_reason":reason}});
+        let answer = json!({"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}});
+        let ends = |entries: &[Value]| {
+            let mut seen = Seen::default();
+            entries.iter().for_each(|e| seen.entry(e));
+            over(cut_short(&seen))
+        };
+        assert!(ends(&[said("tool_use", "tool_use")]).is_err());
+        assert!(ends(&[said("tool_use", "tool_use"), answer.clone()]).is_err());
+        assert!(ends(&[said("tool_use", "tool_use"), answer, said("text", "end_turn")]).is_ok());
+        // told more after its last word
+        assert!(ends(&[said("text", "end_turn"), json!({"type":"user","message":{"content":"and?"}})]).is_err());
+    }
 
     #[test]
     fn what_claude_prints() {

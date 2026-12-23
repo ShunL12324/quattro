@@ -68,7 +68,7 @@ impl Script {
         if text.contains("hang") {
             std::future::pending::<()>().await;
         }
-        assert_eq!(quattro(job, &["title", "Length", "--section", "提问"], "").await, "named\n");
+        assert_eq!(quattro(job, &["title", "Length", "--section", "Question"], "").await, "named\n");
         assert!(quattro(job, &["say", "-"], "最多 **8000** 字\n\n- one").await.starts_with("said (comment "));
         assert!(quattro(job, &["read"], "").await.contains("最多 **8000** 字"));
         assert_eq!(quattro(job, &["solve", "8000 characters"], "").await, "solved\n");
@@ -195,7 +195,7 @@ async fn a_post_is_answered_and_solved_over_live() {
         }
     };
     let p = &last.rows.post[0];
-    assert_eq!((p.title.as_str(), p.section.as_deref()), ("Length", Some("提问")));
+    assert_eq!((p.title.as_str(), p.section.as_deref()), ("Length", Some("Question")));
     assert_eq!(p.result.as_deref(), Some("8000 characters"));
     assert_eq!(p.last.as_ref().unwrap().text, "最多 8000 字");
     let all = c.sync(&format!("post={post}")).await.rows;

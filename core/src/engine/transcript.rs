@@ -18,6 +18,8 @@ pub fn str_at<'a>(v: &'a Value, pointer: &str) -> Option<&'a str> {
 pub struct Seen {
     /// The session took the message.
     pub working: bool,
+    /// It said its last: nothing after it is left to do.
+    pub ended: bool,
     /// The last API error.
     pub error: Option<String>,
     /// The last words of the member, in one line.
@@ -31,6 +33,7 @@ impl Seen {
         match str_at(v, "/type") {
             Some("assistant") => {
                 self.working = true;
+                self.ended = matches!(str_at(v, "/message/stop_reason"), Some("end_turn" | "stop_sequence"));
                 if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
                     self.error = said(v).map(String::from);
                     return;
@@ -52,8 +55,11 @@ impl Seen {
                     so_far.output = so_far.output.max(used.output);
                 }
             }
-            // (a prompt is text; what tools answer is not)
-            Some("user") if v.pointer("/message/content").is_some_and(Value::is_string) => self.working = true,
+            Some("user") => {
+                self.ended = false;
+                // (a prompt is text; what tools answer is not)
+                self.working |= v.pointer("/message/content").is_some_and(Value::is_string);
+            }
             _ => {}
         }
     }

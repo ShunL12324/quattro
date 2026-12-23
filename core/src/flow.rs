@@ -4,8 +4,8 @@ use crate::contract::*;
 use crate::model::{self, Who};
 use crate::store::{SessionInfo, Store, Tx, Wake};
 
-/// What a new project's posts can be filed under.
-const SECTIONS: [&str; 5] = ["功能", "问题", "设计", "讨论", "提问"];
+/// What a new project's posts can be filed under (the app shows these in its own language).
+const SECTIONS: [&str; 5] = ["Feature", "Issue", "Design", "Discussion", "Question"];
 
 #[derive(Debug)]
 pub enum Error {
@@ -332,9 +332,9 @@ mod tests {
         assert_eq!(b.code(Who::Boss, say(post, Some(99), "hi")), Refusal::NotFound);
         assert_eq!(b.code(Who::Boss, say(post, None, "  ")), Refusal::Invalid);
         assert_eq!(b.code(Who::Boss, Act::Project { path: "/not/there".into() }), Refusal::Invalid);
-        act(&b.store, mine, &ask("t", title(" Length\nof a post ", Some("提问")))).unwrap();
+        act(&b.store, mine, &ask("t", title(" Length\nof a post ", Some("Question")))).unwrap();
         let p = b.see(post).rows.post.remove(0);
-        assert_eq!((p.title.as_str(), p.section.as_deref()), ("Length of a post", Some("提问")));
+        assert_eq!((p.title.as_str(), p.section.as_deref()), ("Length of a post", Some("Question")));
     }
 
     #[test]

@@ -27,7 +27,7 @@ quattro title "A few words" --section NAME    # name the post and file it
 quattro say - <<'EOF'                         # answer what woke you; Markdown, from stdin
 ...
 EOF
-quattro say --to 341 - <<'EOF'                # answer comment 341 instead
+quattro say --to COMMENT - <<'EOF'            # answer that comment instead
 ...
 EOF
 quattro solve "How it ended, in one line"     # solved; the boss sees this line in the list

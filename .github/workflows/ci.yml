@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       core: ${{ steps.filter.outputs.core }}
+      shell: ${{ steps.filter.outputs.shell }}
       web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: actions/checkout@v5
@@ -40,6 +41,10 @@ jobs:
               - *rust
               - core/**
               - contract/**
+            shell:
+              - *rust
+              - core/**
+              - app/src-tauri/**
             web:
               - .github/workflows/ci.yml
               - '*.{json,js,mjs,ts,yaml}'
@@ -67,6 +72,26 @@ jobs:
       - run: cargo clippy -p quattro-core --all-targets --all-features -- -D warnings
       # --all-features: contract.ts is compared with contract.rs
       - run: cargo test -p quattro-core --all-features
+
+  shell:
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - shell: bash
+        run: mkdir -p app/dist
+      - run: cargo fmt -p quattro-next --check
+      - run: cargo clippy -p quattro-next --all-targets -- -D warnings
+      - run: cargo test -p quattro-next
 
   web:
     needs: changes
