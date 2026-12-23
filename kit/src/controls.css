@@ -1,0 +1,159 @@
+.avatar {
+  display: block;
+  flex: none;
+  background-image: url("./assets/stills.png");
+  background-repeat: no-repeat;
+  background-size: auto 400%;
+}
+
+.avatar:has([data-moving]) {
+  background-image: none;
+}
+
+.avatar canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.avatar [data-moving] {
+  opacity: 1;
+}
+
+button,
+textarea {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  transition:
+    background-color var(--speed) var(--ease),
+    color var(--speed) var(--ease);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.66;
+}
+
+button:enabled:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+}
+
+button:enabled:active {
+  background-color: var(--press);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.button,
+[data-icon],
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-height: 28px;
+  padding: var(--u2) var(--u4);
+  color: var(--muted);
+  font: var(--label);
+  border-radius: var(--r2);
+}
+
+[data-icon] {
+  width: 28px;
+  padding: 0;
+}
+
+[data-icon] svg,
+.back svg {
+  flex: none;
+}
+
+.button[data-tone="primary"] {
+  background: var(--key);
+  box-shadow: var(--key-shadow);
+  color: var(--on-key);
+  font: 600 12px/18px var(--sans);
+  min-height: 26px;
+  padding-inline: var(--u4);
+  transition:
+    filter var(--speed),
+    opacity var(--speed);
+}
+
+.button[data-tone="primary"]:enabled:hover {
+  color: var(--on-key);
+  filter: brightness(1.08);
+}
+
+.button[data-tone="primary"]:enabled:active {
+  filter: brightness(0.86);
+}
+
+.button[data-tone="primary"]:focus-visible {
+  outline-offset: 2px;
+}
+
+[data-writer] {
+  display: flex;
+  align-items: center;
+  gap: var(--u5);
+  padding: var(--u5);
+  border-radius: var(--r4);
+  background: var(--well);
+  box-shadow: var(--sunken);
+  min-height: 52px;
+}
+
+[data-writer]:focus-within {
+  box-shadow:
+    var(--sunken),
+    inset 0 0 0 1px var(--scrollbar);
+}
+
+[data-writer] textarea {
+  flex: 1;
+  field-sizing: content;
+  min-width: 0;
+  min-height: 24px;
+  max-height: min(12lh, 32dvh);
+  resize: none;
+  font: var(--reading);
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-writer] textarea::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+
+[data-writer="end"] {
+  margin-top: var(--u6);
+}
+
+[data-writer="reply"] {
+  padding: var(--u4);
+  min-height: 44px;
+  border-radius: var(--r3);
+  gap: var(--u4);
+}
+
+[data-writer="reply"] textarea {
+  font: var(--body);
+}
+
+[data-pending="true"] {
+  opacity: 0.64;
+}

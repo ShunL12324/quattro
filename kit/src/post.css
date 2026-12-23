@@ -1,0 +1,297 @@
+[data-post] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 24cqi, 296px);
+  min-height: 100%;
+}
+
+[data-post] > article {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 836px;
+  min-width: 0;
+  padding: var(--u7) var(--gutter) var(--u10);
+  overflow-wrap: anywhere;
+}
+
+[data-post] > article > header {
+  padding: 0 var(--u5);
+  margin-bottom: var(--u8);
+}
+
+[data-post] h1 {
+  font: var(--headline);
+  letter-spacing: -0.02em;
+  margin-bottom: var(--u4);
+}
+
+[data-post] > article > header small {
+  display: block;
+  margin-top: var(--u4);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+[data-result] {
+  font: var(--reading);
+  margin-top: var(--u5);
+  color: var(--ink);
+}
+
+[data-post] aside {
+  min-width: 0;
+}
+
+[data-post] aside > div {
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  padding: var(--u8) var(--gutter) var(--u8) var(--u4);
+}
+
+[data-post] aside section + section {
+  margin-top: var(--u9);
+}
+
+[data-post] h4 {
+  margin-bottom: var(--u5);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.person {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--u5);
+  padding-block: var(--u3);
+}
+
+.person > div > div,
+.said header {
+  display: flex;
+  gap: var(--u3);
+  align-items: baseline;
+  font: var(--byline);
+}
+
+.person small,
+.said header :is(small, time) {
+  font: var(--meta);
+  color: var(--dim);
+  flex-shrink: 0;
+  max-width: 34%;
+}
+
+.person > div > span {
+  display: block;
+  font: var(--meta);
+  color: var(--body-ink);
+  overflow-wrap: anywhere;
+}
+
+.person[data-state="rest"] :is(b, div > span) {
+  color: var(--dim);
+}
+
+.person[data-state="ask"] > div > span {
+  color: var(--amber);
+}
+
+/* The plate bevel is a one-pixel mask, independent of the reply tree's depth. */
+.tree,
+.replies {
+  list-style: none;
+  padding: 0;
+}
+
+.tree {
+  --indent: 40px;
+  --gap: 16px;
+
+  position: relative;
+  background: var(--plate);
+  border-radius: var(--r4);
+  box-shadow: var(--plate-shadow);
+  padding: var(--u7) var(--u6) var(--u7) var(--u7);
+}
+
+.tree::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--plate-edge);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+.tree > li + li,
+.replies > li {
+  position: relative;
+  padding-top: var(--gap);
+}
+
+.said > article {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--u5);
+  min-height: 42px;
+  scroll-margin-block: 80px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 64px;
+}
+
+.said > article > div {
+  min-width: 0;
+}
+
+.said header {
+  min-height: 20px;
+}
+
+.said time {
+  font-variant-numeric: tabular-nums;
+}
+
+.said header .button {
+  opacity: 0;
+  margin-left: auto;
+  min-height: 20px;
+  padding: 0 var(--u3);
+  font: var(--meta);
+  transition: opacity var(--speed) var(--ease);
+}
+
+.said > article:is(:hover, :focus-within) .button {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .said header .button {
+    opacity: 1;
+  }
+}
+
+.said footer {
+  margin-top: var(--u3);
+  font: var(--meta);
+  color: var(--ink);
+}
+
+.said [role="alert"] {
+  font: var(--label);
+  color: var(--error);
+}
+
+.said [role="alert"] .button {
+  margin-left: var(--u2);
+  text-decoration: underline;
+}
+
+.said > article[data-lit="true"] {
+  background: var(--current);
+  border-radius: var(--r2);
+}
+
+.said > article[data-lit="true"] [data-prose] {
+  color: var(--ink);
+}
+
+/* Each parent draws below its portrait. Each child continues the stem to
+   the next sibling and turns in at its own portrait, regardless of height. */
+.replies {
+  padding-left: var(--indent);
+}
+
+.said:has(> .replies:not(:empty)) > article::before,
+.replies > li::before,
+.replies > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(13.25px - var(--indent));
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px solid var(--wire);
+  filter: drop-shadow(1px 1px var(--wire-shadow));
+  pointer-events: none;
+}
+
+.said:has(> .replies:not(:empty)) > article::before {
+  left: 13.25px;
+  top: 31px;
+}
+
+.replies > li::before {
+  height: calc(var(--gap) + 15px);
+  width: calc(var(--indent) - 17px);
+  border-bottom: 1.5px solid var(--wire);
+  border-bottom-left-radius: 12px;
+}
+
+.replies > li:has(> [data-now="true"])::before {
+  border-color: var(--wire-lit);
+}
+
+.replies > li:has(> [data-writer])::before {
+  height: calc(var(--gap) + 22px);
+}
+
+.replies > li:not(:last-child)::after {
+  top: calc(var(--gap) + 3px);
+}
+
+/* Six levels still read as branches. Cap indentation for pathological chains. */
+.tree .replies .replies .replies .replies .replies .replies {
+  padding-left: 0;
+}
+
+.tree .replies .replies .replies .replies .replies .replies > li::before,
+.tree .replies .replies .replies .replies .replies .replies > li::after {
+  left: 13.25px;
+  height: calc(var(--gap) - 3px);
+  width: 0;
+  border-bottom: 0;
+}
+
+@container (width < 960px) {
+  .tree {
+    --indent: 32px;
+
+    padding: var(--u6);
+  }
+
+  [data-post] > article {
+    padding-inline: var(--u5);
+  }
+
+  [data-post] aside > div {
+    padding-right: var(--u5);
+  }
+}
+
+@container (width < 730px) {
+  [data-post] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-post] aside > div {
+    position: static;
+    max-height: none;
+    padding: var(--u8);
+  }
+
+  [data-post] aside section {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--u4);
+  }
+
+  [data-post] h4 {
+    grid-column: 1/-1;
+  }
+}

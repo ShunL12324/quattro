@@ -1,0 +1,71 @@
+:root {
+  color-scheme: dark;
+
+  --base: #101012;
+  --rail: linear-gradient(150deg, #19191b, #101012 80%);
+  --paper: radial-gradient(1100px 760px at 4% -12%, #2b2b30 0%, #1d1d20 46%, #151517 100%);
+  --plate: linear-gradient(160deg, #27272b 0%, #1f1f22 55%, #1b1b1e 100%);
+  --plate-shadow: 0 18px 40px -22px #000c, 0 2px 6px -2px #0006;
+  --plate-edge: linear-gradient(158deg, #ffffff57 0%, #ffffff1a 26%, #ffffff08 60%, #ffffff17 100%);
+  --well: #121214;
+  --sunken: inset 0 1px 3px #000a, 0 1px 0 #ffffff14;
+  --pane-shadow: inset 0 1px #ffffff0b, 0 0 0 1px #0006, 0 1px 6px #0003;
+  --ink: #f5f5f6;
+  --body-ink: #dfdfe2;
+  --muted: #b3b3ba;
+  --dim: #94949c;
+  --amber: #e9c48d;
+  --error: #eda29d;
+  --focus: #bbcce3;
+  --link: #c3d5eb;
+  --key: linear-gradient(#fff, #dfdfe3);
+  --key-shadow: inset 0 1px #ffffff42, inset 0 -1px #0002, 0 0 0 1px #0006, 0 1px 3px #0003;
+  --on-key: #17171a;
+  --edge: #ffffff1c;
+  --seam: #ffffff10;
+  --hover: #ffffff0c;
+  --press: #0003;
+  --current: #ffffff12;
+  --selection: #bbcefa42;
+  --scrollbar: #ffffff2b;
+  --wire: #85858d;
+  --wire-lit: #d2d2d8;
+  --wire-shadow: #0008;
+  --close: #c42b1c;
+  --sans:
+    -apple-system, blinkmacsystemfont, "PingFang SC", "Noto Sans SC", "Segoe UI Variable", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "SF Mono", menlo, consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+  --meta: 400 12px/18px var(--sans);
+  --label: 450 13px/20px var(--sans);
+  --body: 400 14px/22px var(--sans);
+  --reading: 400 15px/24px var(--sans);
+  --byline: 600 14px/20px var(--sans);
+  --heading: 600 15px/22px var(--sans);
+  --title: 600 18px/26px var(--sans);
+  --headline: 600 27px/36px var(--sans);
+  --code: 400 12px/20px var(--mono);
+  --u1: 2px;
+  --u2: 4px;
+  --u3: 6px;
+  --u4: 8px;
+  --u5: 12px;
+  --u6: 16px;
+  --u7: 20px;
+  --u8: 24px;
+  --u9: 32px;
+  --u10: 40px;
+  --r1: 4px;
+  --r2: 7px;
+  --r3: 10px;
+  --r4: 14px;
+  --gutter: clamp(16px, 2vw, 24px);
+  --speed: 130ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --speed: 0ms;
+  }
+}

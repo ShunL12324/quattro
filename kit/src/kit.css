@@ -1,1 +1,40 @@
 /* 「光」: one light from the top left; state is how much of it reaches you. */
+@import "./tokens.css";
+@import "./controls.css";
+@import "./frame.css";
+@import "./home.css";
+@import "./post.css";
+@import "./prose.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--base);
+  color: var(--ink);
+  font: var(--body);
+}
+
+:where(h1, h2, h3, h4, p, ul, ol, pre, figure, blockquote) {
+  margin: 0;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+.clip {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

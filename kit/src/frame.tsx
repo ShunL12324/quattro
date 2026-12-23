@@ -1,13 +1,45 @@
 import { type ReactNode } from "react";
 
+import { Icon } from "./controls.tsx";
+
+const glyphs = {
+  minimize: "M2 6.5h8",
+  maximize: "M2.5 2.5h7v7h-7Z",
+  restore: "M1.5 4.5h6v6h-6ZM4.5 3V1.5h6v6H9",
+  close: "m2.5 2.5 7 7m0-7-7 7",
+};
+
+export function WindowButton({
+  kind,
+  label,
+  onClick,
+}: {
+  kind: "minimize" | "maximize" | "restore" | "close";
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" data-window={kind} aria-label={label} title={label} onClick={onClick}>
+      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" fill="none">
+        <path d={glyphs[kind]} />
+      </svg>
+    </button>
+  );
+}
+
 /** The window: rail on the left, the page on the right. `windowButtons` is the shell's (none on a Mac). */
 export function Frame(p: { rail: ReactNode; windowButtons?: ReactNode; notice?: ReactNode; children: ReactNode }) {
   return (
     <div data-frame>
-      <nav>{p.rail}</nav>
-      {p.windowButtons}
-      {p.notice && <p role="status">{p.notice}</p>}
-      <main>{p.children}</main>
+      <nav>
+        <div className="brand" data-tauri-drag-region />
+        {p.rail}
+      </nav>
+      <div className="window-tools">{p.windowButtons}</div>
+      <main>
+        {p.notice && <p role="status">{p.notice}</p>}
+        {p.children}
+      </main>
     </div>
   );
 }
@@ -16,7 +48,9 @@ export function RailGroup(p: { title: string; action?: ReactNode; children: Reac
   return (
     <section aria-label={p.title}>
       <header>
-        {p.title}
+        <span className="clip" title={p.title}>
+          {p.title}
+        </span>
         {p.action}
       </header>
       {p.children}
@@ -25,9 +59,20 @@ export function RailGroup(p: { title: string; action?: ReactNode; children: Reac
 }
 
 export function RailRow(p: { label: string; selected?: boolean; count?: number; onClick: () => void }) {
+  // The rail only receives a label. Keep its mark stable when the list reorders.
+  let hash = 2166136261;
+  for (const ch of p.label) hash = Math.imul(hash ^ ch.codePointAt(0)!, 16777619);
+  const mark = hash >>> 28;
   return (
-    <button type="button" aria-current={p.selected ? "page" : undefined} onClick={p.onClick}>
-      {p.label}
+    <button
+      className="rail-row"
+      type="button"
+      title={p.label}
+      aria-current={p.selected ? "page" : undefined}
+      onClick={p.onClick}
+    >
+      <span className="mark" aria-hidden="true" style={{ backgroundPositionX: -20 * mark }} />
+      <span className="clip">{p.label}</span>
       {!!p.count && <small>{p.count}</small>}
     </button>
   );
@@ -39,13 +84,16 @@ export function Page(p: { title: string; onBack?: () => void; tools?: ReactNode;
     <>
       <header data-tauri-drag-region>
         {p.onBack ? (
-          <button type="button" onClick={p.onBack}>
-            {p.title}
+          <button type="button" className="back" title={p.title} onClick={p.onBack}>
+            <Icon name="back" />
+            <span className="clip">{p.title}</span>
           </button>
         ) : (
-          <h2>{p.title}</h2>
+          <h2 data-tauri-drag-region title={p.title} className="clip">
+            {p.title}
+          </h2>
         )}
-        {p.tools}
+        {p.tools && <div className="page-tools">{p.tools}</div>}
       </header>
       <div data-scroll>{p.children}</div>
     </>

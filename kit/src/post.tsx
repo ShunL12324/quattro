@@ -1,13 +1,16 @@
 import { type ReactNode } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
+import { Button } from "./controls.tsx";
 
 /** The post page's two columns: the post with its tree, and what is beside it. */
 export function PostLayout(p: { side: ReactNode; children: ReactNode }) {
   return (
     <div data-post>
       <article>{p.children}</article>
-      <aside>{p.side}</aside>
+      <aside>
+        <div>{p.side}</div>
+      </aside>
     </div>
   );
 }
@@ -31,12 +34,12 @@ export function Prose({ children }: { children: ReactNode }) {
 
 /** A name in a text. `you` is the boss. */
 export function Mention({ name, you }: { name: string; you?: boolean }) {
-  return <span data-you={you}>@{name}</span>;
+  return <span data-you={!!you}>@{name}</span>;
 }
 
 /** The replies to the post: `Said` parts. */
 export function Tree({ children }: { children: ReactNode }) {
-  return <ul>{children}</ul>;
+  return <ul className="tree">{children}</ul>;
 }
 
 /**
@@ -58,27 +61,35 @@ export function Said(p: {
   replies?: ReactNode;
 }) {
   return (
-    <li>
-      <article id={p.id} data-lit={p.lit} data-pending={p.pending}>
+    <li className="said">
+      <article id={p.id} data-lit={p.lit} data-pending={p.pending} data-now={!!p.now}>
         <Avatar face={p.face} size={28} />
-        <b>{p.face.name}</b> <small>{p.tag}</small> <time>{p.time}</time>
-        {p.children}
-        {p.now && <p>{p.now}</p>}
-        {p.failed && (
-          <p role="alert">
-            {p.failed.why}
-            <button type="button" onClick={p.failed.onRetry}>
-              {p.failed.retryLabel}
-            </button>
-          </p>
-        )}
-        {p.reply && (
-          <button type="button" onClick={p.reply.onClick}>
-            {p.reply.label}
-          </button>
-        )}
+        <div>
+          <header>
+            <b className="clip" title={p.face.name}>
+              {p.face.name}
+            </b>
+            {p.tag && (
+              <small className="clip" title={p.tag}>
+                {p.tag}
+              </small>
+            )}
+            <time className="clip" title={p.time}>
+              {p.time}
+            </time>
+            {p.reply && <Button onClick={p.reply.onClick}>{p.reply.label}</Button>}
+          </header>
+          {p.children}
+          {p.now && <footer>{p.now}</footer>}
+          {p.failed && (
+            <p role="alert">
+              {p.failed.why}
+              <Button onClick={p.failed.onRetry}>{p.failed.retryLabel}</Button>
+            </p>
+          )}
+        </div>
       </article>
-      {p.replies && <ul>{p.replies}</ul>}
+      {p.replies && <ul className="replies">{p.replies}</ul>}
     </li>
   );
 }
@@ -95,10 +106,21 @@ export function SideSection(p: { title: string; children: ReactNode }) {
 /** Somebody in this post and what they are doing. */
 export function Person(p: { face: Face; tag?: string; doing: string }) {
   return (
-    <div>
+    <div className="person" data-state={p.face.light}>
       <Avatar face={p.face} size={40} />
-      <b>{p.face.name}</b> <small>{p.tag}</small>
-      <span>{p.doing}</span>
+      <div>
+        <div>
+          <b className="clip" title={p.face.name}>
+            {p.face.name}
+          </b>
+          {p.tag && (
+            <small className="clip" title={p.tag}>
+              {p.tag}
+            </small>
+          )}
+        </div>
+        <span>{p.doing}</span>
+      </div>
     </div>
   );
 }

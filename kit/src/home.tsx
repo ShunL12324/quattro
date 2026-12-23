@@ -46,17 +46,35 @@ export function PostRow(p: {
   onOpen: () => void;
 }) {
   return (
-    <button type="button" data-tone={p.tone} data-pending={p.pending} onClick={p.onOpen}>
+    <button type="button" className="post-row" data-tone={p.tone} data-pending={p.pending} onClick={p.onOpen}>
       <Avatar face={p.face} size={36} />
-      <b>{p.title}</b>
-      <span>
-        {p.by && <em>{p.by}</em>} {p.line}
+      <span className="post-summary">
+        <b className="clip" title={p.title}>
+          {p.title}
+        </b>
+        <span className="post-line">
+          {p.by && (
+            <em className="clip" title={p.by}>
+              {p.by}
+            </em>
+          )}
+          <span className="clip" title={p.line}>
+            {p.line}
+          </span>
+        </span>
       </span>
-      {p.working.map((w) => (
-        <Avatar key={w.name} face={w} size={24} />
-      ))}
-      <small>{p.section}</small>
-      <time>{p.time}</time>
+      <span className="workers" title={p.working.map((w) => w.name).join(", ")}>
+        {p.working.slice(0, 3).map((w) => (
+          <Avatar key={w.name} face={w} size={24} />
+        ))}
+        {p.working.length > 3 && <small>+{p.working.length - 3}</small>}
+      </span>
+      <small className="clip" title={p.section}>
+        {p.section}
+      </small>
+      <time className="clip" title={p.time}>
+        {p.time}
+      </time>
     </button>
   );
 }

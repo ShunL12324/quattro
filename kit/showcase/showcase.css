@@ -1,0 +1,31 @@
+.samples {
+  max-width: 960px;
+  margin-inline: auto;
+  padding: var(--gutter);
+}
+.samples h3 {
+  font: var(--heading);
+  margin-block: var(--u5);
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--u5);
+  margin-bottom: var(--u9);
+}
+.swatches > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: var(--u5);
+  align-content: start;
+}
+.samples h4 {
+  grid-column: 1/-1;
+  font: var(--label);
+  color: var(--muted);
+}
+.crowd {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 40px);
+  gap: var(--u5);
+}

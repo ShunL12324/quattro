@@ -1,0 +1,113 @@
+[data-prose] {
+  font: var(--body);
+  color: var(--body-ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+[data-post] > article > header [data-prose] {
+  font: var(--reading);
+}
+
+[data-prose] :is(h1, h2, h3, h4, h5, h6) {
+  font: var(--heading);
+  letter-spacing: normal;
+  margin: var(--u5) 0 var(--u2);
+  color: var(--ink);
+}
+
+[data-prose] > :first-child {
+  margin-top: 0;
+}
+
+[data-prose] :is(p, ul, ol, pre, table, blockquote) + * {
+  margin-top: var(--u3);
+}
+
+[data-prose] :is(ul, ol) {
+  padding-left: var(--u7);
+}
+
+[data-prose] li::marker {
+  color: var(--dim);
+}
+
+[data-prose] :is(p, li) {
+  white-space: pre-line;
+}
+
+[data-prose] blockquote {
+  padding-left: var(--u5);
+  border-left: 2px solid var(--edge);
+  color: var(--muted);
+}
+
+[data-prose] :is(code, pre) {
+  font: var(--code);
+  background: var(--press);
+  border-radius: var(--r1);
+}
+
+[data-prose] code {
+  padding: var(--u1) var(--u2);
+  box-decoration-break: clone;
+}
+
+[data-prose] pre {
+  white-space: pre;
+  overflow: auto;
+  padding: var(--u5);
+  border-radius: var(--r2);
+}
+
+[data-prose] pre code {
+  background: none;
+  padding: 0;
+}
+
+[data-prose] table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+  max-width: 100%;
+  font: var(--label);
+}
+
+[data-prose] :is(td, th) {
+  min-width: 6em;
+  vertical-align: top;
+  border: 1px solid var(--edge);
+  padding: var(--u3) var(--u5);
+  overflow-wrap: break-word;
+}
+
+[data-prose] th {
+  background: var(--hover);
+  white-space: nowrap;
+}
+
+[data-prose] img {
+  max-width: 100%;
+  height: auto;
+}
+
+[data-prose] a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+[data-prose] strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+[data-you] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+[data-you="true"] {
+  color: var(--amber);
+}
