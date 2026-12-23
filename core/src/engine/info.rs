@@ -90,6 +90,7 @@ async fn command(name: &str, args: &[&str]) -> Result<Command> {
     let program = path::find(name, &shell.path).with_context(|| format!("{name} is not installed"))?;
     let mut cmd = Command::new(program);
     cmd.args(args)
+        .args(shell.args)
         .env("PATH", shell.path)
         .envs(shell.vars)
         .current_dir(std::env::temp_dir())
@@ -97,6 +98,9 @@ async fn command(name: &str, args: &[&str]) -> Result<Command> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    for k in shell.without {
+        cmd.env_remove(k);
+    }
     for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("QUATTRO_")) {
         cmd.env_remove(k);
     }

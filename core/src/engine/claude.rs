@@ -101,8 +101,7 @@ impl Claude {
         let shell = path::user("claude").await;
         let mut path = vec![job.bin.clone()];
         path.extend(std::env::split_paths(&shell.path));
-        let (settings, changed) =
-            config::write_settings(job, &std::env::join_paths(path)?.to_string_lossy(), &shell.vars)?;
+        let (settings, changed) = config::write_settings(job, &std::env::join_paths(path)?.to_string_lossy(), &shell)?;
         let rules = job.dir.join("rules.md");
         std::fs::write(&rules, &job.rules)?;
         let flags = flags(job, &settings, &rules);
@@ -133,6 +132,9 @@ impl Claude {
         let shell = path::user("claude").await;
         let mut cmd = tokio::process::Command::new(Self::program(&shell.path)?);
         cmd.args(args).current_dir(cwd).env("PATH", shell.path).envs(shell.vars);
+        for k in shell.without {
+            cmd.env_remove(k);
+        }
         // Claude Code's own background process may start with this: nothing of a Quattro may stick to it
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("QUATTRO_")) {
             cmd.env_remove(k);

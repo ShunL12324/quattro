@@ -202,9 +202,13 @@ fn provider_env() -> Vec<(String, String)> {
 /// Settings for a session: messages from Quattro are taken without asking, edits happen in the
 /// project's folder, its tools know who they are, and it reports its turns. Returns the file, and
 /// whether it changed (a session reads it when its process starts).
-pub fn write_settings(job: &Job, path: &str, shell_vars: &[(&str, std::ffi::OsString)]) -> Result<(PathBuf, bool)> {
-    let mut env: serde_json::Map<String, Value> = provider_env().into_iter().map(|(k, v)| (k, v.into())).collect();
-    env.extend(shell_vars.iter().map(|(k, v)| (k.to_string(), v.to_string_lossy().as_ref().into())));
+pub fn write_settings(job: &Job, path: &str, shell: &super::path::UserEnv) -> Result<(PathBuf, bool)> {
+    let mut env: serde_json::Map<String, Value> = provider_env()
+        .into_iter()
+        .filter(|(k, _)| !shell.without.contains(&k.as_str()))
+        .map(|(k, v)| (k, v.into()))
+        .collect();
+    env.extend(shell.vars.iter().map(|(k, v)| (k.to_string(), v.to_string_lossy().as_ref().into())));
     env.insert("PATH".into(), path.into());
     env.insert("QUATTRO_FORUM_URL".into(), job.url.clone().into());
     env.insert("QUATTRO_FORUM_SESSION".into(), job.token.clone().into());

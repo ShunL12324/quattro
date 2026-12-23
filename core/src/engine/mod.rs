@@ -18,6 +18,7 @@ pub mod fault;
 pub mod hold;
 pub(crate) mod info;
 mod path;
+mod signin;
 mod transcript;
 
 /// What a run needs.
