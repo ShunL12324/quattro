@@ -529,6 +529,7 @@ describe("Home and Post pages", () => {
           comment: [],
           work: [],
           session: [],
+          question: [],
         },
       });
     });
@@ -593,6 +594,7 @@ describe("Home and Post pages", () => {
             },
           ],
           session: [],
+          question: [],
         },
       });
     });
