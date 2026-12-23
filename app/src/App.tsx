@@ -6,22 +6,28 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { isTauri, RefusedError } from "./connection.ts";
 import {
+  closeImage,
   getDefaultRuntime,
   getNavKind,
   getSavedScroll,
+  openMembers,
+  openPost,
   openProject,
+  openSettings,
   type Runtime,
   RuntimeProvider,
   saveCurrentScroll,
   useActions,
   useConnection,
   useEntryKey,
+  useOpenImage,
   useProject,
   useProjectIds,
-  useProjectPostIds,
+  useProjectWaitingCount,
   useRoute,
   useText,
 } from "./hooks.tsx";
+import { listenNotificationClicks, startPostNotifications } from "./notify.ts";
 import { Home } from "./pages/Home.tsx";
 import { Post } from "./pages/Post.tsx";
 
@@ -75,17 +81,29 @@ function WindowButtons() {
   );
 }
 
-function ProjectRailRow({ id, selected }: { id: Id; selected: boolean }) {
+function ProjectRailRow({
+  id,
+  selected,
+  membersSelected,
+  showMembers,
+  membersLabel,
+}: {
+  id: Id;
+  selected: boolean;
+  membersSelected: boolean;
+  showMembers: boolean;
+  membersLabel: string;
+}) {
   const project = useProject(id);
-  const posts = useProjectPostIds(id);
+  const waitingCount = useProjectWaitingCount(id);
   if (!project) return null;
   return (
-    <RailRow
-      label={project.name}
-      selected={selected}
-      count={posts.doing.length}
-      onClick={() => openProject(project.id)}
-    />
+    <>
+      <RailRow label={project.name} selected={selected} count={waitingCount} onClick={() => openProject(project.id)} />
+      {showMembers && (
+        <RailRow label={membersLabel} selected={membersSelected} onClick={() => openMembers(project.id)} />
+      )}
+    </>
   );
 }
 
@@ -99,8 +117,18 @@ function Shell() {
   const [actionRefusal, setActionRefusal] = useState<Refusal | null>(null);
   const restoringScrollRef = useRef(false);
 
-  const activeProject = route.page === "empty" ? null : route.project;
+  const activeProject = route.page === "empty" || route.page === "settings" ? null : route.project;
   const routeComment = route.page === "post" ? route.comment : null;
+  const openImg = useOpenImage();
+
+  useEffect(() => {
+    if (!openImg) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeImage();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openImg]);
 
   // Record the current `[data-scroll]` scroll offset for the active history entry as the user reads.
   useEffect(() => {
@@ -163,14 +191,24 @@ function Shell() {
   }, [actions]);
 
   const rail = (
-    <RailGroup
-      title={t.rail.projects}
-      action={<Tool icon="plus" label={t.rail.addProject} onClick={() => void handleAddProject()} />}
-    >
-      {projectIds.map((id) => (
-        <ProjectRailRow key={id} id={id} selected={id === activeProject} />
-      ))}
-    </RailGroup>
+    <>
+      <RailGroup
+        title={t.rail.projects}
+        action={<Tool icon="plus" label={t.rail.addProject} onClick={() => void handleAddProject()} />}
+      >
+        {projectIds.map((id) => (
+          <ProjectRailRow
+            key={id}
+            id={id}
+            selected={id === activeProject && route.page !== "members"}
+            membersSelected={id === activeProject && route.page === "members"}
+            showMembers={id === activeProject}
+            membersLabel={t.members.title}
+          />
+        ))}
+      </RailGroup>
+      <RailRow label={t.settings.title} selected={route.page === "settings"} onClick={() => openSettings()} />
+    </>
   );
 
   const notice = connection.bootError ? (
@@ -191,6 +229,18 @@ function Shell() {
     content = <Post projectId={route.project} postN={route.postN} commentId={route.comment} />;
   } else if (route.page === "home") {
     content = <Home projectId={route.project} />;
+  } else if (route.page === "members") {
+    content = (
+      <Page title={t.members.title} onBack={() => openProject(route.project)}>
+        <Empty>{t.members.title}</Empty>
+      </Page>
+    );
+  } else if (route.page === "settings") {
+    content = (
+      <Page title={t.settings.title}>
+        <Empty>{t.settings.title}</Empty>
+      </Page>
+    );
   } else {
     content = (
       <Page title={t.appName}>
@@ -210,6 +260,12 @@ function Shell() {
   return (
     <Frame rail={rail} windowButtons={<WindowButtons />} notice={notice}>
       {content}
+      {openImg && (
+        <dialog open aria-label={openImg.alt || t.post.closeImage} onClick={closeImage}>
+          <img src={openImg.src} alt={openImg.alt} onClick={(e) => e.stopPropagation()} />
+          <Button onClick={closeImage}>{t.post.closeImage}</Button>
+        </dialog>
+      )}
     </Frame>
   );
 }
@@ -219,7 +275,11 @@ export function App({ runtime }: { runtime?: Runtime } = {}) {
 
   useEffect(() => {
     activeRuntime.connection.start();
+    const stopNotify = startPostNotifications(activeRuntime.store);
+    const stopClicks = listenNotificationClicks((project, postN) => openPost(project, postN));
     return () => {
+      stopClicks();
+      stopNotify();
       activeRuntime.connection.stop();
     };
   }, [activeRuntime]);

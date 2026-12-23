@@ -1,6 +1,6 @@
 // Every word shown by the app, in Chinese and English. Kit parts hold no text of their own; pages
 // read strings and formatters from here.
-import { type Ms, type Refusal, type WorkState } from "@quattro/contract";
+import { type Ms, type PostState, type Refusal, type WorkState } from "@quattro/contract";
 
 export type Locale = "zh" | "en";
 
@@ -13,6 +13,8 @@ export interface Text {
     projects: string;
     addProject: string;
     emptyProjects: string;
+    members: string;
+    settings: string;
   };
   window: {
     minimize: string;
@@ -36,10 +38,15 @@ export interface Text {
   home: {
     askPlaceholder: string;
     send: string;
+    asking: string;
     doing: string;
     done: string;
     more: (count: number) => string;
     pending: string;
+    searchPlaceholder: string;
+    searching: string;
+    noHits: string;
+    halted: string;
   };
   post: {
     back: string;
@@ -61,7 +68,41 @@ export interface Text {
     moreReplies: (count: number) => string;
     progress: string;
     changes: string;
+    state: Record<PostState, string>;
+    joined: string;
+    split: string;
+    splitPlaceholder: string;
+    originWhy: string;
+    splitWhy: string;
+    joinedWhy: string;
+    joinedFromWhy: string;
+    related: string;
+    best: string;
+    picked: string;
+    answerPlaceholder: string;
+    more: string;
+    stop: string;
+    resume: string;
+    join: string;
+    joinPlaceholder: string;
+    attachLabel: string;
+    removeLabel: string;
+    uploading: string;
+    uploadFailed: string;
+    fileTooLarge: string;
+    closeImage: string;
     meta: (n: number, time: string, section?: string | null) => string;
+  };
+  notify: {
+    asking: string;
+    halted: string;
+    done: string;
+  };
+  members: {
+    title: string;
+  };
+  settings: {
+    title: string;
   };
   work: {
     who: (owner: string, helpers: readonly string[], done: boolean) => string;
@@ -201,6 +242,20 @@ const WORK_STAGE_EN: Record<WorkState, string> = {
   done: "Done",
 };
 
+const POST_STATE_ZH: Record<PostState, string> = {
+  asking: "等你",
+  halted: "已停下",
+  doing: "进行中",
+  done: "已解决",
+};
+
+const POST_STATE_EN: Record<PostState, string> = {
+  asking: "Waiting",
+  halted: "Stopped",
+  doing: "In progress",
+  done: "Solved",
+};
+
 const ZH: Text = {
   locale: "zh",
   appName: "Quattro Next",
@@ -210,6 +265,8 @@ const ZH: Text = {
     projects: "本机",
     addProject: "添加项目文件夹",
     emptyProjects: "还没有项目",
+    members: "成员",
+    settings: "设置",
   },
   window: {
     minimize: "最小化",
@@ -233,10 +290,15 @@ const ZH: Text = {
   home: {
     askPlaceholder: "说一句就能开帖，标题由版主补上",
     send: "发帖",
+    asking: "等你",
     doing: "进行中",
     done: "已解决",
     more: (count) => `还有 ${count} 条`,
     pending: "发送中…",
+    searchPlaceholder: "搜索帖子和评论",
+    searching: "搜索中…",
+    noHits: "没有找到相关内容",
+    halted: "停下了，你说句话就继续",
   },
   post: {
     back: "帖子",
@@ -258,7 +320,41 @@ const ZH: Text = {
     moreReplies: (count) => `展开其余 ${count} 条回复`,
     progress: "进度",
     changes: "改动",
+    state: POST_STATE_ZH,
+    joined: "已并入",
+    split: "另开一帖",
+    splitPlaceholder: "补充一句说明（可留空）",
+    originWhy: "来自",
+    splitWhy: "分出",
+    joinedWhy: "已并入",
+    joinedFromWhy: "并入",
+    related: "相关帖子",
+    best: "推荐",
+    picked: "已选",
+    answerPlaceholder: "或者写下你的想法",
+    more: "更多操作",
+    stop: "停止",
+    resume: "继续",
+    join: "并到另一帖",
+    joinPlaceholder: "搜要并入的帖子",
+    attachLabel: "添加附件",
+    removeLabel: "移除附件",
+    uploading: "上传中…",
+    uploadFailed: "上传失败",
+    fileTooLarge: "文件超过 100 MB",
+    closeImage: "关闭大图",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("zh", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  notify: {
+    asking: "等你回答",
+    halted: "已停下",
+    done: "已解决",
+  },
+  members: {
+    title: "成员",
+  },
+  settings: {
+    title: "设置",
   },
   work: {
     who: (owner, helpers, done) => {
@@ -326,6 +422,8 @@ const EN: Text = {
     projects: "This computer",
     addProject: "Add project folder",
     emptyProjects: "No projects yet",
+    members: "Members",
+    settings: "Settings",
   },
   window: {
     minimize: "Minimize",
@@ -349,10 +447,15 @@ const EN: Text = {
   home: {
     askPlaceholder: "Say a line to start a post — the moderator titles it",
     send: "Post",
+    asking: "Waiting for you",
     doing: "In progress",
     done: "Solved",
     more: (count) => `${count} more`,
     pending: "Sending…",
+    searchPlaceholder: "Search posts and comments",
+    searching: "Searching…",
+    noHits: "Nothing found",
+    halted: "Stopped — write a line to continue",
   },
   post: {
     back: "Posts",
@@ -374,7 +477,41 @@ const EN: Text = {
     moreReplies: (count) => `Show ${count} more replies`,
     progress: "Progress",
     changes: "Changes",
+    state: POST_STATE_EN,
+    joined: "Joined",
+    split: "Split off",
+    splitPlaceholder: "Add a note (optional)",
+    originWhy: "From",
+    splitWhy: "Split off",
+    joinedWhy: "Joined into",
+    joinedFromWhy: "Joined",
+    related: "Related posts",
+    best: "Recommended",
+    picked: "Chosen",
+    answerPlaceholder: "Or write your own answer",
+    more: "More actions",
+    stop: "Stop",
+    resume: "Resume",
+    join: "Join into another post",
+    joinPlaceholder: "Search a post to join into",
+    attachLabel: "Attach files",
+    removeLabel: "Remove attachment",
+    uploading: "Uploading…",
+    uploadFailed: "Upload failed",
+    fileTooLarge: "File is larger than 100 MB",
+    closeImage: "Close image",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("en", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  notify: {
+    asking: "Waiting for your answer",
+    halted: "Stopped",
+    done: "Solved",
+  },
+  members: {
+    title: "Members",
+  },
+  settings: {
+    title: "Settings",
   },
   work: {
     who: (owner, helpers, done) => {
