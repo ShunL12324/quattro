@@ -42,6 +42,7 @@ export function Work(p: {
   who: string;
   line?: string;
   stage: Stage;
+  fresh?: boolean;
   change?: ReactNode;
   open: boolean;
   onToggle: () => void;
@@ -49,7 +50,13 @@ export function Work(p: {
 }) {
   return (
     <section className="work" data-stage={p.stage} data-open={p.open}>
-      <button type="button" className="work-head" aria-expanded={p.open} onClick={p.onToggle}>
+      <button
+        type="button"
+        className="work-head"
+        data-fresh={!p.open && p.fresh}
+        aria-expanded={p.open}
+        onClick={p.onToggle}
+      >
         <Avatar face={p.face} size={p.open ? 36 : 28} />
         <span className="work-name">
           <b className="clip" title={p.title}>

@@ -1,0 +1,28 @@
+/* Over the page and under the window's buttons (`.window-tools`). */
+.layer {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: var(--bar) var(--u6) var(--u6);
+  background: color-mix(in srgb, var(--base) 62%, transparent);
+  transition: opacity var(--speed) var(--ease);
+}
+
+.layer:has(.image-view) {
+  background: color-mix(in srgb, var(--base) 90%, transparent);
+}
+
+.layer-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--bar);
+}
+
+@starting-style {
+  .layer {
+    opacity: 0;
+  }
+}

@@ -1,16 +1,25 @@
-// Pure light-state, title-rule, work-line, branch-sum, and status-label helpers for Home and Post.
+// Pure light-state, title-rule, work-line, branch-sum, fresh, and status-label helpers for Home and Post.
 // Follows contract/README.md:
 // - a session working -> "work"
 // - a post done -> its moderator "done"
+// - a post asking -> its moderator "ask"
 // - everything else -> "rest"
 // - in the home list, doing with nobody working is "rest"
 // - a piece's owner lights "work" while working on that piece, "done" when it is done, else "rest"
 // - PostHead gets no title while the text begins with it
-import type { Id, Post, Session, Work } from "@quattro/contract";
-import { type Light } from "@quattro/kit";
+import type { Comment, Id, Ms, Post, PostState, Session, Work } from "@quattro/contract";
+import { type Light, type Tone } from "@quattro/kit";
 
-/** Moderator avatar light on the home list (`doing` with nobody working is `rest`). */
+/** Maps `PostState` to kit `Tone`: `asking` & `halted` both group under 等你 (`asking`). */
+export function postTone(state: PostState): Tone {
+  if (state === "asking" || state === "halted") return "asking";
+  if (state === "done") return "done";
+  return "doing";
+}
+
+/** Moderator avatar light on the home list (`asking` -> `ask`, `done` -> `done`, working -> `work`, else `rest`). */
 export function homeModeratorLight(post: Post): Light {
+  if (post.state === "asking") return "ask";
   if (post.state === "done") return "done";
   if (post.working.length > 0) return "work";
   return "rest";
@@ -18,6 +27,7 @@ export function homeModeratorLight(post: Post): Light {
 
 /** Member avatar light inside an open post. */
 export function postMemberLight(post: Post, session: Session | undefined, memberId: Id): Light {
+  if (memberId === post.moderator && post.state === "asking") return "ask";
   if (session?.state === "working") return "work";
   if (post.state === "done" && memberId === post.moderator) return "done";
   return "rest";
@@ -28,6 +38,18 @@ export function workOwnerLight(work: Pick<Work, "id" | "state">, ownerSession: S
   if (ownerSession?.state === "working" && ownerSession.work === work.id) return "work";
   if (work.state === "done") return "done";
   return "rest";
+}
+
+/** Whether a member's comment arrived after the `seen_at` snapshot taken when opening the post. */
+export function isCommentFresh(comment: Pick<Comment, "author" | "created_at">, openedSeenAt: Ms | null): boolean {
+  if (comment.author === null) return false;
+  return openedSeenAt === null || comment.created_at > openedSeenAt;
+}
+
+/** Whether a folded piece of work has any fresh member comment inside it. */
+export function workHasFresh(latestMemberAt: Ms | undefined, openedSeenAt: Ms | null): boolean {
+  if (latestMemberAt === undefined) return false;
+  return openedSeenAt === null || latestMemberAt > openedSeenAt;
 }
 
 /** `PostHead` gets no `title` while the post body begins with it (before the moderator gives a separate title). */

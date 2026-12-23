@@ -131,7 +131,9 @@ async function startBigCore(mode) {
   }
   fixture.rows.comment = comments;
   fixture.rows.work = works;
+  fixture.rows.question = [];
   fixture.rows.post[0].work = works.map((w) => w.state);
+  fixture.rows.post[0].state = "doing";
   fixture.rev = 1000;
   const dbName = `big600-${mode}`;
   const token = dbName;
@@ -149,7 +151,9 @@ async function startBigCore(mode) {
         post: reset || watch.since < 1000 ? fixture.rows.post : [],
         comment: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.comment : [],
         work: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.work : [],
+        question: [],
         session: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.session : [],
+        question: [],
       };
       ws.send(JSON.stringify({ sync: { db: dbName, rev: 1000, reset, post: watch.post, rows } }));
     });

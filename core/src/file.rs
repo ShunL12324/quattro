@@ -118,6 +118,32 @@ mod tests {
     use super::*;
     use axum::body::Bytes;
 
+    #[test]
+    fn a_split_post_keeps_paths_from_its_source_and_comment_branch() -> anyhow::Result<()> {
+        let store = Store::memory();
+        let home = Path::new("forum");
+        for (id, name) in [(1, "source.txt"), (2, "comment.txt")] {
+            store.add_file(&File { id: Id(id), name: name.into(), size: 0 }, name)?;
+        }
+        let (prompt, read) = store.write(|tx| -> anyhow::Result<_> {
+            let project = tx.add_project("demo", "project", &[])?;
+            let (post, _) = tx.add_post("p", project, ("Source", "[a](quattro:file/1)"), None, None)?;
+            let parent = tx.add_comment("open", post, None, (None, None), "```rust")?;
+            let child = tx.add_comment("child", post, Some(parent), (None, None), "[b](quattro:file/2)")?;
+            let origin = crate::contract::Origin { post: Id(post), comment: Some(Id(child)) };
+            let (split, moderator) = tx.add_post("split", project, ("Split", "Follow this"), None, Some(&origin))?;
+            let session = tx.session(tx.session_in(split, moderator)?)?.unwrap();
+            let prompt = crate::run::thread(tx, home, split, &session, None)?.all(&[]);
+            let read = crate::run::thread(tx, home, post, &session, None)?.whole();
+            Ok((prompt, read))
+        })?;
+        for name in ["source.txt", "comment.txt"] {
+            let shown = path(home, name).display().to_string();
+            assert!(prompt.contains(&shown) && read.contains(&shown), "{shown}");
+        }
+        Ok(())
+    }
+
     #[tokio::test]
     async fn incomplete_uploads_leave_no_file_and_published_paths_survive_reopening() {
         let home = tempfile::tempdir().unwrap();

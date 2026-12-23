@@ -29,6 +29,15 @@ describe("tokenize", () => {
     );
   });
 
+  it("turns #12 post references into post: links outside code, URLs, headings, and existing links", () => {
+    expect(tokenize("看 #12 和（#113），还有 #1", names)).toBe(
+      "看 [#12](post:12) 和（[#113](post:113)），还有 [#1](post:1)",
+    );
+    expect(tokenize("忽略 `#12`、https://a.test/#12、foo#12、#123abc、##12、# 12、[#12](https://a.test)", names)).toBe(
+      "忽略 `#12`、https://a.test/#12、foo#12、#123abc、##12、# 12、[#12](https://a.test)",
+    );
+  });
+
   it("preserves Windows path backslashes outside code", () => {
     expect(tokenize("see C:\\Users\\Shun\\.quattro and \\\\server\\share\\_x", names)).toBe(
       "see C:\\\\Users\\\\Shun\\\\.quattro and \\\\\\\\server\\\\share\\\\_x",

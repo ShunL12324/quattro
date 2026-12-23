@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use sha2::{Digest, Sha256};
 
-use crate::contract::{Comment, Id, Member, Post, Project, Work, WorkState};
+use crate::contract::{Comment, Id, Member, Post, PostState, Project, Question, QuestionState, Work, WorkState};
 use crate::model::first_line;
 use crate::store::{Wake, Why};
 
@@ -45,7 +45,8 @@ pub struct Thread {
     /// With the piece each is about.
     pub comments: Vec<(Comment, Option<i64>)>,
     pub works: Vec<Work>,
-    /// Who can be named in it.
+    pub questions: Vec<Question>,
+    /// Who can be named in it, and whoever wrote in it.
     pub members: Vec<Member>,
     /// Who reads it.
     pub me: i64,
@@ -55,15 +56,52 @@ pub struct Thread {
     pub seen: Option<i64>,
     /// Why the last run about the piece failed, if it did.
     pub broke: Option<String>,
+    /// Who failed in the post, and why.
+    pub failed: Vec<(i64, String)>,
+    /// Pieces the boss stopped.
+    pub held: Vec<i64>,
+    /// Where it was split off.
+    pub origin: Option<Beginning>,
+    /// The number of the post it was joined to.
+    pub joined: Option<i64>,
+    /// For a moderator whose run starts: what was split off from its post.
+    pub split_off: Vec<Post>,
+    /// For a moderator that is new: the project's other posts.
+    pub other_posts: Vec<Post>,
+}
+
+/// Where a post was split off, as its moderator is told.
+pub struct Beginning {
+    pub post: Post,
+    /// The comments from the top down to the one; empty: it was the post's own text.
+    pub branch: Vec<Comment>,
+    pub members: Vec<Member>,
+}
+
+fn name_in(members: &[Member], author: Option<Id>) -> &str {
+    let named = |id| members.iter().find(|m| m.id == id).map_or("a former member", |m| &m.name);
+    author.map_or("boss", named)
+}
+
+/// Another post, in one line.
+fn line_on(p: &Post) -> String {
+    let how = match (p.state, &p.result) {
+        (PostState::Done, Some(result)) => format!("Solved: {}", first_line(result, 120)),
+        (PostState::Done, None) => "Joined to another post".into(),
+        (PostState::Asking, _) => "Open, asks the boss".into(),
+        (PostState::Halted, _) => "Open, nobody is on it".into(),
+        (PostState::Doing, _) => "Open".into(),
+    };
+    format!("- #{} {}. {how}\n", p.n, first_line(&p.title, 80))
 }
 
 impl Thread {
     fn name(&self, id: Id) -> &str {
-        self.members.iter().find(|m| m.id == id).map_or("a former member", |m| &m.name)
+        name_in(&self.members, Some(id))
     }
 
     fn who(&self, author: Option<Id>) -> &str {
-        author.map_or("boss", |id| self.name(id))
+        name_in(&self.members, author)
     }
 
     fn moderates(&self) -> bool {
@@ -82,10 +120,45 @@ impl Thread {
     fn head(&self) -> String {
         let p = &self.post;
         let mut out = format!("# Post #{}: {}\n\nFrom {}:\n\n{}\n", p.n, p.title, self.who(p.author), p.body);
+        if let Some(from) = &self.origin {
+            let comment = p.origin.as_ref().and_then(|o| o.comment);
+            let at = comment.map_or(String::new(), |c| format!(", comment {}", c.0));
+            let _ = write!(out, "\nSplit off from post #{}{at}.\n", from.post.n);
+        }
         if let Some(result) = &p.result {
             let _ = write!(out, "\nSolved: {result}\n");
         }
+        if let Some(n) = self.joined {
+            let _ = write!(out, "\nJoined to post #{n}, which goes on with it.\n");
+        }
         out
+    }
+
+    /// What it was split off from: that post, and how it came to the comment.
+    fn beginning(&self, out: &mut String) {
+        let Some(from) = &self.origin else { return };
+        let p = &from.post;
+        let _ = write!(out, "\n# Where it came from: post #{}: {}\n\n", p.n, p.title);
+        let _ = write!(out, "{}From {}:\n\n{}\n", line_on(p), name_in(&from.members, p.author), p.body);
+        for c in &from.branch {
+            let _ = write!(out, "\n## Comment {} there, from {}\n\n", c.id.0, name_in(&from.members, c.author));
+            // (split off as it is, the post is that comment)
+            let same = c.body.trim() == self.post.body.trim();
+            let _ = writeln!(out, "{}", if same { "(This post's text.)" } else { &c.body });
+        }
+        let _ = write!(out, "\nIts own moderator goes on with the rest of it. More: `quattro read '#{}'`.\n", p.n);
+    }
+
+    /// What else there is in the project, and what became of what was split off here.
+    fn elsewhere(&self, out: &mut String) {
+        for (title, posts) in [
+            ("Split off from this post; others are on it", &self.split_off),
+            ("Other posts of the project", &self.other_posts),
+        ] {
+            if !posts.is_empty() {
+                let _ = write!(out, "\n# {title}\n\n{}", posts.iter().map(line_on).collect::<String>());
+            }
+        }
     }
 
     /// The post, its pieces and all its comments.
@@ -131,8 +204,9 @@ impl Thread {
                     .collect();
                 format!("Owner: {owner}. Waits for piece {}.", first.join(", "))
             }
+            WorkState::Doing if self.held.contains(&w.id.0) => format!("Owner: {owner}. The boss stopped it."),
             WorkState::Doing => format!("Owner: {owner}. Not done yet."),
-            WorkState::Asking => format!("Owner: {owner}. Waits for an answer of the boss's."),
+            WorkState::Asking => format!("Owner: {owner}. A question about it waits for the boss."),
             WorkState::Review => format!("Owner: {owner}. To be merged: {}", w.result.as_deref().unwrap_or_default()),
             WorkState::Done => format!("Owner: {owner}. Done: {}", w.result.as_deref().unwrap_or_default()),
         };
@@ -167,13 +241,36 @@ impl Thread {
             }
         }
         let _ = write!(out, "\n\n{}\n", c.body);
+        self.asked(out, c);
+    }
+
+    /// Of a question: its options and how it stands; of an answer: the option it takes.
+    fn asked(&self, out: &mut String, c: &Comment) {
+        if let Some(q) = self.questions.iter().find(|q| q.id == c.id) {
+            let state = match q.state {
+                QuestionState::Open => "open",
+                QuestionState::Answered => "answered",
+                QuestionState::Withdrawn => "withdrawn",
+            };
+            let _ = write!(out, "\n(A question to the boss, {state}.)\n");
+            for (n, option) in (1..).zip(&q.options) {
+                let _ = writeln!(out, "{n}. {option}");
+            }
+        }
+        if let Some(q) = self.questions.iter().find(|q| q.answer == Some(c.id))
+            && let Some(option) = q.picked.and_then(|n| q.options.get(usize::try_from(n).ok()?))
+            && *option != c.body
+        {
+            let _ = write!(out, "\n(It takes the option: {option})\n");
+        }
     }
 
     /// What is new, for a conversation that knows the rest.
     pub fn news(&self, wakes: &[Wake]) -> String {
         let mut out = again(wakes).to_string();
         // the post itself again, or a piece it hears of for the first time
-        let Some(seen) = self.seen.filter(|_| wakes.iter().all(|w| w.comment.is_some())) else {
+        let anew = wakes.iter().any(|w| w.why == Why::Said && w.comment.is_none());
+        let Some(seen) = self.seen.filter(|_| !anew) else {
             match self.piece() {
                 Some(w) => {
                     let _ = writeln!(out, "In post #{}, a piece you have not seen yet:", self.post.n);
@@ -186,6 +283,7 @@ impl Thread {
                     self.others(&mut out);
                 }
             }
+            self.elsewhere(&mut out);
             self.to_do(&mut out, wakes);
             return out;
         };
@@ -206,9 +304,10 @@ impl Thread {
             self.comment(&mut out, c, true);
         }
         self.events(&mut out, wakes);
-        if self.moderates() && self.work.is_some() {
+        if self.moderates() && (self.work.is_some() || wakes.iter().any(|w| w.why == Why::Idle)) {
             self.others(&mut out);
         }
+        self.elsewhere(&mut out);
         out
     }
 
@@ -216,7 +315,9 @@ impl Thread {
     pub fn all(&self, wakes: &[Wake]) -> String {
         let mut out = format!("{}{}", again(wakes), self.head());
         if self.moderates() {
-            let standing = self.members.iter().filter(|m| m.id.0 != self.me);
+            self.beginning(&mut out);
+            let there = |m: &&Member| m.id.0 != self.me && !m.left && m.post.is_none_or(|p| p == self.post.id);
+            let standing = self.members.iter().filter(there);
             let lines: Vec<String> =
                 standing.map(|m| format!("- {}: {}\n", m.name, m.role.as_deref().unwrap_or("a member"))).collect();
             if !lines.is_empty() {
@@ -230,6 +331,7 @@ impl Thread {
         if let Some(w) = self.piece() {
             self.branch(&mut out, w);
         }
+        self.elsewhere(&mut out);
         self.to_do(&mut out, wakes);
         out
     }
@@ -243,8 +345,11 @@ impl Thread {
         self.events(out, wakes);
     }
 
-    /// What happened to the piece.
+    /// What happened to the post or the piece.
     fn events(&self, out: &mut String, wakes: &[Wake]) {
+        if wakes.iter().any(|w| w.why == Why::Idle) {
+            self.idle(out);
+        }
         let Some(w) = self.piece() else { return };
         let (id, owner, has) = (w.id.0, self.name(w.owner), |why: Why| wakes.iter().any(|w| w.why == why));
         if has(Why::Starts) {
@@ -253,12 +358,22 @@ impl Thread {
         if has(Why::Done) {
             let what = match w.state {
                 WorkState::Review => "Look at it, then merge it or say what is missing.",
+                WorkState::Asking => "It can be merged once the question about it is settled.",
                 WorkState::Done => "It changed no files on a branch, so there is nothing to merge.",
                 _ => "It is not done any more: its owner is at it again.",
             };
             let _ = write!(out, "\n{owner} said that piece {id} ({}) is done. {}\n{what}\n", w.title, self.stands(w));
         }
-        if has(Why::Stuck) && w.state == WorkState::Doing {
+        let gone = self.members.iter().any(|m| m.id == w.owner && m.left);
+        if has(Why::Stuck) && gone && w.state != WorkState::Done {
+            let _ = write!(
+                out,
+                "\n{owner}, who had piece {id} ({}), has left the project. {}\nTo have it done, start a new piece with \
+                 another owner and drop this one; its branch is kept.\n",
+                w.title,
+                self.stands(w)
+            );
+        } else if has(Why::Stuck) && w.state == WorkState::Doing {
             let _ = write!(out, "\nPiece {id} ({}) is not done, and nobody is on it. {}\n", w.title, self.stands(w));
             if let Some(why) = &self.broke {
                 let _ = writeln!(out, "The last turn about it failed: {why}");
@@ -266,11 +381,26 @@ impl Thread {
             out.push_str("See what is missing, and name the owner to go on, or drop the piece.\n");
         }
     }
+
+    /// Nobody goes on with the post.
+    fn idle(&self, out: &mut String) {
+        out.push_str("\nThis post is not solved, and nobody is on it: no turn runs or waits, and nothing is asked.\n");
+        for (member, why) in &self.failed {
+            let _ = writeln!(out, "The last turn of {} failed: {why}", self.name(Id(*member)));
+        }
+        out.push_str(
+            "Take it up: go on yourself, name who has to act, ask the boss with `quattro ask`, or solve it. If this \
+             turn ends with none of these, the post stands still until the boss comes back to it.\n",
+        );
+    }
 }
 
-/// Before a run that follows a failed one.
+/// Before a run that follows a failed one, or one the boss stopped.
 fn again(wakes: &[Wake]) -> &'static str {
-    if wakes.iter().any(|w| w.tries > 0) {
+    if wakes.iter().any(|w| w.cut) {
+        "The boss stopped your last turn, and now lets you go on. First read what is new, and check what you had done \
+         already; do not do it twice.\n\n"
+    } else if wakes.iter().any(|w| w.tries > 0) {
         "Your last turn broke off. First check what you had done already (`quattro read` shows what you said), and do \
          not do it twice.\n\n"
     } else {
@@ -281,7 +411,7 @@ fn again(wakes: &[Wake]) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract::{Engine, Ms, PostState, Rev};
+    use crate::contract::{Engine, Ms, Origin, Rev};
 
     fn member(id: i64, name: &str, role: Option<&str>) -> Member {
         Member {
@@ -336,6 +466,7 @@ mod tests {
                 news: false,
                 seen_at: None,
                 state: PostState::Doing,
+                error: None,
                 result: None,
                 last: None,
                 working: vec![],
@@ -350,11 +481,18 @@ mod tests {
             work: None,
             seen: Some(3),
             broke: None,
+            questions: vec![],
+            failed: vec![],
+            held: vec![],
+            origin: None,
+            joined: None,
+            split_off: vec![],
+            other_posts: vec![],
         }
     }
 
     fn wake(comment: Option<i64>, tries: i64) -> Wake {
-        Wake { id: 1, comment, tries, why: Why::Said }
+        Wake { id: 1, comment, tries, why: Why::Said, cut: false }
     }
 
     /// Two pieces: 5 of kai's, under way, and 6 of rex's, that waits for it.
@@ -439,6 +577,89 @@ mod tests {
         assert!(!told(WorkState::Review, Why::Stuck, None).contains("nobody is on it"));
         // a new conversation of the moderator's gets who is there
         assert!(split(7, None, None).all(&[wake(None, 0)]).contains("- kai: backend\n- rex: tests\n"));
+    }
+
+    fn other_post(n: i64, title: &str, state: PostState, result: Option<&str>) -> Post {
+        let result = result.map(Into::into);
+        Post { id: Id(n), n, title: title.into(), body: format!("{title}?"), state, result, ..thread().post }
+    }
+
+    #[test]
+    fn a_moderator_of_a_split_off_post_hears_where_it_came_from() {
+        let mut t = thread();
+        (t.comments, t.seen) = (vec![], None);
+        t.post.origin = Some(Origin { post: Id(3), comment: Some(Id(21)) });
+        t.post.body = "And links?".into();
+        t.origin = Some(Beginning {
+            post: other_post(3, "Emoji", PostState::Doing, None),
+            branch: vec![
+                comment(20, None, Some(8), "They count as two.", None).0,
+                comment(21, Some(20), None, "And links?", None).0,
+            ],
+            members: vec![member(8, "mia", Some("tests"))],
+        });
+        t.other_posts = vec![other_post(3, "Emoji", PostState::Doing, None)];
+        t.other_posts.push(other_post(2, "Colours", PostState::Done, Some("Blue")));
+        let all = t.all(&[wake(None, 0)]);
+        for part in [
+            "Split off from post #3, comment 21.",
+            "# Where it came from: post #3: Emoji",
+            "From boss:\n\nEmoji?",
+            "## Comment 20 there, from mia\n\nThey count as two.",
+            "## Comment 21 there, from boss\n\n(This post's text.)",
+            "# Other posts of the project\n\n- #3 Emoji. Open\n- #2 Colours. Solved: Blue\n",
+        ] {
+            assert!(all.contains(part), "{part}: {all}");
+        }
+        // a helper there hears only that it was split off
+        t.me = 8;
+        let all = t.all(&[wake(None, 0)]);
+        assert!(all.contains("Split off from post #3") && !all.contains("Where it came from"), "{all}");
+        // the old one's next turn
+        let mut t = thread();
+        t.split_off = vec![other_post(13, "Links", PostState::Done, Some("One each"))];
+        let news = t.news(&[wake(Some(4), 0)]);
+        assert!(news.ends_with("others are on it\n\n- #13 Links. Solved: One each\n"), "{news}");
+    }
+
+    #[test]
+    fn a_question_reads_with_its_options_and_its_answer() {
+        let mut t = split(7, Some(5), Some(9));
+        t.comments.push(comment(10, Some(5), Some(7), "Bytes or characters?", Some(5)));
+        t.comments.push(comment(11, Some(10), None, "But count emoji as one", Some(5)));
+        t.questions = vec![Question {
+            id: Id(10),
+            rev: Rev(1),
+            post: Id(1),
+            work: Some(Id(5)),
+            options: vec!["Bytes".into(), "Characters".into()],
+            best: Some(1),
+            state: QuestionState::Answered,
+            picked: Some(1),
+            answer: Some(Id(11)),
+        }];
+        let news = t.news(&[wake(Some(11), 0)]);
+        assert!(news.contains("But count emoji as one\n\n(It takes the option: Characters)\n"), "{news}");
+        assert!(t.whole().contains("(A question to the boss, answered.)\n1. Bytes\n2. Characters\n"));
+    }
+
+    #[test]
+    fn a_moderator_is_told_when_nobody_goes_on() {
+        let idle = Wake { why: Why::Idle, ..wake(None, 0) };
+        let mut t = split(7, None, Some(4));
+        t.failed = vec![(8, "out of quota".into())];
+        let news = t.news(std::slice::from_ref(&idle));
+        for part in ["nobody is on it: no turn", "turn of kai failed: out of quota", "- Piece 5: Store. Owner: kai."] {
+            assert!(news.contains(part), "{part}: {news}");
+        }
+        assert!(!news.contains("How long can it be?"), "it knows the post: {news}");
+        assert!(t.news(&[Wake { cut: true, ..idle }]).starts_with("The boss stopped your last turn"));
+        // an owner who left
+        let mut t = split(7, Some(5), Some(9));
+        t.members[1].left = true;
+        let news = t.news(&[Wake { why: Why::Stuck, ..wake(Some(5), 0) }]);
+        assert!(news.contains("kai, who had piece 5 (Store), has left the project."), "{news}");
+        assert!(!t.all(&[]).contains("- kai: backend"));
     }
 
     /// What Quattro itself says is English, whatever the people write.

@@ -1,7 +1,16 @@
 import type { Id, Post, Session, Work } from "@quattro/contract";
 import { describe, expect, it } from "vitest";
 
-import { hasBranchChange, postHeadTitle, sumBranches, workLine, workOwnerLight } from "./format.ts";
+import {
+  hasBranchChange,
+  isCommentFresh,
+  postHeadTitle,
+  postTone,
+  sumBranches,
+  workHasFresh,
+  workLine,
+  workOwnerLight,
+} from "./format.ts";
 import {
   buildPostSegments,
   collectOrdinaryIds,
@@ -167,6 +176,18 @@ describe("comment open-set tree helpers", () => {
       new Set([3]),
     );
 
+    // Asking piece opens automatically alongside boss-commented piece
+    const withAsking: Pick<Work, "id" | "state">[] = [
+      { id: 1, state: "done" },
+      { id: 2, state: "done" },
+      { id: 3, state: "asking" },
+      { id: 7, state: "doing" },
+      { id: 13, state: "waiting" },
+    ];
+    expect(computeInitialOpenWorks({ works: withAsking, parentOf, bossCommentIds: [9], focusId: null })).toEqual(
+      new Set([3, 7]),
+    );
+
     // Boss wrote in a done work -> stays folded because it is done
     const allDone: Pick<Work, "id" | "state">[] = [
       { id: 1, state: "done" },
@@ -236,5 +257,18 @@ describe("format helpers for Step 2", () => {
       ]),
     ).toEqual({ files: 9, added: 286, removed: 41 });
     expect(sumBranches([{ branch: null }])).toBeNull();
+
+    // Post tones & fresh comment / work helpers
+    expect(postTone("asking")).toBe("asking");
+    expect(postTone("halted")).toBe("asking");
+    expect(postTone("doing")).toBe("doing");
+    expect(postTone("done")).toBe("done");
+    expect(isCommentFresh({ author: 4, created_at: 200 }, 100)).toBe(true);
+    expect(isCommentFresh({ author: 4, created_at: 100 }, 100)).toBe(false);
+    expect(isCommentFresh({ author: null, created_at: 200 }, 100)).toBe(false);
+    expect(isCommentFresh({ author: 4, created_at: 50 }, null)).toBe(true);
+    expect(workHasFresh(200, 100)).toBe(true);
+    expect(workHasFresh(100, 100)).toBe(false);
+    expect(workHasFresh(undefined, 100)).toBe(false);
   });
 });

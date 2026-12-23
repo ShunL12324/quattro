@@ -87,6 +87,9 @@ impl Script {
         {
             return self.split(job, inbox, &text).await;
         }
+        if text.contains("fork") {
+            return self.fork(job, &text).await;
+        }
         if text.contains("break") {
             quattro(job, &["read"], "").await;
             anyhow::bail!("the engine broke\nwith details");
@@ -146,6 +149,29 @@ impl Script {
             for piece in text.split("drop ").nth(1).unwrap().split_whitespace() {
                 assert_eq!(quattro(job, &["drop", piece, "Not needed"], "").await, "dropped\n");
             }
+        }
+        Ok(())
+    }
+}
+
+impl Script {
+    /// The first moderator splits something off and asks; the second finds that its post is the first one's.
+    async fn fork(&self, job: &Job, text: &str) -> anyhow::Result<()> {
+        if text.contains("# Where it came from: post #2") {
+            assert!(text.contains("- #1 fork hub. Solved: Here"), "it hears of the other posts: {text}");
+            assert!(quattro(job, &["read", "#1"], "").await.starts_with("# Post #1: "));
+            assert!(quattro(job, &["join", "#9"], "").await.contains("no post #9"));
+            assert!(quattro(job, &["join", "#2"], "").await.contains("split off from #2"));
+            assert_eq!(quattro(job, &["join", "#1"], "").await, "joined\n");
+        } else if text.contains("# Post #1") || text.contains("fork the links\n") {
+            assert_eq!(quattro(job, &["solve", "Here"], "").await, "solved\n");
+        } else if text.contains("# Post #2") {
+            assert_eq!(quattro(job, &["post", "-"], "fork the links").await, "#3\n");
+            let ask = ["ask", "--option", "Bytes", "--option", "Characters", "--best", "2", "-"];
+            assert!(quattro(job, &ask, "fork how?").await.starts_with("asked (comment "));
+        } else if text.contains("It takes the option: Characters") {
+            assert!(text.contains("- #3 fork the links. Joined to another post"), "{text}");
+            quattro(job, &["solve", "In characters"], "").await;
         }
         Ok(())
     }
@@ -515,4 +541,24 @@ async fn switching_engines_follows_and_parks_the_old_conversation() {
     );
     assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
     second.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_forks_comes_together_and_is_answered() {
+    let home = tempfile::tempdir().unwrap();
+    let (engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let hub = c.post(home.path(), "hub", "fork hub").await;
+    c.until(hub, |s| s.rows.post[0].state == PostState::Done).await;
+    let post = c.post(home.path(), "k", "fork this").await;
+    let joined = |s: &Sync| s.rows.post.iter().any(|p| p.joined == Some(Id(hub))) && s.rows.question.len() == 1;
+    let all = c.until(post, |s| joined(s) && s.rows.post.iter().all(|p| p.working.is_empty())).await;
+    let mine = all.rows.post.iter().find(|p| p.id.0 == post).unwrap();
+    assert_eq!((mine.state, mine.news), (PostState::Asking, true));
+    let asked = &all.rows.question[0];
+    assert_eq!((asked.options.len(), asked.best), (2, Some(1)));
+    let answer = json!({ "key": "a", "do": "answer", "question": asked.id, "option": 1, "body": "fork, as you say" });
+    c.did(answer).await;
+    let all = c.until(post, |s| s.rows.post.iter().all(|p| p.state == PostState::Done)).await;
+    assert_eq!(all.rows.post.len(), 3, "{:?}", engine.given.lock().unwrap());
 }

@@ -1,0 +1,183 @@
+/* The same destination in a comment, a post header and the narrower side column. */
+.post-link {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  width: fit-content;
+  max-width: 100%;
+  min-height: 28px;
+  text-align: left;
+  border-radius: var(--r1);
+  font: var(--label);
+  color: var(--body-ink);
+}
+
+:is(.said, [data-post] > article > header) .post-link {
+  margin-top: var(--u3);
+  background: var(--hover);
+  padding-inline: var(--u4);
+}
+
+.post-link b,
+.hit b small {
+  color: var(--link);
+  font: var(--meta);
+  flex: none;
+}
+
+.post-link:is(:focus-visible, :hover) span {
+  text-decoration: underline;
+  text-underline-offset: var(--u1);
+}
+
+.post-link small {
+  flex: none;
+  max-width: 26%;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.post-link[data-tone="asking"] small:last-child,
+.hit[data-tone="asking"] b small {
+  color: var(--amber);
+}
+
+[data-post] aside .post-link {
+  width: 100%;
+}
+
+[data-post] aside .post-link span {
+  flex: 1;
+}
+
+.page-tools {
+  min-width: 0;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  padding-inline: var(--u4);
+  border-radius: var(--r2);
+  box-shadow: var(--sunken);
+  background: var(--well);
+  color: var(--dim);
+}
+
+.page-tools > .search-box {
+  width: clamp(140px, 21vw, 320px);
+}
+
+.search-box:focus-within {
+  outline: 1px solid var(--focus);
+  color: var(--ink);
+}
+
+.search {
+  min-width: 0;
+  flex: 1;
+  background: none;
+  color: var(--ink);
+  font: var(--label);
+  height: max(30px, 1.5em);
+  padding: var(--u2) 0;
+  border: 0;
+  outline: none;
+}
+
+.search::placeholder {
+  color: var(--dim);
+}
+
+.hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(28%);
+  gap: var(--u1) var(--u6);
+  text-align: left;
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r2);
+  font: var(--label);
+  color: var(--muted);
+}
+
+.hit b {
+  color: var(--ink);
+  font: var(--heading);
+}
+
+.hit b small {
+  margin-right: var(--u2);
+}
+
+.hit time {
+  grid-area: 1 / 2;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.hit > span {
+  grid-column: 1 / -1;
+}
+
+.menu > button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  color: var(--muted);
+  border-radius: var(--r2);
+}
+
+.menu > button[aria-expanded="true"] {
+  background: var(--current);
+  color: var(--ink);
+}
+
+.menu-panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(216px, 100vw - var(--u6));
+  gap: var(--u1);
+  padding: var(--u2);
+  border-radius: var(--r3);
+  background: var(--plate);
+  box-shadow: var(--pane-shadow), var(--plate-shadow);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.menu-panel:has(.search-box) {
+  width: min(388px, 100vw - var(--u6));
+}
+
+.menu-panel [role="menuitem"] {
+  padding: var(--u3) var(--u5);
+  border-radius: var(--r2);
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--body-ink);
+  font: var(--label);
+}
+
+.menu-panel button:focus-visible {
+  background-color: var(--current);
+}
+
+.menu-panel .search-box {
+  margin: var(--u2);
+}
+
+.menu-panel .hit b {
+  font: var(--byline);
+}

@@ -51,8 +51,12 @@ enum Command {
         #[arg(required = true, num_args = 1..)]
         words: Vec<String>,
     },
-    /// The whole post, with anything new
-    Read,
+    /// The whole post, with anything new; or another post of the project
+    Read {
+        /// The other post's number
+        #[arg(value_name = "#N")]
+        post: Option<String>,
+    },
     /// Name the post and file it
     Title {
         title: String,
@@ -98,6 +102,37 @@ enum Command {
     Merge { piece: i64 },
     /// The piece ends without being done
     Drop { piece: i64, why: String },
+    /// Ask the boss what you cannot decide; the answer wakes you
+    Ask {
+        /// The piece it is about, if it is about one
+        #[arg(long, value_name = "PIECE")]
+        work: Option<i64>,
+        /// One of two to four answers to choose from
+        #[arg(long, value_name = "TEXT")]
+        option: Vec<String>,
+        /// The option you would take: 1 is the first
+        #[arg(long, value_name = "N")]
+        best: Option<i64>,
+        /// The question, or - to read it from stdin
+        #[arg(allow_hyphen_values = true)]
+        text: String,
+    },
+    /// The question is settled in another way
+    Withdraw { question: i64 },
+    /// Split off something else that the boss wrote; prints the new post's number
+    Post {
+        /// The boss's comment it was in (else the post's own text)
+        #[arg(long, value_name = "COMMENT")]
+        from: Option<i64>,
+        /// The new post's text, or - to read it from stdin; without it, that comment's
+        #[arg(allow_hyphen_values = true)]
+        text: Option<String>,
+    },
+    /// This post is about the same as another one, which goes on with it
+    Join {
+        #[arg(value_name = "#N")]
+        into: String,
+    },
     /// Your piece's own branch; prints the folder to change files in
     Branch,
     /// Your piece is done, with one line on what there is now
@@ -147,7 +182,32 @@ pub fn main() -> Result<()> {
                 .call()?;
             print(&Session::answer(answer)?)
         }
-        Command::Read => print(&Session::from_env()?.post("/read", None)?),
+        Command::Read { post } => {
+            let path = match post {
+                Some(n) => format!("/read?post={}", n.trim_start_matches('#')),
+                None => "/read".into(),
+            };
+            print(&Session::from_env()?.post(&path, None)?)
+        }
+        Command::Ask { work, option, best, text } => {
+            let body = given(text)?;
+            let best = best.map(|n| n - 1);
+            let ask = json!({ "do": "ask", "work": work, "body": body, "options": option, "best": best });
+            print(&format!("asked (comment {}); the answer wakes you\n", act(ask)?))
+        }
+        Command::Withdraw { question } => {
+            act(json!({ "do": "withdraw", "question": question }))?;
+            print("withdrawn\n")
+        }
+        Command::Post { from, text } => {
+            let body = text.map(given).transpose()?.unwrap_or_default();
+            let post = act(json!({ "do": "post", "from": from, "body": body }))?;
+            print(&format!("{}\n", Session::from_env()?.post(&format!("/number?post={post}"), None)?))
+        }
+        Command::Join { into } => {
+            act(json!({ "do": "join", "into": into }))?;
+            print("joined\n")
+        }
         Command::Title { title, section } => {
             act(json!({ "do": "title", "title": title, "section": section }))?;
             print("named\n")

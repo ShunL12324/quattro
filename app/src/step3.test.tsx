@@ -1,0 +1,350 @@
+// Tests for Step 3 rules: desktop notification state transitions, `seen` / latched `seen_at`
+// semantics, and attachment paste/drop handling.
+import { type Id, type Ms, type Post, type PostState } from "@quattro/contract";
+import { act, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { Connection } from "./connection.ts";
+import { type Runtime, RuntimeProvider, useAttachments, useOpenedSeenAt } from "./hooks.tsx";
+import { type NotificationPayload, startPostNotifications } from "./notify.ts";
+import { Store } from "./store.ts";
+import { getText } from "./text.ts";
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+function makePost(overrides: Partial<Post> & { id: Id; n: number; state: PostState }): Post {
+  return {
+    rev: 1,
+    key: `k-${overrides.id}`,
+    project: 1,
+    title: `Post ${overrides.n}`,
+    section: null,
+    body: "body",
+    author: null,
+    moderator: 1,
+    origin: null,
+    joined: null,
+    error: null,
+    result: null,
+    last: null,
+    news: false,
+    seen_at: 1000,
+    working: [],
+    work: [],
+    created_at: 500,
+    active_at: 1000,
+    ...overrides,
+  };
+}
+
+function syncPosts(store: Store, posts: Post[], reset = false, rev = 1) {
+  store.applySync({
+    db: "db1",
+    rev,
+    reset,
+    post: null,
+    rows: {
+      project: reset ? [{ id: 1, rev: 1, name: "Quattro", path: "C:/q", sections: [] }] : [],
+      member: [],
+      post: posts,
+      comment: [],
+      work: [],
+      question: [],
+      session: [],
+    },
+  });
+}
+
+describe("desktop notifications", () => {
+  it("never notifies for pre-existing states, fires once per transition when unfocused, and respects focus + toggle", () => {
+    const store = new Store();
+    let focused = false;
+    let enabled = true;
+    const delivered: NotificationPayload[] = [];
+
+    const stop = startPostNotifications(store, {
+      isFocused: () => focused,
+      isEnabled: () => enabled,
+      getText: () => getText("zh"),
+      deliver: (p) => {
+        delivered.push(p);
+      },
+    });
+
+    // Initial sync with already-asking and already-done posts -> ZERO notifications.
+    syncPosts(
+      store,
+      [
+        makePost({ id: 1, n: 10, state: "asking", last: { by: 2, text: "选 A 还是 B？" } }),
+        makePost({ id: 2, n: 11, state: "doing" }),
+        makePost({ id: 3, n: 12, state: "done", result: "早已解决" }),
+      ],
+      true,
+      1,
+    );
+    expect(delivered).toHaveLength(0);
+
+    // Post #11 turns asking while unfocused -> 1 notification.
+    syncPosts(
+      store,
+      [makePost({ id: 2, n: 11, rev: 2, state: "asking", last: { by: 2, text: "要加按钮吗？" } })],
+      false,
+      2,
+    );
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({
+      project: 1,
+      postN: 11,
+      body: "要加按钮吗？",
+    });
+
+    // Updating post #11 while STILL asking -> NO duplicate notification.
+    syncPosts(
+      store,
+      [makePost({ id: 2, n: 11, rev: 3, state: "asking", last: { by: 2, text: "要加按钮吗？" } })],
+      false,
+      3,
+    );
+    expect(delivered).toHaveLength(1);
+
+    // Post #11 turns doing -> halted -> done while unfocused -> 1 for halted, 1 for done.
+    syncPosts(store, [makePost({ id: 2, n: 11, rev: 4, state: "doing" })], false, 4);
+    expect(delivered).toHaveLength(1);
+    syncPosts(store, [makePost({ id: 2, n: 11, rev: 5, state: "halted" })], false, 5);
+    expect(delivered).toHaveLength(2);
+    expect(delivered[1].body).toBe("已停下");
+
+    syncPosts(store, [makePost({ id: 2, n: 11, rev: 6, state: "done", result: "改好了" })], false, 6);
+    expect(delivered).toHaveLength(3);
+    expect(delivered[2].body).toBe("改好了");
+
+    // Focused window -> NO notification.
+    focused = true;
+    syncPosts(store, [makePost({ id: 4, n: 13, rev: 7, state: "done", result: "窗口有焦点" })], false, 7);
+    expect(delivered).toHaveLength(3);
+
+    // Disabled preference -> NO notification even when unfocused.
+    focused = false;
+    enabled = false;
+    syncPosts(store, [makePost({ id: 5, n: 14, rev: 8, state: "asking" })], false, 8);
+    expect(delivered).toHaveLength(3);
+
+    stop();
+  });
+});
+
+describe("useOpenedSeenAt", () => {
+  const roots: Array<{ unmount: () => void; host: HTMLElement }> = [];
+  afterEach(() => {
+    while (roots.length) {
+      const r = roots.pop()!;
+      act(() => r.unmount());
+      r.host.remove();
+    }
+    vi.restoreAllMocks();
+  });
+
+  function mountSeen(runtime: Runtime, initialPostId: Id | null) {
+    let seenAtValue: Ms | null | undefined;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push({ unmount: () => root.unmount(), host });
+
+    function Probe({ postId }: { postId: Id | null }) {
+      const v = useOpenedSeenAt(postId);
+      useEffect(() => {
+        seenAtValue = v;
+      });
+      return null;
+    }
+
+    const render = (postId: Id | null) =>
+      act(() => {
+        root.render(
+          <RuntimeProvider runtime={runtime}>
+            <Probe postId={postId} />
+          </RuntimeProvider>,
+        );
+      });
+
+    render(initialPostId);
+    return { render, get: () => seenAtValue };
+  }
+
+  it("sends seen on open + focus + news while keeping opened seen_at latched until leaving", () => {
+    const store = new Store();
+    store.setConnection({ state: "live" });
+    syncPosts(
+      store,
+      [
+        makePost({ id: 1, n: 1, rev: 1, state: "doing", seen_at: 2000, news: true }),
+        makePost({ id: 2, n: 2, rev: 1, state: "doing", seen_at: 5000, news: false }),
+      ],
+      true,
+      1,
+    );
+
+    const conn = new Connection(store, {
+      resolveTarget: async () => ({ url: "http://127.0.0.1:1", token: "t" }),
+      storageKey: null,
+    });
+    const seenSpy = vi.spyOn(conn, "seen").mockResolvedValue();
+
+    let focused = false;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+
+    const runtime: Runtime = { store, connection: conn, pickFolder: async () => null };
+    const probe = mountSeen(runtime, 1);
+
+    // Opened unfocused: seen_at is latched at 2000, but seen is NOT sent yet.
+    expect(probe.get()).toBe(2000);
+    expect(seenSpy).toHaveBeenCalledTimes(0);
+
+    // Window gains focus -> sends seen once.
+    focused = true;
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(seenSpy).toHaveBeenCalledTimes(1);
+    expect(seenSpy).toHaveBeenLastCalledWith(1);
+
+    // Server updates seen_at to 9000 and clears news -> latched openedSeenAt STAYS 2000.
+    act(() => {
+      syncPosts(store, [makePost({ id: 1, n: 1, rev: 2, state: "doing", seen_at: 9000, news: false })], false, 2);
+    });
+    expect(probe.get()).toBe(2000);
+    expect(seenSpy).toHaveBeenCalledTimes(1);
+
+    // While still on post 1 with focus, news turns true -> sends seen again, latched seen_at STILL 2000.
+    act(() => {
+      syncPosts(store, [makePost({ id: 1, n: 1, rev: 3, state: "doing", seen_at: 9000, news: true })], false, 3);
+    });
+    expect(probe.get()).toBe(2000);
+    expect(seenSpy).toHaveBeenCalledTimes(2);
+
+    // Leaving post 1 for post 2 latches post 2's seen_at (5000) and sends seen(2).
+    probe.render(2);
+    expect(probe.get()).toBe(5000);
+    expect(seenSpy).toHaveBeenCalledTimes(3);
+    expect(seenSpy).toHaveBeenLastCalledWith(2);
+  });
+});
+
+describe("useAttachments", () => {
+  const roots: Array<{ unmount: () => void; host: HTMLElement }> = [];
+  afterEach(() => {
+    while (roots.length) {
+      const r = roots.pop()!;
+      act(() => r.unmount());
+      r.host.remove();
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("uploads dropped files via POST /file, keeps uploaded intact until clear()", async () => {
+    const store = new Store();
+    const conn = new Connection(store, {
+      resolveTarget: async () => ({ url: "http://127.0.0.1:1", token: "t" }),
+      storageKey: null,
+    });
+    const uploadSpy = vi.spyOn(conn, "uploadFile").mockResolvedValue({ id: 9, name: "shot.png", size: 4 });
+    const inserted: string[] = [];
+    let api!: ReturnType<typeof useAttachments>;
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push({ unmount: () => root.unmount(), host });
+
+    function Probe() {
+      api = useAttachments((t) => inserted.push(t));
+      return null;
+    }
+
+    const runtime: Runtime = { store, connection: conn, pickFolder: async () => null };
+    act(() => {
+      root.render(
+        <RuntimeProvider runtime={runtime}>
+          <Probe />
+        </RuntimeProvider>,
+      );
+    });
+
+    const file = new File(["abcd"], "shot.png", { type: "image/png" });
+    await act(async () => {
+      api.onFiles([file], "drop");
+      await Promise.resolve();
+    });
+
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
+    expect(api.files).toHaveLength(1);
+    expect(api.hasFiles).toBe(true);
+    expect(api.uploaded).toEqual([{ id: 9, name: "shot.png" }]);
+
+    // Reading `uploaded` does not clear staged attachments (so a refused send keeps them intact).
+    expect(api.files).toHaveLength(1);
+
+    act(() => {
+      api.clear();
+    });
+    expect(api.uploaded).toEqual([]);
+    expect(api.files).toHaveLength(0);
+    expect(inserted).toEqual([]);
+  });
+
+  it("inserts paths without uploading when pasting files copied in the file manager", async () => {
+    const store = new Store();
+    const conn = new Connection(store, {
+      resolveTarget: async () => ({ url: "http://127.0.0.1:1", token: "t" }),
+      storageKey: null,
+    });
+    const uploadSpy = vi.spyOn(conn, "uploadFile").mockResolvedValue({ id: 10, name: "clip.png", size: 4 });
+    const inserted: string[] = [];
+    let api!: ReturnType<typeof useAttachments>;
+    let clipboardPaths: string[] = ["C:\\my docs\\spec.pdf", "C:\\repo\\src"];
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push({ unmount: () => root.unmount(), host });
+
+    function Probe() {
+      api = useAttachments(
+        (t) => inserted.push(t),
+        async () => clipboardPaths,
+      );
+      return null;
+    }
+
+    const runtime: Runtime = { store, connection: conn, pickFolder: async () => null };
+    act(() => {
+      root.render(
+        <RuntimeProvider runtime={runtime}>
+          <Probe />
+        </RuntimeProvider>,
+      );
+    });
+
+    // Pasting files copied in Explorer/Finder inserts their paths and never uploads.
+    const copied = new File(["bytes"], "spec.pdf", { type: "application/pdf" });
+    await act(async () => {
+      api.onFiles([copied], "paste");
+      await Promise.resolve();
+    });
+    expect(uploadSpy).toHaveBeenCalledTimes(0);
+    expect(inserted).toEqual(['"C:\\my docs\\spec.pdf" C:\\repo\\src']);
+
+    // Pasting a screenshot (no clipboard file paths) uploads via POST /file.
+    clipboardPaths = [];
+    const shot = new File(["png"], "clip.png", { type: "image/png" });
+    await act(async () => {
+      api.onFiles([shot], "paste");
+      await Promise.resolve();
+    });
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
+    expect(api.hasFiles).toBe(true);
+  });
+});

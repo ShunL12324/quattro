@@ -64,16 +64,14 @@ fn a_codex_member_outlives_the_core() -> Result<()> {
 
     let db = home.path().join("quattro.db");
     let store = Store::open(&db)?;
-    let (post, moderator, owner) = store.write(|tx| -> rusqlite::Result<_> {
+    let (post, moderator, project_id) = store.write(|tx| -> rusqlite::Result<_> {
         let project = tx.add_project("Codex check", project.to_str().unwrap(), &[])?;
-        let (post, moderator) = tx.add_post("p", project, "Run the two test commands", "Protocol smoke test.")?;
+        let (post, moderator) =
+            tx.add_post("p", project, ("Run the two test commands", "Protocol smoke test."), None, None)?;
         let session = tx.session_in(post, moderator)?;
-        let owner = tx.add_member(project, None, ("tester", "coil"), "Run exactly the requested commands")?;
-        Ok((post, tx.session(session)?.unwrap().token, owner))
+        Ok((post, tx.session(session)?.unwrap().token, project))
     })?;
-    // Set up the fixture without waking a real moderator to choose an engine.
     let conn = rusqlite::Connection::open(&db)?;
-    conn.execute("update member set engine='codex' where id=?1", [owner])?;
     let (first, core) = start(home.path(), &exe)?;
     let engines: Vec<EngineInfo> = ureq::get(format!("{}/engines", core.url))
         .header("authorization", format!("Bearer {}", core.token))
@@ -87,6 +85,14 @@ fn a_codex_member_outlives_the_core() -> Result<()> {
         engines.iter().any(|e| e.engine == Engine::Codex && e.missing.is_none() && !e.models.is_empty()),
         "Codex unavailable"
     );
+    let owner = action(
+        &core,
+        &core.token,
+        json!({
+            "key":"member", "do":"member", "project":project_id, "member":null, "name":"tester",
+            "role":"Run exactly the requested commands", "engine":"codex", "model":null
+        }),
+    )?;
     let instruction = "Do not edit files or use a branch. Run exactly these commands in this project in sequence: quattro say BEGIN, then node first.cjs. Run the node program only once. Wait for it to finish. Read any further instructions before marking the piece done.";
     let work = action(
         &core,
@@ -110,7 +116,7 @@ fn a_codex_member_outlives_the_core() -> Result<()> {
             json!({"key":"more","do":"say","post":post,"parent":work,"body":format!("@tester {steer}")}),
         )?;
         until("the command requested while working", || project.join("second").exists().then_some(()))?;
-        action(&core, &moderator, json!({"do":"drop","key":"stop","work":work,"result":"stop the test here"}))?;
+        action(&core, &core.token, json!({"do":"stop","key":"stop","post":post,"work":null}))?;
         until("the interrupted turn to end", || {
             conn.query_row("select ended_at from turn where session=?1 order by id desc limit 1", [session], |r| {
                 r.get::<_, Option<i64>>(0)

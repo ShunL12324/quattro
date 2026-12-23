@@ -3,15 +3,17 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
-import { pathToFileURL } from "node:url";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { WebSocketServer } from "ws";
 
+const here = path.dirname(fileURLToPath(import.meta.url));
 const REFUSED = { invalid: 400, unknown: 401, not_allowed: 403, not_found: 404, conflict: 409 };
 
 /** @param {{ fixture?: string, port?: number, token?: string, pace?: number }} options `pace`: ms per step of the moderator */
 export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900 } = {}) {
-  const { db, rows, ...start } = JSON.parse(fs.readFileSync(new URL(`fixtures/${fixture}.json`, import.meta.url)));
+  const { db, rows, ...start } = JSON.parse(fs.readFileSync(path.join(here, `fixtures/${fixture}.json`), "utf8"));
   let rev = start.rev;
   const answers = new Map(); // key → the first answer
   const now = new Map(); // session → what it is doing
@@ -259,6 +261,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         origin,
         joined: null,
         state: "doing",
+        error: null,
         result: null,
         last: null,
         news: false,
@@ -275,7 +278,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       if (parent !== null && find("comment", parent).post !== id) refuse("invalid", "parent is in another post");
       const said = comment(post, null, parent, text(body), key);
-      touch(post, { state: "doing", result: null, joined: null });
+      touch(post, { state: "doing", error: null, result: null, joined: null });
       const question = rows.question.find((q) => q.id === parent && q.state === "open");
       if (question) answered(question, said, null);
       moderate(post, said.id, false);
@@ -318,14 +321,14 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       for (const s of rows.session.filter((s) => s.post === id && ["halted", "failed"].includes(s.state)))
         touch(s, { state: "resting", error: null });
-      touch(post, { state: "doing" });
+      touch(post, { state: "doing", error: null });
       moderate(post, null, false);
       return post;
     },
     member({ project, member, name, role, engine, model }) {
       text(name);
       const same = rows.member.some((m) => m.project === project && m.name === name && m.id !== member && !m.left);
-      if (same) refuse("invalid", `there is a ${name} already`);
+      if (same) refuse("conflict", `there is a ${name} already`);
       const now = { name, role, engine, model };
       if (member !== null) return touch(find("member", member), now);
       return insert("member", { project, form: "ruffle", ...now, post: null, left: false });

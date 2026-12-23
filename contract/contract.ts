@@ -79,6 +79,10 @@ origin: Origin | null,
  */
 joined: Id | null, state: PostState, 
 /**
+ * Why its last turn failed, when it is `halted` over that; for the boss.
+ */
+error: string | null, 
+/**
  * One line for the boss: how it ended.
  */
 result: string | null, 

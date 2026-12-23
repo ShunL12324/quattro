@@ -65,6 +65,24 @@
   min-height: 52px;
 }
 
+[data-home] [data-tone="asking"] :is(h3, h3 small) {
+  color: var(--amber);
+}
+
+.waiting-posts {
+  border: 1px solid transparent;
+  margin-inline: -1px;
+  border-radius: var(--r4);
+  background:
+    var(--plate) padding-box,
+    var(--plate-edge) border-box;
+  box-shadow: var(--plate-shadow);
+}
+
+.waiting-posts .post-line {
+  color: var(--body-ink);
+}
+
 [data-home] [data-tone="done"] :is(h3, b) {
   color: var(--muted);
 }
