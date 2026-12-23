@@ -130,6 +130,14 @@ pub fn ask_text(ask: &crate::model::Ask, mark: &str) -> String {
 /// How the recommended option of a decision is marked in its stored text.
 pub const RECOMMENDED: &str = " (recommended)";
 
+/// Forum mode needs an engine that keeps a conversation per topic.
+fn check_topics_engine(member: &str, engine: &str) -> Result<()> {
+    if !crate::engine::per_topic(engine) {
+        bail!("forum mode works with claude members only so far: @{member} is on {engine}");
+    }
+    Ok(())
+}
+
 /// Who wakes for a message. Pure routing policy:
 /// - `@all` wakes every member except the sender;
 /// - `@name` wakes that member (never the sender);
@@ -499,10 +507,11 @@ impl App {
             {
                 db.answer(id, msg.id)?;
             }
-            let group = if sender == BOSS && extra.topic != 0 {
-                db.reset_topic_chain(extra.topic)?;
-                None
-            } else if sender == BOSS {
+            // wherever the boss speaks, the group goes on (and the topic it is said in)
+            let group = if sender == BOSS {
+                if extra.topic != 0 {
+                    db.reset_topic_chain(extra.topic)?;
+                }
                 db.reset_chain(group_id)?;
                 Some(db.group(group_id)?)
             } else {
@@ -559,13 +568,8 @@ impl App {
         }
         if let Some(id) = extra.reply_to {
             let to = db.message(group_id, id)?;
-            let here = to.topic.unwrap_or(0);
-            // the conversation a member wrote it from (the desk's is stored as none)
-            let theirs = (to.sender != BOSS && to.sender != SYSTEM).then(|| to.from_topic.unwrap_or(0));
-            extra.topic = match theirs {
-                Some(theirs) if agent && theirs != here && extra.from_topic.unwrap_or(0) == here => theirs,
-                _ => here,
-            };
+            // under the comment it answers, whoever wrote that and from where
+            extra.topic = to.topic.unwrap_or(0);
         }
         db.check_topic(&group, extra.topic)
     }
@@ -593,18 +597,28 @@ impl App {
         self.require_lead_or_boss(group_id, by)?;
         let (msg, seats) = {
             let db = self.db();
-            let to = self.filed_to(&db, group_id, id)?;
+            let to = self.filed_to(&db, group_id, by, id)?;
             (db.forward(group_id, id, topic, &to)?, to.iter().map(|m| Seat::new(m.id, topic)).collect::<Vec<_>>())
         };
         self.filed(group_id, std::slice::from_ref(&msg), &seats);
         Ok(msg)
     }
 
-    /// Whom a filed message wakes in its topic: whom it names, else the lead.
-    fn filed_to(&self, db: &Store, group_id: i64, id: i64) -> Result<Vec<Member>> {
+    /// Whom a filed message wakes in its topic: whom it names (but not again who has handled it at
+    /// the desk), else the lead. Refused while someone other than who files it works on it.
+    fn filed_to(&self, db: &Store, group_id: i64, by: &str, id: i64) -> Result<Vec<Member>> {
         let m = db.message(group_id, id)?;
         let members = db.members(group_id)?;
-        Ok(route(BOSS, &m.mentions, &members, false).into_iter().cloned().collect())
+        let handled = db.handled_by(id)?;
+        if let Some(x) = members.iter().find(|x| x.name != by && handled.contains(&(x.id, false))) {
+            bail!("@{} is working on message #{id} now: file it once that turn is over, or stop it first", x.name);
+        }
+        let mut to: Vec<Member> = route(BOSS, &m.mentions, &members, false).into_iter().cloned().collect();
+        to.retain(|x| x.is_lead || !handled.contains(&(x.id, true)));
+        if to.is_empty() {
+            to.push(db.lead(group_id)?);
+        }
+        Ok(to)
     }
 
     fn filed(&self, group_id: i64, messages: &[Message], seats: &[Seat]) {
@@ -644,6 +658,9 @@ impl App {
                 return db.group(group_id);
             }
             if on {
+                for m in db.members(group_id)? {
+                    check_topics_engine(&m.name, &m.engine)?;
+                }
                 let at = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
                 db.backup(&self.cfg.home.join(format!("before-forum-group-{group_id}-{at}.db")))?;
                 let names = ["Features", "Issues", "Design", "Discussion", "Announcements"];
@@ -942,6 +959,9 @@ impl App {
                     format!("there already is a member named {name}"),
                 ));
             }
+            if db.group(group_id)?.topics_on {
+                check_topics_engine(name, cfg.engine.as_deref().unwrap_or(""))?;
+            }
             db.create_member(group_id, name, false, &cfg)?
         };
         self.emit_member(&m);
@@ -996,6 +1016,10 @@ impl App {
         self.require_lead_or_boss(group_id, by)?;
         let m = {
             let db = self.db();
+            if db.group(group_id)?.topics_on {
+                let m = db.member(id)?;
+                check_topics_engine(&m.name, &m.engine)?;
+            }
             let m = db.restore_member(group_id, id)?;
             if m.session_id.is_some() && !crate::engine::has_conversation(&m) {
                 db.set_session(m.seat(), None)?;
@@ -1013,6 +1037,11 @@ impl App {
             check_engine(cfg.engine.as_deref())?;
         }
         let m = self.member(group_id, name)?;
+        if let Some(engine) = cfg.engine.as_deref()
+            && self.db().group(group_id)?.topics_on
+        {
+            check_topics_engine(name, engine)?;
+        }
         let m = self.db().configure_member(m.id, &cfg)?;
         self.emit_member(&m);
         Ok(m)

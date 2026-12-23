@@ -59,7 +59,7 @@ pub enum Cmd {
         /// Forum mode: the topic it goes to (0: the desk). Default: the topic you work in
         #[arg(long, value_parser = card_id)]
         topic: Option<i64>,
-        /// The message it answers: goes to the conversation that wrote it
+        /// The message it answers: goes under it, in its topic
         #[arg(long)]
         reply: Option<i64>,
         text: Vec<String>,

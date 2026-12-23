@@ -274,13 +274,17 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
 
 fn message_row(r: &Row) -> rusqlite::Result<Message> {
     let mentions: String = r.get("mentions")?;
+    let answered_by: Option<i64> = r.get("answered_by")?;
+    let kind: String = r.get("kind")?;
     Ok(Message {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
         sender: r.get("sender")?,
         text: r.get("text")?,
         mentions: serde_json::from_str(&mentions).unwrap_or_default(),
-        kind: r.get("kind")?,
+        // (only decisions are answered: one is stored as chat while forum mode is off, for the rule
+        // an older daemon finds open decisions by: topics::topics_disable)
+        kind: if answered_by.is_some() { "ask".into() } else { kind },
         reply_to: r.get("reply_to")?,
         attachments: serde_json::from_str(&r.get::<_, String>("attachments")?).unwrap_or_default(),
         meta: r.get::<_, Option<String>>("meta")?.and_then(|m| serde_json::from_str(&m).ok()),
@@ -290,7 +294,7 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         answer: r.get::<_, Option<String>>("answer")?.and_then(|a| serde_json::from_str(&a).ok()),
         topic: r.get("topic_id")?,
         from_topic: r.get("from_topic")?,
-        answered_by: r.get("answered_by")?,
+        answered_by,
         forwarded_from: r.get("forwarded_from")?,
     })
 }

@@ -234,8 +234,8 @@ async function main() {
     await Promise.all([boss(ask("two-a", "RESULT-APPLE"), a), boss(ask("two-b", "RESULT-PEAR"), b)]);
     await Promise.all([waiting("two-a"), waiting("two-b")]);
     check("both turns run at the same time", rows("SELECT 1 FROM runs WHERE member_id = ? AND status = 'running'", kai).length === 2);
-    await boss("@kai one more word: CODE-RED", a);
-    await boss("@kai one more word: CODE-BLUE", b);
+    const red = await boss("@kai one more word: CODE-RED", a);
+    const blue = await boss("@kai one more word: CODE-BLUE", b);
     // said to nobody: only `quattro read` shows it
     const note = (text, t) => api("POST", `/groups/${g}/messages`, { sender: f.leadName, text, topic: t, from_topic: t });
     await note("for the record: CODE-PLUM", a);
@@ -245,9 +245,14 @@ async function main() {
     await once("RESULT-APPLE", a);
     await once("RESULT-PEAR", b);
     const [x, y] = [said("RESULT-APPLE")[0]?.text ?? "", said("RESULT-PEAR")[0]?.text ?? ""];
-    check("the first got its mid-turn message and not the other's", /CODE-RED/.test(x) && !/CODE-BLUE/.test(x), x);
-    check("the second got its mid-turn message and not the other's", /CODE-BLUE/.test(y) && !/CODE-RED/.test(y), y);
-    check("`read` showed each topic its own messages", /PLUM/.test(x) && !/TEAL/.test(x) && /TEAL/.test(y) && !/PLUM/.test(y), [x, y]);
+    check("each worked with its mid-turn message and what `read` showed", /RED/.test(x) && /PLUM/.test(x) && /BLUE/.test(y) && /TEAL/.test(y), [x, y]);
+    // not by what the model repeats: which turn the daemon gave each message to, and everything
+    // the session was sent or saw (the turn's log)
+    const by = (m) => rows("SELECT r.topic_id t, r.id > ? now FROM inbox i JOIN runs r ON r.id = i.run_id WHERE i.message_id = ?", from, m.id);
+    check("each mid-turn message went to its topic's turn only", [[red, a], [blue, b]].every(([m, t]) => by(m).length === 1 && by(m)[0].t === t && by(m)[0].now === 1), [by(red), by(blue)]);
+    const log = (t) => fs.readFileSync(path.join(home, "runs", String(runs(kai, t, from)[0].id), "output.log"), "utf8");
+    const codes = (t) => ["RED", "PLUM", "BLUE", "TEAL"].filter((c) => log(t).includes(`CODE-${c}`)).join();
+    check("neither session saw anything of the other's", codes(a) === "RED,PLUM" && codes(b) === "BLUE,TEAL", [codes(a), codes(b)]);
     check("one turn each, nothing left over", runs(kai, a, from).length === 1 && runs(kai, b, from).length === 1 && !pending(kai, a) && !pending(kai, b), [runs(kai, a, from), runs(kai, b, from)]);
   });
 
@@ -313,12 +318,12 @@ async function main() {
 
   await part("cross", "the desk's lead and a topic's wake each other", async () => {
     await quiet();
-    await boss(`${L} Run exactly this once, then end your turn: \`quattro say --topic ${a} "${L} PING. Answer this message with: quattro say --reply N PONG (N is this message's number)"\``);
+    await boss(`${L} Run exactly this once, then end your turn: \`quattro say --topic ${a} "${L} PING. Post exactly PONG at the desk, once, with: quattro say --topic 0 PONG"\``);
     await until("the topic's lead to be told", () => said("PING").length);
     const ping = said("PING")[0];
     check("the desk wrote into the topic", ping.topic === a && ping.origin === 0, ping);
-    await until("PONG", () => rows("SELECT id FROM messages WHERE sender = ? AND reply_to = ?", f.leadName, ping.id).length);
-    const pong = rows("SELECT id, COALESCE(topic_id, 0) topic, from_topic origin FROM messages WHERE sender = ? AND reply_to = ?", f.leadName, ping.id);
+    await until("PONG", () => rows("SELECT id FROM messages WHERE sender = ? AND id > ? AND text = 'PONG'", f.leadName, ping.id).length);
+    const pong = rows("SELECT id, COALESCE(topic_id, 0) topic, from_topic origin FROM messages WHERE sender = ? AND id > ? AND text = 'PONG'", f.leadName, ping.id);
     check("the topic's lead answered once, at the desk", pong.length === 1 && pong[0].topic === 0 && pong[0].origin === a, pong);
     await quiet();
     const read = rows("SELECT i.acked, i.run_id FROM inbox i WHERE i.member_id = ? AND i.message_id = ?", lead, pong[0].id)[0];

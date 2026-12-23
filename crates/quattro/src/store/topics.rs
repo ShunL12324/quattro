@@ -202,13 +202,15 @@ impl Store {
         Ok(())
     }
 
-    /// Whether anything was said in the topic, or a member has a conversation there.
+    /// Whether anything was said or told someone in the topic, or a member has a conversation or a
+    /// wake-up there.
     pub(super) fn topic_in_use(&self, topic: i64) -> Result<bool> {
         Ok(self
             .conn
             .prepare(
-                "SELECT 1 FROM messages WHERE topic_id = ?1 AND kind != 'system'
-                 UNION ALL SELECT 1 FROM sessions WHERE topic_id = ?1",
+                "SELECT 1 FROM messages WHERE topic_id = ?1
+                 UNION ALL SELECT 1 FROM sessions WHERE topic_id = ?1
+                 UNION ALL SELECT 1 FROM wakeups WHERE topic_id = ?1",
             )?
             .exists([topic])?)
     }
@@ -238,6 +240,11 @@ impl Store {
         if group.topics_on {
             return Ok(vec![]);
         }
+        // decisions settled before it was turned off (topics_disable)
+        tx.execute(
+            "UPDATE messages SET kind = 'ask' WHERE group_id = ? AND kind = 'chat' AND answered_by IS NOT NULL",
+            [group_id],
+        )?;
         // by the rule in force until now
         let open: Vec<i64> = self.open_asks(group_id)?.iter().map(|a| a.id).collect();
         self.record_answers(group_id, &open)?;
@@ -293,13 +300,27 @@ impl Store {
             again.push(self.ask_again(group_id, a.id)?);
         }
         tx.execute("UPDATE groups SET topics_on = 0 WHERE id = ?", [group_id])?;
-        // a decision settled here that the old rule would still call open is one no more
+        // a decision settled here that the old rule would still call open is stored as chat meanwhile;
+        // `answered_by` tells it is one (super::message_row, topics_enable)
         let keep: Vec<i64> = again.iter().map(|a| a.id).collect();
         for a in self.asks_open_by_reading(group_id)? {
             if !keep.contains(&a.id) {
                 tx.execute("UPDATE messages SET kind = 'chat' WHERE id = ?", [a.id])?;
             }
         }
+        // work stopped or failed in a topic waits for the boss in the member's own conversation too
+        tx.execute(
+            "UPDATE members SET (status, activity) = (SELECT s.status, s.activity FROM sessions s
+                 WHERE s.member_id = members.id AND s.status IN ('stopped', 'error') AND EXISTS
+                   (SELECT 1 FROM inbox i JOIN messages m ON m.id = i.message_id
+                    WHERE i.member_id = s.member_id AND i.acked = 0 AND m.topic_id = s.topic_id)
+                 ORDER BY s.status DESC, s.topic_id LIMIT 1)
+             WHERE group_id = ?1 AND status = 'idle' AND EXISTS
+               (SELECT 1 FROM sessions s JOIN inbox i ON i.member_id = s.member_id AND i.acked = 0
+                  JOIN messages m ON m.id = i.message_id AND m.topic_id = s.topic_id
+                WHERE s.member_id = members.id AND s.status IN ('stopped', 'error'))",
+            [group_id],
+        )?;
         // the members have not read the topics in their own conversation, and need not: what was
         // for them is still pending
         let upto = self.max_message_id(group_id)?;
@@ -421,6 +442,14 @@ impl Store {
         self.conn.execute("UPDATE inbox SET acked = 1 WHERE message_id = ?", [id])?;
         tx.commit()?;
         Ok(copy)
+    }
+
+    /// Who has taken the message up: (member, whether it is done; else a turn works on it).
+    pub fn handled_by(&self, id: i64) -> Result<Vec<(i64, bool)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT member_id, acked FROM inbox WHERE message_id = ? AND (acked = 1 OR run_id IS NOT NULL)")?;
+        Ok(st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The copies of a message filed in topics (in `topic` only, when given).

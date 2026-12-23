@@ -95,6 +95,11 @@ pub struct Outcome {
     pub did_work: bool,
 }
 
+/// The engine keeps a conversation per topic (forum mode); the others have one per member.
+pub fn per_topic(engine: &str) -> bool {
+    engine == "claude"
+}
+
 /// Whether the engine takes messages while a turn runs.
 pub fn live_input(engine: &str) -> bool {
     matches!(engine, "claude" | "codex" | "agy")

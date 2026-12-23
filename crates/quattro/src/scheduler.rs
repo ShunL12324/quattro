@@ -1374,14 +1374,18 @@ mod tests {
         let m = f.post("lead", "@lead please summarise", a, Some(0));
         assert_eq!(f.pending(&f.lead, a), ["@lead please summarise"]);
         assert!(f.pending(&f.lead, 0).is_empty());
-        // the answer goes back to the conversation that asked
-        let extra = MessageExtra { topic: a, from_topic: Some(a), reply_to: Some(m.id), ..Default::default() };
-        f.app.post(f.group.id, "lead", "here it is", &extra).unwrap();
+        // written to the desk, it wakes the desk's
+        f.post("lead", "here it is", 0, Some(a));
         assert_eq!(f.pending(&f.lead, 0), ["here it is"]);
         assert_eq!(f.pending(&f.lead, a).len(), 1);
+        // a reply stays under the comment it answers, also one written from the desk
+        let extra = MessageExtra { topic: a, from_topic: Some(a), reply_to: Some(m.id), ..Default::default() };
+        let r = f.app.post(f.group.id, "kai", "half done", &extra).unwrap();
+        assert_eq!(r.topic, Some(a));
+        assert_eq!(f.pending(&f.lead, a), ["@lead please summarise", "half done"]);
         // talking in its own conversation wakes nobody
         f.post("lead", "@lead to myself", a, Some(a));
-        assert_eq!(f.pending(&f.lead, a).len(), 1);
+        assert_eq!(f.pending(&f.lead, a).len(), 2);
     }
 
     /// Filed while the desk's turn on it runs, and that turn fails: handled in the topic, once.
@@ -1455,6 +1459,116 @@ mod tests {
         assert_eq!(f.pending(&f.kai, 0), ["@kai one more"]);
         let t = f.start(&f.kai, 0).unwrap();
         assert!(!t.prompt.contains("This topic") && !t.prompt.contains("The desk"), "{}", t.prompt);
+    }
+
+    /// The outer limit stops the group; the boss speaking in any post frees it.
+    #[tokio::test]
+    async fn the_boss_in_a_topic_frees_a_paused_group() {
+        let f = Forum::on("freed");
+        f.app.db().update_group(f.group.id, None, None, Some(1)).unwrap();
+        let group = || f.app.db().group(f.group.id).unwrap();
+        let spend = || {
+            let mut last = 0;
+            for i in 0..4 {
+                last = f.app.open_topic(f.group.id, &format!("t{i}"), "x", &MessageExtra::default()).unwrap().id;
+            }
+            // (opening a post is the boss speaking: the members' part comes after)
+            for t in last - 3..=last {
+                f.post("lead", "@kai go", t, Some(t));
+                if let Some(turn) = f.start(&f.kai, t) {
+                    f.end(&turn, true);
+                }
+            }
+            last
+        };
+        let last = spend();
+        assert!(group().paused, "the outer limit was reached");
+        f.post(BOSS, "carry on", last, None);
+        assert_eq!((group().paused, group().chain_used), (false, 0));
+        spend();
+        assert!(group().paused);
+        f.topic("a new post");
+        assert!(!group().paused);
+    }
+
+    /// A card someone was told about has a conversation, started or not: it stays a post.
+    #[tokio::test]
+    async fn a_topic_someone_was_told_about_never_becomes_a_subtask() {
+        let f = Forum::on("sub");
+        let card = |title: &str, to: Option<&str>| {
+            f.app.create_card(f.group.id, "lead", title, "", to, None, &[], 0).unwrap().id
+        };
+        let (big, part, quiet) = (card("big", None), card("part", Some("kai")), card("quiet", None));
+        let under = || CardPatch { parent: Some(big), ..Default::default() };
+        assert!(f.app.update_card(f.group.id, "lead", part, under()).is_err());
+        assert_eq!(f.waiting(), [Seat::new(f.kai.id, part)]);
+        f.post("kai", "done", part, Some(part));
+        f.app.update_card(f.group.id, "lead", quiet, under()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn what_someone_works_on_or_did_is_not_given_to_them_again() {
+        let f = Forum::on("claimed");
+        let a = f.topic("alpha");
+        f.end(&f.start(&f.kai, a).unwrap(), true);
+        let m = f.post(BOSS, "@kai build it", 0, None);
+        let t = f.start(&f.kai, 0).unwrap();
+        let e = f.app.forward(f.group.id, "lead", m.id, a).unwrap_err().to_string();
+        assert!(e.contains("@kai is working on"), "{e}");
+        f.end(&t, true);
+        // done at the desk: filed for the lead there, not for kai again
+        f.app.forward(f.group.id, "lead", m.id, a).unwrap();
+        assert!(f.pending(&f.kai, a).is_empty());
+        assert_eq!(f.pending(&f.lead, a), ["@kai build it"]);
+    }
+
+    #[tokio::test]
+    async fn forum_mode_takes_only_engines_with_a_conversation_per_topic() {
+        for engine in ["agy", "codex"] {
+            let f = Forum::new(&format!("engine-{engine}"));
+            let g = f.group.id;
+            let cfg = || MemberConfig { engine: Some(engine.into()), ..Default::default() };
+            let other = f.app.db().create_member(g, "mira", false, &cfg()).unwrap();
+            let e = f.app.set_topics(g, true).unwrap_err().to_string();
+            assert!(e.contains("@mira") && e.contains(engine), "{e}");
+            assert!(!f.app.db().group(g).unwrap().topics_on);
+            // nor do they come in later
+            f.app.dismiss(g, "lead", "mira").unwrap();
+            f.app.set_topics(g, true).unwrap();
+            assert!(f.app.rejoin(g, "lead", other.id).is_err());
+            assert!(f.app.recruit(g, "lead", "rex", cfg()).is_err());
+            assert!(f.app.configure(g, "kai", cfg()).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn turning_it_off_leaves_stopped_work_stopped() {
+        let f = Forum::on("stopped");
+        let a = f.topic("alpha");
+        f.app.db().set_status(Seat::new(f.kai.id, a), "stopped", "").unwrap();
+        f.app.set_topics(f.group.id, false).unwrap();
+        assert!(f.waiting().is_empty());
+        assert_eq!(f.app.db().member(f.kai.id).unwrap().status, "stopped");
+        f.app.retry(f.group.id, "kai", None).unwrap();
+        assert_eq!(f.waiting(), [Seat::desk(f.kai.id)]);
+    }
+
+    /// A settled decision reads as one with forum mode off, and is stored as one again when on.
+    #[tokio::test]
+    async fn settled_decisions_stay_decisions() {
+        let f = Forum::on("kinds");
+        let (g, a) = (f.group.id, f.topic("alpha"));
+        let extra = MessageExtra { ask: true, topic: a, from_topic: Some(a), ..Default::default() };
+        let ask = f.app.post(g, "lead", "Blue?", &extra).unwrap().id;
+        let yes = f.post(BOSS, "@kai yes, blue", a, None);
+        f.app.close_ask(g, "lead", ask, yes.id).unwrap();
+        for on in [false, true, false] {
+            f.app.set_topics(g, on).unwrap();
+            let db = f.app.db();
+            let m = db.message(g, ask).unwrap();
+            assert_eq!((m.kind.as_str(), m.answered_by), ("ask", Some(yes.id)));
+            assert!(db.open_asks(g).unwrap().is_empty());
+        }
     }
 
     /// A group that never had forum mode: every conversation is the member's one, on its old row.
