@@ -52,6 +52,38 @@ enum Command {
         #[arg(allow_hyphen_values = true)]
         text: Option<String>,
     },
+    /// A new member, for this post or, with --stay, for good
+    Hire {
+        name: String,
+        /// What it is for, in a few words
+        role: String,
+        #[arg(long)]
+        stay: bool,
+    },
+    /// A new piece of work; prints its number
+    Start {
+        title: String,
+        /// Its owner
+        #[arg(long, value_name = "NAME")]
+        to: String,
+        /// Someone who looks on
+        #[arg(long, value_name = "NAME")]
+        with: Vec<String>,
+        /// A piece that must be done first
+        #[arg(long, value_name = "PIECE", value_delimiter = ',')]
+        after: Vec<i64>,
+        /// What to do, or - to read it from stdin
+        #[arg(allow_hyphen_values = true)]
+        text: String,
+    },
+    /// The piece's branch goes into the project's
+    Merge { piece: i64 },
+    /// The piece ends without being done
+    Drop { piece: i64, why: String },
+    /// Your piece's own branch; prints the folder to change files in
+    Branch,
+    /// Your piece is done, with one line on what there is now
+    Done { result: String },
 }
 
 pub fn main() -> Result<()> {
@@ -79,6 +111,32 @@ pub fn main() -> Result<()> {
             let body = text.map(given).transpose()?;
             act(json!({ "do": "solve", "result": result, "title": title, "section": section, "body": body }))?;
             print("solved\n")
+        }
+        Command::Hire { name, role, stay } => {
+            act(json!({ "do": "hire", "name": name, "role": role, "stay": stay }))?;
+            print(&format!("{name} is here\n"))
+        }
+        Command::Start { title, to, with, after, text } => {
+            let body = given(text)?;
+            let start =
+                json!({ "do": "start", "title": title, "body": body, "owner": to, "helpers": with, "after": after });
+            print(&format!("piece {}\n", act(start)?))
+        }
+        Command::Merge { piece } => {
+            act(json!({ "do": "merge", "work": piece }))?;
+            print("merged\n")
+        }
+        Command::Drop { piece, why } => {
+            act(json!({ "do": "drop", "work": piece, "result": why }))?;
+            print("dropped\n")
+        }
+        Command::Branch => {
+            act(json!({ "do": "branch" }))?;
+            print(&format!("{}\n", Session::from_env()?.post("/folder", None)?))
+        }
+        Command::Done { result } => {
+            act(json!({ "do": "done", "result": result }))?;
+            print("done\n")
         }
     }
 }

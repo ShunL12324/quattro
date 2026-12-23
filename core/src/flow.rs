@@ -2,7 +2,7 @@
 
 use crate::contract::*;
 use crate::model::{self, Who};
-use crate::store::{SessionInfo, Store, Tx, Wake};
+use crate::store::{Ready, SessionInfo, Store, Tx, Wake, Why};
 
 /// What a new project's posts can be filed under (the app shows these in its own language).
 const SECTIONS: [&str; 5] = ["Feature", "Issue", "Design", "Discussion", "Question"];
@@ -20,11 +20,18 @@ impl From<rusqlite::Error> for Error {
     }
 }
 
+impl From<anyhow::Error> for Error {
+    fn from(e: anyhow::Error) -> Self {
+        Self::Broken(e)
+    }
+}
+
 pub fn refuse(code: Refusal, message: impl Into<String>) -> Error {
     Error::Refused(Refused { code, message: message.into() })
 }
 
-/// Does what is asked, once: the same key again gets the first answer.
+/// Does what is asked, once: the same key again gets the first answer. (What a piece's owner and moderator
+/// do with its branch is in `pieces`.)
 pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
     let key = request.key.trim();
     if key.is_empty() {
@@ -34,10 +41,7 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
         if let Some(did) = tx.answered(key)? {
             return Ok(did);
         }
-        let me = match who {
-            Who::Boss => None,
-            Who::Session(id) => Some(tx.session(id)?.ok_or_else(|| refuse(Refusal::Unknown, "this session is over"))?),
-        };
+        let me = asking(tx, who)?;
         let id = match &request.act {
             Act::Project { path } => {
                 only_boss(&me)?;
@@ -54,15 +58,7 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
             }
             Act::Solve { post, result, title, section, body } => {
                 moderates(tx, &me, post.0)?;
-                if let Some(body) = body {
-                    say(tx, key, me.as_ref(), post.0, None, body)?;
-                }
-                if title.is_some() || section.is_some() {
-                    let title = title.clone().map_or_else(|| the_post(tx, post.0).map(|p| p.title), Ok)?;
-                    name_post(tx, post.0, &title, section.as_deref())?;
-                }
-                tx.close_post(post.0, Some(&one_line(result)?))?;
-                post.0
+                solve(tx, key, me.as_ref(), post.0, (result, title.as_deref(), section.as_deref(), body.as_deref()))?
             }
             Act::Join { .. }
             | Act::Seen { .. }
@@ -73,19 +69,38 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
             | Act::Withdraw { .. }
             | Act::Member { .. }
             | Act::Leave { .. } => return Err(refuse(Refusal::Invalid, "this comes with step 3")),
-            Act::Start { .. }
-            | Act::Branch { .. }
-            | Act::Done { .. }
-            | Act::Merge { .. }
-            | Act::Drop { .. }
-            | Act::Hire { .. } => {
-                return Err(refuse(Refusal::Invalid, "pieces of work come with step 2"));
+            Act::Start { post, title, body, owner, helpers, after } => {
+                moderates(tx, &me, post.0)?;
+                start(tx, key, me.as_ref(), post.0, (title, body), (owner, helpers), after)?
+            }
+            Act::Hire { post, name, role, stay } => {
+                moderates(tx, &me, post.0)?;
+                hire(tx, post.0, name, role, *stay)?
+            }
+            Act::Drop { work, result } => {
+                let piece = the_work(tx, work.0)?;
+                moderates(tx, &me, piece.post.0)?;
+                not_over(&piece)?;
+                tx.forget(work.0)?;
+                finish(tx, &piece, &one_line(result)?, (false, true))?;
+                work.0
+            }
+            Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } => {
+                return Err(refuse(Refusal::Invalid, "this needs the project's folder"));
             }
         };
         let did = Did { rev: tx.rev, id: Id(id) };
         tx.answer(key, did.clone())?;
         Ok(did)
     })
+}
+
+/// The session that asks; `None`: the boss.
+pub fn asking(tx: &Tx, who: Who) -> Result<Option<SessionInfo>, Error> {
+    match who {
+        Who::Boss => Ok(None),
+        Who::Session(id) => tx.session(id)?.map(Some).ok_or_else(|| refuse(Refusal::Unknown, "this session is over")),
+    }
 }
 
 fn only_boss(me: &Option<SessionInfo>) -> Result<(), Error> {
@@ -96,7 +111,32 @@ fn the_post(tx: &Tx, id: i64) -> Result<Post, Error> {
     tx.post(id)?.ok_or_else(|| refuse(Refusal::NotFound, format!("no post {id}")))
 }
 
-fn moderates(tx: &Tx, me: &Option<SessionInfo>, post: i64) -> Result<(), Error> {
+pub fn the_work(tx: &Tx, id: i64) -> Result<Work, Error> {
+    tx.work(id)?.ok_or_else(|| refuse(Refusal::NotFound, format!("no piece of work {id}")))
+}
+
+fn not_over(work: &Work) -> Result<(), Error> {
+    if work.state == WorkState::Done {
+        return Err(refuse(Refusal::Conflict, format!("piece {} is done; more to do is a new piece", work.id.0)));
+    }
+    Ok(())
+}
+
+/// The piece, when the session is its owner's and can do something about it.
+pub fn owns(tx: &Tx, me: &Option<SessionInfo>, work: i64) -> Result<Work, Error> {
+    let piece = the_work(tx, work)?;
+    if !me.as_ref().is_some_and(|me| me.post == piece.post.0 && me.member == piece.owner.0) {
+        return Err(refuse(Refusal::NotAllowed, format!("only the owner of piece {work} does this")));
+    }
+    not_over(&piece)?;
+    if piece.state == WorkState::Waiting {
+        let message = format!("piece {work} waits for others; you are woken when it can start");
+        return Err(refuse(Refusal::Conflict, message));
+    }
+    Ok(piece)
+}
+
+pub fn moderates(tx: &Tx, me: &Option<SessionInfo>, post: i64) -> Result<(), Error> {
     let there = the_post(tx, post)?;
     match me {
         Some(me) if me.post == post && there.moderator.0 == me.member => Ok(()),
@@ -112,7 +152,7 @@ fn text(s: &str) -> Result<&str, Error> {
 }
 
 /// A text for one line: its line breaks become spaces.
-fn one_line(s: &str) -> Result<String, Error> {
+pub fn one_line(s: &str) -> Result<String, Error> {
     Ok(text(s)?.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
@@ -138,41 +178,212 @@ fn new_post(tx: &Tx, key: &str, project: i64, body: &str) -> Result<i64, Error> 
     }
     let (post, moderator) = tx.add_post(key, project, &model::plain_line(body, 120), body)?;
     let session = tx.session_in(post, moderator)?;
-    tx.add_wake(session, None)?;
+    tx.add_wake(session, None, Why::Said, true)?;
     Ok(post)
 }
 
 fn say(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, parent: Option<i64>, body: &str) -> Result<i64, Error> {
     let there = the_post(tx, post)?;
-    let body = text(body)?;
     let answered = match parent {
         Some(id) => Some(tx.comment(id)?.ok_or_else(|| refuse(Refusal::NotFound, format!("no comment {id}")))?),
         None => None,
     };
-    if answered.as_ref().is_some_and(|c| c.post.0 != post) {
+    if answered.is_some_and(|c| c.post.0 != post) {
         return Err(refuse(Refusal::Invalid, format!("comment {} is in another post", parent.unwrap_or(0))));
     }
-    if let Some(me) = me {
-        if me.post != post {
-            return Err(refuse(Refusal::NotAllowed, "you are in another post"));
+    let Some(me) = me else {
+        let id = speak(tx, key, None, post, parent, body)?;
+        if there.state == PostState::Done {
+            tx.close_post(post, None)?;
         }
-        // it answers what woke it unless it says otherwise
-        let turn = tx.open_turn(me.id)?;
-        let parent = match (parent, turn) {
-            (None, Some(turn)) => tx.woken_by(turn)?,
-            _ => parent,
-        };
-        return Ok(tx.add_comment(key, post, parent, (Some(me.member), turn), body)?);
+        tx.count_anew(post)?;
+        return Ok(id);
+    };
+    if me.post != post {
+        return Err(refuse(Refusal::NotAllowed, "you are in another post"));
     }
-    let id = tx.add_comment(key, post, parent, (None, None), body)?;
-    if there.state == PostState::Done {
-        tx.close_post(post, None)?;
+    // it answers what woke it unless it says otherwise
+    let parent = match (parent, tx.open_turn(me.id)?) {
+        (None, Some((turn, _))) => tx.woken_by(turn)?,
+        _ => parent,
+    };
+    speak(tx, key, Some(me), post, parent, body)
+}
+
+/// The comment, and those it wakes.
+fn speak(
+    tx: &Tx,
+    key: &str,
+    me: Option<&SessionInfo>,
+    post: i64,
+    parent: Option<i64>,
+    body: &str,
+) -> Result<i64, Error> {
+    let turn = me.map_or(Ok(None), |me| tx.open_turn(me.id))?.map(|t| t.0);
+    let id = tx.add_comment(key, post, parent, (me.map(|m| m.member), turn), text(body)?)?;
+    for member in woken(tx, me.map(|m| m.member), post, parent, body)? {
+        wake(tx, post, member, id, Why::Said, me.is_none())?;
     }
-    // whoever the boss answers, else the moderator
-    let member = answered.and_then(|c| c.author).unwrap_or(there.moderator);
-    let session = tx.session_in(post, member.0)?;
-    tx.add_wake(session, Some(id))?;
     Ok(id)
+}
+
+/// Who a comment wakes: whoever it names, but for its author; else, when it is the boss's, whom it answers.
+fn woken(tx: &Tx, author: Option<i64>, post: i64, parent: Option<i64>, body: &str) -> Result<Vec<i64>, Error> {
+    let names = model::named(body);
+    let there = tx.members_of(post)?;
+    let named: Vec<i64> =
+        there.iter().filter(|m| names.contains(&m.name) && Some(m.id.0) != author).map(|m| m.id.0).collect();
+    if !named.is_empty() || author.is_some() {
+        return Ok(named);
+    }
+    let answered = match parent {
+        // the comment that is a piece of work: its owner; any other: its author
+        Some(id) => match tx.work(id)? {
+            Some(piece) => Some(piece.owner),
+            None => tx.comment(id)?.and_then(|c| c.author),
+        },
+        None => None,
+    };
+    Ok(vec![answered.unwrap_or(the_post(tx, post)?.moderator).0])
+}
+
+/// The member is to look at the comment. An owner who said that its piece is done is at it again.
+fn wake(tx: &Tx, post: i64, member: i64, comment: i64, why: Why, boss: bool) -> Result<(), Error> {
+    if let Some(piece) = tx.about(comment)?.map_or(Ok(None), |w| tx.work(w))?
+        && piece.state == WorkState::Review
+        && piece.owner.0 == member
+    {
+        tx.set_done(piece.id.0, None)?;
+    }
+    let session = tx.session_in(post, member)?;
+    Ok(tx.add_wake(session, Some(comment), why, boss)?)
+}
+
+type Solved<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Option<&'a str>);
+
+fn solve(
+    tx: &Tx,
+    key: &str,
+    me: Option<&SessionInfo>,
+    post: i64,
+    (result, title, section, body): Solved,
+) -> Result<i64, Error> {
+    let open: Vec<String> =
+        tx.works(post)?.iter().filter(|w| w.state != WorkState::Done).map(|w| w.id.0.to_string()).collect();
+    if !open.is_empty() {
+        let message = format!("not done yet: piece {}; merge or drop what is left first", open.join(", "));
+        return Err(refuse(Refusal::Conflict, message));
+    }
+    if let Some(body) = body {
+        // it answers what woke the moderator; what ends a piece's turn is about the whole post
+        let turn = me.map_or(Ok(None), |me| tx.open_turn(me.id))?;
+        let parent = match turn {
+            Some((turn, None)) => tx.woken_by(turn)?,
+            _ => None,
+        };
+        speak(tx, key, me, post, parent, body)?;
+    }
+    if title.is_some() || section.is_some() {
+        let title = title.map_or_else(|| the_post(tx, post).map(|p| p.title), |t| Ok(t.to_string()))?;
+        name_post(tx, post, &title, section)?;
+    }
+    tx.close_post(post, Some(&one_line(result)?))?;
+    Ok(post)
+}
+
+/// The member of the post, or of the project, with this name.
+fn member_called(tx: &Tx, there: &[Member], post: &Post, name: &str) -> Result<i64, Error> {
+    let name = name.trim().trim_start_matches('@').to_lowercase();
+    let Some(member) = there.iter().find(|m| m.name == name) else {
+        let known: Vec<&str> = there.iter().filter(|m| m.id != post.moderator).map(|m| &*m.name).collect();
+        let known = if known.is_empty() { "nobody yet, hire someone".into() } else { known.join(", ") };
+        return Err(refuse(Refusal::NotFound, format!("no member {name}; there are: {known}")));
+    };
+    if member.id == post.moderator {
+        let name = tx.member(post.moderator.0)?.map(|m| m.name).unwrap_or_default();
+        return Err(refuse(Refusal::Invalid, format!("{name} moderates: the pieces are for others")));
+    }
+    Ok(member.id.0)
+}
+
+fn start(
+    tx: &Tx,
+    key: &str,
+    me: Option<&SessionInfo>,
+    post: i64,
+    (title, body): (&str, &str),
+    (owner, helpers): (&str, &[String]),
+    after: &[Id],
+) -> Result<i64, Error> {
+    let there = the_post(tx, post)?;
+    if there.state == PostState::Done {
+        return Err(refuse(Refusal::Conflict, "this post is solved"));
+    }
+    let (title, body, members) = (one_line(title)?, text(body)?, tx.members_of(post)?);
+    let owner = member_called(tx, &members, &there, owner)?;
+    let mut looking_on = Vec::new();
+    for name in helpers {
+        let helper = member_called(tx, &members, &there, name)?;
+        if helper != owner && !looking_on.contains(&helper) {
+            looking_on.push(helper);
+        }
+    }
+    let mut first: Vec<Id> = Vec::new();
+    for id in after {
+        if the_work(tx, id.0)?.post.0 != post {
+            return Err(refuse(Refusal::Invalid, format!("piece {} is in another post", id.0)));
+        }
+        if !first.contains(id) {
+            first.push(*id);
+        }
+    }
+    let turn = me.map_or(Ok(None), |me| tx.open_turn(me.id))?.map(|t| t.0);
+    // (whoever it names is not woken: its owner is, when it can start)
+    let id = tx.add_comment(key, post, None, (me.map(|m| m.member), turn), body)?;
+    tx.add_work(id, post, &title, owner, &looking_on, &first)?;
+    if the_work(tx, id)?.state == WorkState::Doing {
+        wake(tx, post, owner, id, Why::Starts, false)?;
+    }
+    Ok(id)
+}
+
+fn hire(tx: &Tx, post: i64, name: &str, role: &str, stay: bool) -> Result<i64, Error> {
+    let project = the_post(tx, post)?.project.0;
+    let (name, role) = (name.trim(), one_line(role)?);
+    if !model::is_name(name) {
+        let message = "a name is one lowercase word of letters, digits and -, up to 24, and starts with a letter";
+        return Err(refuse(Refusal::Invalid, message));
+    }
+    if tx.name_taken(project, name)? {
+        return Err(refuse(Refusal::Conflict, format!("{name} is taken in this project; choose another name")));
+    }
+    let there = tx.members_of(post)?;
+    let form = model::free_form(&there.iter().map(|m| &*m.form).collect::<Vec<_>>());
+    Ok(tx.add_member(project, (!stay).then_some(post), (name, form), &role)?)
+}
+
+/// The piece ends, and those that waited only for it start. `how`: merged, dropped.
+fn finish(tx: &Tx, work: &Work, result: &str, how: (bool, bool)) -> Result<(), Error> {
+    for next in tx.close_work(work, result, how)? {
+        wake(tx, next.post.0, next.owner.0, next.id.0, Why::Starts, false)?;
+    }
+    Ok(())
+}
+
+/// The owner says that the piece is done. `review`: it has a branch to merge first.
+pub fn done(tx: &Tx, work: &Work, result: &str, review: bool) -> Result<(), Error> {
+    let result = one_line(result)?;
+    if review {
+        tx.set_done(work.id.0, Some(&result))?;
+    } else {
+        finish(tx, work, &result, (false, false))?;
+    }
+    wake(tx, work.post.0, the_post(tx, work.post.0)?.moderator.0, work.id.0, Why::Done, false)
+}
+
+/// The piece's branch is in.
+pub fn merged(tx: &Tx, work: &Work) -> Result<(), Error> {
+    finish(tx, work, work.result.as_deref().unwrap_or_default(), (true, false))
 }
 
 fn name_post(tx: &Tx, post: i64, title: &str, section: Option<&str>) -> Result<i64, Error> {
@@ -193,33 +404,47 @@ fn name_post(tx: &Tx, post: i64, title: &str, section: Option<&str>) -> Result<i
 pub struct Given {
     pub turn: i64,
     pub session: SessionInfo,
+    /// The piece the run is about; `None`: the post itself.
+    pub work: Option<i64>,
     pub wakes: Vec<Wake>,
 }
 
-pub fn begin(tx: &Tx, session: i64) -> rusqlite::Result<Option<Given>> {
-    let Some(session) = tx.session(session)? else { return Ok(None) };
-    let wakes = tx.waiting(session.id)?;
-    let turn = tx.add_turn(&session)?;
-    Ok(Some(Given { turn, session, wakes }))
+pub fn begin(tx: &Tx, ready: &Ready) -> rusqlite::Result<Option<Given>> {
+    let Some(session) = tx.session(ready.session)? else { return Ok(None) };
+    let wakes = tx.waiting(session.id, ready.work)?;
+    let turn = tx.add_turn(&session, ready.work)?;
+    Ok(Some(Given { turn, session, work: ready.work, wakes }))
 }
 
-/// What came for a session while it runs; the run has it from now on.
+/// What came for a session while it runs, about the same thing; the run has it from now on. The rest
+/// waits for the next run.
 pub fn take(tx: &Tx, session: i64) -> rusqlite::Result<Option<Given>> {
-    let (Some(info), Some(turn)) = (tx.session(session)?, tx.open_turn(session)?) else { return Ok(None) };
-    let wakes = tx.waiting(session)?;
+    let (Some(info), Some((turn, work))) = (tx.session(session)?, tx.open_turn(session)?) else { return Ok(None) };
+    let wakes = tx.waiting(session, work)?;
     if wakes.is_empty() {
         return Ok(None);
     }
-    tx.claim(session, turn)?;
-    Ok(Some(Given { turn, session: info, wakes }))
+    tx.claim(session, work, turn)?;
+    Ok(Some(Given { turn, session: info, work, wakes }))
 }
 
 /// The run is over. `unread`: wake-ups it had taken but could not pass on.
-pub fn end(store: &Store, session: i64, turn: i64, unread: &[i64], error: Option<&str>) -> rusqlite::Result<()> {
+pub fn end(store: &Store, session: i64, turn: i64, unread: &[i64], error: Option<&str>) -> Result<(), Error> {
     store.write(|tx| {
         let Some(session) = tx.session(session)? else { return Ok(()) };
+        let work = tx.open_turn(session.id)?.and_then(|t| t.1);
         tx.give_back(unread)?;
-        tx.end_turn(&session, turn, error)
+        tx.end_turn(&session, turn, error)?;
+        // a piece that nobody goes on with is the moderator's to look at
+        if let Some(work) = work.map_or(Ok(None), |w| tx.work(w))?
+            && work.state == WorkState::Doing
+            && !session.moderates
+            && !tx.in_hand(work.id.0)?
+        {
+            let moderator = the_post(tx, session.post)?.moderator;
+            wake(tx, session.post, moderator.0, work.id.0, Why::Stuck, false)?;
+        }
+        Ok(())
     })
 }
 
@@ -270,6 +495,33 @@ mod tests {
         fn start(&self) -> Vec<Given> {
             schedule::start(&self.store, 3).unwrap()
         }
+    }
+
+    #[test]
+    fn a_session_knows_only_what_its_conversation_was_told() {
+        let b = bench();
+        let post = b.post();
+        let run = b.start().remove(0);
+        let id = run.session.id;
+        let seen = |work| b.store.write(|tx| tx.seen(id, work)).unwrap();
+        let tell = |comment| b.store.write(|tx| tx.set_seen(id, None, comment)).unwrap();
+        // the engine never had it
+        tell(0);
+        end(&b.store, id, run.turn, &[], Some("no engine")).unwrap();
+        assert_eq!(seen(None), None);
+
+        let run = b.start().remove(0);
+        tell(0);
+        b.store.write(|tx| tx.handed_over((id, run.turn), "one", 0, "")).unwrap();
+        b.store.write(|tx| tx.set_seen(id, Some(7), 9)).unwrap();
+        b.store.write(|tx| tx.handed_over((id, run.turn), "one", 5, "")).unwrap();
+        assert_eq!((seen(None), seen(Some(7))), (Some(0), Some(9)));
+        // its conversation was gone: another one, told only of the post itself
+        b.store.write(|tx| tx.handed_over((id, run.turn), "two", 0, "")).unwrap();
+        assert_eq!((seen(None), seen(Some(7))), (Some(0), None));
+        end(&b.store, id, run.turn, &[], Some("it broke")).unwrap();
+        assert_eq!(seen(None), Some(0), "told, whatever came of it");
+        assert_eq!(b.see(post).rows.session.len(), 1);
     }
 
     fn solve(post: i64, result: &str) -> Act {
@@ -488,5 +740,338 @@ mod tests {
             b.boss(key, say(post, None, "next"));
         }
         assert_eq!(b.see(post).rows.session[0].tokens, Tokens { input: 2, cached: 200, output: 12 });
+    }
+
+    // ---------------------------------------------------------------- pieces of work
+
+    /// A post whose moderator runs, with kai (standing) and rex (a helper) there.
+    struct Split {
+        b: Bench,
+        post: i64,
+        moderator: Who,
+        turn: i64,
+    }
+
+    fn split() -> Split {
+        let b = bench();
+        let post = b.post();
+        let given = b.start().remove(0);
+        let s = Split { b, post, moderator: Who::Session(given.session.id), turn: given.turn };
+        s.ask(Act::Hire { post: Id(post), name: "kai".into(), role: "backend".into(), stay: true });
+        s.ask(Act::Hire { post: Id(post), name: "rex".into(), role: "tests".into(), stay: false });
+        s
+    }
+
+    impl Split {
+        fn by(&self, who: Who, what: Act) -> Id {
+            act(&self.b.store, who, &ask(&crate::store::random(), what)).unwrap().id
+        }
+
+        fn ask(&self, what: Act) -> Id {
+            self.by(self.moderator, what)
+        }
+
+        fn piece(&self, title: &str, owner: &str, after: &[Id]) -> Id {
+            self.ask(Act::Start {
+                post: Id(self.post),
+                title: title.into(),
+                body: format!("Do it, and ask @rex about {title}."),
+                owner: owner.into(),
+                helpers: vec!["@rex".into(), "kai".into()],
+                after: after.to_vec(),
+            })
+        }
+
+        /// The moderator's run ends, so that its wake-ups show.
+        fn rest(&self) {
+            let Who::Session(id) = self.moderator else { return };
+            end(&self.b.store, id, self.turn, &[], None).unwrap();
+        }
+
+        /// Who has something waiting: name, why, about which piece.
+        fn waiting(&self) -> Vec<(String, Why, Option<i64>)> {
+            self.b
+                .store
+                .write(|tx| {
+                    let mut all = Vec::new();
+                    for r in tx.ready()? {
+                        let member = tx.session(r.session)?.unwrap().member;
+                        let name = tx.member(member)?.unwrap().name;
+                        all.extend(tx.waiting(r.session, r.work)?.iter().map(|w| (name.clone(), w.why, r.work)));
+                    }
+                    Ok::<_, rusqlite::Error>(all)
+                })
+                .unwrap()
+        }
+
+        /// The run that starts for the member.
+        fn run(&self, name: &str) -> Given {
+            let given = self.b.store.write(|tx| {
+                for r in tx.ready()? {
+                    let member = tx.session(r.session)?.unwrap().member;
+                    if tx.member(member)?.unwrap().name == name {
+                        return begin(tx, &r);
+                    }
+                }
+                Ok(None)
+            });
+            given.unwrap().unwrap()
+        }
+
+        fn end(&self, given: &Given, error: Option<&str>) {
+            end(&self.b.store, given.session.id, given.turn, &[], error).unwrap();
+        }
+
+        fn work(&self, id: Id) -> Work {
+            self.b.see(self.post).rows.work.into_iter().find(|w| w.id == id).unwrap()
+        }
+
+        fn done(&self, id: Id, review: bool) {
+            self.b.store.write(|tx| done(tx, &the_work(tx, id.0)?, "It works", review)).unwrap();
+        }
+    }
+
+    fn is(name: &str, why: Why, work: Option<Id>) -> (String, Why, Option<i64>) {
+        (name.into(), why, work.map(|w| w.0))
+    }
+
+    #[test]
+    fn a_piece_goes_from_its_start_to_the_next() {
+        let s = split();
+        let first = s.piece("Store", "@kai", &[]);
+        let second = s.piece("Tests", "rex", &[first, first]);
+        s.rest();
+        // its owner alone, whoever its text names; the second one waits
+        assert_eq!(s.waiting(), [is("kai", Why::Starts, Some(first))]);
+        let w = s.work(second);
+        assert_eq!((w.state, &w.after[..], w.helpers.len()), (WorkState::Waiting, &[first][..], 1));
+        let helpers: Vec<Id> = s.work(first).helpers;
+        assert_eq!(helpers, [w.owner], "an owner does not look on");
+        assert_eq!(s.b.see(s.post).rows.post[0].work, [WorkState::Doing, WorkState::Waiting]);
+
+        let kai = s.run("kai");
+        let session = s.b.see(s.post).rows.session.into_iter().find(|x| x.id.0 == kai.session.id).unwrap();
+        assert_eq!((session.state, session.work), (SessionState::Working, Some(first)));
+        // what it says hangs below its piece and wakes nobody
+        let said = s.by(Who::Session(kai.session.id), say(s.post, None, "Done, tests pass"));
+        assert_eq!(s.work(first).last.unwrap().text, "Done, tests pass");
+        assert!(s.waiting().is_empty());
+        assert_eq!(s.b.see(s.post).rows.comment.iter().find(|c| c.id == said).unwrap().parent, Some(first));
+
+        s.done(first, true);
+        let w = s.work(first);
+        assert_eq!((w.state, w.result.as_deref()), (WorkState::Review, Some("It works")));
+        s.end(&kai, None);
+        assert_eq!(s.waiting(), [is("vic", Why::Done, Some(first))]);
+        // not while a piece is open
+        assert_eq!(s.b.code(s.moderator, solve(s.post, "r")), Refusal::Conflict);
+
+        let vic = s.run("vic");
+        s.b.store.write(|tx| merged(tx, &the_work(tx, first.0)?)).unwrap();
+        s.end(&vic, None);
+        assert_eq!(s.waiting(), [is("rex", Why::Starts, Some(second))]);
+        let rex = s.run("rex");
+        s.done(second, false);
+        s.end(&rex, None);
+        assert_eq!(s.waiting(), [is("vic", Why::Done, Some(second))]);
+        // the answer that ends the post is on the post itself, not below the last piece
+        s.run("vic");
+        s.ask(Act::Solve {
+            post: Id(s.post),
+            result: "Both".into(),
+            title: None,
+            section: None,
+            body: Some("All there".into()),
+        });
+        let rows = s.b.see(s.post).rows;
+        assert_eq!((rows.comment.last().unwrap().parent, rows.post[0].state), (None, PostState::Done));
+        assert_eq!(rows.post[0].work, [WorkState::Done, WorkState::Done]);
+    }
+
+    #[test]
+    fn who_a_comment_wakes() {
+        let s = split();
+        let piece = s.piece("Store", "kai", &[]);
+        let kai = s.run("kai");
+        let kais = s.by(Who::Session(kai.session.id), say(s.post, None, "Is it bytes?"));
+        s.end(&kai, None);
+        s.rest();
+        let vic = s.run("vic");
+        s.end(&vic, None);
+        let wakes = |parent: Option<Id>, body: &str| {
+            s.b.boss(&crate::store::random(), say(s.post, parent.map(|p| p.0), body));
+            let names: Vec<String> = s.waiting().into_iter().map(|w| w.0).collect();
+            for name in &names {
+                s.end(&s.run(name), None);
+            }
+            // (kai's runs end with the piece not done: the moderator hears of that)
+            while s.waiting().iter().any(|w| w.1 == Why::Stuck) {
+                s.end(&s.run("vic"), None);
+            }
+            names
+        };
+        assert_eq!(wakes(None, "Go on"), ["vic"]);
+        assert_eq!(wakes(Some(kais), "Characters"), ["kai"], "whose comment it answers");
+        assert_eq!(wakes(Some(piece), "In a file"), ["kai"], "the piece's owner, not the moderator who wrote it");
+        assert_eq!(wakes(Some(kais), "@rex which?"), ["rex"], "whom it names instead");
+        assert_eq!(wakes(None, "@kai and @rex: `@vic`"), ["kai", "rex"]);
+        assert_eq!(wakes(None, "@boss @nobody"), ["vic"]);
+        // a member: only whom it names, and never itself
+        s.b.boss("again", say(s.post, Some(kais.0), "Go on"));
+        let kai = s.run("kai");
+        s.by(Who::Session(kai.session.id), say(s.post, None, "I, @kai, ask @rex and @boss"));
+        assert_eq!(s.waiting(), [is("rex", Why::Said, Some(piece))]);
+    }
+
+    #[test]
+    fn a_standing_member_is_brought_in_by_its_name() {
+        let s = split();
+        s.rest();
+        let other = s.b.boss("p2", Act::Post { project: Id(s.b.project), body: "Another".into(), origin: None }).id.0;
+        let named = s.b.boss("s2", say(other, None, "@kai @rex look")).id.0;
+        let rows = s.b.see(other).rows;
+        // (rex is there for the first post only)
+        assert_eq!((rows.session.len(), rows.session[1].state), (2, SessionState::Queued));
+        assert_eq!(s.waiting().last(), Some(&("kai".into(), Why::Said, None)), "{named}");
+    }
+
+    #[test]
+    fn a_run_is_about_one_piece() {
+        let s = split();
+        let (first, second) = (s.piece("Store", "kai", &[]), s.piece("Tests", "kai", &[]));
+        let kai = s.run("kai");
+        assert_eq!((kai.work, kai.wakes.len()), (Some(first.0), 1));
+        s.b.boss("a", say(s.post, Some(second.0), "And this"));
+        s.b.boss("b", say(s.post, Some(first.0), "And that"));
+        // on the way it gets only what is about the first
+        let more = s.b.store.write(|tx| take(tx, kai.session.id)).unwrap().unwrap();
+        assert_eq!((more.work, more.wakes.len()), (Some(first.0), 1));
+        assert!(s.b.store.write(|tx| take(tx, kai.session.id)).unwrap().is_none());
+        s.end(&kai, None);
+        let next = s.run("kai");
+        assert_eq!((next.work, next.wakes.len()), (Some(second.0), 2));
+    }
+
+    #[test]
+    fn a_piece_that_nobody_goes_on_with_comes_to_the_moderator() {
+        let s = split();
+        let piece = s.piece("Store", "kai", &[]);
+        s.rest();
+        // someone was asked: it goes on
+        let kai = s.run("kai");
+        s.by(Who::Session(kai.session.id), say(s.post, None, "@rex which file?"));
+        s.end(&kai, None);
+        assert_eq!(s.waiting(), [is("rex", Why::Said, Some(piece))]);
+        // the one asked names nobody
+        s.end(&s.run("rex"), None);
+        assert_eq!(s.waiting(), [is("vic", Why::Stuck, Some(piece))]);
+        let vic = s.run("vic");
+        s.by(s.moderator, say(s.post, None, "@kai go on"));
+        s.end(&vic, None);
+        // a run that breaks is tried again; the second time the moderator hears of it
+        s.end(&s.run("kai"), Some("broke"));
+        assert_eq!(s.waiting(), [is("kai", Why::Said, Some(piece))]);
+        s.end(&s.run("kai"), Some("broke"));
+        assert_eq!(s.waiting(), [is("vic", Why::Stuck, Some(piece))]);
+        let failed = s.b.see(s.post).rows.session.into_iter().find(|x| x.id.0 == kai.session.id).unwrap();
+        assert_eq!((failed.state, failed.error.as_deref()), (SessionState::Failed, Some("broke")));
+    }
+
+    #[test]
+    fn a_piece_to_be_merged_is_under_way_again_when_its_owner_is_woken() {
+        let s = split();
+        let piece = s.piece("Store", "kai", &[]);
+        let kai = s.run("kai");
+        s.done(piece, true);
+        s.end(&kai, None);
+        s.by(s.moderator, say(s.post, Some(piece.0), "@rex look"));
+        assert_eq!(s.work(piece).state, WorkState::Review);
+        s.by(s.moderator, say(s.post, Some(piece.0), "@kai one more thing"));
+        let w = s.work(piece);
+        assert_eq!((w.state, w.result), (WorkState::Doing, None));
+        // done stays done
+        s.done(piece, false);
+        s.by(s.moderator, say(s.post, Some(piece.0), "@kai and?"));
+        assert_eq!(s.work(piece).state, WorkState::Done);
+        let kai = Who::Session(kai.session.id);
+        let over = s.b.store.write(|tx| owns(tx, &asking(tx, kai)?, piece.0).map(drop));
+        assert!(matches!(over, Err(Error::Refused(r)) if r.code == Refusal::Conflict));
+    }
+
+    #[test]
+    fn a_dropped_piece_ends_for_all_but_the_moderator() {
+        let s = split();
+        let first = s.piece("Store", "kai", &[]);
+        let second = s.piece("Tests", "rex", &[first]);
+        let kai = s.run("kai");
+        s.b.boss("more", say(s.post, Some(first.0), "@kai @rex and?"));
+        s.ask(Act::Drop { work: first, result: "Not needed".into() });
+        assert_eq!(s.b.store.write(|tx| tx.to_stop()).unwrap(), [kai.session.id]);
+        s.end(&kai, None);
+        s.rest();
+        assert_eq!(s.waiting(), [is("rex", Why::Starts, Some(second))]);
+        let w = s.work(first);
+        assert_eq!((w.state, w.result.as_deref()), (WorkState::Done, Some("Not needed")));
+        assert_eq!(s.b.code(s.moderator, Act::Drop { work: first, result: "r".into() }), Refusal::Conflict);
+    }
+
+    #[test]
+    fn after_forty_runs_a_post_waits_for_the_boss() {
+        let s = split();
+        let piece = s.piece("Store", "kai", &[]);
+        s.rest();
+        for _ in 0..model::MOST_TURNS - 1 {
+            let name = s.waiting().remove(0).0;
+            let run = s.run(&name);
+            if name == "vic" {
+                s.by(s.moderator, say(s.post, Some(piece.0), "@kai go on"));
+            }
+            s.end(&run, None);
+        }
+        assert!(s.waiting().is_empty());
+        let halted =
+            |s: &Split| s.b.see(s.post).rows.session.iter().filter(|x| x.state == SessionState::Halted).count();
+        assert_eq!(halted(&s), 1);
+        s.b.boss("on", say(s.post, None, "Go on"));
+        assert_eq!((halted(&s), s.waiting().len()), (0, 2));
+    }
+
+    #[test]
+    fn what_is_refused() {
+        let s = split();
+        let piece = s.piece("Store", "kai", &[]);
+        let waits = s.piece("Tests", "rex", &[piece]);
+        let kai = Who::Session(s.run("kai").session.id);
+        let hire = |name: &str| Act::Hire { post: Id(s.post), name: name.into(), role: "x".into(), stay: false };
+        let start = |owner: &str, after: Vec<Id>| Act::Start {
+            post: Id(s.post),
+            title: "t".into(),
+            body: "b".into(),
+            owner: owner.into(),
+            helpers: vec![],
+            after,
+        };
+        for (who, what, code) in [
+            (s.moderator, hire("Two words"), Refusal::Invalid),
+            (s.moderator, hire("kai"), Refusal::Conflict),
+            (kai, hire("mia"), Refusal::NotAllowed),
+            (Who::Boss, start("kai", vec![]), Refusal::NotAllowed),
+            (kai, start("kai", vec![]), Refusal::NotAllowed),
+            (s.moderator, start("nobody", vec![]), Refusal::NotFound),
+            (s.moderator, start("vic", vec![]), Refusal::Invalid),
+            (s.moderator, start("kai", vec![Id(999)]), Refusal::NotFound),
+            (kai, Act::Drop { work: piece, result: "r".into() }, Refusal::NotAllowed),
+        ] {
+            assert_eq!(s.b.code(who, what.clone()), code, "{what:?}");
+        }
+        let owns = |who: Who, work: Id| match s.b.store.write(|tx| owns(tx, &asking(tx, who)?, work.0).map(drop)) {
+            Ok(()) => None,
+            Err(Error::Refused(r)) => Some(r.code),
+            Err(e) => panic!("{e:?}"),
+        };
+        assert_eq!((owns(kai, piece), owns(s.moderator, piece)), (None, Some(Refusal::NotAllowed)));
+        s.b.boss("s", say(s.post, Some(waits.0), "@rex early"));
+        let rex = Who::Session(s.run("rex").session.id);
+        assert_eq!(owns(rex, waits), Some(Refusal::Conflict), "it waits for another");
     }
 }
