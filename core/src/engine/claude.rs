@@ -81,8 +81,8 @@ impl Engine for Claude {
 }
 
 impl Claude {
-    async fn program(&self) -> Result<PathBuf> {
-        path::find("claude", path::user().await).context("Claude Code is not installed (no `claude` on PATH)")
+    fn program(path: &std::ffi::OsStr) -> Result<PathBuf> {
+        path::find("claude", path).context("Claude Code is not installed (no `claude` on PATH)")
     }
 
     /// Gives the message to the conversation, or starts one with everything. Returns its id and where
@@ -99,7 +99,7 @@ impl Claude {
         let cwd = job.cwd.clone();
         tokio::task::spawn_blocking(move || config::trust(&cwd)).await??;
         let mut path = vec![job.bin.clone()];
-        path.extend(std::env::split_paths(path::user().await));
+        path.extend(std::env::split_paths(&path::user("claude").await));
         let (settings, changed) = config::write_settings(job, &std::env::join_paths(path)?.to_string_lossy())?;
         let rules = job.dir.join("rules.md");
         std::fs::write(&rules, &job.rules)?;
@@ -128,8 +128,9 @@ impl Claude {
     }
 
     async fn claude(&self, cwd: &Path, args: &[String]) -> Result<String> {
-        let mut cmd = tokio::process::Command::new(self.program().await?);
-        cmd.args(args).current_dir(cwd).env("PATH", path::user().await);
+        let path = path::user("claude").await;
+        let mut cmd = tokio::process::Command::new(Self::program(&path)?);
+        cmd.args(args).current_dir(cwd).env("PATH", path);
         // Claude Code's own background process may start with this: nothing of a Quattro may stick to it
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("QUATTRO_")) {
             cmd.env_remove(k);
@@ -154,7 +155,7 @@ impl Claude {
     /// The message as given on the command line; a long one, or one with line breaks for a batch file
     /// (cmd.exe takes none in an argument), is read from a file instead.
     async fn inline(&self, job: &Job, text: &str) -> Result<String> {
-        let batch = self.program().await?.extension().is_some_and(|e| {
+        let batch = Self::program(&path::user("claude").await)?.extension().is_some_and(|e| {
             let e = e.to_ascii_lowercase();
             e == "cmd" || e == "bat"
         });

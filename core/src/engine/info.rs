@@ -1,7 +1,6 @@
 //! Installed engines, their sign-in state and the models they actually offer.
 
 use std::future::Future;
-use std::path::Path;
 use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -86,14 +85,12 @@ async fn info(engine: Engine, models: impl Future<Output = Result<Vec<String>>>)
     }
 }
 
-async fn program(name: &str) -> Result<std::path::PathBuf> {
-    path::find(name, path::user().await).with_context(|| format!("{name} is not installed"))
-}
-
-async fn command(program: &Path, args: &[&str]) -> Command {
+async fn command(name: &str, args: &[&str]) -> Result<Command> {
+    let path = path::user(name).await;
+    let program = path::find(name, &path).with_context(|| format!("{name} is not installed"))?;
     let mut cmd = Command::new(program);
     cmd.args(args)
-        .env("PATH", path::user().await)
+        .env("PATH", path)
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -104,7 +101,7 @@ async fn command(program: &Path, args: &[&str]) -> Command {
     }
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000);
-    cmd
+    Ok(cmd)
 }
 
 struct Probe {
@@ -113,8 +110,8 @@ struct Probe {
 }
 
 impl Probe {
-    async fn new(program: &Path, args: &[&str]) -> Result<Self> {
-        let mut child = command(program, args).await.spawn()?;
+    async fn new(name: &str, args: &[&str]) -> Result<Self> {
+        let mut child = command(name, args).await?.spawn()?;
         let lines = BufReader::new(child.stdout.take().context("no stdout")?).lines();
         Ok(Self { child, lines })
     }
@@ -145,7 +142,7 @@ impl Probe {
 }
 
 async fn codex_models() -> Result<Vec<String>> {
-    let mut server = Probe::new(&program("codex").await?, &["app-server"]).await?;
+    let mut server = Probe::new("codex", &["app-server"]).await?;
     server.rpc(1, "initialize", codex::hello()).await?;
     server.send(json!({"method":"initialized"})).await?;
     let account = server.rpc(2, "account/read", json!({"refreshToken":false})).await?;
@@ -179,14 +176,13 @@ fn ordered(mut models: Vec<(bool, String)>) -> Vec<String> {
 }
 
 async fn claude() -> Result<Vec<String>> {
-    let exe = program("claude").await?;
-    let out = command(&exe, &["auth", "status", "--json"]).await.output().await?;
+    let out = command("claude", &["auth", "status", "--json"]).await?.output().await?;
     let auth: Value = serde_json::from_slice(&out.stdout).context("Claude could not report its sign-in state")?;
     if auth["loggedIn"] != true {
         bail!("Sign in with claude auth login");
     }
     let mut probe =
-        Probe::new(&exe, &["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
+        Probe::new("claude", &["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
             .await?;
     probe.send(json!({"type":"control_request","request_id":"models","request":{"subtype":"list_models"}})).await?;
     let reply = probe

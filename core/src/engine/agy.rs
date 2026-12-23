@@ -81,7 +81,7 @@ impl Agy {
         if let Some(c) = &self.command {
             return Ok(c.clone());
         }
-        let agy = path::find("agy", path::user().await).context(NOT_INSTALLED)?;
+        let agy = path::find("agy", &path::user("agy").await).context(NOT_INSTALLED)?;
         Ok(vec![agy.into(), "acp".into(), "--dangerously-skip-permissions".into()])
     }
 
@@ -95,7 +95,7 @@ impl Agy {
         report: &(dyn Fn(Report) + Send + Sync),
     ) -> Result<(Held, Talk)> {
         let mut dirs = vec![job.bin.clone()];
-        dirs.extend(std::env::split_paths(path::user().await));
+        dirs.extend(std::env::split_paths(&path::user("agy").await));
         let env = [
             ("PATH", std::env::join_paths(dirs)?),
             ("QUATTRO_FORUM_URL", job.url.clone().into()),
@@ -153,9 +153,10 @@ pub async fn info() -> EngineInfo {
 
 /// As `agy models` lists them: its own default first.
 async fn models() -> Result<Vec<String>> {
-    let agy = path::find("agy", path::user().await).context(NOT_INSTALLED)?;
+    let path = path::user("agy").await;
+    let agy = path::find("agy", &path).context(NOT_INSTALLED)?;
     let mut cmd = tokio::process::Command::new(agy);
-    cmd.arg("models").env("PATH", path::user().await).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    cmd.arg("models").env("PATH", path).stdin(std::process::Stdio::null()).kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let out = tokio::time::timeout(LIST, cmd.output()).await;

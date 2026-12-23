@@ -81,12 +81,14 @@ impl Engine for Codex {
 impl Codex {
     async fn launch(&self, job: &Job) -> Result<Held> {
         std::fs::create_dir_all(&job.dir)?;
-        let user_path = path::user().await;
+        let user_path = path::user("codex").await;
         let command = match &self.command {
             Some(cmd) => cmd.clone(),
-            None => vec![path::find("codex", user_path).context("Codex is not installed")?.into(), "app-server".into()],
+            None => {
+                vec![path::find("codex", &user_path).context("Codex is not installed")?.into(), "app-server".into()]
+            }
         };
-        let path = std::env::join_paths(std::iter::once(job.bin.clone()).chain(std::env::split_paths(user_path)))?;
+        let path = std::env::join_paths(std::iter::once(job.bin.clone()).chain(std::env::split_paths(&user_path)))?;
         let env = [
             ("PATH", path),
             ("QUATTRO_FORUM_URL", job.url.clone().into()),
@@ -160,7 +162,9 @@ pub(super) fn hello() -> Value {
 async fn open(held: &mut Held, log: &mut Log, job: &Job, thread: Option<&str>) -> Result<(String, bool)> {
     log.call(held, 1, "initialize", hello()).await?.map_err(|e| anyhow!(e))?;
     held.give(r#"{"method":"initialized"}"#).await?;
-    let path = std::env::join_paths(std::iter::once(job.bin.clone()).chain(std::env::split_paths(path::user().await)))?;
+    let path = std::env::join_paths(
+        std::iter::once(job.bin.clone()).chain(std::env::split_paths(&path::user("codex").await)),
+    )?;
     let mut params = json!({"cwd":job.cwd,"developerInstructions":job.rules, "approvalPolicy":"never","sandbox":"danger-full-access",
         "config":{"shell_environment_policy":{"set":{"PATH":path.to_string_lossy(),"QUATTRO_FORUM_URL":job.url,"QUATTRO_FORUM_SESSION":job.token}}}});
     if let Some(model) = &job.model {
