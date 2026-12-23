@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
-const items = "button:enabled, input:enabled";
+const items = "button:not([disabled]), input:not([disabled])";
 
 /** The menu can grow a search field and results without closing or moving off screen. */
 export function Menu(p: { label: string; children: ReactNode; onClose?: () => void }) {
@@ -97,9 +97,11 @@ export function Menu(p: { label: string; children: ReactNode; onClose?: () => vo
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
+            if (e.key === "Escape" || e.key === "Tab") {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+              }
               close(true);
               return;
             }

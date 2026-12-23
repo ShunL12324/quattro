@@ -130,7 +130,7 @@ export function Writer(p: {
             <span key={file.id} title={file.name}>
               {file.src && <img src={file.src} alt="" />}
               <span className="clip">{file.name}</span>
-              <Tool icon="close" label={file.removeLabel ?? `Remove ${file.name}`} onClick={file.onRemove} />
+              <Tool icon="close" label={`${file.removeLabel ?? "Remove"} ${file.name}`} onClick={file.onRemove} />
             </span>
           ))}
         </div>
