@@ -110,7 +110,9 @@ const failed = (tests.testResults ?? []).flatMap((f) =>
 
 // ---- files changed on more than one of the branches that were merged
 const touched = {};
-for (const m of git("log", "--merges", "--format=%H", `${BASE}..HEAD`).split("\n").filter(Boolean))
+const merges = git("log", "--merges", "--format=%H", `${BASE}..HEAD`).split("\n").filter(Boolean);
+// (a merge of merges is a whole post)
+for (const m of merges.filter((m) => !git("log", "--merges", "--format=%H", `${m}^1..${m}^2`)))
   for (const f of git("diff", "--name-only", `${m}^1...${m}^2`).split("\n").filter(Boolean))
     touched[f] = (touched[f] ?? 0) + 1;
 

@@ -13,6 +13,7 @@ node app/scripts/bench/run.mjs next 2 --core path/to/quattro.exe
 | 2    | three parts in files of their own and a command on top: what working side by side saves                                  |
 | 3    | one change; the boss asks about it after 45 s, and for something unrelated after 90 s                                    |
 | 4    | four large parts that share nothing and a command on top, 18 minutes for one session; the boss breaks in at 60 and 180 s |
+| 5    | the same shape as 4, other parts (written while the way pieces come together was changed; 4 was not looked at)           |
 
 - `tasks/` is what the boss writes, word for word. `checks/` are tests the agents never see; they run on what is in
   the project's folder at the end, together with `pnpm check`. `pass` needs both.
