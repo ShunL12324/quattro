@@ -21,7 +21,7 @@ export function PostGroup(p: { title: string; count: number; tone: Tone; childre
       <h3>
         {p.title} <small>{p.count}</small>
       </h3>
-      {p.children}
+      {p.tone === "asking" ? <div className="waiting-posts">{p.children}</div> : p.children}
       {p.more}
     </section>
   );
