@@ -25,6 +25,7 @@ function makePost(overrides: Partial<Post> & { id: Id; n: number; state: PostSta
     moderator: 1,
     origin: null,
     joined: null,
+    error: null,
     result: null,
     last: null,
     news: false,

@@ -106,6 +106,9 @@ alter table turn add column stop integer not null default 0;
 alter table wake add column cut integer not null default 0;
 -- whose the conversation is
 alter table session add column engine text;
+update session set engine = 'claude' where engine_ref is not null;
+-- (what was said before is not new)
+update post set seen_at = active_at;
 ";
 
 /// Each brings the data from the version before (its place in the list) to the next.
@@ -148,10 +151,19 @@ pub struct SessionInfo {
     pub post: i64,
     pub member: i64,
     pub token: String,
+    /// Its conversation, and whose that is: not its member's engine when that was changed since.
     pub engine_ref: Option<String>,
+    pub engine: Engine,
     pub told: Option<String>,
     /// It is the post's moderator's.
     pub moderates: bool,
+}
+
+impl SessionInfo {
+    /// The conversation, if a new run on `engine` goes on with it.
+    pub fn talk_on(&self, engine: Engine) -> Option<&str> {
+        self.engine_ref.as_deref().filter(|_| self.engine == engine)
+    }
 }
 
 /// A wake-up and what it is about (`None`: the post itself).
@@ -404,16 +416,18 @@ fn engine_name(engine: Engine) -> &'static str {
     ENGINES.iter().find(|e| e.0 == engine).map_or("claude", |e| e.1)
 }
 
+fn engine_called(name: &str) -> Engine {
+    ENGINES.iter().find(|e| e.1 == name).map_or(Engine::Claude, |e| e.0)
+}
+
 fn member(r: &Row) -> rusqlite::Result<Member> {
-    let engine: String = r.get(5)?;
-    let engine = ENGINES.iter().find(|e| e.1 == engine).map_or(Engine::Claude, |e| e.0);
     Ok(Member {
         id: r.get(0)?,
         rev: r.get(1)?,
         project: r.get(2)?,
         name: r.get(3)?,
         form: r.get(4)?,
-        engine,
+        engine: engine_called(&r.get::<_, String>(5)?),
         model: r.get(6)?,
         role: r.get(8)?,
         left: r.get(9)?,
@@ -1216,10 +1230,8 @@ impl Tx<'_> {
     }
 
     pub fn session(&self, id: i64) -> Sql<Option<SessionInfo>> {
-        // (a member that runs on another engine now starts a new conversation there)
-        let sql = "select s.id, s.post, s.member, s.token,
-                case when ifnull(s.engine, member.engine) = member.engine then s.engine_ref end,
-                s.told, s.member = post.moderator
+        let sql = "select s.id, s.post, s.member, s.token, s.engine_ref, s.told, s.member = post.moderator,
+                ifnull(s.engine, member.engine)
             from session s join post on post.id = s.post join member on member.id = s.member where s.id = ?1";
         self.one(sql, [id], |r| {
             Ok(SessionInfo {
@@ -1230,6 +1242,7 @@ impl Tx<'_> {
                 engine_ref: r.get(4)?,
                 told: r.get(5)?,
                 moderates: r.get(6)?,
+                engine: engine_called(&r.get::<_, String>(7)?),
             })
         })
     }
@@ -1424,6 +1437,7 @@ mod tests {
         assert_eq!((store.db.as_str(), store.token.as_str()), ("d", "t"));
         let rows = store.sync(&Watch { post: Some(Id(1)), ..Watch::default() }).unwrap().rows;
         assert_eq!((rows.comment.len(), rows.session[0].state, rows.work.len()), (1, SessionState::Queued, 0));
+        assert_eq!(rows.post[0].seen_at, Some(rows.post[0].active_at), "nothing in it is new");
         assert_eq!(store.write(|tx| tx.ready()).unwrap().len(), 1);
     }
 }

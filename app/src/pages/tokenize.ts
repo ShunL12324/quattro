@@ -1,7 +1,9 @@
 // Message Markdown preprocessing lifted from apps/gui/src/features/chat/tokenize.ts:
 // lists end where forum text means them to, Windows paths keep their backslashes,
-// and @name / @boss mentions become mention: links the renderer draws via kit <Mention>.
+// @name / @boss mentions become mention: links, and #12 post references become post: links.
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const MENTION_RE = /(^|[^\w/])@([a-z][\w-]*)/g;
+const POST_REF_RE = /(!?\[[^\]]*\]\([^)]*\))|(^|[^\w/#])#([1-9]\d*)(?!\w)/g;
 
 /**
  * A line right after a list item that is not itself an item (and not indented) starts a new
@@ -50,16 +52,21 @@ function keepPathBackslashes(text: string): string {
   return out;
 }
 
-/** Turns @name and @boss into `mention:` links outside code spans and fenced code blocks. */
+/** Turns @name / @boss into `mention:` links and `#12` into `post:` links outside code spans and fences. */
 export function tokenize(text: string, names: ReadonlySet<string>): string {
   return text
     .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : keepPathBackslashes(part).replace(/(^|[^\w/])@([a-z][\w-]*)/g, (m, p: string, n: string) =>
-            names.has(n) || n === "boss" ? `${p}[@${n}](mention:${n})` : m,
-          ),
-    )
+    .map((part, i) => {
+      if (i % 2) return part;
+      const escaped = keepPathBackslashes(part);
+      const withPosts = escaped.replace(
+        POST_REF_RE,
+        (_match, existingLink: string | undefined, prefix: string | undefined, n: string | undefined) =>
+          existingLink !== undefined ? existingLink : `${prefix ?? ""}[#${n}](post:${n})`,
+      );
+      return withPosts.replace(MENTION_RE, (m, p: string, n: string) =>
+        names.has(n) || n === "boss" ? `${p}[@${n}](mention:${n})` : m,
+      );
+    })
     .join("");
 }

@@ -1,22 +1,28 @@
-// Post page (Step 2): pieces of work as folded lines and open plates interleaved with ordinary
-// comment trees in id order, piece reply writers, sidebar people + progress steps + branch changes,
-// and direct jump/highlight to `#c<commentId>` (including unfolding a folded piece).
+// Post page (Step 3): pieces of work as folded lines and open plates interleaved with ordinary
+// comment trees in id order, questions & one-click answering (`Ask`), splitting off any comment
+// into a new post (`另开一帖`), related `PostLink`s, `#12` links, post menu (stop / resume / join),
+// fresh marks on new comments & folded pieces, attachments, and `#c<id>` jump/highlight.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
-import type { Id, Member, Post as PostRowType, Work as WorkRowType } from "@quattro/contract";
+import type { Found, Id, Member, Ms, Post as PostRowType, Refusal, Work as WorkRowType } from "@quattro/contract";
 import {
+  Ask,
   Button,
   Change,
   Empty,
+  Hit,
+  Menu,
+  MenuItem,
   Page,
   Person,
   PostHead,
   PostLayout,
+  PostLink,
   Said,
+  Search,
   SideSection,
   Step,
   Tree,
   Work,
-  Writer,
 } from "@quattro/kit";
 import {
   createContext,
@@ -36,36 +42,51 @@ import {
   type CommentIndex,
   leavePost,
   memberFace,
+  openImage,
   openPost,
   type PendingComment,
   postDraftKey,
+  RefusedError,
   replyDraftKey,
   type Text,
   useActions,
   useChildCommentIds,
   useComment,
-  useDraft,
+  useCoreTarget,
+  useJoinedIntoPost,
   useJumpSeq,
   useMember,
   useNow,
+  useOpenedSeenAt,
   useOpenWorks,
   usePendingComments,
+  usePost,
   usePostByNumber,
   usePostCommentIndex,
+  usePostError,
   usePostSessionIds,
   usePostWorkIds,
   useProjectMembers,
+  useProjectPostGroups,
+  useProjectPostTitles,
+  useQuestion,
   useSession,
+  useSplitFromComment,
+  useSplitFromPost,
   useText,
   useWatchPost,
   useWork,
 } from "../hooks.tsx";
+import { Composer } from "./Composer.tsx";
 import {
   hasBranchChange,
+  isCommentFresh,
   personDoing,
   postHeadTitle,
   postMemberLight,
+  postTone,
   sumBranches,
+  workHasFresh,
   workLine,
   workOwnerLight,
 } from "./format.ts";
@@ -85,6 +106,16 @@ const LIT_DURATION_MS = 1800;
 const EMPTY_ID_SET: ReadonlySet<Id> = new Set();
 
 type WorkMeta = Pick<WorkRowType, "id" | "title" | "state" | "branch">;
+type CommentWriterTarget = { id: Id; mode: "reply" | "split" };
+
+interface MarkdownEnv {
+  projectId: Id;
+  postTitles: ReadonlyMap<number, string>;
+  onOpenPost: (n: number) => void;
+  fileUrl: (id: Id) => string;
+  onOpenImage: (src: string, alt: string) => void;
+  onOpenFile: (id: Id, name: string) => void;
+}
 
 function sameBranch(a: WorkRowType["branch"], b: WorkRowType["branch"]): boolean {
   if (a === b) return true;
@@ -115,6 +146,37 @@ function WorkIndexEntry({ workId, onReport }: { workId: Id; onReport: (meta: Wor
   }, [work, onReport]);
   return null;
 }
+
+const RelatedPostLink = memo(function RelatedPostLink({
+  projectId,
+  postId,
+  commentId,
+  why,
+  t,
+}: {
+  projectId: Id;
+  postId: Id;
+  commentId?: Id | null;
+  why?: string;
+  t: Text;
+}) {
+  const target = usePost(postId);
+  const handleOpen = useCallback(() => {
+    if (target) openPost(projectId, target.n, commentId ?? null);
+  }, [commentId, projectId, target]);
+
+  if (!target) return null;
+  return (
+    <PostLink
+      n={target.n}
+      title={target.title}
+      why={why}
+      tone={postTone(target.state)}
+      state={target.joined !== null ? t.post.joined : t.post.state[target.state]}
+      onOpen={handleOpen}
+    />
+  );
+});
 
 const SidebarPerson = memo(function SidebarPerson({
   post,
@@ -175,78 +237,175 @@ const SidebarStep = memo(function SidebarStep({
   return <Step title={work.title} stage={work.state} label={t.work.stage[work.state]} onOpen={handleOpen} />;
 });
 
-function InlineReplyWriter({
+const JoinCandidateHit = memo(function JoinCandidateHit({
   postId,
-  parentId,
+  text,
+  currentPostId,
   t,
-  onClose,
+  onPick,
 }: {
   postId: Id;
-  parentId: Id;
+  text?: string;
+  currentPostId: Id;
   t: Text;
-  onClose: () => void;
+  onPick: (targetId: Id) => void;
+}) {
+  const target = usePost(postId);
+  const handlePick = useCallback(() => {
+    if (target) onPick(target.id);
+  }, [onPick, target]);
+
+  if (!target || target.id === currentPostId || target.joined !== null) return null;
+  const line = text ?? target.result ?? target.last?.text ?? "";
+  return (
+    <Hit
+      n={target.n}
+      title={target.title}
+      text={line}
+      time={t.formatTime(target.active_at)}
+      tone={postTone(target.state)}
+      onOpen={handlePick}
+    />
+  );
+});
+
+/** Post actions menu in the top bar: stop or resume, and join into another post via inline search. */
+function PostMenu({
+  projectId,
+  post,
+  postError,
+  t,
+  onActionError,
+}: {
+  projectId: Id;
+  post: PostRowType;
+  postError: string | null;
+  t: Text;
+  onActionError: (code: Refusal | null) => void;
 }) {
   const actions = useActions();
-  const [draft, setDraft, clearDraft] = useDraft(replyDraftKey(postId, parentId));
+  const groups = useProjectPostGroups(projectId);
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [joinQuery, setJoinQuery] = useState("");
+  const [joinResult, setJoinResult] = useState<{ query: string; hits: Found[] } | null>(null);
 
-  const handleSend = useCallback(() => {
-    const body = draft.trim();
-    if (!body) return;
-    clearDraft();
-    onClose();
-    void actions.say(postId, parentId, body);
-  }, [actions, clearDraft, draft, onClose, parentId, postId]);
+  const trimmed = joinQuery.trim();
 
-  return (
-    <li>
-      <Writer
-        kind="reply"
-        face={bossFace(t)}
-        value={draft}
-        placeholder={t.post.replyPlaceholder}
-        sendLabel={t.post.send}
-        autoFocus
-        onChange={setDraft}
-        onSend={handleSend}
-        onEscape={onClose}
-      />
-    </li>
+  useEffect(() => {
+    if (!joinOpen || !trimmed) return;
+    const controller = new AbortController();
+    void actions
+      .find(projectId, trimmed, controller.signal)
+      .then((hits) => {
+        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setJoinResult({ query: trimmed, hits: [] });
+      });
+    return () => controller.abort();
+  }, [actions, joinOpen, projectId, trimmed]);
+
+  const handleClose = useCallback(() => {
+    setJoinOpen(false);
+    setJoinQuery("");
+    setJoinResult(null);
+  }, []);
+
+  const handleStop = useCallback(() => {
+    onActionError(null);
+    void actions.stop(post.id).catch((err) => {
+      onActionError(err instanceof RefusedError ? err.code : "conflict");
+    });
+  }, [actions, onActionError, post.id]);
+
+  const handleResume = useCallback(() => {
+    onActionError(null);
+    void actions.resume(post.id).catch((err) => {
+      onActionError(err instanceof RefusedError ? err.code : "conflict");
+    });
+  }, [actions, onActionError, post.id]);
+
+  const handleJoin = useCallback(
+    (intoId: Id) => {
+      onActionError(null);
+      void actions.join(post.id, intoId).catch((err) => {
+        onActionError(err instanceof RefusedError ? err.code : "conflict");
+      });
+    },
+    [actions, onActionError, post.id],
   );
-}
 
-/** Reply writer at the bottom of an open `Work` plate; answers that piece's comment with its own draft. */
-function WorkReplyWriter({ postId, workId, t }: { postId: Id; workId: Id; t: Text }) {
-  const actions = useActions();
-  const [draft, setDraft, clearDraft] = useDraft(replyDraftKey(postId, workId));
+  const canStop = post.state === "doing" || post.working.length > 0;
+  const canResume = post.state === "halted" || postError !== null;
+  const canJoin = post.joined === null;
 
-  const handleSend = useCallback(() => {
-    const body = draft.trim();
-    if (!body) return;
-    clearDraft();
-    void actions.say(postId, workId, body);
-  }, [actions, clearDraft, draft, postId, workId]);
+  const uniqueHits = useMemo(() => {
+    if (!trimmed || joinResult?.query !== trimmed) return [];
+    const seen = new Set<Id>();
+    const list: Found[] = [];
+    for (const h of joinResult.hits) {
+      if (h.post === post.id || seen.has(h.post)) continue;
+      seen.add(h.post);
+      list.push(h);
+    }
+    return list;
+  }, [joinResult, post.id, trimmed]);
+
+  const fallbackCandidates = useMemo(() => {
+    if (!joinOpen || trimmed) return [];
+    return [...groups.asking, ...groups.doing, ...groups.done].filter((id) => id !== post.id).slice(0, 8);
+  }, [groups, joinOpen, post.id, trimmed]);
+
+  if (!canStop && !canResume && !canJoin) return null;
 
   return (
-    <Writer
-      kind="reply"
-      face={bossFace(t)}
-      value={draft}
-      placeholder={t.work.replyPlaceholder}
-      sendLabel={t.post.send}
-      onChange={setDraft}
-      onSend={handleSend}
-    />
+    <Menu label={t.post.more} onClose={handleClose}>
+      {canStop && <MenuItem onClick={handleStop}>{t.post.stop}</MenuItem>}
+      {canResume && <MenuItem onClick={handleResume}>{t.post.resume}</MenuItem>}
+      {canJoin && (
+        <MenuItem keepOpen onClick={() => setJoinOpen(true)}>
+          {t.post.join}
+        </MenuItem>
+      )}
+      {joinOpen && (
+        <>
+          <Search value={joinQuery} placeholder={t.post.joinPlaceholder} onChange={setJoinQuery} />
+          {trimmed ? (
+            joinResult?.query === trimmed && uniqueHits.length === 0 ? (
+              <Empty>{t.home.noHits}</Empty>
+            ) : (
+              uniqueHits.map((h) => (
+                <JoinCandidateHit
+                  key={h.post}
+                  postId={h.post}
+                  text={h.text}
+                  currentPostId={post.id}
+                  t={t}
+                  onPick={handleJoin}
+                />
+              ))
+            )
+          ) : (
+            fallbackCandidates.map((id) => (
+              <JoinCandidateHit key={id} postId={id} currentPostId={post.id} t={t} onPick={handleJoin} />
+            ))
+          )}
+        </>
+      )}
+    </Menu>
   );
 }
 
 function PendingSaid({
   pending,
   memberNames,
+  mdEnv,
   t,
   onRetry,
 }: {
   pending: PendingComment;
   memberNames: ReadonlySet<string>;
+  mdEnv: MarkdownEnv;
   t: Text;
   onRetry: (key: string) => void;
 }) {
@@ -266,7 +425,7 @@ function PendingSaid({
           : undefined
       }
     >
-      <Markdown body={pending.body} members={memberNames} youLabel={t.boss} />
+      <Markdown body={pending.body} members={memberNames} youLabel={t.boss} {...mdEnv} />
     </Said>
   );
 }
@@ -281,7 +440,10 @@ function WorkingLatestSaid({
   tag,
   time,
   lit,
+  fresh,
   reply,
+  split,
+  extra,
   replies,
   fallbackNow,
   children,
@@ -292,7 +454,10 @@ function WorkingLatestSaid({
   tag?: string;
   time: string;
   lit: boolean;
+  fresh?: boolean;
   reply?: { label: string; onClick: () => void };
+  split?: { label: string; onClick: () => void };
+  extra?: ReactNode;
   replies?: ReactNode;
   fallbackNow: string;
   children: ReactNode;
@@ -308,7 +473,10 @@ function WorkingLatestSaid({
       time={time}
       now={nowLine?.trim() || fallbackNow}
       lit={lit}
+      fresh={fresh}
       reply={reply}
+      split={split}
+      extra={extra}
       replies={replies}
     >
       {children}
@@ -317,54 +485,96 @@ function WorkingLatestSaid({
 }
 
 interface CommentNodeProps {
+  projectId: Id;
   post: PostRowType;
   commentId: Id;
   /** True for the root comment of an open `Work` (the piece already has its own reply writer below the tree). */
   isWorkRoot?: boolean;
   memberNames: ReadonlySet<string>;
+  mdEnv: MarkdownEnv;
   workingSet: ReadonlySet<Id>;
   latestByAuthor: ReadonlyMap<Id, Id>;
   pendingByParent: ReadonlyMap<Id | null, readonly PendingComment[]>;
   openSet: ReadonlySet<Id>;
+  openedSeenAt: Ms | null | undefined;
   litId: Id | null;
-  replyingTo: Id | null;
+  commentWriter: CommentWriterTarget | null;
   onExpandHidden: (hiddenIds: readonly Id[]) => void;
-  onToggleReply: (id: Id) => void;
-  onCloseReply: () => void;
+  onToggleWriter: (id: Id, mode: "reply" | "split") => void;
+  onCloseWriter: () => void;
   onRetry: (key: string) => void;
   t: Text;
 }
 
 const CommentNode = memo(function CommentNode({
+  projectId,
   post,
   commentId,
   isWorkRoot,
   memberNames,
+  mdEnv,
   workingSet,
   latestByAuthor,
   pendingByParent,
   openSet,
+  openedSeenAt,
   litId,
-  replyingTo,
+  commentWriter,
   onExpandHidden,
-  onToggleReply,
-  onCloseReply,
+  onToggleWriter,
+  onCloseWriter,
   onRetry,
   t,
 }: CommentNodeProps) {
+  const actions = useActions();
   const comment = useComment(commentId);
   const author = useMember(comment?.author ?? null);
   const childIds = useChildCommentIds(post.id, commentId);
+  const question = useQuestion(commentId);
+  const splitPostIds = useSplitFromComment(commentId);
+  const [pickError, setPickError] = useState<Refusal | null>(null);
 
   const handleReplyClick = useCallback(() => {
-    onToggleReply(commentId);
-  }, [commentId, onToggleReply]);
+    onToggleWriter(commentId, "reply");
+  }, [commentId, onToggleWriter]);
+
+  const handleSplitClick = useCallback(() => {
+    onToggleWriter(commentId, "split");
+  }, [commentId, onToggleWriter]);
+
+  const handlePickOption = useCallback(
+    (at: number) => {
+      if (!question) return;
+      setPickError(null);
+      void actions.answer(question.id, at, null).catch((err) => {
+        setPickError(err instanceof RefusedError ? err.code : "conflict");
+      });
+    },
+    [actions, question],
+  );
+
+  const handleReplySubmit = useCallback(
+    (body: string) => actions.say(post.id, commentId, body),
+    [actions, commentId, post.id],
+  );
+
+  const handleSplitSubmit = useCallback(
+    (body: string) => actions.split(projectId, body, { post: post.id, comment: commentId }),
+    [actions, commentId, post.id, projectId],
+  );
+
+  const handleAnswerTextSubmit = useCallback(
+    (body: string) => (question ? actions.answer(question.id, null, body) : Promise.resolve()),
+    [actions, question],
+  );
 
   if (!comment) return null;
 
+  const isOpenQuestion = question?.state === "open";
   const isWorking = comment.author !== null && workingSet.has(comment.author);
-  const light =
-    comment.author === null
+  const light = isOpenQuestion
+    ? "ask"
+    : comment.author === null
       ? "done"
       : isWorking
         ? "work"
@@ -374,9 +584,11 @@ const CommentNode = memo(function CommentNode({
   const face = comment.author === null ? bossFace(t) : memberFace(author, light);
   const tag = comment.author !== null && comment.author === post.moderator ? t.moderator : undefined;
   const isWorkingLatest = isWorking && comment.author !== null && latestByAuthor.get(comment.author) === comment.id;
+  const fresh = openedSeenAt !== undefined && isCommentFresh(comment, openedSeenAt);
 
   const pendingHere = pendingByParent.get(commentId) ?? [];
-  const isReplyingHere = !isWorkRoot && replyingTo === commentId;
+  const isReplyingHere = !isWorkRoot && commentWriter?.id === commentId && commentWriter.mode === "reply";
+  const isSplittingHere = commentWriter?.id === commentId && commentWriter.mode === "split";
 
   const shownChildIds: Id[] = [];
   const hiddenChildIds: Id[] = [];
@@ -385,7 +597,12 @@ const CommentNode = memo(function CommentNode({
     else hiddenChildIds.push(cid);
   }
 
-  const hasReplies = hiddenChildIds.length > 0 || shownChildIds.length > 0 || pendingHere.length > 0 || isReplyingHere;
+  const hasReplies =
+    hiddenChildIds.length > 0 ||
+    shownChildIds.length > 0 ||
+    pendingHere.length > 0 ||
+    isReplyingHere ||
+    isSplittingHere;
   let repliesNode: ReactNode = undefined;
   if (hasReplies) {
     repliesNode = (
@@ -398,32 +615,101 @@ const CommentNode = memo(function CommentNode({
         {shownChildIds.map((cid) => (
           <CommentNode
             key={cid}
+            projectId={projectId}
             post={post}
             commentId={cid}
             memberNames={memberNames}
+            mdEnv={mdEnv}
             workingSet={workingSet}
             latestByAuthor={latestByAuthor}
             pendingByParent={pendingByParent}
             openSet={openSet}
+            openedSeenAt={openedSeenAt}
             litId={litId}
-            replyingTo={replyingTo}
+            commentWriter={commentWriter}
             onExpandHidden={onExpandHidden}
-            onToggleReply={onToggleReply}
-            onCloseReply={onCloseReply}
+            onToggleWriter={onToggleWriter}
+            onCloseWriter={onCloseWriter}
             onRetry={onRetry}
             t={t}
           />
         ))}
         {pendingHere.map((p) => (
-          <PendingSaid key={p.key} pending={p} memberNames={memberNames} t={t} onRetry={onRetry} />
+          <PendingSaid key={p.key} pending={p} memberNames={memberNames} mdEnv={mdEnv} t={t} onRetry={onRetry} />
         ))}
-        {isReplyingHere && <InlineReplyWriter postId={post.id} parentId={commentId} t={t} onClose={onCloseReply} />}
+        {isReplyingHere && (
+          <li>
+            <Composer
+              kind="reply"
+              draftKey={replyDraftKey(post.id, commentId)}
+              placeholder={t.post.replyPlaceholder}
+              sendLabel={t.post.send}
+              autoFocus
+              optimistic
+              onSubmit={handleReplySubmit}
+              onSubmitted={onCloseWriter}
+              onEscape={onCloseWriter}
+              t={t}
+            />
+          </li>
+        )}
+        {isSplittingHere && (
+          <li>
+            <Composer
+              kind="reply"
+              draftKey={null}
+              placeholder={t.post.splitPlaceholder}
+              sendLabel={t.post.split}
+              autoFocus
+              allowEmpty
+              onSubmit={handleSplitSubmit}
+              onSubmitted={onCloseWriter}
+              onEscape={onCloseWriter}
+              t={t}
+            />
+          </li>
+        )}
+      </>
+    );
+  }
+
+  const showAsk = isOpenQuestion || (question?.state === "answered" && question.picked !== null);
+  let extraNode: ReactNode = undefined;
+  if (showAsk || pickError || splitPostIds.length > 0) {
+    extraNode = (
+      <>
+        {showAsk && question && (
+          <Ask
+            options={question.options}
+            best={question.best !== null ? { at: question.best, label: t.post.best } : undefined}
+            picked={question.picked !== null ? { at: question.picked, label: t.post.picked } : undefined}
+            closed={!isOpenQuestion}
+            writer={
+              isOpenQuestion ? (
+                <Composer
+                  kind="reply"
+                  draftKey={replyDraftKey(post.id, question.id)}
+                  placeholder={t.post.answerPlaceholder}
+                  sendLabel={t.post.send}
+                  onSubmit={handleAnswerTextSubmit}
+                  t={t}
+                />
+              ) : undefined
+            }
+            onPick={handlePickOption}
+          />
+        )}
+        {pickError && <p role="alert">{t.refusal[pickError]}</p>}
+        {splitPostIds.map((spId) => (
+          <RelatedPostLink key={spId} projectId={projectId} postId={spId} why={t.post.splitWhy} t={t} />
+        ))}
       </>
     );
   }
 
   const reply = isWorkRoot ? undefined : { label: t.post.reply, onClick: handleReplyClick };
-  const body = <Markdown body={comment.body} members={memberNames} youLabel={t.boss} />;
+  const split = { label: t.post.split, onClick: handleSplitClick };
+  const body = <Markdown body={comment.body} members={memberNames} youLabel={t.boss} {...mdEnv} />;
 
   if (isWorkingLatest && comment.author !== null) {
     return (
@@ -434,7 +720,10 @@ const CommentNode = memo(function CommentNode({
         tag={tag}
         time={t.formatDateTime(comment.created_at)}
         lit={litId === comment.id}
+        fresh={fresh}
         reply={reply}
+        split={split}
+        extra={extraNode}
         replies={repliesNode}
         fallbackNow={t.post.working}
       >
@@ -450,7 +739,10 @@ const CommentNode = memo(function CommentNode({
       tag={tag}
       time={t.formatDateTime(comment.created_at)}
       lit={litId === comment.id}
+      fresh={fresh}
       reply={reply}
+      split={split}
+      extra={extraNode}
       replies={repliesNode}
     >
       {body}
@@ -463,44 +755,51 @@ const CommentNode = memo(function CommentNode({
  * to this piece's subtree so folded pieces never count in the open set.
  */
 function WorkBody({
+  projectId,
   post,
   workId,
   index,
   memberNames,
+  mdEnv,
   workingSet,
   pendingByParent,
+  openedSeenAt,
   focusId,
   litId,
-  replyingTo,
-  onToggleReply,
-  onCloseReply,
+  commentWriter,
+  onToggleWriter,
+  onCloseWriter,
   onRetry,
   t,
 }: {
+  projectId: Id;
   post: PostRowType;
   workId: Id;
   index: CommentIndex;
   memberNames: ReadonlySet<string>;
+  mdEnv: MarkdownEnv;
   workingSet: ReadonlySet<Id>;
   pendingByParent: ReadonlyMap<Id | null, readonly PendingComment[]>;
+  openedSeenAt: Ms | null | undefined;
   focusId: Id | null;
   litId: Id | null;
-  replyingTo: Id | null;
-  onToggleReply: (id: Id) => void;
-  onCloseReply: () => void;
+  commentWriter: CommentWriterTarget | null;
+  onToggleWriter: (id: Id, mode: "reply" | "split") => void;
+  onCloseWriter: () => void;
   onRetry: (key: string) => void;
   t: Text;
 }) {
+  const actions = useActions();
   const subtreeIds = useMemo(() => collectSubtreeIds(workId, index.childrenByParent), [workId, index.childrenByParent]);
 
   const pinnedIds = useMemo(() => {
     const list: Id[] = [workId];
-    if (replyingTo !== null && rootOf(replyingTo, index.parentOf) === workId) list.push(replyingTo);
+    if (commentWriter !== null && rootOf(commentWriter.id, index.parentOf) === workId) list.push(commentWriter.id);
     for (const parent of pendingByParent.keys()) {
       if (parent !== null && rootOf(parent, index.parentOf) === workId) list.push(parent);
     }
     return list;
-  }, [index.parentOf, pendingByParent, replyingTo, workId]);
+  }, [commentWriter, index.parentOf, pendingByParent, workId]);
 
   const [openState, setOpenState] = useState<{ open: ReadonlySet<Id>; maxId: Id }>(() => ({
     open: mergeOpenSet(initialOpenSet(subtreeIds, index.parentOf), {
@@ -535,33 +834,50 @@ function WorkBody({
     [index.childrenByParent],
   );
 
+  const handleWorkReplySubmit = useCallback(
+    (body: string) => actions.say(post.id, workId, body),
+    [actions, post.id, workId],
+  );
+
   return (
     <>
       <Tree>
         <CommentNode
+          projectId={projectId}
           post={post}
           commentId={workId}
           isWorkRoot
           memberNames={memberNames}
+          mdEnv={mdEnv}
           workingSet={workingSet}
           latestByAuthor={index.latestByAuthor}
           pendingByParent={pendingByParent}
           openSet={openSet}
+          openedSeenAt={openedSeenAt}
           litId={litId}
-          replyingTo={replyingTo}
+          commentWriter={commentWriter}
           onExpandHidden={handleExpandHidden}
-          onToggleReply={onToggleReply}
-          onCloseReply={onCloseReply}
+          onToggleWriter={onToggleWriter}
+          onCloseWriter={onCloseWriter}
           onRetry={onRetry}
           t={t}
         />
       </Tree>
-      <WorkReplyWriter postId={post.id} workId={workId} t={t} />
+      <Composer
+        kind="reply"
+        draftKey={replyDraftKey(post.id, workId)}
+        placeholder={t.work.replyPlaceholder}
+        sendLabel={t.post.send}
+        optimistic
+        onSubmit={handleWorkReplySubmit}
+        t={t}
+      />
     </>
   );
 }
 
 const WorkItem = memo(function WorkItem({
+  projectId,
   post,
   workId,
   open,
@@ -569,17 +885,20 @@ const WorkItem = memo(function WorkItem({
   memberById,
   index,
   memberNames,
+  mdEnv,
   workingSet,
   pendingByParent,
+  openedSeenAt,
   focusId,
   litId,
-  replyingTo,
+  commentWriter,
   onToggle,
-  onToggleReply,
-  onCloseReply,
+  onToggleWriter,
+  onCloseWriter,
   onRetry,
   t,
 }: {
+  projectId: Id;
   post: PostRowType;
   workId: Id;
   open: boolean;
@@ -587,14 +906,16 @@ const WorkItem = memo(function WorkItem({
   memberById: ReadonlyMap<Id, Member>;
   index: CommentIndex;
   memberNames: ReadonlySet<string>;
+  mdEnv: MarkdownEnv;
   workingSet: ReadonlySet<Id>;
   pendingByParent: ReadonlyMap<Id | null, readonly PendingComment[]>;
+  openedSeenAt: Ms | null | undefined;
   focusId: Id | null;
   litId: Id | null;
-  replyingTo: Id | null;
+  commentWriter: CommentWriterTarget | null;
   onToggle: (workId: Id) => void;
-  onToggleReply: (id: Id) => void;
-  onCloseReply: () => void;
+  onToggleWriter: (id: Id, mode: "reply" | "split") => void;
+  onCloseWriter: () => void;
   onRetry: (key: string) => void;
   t: Text;
 }) {
@@ -618,6 +939,8 @@ const WorkItem = memo(function WorkItem({
   const change = hasBranchChange(work.branch) ? (
     <Change files={t.work.files(work.branch.files)} added={work.branch.added} removed={work.branch.removed} />
   ) : undefined;
+  const fresh =
+    !open && openedSeenAt !== undefined && workHasFresh(index.latestMemberAtByRoot.get(work.id), openedSeenAt);
 
   return (
     <Work
@@ -626,23 +949,27 @@ const WorkItem = memo(function WorkItem({
       who={who}
       line={line}
       stage={work.state}
+      fresh={fresh}
       change={change}
       open={open}
       onToggle={handleToggle}
     >
       {open && (
         <WorkBody
+          projectId={projectId}
           post={post}
           workId={work.id}
           index={index}
           memberNames={memberNames}
+          mdEnv={mdEnv}
           workingSet={workingSet}
           pendingByParent={pendingByParent}
+          openedSeenAt={openedSeenAt}
           focusId={focusId}
           litId={litId}
-          replyingTo={replyingTo}
-          onToggleReply={onToggleReply}
-          onCloseReply={onCloseReply}
+          commentWriter={commentWriter}
+          onToggleWriter={onToggleWriter}
+          onCloseWriter={onCloseWriter}
           onRetry={onRetry}
           t={t}
         />
@@ -664,18 +991,24 @@ function PostContent({
 }) {
   const postId = post.id;
   const members = useProjectMembers(projectId);
+  const postTitles = useProjectPostTitles(projectId);
   const index = usePostCommentIndex(postId);
   const rootIds = useChildCommentIds(postId, null);
   const workIds = usePostWorkIds(postId);
   const pendingComments = usePendingComments(postId);
   const sessionIds = usePostSessionIds(postId);
+  const postError = usePostError(postId);
+  const splitFromPostIds = useSplitFromPost(postId);
+  const joinedIntoPostIds = useJoinedIntoPost(postId);
+  const openedSeenAt = useOpenedSeenAt(postId);
+  const coreTarget = useCoreTarget();
   const actions = useActions();
   const jumpSeq = useJumpSeq();
   const [storedOpenWorks, setStoredOpenWorks] = useOpenWorks(postId);
 
-  const [endDraft, setEndDraft, clearEndDraft] = useDraft(postDraftKey(postId));
-  const [replyingTo, setReplyingTo] = useState<Id | null>(null);
+  const [commentWriter, setCommentWriter] = useState<CommentWriterTarget | null>(null);
   const [litId, setLitId] = useState<Id | null>(null);
+  const [actionError, setActionError] = useState<Refusal | null>(null);
   const [sessionByMember, setSessionByMember] = useState<ReadonlyMap<Id, Id>>(() => new Map());
   const [workMetaById, setWorkMetaById] = useState<ReadonlyMap<Id, WorkMeta>>(() => new Map());
 
@@ -696,6 +1029,21 @@ function PostContent({
     }
     return map;
   }, [pendingComments]);
+
+  const mdEnv = useMemo<MarkdownEnv>(
+    () => ({
+      projectId,
+      postTitles,
+      onOpenPost: (n) => openPost(projectId, n),
+      fileUrl: (id) =>
+        coreTarget
+          ? `${coreTarget.url.replace(/\/+$/, "")}/file/${id}?token=${encodeURIComponent(coreTarget.token)}`
+          : `quattro:file/${id}`,
+      onOpenImage: openImage,
+      onOpenFile: (id, name) => void actions.openFile(id, name),
+    }),
+    [actions, coreTarget, postTitles, projectId],
+  );
 
   const allWorksLoaded =
     post.work.length === 0 ? true : workIds.length >= post.work.length && workIds.every((id) => workMetaById.has(id));
@@ -773,9 +1121,9 @@ function PostContent({
 
   const ordinaryPinnedIds = useMemo(() => {
     const list: Id[] = [];
-    if (replyingTo !== null) {
-      const r = rootOf(replyingTo, index.parentOf);
-      if (r !== null && !workIdSet.has(r)) list.push(replyingTo);
+    if (commentWriter !== null) {
+      const r = rootOf(commentWriter.id, index.parentOf);
+      if (r !== null && !workIdSet.has(r)) list.push(commentWriter.id);
     }
     for (const p of pendingComments) {
       if (p.parent !== null) {
@@ -784,7 +1132,7 @@ function PostContent({
       }
     }
     return list;
-  }, [index.parentOf, pendingComments, replyingTo, workIdSet]);
+  }, [commentWriter, index.parentOf, pendingComments, workIdSet]);
 
   const [openState, setOpenState] = useState<{ open: ReadonlySet<Id>; maxId: Id }>(() => ({
     open: mergeOpenSet(initialOpenSet(ordinaryIds, index.parentOf), {
@@ -904,20 +1252,15 @@ function PostContent({
     [index.childrenByParent],
   );
 
-  const handleToggleReply = useCallback((id: Id) => {
-    setReplyingTo((cur) => (cur === id ? null : id));
+  const handleToggleWriter = useCallback((id: Id, mode: "reply" | "split") => {
+    setCommentWriter((cur) => (cur && cur.id === id && cur.mode === mode ? null : { id, mode }));
   }, []);
 
-  const handleCloseReply = useCallback(() => {
-    setReplyingTo(null);
+  const handleCloseWriter = useCallback(() => {
+    setCommentWriter(null);
   }, []);
 
-  const handleSendEnd = useCallback(() => {
-    const body = endDraft.trim();
-    if (!body) return;
-    clearEndDraft();
-    void actions.say(postId, null, body);
-  }, [actions, clearEndDraft, endDraft, postId]);
+  const handleEndSubmit = useCallback((body: string) => actions.say(postId, null, body), [actions, postId]);
 
   const handleBack = useCallback(() => {
     leavePost(projectId);
@@ -932,8 +1275,15 @@ function PostContent({
   const hasAnyContent = segments.length > 0 || rootPending.length > 0;
   const moderatorSessionId = sessionByMember.get(post.moderator) ?? null;
 
+  const hasRelated =
+    post.origin !== null || post.joined !== null || splitFromPostIds.length > 0 || joinedIntoPostIds.length > 0;
+
   return (
-    <Page title={t.post.back} onBack={handleBack}>
+    <Page
+      title={t.post.back}
+      onBack={handleBack}
+      tools={<PostMenu projectId={projectId} post={post} postError={postError} t={t} onActionError={setActionError} />}
+    >
       {sessionIds.map((sid) => (
         <SessionIndexEntry key={sid} sessionId={sid} onReport={handleReportSession} />
       ))}
@@ -965,6 +1315,34 @@ function PostContent({
                 />
               </SideSection>
             )}
+            {hasRelated && (
+              <SideSection title={t.post.related}>
+                {post.origin && (
+                  <RelatedPostLink
+                    projectId={projectId}
+                    postId={post.origin.post}
+                    commentId={post.origin.comment}
+                    why={t.post.originWhy}
+                    t={t}
+                  />
+                )}
+                {post.joined !== null && (
+                  <RelatedPostLink projectId={projectId} postId={post.joined} why={t.post.joinedWhy} t={t} />
+                )}
+                {splitFromPostIds.map((spId) => (
+                  <RelatedPostLink key={`s-${spId}`} projectId={projectId} postId={spId} why={t.post.splitWhy} t={t} />
+                ))}
+                {joinedIntoPostIds.map((jpId) => (
+                  <RelatedPostLink
+                    key={`j-${jpId}`}
+                    projectId={projectId}
+                    postId={jpId}
+                    why={t.post.joinedFromWhy}
+                    t={t}
+                  />
+                ))}
+              </SideSection>
+            )}
           </>
         }
       >
@@ -977,7 +1355,20 @@ function PostContent({
           )}
           result={post.result ?? undefined}
         >
-          <Markdown body={post.body} members={memberNames} youLabel={t.boss} />
+          <Markdown body={post.body} members={memberNames} youLabel={t.boss} {...mdEnv} />
+          {post.origin && (
+            <RelatedPostLink
+              projectId={projectId}
+              postId={post.origin.post}
+              commentId={post.origin.comment}
+              why={t.post.originWhy}
+              t={t}
+            />
+          )}
+          {post.joined !== null && (
+            <RelatedPostLink projectId={projectId} postId={post.joined} why={t.post.joinedWhy} t={t} />
+          )}
+          {actionError && <p role="alert">{t.refusal[actionError]}</p>}
         </PostHead>
 
         {hasAnyContent ? (
@@ -987,6 +1378,7 @@ function PostContent({
                 return (
                   <WorkItem
                     key={`w-${seg.id}`}
+                    projectId={projectId}
                     post={post}
                     workId={seg.id}
                     open={effectiveOpenWorks.has(seg.id)}
@@ -994,14 +1386,16 @@ function PostContent({
                     memberById={memberById}
                     index={index}
                     memberNames={memberNames}
+                    mdEnv={mdEnv}
                     workingSet={workingSet}
                     pendingByParent={pendingByParent}
+                    openedSeenAt={openedSeenAt}
                     focusId={focusRoot === seg.id ? commentId : null}
                     litId={litId}
-                    replyingTo={replyingTo}
+                    commentWriter={commentWriter}
                     onToggle={handleToggleWork}
-                    onToggleReply={handleToggleReply}
-                    onCloseReply={handleCloseReply}
+                    onToggleWriter={handleToggleWriter}
+                    onCloseWriter={handleCloseWriter}
                     onRetry={actions.retry}
                     t={t}
                   />
@@ -1026,25 +1420,35 @@ function PostContent({
                   {shownRootIds.map((cid) => (
                     <CommentNode
                       key={cid}
+                      projectId={projectId}
                       post={post}
                       commentId={cid}
                       memberNames={memberNames}
+                      mdEnv={mdEnv}
                       workingSet={workingSet}
                       latestByAuthor={index.latestByAuthor}
                       pendingByParent={pendingByParent}
                       openSet={ordinaryOpenSet}
+                      openedSeenAt={openedSeenAt}
                       litId={litId}
-                      replyingTo={replyingTo}
+                      commentWriter={commentWriter}
                       onExpandHidden={handleExpandHidden}
-                      onToggleReply={handleToggleReply}
-                      onCloseReply={handleCloseReply}
+                      onToggleWriter={handleToggleWriter}
+                      onCloseWriter={handleCloseWriter}
                       onRetry={actions.retry}
                       t={t}
                     />
                   ))}
                   {attachPending &&
                     rootPending.map((p) => (
-                      <PendingSaid key={p.key} pending={p} memberNames={memberNames} t={t} onRetry={actions.retry} />
+                      <PendingSaid
+                        key={p.key}
+                        pending={p}
+                        memberNames={memberNames}
+                        mdEnv={mdEnv}
+                        t={t}
+                        onRetry={actions.retry}
+                      />
                     ))}
                 </Tree>
               );
@@ -1052,7 +1456,14 @@ function PostContent({
             {!appendPendingToLastTree && rootPending.length > 0 && (
               <Tree>
                 {rootPending.map((p) => (
-                  <PendingSaid key={p.key} pending={p} memberNames={memberNames} t={t} onRetry={actions.retry} />
+                  <PendingSaid
+                    key={p.key}
+                    pending={p}
+                    memberNames={memberNames}
+                    mdEnv={mdEnv}
+                    t={t}
+                    onRetry={actions.retry}
+                  />
                 ))}
               </Tree>
             )}
@@ -1061,14 +1472,14 @@ function PostContent({
           <Empty>{t.post.noComments}</Empty>
         )}
 
-        <Writer
+        <Composer
           kind="end"
-          face={bossFace(t)}
-          value={endDraft}
+          draftKey={postDraftKey(postId)}
           placeholder={t.post.endPlaceholder}
           sendLabel={t.post.send}
-          onChange={setEndDraft}
-          onSend={handleSendEnd}
+          optimistic
+          onSubmit={handleEndSubmit}
+          t={t}
         />
       </PostLayout>
     </Page>

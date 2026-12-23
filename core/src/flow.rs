@@ -267,6 +267,10 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
         let n = if from.joined.is_some() { from.n } else { to.n };
         return Err(refuse(Refusal::Conflict, format!("#{n} was joined to another post itself")));
     }
+    if me.is_some() && from.origin.as_ref().is_some_and(|o| o.post == to.id) {
+        let message = format!("this post was split off from #{} because it is another matter", to.n);
+        return Err(refuse(Refusal::Conflict, message));
+    }
     all_done(tx, post)?;
     tx.forget_post(post, me.map(|m| m.id))?;
     tx.join_post(post, into)?;
@@ -1492,6 +1496,10 @@ mod tests {
         ] {
             assert_eq!(s.b.code(who, what.clone()), code, "{what:?}");
         }
+        // its new moderator does not put it back; the boss may
+        let back = || Act::Join { post: told, into: Id(post) };
+        assert_eq!(s.b.code(theirs, back()), Refusal::Conflict);
+        s.b.boss("back", back());
         let split_off = s.b.store.write(|tx| tx.split_off(post)).unwrap();
         assert_eq!(split_off.len(), 4);
     }
@@ -1733,11 +1741,13 @@ mod tests {
         let b = bench();
         b.post();
         let run = b.start().remove(0);
-        let known = || b.store.write(|tx| tx.session(run.session.id)).unwrap().unwrap().engine_ref;
+        let session = || b.store.write(|tx| tx.session(run.session.id)).unwrap().unwrap();
         b.store.write(|tx| tx.handed_over((run.session.id, run.turn), (Engine::Claude, "one"), 0, "")).unwrap();
-        assert_eq!(known().as_deref(), Some("one"));
+        assert_eq!(session().talk_on(Engine::Claude), Some("one"));
         b.store.write(|tx| tx.set_member(run.session.member, "vic", "r", Engine::Agy, None)).unwrap();
-        assert_eq!(known(), None);
+        assert_eq!(session().talk_on(Engine::Agy), None);
+        // the old one is known still, to follow it to its end and to put it away
+        assert_eq!((session().engine, session().engine_ref.as_deref()), (Engine::Claude, Some("one")));
     }
 
     /// Whatever happens, an open post has somebody at work or queued, or a question, or it is halted for a
