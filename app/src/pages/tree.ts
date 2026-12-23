@@ -114,9 +114,9 @@ export function buildPostSegments(rootIds: readonly Id[], workIds: readonly Id[]
 }
 
 /**
- * Initial open pieces when opening a post (per contract/README.md):
- * a piece is folded unless the address points into it, or it is the only one not done, or it is
- * not done and the boss wrote in it.
+ * Initial open pieces when opening a post (per contract/README.md + Step 3):
+ * a piece is folded unless the address points into it, it is asking the boss, it is the only one
+ * not done, or it is not done and the boss wrote in it.
  */
 export function computeInitialOpenWorks(opts: {
   works: readonly Pick<Work, "id" | "state">[];
@@ -135,6 +135,10 @@ export function computeInitialOpenWorks(opts: {
     const focusRoot = rootOf(focusId, parentOf);
     if (focusRoot !== null && workSet.has(focusRoot)) open.add(focusRoot);
     else if (workSet.has(focusId)) open.add(focusId);
+  }
+
+  for (const w of notDone) {
+    if (w.state === "asking") open.add(w.id);
   }
 
   if (notDone.length === 1) {
