@@ -36,7 +36,8 @@ Quattro Next is a forum: you post one thing at a time, and a moderator sees each
 - **Add something:** reply in a post at any time. A reply in a solved post opens it again.
 - **Split a post:** when another matter comes up, point at that comment and click **Split into new post**. Big jobs need no splitting: the moderator divides them among members.
 - **Join posts:** for two posts about the same thing, open one, choose **⋯ → Join into another post** at the top right, and pick the one to keep. This cannot be undone, and does not work while the post has unfinished pieces of work.
-- **Stop and resume:** **⋯ → Stop** stops everyone in the post. Click **Resume** or write a reply to go on. If your usage limit stops a post, click **Resume** once it resets.
+- **Stop and resume:** **⋯ → Stop** stops everyone in the post. Click **Resume** or write a reply to go on.
+- **No network, or usage limit reached:** you don't need to do anything. The post stays under **In progress**, shows when it will try again, and goes on by itself: without a connection it retries at growing intervals of up to about 10 minutes, and after a usage limit it waits for the reset. To try sooner, click **Try now** in the post. If the engine doesn't say when the limit resets, or something else fails twice, the post stops and moves to **Waiting for you**; click **Resume** there.
 - **Members:** every post gets a moderator, who finds helpers when needed. To keep someone for good, use **Members → Add member**: say what they are for, and choose an engine and model. Members keep working after you close the window.
 
 ### Usage: one agent or several
