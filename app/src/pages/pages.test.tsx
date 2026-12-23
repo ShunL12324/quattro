@@ -218,9 +218,9 @@ describe("Home and Post pages", () => {
     // Progress beads appear for split posts (#112 has 5 beads: done, done, doing, doing, waiting) and are omitted for unsplit posts (#110)
     const post112Row = doingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"))!;
     const beads112 = [...post112Row.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"));
-    expect(beads112).toEqual(["done", "done", "doing", "doing", "waiting"]);
+    expect(beads112).toEqual(["done", "done", "asking", "doing", "waiting"]);
     expect(post112Row.querySelector(".beads")?.getAttribute("aria-label")).toBe(
-      getText().work.beadsLabel(["done", "done", "doing", "doing", "waiting"]),
+      getText().work.beadsLabel(["done", "done", "asking", "doing", "waiting"]),
     );
 
     const doneRows = [...doneGroup!.querySelectorAll("button[data-tone='done']")];
@@ -311,7 +311,7 @@ describe("Home and Post pages", () => {
     const workEls = [...host.querySelectorAll("section.work")];
     expect(workEls.length).toBe(5);
     expect(workEls.map((el) => el.getAttribute("data-open"))).toEqual(["false", "false", "false", "true", "false"]);
-    expect(workEls.map((el) => el.getAttribute("data-stage"))).toEqual(["done", "done", "doing", "doing", "waiting"]);
+    expect(workEls.map((el) => el.getAttribute("data-stage"))).toEqual(["done", "done", "asking", "doing", "waiting"]);
     // Folded pieces render nothing inside
     expect(host.querySelector("#c1")).toBeNull();
     expect(host.querySelector("#c3")).toBeNull();
