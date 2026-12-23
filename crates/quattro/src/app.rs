@@ -574,7 +574,7 @@ impl App {
         let title: String = title.chars().take(80).collect();
         let card = self.create_card(group_id, BOSS, &title, text, None, None, &[], 0)?;
         let body = if text.is_empty() { &title } else { text };
-        let extra = MessageExtra { topic: card.id, opening: true, reply_to: None, ..extra.clone() };
+        let extra = MessageExtra { topic: card.id, reply_to: None, ..extra.clone() };
         self.post(group_id, BOSS, body, &extra)?;
         Ok(card)
     }
@@ -1494,7 +1494,7 @@ mod tests {
     #[test]
     fn only_the_lead_closes_a_card_and_a_new_assignee_is_told() {
         let home = std::env::temp_dir().join(format!("quattro-card-guard-{}", std::process::id()));
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, kai, mira) = {
             let db = app.db();
@@ -1614,7 +1614,7 @@ mod tests {
     fn handing_over_leaves_turns_that_can_go_on_and_waits_for_the_rest() {
         let home = std::env::temp_dir().join(format!("quattro-handover-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -1659,7 +1659,7 @@ mod tests {
     fn reloads_a_member_asks_for_itself_or_the_lead_asks_for() {
         let home = std::env::temp_dir().join(format!("quattro-reload-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, kai, mira) = {
             let db = app.db();
@@ -1701,7 +1701,7 @@ mod tests {
     fn team_app(tag: &str) -> (Arc<App>, Group, PathBuf) {
         let home = std::env::temp_dir().join(format!("quattro-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();
@@ -1803,7 +1803,7 @@ mod tests {
     fn bringing_back_says_whether_the_member_remembers() {
         let home = std::env::temp_dir().join(format!("quattro-rejoin-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = app.create_group("demo", &home.to_string_lossy(), MemberConfig::default()).unwrap();
         let codex = MemberConfig { engine: Some("codex".into()), role: Some("x".into()), ..Default::default() };
@@ -1845,7 +1845,7 @@ mod tests {
     async fn a_library_batch_emits_one_notice_only_on_success() {
         let home = tempfile::tempdir().unwrap();
         let cfg =
-            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+            Config { home: home.path().into(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let group = app.db().create_group("docs", &home.path().to_string_lossy()).unwrap().id;
         let root = app.library_dir(group);
@@ -1876,7 +1876,7 @@ mod tests {
         use crate::library::Mode;
         let home = std::env::temp_dir().join(format!("quattro-library-wake-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, otto) = {
             let db = app.db();
@@ -1960,7 +1960,7 @@ mod tests {
     async fn leftovers_are_named_when_a_card_is_done_and_on_dismissal() {
         let home = std::env::temp_dir().join(format!("quattro-leftovers-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 16, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 16, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();

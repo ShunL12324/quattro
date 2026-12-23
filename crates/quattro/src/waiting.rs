@@ -573,7 +573,7 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-waiting-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: Default::default(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 4, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();

@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn a_push_replaces_only_its_own_limit() {
         let home = std::env::temp_dir().join(format!("quattro-quota-{}", std::process::id()));
-        let cfg = crate::app::Config { home, port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = crate::app::Config { home, port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, crate::store::Store::memory());
         let main =
             json!({"limitId": "codex", "primary": {"usedPercent": 10, "windowDurationMins": 10080}, "planType": "pro"});

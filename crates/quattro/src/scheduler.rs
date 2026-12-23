@@ -740,7 +740,7 @@ mod tests {
     async fn a_turn_works_on_the_one_card_in_progress() {
         let home = std::env::temp_dir().join(format!("quattro-turn-card-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 32, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();
@@ -775,7 +775,7 @@ mod tests {
     async fn a_wake_counts_and_points_at_what_it_leaves_out() {
         let home = std::env::temp_dir().join(format!("quattro-wake-window-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 32, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, kai) = {
             let db = app.db();
@@ -806,7 +806,7 @@ mod tests {
     fn dismissed_mid_turn(rejoin: bool) {
         let home = std::env::temp_dir().join(format!("quattro-dismiss-{rejoin}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 4, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, kai) = {
             let db = app.db();
@@ -866,7 +866,7 @@ mod tests {
     async fn a_failed_turn_is_told_to_the_lead_only_and_once() {
         let home = std::env::temp_dir().join(format!("quattro-alerts-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 4, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -943,7 +943,7 @@ mod tests {
     async fn the_relay_budget_counts_members_waking_members() {
         let home = std::env::temp_dir().join(format!("quattro-relay-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 8, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -1012,7 +1012,7 @@ mod tests {
     async fn what_quattro_injects_is_english() {
         let home = std::env::temp_dir().join(format!("quattro-english-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 8, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 8, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -1085,7 +1085,7 @@ mod tests {
     async fn a_lead_starts_while_member_turns_fill_the_cap() {
         let home = std::env::temp_dir().join(format!("quattro-lead-cap-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 32, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, kai, lead) = {
             let db = app.db();

@@ -291,9 +291,6 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         from_topic: r.get("from_topic")?,
         answered_by: r.get("answered_by")?,
         forwarded_from: r.get("forwarded_from")?,
-        floor: r.get("floor")?,
-        floor_id: r.get("floor_id")?,
-        settled: r.get("settled")?,
     })
 }
 
@@ -565,11 +562,9 @@ pub struct MessageExtra {
     /// The topic the sender's conversation is in (a member's; from its environment).
     #[serde(default)]
     pub from_topic: Option<i64>,
-    /// Set by the daemon: filed from this message; the topic's opening post.
+    /// Set by the daemon: filed from this message.
     #[serde(skip)]
     pub forwarded_from: Option<i64>,
-    #[serde(skip)]
-    pub opening: bool,
 }
 
 /// Fields of a member that can be set on creation or edited later.
@@ -1290,10 +1285,9 @@ impl Store {
         kind: &str,
         extra: &MessageExtra,
     ) -> Result<Message> {
-        let (floor, floor_id) = self.place(kind, extra)?;
         self.conn.execute(
-            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer, topic_id, card_id, from_topic, forwarded_from, floor, floor_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (group_id, sender, text, mentions, kind, reply_to, attachments, meta, created_at, run_id, ask, answer, topic_id, card_id, from_topic, forwarded_from)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 group_id,
                 sender,
@@ -1311,8 +1305,6 @@ impl Store {
                 extra.card,
                 extra.from_topic.filter(|t| *t != 0),
                 extra.forwarded_from,
-                floor,
-                floor_id,
             ],
         )?;
         let id = self.conn.last_insert_rowid();

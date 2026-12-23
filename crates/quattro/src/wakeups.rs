@@ -505,7 +505,7 @@ mod tests {
 
         let home = tempfile::tempdir().unwrap();
         let cfg =
-            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+            Config { home: home.path().into(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let group = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
         let config = MemberConfig { engine: Some("claude".into()), ..Default::default() };
@@ -565,7 +565,7 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-wake-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, otto, kai) = {
             let db = app.db();
@@ -629,7 +629,7 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-wake-stopped-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, otto) = {
             let db = app.db();
@@ -678,7 +678,7 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-wake-failing-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (g, otto) = {
             let db = app.db();

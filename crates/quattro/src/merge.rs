@@ -353,7 +353,7 @@ mod tests {
             let dir = root.join("project");
             std::fs::create_dir_all(&dir).unwrap();
             let app = App::new(
-                Config { home: root.clone(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() },
+                Config { home: root.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: PathBuf::new(), token: String::new() },
                 Store::memory(),
             );
             let group = app.create_group("demo", dir.to_str().unwrap(), Default::default()).unwrap();

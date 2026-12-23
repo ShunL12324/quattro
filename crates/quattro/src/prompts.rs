@@ -216,6 +216,54 @@ pub struct Wake<'a> {
     pub library: Option<String>,
     /// For the lead: the relay budget, once most of it is spent (`relay`).
     pub relay: Option<String>,
+    /// In forum mode: the topic this conversation is in, and the others open ([`topic`]).
+    pub topic: Option<&'a str>,
+}
+
+/// The most other open topics a wake-up lists, and characters of a topic's text it shows.
+const OTHER_TOPICS: usize = 15;
+const TOPIC_TEXT: usize = 4000;
+
+/// What a conversation is about in forum mode: its topic with its state, or the group's desk; the
+/// decisions still open there; the other open topics, one line each.
+pub fn topic(me: &Member, topic: Option<&Card>, cards: &[Card], asks: &[&Message], others: &[&Card]) -> String {
+    let mut s = String::new();
+    match topic {
+        Some(t) => {
+            s.push_str(&format!("## This topic\n{}\n", format_card(t, cards)));
+            if !t.conclusion.is_empty() {
+                s.push_str(&format!("So far: {}\n", t.conclusion));
+            }
+            let body: String = t.body.chars().take(TOPIC_TEXT).collect();
+            if !body.trim().is_empty() {
+                s.push_str(&format!("\n{}\n", body.trim()));
+                if body.len() < t.body.len() {
+                    s.push_str(&format!("(cut; all of it: `quattro card show {}`)\n", t.id));
+                }
+            }
+            for c in cards.iter().filter(|c| c.parent == Some(t.id)) {
+                s.push_str(&format!("- {}\n", format_card(c, cards)));
+            }
+        }
+        None => s.push_str("## The desk\nThis conversation belongs to no topic. Each topic has a conversation of its own.\n"),
+    }
+    if me.is_lead && !asks.is_empty() {
+        s.push_str("\nDecisions still open here (once the boss has answered one in plain words: `quattro ask-close DECISION --by MESSAGE`)\n");
+        for a in asks {
+            let line = a.text.lines().next().unwrap_or("");
+            s.push_str(&format!("- #{} {}\n", a.id, line));
+        }
+    }
+    if !others.is_empty() {
+        s.push_str("\nOther open topics (write there with `quattro say --topic N`, look with `quattro read --topic N`)\n");
+        for c in others.iter().take(OTHER_TOPICS) {
+            s.push_str(&format!("- #{} [{}] {}\n", c.id, c.status, c.title));
+        }
+        if others.len() > OTHER_TOPICS {
+            s.push_str(&format!("({} more: `quattro board`)\n", others.len() - OTHER_TOPICS));
+        }
+    }
+    s
 }
 
 /// The lead's line about the relay budget.
@@ -230,6 +278,10 @@ pub fn wake(w: &Wake) -> String {
     let mut s = format!("[quattro] You were woken up in \"{}\".\n\n## Team\n{}\n", w.group.name, format_team(w.team));
     if let Some(r) = &w.relay {
         s.push_str(r);
+        s.push('\n');
+    }
+    if let Some(t) = w.topic {
+        s.push_str(t);
         s.push('\n');
     }
     s.push_str("## New messages (oldest first, ► = addressed to you)\n");

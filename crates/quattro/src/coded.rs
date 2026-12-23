@@ -299,6 +299,18 @@ impl Notice {
     }
 
     /// Every subtask of a card is done, so the card is too: the lead checks the result.
+    /// Forum mode: a topic's last open subtask is done; its lead closes it.
+    pub fn topic_children_done(card: i64, title: &str, lead: &str) -> Self {
+        Self {
+            code: "topic_children_done",
+            params: json!({ "card": card, "title": title }),
+            text: format!(
+                "All subtasks of topic #{card} ({title}) are done: @{lead}, check the result, then close the topic \
+                 with its conclusion."
+            ),
+        }
+    }
+
     pub fn card_children_done(card: i64, title: &str, lead: &str) -> Self {
         Self {
             code: "card_children_done",

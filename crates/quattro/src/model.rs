@@ -247,14 +247,6 @@ pub struct Message {
     /// Filed from the desk: the original message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forwarded_from: Option<i64>,
-    /// A post's number in its topic; a comment has the post it is under instead.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub floor: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub floor_id: Option<i64>,
-    /// What the exchange under this post came to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settled: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

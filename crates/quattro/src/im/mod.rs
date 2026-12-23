@@ -1317,7 +1317,7 @@ mod tests {
     async fn held_pushes_stay_held_until_sent() {
         let home = std::env::temp_dir().join(format!("quattro-im-flush-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let cwd = home.to_string_lossy().into_owned();
         {
@@ -1378,7 +1378,7 @@ mod tests {
     async fn messages_before_a_group_is_chosen_all_go_or_are_named() {
         let home = std::env::temp_dir().join(format!("quattro-im-stash-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let cwd = home.to_string_lossy().into_owned();
         let g = {
@@ -1430,7 +1430,7 @@ mod tests {
         assert_eq!(option_letter("好的"), None);
         let home = std::env::temp_dir().join(format!("quattro-im-letter-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();
@@ -1632,7 +1632,7 @@ mod tests {
     async fn held_pushes_from_a_paired_computer_go_out_with_the_rest() {
         let home = tempfile::tempdir().unwrap();
         let cfg =
-            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+            Config { home: home.path().into(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let f = RemoteFocus { host: 2, group: 5, name: "far".into(), computer: "Mac".into() };
         let m: Message = serde_json::from_value(serde_json::json!({

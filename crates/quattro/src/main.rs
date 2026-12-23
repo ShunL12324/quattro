@@ -37,7 +37,7 @@ use crate::cli::{Cli, Cmd};
 fn main() {
     let cli = Cli::parse();
     let result = match cli.cmd {
-        Cmd::Daemon { port, max_running } => daemon(port, max_running),
+        Cmd::Daemon { port, max_running, topics_per_member } => daemon(port, max_running, topics_per_member),
         _ => cli::run(cli),
     };
     if let Err(e) = result {
@@ -55,7 +55,7 @@ fn home() -> Result<PathBuf> {
 }
 
 #[tokio::main]
-async fn daemon(port: u16, max_running: usize) -> Result<()> {
+async fn daemon(port: u16, max_running: usize, topics_per_member: usize) -> Result<()> {
     let home = home()?;
     std::fs::create_dir_all(&home)?;
     // before anything of the home is touched: a second daemon stops here (crate::address)
@@ -79,7 +79,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     let listener = address::listen(port, address::published(&home)).await?;
     let port = listener.local_addr()?.port();
     address::publish(&home, port)?;
-    let app = app::App::new(app::Config { home: home.clone(), port, max_running, bin, token }, store);
+    let app = app::App::new(app::Config { home: home.clone(), port, max_running, topics_per_member, bin, token }, store);
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
     // turns the daemon before went down in: their leads hear of it
     for m in interrupted {

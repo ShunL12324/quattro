@@ -574,7 +574,7 @@ mod tests {
         let (a_dir, b_dir) = (home.join("a"), home.join("b"));
         std::fs::create_dir_all(&a_dir).unwrap();
         std::fs::create_dir_all(&b_dir).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (a, b, b_lead, b_kai) = {
             let db = app.db();

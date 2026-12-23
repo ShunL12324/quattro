@@ -52,10 +52,6 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ("messages", "answered_by", "INTEGER"),
     // a copy filed from the desk into a topic: the original
     ("messages", "forwarded_from", "INTEGER"),
-    // its number as a post in its topic; or the post it is a comment on; a settled post's outcome
-    ("messages", "floor", "INTEGER"),
-    ("messages", "floor_id", "INTEGER"),
-    ("messages", "settled", "TEXT"),
     ("runs", "topic_id", "INTEGER NOT NULL DEFAULT 0"),
     ("wakeups", "topic_id", "INTEGER NOT NULL DEFAULT 0"),
     ("leftovers", "topic_id", "INTEGER NOT NULL DEFAULT 0"),
@@ -365,52 +361,6 @@ impl Store {
             }
             _ => Ok(()),
         }
-    }
-
-    // ------------------------------------------------------------ posts
-
-    /// Where a new message goes in its topic: (its own number as a post, the post it is a comment
-    /// on). The opening post is number 1; what replies to a post is a comment under it, and opens a
-    /// settled exchange again.
-    pub(super) fn place(&self, kind: &str, extra: &MessageExtra) -> Result<(Option<i64>, Option<i64>)> {
-        if extra.topic == 0 || !matches!(kind, "chat" | "ask") {
-            return Ok((None, None));
-        }
-        if let Some(to) = extra.reply_to {
-            let post: Option<i64> = self
-                .conn
-                .query_row(
-                    "SELECT CASE WHEN floor IS NOT NULL THEN id ELSE floor_id END FROM messages WHERE id = ? AND topic_id = ?",
-                    [to, extra.topic],
-                    |r| r.get(0),
-                )
-                .optional()?
-                .flatten();
-            if let Some(post) = post {
-                self.conn.execute("UPDATE messages SET settled = NULL WHERE id = ?", [post])?;
-                return Ok((None, Some(post)));
-            }
-        }
-        if extra.opening {
-            return Ok((Some(1), None));
-        }
-        let last: i64 = self.conn.query_row(
-            "SELECT COALESCE(MAX(floor), 1) FROM messages WHERE topic_id = ?",
-            [extra.topic],
-            |r| r.get(0),
-        )?;
-        Ok((Some(last + 1), None))
-    }
-
-    /// Folds the exchange under a post into its outcome.
-    pub fn settle_post(&self, group_id: i64, id: i64, outcome: &str) -> Result<Message> {
-        let m = self.message(group_id, id)?;
-        let post = m.floor_id.unwrap_or(m.id);
-        if m.floor.is_none() && m.floor_id.is_none() {
-            bail!("message #{id} is not a post in a topic");
-        }
-        self.conn.execute("UPDATE messages SET settled = ? WHERE id = ?", params![outcome.trim(), post])?;
-        self.message(group_id, post)
     }
 
     // ------------------------------------------------------------ relay budget

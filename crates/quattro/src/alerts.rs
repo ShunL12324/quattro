@@ -147,7 +147,7 @@ mod tests {
 
     fn setup() -> (std::sync::Arc<App>, Member, Member) {
         let home = std::env::temp_dir().join(format!("quattro-alerts-unit-{}", std::process::id()));
-        let cfg = crate::app::Config { home, port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let cfg = crate::app::Config { home, port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
         let app = App::new(cfg, Store::memory());
         let (lead, kai) = {
             let db = app.db();

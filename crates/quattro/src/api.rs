@@ -63,13 +63,15 @@ async fn handover(State(app): AppState) -> ApiResult {
 #[derive(Deserialize)]
 struct HookQuery {
     member: i64,
+    #[serde(default)]
+    topic: i64,
 }
 
 /// A member's Claude Code session reporting its turn (the hooks in its settings): the JSON the hook
 /// posts, passed to the member's running turn.
 async fn claude_hook(State(app): AppState, Query(q): Query<HookQuery>, body: axum::body::Bytes) -> Json<Value> {
     if let Ok(event) = serde_json::from_slice::<Value>(&body) {
-        app.claude_hook(q.member, event);
+        app.claude_hook(Seat::new(q.member, q.topic), event);
     }
     // an empty answer: the session goes on as it would without the hook
     Json(json!({}))
@@ -155,6 +157,12 @@ pub fn routes() -> Router<Arc<App>> {
         .route(&format!("{g}/members/{{name}}"), get(show_member).patch(configure).delete(dismiss))
         .route(&format!("{g}/members/{{name}}/{{action}}"), post(member_action))
         .route(&format!("{g}/reload"), post(reload))
+        .route(&format!("{g}/forum"), post(topics_switch))
+        .route(&format!("{g}/sections"), axum::routing::put(set_sections))
+        .route(&format!("{g}/topics"), post(open_topic))
+        .route(&format!("{g}/topics/{{id}}/merge"), post(merge_topic))
+        .route(&format!("{g}/messages/{{id}}/forward"), post(forward_message))
+        .route(&format!("{g}/asks/{{id}}/close"), post(close_ask))
         .route(&format!("{g}/cards"), get(list_cards).post(create_card))
         .route(&format!("{g}/cards/{{id}}"), get(show_card).patch(update_card))
         .route(&format!("{g}/cards/{{id}}/merge"), post(merge_card))
@@ -533,7 +541,7 @@ async fn library_index(State(app): AppState, Path(key): Path<String>, Query(q): 
     // (the lookup's lock ends before library_looked takes it again)
     let member = q.by.as_deref().filter(|b| *b != BOSS).and_then(|by| app.db().member_by_name(g.id, by).ok());
     if let Some(m) = member {
-        app.library_looked(m.id);
+        app.library_looked(Seat::new(m.id, q.topic));
     }
     let root = app.library_dir(g.id);
     ok(tokio::task::spawn_blocking(move || crate::library::index(&root)).await??)
@@ -923,12 +931,15 @@ fn known_engine(engine: &str) -> anyhow::Result<()> {
 struct ReadReq {
     member: String,
     limit: Option<i64>,
+    /// The conversation reading (its topic): marks what it reads as read.
+    #[serde(default)]
+    topic: i64,
 }
 
 async fn read_unseen(State(app): AppState, Path(key): Path<String>, Json(b): Json<ReadReq>) -> ApiResult {
     let g = group(&app, &key)?;
     let m = app.member(g.id, &b.member)?;
-    let (messages, omitted) = app.read_unseen(m.id, b.limit.unwrap_or(50).clamp(1, 500))?;
+    let (messages, omitted) = app.read_unseen(Seat::new(m.id, b.topic), b.limit.unwrap_or(50).clamp(1, 500))?;
     ok(json!({ "messages": messages, "omitted": omitted }))
 }
 
@@ -991,16 +1002,22 @@ async fn dismiss(State(app): AppState, Path((key, name)): Path<(String, String)>
     ok(json!({ "ok": true }))
 }
 
-async fn member_action(State(app): AppState, Path((key, name, action)): Path<(String, String, String)>) -> ApiResult {
+/// One topic's conversation; none: all of the member's.
+#[derive(Deserialize)]
+struct TopicQuery {
+    topic: Option<i64>,
+}
+
+async fn member_action(State(app): AppState, Path((key, name, action)): Path<(String, String, String)>, Query(q): Query<TopicQuery>) -> ApiResult {
     let g = group(&app, &key)?;
     let m: Member = match action.as_str() {
         "stop" => {
             let m = app.member(g.id, &name)?;
-            app.stop(m.id);
+            app.stop(m.id, q.topic);
             m
         }
-        "retry" => app.retry(g.id, &name)?,
-        "reset" => app.reset_session(g.id, &name)?,
+        "retry" => app.retry(g.id, &name, q.topic)?,
+        "reset" => app.reset_session(g.id, &name, q.topic)?,
         other => return Err(anyhow::anyhow!("unknown action {other:?} (stop, retry, reset)").into()),
     };
     ok(m)
@@ -1011,12 +1028,101 @@ struct Reload {
     by: String,
     /// The member to reload (the lead's call); none: `by` itself.
     member: Option<String>,
+    /// The conversation it asks from.
+    #[serde(default)]
+    topic: i64,
 }
 
 /// A member's engine reloads its setup (MCP servers, skills) when its next turn starts (App::reload).
 async fn reload(State(app): AppState, Path(key): Path<String>, Json(b): Json<Reload>) -> ApiResult {
     let g = group(&app, &key)?;
-    ok(app.reload(g.id, &b.by, b.member.as_deref())?)
+    ok(app.reload(g.id, &b.by, b.member.as_deref(), b.topic)?)
+}
+
+// ---------------------------------------------------------------- topics (forum mode)
+
+#[derive(Deserialize)]
+struct TopicsSwitch {
+    on: bool,
+}
+
+async fn topics_switch(State(app): AppState, Path(key): Path<String>, Json(b): Json<TopicsSwitch>) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.set_topics(g.id, b.on)?)
+}
+
+async fn set_sections(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Json(b): Json<Vec<crate::model::Section>>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    let g = app.db().set_sections(g.id, &b)?;
+    app.emit(Event::Group { group: g.clone() });
+    ok(g)
+}
+
+#[derive(Deserialize)]
+struct NewTopic {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    attachments: Vec<String>,
+}
+
+/// The boss opens a topic.
+async fn open_topic(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewTopic>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let extra = MessageExtra { attachments: b.attachments, ..Default::default() };
+    ok(app.open_topic(g.id, &b.title, &b.text, &extra)?)
+}
+
+#[derive(Deserialize)]
+struct Forward {
+    by: Option<String>,
+    topic: i64,
+}
+
+async fn forward_message(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<Forward>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.forward(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.topic)?)
+}
+
+#[derive(Deserialize)]
+struct MergeTopic {
+    by: Option<String>,
+    into: i64,
+}
+
+async fn merge_topic(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<MergeTopic>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.merge_topic(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.into)?)
+}
+
+#[derive(Deserialize)]
+struct CloseAsk {
+    by: Option<String>,
+    /// The boss's message that answered it.
+    answer: i64,
+}
+
+async fn close_ask(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<CloseAsk>,
+) -> ApiResult {
+    let g = group(&app, &key)?;
+    ok(app.close_ask(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.answer)?)
 }
 
 // ---------------------------------------------------------------- cards
@@ -1056,12 +1162,15 @@ struct NewCard {
     /// Cards it waits on.
     #[serde(default)]
     after: Vec<i64>,
+    /// The topic of the conversation adding it.
+    #[serde(default)]
+    from_topic: i64,
 }
 
 async fn create_card(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewCard>) -> ApiResult {
     let g = group(&app, &key)?;
     let by = b.by.as_deref().unwrap_or(BOSS);
-    ok(app.create_card(g.id, by, &b.title, &b.body, b.assignee.as_deref(), b.parent, &b.after)?)
+    ok(app.create_card(g.id, by, &b.title, &b.body, b.assignee.as_deref(), b.parent, &b.after, b.from_topic)?)
 }
 
 #[derive(Deserialize)]

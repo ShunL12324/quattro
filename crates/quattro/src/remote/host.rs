@@ -769,7 +769,7 @@ pub(crate) mod tests {
             let root = home.join(name);
             std::fs::create_dir_all(&root).unwrap();
             let cfg =
-                Config { home: root.clone(), port: 0, max_running: 1, bin: Default::default(), token: "local".into() };
+                Config { home: root.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: "local".into() };
             let app = App::new(cfg, Store::open(&root.join("db")).unwrap());
             let g = app.db().create_group("g", root.to_str().unwrap()).unwrap();
             app.db()
@@ -1008,7 +1008,7 @@ pub(crate) mod tests {
         let secret = home.join("secret.txt");
         std::fs::write(&secret, "do not leak").unwrap();
         let cfg =
-            Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: "local".into() };
+            Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: "local".into() };
         let app = App::new(cfg, Store::memory());
         {
             let db = app.db();
