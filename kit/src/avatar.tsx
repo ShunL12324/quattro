@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 
 import { watchLight } from "./light.ts";
-import { lampSize } from "./shader.ts";
 
 /** The silver forms (`Member.form`); the boss is `wheel`. */
 export const forms = [
@@ -32,14 +31,13 @@ export interface Face {
   light: Light;
 }
 
-// stills.webp is the four states of the shader at t=0, one 192px column per form (`scripts/stills.mjs`).
+// The stills are the four states of the shader at t=0, one column per form (`scripts/stills.mjs`).
 const row = { rest: 0, done: 1, ask: 2, work: 3 };
 
-function MovingLight({ form }: { form: Form }) {
+function MovingLight({ form, size }: { form: Form; size: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => watchLight(ref.current!, form), [form]);
-  // The lamp's own size: the browser scales it once, to whatever pixels the screen has.
-  return <canvas ref={ref} width={lampSize} height={lampSize} />;
+  useEffect(() => watchLight(ref.current!, form, size), [form, size]);
+  return <canvas ref={ref} />;
 }
 
 export function Avatar({ face, size }: { face: Face; size: 24 | 28 | 36 | 40 }) {
@@ -59,7 +57,7 @@ export function Avatar({ face, size }: { face: Face; size: 24 | 28 | 36 | 40 }) 
         backgroundPosition: `${-forms.indexOf(form) * size}px ${-row[light] * size}px`,
       }}
     >
-      {light === "work" && <MovingLight form={form} />}
+      {light === "work" && <MovingLight form={form} size={size} />}
     </span>
   );
 }

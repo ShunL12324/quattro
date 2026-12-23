@@ -1,9 +1,9 @@
 import { type Form } from "./avatar.tsx";
-import { makeLamp } from "./shader.ts";
+import { lampSize, makeLamp } from "./shader.ts";
 
 const maxMoving = 12;
 const hz = 24;
-type Portrait = { form: Form; ctx?: CanvasRenderingContext2D; texture?: WebGLTexture };
+type Portrait = { form: Form; size: number; ctx?: CanvasRenderingContext2D; texture?: WebGLTexture };
 const portraits = new Map<HTMLCanvasElement, Portrait>();
 const visible = new Set<HTMLCanvasElement>();
 const moving = new Set<HTMLCanvasElement>();
@@ -29,6 +29,9 @@ function draw(now: number) {
     for (const canvas of moving) {
       const portrait = portraits.get(canvas);
       if (!portrait?.ctx || !portrait.texture || !lamp) continue;
+      // as many as the screen has, also after a move to another one
+      const pixels = Math.min(lampSize, Math.round(portrait.size * devicePixelRatio));
+      if (canvas.width !== pixels) canvas.width = canvas.height = pixels;
       lamp.draw(portrait.ctx, portrait.texture, portrait.form, now);
       if (!canvas.dataset.moving) canvas.dataset.moving = "true";
     }
@@ -81,7 +84,7 @@ function sync() {
   }
 }
 
-export function watchLight(canvas: HTMLCanvasElement, form: Form) {
+export function watchLight(canvas: HTMLCanvasElement, form: Form, size: number) {
   if (typeof IntersectionObserver === "undefined" || typeof matchMedia === "undefined") return;
   if (!observer) {
     reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -99,7 +102,7 @@ export function watchLight(canvas: HTMLCanvasElement, form: Form) {
       { threshold: 0.01 },
     );
   }
-  portraits.set(canvas, { form });
+  portraits.set(canvas, { form, size });
   observer.observe(canvas);
   return () => {
     observer?.unobserve(canvas);

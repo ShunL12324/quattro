@@ -36,7 +36,6 @@
   --wire-shadow: #0008;
   --close: #c42b1c;
   --on-close: #fff;
-  --stills: url("./assets/stills.webp");
   --brand: url("./assets/brand.svg");
   --sans:
     -apple-system, blinkmacsystemfont, "PingFang SC", "Noto Sans SC", "Segoe UI Variable", "Segoe UI",
@@ -113,6 +112,5 @@
   --wire: #9ea3ad;
   --wire-lit: #3d424d;
   --wire-shadow: #fff;
-  --stills: url("./assets/stills-light.webp");
   --brand: url("./assets/brand-light.svg");
 }
