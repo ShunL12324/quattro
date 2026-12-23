@@ -3,6 +3,7 @@
 use std::future::Future;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -13,19 +14,64 @@ use tokio::process::{Child, ChildStdout, Command};
 use super::{agy, codex, path};
 use crate::contract::{Engine, EngineInfo};
 
+/// An answer this old is still given without another look.
+const FRESH: Duration = Duration::from_secs(10);
+
+/// All engines. Asked when the core starts too: looking takes seconds.
 pub(crate) async fn list() -> Vec<EngineInfo> {
-    static CACHE: tokio::sync::Mutex<Option<(Instant, Vec<EngineInfo>)>> = tokio::sync::Mutex::const_new(None);
-    let mut cache = CACHE.lock().await;
-    if let Some((at, rows)) = &*cache
-        && at.elapsed() < Duration::from_secs(10)
-    {
-        return rows.clone();
+    static CLAUDE: Kept = Kept::new();
+    static CODEX: Kept = Kept::new();
+    static AGY: Kept = Kept::new();
+    let (claude, codex, agy) = tokio::join!(
+        CLAUDE.get(|| info(Engine::Claude, claude())),
+        CODEX.get(|| info(Engine::Codex, codex_models())),
+        AGY.get(agy::info)
+    );
+    vec![claude, codex, agy]
+}
+
+/// What was found out about an engine, and when.
+struct Kept {
+    found: Mutex<Option<(Instant, EngineInfo)>>,
+    looking: tokio::sync::Mutex<()>,
+}
+
+impl Kept {
+    const fn new() -> Self {
+        Self { found: Mutex::new(None), looking: tokio::sync::Mutex::const_new(()) }
     }
-    let (claude, codex, agy) =
-        tokio::join!(info(Engine::Claude, claude()), info(Engine::Codex, codex_models()), agy::info());
-    let rows = vec![claude, codex, agy];
-    *cache = Some((Instant::now(), rows.clone()));
-    rows
+
+    fn found(&self) -> Option<(Instant, EngineInfo)> {
+        self.found.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// An engine that could be used is answered at once, and looked at again for the next time. One that could
+    /// not is looked at now: who asks may just have signed in.
+    async fn get<F>(&'static self, look: impl FnOnce() -> F + Send + 'static) -> EngineInfo
+    where
+        F: Future<Output = EngineInfo> + Send + 'static,
+    {
+        match self.found() {
+            Some((at, info)) if at.elapsed() < FRESH => info,
+            Some((_, info)) if info.missing.is_none() => {
+                tokio::spawn(self.look(look));
+                info
+            }
+            _ => self.look(look).await,
+        }
+    }
+
+    /// One look at a time serves all who asked before it was over.
+    async fn look<F: Future<Output = EngineInfo>>(&self, look: impl FnOnce() -> F) -> EngineInfo {
+        let asked = Instant::now();
+        let _one = self.looking.lock().await;
+        if let Some((_, info)) = self.found().filter(|(at, _)| *at >= asked) {
+            return info;
+        }
+        let info = look().await;
+        *self.found.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), info.clone()));
+        info
+    }
 }
 
 async fn info(engine: Engine, models: impl Future<Output = Result<Vec<String>>>) -> EngineInfo {
@@ -161,4 +207,41 @@ async fn claude() -> Result<Vec<String>> {
             })
             .collect(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn an_engine_that_works_is_answered_at_once_and_a_missing_one_is_looked_at() {
+        static KEPT: Kept = Kept::new();
+        static LOOKS: AtomicUsize = AtomicUsize::new(0);
+        let look = |missing: Option<&'static str>| {
+            move || async move {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let looks = LOOKS.fetch_add(1, Ordering::SeqCst) + 1;
+                EngineInfo { engine: Engine::Claude, models: vec![looks.to_string()], missing: missing.map(Into::into) }
+            }
+        };
+        let age = || {
+            let mut found = KEPT.found.lock().unwrap();
+            found.as_mut().unwrap().0 -= FRESH;
+        };
+        // two at a time, as when the settings are opened while the core still looks: one look
+        let (a, b) = tokio::join!(KEPT.get(look(None)), KEPT.get(look(None)));
+        assert_eq!((&a.models[0], &b.models[0]), (&"1".into(), &"1".into()));
+        assert_eq!(KEPT.get(look(None)).await.models, ["1"]);
+        assert_eq!(LOOKS.load(Ordering::SeqCst), 1);
+        age();
+        assert_eq!(KEPT.get(look(Some("Sign in"))).await.models, ["1"], "the old answer, without a wait");
+        while LOOKS.load(Ordering::SeqCst) < 2 || KEPT.found().unwrap().1.missing.is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        age();
+        let now = KEPT.get(look(None)).await;
+        assert_eq!((now.models[0].as_str(), now.missing), ("3", None), "signed in since");
+    }
 }

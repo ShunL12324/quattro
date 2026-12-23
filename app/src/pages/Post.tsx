@@ -76,6 +76,7 @@ import {
   useWork,
   whyNot,
 } from "../hooks.tsx";
+import { AwayPanel, HEAD_ID, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
 import { Composer } from "./Composer.tsx";
 import {
   hasBranchChange,
@@ -84,6 +85,7 @@ import {
   postHeadTitle,
   postMemberLight,
   postTone,
+  retryWhy,
   stoppedWhy,
   sumBranches,
   workHasFresh,
@@ -234,7 +236,8 @@ const SidebarStep = memo(function SidebarStep({
   }, [postN, projectId, workId]);
 
   if (!work) return null;
-  return <Step title={work.title} stage={work.state} label={t.work.stage[work.state]} onOpen={handleOpen} />;
+  const label = work.stopped ? t.work.stopped : t.work.stage[work.state];
+  return <Step title={work.title} stage={work.state} label={label} onOpen={handleOpen} />;
 });
 
 const JoinCandidateHit = memo(function JoinCandidateHit({
@@ -281,9 +284,31 @@ function Stopped({ post, t }: { post: PostRowType; t: Text }) {
 
   return (
     <>
-      <p role="status">
+      <p role="status" id={STOPPED_ID}>
         {line}
         {quota && ` · ${t.stop.later}`} <Button onClick={handleResume}>{t.post.resume}</Button>
+      </p>
+      {failed && <p role="alert">{failed}</p>}
+    </>
+  );
+}
+
+/** Above the writer of a `doing` post waiting to try again by itself: when, and a button to try now. */
+function Retrying({ post, t }: { post: PostRowType; t: Text }) {
+  const actions = useActions();
+  const [failed, setFailed] = useState<string | null>(null);
+  const handleTryNow = useCallback(() => {
+    setFailed(null);
+    void actions.resume(post.id).catch((err) => setFailed(whyNot(err, t)));
+  }, [actions, post.id, t]);
+
+  if (post.retry_at === null) return null;
+  const { line } = retryWhy(post.error, post.retry_at, t.retry);
+
+  return (
+    <>
+      <p role="status" data-tone="calm">
+        {line} <Button onClick={handleTryNow}>{t.retry.now}</Button>
       </p>
       {failed && <p role="alert">{failed}</p>}
     </>
@@ -777,6 +802,8 @@ function WorkBody({
   projectId,
   post,
   workId,
+  stopped,
+  onResume,
   index,
   memberNames,
   mdEnv,
@@ -794,6 +821,8 @@ function WorkBody({
   projectId: Id;
   post: PostRowType;
   workId: Id;
+  stopped: boolean;
+  onResume: () => void;
   index: CommentIndex;
   memberNames: ReadonlySet<string>;
   mdEnv: MarkdownEnv;
@@ -882,6 +911,11 @@ function WorkBody({
           t={t}
         />
       </Tree>
+      {stopped && (
+        <p role="status">
+          {t.work.stoppedNote} <Button onClick={onResume}>{t.post.resume}</Button>
+        </p>
+      )}
       <Composer
         kind="reply"
         draftKey={replyDraftKey(post.id, workId)}
@@ -938,15 +972,27 @@ const WorkItem = memo(function WorkItem({
   onRetry: (key: string) => void;
   t: Text;
 }) {
+  const actions = useActions();
   const work = useWork(workId);
   const owner = useMember(work?.owner ?? null);
   const sessionByMember = useContext(SessionByMemberContext);
   const ownerSessionId = work ? (sessionByMember.get(work.owner) ?? null) : null;
   const ownerSession = useSession(ownerSessionId ?? -1);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const handleToggle = useCallback(() => {
     onToggle(workId);
   }, [onToggle, workId]);
+
+  const handleStop = useCallback(() => {
+    setActionError(null);
+    void actions.stop(post.id, workId).catch((err) => setActionError(whyNot(err, t)));
+  }, [actions, post.id, t, workId]);
+
+  const handleResume = useCallback(() => {
+    setActionError(null);
+    void actions.resume(post.id, workId).catch((err) => setActionError(whyNot(err, t)));
+  }, [actions, post.id, t, workId]);
 
   if (!work) return null;
 
@@ -954,13 +1000,23 @@ const WorkItem = memo(function WorkItem({
   const face = memberFace(owner, workOwnerLight(work, activeOwnerSession));
   const helperNames = work.helpers.map((id) => memberById.get(id)?.name ?? "?");
   const who = t.work.who(owner?.name ?? "?", helperNames, work.state === "done");
-  // (open, the question itself is right below)
-  const line = open && work.state === "asking" ? t.post.waits : workLine(work, workMetaById, t.work.waitingFor, t.boss);
+  // (stopped says so in the row; open asking has the question right below)
+  const line = work.stopped
+    ? t.work.stopped
+    : open && work.state === "asking"
+      ? t.post.waits
+      : workLine(work, workMetaById, t.work.waitingFor, t.boss);
   const change = hasBranchChange(work.branch) ? (
     <Change files={t.work.files(work.branch.files)} added={work.branch.added} removed={work.branch.removed} />
   ) : undefined;
   const fresh =
     !open && openedSeenAt !== undefined && workHasFresh(index.latestMemberAtByRoot.get(work.id), openedSeenAt);
+  const action =
+    work.state === "done"
+      ? undefined
+      : work.stopped
+        ? { label: t.post.resume, onClick: handleResume }
+        : { label: t.post.stop, onClick: handleStop };
 
   return (
     <Work
@@ -970,6 +1026,9 @@ const WorkItem = memo(function WorkItem({
       line={line}
       stage={work.state}
       fresh={fresh}
+      stopped={work.stopped}
+      action={action}
+      error={actionError ?? undefined}
       change={change}
       open={open}
       onToggle={handleToggle}
@@ -979,6 +1038,8 @@ const WorkItem = memo(function WorkItem({
           projectId={projectId}
           post={post}
           workId={work.id}
+          stopped={work.stopped}
+          onResume={handleResume}
           index={index}
           memberNames={memberNames}
           mdEnv={mdEnv}
@@ -1334,6 +1395,7 @@ function PostContent({
                 />
               </SideSection>
             )}
+            <UsageSection postId={postId} memberById={memberById} t={t} />
             {hasRelated && (
               <SideSection title={t.post.related}>
                 {post.origin && (
@@ -1365,7 +1427,9 @@ function PostContent({
           </>
         }
       >
+        <AwayPanel post={post} openedSeenAt={openedSeenAt} memberById={memberById} t={t} />
         <PostHead
+          id={HEAD_ID}
           title={postHeadTitle(post)}
           meta={t.post.meta(
             post.n,
@@ -1488,10 +1552,11 @@ function PostContent({
             )}
           </SessionByMemberContext.Provider>
         ) : (
-          post.state === "doing" && <Empty>{t.post.noComments}</Empty>
+          post.state === "doing" && post.retry_at === null && <Empty>{t.post.noComments}</Empty>
         )}
 
         {post.state === "halted" && <Stopped post={post} t={t} />}
+        {post.state === "doing" && post.retry_at !== null && <Retrying post={post} t={t} />}
         <Composer
           kind="end"
           draftKey={postDraftKey(postId)}

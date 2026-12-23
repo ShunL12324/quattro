@@ -136,13 +136,20 @@ enum Command {
     /// Your piece's own branch; prints the folder to change files in
     Branch,
     /// Your piece is done, with one line on what there is now
-    Done { result: String },
+    Done {
+        result: String,
+        /// Your piece, when the turn is about someone else's
+        #[arg(long)]
+        piece: Option<i64>,
+    },
 }
 
 pub fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Core => {
             let runtime = tokio::runtime::Runtime::new()?;
+            // (the settings show the engines without a wait)
+            runtime.spawn(crate::engine::info::list());
             let ran = runtime.block_on(core::serve(&core::home(), Engines::real()))?;
             runtime.shutdown_background();
             if !ran {
@@ -239,8 +246,12 @@ pub fn main() -> Result<()> {
             act(json!({ "do": "branch" }))?;
             print(&format!("{}\n", Session::from_env()?.post("/folder", None)?))
         }
-        Command::Done { result } => {
-            act(json!({ "do": "done", "result": result }))?;
+        Command::Done { result, piece } => {
+            let mut done = json!({ "do": "done", "result": result });
+            if let Some(piece) = piece {
+                done["work"] = piece.into();
+            }
+            act(done)?;
             print("done\n")
         }
     }

@@ -6,8 +6,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use quattro_core::contract::Tokens;
+use quattro_core::contract::{Ms, Tokens};
+use quattro_core::engine::fault::Fault;
 use quattro_core::engine::{Engine, Incoming, Job, Report, Start, codex::Codex, hold::Held};
+use quattro_core::model::Again;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
@@ -24,7 +26,10 @@ fn stand_in() {
         let v: Value = serde_json::from_str(&line).unwrap();
         if v.get("method").is_none() {
             assert_eq!(v["error"]["code"], -32601);
-            note("item/completed", json!({"threadId":"s","item":{"type":"agentMessage","text":"Got the news"}}));
+            note(
+                "item/completed",
+                json!({"threadId":"s","item":{"type":"agentMessage","id":"news","text":"Got the news","phase":"commentary"}}),
+            );
             continue;
         }
         let method = v["method"].as_str().unwrap();
@@ -45,6 +50,9 @@ fn stand_in() {
                 ok(json!({"thread":{"id":"s"}}));
             }
             "thread/name/set" => ok(json!({})),
+            "account/rateLimits/read" => {
+                ok(json!({"rateLimits":{"primary":{"usedPercent":100,"resetsAt":7},"secondary":null}}));
+            }
             "turn/start" => {
                 turn += 1;
                 let id = format!("t{turn}");
@@ -53,11 +61,20 @@ fn stand_in() {
                 ok(json!({"turn":{"id":id}}));
                 note("turn/started", json!({"threadId":"s","turn":{"id":id}}));
                 note("item/agentMessage/delta", json!({"threadId":"s","turnId":id,"itemId":id,"delta":"Working"}));
+                note("item/started", json!({"threadId":"s","item":{"type":"commandExecution","id":"c"}}));
                 let total =
                     json!({"inputTokens":1000+120*turn,"cachedInputTokens":500+100*turn,"outputTokens":50+2*turn});
                 let last = json!({"inputTokens":120,"cachedInputTokens":100,"outputTokens":2});
                 note("thread/tokenUsage/updated", json!({"threadId":"s","tokenUsage":{"total":total,"last":last}}));
-                if !text.contains("wait") {
+                if let Some(info) = text.strip_prefix("fail ") {
+                    let error =
+                        json!({"message":"it failed","codexErrorInfo":serde_json::from_str::<Value>(info).unwrap()});
+                    note("error", json!({"threadId":"s","error":{"message":"Reconnecting... 1/5"},"willRetry":true}));
+                    note("turn/completed", json!({"threadId":"s","turn":{"id":id,"status":"failed","error":error}}));
+                } else if !text.contains("wait") {
+                    let last = json!({"type":"agentMessage","id":"last","text":"done","phase":"final_answer"});
+                    note("item/started", json!({"threadId":"s","item":last}));
+                    note("item/completed", json!({"threadId":"s","item":last}));
                     end(id, "completed");
                 }
             }
@@ -131,15 +148,35 @@ impl Going {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_same_turn_is_steered_adopted_and_stopped() {
+fn home() -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
-    let home = temp.path();
     for dir in ["bin", "project", "session"] {
-        std::fs::create_dir(home.join(dir)).unwrap();
+        std::fs::create_dir(temp.path().join(dir)).unwrap();
     }
     let exe = Path::new(env!("CARGO_BIN_EXE_quattro"));
-    std::fs::copy(exe, home.join("bin").join(exe.file_name().unwrap())).unwrap();
+    std::fs::copy(exe, temp.path().join("bin").join(exe.file_name().unwrap())).unwrap();
+    temp
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_turn_says_what_it_waits_for() {
+    let temp = home();
+    for (info, again) in [
+        (r#"{"responseStreamDisconnected":{"httpStatusCode":null}}"#, Again::Away),
+        (r#""usageLimitExceeded""#, Again::Quota(Ms(7000))),
+        (r#""unauthorized""#, Again::Once),
+    ] {
+        let run =
+            run(temp.path(), Start::Tell { engine_ref: None, news: String::new(), whole: format!("fail {info}") });
+        let over = tokio::time::timeout(Duration::from_secs(20), run.task).await.unwrap().unwrap();
+        assert_eq!(over.unwrap_err().downcast::<Fault>().unwrap(), Fault { why: "it failed".into(), again });
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_turn_is_steered_adopted_and_stopped() {
+    let temp = home();
+    let home = temp.path();
     let first = run(home, Start::Tell { engine_ref: None, news: "new".into(), whole: "wait".into() });
     first.hear(Report::Says("Working".into())).await;
     let reports = first.reports.lock().unwrap().clone();
@@ -166,6 +203,7 @@ async fn the_same_turn_is_steered_adopted_and_stopped() {
     let reports = next.finish().await;
     assert!(reports.contains(&Report::Used(Tokens { input: 40, cached: 200, output: 4 })));
     assert_eq!(reports.iter().filter(|r| **r == Report::Took(vec![1])).count(), 1, "by the start instead");
+    assert!(!reports.contains(&Report::Says("done".into())), "its last word is not progress: {reports:?}");
     let calls = std::fs::read_to_string(home.join("project/calls")).unwrap();
     assert_eq!(
         calls.lines().collect::<Vec<_>>(),

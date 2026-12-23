@@ -15,10 +15,10 @@ export function PostLayout(p: { side: ReactNode; children: ReactNode }) {
   );
 }
 
-/** What the boss wrote. Without `title` while the text itself is all there is to call it by. `result`: the one line it was solved with. */
-export function PostHead(p: { title?: string; meta: string; result?: string; children: ReactNode }) {
+/** What the boss wrote. `id`: for a jump to it. Without `title` while the text itself is all there is to call it by. `result`: the one line it was solved with. */
+export function PostHead(p: { title?: string; meta: string; result?: string; id?: string; children: ReactNode }) {
   return (
-    <header>
+    <header id={p.id}>
       {p.title && <h1>{p.title}</h1>}
       {p.children}
       <small>{p.meta}</small>
@@ -112,6 +112,27 @@ export function SideSection(p: { title: string; children: ReactNode }) {
       <h4>{p.title}</h4>
       {p.children}
     </section>
+  );
+}
+
+/** How much of the whole somebody used: `amount` in words, `share` from 0 to 1. `title`: what it is made of. */
+export function Usage(p: { name: string; amount: string; share: number; title: string }) {
+  return (
+    <div className="usage" title={p.title}>
+      <span className="clip">{p.name}</span>
+      <span>{p.amount}</span>
+      <meter aria-label={p.name} min={0} max={1} value={p.share} />
+    </div>
+  );
+}
+
+/** The sum above `Usage` parts, and below it what it leaves out. */
+export function UsageTotal(p: { amount: string; note?: string }) {
+  return (
+    <p className="usage-total">
+      <b>{p.amount}</b>
+      {p.note && <small>{p.note}</small>}
+    </p>
   );
 }
 

@@ -9,6 +9,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::*;
 use quattro_core::core::serve;
+use quattro_core::engine::fault::Fault;
 use quattro_core::engine::{Boxed, Engine, Engines, Incoming, Job, Report, Start};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
@@ -90,6 +91,13 @@ impl Script {
         if text.contains("fork") {
             return self.fork(job, &text).await;
         }
+        if text.contains("service") {
+            if !job.cwd.join("there").exists() {
+                return Err(anyhow::Error::from(Fault::away("API Error: Connection refused")).context("asking"));
+            }
+            assert_eq!(quattro(job, &["solve", "It is back"], "").await, "solved\n");
+            return Ok(());
+        }
         if text.contains("break") {
             quattro(job, &["read"], "").await;
             anyhow::bail!("the engine broke\nwith details");
@@ -117,7 +125,7 @@ impl Script {
 }
 
 impl Script {
-    /// The moderator gives kai and rex a piece each and mia one after both, and merges what comes; whoever
+    /// The moderator gives kai and rex a piece each and mia one after both, and solves the post after that; whoever
     /// is told to `hold` does so until it is stopped, or its core is.
     async fn split(&self, job: &Job, inbox: &mut UnboundedReceiver<Incoming>, text: &str) -> anyhow::Result<()> {
         if job.rules.contains("You work on one post") {
@@ -144,9 +152,8 @@ impl Script {
             quattro(job, &["start", "Three", "--to", "mia", "--with", "kai", "--after", &after, "-"], "go").await;
             return Ok(());
         }
-        if let Some(rest) = text.split("said that piece ").nth(1) {
-            let piece = rest.split(' ').next().unwrap();
-            assert_eq!(quattro(job, &["merge", piece], "").await, "merged\n");
+        if text.contains("said that piece ") {
+            assert!(text.contains("All pieces are done.") && text.contains("together on post-1/all"), "{text}");
             quattro(job, &["solve", "All there"], "").await;
         } else if text.contains("drop") {
             for piece in text.split("drop ").nth(1).unwrap().split_whitespace() {
@@ -365,6 +372,35 @@ async fn a_run_that_breaks_twice_says_so_and_loses_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn while_the_service_is_away_it_is_tried_again_also_by_the_next_core() {
+    let home = tempfile::tempdir().unwrap();
+    let (engine, first) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "k", "ask the service").await;
+    let waits = |s: &Sync| s.rows.post[0].retry_at.is_some();
+    let all = c.until(post, waits).await;
+    let row = &all.rows.post[0];
+    assert_eq!((row.state, row.error.as_deref()), (PostState::Doing, Some("asking: API Error: Connection refused")));
+    assert_eq!(all.rows.session[0].state, SessionState::Queued);
+    // the boss does not want to wait, twice; that is more than an error of the work gets
+    for key in ["now", "and now"] {
+        let before = engine.given.lock().unwrap().len();
+        c.did(json!({ "key": key, "do": "resume", "post": post, "work": null })).await;
+        c.until(post, |s| waits(s) && engine.given.lock().unwrap().len() == before + 1).await;
+    }
+    assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+    first.await.unwrap().unwrap();
+
+    std::fs::write(home.path().join("there"), "").unwrap();
+    let (engine, _core) = start(home.path());
+    let next = Client::find(home.path()).await;
+    let all = next.until(post, |s| s.rows.post[0].state == PostState::Done).await;
+    assert_eq!((all.rows.post[0].retry_at, all.rows.post[0].error.as_deref()), (None, None));
+    let given = engine.given.lock().unwrap().clone();
+    assert!(given.len() == 1 && given[0].contains("Your last turn broke off."), "{given:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_next_core_follows_the_run_on() {
     let home = tempfile::tempdir().unwrap();
     let (_engine, first) = start(home.path());
@@ -446,7 +482,15 @@ async fn a_post_is_split_done_side_by_side_and_brought_together() {
     let files = std::fs::read_dir(project.path()).unwrap().filter(|f| f.as_ref().unwrap().path().is_file()).count();
     assert_eq!(files, 4, "{:?}", engine.given.lock().unwrap());
     c.until(post, |s| s.rows.work.iter().all(|w| w.branch.as_ref().unwrap().folder.is_none())).await;
-    assert_eq!(std::fs::read_dir(home.path().join("work")).unwrap().count(), 0);
+    // (the post's own goes after those of its pieces)
+    let left = || std::fs::read_dir(home.path().join("work")).unwrap().count();
+    for _ in 0..100 {
+        if left() == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{} folders are left", left());
 }
 
 #[tokio::test(flavor = "multi_thread")]

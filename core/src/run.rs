@@ -10,9 +10,10 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::contract::{Engine, Id, Now};
 use crate::core::Core;
+use crate::engine::fault::Fault;
 use crate::engine::{Incoming, Job, Report, Start};
 use crate::flow::{self, Given};
-use crate::model::first_line;
+use crate::model::{Again, first_line};
 use crate::pieces::Pieces;
 use crate::prompt::{self, Beginning, Thread};
 use crate::store::{Open, SessionInfo, Store, Tx, Wake};
@@ -49,7 +50,11 @@ impl Runs {
     }
 }
 
-/// Until the core ends: after every write, starts what may start and passes on what came.
+/// At most this long until it is looked again who waits for the service: the computer may have slept.
+const LOOK_AGAIN: Duration = Duration::from_secs(30);
+
+/// Until the core ends: after every write, starts what may start and passes on what came; also when a pause
+/// is over.
 pub async fn work(core: Arc<Core>) {
     let mut changed = core.store.changed();
     if let Err(e) = pick_up(&core) {
@@ -60,8 +65,19 @@ pub async fn work(core: Arc<Core>) {
         if let Err(e) = pass_on(&core).and_then(|()| start(&core)).and_then(|()| tidy(&core)) {
             log(&format!("starting runs: {e:#}"));
         }
-        if changed.changed().await.is_err() {
-            return;
+        let next = core.store.write(|tx| tx.next_try()).unwrap_or_else(|e| {
+            log(&format!("who waits for the service: {e:#}"));
+            Some(LOOK_AGAIN)
+        });
+        let paused = async {
+            match next {
+                Some(wait) => tokio::time::sleep(wait.min(LOOK_AGAIN)).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            on = changed.changed() => if on.is_err() { return },
+            () = paused => {}
         }
     }
 }
@@ -219,6 +235,7 @@ pub fn thread(
         broke: work.map_or(Ok(None), |w| tx.last_error(w))?,
         failed: tx.failed(post)?,
         held: tx.held(post)?,
+        whole: tx.whole(post)?.and_then(|w| Some((w.branch, w.into, w.folder?))),
         origin,
         joined: there.joined.map_or(Ok(None), |p| tx.post(p.0))?.map(|p| p.n),
         split_off: vec![],
@@ -255,6 +272,15 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
                 }
                 Report::Took(wakes) => core.store.write(|tx| tx.taken(turn, &wakes)),
                 Report::Used(tokens) => core.store.write(|tx| tx.set_tokens((id, turn), tokens)),
+                Report::Ran(ran) => {
+                    let core = core.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(e) = core.pieces.committed(&core.store, id, &ran) {
+                            log(&format!("what session {id} committed: {e:#}"));
+                        }
+                    });
+                    Ok(())
+                }
                 Report::Says(line) => {
                     core.now.set(session.post, Now { session: Id(id), text: Some(line) });
                     Ok(())
@@ -278,11 +304,11 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         lock(&core.runs.running).remove(&id);
         let error = over.err().map(|e| {
             log(&format!("session {id}, turn {turn}: {e:#}"));
-            first_line(&format!("{e:#}"), 300)
+            (first_line(&format!("{e:#}"), 300), e.downcast_ref::<Fault>().map_or(Again::Once, |f| f.again))
         });
         core.now.set(session.post, Now { session: Id(id), text: None });
         drop(held);
-        if let Err(e) = flow::end(&core.store, id, turn, error.as_deref()) {
+        if let Err(e) = flow::over(&core.store, id, turn, error.as_ref().map(|(e, again)| (&**e, *again))) {
             log(&format!("ending turn {turn} of session {id}: {:#}", broken(e)));
         }
         put_away_later(&core, id);

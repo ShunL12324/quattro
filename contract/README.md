@@ -79,8 +79,8 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - A `Work` is a comment of the moderator's on the post itself (`parent` is `null`) with a title and an owner; the two
   have the same id. The comment says what to do. Everything below it is about that piece.
 - Its owner alone changes files for it. Helpers look on and answer; they are woken only when named.
-- `waiting` until all of `after` are `done`; `doing`; `review` once its owner says `done` and it has a branch;
-  `done` once merged, dropped, or done without a branch.
+- `waiting` until all of `after` are `done`; `doing`; `done` once its owner says so and its branch went in, or it is
+  dropped. `review`: its owner is done, but the branch did not go in by itself; it is the moderator's to merge.
 - A piece in `review` is `doing` again as soon as something wakes its owner about it (it did not merge, the
   moderator wants a change). Its owner then says `done` once more. A `done` piece stays done: more to do is a
   new piece.
@@ -98,7 +98,7 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 | Anyone names members with `@name`                | those named; for the boss's comment, they instead of the ones above         |
 | A member's comment names nobody                  | nobody                                                                      |
 | A piece starts, or the last of its `after` ends  | its owner                                                                   |
-| A piece's owner says `done`                      | the moderator                                                               |
+| A piece's owner says `done`                      | the moderator, once nobody is at another piece, or if it did not go in      |
 | An owner's turn ends, the piece is still `doing` | the moderator, unless a turn or wake-up about that piece is left for anyone |
 
 - Nobody wakes themselves. A name counts when it is a standing member's or one of this post, and not inside code.
@@ -110,15 +110,18 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 
 ## Branches
 
-- `branch` (owner) makes a git branch from what the project's folder has checked out (`into`), with a working folder
-  under `<data folder>/work/`. Asked again, it changes nothing. The command prints `Branch.folder`.
+- The pieces of a post come together on a branch of the post, `post-N/all`, with a working folder of its own under
+  `<data folder>/work/`. It is made from what the project's folder has checked out when the first piece needs it.
+- `branch` (owner) makes a git branch from the post's (`into`), with another working folder. Asked again, it changes nothing. The command prints `Branch.folder`.
 - `done` is refused with `conflict` while that folder has changes that are not committed. A branch without commits is
   removed, and the piece is `done` at once.
-- `merge` (moderator) runs one at a time in a project. The merge is worked out beside the project's folder, which then
-  moves forward to it: what the boss has not committed there stays, and if the merge would touch the same files,
-  or `into` is no longer checked out there, it is refused. A refusal is `conflict` and names the files; the
-  moderator then tells the owner, who brings `into` into the branch.
-- After a merge the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
+- `done` merges the piece's branch into the post's. If another piece changed the same lines, it is refused with
+  `conflict`, which names the files: the owner takes the post's branch into its own and says `done` again.
+- `solve` merges the post's branch into the project's, once, before the post is solved: until then the project's folder
+  does not change. The merge is worked out beside that folder, which then moves forward to it: what the boss has not
+  committed there stays, and if the merge would touch the same files, or the branch is no longer checked out there, it
+  is refused with `conflict` and the post stays open.
+- One merge at a time in a project. After it the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
   in the folder to the branch, and removes the folder only: nothing written is lost.
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
   the project's folder. The moderator then lets only one piece at a time change files.
@@ -156,11 +159,18 @@ What makes one project's threads fork without end is that something else comes u
 - **No post is left lying.** When the last turn in a post ends, it is `doing`, and nothing in it is queued or asked: its
   moderator is woken with "nobody is on this". If that turn leaves it so again, the post is `halted`.
 - `stop` ends the running turns; what had woken them stays, and is taken up again by `resume` or the boss's next
-  comment. `resume` is also the way to try again after a failure.
+  comment. `resume` is also the way to try again after a failure. Both can take one piece alone; it is `stopped`
+  meanwhile.
 - `news` and `seen_at` are for coming back. The app sends `seen` when a post is on the screen and the window has the
-  focus, once on opening and again when something new comes there. It keeps the `seen_at` it found on opening: members'
-  comments after it are `fresh` until the post is left. `Post.fresh` counts the same comments for the home page, from
-  the `seen_at` of now: `seen` makes it 0.
+  focus, once on opening, again when something new comes there, and on leaving if something came meanwhile. It keeps the
+  `seen_at` it found on opening: members' comments after it are `fresh` until the post is left. `Post.fresh` counts the
+  same comments for the home page, from the `seen_at` of now: `seen` makes it 0.
+- `done_at` of a post and of a piece, `Branch.paths` and `Session.changed` are for telling what happened meanwhile. Data
+  from before version 8 has no names of files: `paths` is empty there while `files` is not, and nothing is guessed.
+- `Session.changed` holds what a member committed right in the project's folder. The boss and other posts commit there
+  too, so a commit counts only if the folder's reflog has it from while the member ran a command, and that command or
+  its answer names it (its message or its hash). A commit that cannot be told apart is left out. Read from Claude
+  Code's transcript, the engine of every moderator; the other engines tell nothing.
 
 ## Files
 
@@ -201,14 +211,15 @@ The session token says who and in which post; the running turn says about which 
 
 Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be built on it the same day.
 
-| File           | Parts                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `avatar.tsx`   | `Avatar`, `Face`, `Light`, `forms`                                                    |
-| `controls.tsx` | `Button`, `Tool`, `Writer`                                                            |
-| `frame.tsx`    | `Frame`, `RailGroup`, `RailRow`, `Page`, `Empty`                                      |
-| `home.tsx`     | `Home`, `PostGroup`, `PostRow`                                                        |
-| `work.tsx`     | `Work`, `Beads`, `Step`, `Change`, `Stage`                                            |
-| `post.tsx`     | `PostLayout`, `PostHead`, `Prose`, `Mention`, `Tree`, `Said`, `SideSection`, `Person` |
+| File           | Parts                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `avatar.tsx`   | `Avatar`, `Face`, `Light`, `forms`                                                                           |
+| `controls.tsx` | `Button`, `Tool`, `Writer`                                                                                   |
+| `frame.tsx`    | `Frame`, `RailGroup`, `RailRow`, `Page`, `Empty`                                                             |
+| `home.tsx`     | `Home`, `PostGroup`, `PostRow`                                                                               |
+| `work.tsx`     | `Work`, `Beads`, `Step`, `Change`, `Stage`                                                                   |
+| `away.tsx`     | `Away`, `AwayItem`                                                                                           |
+| `post.tsx`     | `PostLayout`, `PostHead`, `Prose`, `Mention`, `Tree`, `Said`, `SideSection`, `Usage`, `UsageTotal`, `Person` |
 
 - Parts hold no text of their own: every word is a prop, from `app/src/text.ts`.
 - Pages set no `style` or `className` and bring no CSS (`pnpm check` refuses it). If a page needs something, it is a
@@ -216,7 +227,7 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - From row to light: a session `working` → `work`; a post `done` → its moderator `done`; everything else `rest`. In the
   home list, `doing` with nobody working is `rest`. The boss is always `done`.
 - Dark and light: `setTheme` puts `data-theme` on the document, `tokens.css` holds both sets. A new colour is a token in
-  both. After a change of the daylight shader: `node kit/scripts/stills.mjs`.
+  both. After a change of the shader: `node kit/scripts/stills.mjs`.
 - An address is `/<project id>/<post n>#c<comment id>`; `Said` gets `id="c<comment id>"`.
 - `Work.state` is the kit's `Stage`, one to one. A piece's owner lights `work` while working on that piece, `done` when it is
   done, else `rest`.
@@ -229,15 +240,22 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - When a post is opened, a piece is folded, unless the address points into it, or it is the only one not done, or it is
   not done and the boss wrote in it. After that only a click or a jump changes it; nothing folds by itself.
 - `line`: the `result` if there is one; for `waiting`, the titles it waits for; else `last`.
-- Beside the post: the people, then a `Step` for each piece, then one `Change` with the sum over all branches. The
-  last two are left out when there is nothing to show.
+- Beside the post: the people, then a `Step` for each piece, one `Change` with the sum over all branches, and what it
+  used. The last three are left out when there is nothing to show.
+- Above the post, `Away`: what came between the `seen_at` found on opening and the one the core then set (what comes
+  later, the boss sees come). It is there only when something is new, by the rule for `fresh`. First what waits for the
+  boss, also from before; then what was done, with the names of the files (in the project once the post is
+  solved); then how many replies. Folding it is the boss's; left and opened again, the post does not show it again.
+- Beside the post, `Usage`: `input` and `output` together, for the post and for each member. `cached` is the most by
+  far and the cheapest, so it is told apart from the sum. No share of a plan: nothing here knows it.
 - `PostHead` gets no `title` while the text begins with it (the core calls a new post by its first line).
 
 ### The pages with questions and other posts
 
 - Home: 等你 (`asking`, `halted`), 有新的 (any other post with `news` or `fresh` above 0, solved ones too), 进行中, 已解决.
-  A post is in the first one that fits. `news` or `fresh` marks a row, and `fresh` is on it in words when it is not 0. A `halted` row says why: its
-  `error` if there is one, else that it stopped and goes on when the boss writes.
+  A post is in the first one that fits. `news` or `fresh` marks a row, and `fresh` is on it in words when it is not 0.
+  A `halted` row says why: its `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
+  that the service cannot be reached (`error`) and when the next try is; so does the post, with a button that tries now.
 - The rail counts, for each project, what waits for the boss; no number when nothing does. Posts at work are not counted.
 - Searching replaces the lists by `Hit` lines while there are words in the field.
 - Below a comment that is an open question: `Ask`. Its writer answers it; an option is one click, without a second one.

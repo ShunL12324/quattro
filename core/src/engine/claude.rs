@@ -21,10 +21,12 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::claude_config::{self as config, read_json};
+use super::fault::Fault;
 use super::transcript::{self, Seen, read_new, str_at};
 use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
 use crate::contract::Tokens;
 use crate::log;
+use crate::model::Again;
 
 /// How often the transcript and the session's status are read while a run goes on. (Claude Code tells
 /// through hooks when a run is over, not what it says on the way or that its process died.)
@@ -38,6 +40,10 @@ const NO_START: Duration = Duration::from_secs(5 * 60);
 const COMMAND: Duration = Duration::from_secs(3 * 60);
 /// How long a session may take to show up after that.
 const COME_UP: Duration = Duration::from_secs(2 * 60);
+const LOOK_UP: Duration = Duration::from_millis(300);
+/// A resumed session without a process for this long is not coming. Claude Code takes a moment to see that a
+/// process is gone, too: a resume before that makes a copy.
+const GONE: Duration = Duration::from_secs(2);
 /// Claude Code brings a session whose process died back by itself, and it goes on where it was (seen
 /// after 11 seconds); one not back within this long is lost.
 const COME_BACK: Duration = Duration::from_secs(45);
@@ -106,10 +112,13 @@ impl Claude {
         };
         let origin = std::fs::metadata(file)?.len();
         report(Report::HandedOver { engine_ref: session.to_string(), origin });
-        let mut there = live(session).filter(|l| !l.socket.is_empty());
+        // (one that is being stopped would take the message with it)
+        let mut there =
+            live(session).filter(|l| !l.socket.is_empty() && job_state(session).as_deref() != Some("stopped"));
         if changed && let Some(l) = there.take() {
             // it reads its settings (the core's address, PATH) only when its process starts
             self.stop(&job.cwd, session, l.pid).await;
+            tokio::time::sleep(GONE).await;
         }
         match there {
             Some(l) if deliver(&l, session, news).await.is_ok() => {}
@@ -130,7 +139,7 @@ impl Claude {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         let out = tokio::time::timeout(COMMAND, cmd.output())
             .await
-            .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?
+            .map_err(|_| Fault::away(format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60)))?
             .context("starting claude")?;
         // stderr last: a failure's telling line is looked for from the end
         let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -171,45 +180,15 @@ impl Claude {
             }
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
-        bail!("the new Claude Code session {short} did not appear within {} minutes", COME_UP.as_secs() / 60)
+        let why =
+            format!("the new Claude Code session {short} did not appear within {} minutes", COME_UP.as_secs() / 60);
+        Err(Fault::away(why).into())
     }
 
-    /// Wakes a session that is not live with a message. One that still has its job is resumed as it is:
-    /// flags given then start a copy of it under a new id. So does any resume while Claude Code is
-    /// bringing the session back itself: the copy, which knows neither its member nor its rules, is ended
-    /// and the message goes to the session.
+    /// Wakes a session that is not live with a message.
     async fn wake(&self, job: &Job, flags: Vec<String>, session: &str, text: &str) -> Result<()> {
-        let (message, short) = (self.inline(job, text).await?, short_id(session));
-        for wait in [Duration::from_secs(20), COME_UP] {
-            let mut args = vec!["--bg".to_string(), "--resume".into(), session.to_string()];
-            // asked each time: a first attempt that did not come up may have made the job
-            if job_state(session).is_none() {
-                args.extend(flags.iter().cloned());
-            }
-            args.extend(["--".into(), message.clone()]);
-            let started = backgrounded(&self.claude(&job.cwd, &args).await?);
-            let copy = started.filter(|id| *id != short);
-            if let Some(copy) = &copy {
-                log(&format!("session {short}: resuming it made the copy {copy}, which is ended"));
-                self.claude(&job.cwd, &["stop".into(), copy.clone()]).await?;
-                let _ = self.claude(&job.cwd, &["rm".into(), copy.clone()]).await;
-            }
-            let deadline = Instant::now() + wait;
-            while Instant::now() < deadline {
-                if let Some(l) = live(session).filter(|l| !l.socket.is_empty() && l.alive()) {
-                    if copy.is_none() {
-                        return Ok(());
-                    }
-                    if deliver(&l, session, text).await.is_ok() {
-                        return Ok(());
-                    }
-                }
-                tokio::time::sleep(Duration::from_millis(300)).await;
-            }
-            // (right after a stop the new process can go down with the old one)
-            let _ = self.claude(&job.cwd, &["stop".into(), short.clone()]).await;
-        }
-        bail!("the Claude Code session {short} did not come up")
+        let message = self.inline(job, text).await?;
+        bring_up(&Resumed { claude: self, job, flags, session, text, message }).await
     }
 
     /// Ends the session's process and waits until it is gone (a wake while it goes down goes down with it).
@@ -276,8 +255,9 @@ impl Claude {
                                 None
                             }
                             "StopFailure" => {
-                                let why = str_at(&event, "/last_assistant_message").or(str_at(&event, "/error"));
-                                Some(why.unwrap_or_default().trim().to_string())
+                                let kind = str_at(&event, "/error").unwrap_or_default();
+                                let why = str_at(&event, "/last_assistant_message").unwrap_or(kind);
+                                Some(Fault::claude(kind, None, why.trim()))
                             }
                             "SessionEnd" if run.seen.working => {
                                 run.catch_up(report);
@@ -288,7 +268,8 @@ impl Claude {
                         // (its last lines reach the transcript a moment later)
                         tokio::time::sleep(Duration::from_millis(300)).await;
                         run.catch_up(report);
-                        return over(failure.or(run.seen.error));
+                        // (the transcript has the status too)
+                        return over(run.seen.error.or(failure));
                     }
                     Incoming::Hook(_) => {}
                     Incoming::Stop => {
@@ -347,10 +328,124 @@ impl Claude {
     }
 }
 
+// ---------------------------------------------------------------- waking
+
+/// Where a session is between two processes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum There {
+    Up,
+    /// Started, or about to be.
+    Coming,
+    /// Stopped, with its process still there.
+    Leaving,
+    Gone,
+}
+
+/// `process`: it has one that is alive, and whether that can take messages. `state`: its job's.
+fn there(process: Option<bool>, state: Option<&str>) -> There {
+    match (process, state) {
+        (Some(_), Some("stopped")) => There::Leaving,
+        (Some(true), _) => There::Up,
+        (Some(false), _) => There::Coming,
+        (None, None | Some("stopped" | "done" | "failed")) => There::Gone,
+        (None, Some(_)) => There::Coming,
+    }
+}
+
+/// A session that is woken with a message, and what can be done to it.
+trait Wakes {
+    fn look(&self) -> There;
+    /// Resumes it with the message. False: that made a copy of it, which is ended.
+    async fn resume(&self) -> Result<bool>;
+    /// Writes the message to its inbox.
+    async fn give(&self) -> bool;
+    async fn stop(&self);
+}
+
+/// Resumes the session until it is up. One that is slow to start is left to it: stopped then, it takes the
+/// next resume down with it. One that is gone again is resumed at once.
+async fn bring_up(session: &impl Wakes) -> Result<()> {
+    use tokio::time::{Instant, sleep};
+    let until = Instant::now() + COME_UP;
+    loop {
+        if session.look() == There::Leaving {
+            while session.look() == There::Leaving && Instant::now() < until {
+                sleep(LOOK_UP).await;
+            }
+            sleep(GONE).await;
+        }
+        let has_it = session.resume().await?;
+        let mut gone: Option<Instant> = None;
+        while gone.is_none_or(|t| t.elapsed() < GONE) {
+            if Instant::now() >= until {
+                // so it does not take the message later with nobody following
+                session.stop().await;
+                let why = format!("the Claude Code session did not come up within {} minutes", COME_UP.as_secs() / 60);
+                return Err(Fault::away(why).into());
+            }
+            match session.look() {
+                There::Up if has_it || session.give().await => return Ok(()),
+                There::Gone => _ = gone.get_or_insert_with(Instant::now),
+                _ => gone = None,
+            }
+            sleep(LOOK_UP).await;
+        }
+    }
+}
+
+struct Resumed<'a> {
+    claude: &'a Claude,
+    job: &'a Job,
+    flags: Vec<String>,
+    session: &'a str,
+    text: &'a str,
+    /// The text as the command line takes it.
+    message: String,
+}
+
+impl Wakes for Resumed<'_> {
+    fn look(&self) -> There {
+        let process = live(self.session).filter(Live::alive).map(|l| !l.socket.is_empty());
+        there(process, job_state(self.session).as_deref())
+    }
+
+    /// One that still has its job is resumed as it is: flags given then start a copy of it under a new
+    /// id. So does any resume while it has a process, or while Claude Code is bringing it back itself. The
+    /// copy knows neither its member nor its rules.
+    async fn resume(&self) -> Result<bool> {
+        let cwd = &self.job.cwd;
+        let mut args = vec!["--bg".to_string(), "--resume".into(), self.session.to_string()];
+        // asked each time: an attempt that did not come up may have made the job
+        if job_state(self.session).is_none() {
+            args.extend(self.flags.iter().cloned());
+        }
+        args.extend(["--".into(), self.message.clone()]);
+        let (started, short) = (backgrounded(&self.claude.claude(cwd, &args).await?), short_id(self.session));
+        let Some(copy) = started.filter(|id| *id != short) else { return Ok(true) };
+        log(&format!("session {short}: resuming it made the copy {copy}, which is ended"));
+        self.claude.claude(cwd, &["stop".into(), copy.clone()]).await?;
+        let _ = self.claude.claude(cwd, &["rm".into(), copy]).await;
+        Ok(false)
+    }
+
+    async fn give(&self) -> bool {
+        match live(self.session) {
+            Some(l) => deliver(&l, self.session, self.text).await.is_ok(),
+            None => false,
+        }
+    }
+
+    async fn stop(&self) {
+        let _ = self.claude.claude(&self.job.cwd, &["stop".into(), short_id(self.session)]).await;
+    }
+}
+
+// ---------------------------------------------------------------- the end of a run
+
 /// Whether a session quiet for this long is done with its run, and how. One whose process never went away
 /// is, once it settled. After a break it is only when it had said its last; else it may still go on
 /// (`there`: it runs, or is coming back) and is given time for that.
-fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Option<String>> {
+fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Option<Fault>> {
     if quiet < SETTLE {
         return None;
     }
@@ -362,17 +457,13 @@ fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Opti
 }
 
 /// How a run ended whose process is gone: well only if it had said its last.
-fn cut_short(seen: &Seen) -> Option<String> {
-    let cut = || (!seen.ended).then(|| "the Claude Code session ended before it was done".to_string());
-    seen.error.clone().or_else(cut)
+fn cut_short(seen: &Seen) -> Option<Fault> {
+    let cut = || Fault { why: "the Claude Code session ended before it was done".into(), again: Again::Once };
+    seen.error.clone().or_else(|| (!seen.ended).then(cut))
 }
 
-fn over(error: Option<String>) -> Result<()> {
-    match error {
-        None => Ok(()),
-        Some(e) if e.is_empty() => bail!("Claude Code failed without saying why"),
-        Some(e) => bail!("{e}"),
-    }
+fn over(error: Option<Fault>) -> Result<()> {
+    error.map_or(Ok(()), |e| Err(e.into()))
 }
 
 /// A run as its transcript shows it.
@@ -405,6 +496,9 @@ impl Followed<'_> {
         }
         if let Some(says) = self.seen.says.take() {
             report(Report::Says(says));
+        }
+        for ran in self.seen.ran.drain(..) {
+            report(Report::Ran(ran));
         }
         let used = self.seen.used();
         if used != self.used {
@@ -651,7 +745,7 @@ mod tests {
     fn a_session_that_came_back_is_not_done_because_it_is_idle() {
         let mut seen = Seen::default();
         seen.entry(&json!({"type":"assistant","message":{"id":"m","content":[],"stop_reason":"tool_use"}}));
-        let cut = |end: Option<Option<String>>| matches!(end, Some(Some(_)));
+        let cut = |end: Option<Option<Fault>>| matches!(end, Some(Some(_)));
         assert_eq!(ending(&seen, SETTLE, false, true), Some(None), "it never went away: idle is done");
         assert_eq!(ending(&seen, SETTLE, true, true), None, "back or coming back: it may go on");
         assert!(cut(ending(&seen, COME_BACK, true, true)), "it did not go on");
@@ -659,6 +753,87 @@ mod tests {
         seen.entry(&json!({"type":"assistant","message":{"id":"n","content":[],"stop_reason":"end_turn"}}));
         assert_eq!(ending(&seen, SETTLE, true, true), Some(None));
         assert_eq!(ending(&seen, Duration::ZERO, true, true), None);
+    }
+
+    /// A Claude Code whose session is at the given places, each from a second after the last resume on.
+    struct Scripted {
+        /// Per resume: whether the session itself took it, and where it is from then on.
+        resumes: Vec<(bool, Vec<(u64, There)>)>,
+        before: Vec<(u64, There)>,
+        did: std::cell::RefCell<Vec<(&'static str, u64)>>,
+        since: std::cell::Cell<tokio::time::Instant>,
+        start: tokio::time::Instant,
+    }
+
+    impl Scripted {
+        fn new(before: &[(u64, There)], resumes: &[(bool, &[(u64, There)])]) -> Self {
+            let start = tokio::time::Instant::now();
+            let resumes = resumes.iter().map(|(took, at)| (*took, at.to_vec())).collect();
+            Self { resumes, before: before.to_vec(), did: Default::default(), since: start.into(), start }
+        }
+
+        fn note(&self, what: &'static str) {
+            self.did.borrow_mut().push((what, self.start.elapsed().as_secs()));
+        }
+
+        fn resumed(&self) -> usize {
+            self.did.borrow().iter().filter(|(what, _)| *what == "resume").count()
+        }
+    }
+
+    impl Wakes for Scripted {
+        fn look(&self) -> There {
+            let places = self.resumed().checked_sub(1).map_or(&self.before, |n| &self.resumes[n].1);
+            let now = self.since.get().elapsed().as_secs();
+            places.iter().rev().find(|(from, _)| *from <= now).map_or(There::Gone, |p| p.1)
+        }
+
+        async fn resume(&self) -> Result<bool> {
+            self.note("resume");
+            self.since.set(tokio::time::Instant::now());
+            Ok(self.resumes[self.resumed() - 1].0)
+        }
+
+        async fn give(&self) -> bool {
+            self.note("give");
+            true
+        }
+
+        async fn stop(&self) {
+            self.note("stop");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_is_brought_up_without_getting_in_its_way() {
+        use There::{Coming, Gone, Leaving, Up};
+        let did = async |before: &[(u64, There)], resumes: &[(bool, &[(u64, There)])]| {
+            let s = Scripted::new(before, resumes);
+            let up = bring_up(&s).await.is_ok();
+            (up, s.did.into_inner())
+        };
+        let slow = did(&[], &[(true, &[(0, Coming), (50, Up)])]).await;
+        assert_eq!(slow, (true, vec![("resume", 0)]), "a slow start is not stopped");
+        let leaving = did(&[(0, Leaving), (5, Gone)], &[(true, &[(0, Coming), (3, Up)])]).await;
+        assert_eq!(leaving, (true, vec![("resume", 7)]), "not before the old process is gone, and seen to be");
+        let copy = did(&[], &[(false, &[(0, Coming), (4, Up)])]).await;
+        assert_eq!(copy, (true, vec![("resume", 0), ("give", 4)]), "the copy had the message");
+        let went = did(&[], &[(false, &[(0, Leaving), (1, Gone)]), (true, &[(0, Coming), (3, Up)])]).await;
+        let (up, steps) = went;
+        assert!(up && steps.len() == 2 && steps[1].0 == "resume" && steps[1].1 <= 4, "gone: again at once: {steps:?}");
+        let never = did(&[], &[(true, &[(0, Coming)])]).await;
+        assert_eq!(never, (false, vec![("resume", 0), ("stop", COME_UP.as_secs())]));
+    }
+
+    #[test]
+    fn where_a_session_is() {
+        assert_eq!(there(Some(true), Some("stopped")), There::Leaving, "its inbox goes with it");
+        assert_eq!(there(Some(true), Some("done")), There::Up);
+        assert_eq!(there(Some(true), None), There::Up);
+        assert_eq!(there(Some(false), Some("starting")), There::Coming);
+        assert_eq!(there(None, Some("starting")), There::Coming);
+        assert_eq!(there(None, Some("stopped")), There::Gone);
+        assert_eq!(there(None, None), There::Gone);
     }
 
     #[test]

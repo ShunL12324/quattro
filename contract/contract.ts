@@ -79,9 +79,14 @@ origin: Origin | null,
  */
 joined: Id | null, state: PostState, 
 /**
- * Why its last turn failed, when it is `halted` over that; for the boss.
+ * Why its last turn failed, when it is `halted` over that, or has a `retry_at`; for the boss.
  */
 error: string | null, 
+/**
+ * The service cannot be reached, or its quota is used up: when the next try is, by itself. `resume` or a
+ * comment of the boss's tries at once. Only while it is `doing`; others in it may be at work meanwhile.
+ */
+retry_at: Ms | null, 
 /**
  * One line for the boss: how it ended.
  */
@@ -114,7 +119,11 @@ work: Array<WorkState>, created_at: Ms,
 /**
  * When something last happened in it: lists sort by this.
  */
-active_at: Ms, };
+active_at: Ms, 
+/**
+ * When it was solved or joined to another; `null`: it is open.
+ */
+done_at: Ms | null, };
 
 /**
  * Worked out by the core, never stored.
@@ -172,9 +181,21 @@ helpers: Array<Id>,
  */
 after: Array<Id>, state: WorkState, 
 /**
+ * The boss stopped it: nobody goes on with it until they write in it or let it go on.
+ */
+stopped: boolean, 
+/**
  * One line for the boss: how it ended; set from `review` on.
  */
 result: string | null, 
+/**
+ * When it ended; in `review`, when its owner said that it is done. `null`: neither yet.
+ */
+done_at: Ms | null, 
+/**
+ * It ended without its owner's word: nothing of it came in.
+ */
+dropped: boolean, 
 /**
  * The newest comment below it, in one line of plain text.
  */
@@ -201,6 +222,11 @@ into: string,
  * What it changes against that one, as of its owner's last turn (or its merge).
  */
 files: number, added: number, removed: number, 
+/**
+ * The names of those files, from the top of the repository; the first 200. Empty while `files` is not:
+ * measured before names were kept.
+ */
+paths: Array<string>, 
 /**
  * The working folder its owner changes files in; `null`: gone, as the piece is done.
  */
@@ -253,7 +279,18 @@ error: string | null,
 /**
  * What all its turns in this post used.
  */
-tokens: Tokens, };
+tokens: Tokens, 
+/**
+ * Files it committed right in the project's folder (a moderator does small things without a piece of
+ * work), each with its last commit, in the order of those; the last 200. Only what is known to be its own.
+ */
+changed: Array<Changed>, };
+
+export type Changed = { 
+/**
+ * From the top of the repository.
+ */
+path: string, at: Ms, };
 
 /**
  * Worked out by the core, never stored.
@@ -361,12 +398,12 @@ export type Push = { "sync": Sync } | { "now": Now };
 /**
  * The body of `POST /do`. A request sent again with the same key does nothing and gets the first answer.
  */
-export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, });
+export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, work: Id | null, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, });
 
 /**
  * Who asks is told by the token, never by the request.
  */
-export type Act = { "do": "project", path: string, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, };
+export type Act = { "do": "project", path: string, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, work: Id | null, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, };
 
 /**
  * The answer to `POST /do`: status 200 with `Did`, any other status with `Refused`.

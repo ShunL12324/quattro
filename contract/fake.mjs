@@ -34,7 +34,12 @@ export function many() {
     member.push(moderator);
     const title = `第 ${500 - i} 件事：${["窄窗口下列表看不全", "Search finds words in any order", "升级后旧数据照常打开"][i % 3]}`;
     const result = ["改好了，测试通过", "Done: both parts are checked", "不用改，本来就是对的"][i % 3];
-    const times = { created_at: at, active_at: at + 20_000, seen_at: at + (fresh ? 15_500 : 30_000) };
+    const times = {
+      created_at: at,
+      active_at: at + 20_000,
+      done_at: at + 20_000,
+      seen_at: at + (fresh ? 15_500 : 30_000),
+    };
     const row = { id, key: `many-${id}`, n: -i, title, body: text(i, 2), moderator: id, result, ...times };
     post.push({ ...like, ...row, fresh, news: false, last: { by: id, text: result }, rev: ++sync.rev });
     for (let k = 1; k <= 20; k++) {
@@ -62,7 +67,11 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   // ---------------------------------------------------------------- rows
   const nextId = (table) => Math.max(0, ...rows[table].map((r) => r.id)) + 1;
   const find = (table, id) => rows[table].find((r) => r.id === id) ?? refuse("not_found", `no ${table} ${id}`);
-  const touch = (row, change = {}) => Object.assign(row, change, { rev: ++rev });
+  const touch = (row, change = {}) => {
+    const done = rows.post.includes(row) && change.state === "done";
+    if (rows.post.includes(row) && "state" in change) row.done_at = done ? (row.done_at ?? Date.now()) : null;
+    return Object.assign(row, change, { rev: ++rev });
+  };
   const insert = (table, row) => {
     rows[table].push(touch({ id: nextId(table), rev: 0, ...row }));
     return rows[table].at(-1);
@@ -127,6 +136,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       work: null,
       error: null,
       tokens: { input: 0, cached: 0, output: 0 },
+      changed: [],
     });
   function moderate(post, parent, first) {
     const session = sessionOf(post, post.moderator);
@@ -198,7 +208,15 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     const start = (title, owner, after) => {
       const c = comment(post, post.moderator, null, `@${owner.name} ${title}，做完说一句结果。`);
       const work = { id: c.id, post: post.id, title, owner: owner.id, helpers: [], after, last: null };
-      insert("work", { ...work, state: after.length ? "waiting" : "doing", result: null, branch: null });
+      insert("work", {
+        ...work,
+        state: after.length ? "waiting" : "doing",
+        stopped: false,
+        result: null,
+        done_at: null,
+        dropped: false,
+        branch: null,
+      });
       works.push(rows.work.at(-1));
     };
     const run = (member, work, line) => {
@@ -210,7 +228,9 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     };
     const report = (work, body, n) => {
       comment(post, work.owner, work.id, body);
-      const branch = { name: `post-${post.n}/${work.id}`, into: "master", files: n, added: 40 * n, removed: 7 * n };
+      const paths = Array.from({ length: n }, (_, i) => `src/part-${work.id}/file-${i + 1}.ts`);
+      const lines = { files: n, added: 40 * n, removed: 7 * n };
+      const branch = { name: `post-${post.n}/${work.id}`, into: "master", ...lines, paths };
       touch(work, {
         last: { by: work.owner, text: body },
         branch: { ...branch, folder: `C:/work/${work.id}`, merged: false },
@@ -233,17 +253,25 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         4,
         () => (
           report(works[0], "后台改好了，测试通过。", 3),
-          touch(works[0], { state: "review", result: "后台改好了" })
+          touch(works[0], { state: "review", result: "后台改好了", done_at: Date.now() })
         ),
       ],
       [4, () => run(works[0].owner, null, null)],
       [5, () => (report(works[1], "界面还差一处对齐。", 2), run(works[1].owner, works[1], "正在对齐"))],
-      [6, () => touch(works[0], { state: "done", branch: { ...works[0].branch, folder: null, merged: true } })],
+      [
+        6,
+        () =>
+          touch(works[0], {
+            state: "done",
+            done_at: Date.now(),
+            branch: { ...works[0].branch, folder: null, merged: true },
+          }),
+      ],
       [
         7,
         () => {
           const branch = { ...works[1].branch, folder: null, merged: true };
-          touch(works[1], { state: "done", result: "界面改好了", branch });
+          touch(works[1], { state: "done", result: "界面改好了", done_at: Date.now(), branch });
           touch(works[2], { state: "doing" });
           run(works[1].owner, null, null);
           run(works[2].owner, works[2], "正在从头走一遍");
@@ -253,7 +281,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         9,
         () => {
           comment(post, works[2].owner, works[2].id, "走了一遍，没有问题。");
-          touch(works[2], { state: "done", result: "走了一遍，没有问题" });
+          touch(works[2], { state: "done", result: "走了一遍，没有问题", done_at: Date.now() });
           run(works[2].owner, null, null);
           touch(post, { ...stand(), state: "done", result: "两部分都做完并验收了" });
         },
@@ -306,10 +334,12 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         news: false,
         fresh: 0,
         seen_at: at,
+        retry_at: null,
         working: [],
         work: [],
         created_at: at,
         active_at: at,
+        done_at: null,
       });
       moderate(post, null, true);
       return post;
@@ -318,7 +348,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       if (parent !== null && find("comment", parent).post !== id) refuse("invalid", "parent is in another post");
       const said = comment(post, null, parent, text(body), key);
-      touch(post, { state: "doing", error: null, result: null, joined: null });
+      touch(post, { state: "doing", error: null, retry_at: null, result: null, joined: null });
       const question = rows.question.find((q) => q.id === parent && q.state === "open");
       if (question) answered(question, said, null);
       moderate(post, said.id, false);
@@ -349,19 +379,29 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       return said;
     },
     seen: ({ post }) => touch(find("post", post), { news: false, fresh: 0, seen_at: Date.now() }),
-    stop({ post: id }) {
+    stop({ post: id, work }) {
       const post = find("post", id);
+      if (work !== null) {
+        for (const s of rows.session.filter((s) => s.post === id && s.work === work)) {
+          touch(s, { state: "halted", work: null });
+          doing(s, null);
+        }
+        touch(find("work", work), { stopped: true });
+        return post;
+      }
       for (const s of rows.session.filter((s) => s.post === id && s.state === "working")) {
         touch(s, { state: "halted", work: null });
         doing(s, null);
       }
-      return touch(post, { state: "halted", working: [] });
+      return touch(post, { state: "halted", retry_at: null, working: [] });
     },
-    resume({ post: id }) {
+    resume({ post: id, work }) {
       const post = find("post", id);
+      for (const w of rows.work.filter((w) => w.post === id && w.stopped && (work === null || w.id === work)))
+        touch(w, { stopped: false });
       for (const s of rows.session.filter((s) => s.post === id && ["halted", "failed"].includes(s.state)))
         touch(s, { state: "resting", error: null });
-      touch(post, { state: "doing", error: null });
+      touch(post, { state: "doing", error: null, retry_at: null });
       moderate(post, null, false);
       return post;
     },

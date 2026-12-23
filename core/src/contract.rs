@@ -90,8 +90,11 @@ pub struct Post {
     /// The post it was joined to: that one goes on with it, this one is done.
     pub joined: Option<Id>,
     pub state: PostState,
-    /// Why its last turn failed, when it is `halted` over that; for the boss.
+    /// Why its last turn failed, when it is `halted` over that, or has a `retry_at`; for the boss.
     pub error: Option<String>,
+    /// The service cannot be reached, or its quota is used up: when the next try is, by itself. `resume` or a
+    /// comment of the boss's tries at once. Only while it is `doing`; others in it may be at work meanwhile.
+    pub retry_at: Option<Ms>,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
     /// What tells the boss most, in one line of plain text: the question that waits for them, else the newest
@@ -111,6 +114,8 @@ pub struct Post {
     pub created_at: Ms,
     /// When something last happened in it: lists sort by this.
     pub active_at: Ms,
+    /// When it was solved or joined to another; `null`: it is open.
+    pub done_at: Option<Ms>,
 }
 
 /// Worked out by the core, never stored.
@@ -181,8 +186,14 @@ pub struct Work {
     /// The pieces that must be done first.
     pub after: Vec<Id>,
     pub state: WorkState,
+    /// The boss stopped it: nobody goes on with it until they write in it or let it go on.
+    pub stopped: bool,
     /// One line for the boss: how it ended; set from `review` on.
     pub result: Option<String>,
+    /// When it ended; in `review`, when its owner said that it is done. `null`: neither yet.
+    pub done_at: Option<Ms>,
+    /// It ended without its owner's word: nothing of it came in.
+    pub dropped: bool,
     /// The newest comment below it, in one line of plain text.
     pub last: Option<Line>,
     /// `null`: it changed no files so far.
@@ -220,6 +231,9 @@ pub struct Branch {
     pub added: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub removed: i64,
+    /// The names of those files, from the top of the repository; the first 200. Empty while `files` is not:
+    /// measured before names were kept.
+    pub paths: Vec<String>,
     /// The working folder its owner changes files in; `null`: gone, as the piece is done.
     pub folder: Option<String>,
     pub merged: bool,
@@ -276,6 +290,18 @@ pub struct Session {
     pub error: Option<String>,
     /// What all its turns in this post used.
     pub tokens: Tokens,
+    /// Files it committed right in the project's folder (a moderator does small things without a piece of
+    /// work), each with its last commit, in the order of those; the last 200. Only what is known to be its own.
+    pub changed: Vec<Changed>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Changed {
+    /// From the top of the repository.
+    pub path: String,
+    pub at: Ms,
 }
 
 /// Worked out by the core, never stored.
@@ -441,8 +467,9 @@ pub enum Act {
     /// Boss: its running turns end, and nobody goes on until the boss writes in it or lets it go on. With
     /// `work`, only that piece's turn, and its owner is told so. The id is the post's.
     Stop { post: Id, work: Option<Id> },
-    /// Boss: whoever stopped or failed in the post goes on. The id is the post's.
-    Resume { post: Id },
+    /// Boss: whoever stopped or failed in the post goes on; with `work`, other pieces that were stopped stay so.
+    /// The id is the post's.
+    Resume { post: Id, work: Option<Id> },
     /// Boss: a comment that answers the question, with one of its options, with words, or both. Any answer to
     /// that comment with `say` is one too. The id is the comment's.
     Answer {

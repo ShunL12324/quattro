@@ -225,6 +225,7 @@
         "news": true,
         "fresh": 3,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           4,
           5
@@ -237,7 +238,8 @@
           "waiting"
         ],
         "created_at": 1798005720000,
-        "active_at": 1798012920000
+        "active_at": 1798012920000,
+        "done_at": null
       },
       {
         "id": 2,
@@ -262,6 +264,7 @@
         "news": false,
         "fresh": 0,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "done",
@@ -269,7 +272,8 @@
           "waiting"
         ],
         "created_at": 1798006620000,
-        "active_at": 1798012020000
+        "active_at": 1798012020000,
+        "done_at": null
       },
       {
         "id": 3,
@@ -294,6 +298,7 @@
         "news": false,
         "fresh": 0,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           2,
           3
@@ -305,7 +310,8 @@
           "doing"
         ],
         "created_at": 1798008120000,
-        "active_at": 1798013520000
+        "active_at": 1798013520000,
+        "done_at": null
       },
       {
         "id": 4,
@@ -330,6 +336,7 @@
         "news": false,
         "fresh": 2,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           3
         ],
@@ -339,7 +346,8 @@
           "waiting"
         ],
         "created_at": 1798006920000,
-        "active_at": 1798012320000
+        "active_at": 1798012320000,
+        "done_at": null
       },
       {
         "id": 5,
@@ -355,7 +363,7 @@
         "origin": null,
         "joined": null,
         "state": "doing",
-        "error": null,
+        "error": "API Error: 503 Service Unavailable",
         "result": null,
         "last": {
           "by": 6,
@@ -364,16 +372,15 @@
         "news": false,
         "fresh": 0,
         "seen_at": 1798010400000,
-        "working": [
-          6,
-          1
-        ],
+        "retry_at": 1798063920000,
+        "working": [],
         "work": [
           "done",
           "doing"
         ],
         "created_at": 1798001280000,
-        "active_at": 1798006680000
+        "active_at": 1798006680000,
+        "done_at": null
       },
       {
         "id": 6,
@@ -398,6 +405,7 @@
         "news": false,
         "fresh": 0,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "doing",
@@ -405,7 +413,8 @@
           "waiting"
         ],
         "created_at": 1797999000000,
-        "active_at": 1798004400000
+        "active_at": 1798004400000,
+        "done_at": null
       },
       {
         "id": 7,
@@ -430,10 +439,12 @@
         "news": true,
         "fresh": 1,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [],
         "created_at": 1798005600000,
-        "active_at": 1798011000000
+        "active_at": 1798011000000,
+        "done_at": 1798011000000
       },
       {
         "id": 8,
@@ -458,6 +469,7 @@
         "news": false,
         "fresh": 0,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "done",
@@ -466,7 +478,8 @@
           "done"
         ],
         "created_at": 1797931800000,
-        "active_at": 1797937200000
+        "active_at": 1797937200000,
+        "done_at": 1797937200000
       },
       {
         "id": 9,
@@ -494,12 +507,14 @@
         "news": false,
         "fresh": 0,
         "seen_at": null,
+        "retry_at": null,
         "working": [
           15
         ],
         "work": [],
         "created_at": 1798010700000,
-        "active_at": 1798012200000
+        "active_at": 1798012200000,
+        "done_at": null
       }
     ],
     "comment": [],

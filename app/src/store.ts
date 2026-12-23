@@ -74,6 +74,9 @@ type Listener = () => void;
 const EMPTY_IDS: readonly Id[] = Object.freeze([]);
 const EMPTY_MEMBERS: readonly Member[] = Object.freeze([]);
 const EMPTY_QUESTIONS: readonly Question[] = Object.freeze([]);
+const EMPTY_COMMENTS: readonly Comment[] = Object.freeze([]);
+const EMPTY_WORKS: readonly Work[] = Object.freeze([]);
+const EMPTY_SESSIONS: readonly Session[] = Object.freeze([]);
 const EMPTY_LEGACY_POST_GROUPS: Readonly<{ doing: readonly Id[]; done: readonly Id[] }> = Object.freeze({
   doing: EMPTY_IDS,
   done: EMPTY_IDS,
@@ -157,6 +160,9 @@ export class Store {
   private postQuestionIdsCache = new Map<Id, readonly Id[]>();
   private postQuestionsCache = new Map<Id, readonly Question[]>();
   private postSessionIdsCache = new Map<Id, readonly Id[]>();
+  private postCommentsCache = new Map<Id, readonly Comment[]>();
+  private postWorksCache = new Map<Id, readonly Work[]>();
+  private postSessionsCache = new Map<Id, readonly Session[]>();
   private pendingPostsCache = new Map<Id, readonly PendingPost[]>();
   private pendingCommentsCache = new Map<Id, readonly PendingComment[]>();
 
@@ -549,6 +555,37 @@ export class Store {
     return cached;
   }
 
+  /** The post's comments, in their order. */
+  getPostComments(postId: Id | null): readonly Comment[] {
+    return this.rowsOf(postId, this.comment, this.postCommentsCache, EMPTY_COMMENTS);
+  }
+
+  /** The post's pieces of work as they stand, in their order (topic `workRows:`, told of every change). */
+  getPostWorks(postId: Id | null): readonly Work[] {
+    return this.rowsOf(postId, this.work, this.postWorksCache, EMPTY_WORKS);
+  }
+
+  /** The post's sessions as they stand, in their order. */
+  getPostSessions(postId: Id | null): readonly Session[] {
+    return this.rowsOf(postId, this.session, this.postSessionsCache, EMPTY_SESSIONS);
+  }
+
+  private rowsOf<T extends { id: Id; post: Id }>(
+    postId: Id | null,
+    table: ReadonlyMap<Id, T>,
+    cache: Map<Id, readonly T[]>,
+    empty: readonly T[],
+  ): readonly T[] {
+    if (postId === null) return empty;
+    let cached = cache.get(postId);
+    if (!cached) {
+      const list = [...table.values()].filter((r) => r.post === postId).sort((a, b) => a.id - b.id);
+      cached = list.length ? list : empty;
+      cache.set(postId, cached);
+    }
+    return cached;
+  }
+
   getPendingPosts(projectId: Id | null): readonly PendingPost[] {
     if (projectId === null) return EMPTY_PENDING_POSTS;
     let cached = this.pendingPostsCache.get(projectId);
@@ -632,6 +669,9 @@ export class Store {
       this.postQuestionIdsCache.clear();
       this.postQuestionsCache.clear();
       this.postSessionIdsCache.clear();
+      this.postCommentsCache.clear();
+      this.postWorksCache.clear();
+      this.postSessionsCache.clear();
 
       for (const topic of this.tableListeners.keys()) changedTopics.add(topic);
     }
@@ -745,12 +785,14 @@ export class Store {
         this.postCommentIdsCache.delete(r.post);
         this.postCommentIndexCache.delete(r.post);
         this.postChildrenCache.delete(r.post);
+        this.postCommentsCache.delete(r.post);
         changedTopics.add(`comments:${r.post}`);
         changedTopics.add(`children:${r.post}:${r.parent ?? "root"}`);
         if (prev && (prev.post !== r.post || prev.parent !== r.parent)) {
           this.postCommentIdsCache.delete(prev.post);
           this.postCommentIndexCache.delete(prev.post);
           this.postChildrenCache.delete(prev.post);
+          this.postCommentsCache.delete(prev.post);
           changedTopics.add(`comments:${prev.post}`);
           changedTopics.add(`children:${prev.post}:${prev.parent ?? "root"}`);
         }
@@ -770,6 +812,8 @@ export class Store {
         changedTopics.add(`works:${r.post}`);
       }
       this.work.set(r.id, r);
+      this.postWorksCache.delete(r.post);
+      changedTopics.add(`workRows:${r.post}`);
       changedRows.push(`work:${r.id}`);
     }
 
@@ -789,12 +833,14 @@ export class Store {
         this.session.set(r.id, r);
         changedRows.push(`session:${r.id}`);
         this.postSessionIdsCache.delete(r.post);
+        this.postSessionsCache.delete(r.post);
         changedTopics.add(`sessions:${r.post}`);
         if (r.state !== "working" && this.now.delete(r.id)) {
           changedNow.add(String(r.id));
         }
         if (prev && prev.post !== r.post) {
           this.postSessionIdsCache.delete(prev.post);
+          this.postSessionsCache.delete(prev.post);
           changedTopics.add(`sessions:${prev.post}`);
         }
       }

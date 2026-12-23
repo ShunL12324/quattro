@@ -2,8 +2,9 @@
 //! under one lock, and gives the rows it changed the next `rev`.
 
 use std::cell::Cell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use anyhow::Context;
 use rusqlite::types::{FromSql, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
@@ -11,7 +12,8 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use tokio::sync::watch;
 
 use crate::contract::*;
-use crate::model;
+use crate::git::{Changes, Commit};
+use crate::model::{self, Again};
 
 #[path = "find.rs"]
 pub(crate) mod find;
@@ -121,8 +123,35 @@ const ENGINES_TAKE: &str = "
 alter table wake add column before integer;
 ";
 
+/// Version 6: the service can be away.
+const SERVICES_GO_AWAY: &str = "
+-- how often in a row its run failed because the service was away or its quota used up, and when the next try is
+alter table wake add column away integer not null default 0;
+alter table wake add column until integer;
+";
+
+/// Version 7: the pieces of a post come together on a branch of its own before they go into the project's.
+const PIECES_MEET: &str = "
+-- `base`: the branch it goes into when the post is solved; `folder`: null once it was put away
+create table whole (post integer primary key references post, branch text not null, base text not null,
+    folder text);
+";
+
+/// Version 8: which files were changed, not only how many.
+const FILES_HAVE_NAMES: &str = "
+-- a line each, the first ones
+alter table work add column paths text not null default '';
+-- commits members made right in the project's folder; `files`: a line each
+create table made (session integer not null references session, hash text not null, at integer not null,
+    files text not null, primary key (session, hash)) without rowid;
+";
+
+/// So many names of files are kept for a branch or a commit, and told of a session.
+const MOST_FILES: usize = 200;
+
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 5] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE];
+const VERSIONS: [&str; 8] =
+    [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE, SERVICES_GO_AWAY, PIECES_MEET, FILES_HAVE_NAMES];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -181,6 +210,7 @@ impl SessionInfo {
 pub struct Wake {
     pub id: i64,
     pub comment: Option<i64>,
+    /// How many runs that had it failed, for whatever reason.
     pub tries: i64,
     pub why: Why,
     /// The boss stopped the run that had it.
@@ -253,6 +283,17 @@ pub struct Tree {
     pub dropped: bool,
 }
 
+/// Where the pieces of a post come together.
+#[derive(Clone)]
+pub struct Whole {
+    pub post: i64,
+    /// The project's folder.
+    pub project: String,
+    pub branch: String,
+    pub into: String,
+    pub folder: Option<String>,
+}
+
 /// 128 random bits.
 pub fn random() -> String {
     let mut bytes = [0u8; 16];
@@ -263,6 +304,41 @@ pub fn random() -> String {
 fn now() -> Ms {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     Ms(i64::try_from(since.as_millis()).unwrap_or(0))
+}
+
+/// How many copies from before an upgrade are kept.
+const BACKUPS: usize = 2;
+
+/// Keeps a copy of the data as `version` left it, beside `file`, and only the newest [`BACKUPS`] of them.
+fn back_up(conn: &Connection, file: &Path, version: usize) -> anyhow::Result<()> {
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+    let prefix = format!("{stem}.before-upgrade-from-");
+    // (it has its name only once it is whole and on the disk: a power cut leaves no half copy that looks good)
+    let part = file.with_file_name(format!("{stem}.backup.part"));
+    if part.exists() {
+        std::fs::remove_file(&part)?;
+    }
+    conn.execute("vacuum into ?1", [part.to_str().context("the path is not Unicode")?])?;
+    std::fs::File::options().write(true).open(&part)?.sync_all()?;
+    let copy = file.with_file_name(format!("{prefix}{version}.db"));
+    std::fs::rename(&part, &copy)?;
+
+    let mut old = Vec::new();
+    for entry in file.parent().unwrap_or(Path::new("")).read_dir()? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let from = name.strip_prefix(&prefix).and_then(|n| n.strip_suffix(".db"));
+        if from.is_some_and(|n| n.parse::<usize>().is_ok()) && entry.path() != copy {
+            old.push((entry.metadata()?.modified()?, entry.path()));
+        }
+    }
+    old.sort();
+    old.truncate((old.len() + 1).saturating_sub(BACKUPS));
+    for (_, path) in old {
+        // (one too many is no reason not to start)
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
 }
 
 impl Store {
@@ -287,6 +363,10 @@ impl Store {
             .get(version..)
             .with_context(|| format!("this data was written by a newer Quattro (version {version})"))?;
         if !missing.is_empty() {
+            let file = conn.path().filter(|f| !f.is_empty()).map(PathBuf::from);
+            if let Some(file) = file.filter(|_| version > 0) {
+                back_up(&conn, &file, version).context("backing up the data before its upgrade")?;
+            }
             let tx = conn.transaction()?;
             for step in missing {
                 tx.execute_batch(step)?;
@@ -471,6 +551,9 @@ fn ids(list: Option<String>) -> Vec<Id> {
     list.iter().flat_map(|l| l.split(',')).filter_map(|n| n.parse().ok()).map(Id).collect()
 }
 
+/// A quota is there again this much after the time that was named, which is a round one; milliseconds.
+const QUOTA_IS_BACK: i64 = 30_000;
+
 // (the 2 in it)
 const _: () = assert!(model::TRIES == 2);
 
@@ -489,6 +572,11 @@ const POST: &str = concat!(
     (select t.error from session s join turn t on t.session = s.id
         where s.post = p.id and t.error is not null and (select min(tries) from wake
             where session = s.id and done = 0 and turn is null) >= 2 order by t.id desc limit 1),
+    (select min(k.until) from session s join wake k on k.session = s.id and k.done = 0 and k.turn is null
+        where s.post = p.id),
+    (select t.error from session s join turn t on t.session = s.id
+        where s.post = p.id and t.error is not null and exists (select 1 from wake k where k.session = s.id
+            and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1),
     (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1))
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
@@ -507,6 +595,13 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         turns: r.get(27)?,
     };
     let state = model::post_state(stands);
+    // (one that waits for the service goes on by itself)
+    let retry_at = r.get::<_, Option<Ms>>(29)?.filter(|_| state == PostState::Doing);
+    let error = match state {
+        PostState::Halted => r.get(28)?,
+        _ if retry_at.is_some() => r.get(30)?,
+        _ => None,
+    };
     let origin = match r.get(19)? {
         Some(post) => Some(Origin { post, comment: r.get(20)? }),
         None => None,
@@ -523,7 +618,8 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         author: r.get(8)?,
         moderator: r.get(9)?,
         state,
-        error: r.get::<_, Option<String>>(28)?.filter(|_| state == PostState::Halted),
+        error,
+        retry_at,
         result: r.get(11)?,
         last: line(r, 14)?,
         working,
@@ -531,10 +627,11 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         origin,
         joined: r.get(21)?,
         news: r.get(23)?,
-        fresh: r.get(29)?,
+        fresh: r.get(31)?,
         seen_at: r.get(22)?,
         created_at: r.get(12)?,
         active_at: r.get(13)?,
+        done_at: r.get(10)?,
     })
 }
 
@@ -551,7 +648,8 @@ const WORK: &str = concat!(
     (select group_concat(member) from helper where work = w.id),
     (select group_concat(before) from needs where work = w.id), ",
     work_state!(),
-    ", w.result, c.id, c.author, c.body, w.branch, w.base, w.files, w.added, w.removed, w.folder, w.merged
+    ", w.result, c.id, c.author, c.body, w.branch, w.base, w.files, w.added, w.removed, w.folder, w.merged, w.held,
+    w.paths, ifnull(w.closed_at, w.said_done), w.dropped
     from work w left join comment c on c.id = (select max(id) from comment where work = w.id and id <> w.id)"
 );
 
@@ -563,11 +661,14 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
             files: r.get(14)?,
             added: r.get(15)?,
             removed: r.get(16)?,
+            paths: r.get::<_, String>(20)?.lines().map(String::from).collect(),
             folder: r.get(17)?,
             merged: r.get(18)?,
         }),
         None => None,
     };
+    let state = work_state(&r.get::<_, String>(7)?);
+    let over = matches!(state, WorkState::Review | WorkState::Done);
     Ok(Work {
         id: r.get(0)?,
         rev: r.get(1)?,
@@ -576,8 +677,11 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
         owner: r.get(4)?,
         helpers: ids(r.get(5)?),
         after: ids(r.get(6)?),
-        state: work_state(&r.get::<_, String>(7)?),
+        state,
+        stopped: r.get(19)?,
         result: r.get(8)?,
+        done_at: r.get::<_, Option<Ms>>(21)?.filter(|_| over),
+        dropped: r.get(22)?,
         last: line(r, 9)?,
         branch,
     })
@@ -586,6 +690,13 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
 const TREE: &str = "select w.id, project.path, w.branch, w.base, w.folder, w.closed_at is not null, w.merged, w.dropped
     from work w join post on post.id = w.post join project on project.id = post.project
     where w.branch is not null";
+
+const WHOLE: &str = "select whole.post, project.path, whole.branch, whole.base, whole.folder
+    from whole join post on post.id = whole.post join project on project.id = post.project";
+
+fn whole(r: &Row) -> rusqlite::Result<Whole> {
+    Ok(Whole { post: r.get(0)?, project: r.get(1)?, branch: r.get(2)?, into: r.get(3)?, folder: r.get(4)? })
+}
 
 fn tree(r: &Row) -> rusqlite::Result<Tree> {
     Ok(Tree {
@@ -645,8 +756,31 @@ const SESSION: &str = "select s.id, s.rev, s.post, s.member,
     (select coalesce(sum(output), 0) from turn where session = s.id),
     (select turns from post where id = s.post), (select work from turn where session = s.id and ended_at is null),
     (select stopped from post where id = s.post) or not exists (select 1 from wake k left join work on work.id = k.work
-        where k.session = s.id and k.done = 0 and k.turn is null and ifnull(work.held, 0) = 0)
+        where k.session = s.id and k.done = 0 and k.turn is null and ifnull(work.held, 0) = 0),
+    (select group_concat(at || char(10) || files, char(10) || char(10)) from made where session = s.id)
     from session s";
+
+/// Of commits (the time and its files, a line each; an empty line between two), each file with its last.
+fn changed(commits: &str) -> Vec<Changed> {
+    let mut last: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
+    for commit in commits.split("\n\n") {
+        let mut lines = commit.lines();
+        let Some(at) = lines.next().and_then(|at| at.parse::<i64>().ok()) else { continue };
+        for path in lines {
+            let known = last.entry(path).or_insert(at);
+            *known = at.max(*known);
+        }
+    }
+    let mut files: Vec<Changed> = last.into_iter().map(|(p, at)| Changed { path: p.into(), at: Ms(at) }).collect();
+    files.sort_by_key(|f| f.at);
+    files.split_off(files.len().saturating_sub(MOST_FILES))
+}
+
+/// Names of files as they are stored. (One with a line break in it is left out.)
+fn names(paths: &[String]) -> String {
+    let names: Vec<&str> = paths.iter().map(|p| &**p).filter(|p| !p.contains(['\n', '\r'])).take(MOST_FILES).collect();
+    names.join("\n")
+}
 
 fn session(r: &Row) -> rusqlite::Result<Session> {
     let state = model::session_state(r.get(4)?, r.get(5)?, r.get(12)?, r.get(10)?);
@@ -660,6 +794,7 @@ fn session(r: &Row) -> rusqlite::Result<Session> {
         work: r.get(11)?,
         error: error.filter(|_| state == SessionState::Failed),
         tokens: Tokens { input: r.get(7)?, cached: r.get(8)?, output: r.get(9)? },
+        changed: changed(&r.get::<_, Option<String>>(13)?.unwrap_or_default()),
     })
 }
 
@@ -947,10 +1082,15 @@ impl Tx<'_> {
         self.run(sql, params![post, work]).map(drop)
     }
 
-    /// What the boss stopped may go on: all of it, or the post and only this one of its pieces.
+    /// What the boss stopped may go on: all of it, or the post and only this one of its pieces. Who waits for the
+    /// service tries now.
     pub fn go_on(&self, post: i64, work: Option<i64>) -> Sql<()> {
         self.run("update post set stopped = 0 where id = ?1", [post])?;
-        self.run("update work set held = 0 where post = ?1 and (?2 is null or id = ?2)", params![post, work])?;
+        let sql = "update work set held = 0, rev = ?3 where post = ?1 and held = 1 and (?2 is null or id = ?2)";
+        self.run(sql, params![post, work, self.rev])?;
+        let sql = "update wake set away = 0, until = null where until is not null and done = 0 and turn is null
+            and session in (select id from session where post = ?1)";
+        self.run(sql, [post])?;
         self.count_anew(post)
     }
 
@@ -1189,11 +1329,58 @@ impl Tx<'_> {
         self.touch_work(work)
     }
 
-    /// What the branch changes: files, lines added, lines removed.
-    pub fn set_changes(&self, work: i64, (files, added, removed): (i64, i64, i64)) -> Sql<()> {
-        let sql = "update work set files = ?2, added = ?3, removed = ?4 where id = ?1";
-        self.run(sql, [work, files, added, removed])?;
+    /// The branch and folder where the post's pieces come together, if it has one.
+    pub fn whole(&self, post: i64) -> Sql<Option<Whole>> {
+        self.one(&format!("{WHOLE} where whole.post = ?1"), [post], whole)
+    }
+
+    /// Of solved posts that nobody is at, with no folder of a piece left.
+    pub fn wholes_left(&self) -> Sql<Vec<Whole>> {
+        let sql = format!(
+            "{WHOLE} where post.closed_at is not null and whole.folder is not null
+                and not exists (select 1 from work where work.post = post.id and work.folder is not null)
+                and not exists (select 1 from turn t join session s on s.id = t.session
+                    where s.post = post.id and t.ended_at is null)"
+        );
+        all(&self.tx, &sql, [], whole)
+    }
+
+    pub fn set_whole(&self, w: &Whole) -> Sql<()> {
+        let sql = "insert or replace into whole (post, branch, base, folder) values (?1, ?2, ?3, ?4)";
+        self.run(sql, params![w.post, w.branch, w.into, w.folder]).map(drop)
+    }
+
+    /// It is all in: more pieces in the post start another.
+    pub fn whole_is_in(&self, post: i64) -> Sql<()> {
+        self.run("delete from whole where post = ?1", [post]).map(drop)
+    }
+
+    /// What the branch changes.
+    pub fn set_changes(&self, work: i64, changes: &Changes) -> Sql<()> {
+        let files = i64::try_from(changes.paths.len()).unwrap_or(i64::MAX);
+        let sql = "update work set files = ?2, added = ?3, removed = ?4, paths = ?5 where id = ?1";
+        self.run(sql, params![work, files, changes.added, changes.removed, names(&changes.paths)])?;
         self.touch_work(work)
+    }
+
+    /// The session made this commit in the project's folder. One written in place of another counts only if that
+    /// was the session's too: else it has files of somebody else's.
+    pub fn add_commit(&self, session: i64, commit: &Commit, files: &[String]) -> Sql<()> {
+        let known = |hash: &str| {
+            self.one("select 1 from made where session = ?1 and hash = ?2", params![session, hash], |_| Ok(()))
+        };
+        if known(&commit.hash)?.is_some() {
+            return Ok(());
+        }
+        if let Some(old) = &commit.instead_of {
+            if known(old)?.is_none() {
+                return Ok(());
+            }
+            self.run("delete from made where session = ?1 and hash = ?2", params![session, old])?;
+        }
+        let sql = "insert into made (session, hash, at, files) values (?1, ?2, ?3, ?4)";
+        self.run(sql, params![session, commit.hash, commit.at * 1000, names(files)])?;
+        self.touch_session(session)
     }
 
     /// Why the last run about the piece failed, if it did.
@@ -1281,7 +1468,7 @@ impl Tx<'_> {
 
     /// What waits for the session about one thing and no run has yet.
     pub fn waiting(&self, session: i64, work: Option<i64>) -> Sql<Vec<Wake>> {
-        let sql = "select id, comment, tries, why, cut from wake
+        let sql = "select id, comment, tries + away, why, cut from wake
             where session = ?1 and work is ?2 and done = 0 and turn is null order by id";
         let row =
             |r: &Row| Ok(Wake { id: r.get(0)?, comment: r.get(1)?, tries: r.get(2)?, why: r.get(3)?, cut: r.get(4)? });
@@ -1331,14 +1518,15 @@ impl Tx<'_> {
         self.run(sql, [turn]).map(drop)
     }
 
-    /// Who has something to do, is not running, did not fail with it, and is in a post that may go on.
+    /// Who has something to do, is not running, did not fail with it, does not wait for the service, and is in a
+    /// post that may go on.
     pub fn ready(&self) -> Sql<Vec<Ready>> {
         let sql = "select w.session, s.post, w.work, max(w.boss), s.member = post.moderator, min(w.id)
             from wake w join session s on s.id = w.session join post on post.id = s.post left join work on work.id = w.work
             where w.done = 0 and w.turn is null and post.turns < ?2 and post.stopped = 0 and ifnull(work.held, 0) = 0
                 and not exists (select 1 from turn t where t.session = w.session and t.ended_at is null)
-            group by w.session, w.work having min(w.tries) < ?1 order by min(w.id)";
-        all(&self.tx, sql, [model::TRIES, model::MOST_TURNS], |r| {
+            group by w.session, w.work having min(w.tries) < ?1 and max(ifnull(w.until, 0)) <= ?3 order by min(w.id)";
+        all(&self.tx, sql, params![model::TRIES, model::MOST_TURNS, self.now], |r| {
             Ok(Ready {
                 session: r.get(0)?,
                 post: r.get(1)?,
@@ -1348,6 +1536,19 @@ impl Tx<'_> {
                 since: r.get(5)?,
             })
         })
+    }
+
+    /// How long until the next of those who wait for the service may start; `None`: nobody waits for it.
+    pub fn next_try(&self) -> Sql<Option<Duration>> {
+        let sql = "select min(until) from (select max(until) as until from wake
+            where done = 0 and turn is null group by session, work) where until > ?1";
+        let at = self.one(sql, [self.now], |r| r.get::<_, Option<i64>>(0))?.flatten();
+        Ok(at.map(|at| Duration::from_millis(u64::try_from(at - self.now.0).unwrap_or(0))))
+    }
+
+    #[cfg(test)]
+    pub fn pauses_are_over(&self) -> Sql<()> {
+        self.run("update wake set until = 0 where until is not null", []).map(drop)
     }
 
     /// The post of each run that goes on.
@@ -1418,10 +1619,10 @@ impl Tx<'_> {
 
     /// Ended: what it had is done, or with an error waits again, one try less. What its engine did not take, and
     /// what a run had that was stopped, waits as before; for a stopped one not if what it is about is over or the
-    /// member is gone.
-    pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<&str>) -> Sql<()> {
+    /// member is gone. When the service was away it costs no try, but a pause.
+    pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<(&str, Again)>) -> Sql<()> {
         let stopped = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(false);
-        let error = error.filter(|_| !stopped);
+        let (error, again) = error.filter(|_| !stopped).map_or((None, Again::Once), |(e, again)| (Some(e), again));
         let goes_on = "select 1 from turn t join session s on s.id = t.session join post on post.id = s.post
             join member m on m.id = s.member left join work on work.id = t.work
             where t.id = ?1 and post.closed_at is null and work.closed_at is null and m.left_at is null";
@@ -1429,6 +1630,9 @@ impl Tx<'_> {
         self.run("update turn set ended_at = ?2, error = ?3 where id = ?1", params![turn, self.now, error])?;
         if cut || !stopped {
             self.give_back(turn)?;
+        }
+        if again != Again::Once {
+            self.wait_for_service(session.post, turn, again)?;
         }
         // what never reached the engine is not known
         self.run(
@@ -1441,13 +1645,31 @@ impl Tx<'_> {
                 "update wake set turn = null, cut = 1 where turn = ?1 and done = 0"
             } else if error.is_none() {
                 "update wake set done = 1 where turn = ?1"
+            } else if again != Again::Once {
+                "update wake set turn = null where turn = ?1 and done = 0"
             } else {
-                "update wake set turn = null, tries = tries + 1 where turn = ?1 and done = 0"
+                "update wake set turn = null, until = null, tries = tries + 1 where turn = ?1 and done = 0"
             },
             [turn],
         )?;
         self.touch_session(session.id)?;
         self.touch_post(session.post)
+    }
+
+    /// What the run had is not tried again before the service may be there.
+    fn wait_for_service(&self, post: i64, turn: i64, again: Again) -> Sql<()> {
+        self.run("update wake set away = away + 1 where turn = ?1 and done = 0", [turn])?;
+        let times = self.one("select max(away) from wake where turn = ?1 and done = 0", [turn], |r| r.get(0))?;
+        let pause = i64::try_from(model::pause(times.flatten().unwrap_or(1)).as_millis()).unwrap_or(0);
+        let mut until = self.now.0 + pause;
+        if let Again::Quota(at) = again {
+            until = until.max(at.0.saturating_add(QUOTA_IS_BACK));
+        }
+        self.run("update wake set until = ?2 where turn = ?1 and done = 0", [turn, until])?;
+        // (a run that never got an answer is none of the many a post may have without the boss)
+        let sql = "update post set turns = max(turns - 1, 0) where id = ?1
+            and (select output from turn where id = ?2) = 0";
+        self.run(sql, [post, turn]).map(drop)
     }
 }
 
@@ -1507,5 +1729,97 @@ mod tests {
         assert_eq!((rows.comment.len(), rows.session[0].state, rows.work.len()), (1, SessionState::Queued, 0));
         assert_eq!(rows.post[0].seen_at, Some(rows.post[0].active_at), "nothing in it is new");
         assert_eq!(store.write(|tx| tx.ready()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn what_was_done_before_files_had_names_goes_on_without_them() {
+        let conn = Connection::open_in_memory().unwrap();
+        for step in &VERSIONS[..7] {
+            conn.execute_batch(step).unwrap();
+        }
+        conn.execute_batch(
+            "insert into meta (id, db, token, rev) values (1, 'd', 't', 5);
+            insert into project values (1, 1, 'p', '/p', 'Question');
+            insert into post (id, rev, key, project, n, title, body, created_at, active_at, closed_at)
+                values (1, 2, 'k', 1, 1, 'Title', 'Body', 0, 9, 9);
+            insert into member (id, rev, project, name, form, engine, post) values (1, 2, 1, 'vic', 'coil', 'claude', 1);
+            update post set moderator = 1;
+            insert into session (id, rev, post, member, token) values (1, 3, 1, 1, 's');
+            insert into comment (id, rev, key, post, body, created_at) values (1, 4, 'c', 1, 'Do it', 0), (2, 4, 'c', 1, 'It', 0);
+            insert into work (id, rev, post, title, owner, said_done, closed_at, result, branch, base, files, merged)
+                values (1, 4, 1, 'Part', 1, 6, 7, 'Works', 'post-1/1', 'main', 3, 1);
+            insert into work (id, rev, post, title, owner) values (2, 4, 1, 'Next', 1);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 7).unwrap();
+        let store = Store::with(conn).unwrap();
+        let rows = store.sync(&Watch { post: Some(Id(1)), ..Watch::default() }).unwrap().rows;
+        let branch = rows.work[0].branch.clone().unwrap();
+        assert_eq!((rows.work[0].done_at, branch.files, branch.paths.len()), (Some(Ms(7)), 3, 0));
+        assert_eq!((rows.work[1].done_at, rows.post[0].done_at), (None, Some(Ms(9))));
+        assert!(rows.session[0].changed.is_empty());
+        let changes = Changes { paths: (0..300).map(|n| format!("{n}.txt")).collect(), added: 1, removed: 0 };
+        store.write(|tx| tx.set_changes(2, &changes)).unwrap();
+        store.write(|tx| tx.set_branch(2, Some(("b", "main", "/w")))).unwrap();
+        let branch = store.write(|tx| tx.work(2)).unwrap().unwrap().branch.unwrap();
+        assert_eq!((branch.files, branch.paths.len()), (300, MOST_FILES), "the count is whole");
+    }
+
+    #[test]
+    fn a_file_is_told_once_with_its_last_commit() {
+        let changed = changed("5\nb\na\n\n9\na\n\n7");
+        assert_eq!(changed.iter().map(|c| (&*c.path, c.at.0)).collect::<Vec<_>>(), [("b", 5), ("a", 9)]);
+    }
+
+    #[test]
+    fn an_upgrade_keeps_a_copy_and_only_the_newest_two() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("quattro.db");
+        let copies = || {
+            let names = home.path().read_dir().unwrap().map(|e| e.unwrap().file_name().into_string().unwrap());
+            let mut names: Vec<_> = names.filter(|n| n.contains("before") || n.contains("part")).collect();
+            names.sort();
+            names
+        };
+        let old = |version: usize| {
+            let _ = std::fs::remove_file(&file);
+            let conn = Connection::open(&file).unwrap();
+            for step in &VERSIONS[..version] {
+                conn.execute_batch(step).unwrap();
+            }
+            conn.execute("insert into meta (id, db, token) values (1, 'd', 't')", []).unwrap();
+            conn.pragma_update(None, "user_version", i64::try_from(version).unwrap()).unwrap();
+        };
+        drop(Store::open(&file).unwrap());
+        drop(Store::open(&file).unwrap());
+        assert!(copies().is_empty(), "nothing to keep: new data, then nothing to upgrade");
+
+        // a copy that was cut short is in nobody's way
+        std::fs::write(home.path().join("quattro.backup.part"), "half").unwrap();
+        for version in 1..=3 {
+            old(version);
+            drop(Store::open(&file).unwrap());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(copies(), ["quattro.before-upgrade-from-2.db", "quattro.before-upgrade-from-3.db"]);
+
+        let copy = Connection::open(home.path().join("quattro.before-upgrade-from-3.db")).unwrap();
+        let version: i64 = copy.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        let db: String = copy.query_row("select db from meta", [], |r| r.get(0)).unwrap();
+        assert_eq!((version, db.as_str()), (3, "d"));
+    }
+
+    #[test]
+    fn without_a_copy_there_is_no_upgrade() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("quattro.db");
+        let conn = Connection::open(&file).unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        // (a folder in its place cannot be removed as a file)
+        std::fs::create_dir(home.path().join("quattro.backup.part")).unwrap();
+        assert!(Store::open(&file).is_err());
+        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(version, 1);
     }
 }

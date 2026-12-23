@@ -19,6 +19,7 @@ import {
 } from "@quattro/contract";
 
 import { type Store } from "./store.ts";
+import { getText } from "./text.ts";
 
 export interface SaveMemberInput {
   project: Id;
@@ -108,7 +109,7 @@ export async function defaultPickFolder(): Promise<string | null> {
     return typeof picked === "string" ? picked : null;
   }
   if (typeof window !== "undefined") {
-    const entered = window.prompt("Project folder path");
+    const entered = window.prompt(getText().empty.folderPath);
     return entered?.trim() || null;
   }
   return null;
@@ -277,9 +278,9 @@ export class Connection {
     return await this.sendImmediate({ key: makeKey(), do: "stop", post, work });
   }
 
-  /** Resumes a halted or failed post. */
-  async resume(post: Id): Promise<Did> {
-    return await this.sendImmediate({ key: makeKey(), do: "resume", post });
+  /** Resumes a halted or failed post (or a single stopped `work` piece). */
+  async resume(post: Id, work: Id | null = null): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "resume", post, work });
   }
 
   /** Marks `post` as seen by the boss right now. Best-effort when connected. */

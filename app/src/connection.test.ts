@@ -357,7 +357,10 @@ test("work row updates wake only that row's subscriber, and reset clears work ta
     helpers: [] as number[],
     after: [] as number[],
     state: "doing" as const,
+    stopped: false,
     result: null,
+    done_at: null,
+    dropped: false,
     last: null,
     branch: null,
   });

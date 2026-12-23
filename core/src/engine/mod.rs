@@ -8,12 +8,13 @@ use std::sync::Arc;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::contract::{self, Tokens};
+use crate::contract::{self, Ms, Tokens};
 
 pub mod agy;
 pub mod claude;
 mod claude_config;
 pub mod codex;
+pub mod fault;
 pub mod hold;
 pub(crate) mod info;
 mod path;
@@ -71,9 +72,21 @@ pub enum Report {
     /// The conversation has what came on the way, by its wake-ups. What no engine took is told again.
     Took(Vec<i64>),
     /// The member's own words on what it is doing.
+    /// Never its last ones: those are not progress, and may be a bare "done".
     Says(String),
     /// Everything the run used so far.
     Used(Tokens),
+    /// It ran a command that speaks of a commit.
+    Ran(Ran),
+}
+
+/// A command a member ran, from when to when, and what it answered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ran {
+    pub command: String,
+    pub answer: String,
+    pub from: Ms,
+    pub to: Ms,
 }
 
 pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

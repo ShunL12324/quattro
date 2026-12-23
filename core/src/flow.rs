@@ -1,7 +1,7 @@
 //! The rules: who may do what, and who is woken by it. Each act is one write.
 
 use crate::contract::*;
-use crate::model::{self, Who};
+use crate::model::{self, Again, Who};
 use crate::store::{Ready, SessionInfo, Store, Tx, Wake, Why};
 
 /// What a new project's posts can be filed under (the app shows these in its own language).
@@ -64,9 +64,9 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 only_boss(&me)?;
                 stop(tx, post.0, work.map(|w| w.0))?
             }
-            Act::Resume { post } => {
+            Act::Resume { post, work } => {
                 only_boss(&me)?;
-                resume(tx, post.0)?
+                resume(tx, post.0, work.map(|w| w.0))?
             }
             Act::Answer { question, option, body } => {
                 only_boss(&me)?;
@@ -286,7 +286,7 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     Ok(id)
 }
 
-fn all_done(tx: &Tx, post: i64) -> Result<(), Error> {
+pub fn all_done(tx: &Tx, post: i64) -> Result<(), Error> {
     let open: Vec<String> =
         tx.works(post)?.iter().filter(|w| w.state != WorkState::Done).map(|w| w.id.0.to_string()).collect();
     if !open.is_empty() {
@@ -300,13 +300,7 @@ fn all_done(tx: &Tx, post: i64) -> Result<(), Error> {
 
 fn stop(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     let there = the_post(tx, post)?;
-    if let Some(work) = work {
-        let piece = the_work(tx, work)?;
-        if piece.post.0 != post {
-            return Err(refuse(Refusal::Invalid, format!("piece {work} is in another post")));
-        }
-        not_over(&piece)?;
-    }
+    open_piece(tx, post, work)?;
     if there.state == PostState::Done {
         // (nothing goes on in it but a last word)
         tx.end_runs(post, None)?;
@@ -316,9 +310,20 @@ fn stop(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     Ok(post)
 }
 
-fn resume(tx: &Tx, post: i64) -> Result<i64, Error> {
+/// If a piece is named, it is one of the post's that can go on.
+fn open_piece(tx: &Tx, post: i64, work: Option<i64>) -> Result<(), Error> {
+    let Some(work) = work else { return Ok(()) };
+    let piece = the_work(tx, work)?;
+    if piece.post.0 != post {
+        return Err(refuse(Refusal::Invalid, format!("piece {work} is in another post")));
+    }
+    not_over(&piece)
+}
+
+fn resume(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     the_post(tx, post)?;
-    tx.go_on(post, None)?;
+    open_piece(tx, post, work)?;
+    tx.go_on(post, work)?;
     tx.try_again(post)?;
     let there = the_post(tx, post)?;
     if there.state == PostState::Halted {
@@ -684,17 +689,30 @@ fn leave(tx: &Tx, member: i64) -> Result<i64, Error> {
     Ok(member)
 }
 
-/// The piece the session's run is about. Named under the post itself, a member means its only open one.
+/// The member's own piece that the session's run is about. Named under the post itself, a member means its
+/// only open one; at someone else's piece it has to say which: it may only be done with its answer.
 pub fn its_piece(tx: &Tx, session: i64) -> Result<i64, Error> {
     let none = "this turn is about the post itself, not about a piece of work; ask the moderator which piece it is";
     let none = || refuse(Refusal::Invalid, none);
-    let (_, work) = tx.open_turn(session)?.ok_or_else(none)?;
-    if let Some(work) = work {
-        return Ok(work);
-    }
+    let (_, about) = tx.open_turn(session)?.ok_or_else(none)?;
     let me = tx.session(session)?.ok_or_else(none)?;
     let works = tx.works(me.post)?;
     let mut mine = works.iter().filter(|w| w.owner.0 == me.member && w.state != WorkState::Done);
+    if let Some(about) = about {
+        if the_work(tx, about)?.owner.0 == me.member {
+            return Ok(about);
+        }
+        let own: Vec<_> = mine.map(|w| format!("`quattro done --piece {}`", w.id.0)).collect();
+        let hint = if own.is_empty() {
+            "answer with `quattro say`".into()
+        } else {
+            format!("for your own: {}", own.join(", "))
+        };
+        return Err(refuse(
+            Refusal::NotAllowed,
+            format!("this turn is about piece {about}, which is someone else's; {hint}"),
+        ));
+    }
     match (mine.next(), mine.next()) {
         (Some(only), None) => Ok(only.id.0),
         _ => Err(none()),
@@ -709,13 +727,27 @@ fn finish(tx: &Tx, work: &Work, result: &str, how: (bool, bool)) -> Result<(), E
     Ok(())
 }
 
-/// The owner says that the piece is done. `review`: it has a branch to merge first.
-pub fn done(tx: &Tx, work: &Work, result: &str, review: bool) -> Result<(), Error> {
+/// What became of a piece's branch when its owner was done.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Went {
+    /// There is nothing on one.
+    Nowhere,
+    In,
+    /// It is the moderator's to merge.
+    NotYet,
+}
+
+/// The owner says that the piece is done. The moderator hears of it when it is needed: for this one, or because
+/// nobody is at another.
+pub fn done(tx: &Tx, work: &Work, result: &str, went: Went) -> Result<(), Error> {
     let result = one_line(result)?;
-    if review {
+    if went == Went::NotYet {
         tx.set_done(work.id.0, Some(&result))?;
     } else {
-        finish(tx, work, &result, (false, false))?;
+        finish(tx, work, &result, (went == Went::In, false))?;
+        if tx.works(work.post.0)?.iter().any(|w| w.state == WorkState::Doing && !w.stopped) {
+            return Ok(());
+        }
     }
     wake(tx, work.post.0, the_post(tx, work.post.0)?.moderator.0, work.id.0, Why::Done, false)
 }
@@ -770,6 +802,11 @@ pub fn take(tx: &Tx, session: i64) -> rusqlite::Result<Option<Given>> {
 
 /// The run is over.
 pub fn end(store: &Store, session: i64, turn: i64, error: Option<&str>) -> Result<(), Error> {
+    over(store, session, turn, error.map(|e| (e, Again::Once)))
+}
+
+/// The run is over; with an error, what it waits for.
+pub fn over(store: &Store, session: i64, turn: i64, error: Option<(&str, Again)>) -> Result<(), Error> {
     store.write(|tx| {
         let Some(session) = tx.session(session)? else { return Ok(()) };
         let work = tx.open_turn(session.id)?.and_then(|t| t.1);
@@ -1029,6 +1066,42 @@ mod tests {
     }
 
     #[test]
+    fn a_run_without_the_service_waits_for_it_and_never_for_the_boss() {
+        let b = bench();
+        let post = b.post();
+        let row = || b.see(post).rows.post.remove(0);
+        // (its pause is over)
+        let later = || b.store.write(|tx| tx.pauses_are_over()).unwrap();
+        let fails = |again: Again| {
+            let run = b.start().remove(0);
+            over(&b.store, run.session.id, run.turn, Some(("away", again))).unwrap();
+            assert!(b.start().is_empty(), "not before its pause is over");
+            row().retry_at.unwrap().0 - row().active_at.0
+        };
+        let first = fails(Again::Away);
+        for _ in 0..2 * model::MOST_TURNS {
+            later();
+            fails(Again::Away);
+        }
+        assert!(first < 60_000 && row().state == PostState::Doing && row().error.as_deref() == Some("away"));
+        later();
+        assert!(fails(Again::Away) >= 600_000);
+        // more for it does not start it, but the boss's word does; an error of the work still counts
+        b.boss("s", say(post, None, "now"));
+        assert_eq!((row().retry_at, row().error), (None, None));
+        let run = b.start().remove(0);
+        assert_eq!(run.wakes.len(), 2);
+        end(&b.store, run.session.id, run.turn, Some("broke")).unwrap();
+        let run = b.start().remove(0);
+        over(&b.store, run.session.id, run.turn, Some(("used up", Again::Quota(Ms(i64::MAX / 2))))).unwrap();
+        assert!(row().retry_at.unwrap().0 > i64::MAX / 2);
+        later();
+        let run = b.start().remove(0);
+        end(&b.store, run.session.id, run.turn, Some("broke")).unwrap();
+        assert_eq!((row().state, row().retry_at, row().error.as_deref()), (PostState::Halted, None, Some("broke")));
+    }
+
+    #[test]
     fn a_failed_run_is_tried_once_more_then_waits_for_the_boss() {
         let b = bench();
         let post = b.post();
@@ -1190,7 +1263,8 @@ mod tests {
         }
 
         fn done(&self, id: Id, review: bool) {
-            self.b.store.write(|tx| done(tx, &the_work(tx, id.0)?, "It works", review)).unwrap();
+            let went = if review { Went::NotYet } else { Went::Nowhere };
+            self.b.store.write(|tx| done(tx, &the_work(tx, id.0)?, "It works", went)).unwrap();
         }
     }
 
@@ -1225,6 +1299,7 @@ mod tests {
         s.done(first, true);
         let w = s.work(first);
         assert_eq!((w.state, w.result.as_deref()), (WorkState::Review, Some("It works")));
+        assert!(w.done_at.is_some());
         s.end(&kai, None);
         assert_eq!(s.waiting(), [is("vic", Why::Done, Some(first))]);
         // not while a piece is open
@@ -1410,6 +1485,25 @@ mod tests {
         assert_eq!(its(), None, "which of the two?");
         s.done(first, false);
         assert_eq!(its(), Some(second.0));
+    }
+
+    #[test]
+    fn at_someone_elses_piece_a_member_says_which_of_its_own_is_done() {
+        let s = split();
+        let own = s.piece("Store", "kai", &[]);
+        let other = s.piece("Tests", "rex", &[]);
+        let run = s.run("kai");
+        s.end(&run, None);
+        s.b.boss("look", say(s.post, Some(other.0), "@kai look"));
+        let run = s.run("kai");
+        assert_eq!(run.work, Some(other.0));
+        let refused = || match s.b.store.write(|tx| its_piece(tx, run.session.id)) {
+            Err(Error::Refused(r)) => r.message,
+            did => panic!("{did:?}"),
+        };
+        assert!(refused().contains(&format!("quattro done --piece {}`", own.0)), "{}", refused());
+        s.done(own, false);
+        assert!(refused().contains("quattro say"), "{}", refused());
     }
 
     #[test]
@@ -1646,7 +1740,13 @@ mod tests {
         s.b.boss("other", say(s.post, Some(second.0), "Thanks"));
         s.end(&s.run("rex"), None);
         assert_eq!(post().state, PostState::Halted);
-        s.b.boss("it", say(s.post, Some(first.0), "Go on"));
+        assert!(s.work(first).stopped && !s.work(second).stopped);
+        let before = s.work(first).rev;
+        s.b.boss("it", Act::Resume { post: Id(s.post), work: Some(first) });
+        assert!(!s.work(first).stopped && s.work(first).rev > before);
+        s.b.boss("once more", Act::Stop { post: Id(s.post), work: Some(first) });
+        s.b.boss("it said", say(s.post, Some(first.0), "Go on"));
+        assert!(!s.work(first).stopped);
         let kai = s.run("kai");
         assert_eq!((kai.wakes.len(), kai.wakes[0].cut, kai.wakes[0].tries), (2, true, 0));
         // all of it
@@ -1655,7 +1755,7 @@ mod tests {
         assert_eq!((to_stop(), post().state), (vec![kai.session.id], PostState::Halted));
         s.end(&kai, None);
         assert!(s.waiting().is_empty());
-        s.b.boss("on", Act::Resume { post: Id(s.post) });
+        s.b.boss("on", Act::Resume { post: Id(s.post), work: None });
         assert_eq!((s.waiting().len(), post().state), (2, PostState::Doing));
         s.end(&s.run("kai"), None);
         s.b.boss("last", Act::Stop { post: Id(s.post), work: None });
@@ -1680,10 +1780,10 @@ mod tests {
         b.boss("seen", Act::Seen { post: Id(post) });
         assert!(!row().news && row().seen_at.is_some());
         // let go on, it is told again; a failure is the boss's to look at at once
-        b.boss("on", Act::Resume { post: Id(post) });
+        b.boss("on", Act::Resume { post: Id(post), work: None });
         assert_eq!((run(Some("no quota")), run(Some("no quota"))), (Why::Idle, Why::Idle));
         assert_eq!((row().state, row().news, row().error.as_deref()), (PostState::Halted, true, Some("no quota")));
-        b.boss("on again", Act::Resume { post: Id(post) });
+        b.boss("on again", Act::Resume { post: Id(post), work: None });
         assert_eq!(row().error, None, "it is tried again");
         assert_eq!((run(None), row().state, row().error), (Why::Idle, PostState::Halted, None));
     }
@@ -1857,7 +1957,7 @@ mod tests {
                 3 if posts.len() < 6 => from(project.0, post.0, parent, "Another"),
                 4 => Act::Join { post, into: self.one(&posts).unwrap() },
                 5 | 6 => Act::Stop { post, work },
-                7 => Act::Resume { post },
+                7 => Act::Resume { post, work: None },
                 8 => match rows.question.last() {
                     Some(q) => Act::Answer { question: q.id, option: None, body: Some("This".into()) },
                     None => Act::Seen { post },
@@ -1907,9 +2007,9 @@ mod tests {
                 6 => self.act(who, say(post.0, None, "@kai @rex what now?")),
                 7 => self.act(who, say(post.0, None, "So it is")),
                 8 if !me.moderates => {
-                    let review = t.turn % 2 == 0;
+                    let went = [Went::NotYet, Went::In, Went::Nowhere][self.roll(3)];
                     if let Some(w) = work {
-                        store(&self.b, &|tx| done(tx, &owns(tx, &asking(tx, who)?, w.0)?, "Done", review));
+                        store(&self.b, &|tx| done(tx, &owns(tx, &asking(tx, who)?, w.0)?, "Done", went));
                     }
                 }
                 8 | 9 => {
