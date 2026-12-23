@@ -94,3 +94,66 @@ test("refuses with a code", async () => {
   expect(answer.status).toBe(404);
   expect(await answer.json()).toMatchObject({ code: "not_found" });
 });
+
+test("serves /changes, /changes/file, /changes/image and gone refusal", async () => {
+  core = await serve({
+    fixture: "post",
+    changes: {
+      "work:2": {
+        files: [
+          {
+            path: "a.ts",
+            kind: "changed",
+            added: 2,
+            removed: 1,
+            type: "text",
+            patch: "@@ -1,1 +1,2 @@\n-old\n+new\n+more\n",
+            cut: true,
+          },
+          { path: "shot.png", kind: "added", added: 0, removed: 0, type: "image" },
+          { path: "font.woff2", kind: "changed", added: 0, removed: 0, type: "binary" },
+        ],
+        total: 2500,
+      },
+      "work:7": "gone",
+    },
+  });
+
+  // Post-level synthesized changes from fixture works
+  const postList = await fetch(`${core.url}/changes?post=1`, { headers: headers() });
+  expect(postList.status).toBe(200);
+  const postData = (await postList.json()) as { files: Array<{ path: string; type: string }>; total: number };
+  expect(postData.files.some((f) => f.path === "crates/daemon/src/bridge.rs")).toBe(true);
+  expect(postData.total).toBe(postData.files.length);
+
+  // Synthesized text patch for post file
+  const synthPatch = await fetch(
+    `${core.url}/changes/file?post=1&path=${encodeURIComponent("crates/daemon/src/bridge.rs")}`,
+    { headers: headers() },
+  );
+  expect(synthPatch.status).toBe(200);
+  expect(await synthPatch.json()).toMatchObject({ patch: expect.stringContaining("@@"), cut: false });
+
+  // Custom work changes with cut text, image, binary, and total > files.length
+  const workList = await fetch(`${core.url}/changes?work=2`, { headers: headers() });
+  expect(await workList.json()).toMatchObject({
+    total: 2500,
+    files: expect.arrayContaining([expect.objectContaining({ path: "shot.png", type: "image" })]),
+  });
+
+  const textRes = await fetch(`${core.url}/changes/file?work=2&path=a.ts`, { headers: headers() });
+  expect(await textRes.json()).toEqual({ patch: "@@ -1,1 +1,2 @@\n-old\n+new\n+more\n", cut: true });
+
+  const binRes = await fetch(`${core.url}/changes/file?work=2&path=font.woff2`, { headers: headers() });
+  expect(await binRes.json()).toEqual({ patch: "", cut: false });
+
+  const oldImg = await fetch(`${core.url}/changes/image?work=2&path=shot.png&side=old`, { headers: headers() });
+  expect(oldImg.status).toBe(404);
+  const newImg = await fetch(`${core.url}/changes/image?work=2&path=shot.png&side=new`, { headers: headers() });
+  expect(newImg.status).toBe(200);
+  expect(newImg.headers.get("content-type")).toContain("image/");
+
+  const goneRes = await fetch(`${core.url}/changes?work=7`, { headers: headers() });
+  expect(goneRes.status).toBe(410);
+  expect(await goneRes.json()).toMatchObject({ code: "gone" });
+});

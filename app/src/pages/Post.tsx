@@ -39,6 +39,7 @@ import {
 
 import {
   bossFace,
+  type ChangesTarget,
   type CommentIndex,
   leavePost,
   memberFace,
@@ -63,6 +64,7 @@ import {
   usePostByNumber,
   usePostCommentIndex,
   usePostSessionIds,
+  usePostSessions,
   usePostWorkIds,
   useProjectMembers,
   useProjectPostGroups,
@@ -77,6 +79,7 @@ import {
   whyNot,
 } from "../hooks.tsx";
 import { AwayPanel, HEAD_ID, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
+import { PostChangesModal } from "./ChangesModal.tsx";
 import { Composer } from "./Composer.tsx";
 import {
   hasBranchChange,
@@ -122,7 +125,49 @@ interface MarkdownEnv {
 function sameBranch(a: WorkRowType["branch"], b: WorkRowType["branch"]): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.files === b.files && a.added === b.added && a.removed === b.removed;
+  return (
+    a.files === b.files &&
+    a.added === b.added &&
+    a.removed === b.removed &&
+    a.merged === b.merged &&
+    a.folder === b.folder
+  );
+}
+
+/** Sidebar "Changes" summary: covers both work branches and direct moderator commits (`session.changed`). */
+function SidebarChanges({
+  postId,
+  branchTotals,
+  onOpen,
+  t,
+}: {
+  postId: Id;
+  branchTotals: { files: number; added: number; removed: number } | null;
+  onOpen: () => void;
+  t: Text;
+}) {
+  const sessions = usePostSessions(postId);
+  const directCount = useMemo(() => {
+    if (branchTotals) return 0;
+    const paths = new Set<string>();
+    for (const s of sessions) {
+      for (const c of s.changed) paths.add(c.path);
+    }
+    return paths.size;
+  }, [branchTotals, sessions]);
+
+  if (!branchTotals && directCount === 0) return null;
+  return (
+    <SideSection title={t.post.changes}>
+      <Change
+        files={t.work.files(branchTotals ? branchTotals.files : directCount)}
+        added={branchTotals?.added}
+        removed={branchTotals?.removed}
+        label={t.changes.openPost}
+        onOpen={onOpen}
+      />
+    </SideSection>
+  );
 }
 
 /** Registers `session.member -> session.id` so the 1-2 working comments & pieces read live session state per row. */
@@ -957,6 +1002,7 @@ const WorkItem = memo(function WorkItem({
   litId,
   commentWriter,
   onToggle,
+  onOpenChanges,
   onToggleWriter,
   onCloseWriter,
   onRetry,
@@ -978,6 +1024,7 @@ const WorkItem = memo(function WorkItem({
   litId: Id | null;
   commentWriter: CommentWriterTarget | null;
   onToggle: (workId: Id) => void;
+  onOpenChanges: (workId: Id) => void;
   onToggleWriter: (id: Id, mode: "reply" | "split") => void;
   onCloseWriter: () => void;
   onRetry: (key: string) => void;
@@ -994,6 +1041,10 @@ const WorkItem = memo(function WorkItem({
   const handleToggle = useCallback(() => {
     onToggle(workId);
   }, [onToggle, workId]);
+
+  const handleOpenChanges = useCallback(() => {
+    onOpenChanges(workId);
+  }, [onOpenChanges, workId]);
 
   const handleStop = useCallback(() => {
     setActionError(null);
@@ -1018,7 +1069,13 @@ const WorkItem = memo(function WorkItem({
       ? t.post.waits
       : workLine(work, workMetaById, t.work.waitingFor, t.boss);
   const change = hasBranchChange(work.branch) ? (
-    <Change files={t.work.files(work.branch.files)} added={work.branch.added} removed={work.branch.removed} />
+    <Change
+      files={t.work.files(work.branch.files)}
+      added={work.branch.added}
+      removed={work.branch.removed}
+      label={t.changes.openWork(work.title)}
+      onOpen={handleOpenChanges}
+    />
   ) : undefined;
   const fresh =
     !open && openedSeenAt !== undefined && workHasFresh(index.latestMemberAtByRoot.get(work.id), openedSeenAt);
@@ -1100,6 +1157,7 @@ function PostContent({
   const [commentWriter, setCommentWriter] = useState<CommentWriterTarget | null>(null);
   const [litId, setLitId] = useState<Id | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [openChanges, setOpenChanges] = useState<ChangesTarget | null>(null);
   const [sessionByMember, setSessionByMember] = useState<ReadonlyMap<Id, Id>>(() => new Map());
   const [workMetaById, setWorkMetaById] = useState<ReadonlyMap<Id, WorkMeta>>(() => new Map());
 
@@ -1353,6 +1411,18 @@ function PostContent({
 
   const handleEndSubmit = useCallback((body: string) => actions.say(postId, null, body), [actions, postId]);
 
+  const handleOpenPostChanges = useCallback(() => {
+    setOpenChanges({ post: postId });
+  }, [postId]);
+
+  const handleOpenWorkChanges = useCallback((workId: Id) => {
+    setOpenChanges({ work: workId });
+  }, []);
+
+  const handleCloseChanges = useCallback(() => {
+    setOpenChanges(null);
+  }, []);
+
   const handleBack = useCallback(() => {
     leavePost(projectId);
   }, [projectId]);
@@ -1397,15 +1467,7 @@ function PostContent({
                 ))}
               </SideSection>
             )}
-            {branchTotals && (
-              <SideSection title={t.post.changes}>
-                <Change
-                  files={t.work.files(branchTotals.files)}
-                  added={branchTotals.added}
-                  removed={branchTotals.removed}
-                />
-              </SideSection>
-            )}
+            <SidebarChanges postId={postId} branchTotals={branchTotals} onOpen={handleOpenPostChanges} t={t} />
             <UsageSection postId={postId} memberById={memberById} t={t} />
             {hasRelated && (
               <SideSection title={t.post.related}>
@@ -1488,6 +1550,7 @@ function PostContent({
                     litId={litId}
                     commentWriter={commentWriter}
                     onToggle={handleToggleWork}
+                    onOpenChanges={handleOpenWorkChanges}
                     onToggleWriter={handleToggleWriter}
                     onCloseWriter={handleCloseWriter}
                     onRetry={actions.retry}
@@ -1581,6 +1644,15 @@ function PostContent({
           t={t}
         />
       </PostLayout>
+      {openChanges && (
+        <PostChangesModal
+          postId={postId}
+          target={openChanges}
+          branchTotals={branchTotals}
+          onClose={handleCloseChanges}
+          t={t}
+        />
+      )}
     </Page>
   );
 }
