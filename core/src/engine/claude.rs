@@ -247,6 +247,9 @@ impl Claude {
         let mut checked = Instant::now();
         // a process that died and left its status file behind
         let mut dead: Option<u32> = None;
+        let mut process = live(session).map(|l| l.pid);
+        // whether the process went away during the run (nobody looked while there was no core)
+        let mut broke = process.is_none() || matches!(job.start, Start::Follow { .. });
         let mut tick = tokio::time::interval(LOOK);
         loop {
             tokio::select! {
@@ -298,7 +301,6 @@ impl Claude {
                     run.catch_up(report);
                     let mut now = live(session).filter(|l| dead != Some(l.pid));
                     let settled = idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
-                    let lost = idle_since.is_some_and(|t| t.elapsed() >= COME_BACK);
                     // now and then, and before it counts as over: is the process still there?
                     if let Some(l) = &now
                         && (settled || checked.elapsed() > Duration::from_secs(5))
@@ -309,21 +311,23 @@ impl Claude {
                             now = None;
                         }
                     }
+                    let pid = now.as_ref().map(|l| l.pid);
+                    if pid != process {
+                        // gone, or back: how long it has been quiet counts from here
+                        broke |= process.is_some();
+                        (process, idle_since) = (pid, None);
+                    }
                     match now.as_ref().map(|l| l.status.as_str()) {
                         Some("busy" | "shell") => (run.seen.working, idle_since) = (true, None),
                         Some("idle") | None if run.seen.working => {
-                            idle_since.get_or_insert_with(Instant::now);
-                            if settled {
+                            let quiet = idle_since.get_or_insert_with(Instant::now).elapsed();
+                            if quiet >= SETTLE {
                                 run.catch_up(report);
-                                if now.is_some() {
-                                    return over(run.seen.error);
-                                }
-                                let end = cut_short(&run.seen);
-                                // (its job's state lags behind; only `stopped` says that it is not coming back)
-                                let stopped = job_state(session).is_none_or(|s| s == "stopped");
-                                if end.is_none() || lost || stopped {
-                                    return over(end);
-                                }
+                            }
+                            // (its job's state lags behind; only `stopped` says that it is not coming back)
+                            let coming = || job_state(session).is_some_and(|s| s != "stopped");
+                            if let Some(end) = ending(&run.seen, quiet, broke, now.is_some() || coming()) {
+                                return over(end);
                             }
                         }
                         _ => {}
@@ -339,6 +343,20 @@ impl Claude {
             }
         }
     }
+}
+
+/// Whether a session quiet for this long is done with its run, and how. One whose process never went away
+/// is, once it settled. After a break it is only when it had said its last; else it may still go on
+/// (`there`: it runs, or is coming back) and is given time for that.
+fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Option<String>> {
+    if quiet < SETTLE {
+        return None;
+    }
+    if !broke {
+        return Some(seen.error.clone());
+    }
+    let end = cut_short(seen);
+    (end.is_none() || quiet >= COME_BACK || !there).then_some(end)
 }
 
 /// How a run ended whose process is gone: well only if it had said its last.
@@ -574,6 +592,20 @@ mod tests {
         assert!(ends(&[said("tool_use", "tool_use"), answer, said("text", "end_turn")]).is_ok());
         // told more after its last word
         assert!(ends(&[said("text", "end_turn"), json!({"type":"user","message":{"content":"and?"}})]).is_err());
+    }
+
+    #[test]
+    fn a_session_that_came_back_is_not_done_because_it_is_idle() {
+        let mut seen = Seen::default();
+        seen.entry(&json!({"type":"assistant","message":{"id":"m","content":[],"stop_reason":"tool_use"}}));
+        let cut = |end: Option<Option<String>>| matches!(end, Some(Some(_)));
+        assert_eq!(ending(&seen, SETTLE, false, true), Some(None), "it never went away: idle is done");
+        assert_eq!(ending(&seen, SETTLE, true, true), None, "back or coming back: it may go on");
+        assert!(cut(ending(&seen, COME_BACK, true, true)), "it did not go on");
+        assert!(cut(ending(&seen, SETTLE, true, false)), "it is not coming back");
+        seen.entry(&json!({"type":"assistant","message":{"id":"n","content":[],"stop_reason":"end_turn"}}));
+        assert_eq!(ending(&seen, SETTLE, true, true), Some(None));
+        assert_eq!(ending(&seen, Duration::ZERO, true, true), None);
     }
 
     #[test]
