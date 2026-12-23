@@ -27,7 +27,9 @@ async function run(all: Sync) {
     resolveTarget: async () => ({ url: "", token: "" }),
     storageKey: null,
   });
-  const hits: Found[] = all.rows.comment.slice(0, 50).map((c) => ({ post: c.post, comment: c.id, text: c.body }));
+  const hits: Found[] = all.rows.comment
+    .slice(0, 50)
+    .map((c) => ({ post: c.post, comment: c.id, by: "pip", text: c.body }));
   connection.find = async () => hits;
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);

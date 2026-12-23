@@ -126,7 +126,7 @@ export const SCENARIOS = [
         out.push({ check: "split beads", detail: "expected 3 beads on split post" });
       }
       // (rows glide to their new group)
-      await page.waitForTimeout(400);
+      await page.waitForFunction(() => !document.getAnimations().some((a) => a.id === "slide"));
 
       out.push(...(await snap(await checks(page, all("[data-frame]")))));
       return out;
