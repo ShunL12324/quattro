@@ -1,0 +1,386 @@
+//! Codex app-server speaks JSON over stdio. The holder records both directions so a new core
+//! can follow the original turn, including a completion received while the core was down.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use super::hold::{self, Held};
+use super::transcript::{read_new, str_at};
+use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
+use crate::contract::Tokens;
+use crate::model::plain_line;
+
+#[derive(Default)]
+pub struct Codex {
+    /// The app-server command, overridden by the protocol test.
+    pub command: Option<Vec<OsString>>,
+}
+
+const ANSWER: Duration = Duration::from_secs(90);
+const TICK: Duration = Duration::from_millis(120);
+
+impl Engine for Codex {
+    fn run<'a>(
+        &'a self,
+        job: &'a Job,
+        inbox: &'a mut UnboundedReceiver<Incoming>,
+        report: &'a (dyn Fn(Report) + Send + Sync),
+    ) -> Boxed<'a, Result<()>> {
+        Box::pin(async move {
+            let (mut held, mut log, thread) = match &job.start {
+                Start::Follow { engine_ref, origin } => {
+                    (Held::find(&job.dir).await, Log::new(&job.dir, *origin), engine_ref.clone())
+                }
+                Start::Tell { engine_ref, news, whole } => {
+                    self.park(&job.dir, "").await;
+                    let mut held = self.launch(job).await?;
+                    let mut log = Log::new(&job.dir, 0);
+                    let opened = open(&mut held, &mut log, job, engine_ref.as_deref()).await;
+                    let (thread, resumed) = match opened {
+                        Ok(opened) => opened,
+                        Err(e) => {
+                            held.end(&job.dir).await;
+                            return Err(e);
+                        }
+                    };
+                    let text = if resumed { news } else { whole };
+                    // Write the handoff first. If the core dies before giving the request, the next core
+                    // sees no turn/start and returns the wake-ups for retry. No prompt is sent twice.
+                    report(Report::HandedOver { engine_ref: thread.clone(), origin: log.offset });
+                    if let Err(e) = give(&mut held, START_ID, "turn/start", input(&thread, text)).await {
+                        held.end(&job.dir).await;
+                        return Err(e);
+                    }
+                    (Some(held), log, thread)
+                }
+            };
+            let result = follow(&mut held, &mut log, &thread, inbox, report).await;
+            if let Some(held) = held {
+                held.end(&job.dir).await;
+            }
+            result
+        })
+    }
+
+    fn park<'a>(&'a self, dir: &'a Path, _: &'a str) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            if let Some(held) = Held::find(dir).await {
+                held.end(dir).await
+            }
+        })
+    }
+}
+
+impl Codex {
+    async fn launch(&self, job: &Job) -> Result<Held> {
+        std::fs::create_dir_all(&job.dir)?;
+        let user_path = path::user().await;
+        let command = match &self.command {
+            Some(cmd) => cmd.clone(),
+            None => vec![path::find("codex", user_path).context("Codex is not installed")?.into(), "app-server".into()],
+        };
+        let path = std::env::join_paths(std::iter::once(job.bin.clone()).chain(std::env::split_paths(user_path)))?;
+        let env = [
+            ("PATH", path),
+            ("QUATTRO_FORUM_URL", job.url.clone().into()),
+            ("QUATTRO_FORUM_SESSION", job.token.clone().into()),
+        ];
+        Held::start(&job.bin, &job.dir, &job.cwd, &env, "codex", &command).await.context("starting Codex")
+    }
+}
+
+struct Log {
+    path: PathBuf,
+    offset: u64,
+}
+
+impl Log {
+    fn new(dir: &Path, offset: u64) -> Self {
+        Self { path: hold::transcript(dir), offset }
+    }
+
+    fn read(&mut self) -> impl Iterator<Item = (bool, Value)> {
+        read_new(&self.path, &mut self.offset).into_iter().filter_map(|line| {
+            let (mark, text) = line.split_once(' ')?;
+            if !matches!(mark, "<" | ">") {
+                return None;
+            }
+            Some((mark == ">", serde_json::from_str(text).ok()?))
+        })
+    }
+
+    async fn call(&mut self, held: &mut Held, id: i64, method: &str, params: Value) -> Result<Result<Value, String>> {
+        give(held, id, method, params).await?;
+        tokio::time::timeout(ANSWER, async {
+            loop {
+                for (sent, v) in self.read() {
+                    if !sent && v.get("id").is_some() && v.get("method").is_some() {
+                        held.give(&unsupported(&v)).await?;
+                    } else if !sent && v["id"] == id {
+                        if let Some(err) = v.get("error") {
+                            return Ok(Err(error(err)));
+                        }
+                        return Ok(Ok(v["result"].clone()));
+                    }
+                }
+                tokio::select! {
+                    () = held.gone() => bail!("Codex ended during {method}"),
+                    () = tokio::time::sleep(Duration::from_millis(25)) => {}
+                }
+            }
+        })
+        .await
+        .with_context(|| format!("Codex did not answer {method}"))?
+    }
+}
+
+fn unsupported(request: &Value) -> String {
+    json!({"id":request["id"],"error":{"code":-32601,"message":"This member command is unavailable"}}).to_string()
+}
+
+fn error(err: &Value) -> String {
+    err["message"].as_str().map(|s| plain_line(s, 300)).unwrap_or_else(|| "Codex refused the request".into())
+}
+
+async fn give(held: &mut Held, id: i64, method: &str, params: Value) -> Result<()> {
+    Ok(held.give(&json!({"id":id,"method":method,"params":params}).to_string()).await?)
+}
+
+pub(super) fn hello() -> Value {
+    json!({"clientInfo":{"name":"quattro","version":env!("CARGO_PKG_VERSION")}})
+}
+
+async fn open(held: &mut Held, log: &mut Log, job: &Job, thread: Option<&str>) -> Result<(String, bool)> {
+    log.call(held, 1, "initialize", hello()).await?.map_err(|e| anyhow!(e))?;
+    held.give(r#"{"method":"initialized"}"#).await?;
+    let path = std::env::join_paths(std::iter::once(job.bin.clone()).chain(std::env::split_paths(path::user().await)))?;
+    let mut params = json!({"cwd":job.cwd,"developerInstructions":job.rules, "approvalPolicy":"never","sandbox":"danger-full-access",
+        "config":{"shell_environment_policy":{"set":{"PATH":path.to_string_lossy(),"QUATTRO_FORUM_URL":job.url,"QUATTRO_FORUM_SESSION":job.token}}}});
+    if let Some(model) = &job.model {
+        params["model"] = model.clone().into();
+    }
+    if let Some(thread) = thread {
+        let mut resume = params.clone();
+        resume["threadId"] = thread.into();
+        resume["excludeTurns"] = true.into();
+        match log.call(held, 2, "thread/resume", resume).await? {
+            Ok(_) => return Ok((thread.to_string(), true)),
+            Err(e) if e.contains("not found") || e.contains("no rollout") => {}
+            Err(e) => bail!("resuming Codex: {e}"),
+        }
+    }
+    let result = log.call(held, 3, "thread/start", params).await?.map_err(|e| anyhow!(e))?;
+    let thread = str_at(&result, "/thread/id").context("Codex returned no thread")?.to_string();
+    let _ = log.call(held, 4, "thread/name/set", json!({"threadId":thread,"name":job.name})).await?;
+    Ok((thread, false))
+}
+
+const START_ID: i64 = 10;
+fn input(thread: &str, text: &str) -> Value {
+    json!({"threadId":thread,"input":[{"type":"text","text":text,"text_elements":[]}]})
+}
+
+/// Reconstructed from the run's offset, including requests sent by the preceding core.
+#[derive(Default)]
+struct Turn {
+    next: i64,
+    requests: BTreeMap<String, String>,
+    start: i64,
+    id: Option<String>,
+    steer: Option<(i64, Value)>,
+    late: Option<Value>,
+    stopped: bool,
+    ended: Option<Result<(), String>>,
+    said: String,
+    item: String,
+    baseline: Option<Tokens>,
+    used: Tokens,
+}
+
+impl Turn {
+    fn line(&mut self, sent: bool, v: &Value, thread: &str) {
+        let p = &v["params"];
+        let method = v["method"].as_str().unwrap_or("");
+        if v.get("id").is_some() {
+            let key = v["id"].to_string();
+            if !sent && !method.is_empty() {
+                self.requests.insert(key, unsupported(v));
+                return;
+            }
+            if sent && method.is_empty() {
+                self.requests.remove(&key);
+                return;
+            }
+        }
+        if sent {
+            let Some(id) = v["id"].as_i64() else { return };
+            self.next = self.next.max(id + 1);
+            match method {
+                "turn/start" => {
+                    self.id = None;
+                    self.ended = None;
+                    self.start = id;
+                    self.late = None;
+                }
+                "turn/steer" => self.steer = Some((id, p.clone())),
+                "turn/interrupt" => self.stopped = true,
+                _ => {}
+            }
+            return;
+        }
+        if let Some(id) = v["id"].as_i64() {
+            if id == self.start {
+                if let Some(e) = v.get("error") {
+                    self.ended = Some(Err(error(e)));
+                }
+                if let Some(turn) = str_at(v, "/result/turn/id") {
+                    self.id = Some(turn.to_string());
+                }
+            }
+            if self.steer.as_ref().is_some_and(|(s, _)| *s == id) {
+                let (_, mut p) = self.steer.take().unwrap();
+                if v.get("error").is_some() {
+                    // It ended between receiving news and steering. Start another turn with that news.
+                    p.as_object_mut().unwrap().remove("expectedTurnId");
+                    self.late = Some(p);
+                }
+            }
+            return;
+        }
+        if p["threadId"].as_str() != Some(thread) {
+            return;
+        }
+        match method {
+            "turn/started" => self.id = str_at(p, "/turn/id").map(String::from),
+            "turn/completed" if str_at(p, "/turn/id") == self.id.as_deref() => {
+                self.ended = Some(match str_at(p, "/turn/status") {
+                    Some("completed") => Ok(()),
+                    Some("interrupted") if self.stopped => Ok(()),
+                    _ => Err(str_at(p, "/turn/error/message").unwrap_or("Codex did not complete the turn").to_string()),
+                });
+            }
+            "item/agentMessage/delta" => {
+                let item = p["itemId"].as_str().unwrap_or("");
+                if self.item != item {
+                    self.item = item.into();
+                    self.said.clear();
+                }
+                if let Some(delta) = p["delta"].as_str() {
+                    self.said.push_str(delta);
+                }
+            }
+            "item/completed" if p["item"]["type"] == "agentMessage" => {
+                if let Some(text) = str_at(p, "/item/text") {
+                    self.said = text.into();
+                }
+            }
+            "thread/tokenUsage/updated" => {
+                let u = &p["tokenUsage"];
+                if u["total"].is_object() && u["last"].is_object() {
+                    let total = tokens(&u["total"]);
+                    let baseline = self.baseline.get_or_insert_with(|| difference(total, tokens(&u["last"])));
+                    self.used = difference(total, *baseline);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn tokens(v: &Value) -> Tokens {
+    let get = |k: &str| v[k].as_i64().unwrap_or(0);
+    let cached = get("cachedInputTokens");
+    Tokens { input: (get("inputTokens") - cached).max(0), cached, output: get("outputTokens") }
+}
+fn difference(a: Tokens, b: Tokens) -> Tokens {
+    Tokens {
+        input: (a.input - b.input).max(0),
+        cached: (a.cached - b.cached).max(0),
+        output: (a.output - b.output).max(0),
+    }
+}
+
+async fn follow(
+    held: &mut Option<Held>,
+    log: &mut Log,
+    thread: &str,
+    inbox: &mut UnboundedReceiver<Incoming>,
+    report: &(dyn Fn(Report) + Send + Sync),
+) -> Result<()> {
+    let mut turn = Turn::default();
+    let (mut said, mut used) = (String::new(), Tokens::default());
+    let mut sent_id = None; // a pipe write is observed in the log a moment later
+    let mut sent_at = Instant::now();
+    let mut stopped = None;
+    let mut tick = tokio::time::interval(TICK);
+    loop {
+        for (sent, v) in log.read() {
+            if sent && v.get("method").is_some() && sent_id.is_some() && sent_id == v["id"].as_i64() {
+                sent_id = None;
+            }
+            turn.line(sent, &v, thread);
+        }
+        let line = plain_line(&turn.said, 200);
+        if !line.is_empty() && line != said {
+            report(Report::Says(line.clone()));
+            said = line;
+        }
+        if turn.used != used {
+            used = turn.used;
+            report(Report::Used(used));
+        }
+        let ready = sent_id.is_none() && turn.steer.is_none();
+        if ready
+            && turn.late.is_none()
+            && let Some(end) = turn.ended.take()
+        {
+            return end.map_err(|e| anyhow!(e));
+        }
+        let h = held.as_mut().context("Codex ended before the turn completed")?;
+        for (_, answer) in std::mem::take(&mut turn.requests) {
+            h.give(&answer).await?;
+        }
+        if ready && let Some(params) = turn.late.take() {
+            give(h, turn.next, "turn/start", params).await?;
+            sent_id = Some(turn.next);
+            sent_at = Instant::now();
+        }
+        if turn.stopped && stopped.is_none() {
+            stopped = Some(Instant::now());
+        }
+        if stopped.is_some_and(|t: Instant| t.elapsed() > Duration::from_secs(10)) {
+            return Ok(());
+        }
+        if turn.start == 0 && sent_at.elapsed() > Duration::from_secs(5) {
+            bail!("Quattro stopped before sending the Codex turn");
+        }
+        if (turn.id.is_none() || sent_id.is_some() || turn.steer.is_some()) && sent_at.elapsed() > ANSWER {
+            bail!("Codex did not acknowledge the turn request");
+        }
+        tokio::select! {
+            Some(msg) = inbox.recv(), if ready && sent_id.is_none() && !turn.stopped && turn.id.is_some() => {
+                let id = turn.next;
+                let turn_id = turn.id.as_deref().unwrap_or_default();
+                match msg {
+                    Incoming::More {text,..} => {
+                        let mut p = input(thread,&text);
+                        p["expectedTurnId"] = turn_id.into();
+                        give(h,id,"turn/steer",p).await?;
+                    }
+                    Incoming::Stop => give(h,id,"turn/interrupt",json!({"threadId":thread,"turnId":turn_id})).await?,
+                    Incoming::Hook(_) => continue,
+                }
+                sent_id = Some(id);
+                sent_at = Instant::now();
+            }
+            () = h.gone() => *held = None,
+            _ = tick.tick() => {}
+        }
+    }
+}

@@ -22,8 +22,14 @@ const SHELL_TIMEOUT: Duration = Duration::from_secs(8);
 #[cfg(not(windows))]
 const MARK: &str = "__QUATTRO_ENV__";
 
+/// Found out once.
+pub async fn user() -> &'static OsString {
+    static PATH: tokio::sync::OnceCell<OsString> = tokio::sync::OnceCell::const_new();
+    PATH.get_or_init(|| async { tokio::task::spawn_blocking(compute).await.unwrap_or_default() }).await
+}
+
 /// Can take seconds: not on the async runtime.
-pub fn compute() -> OsString {
+fn compute() -> OsString {
     let current = std::env::var_os("PATH");
     let home = dirs::home_dir();
     #[cfg(windows)]
@@ -130,7 +136,7 @@ fn run_shell(shell: &OsStr, script: &str) -> Result<Vec<String>> {
 /// it to a process that is gone.
 #[cfg(not(windows))]
 #[allow(unsafe_code)]
-fn own_session(cmd: &mut Command) {
+pub fn own_session(cmd: &mut Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: only setsid runs between fork and exec, and it is async-signal-safe.
     unsafe {

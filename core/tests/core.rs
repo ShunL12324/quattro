@@ -9,7 +9,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::*;
 use quattro_core::core::serve;
-use quattro_core::engine::{Boxed, Engine, Incoming, Job, Report, Start};
+use quattro_core::engine::{Boxed, Engine, Engines, Incoming, Job, Report, Start};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -58,6 +58,7 @@ impl Script {
         if text.contains("attach the sample") {
             let sample = job.cwd.join("样本 [1]+#.png");
             std::fs::write(&sample, b"sample bytes")?;
+            assert!(quattro(job, &["say", "```rust\nunclosed"], "").await.starts_with("said"));
             let sent = quattro(job, &["say", "--attach", sample.to_str().unwrap()], "").await;
             assert!(sent.starts_with("said (comment "), "{sent}");
             let read = quattro(job, &["read"], "").await;
@@ -203,7 +204,7 @@ impl Engine for Script {
         Box::pin(self.play(job, inbox, report))
     }
 
-    fn park<'a>(&'a self, _: &'a str) -> Boxed<'a, ()> {
+    fn park<'a>(&'a self, _: &'a Path, _: &'a str) -> Boxed<'a, ()> {
         Box::pin(async {})
     }
 }
@@ -277,7 +278,7 @@ impl Client {
 fn start(home: &Path) -> (Arc<Script>, tokio::task::JoinHandle<anyhow::Result<bool>>) {
     let engine = Arc::new(Script::default());
     let (home, e) = (home.to_path_buf(), engine.clone());
-    (engine, tokio::spawn(async move { serve(&home, e).await }))
+    (engine, tokio::spawn(async move { serve(&home, Engines { claude: e.clone(), codex: e.clone(), agy: e }).await }))
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -437,7 +438,7 @@ async fn members_attach_find_and_read_through_the_cli() {
     let c = Client::find(home.path()).await;
     let post = c.post(home.path(), "attach", "attach the sample").await;
     let done = c.until(post, |s| s.rows.post[0].result.as_deref() == Some("Attached")).await;
-    let link = &done.rows.comment[0].body;
+    let link = &done.rows.comment.last().unwrap().body;
     assert!(link.starts_with("!["), "{link}");
     let (_, id) = link.trim_end_matches(')').rsplit_once("quattro:file/").unwrap();
     let path = format!("/file/{id}");
@@ -455,6 +456,91 @@ async fn members_attach_find_and_read_through_the_cli() {
     let (status, found) = c.ask("GET", "/find?project=1&q=%231", &c.core.token, None).await;
     assert_eq!(status, 200);
     assert_eq!(found[0]["post"], post);
+}
+
+/// Records which engine owned each side of a switch. A fresh Claude turn stays in progress
+/// until the test replaces its core.
+struct SwitchEngine {
+    name: &'static str,
+    events: Arc<Mutex<Vec<String>>>,
+}
+
+impl Engine for SwitchEngine {
+    fn run<'a>(
+        &'a self,
+        job: &'a Job,
+        _: &'a mut UnboundedReceiver<Incoming>,
+        report: &'a (dyn Fn(Report) + Send + std::marker::Sync),
+    ) -> Boxed<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            if !job.name.ends_with("· tester") {
+                quattro(job, &["solve", "ready"], "").await;
+                return Ok(());
+            }
+            let event = match &job.start {
+                Start::Tell { engine_ref, .. } => format!("{} new {engine_ref:?}", self.name),
+                Start::Follow { engine_ref, origin } => format!("{} follow {engine_ref} {origin}", self.name),
+            };
+            self.events.lock().unwrap().push(event);
+            if matches!(job.start, Start::Tell { .. }) {
+                report(Report::HandedOver { engine_ref: format!("{}-thread", self.name), origin: 42 });
+                report(Report::Used(Tokens { input: 1, cached: 0, output: 1 }));
+                if self.name == "claude" {
+                    std::future::pending::<()>().await;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn park<'a>(&'a self, _: &'a Path, engine_ref: &'a str) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            self.events.lock().unwrap().push(format!("{} park {engine_ref}", self.name));
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn switching_engines_follows_and_parks_the_old_conversation() {
+    let home = tempfile::tempdir().unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let start = || {
+        let engine = |name| Arc::new(SwitchEngine { name, events: events.clone() });
+        let engines = Engines { claude: engine("claude"), codex: engine("codex"), agy: engine("agy") };
+        let path = home.path().to_path_buf();
+        // Ending this core drops its run tasks as a process exit would.
+        tokio::task::spawn_blocking(move || {
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(serve(&path, engines))
+        })
+    };
+    let first = start();
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "switch", "Prepare the project").await;
+    let sync = c.until(post, |s| s.rows.post[0].state == PostState::Done).await;
+    let project = sync.rows.post[0].project;
+    let member = |id: Option<i64>, kind: &str| {
+        json!({"do":"member","project":project,"member":id,
+        "key":kind,"name":"tester","role":"test the engine switch","engine":kind,"model":null})
+    };
+    let tester = c.did(member(None, "claude")).await;
+    let say = |key: &str| json!({"key":key,"do":"say","post":post,"parent":null,"body":"@tester go"});
+    c.did(say("first")).await;
+    c.until(post, |s| s.rows.session.iter().any(|s| s.member == Id(tester) && s.tokens.output == 1)).await;
+    c.did(member(Some(tester), "codex")).await;
+    assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+    first.await.unwrap().unwrap();
+
+    let second = start();
+    let c = Client::find(home.path()).await;
+    c.until(post, |s| s.rows.session.iter().any(|s| s.member == Id(tester) && s.state == SessionState::Resting)).await;
+    c.did(say("second")).await;
+    c.until(post, |s| s.rows.session.iter().any(|s| s.member == Id(tester) && s.tokens.output == 2)).await;
+    assert_eq!(
+        *events.lock().unwrap(),
+        ["claude new None", "claude follow claude-thread 42", "claude park claude-thread", "codex new None"]
+    );
+    assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+    second.await.unwrap().unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
