@@ -1,5 +1,5 @@
 // A stand-in for the core: the contract over a fixture kept in memory, with a moderator who answers
-// from a script: one with 「选」 or "choose" is asked back about, a text with 「拆」 or "split" is done as three pieces of work. `pnpm fake [home|post|empty|many] [--port 47700]`; tests import `serve`.
+// from a script: one with 「选」 or "choose" is asked back about, a text with 「拆」 or "split" is done as three pieces of work. `pnpm fake [home|post|empty|many|missing] [--port 47700]`; tests import `serve`.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -110,13 +110,14 @@ export function many() {
 
 /** @param {{ fixture?: string, port?: number, token?: string, pace?: number, changes?: Record<string, "gone" | { files: Array<Record<string, unknown>>, total?: number }> }} options `pace`: ms per step of the moderator */
 export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900, changes = {} } = {}) {
-  const { db, rows, ...start } = fixture === "many" ? many() : read(fixture);
+  const { db, rows, ...start } = fixture === "many" ? many() : read(fixture === "missing" ? "home" : fixture);
   let rev = start.rev;
   const answers = new Map(); // key → the first answer
   const now = new Map(); // session → what it is doing
   const clients = new Map(); // socket → its Watch
   const timers = new Set();
   const files = [];
+  const paused = new Map();
 
   // ---------------------------------------------------------------- rows
   const nextId = (table) => Math.max(0, ...rows[table].map((r) => r.id)) + 1;
@@ -134,6 +135,21 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     throw Object.assign(new Error(message), { code });
   };
   const text = (s) => s?.trim() || refuse("invalid", "the text is empty");
+
+  if (fixture === "missing") {
+    touch(rows.project[0], { missing: true });
+    for (const post of rows.post.filter((p) => p.state === "doing")) {
+      const before = { state: post.state, working: post.working, error: post.error, retry_at: post.retry_at };
+      const sessions = rows.session.filter((s) => s.post === post.id && ["working", "queued"].includes(s.state));
+      const states = sessions.map((s) => s.state);
+      touch(post, { state: "halted", error: "The project folder is missing", working: [], retry_at: null });
+      sessions.forEach((s) => touch(s, { state: "halted" }));
+      paused.set(post.id, () => {
+        touch(post, before);
+        sessions.forEach((s, i) => touch(s, { state: states[i] }));
+      });
+    }
+  }
 
   function sync({ db: theirs, since, post, post_since }) {
     const reset = theirs !== db;
@@ -194,6 +210,16 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     });
   function moderate(post, parent, first) {
     const session = sessionOf(post, post.moderator);
+    if (find("project", post.project).missing) {
+      touch(post, { state: "halted", error: "The project folder is missing", working: [] });
+      touch(session, { state: "halted" });
+      paused.set(post.id, () => {
+        touch(post, { state: "doing", error: null });
+        touch(session, { state: "queued" });
+        moderate(post, parent, first);
+      });
+      return;
+    }
     if (/选|choose/i.test(first ? post.body : "")) return ask(post);
     if (/拆|split/i.test(first ? post.body : rows.comment.at(-1).body)) return split(post);
     later(1, () => {
@@ -349,7 +375,24 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     project({ path }) {
       const name = text(path).split(/[\\/]/).filter(Boolean).at(-1);
       const sections = ["Feature", "Issue", "Design", "Discussion", "Question"];
-      return rows.project.find((p) => p.path === path) ?? insert("project", { name, path, sections });
+      return rows.project.find((p) => p.path === path) ?? insert("project", { name, path, missing: false, sections });
+    },
+    move({ project, path }) {
+      const row = find("project", project);
+      path = text(path);
+      if (rows.project.some((p) => p.id !== project && p.path === path)) {
+        refuse("conflict", "another project already uses this folder");
+      }
+      const name = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+      if (!row.missing && row.path !== path) refuse("conflict", "the original project folder is still present");
+      touch(row, { path, name, missing: false });
+      for (const [id, resume] of paused) {
+        if (find("post", id).project === project) {
+          paused.delete(id);
+          resume();
+        }
+      }
+      return row;
     },
     post({ project, body, key, origin = null }) {
       find("project", project);
@@ -448,7 +491,8 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         touch(s, { state: "halted", work: null });
         doing(s, null);
       }
-      return touch(post, { state: "halted", retry_at: null, waits_for: null, working: [] });
+      paused.delete(id);
+      return touch(post, { state: "halted", error: null, retry_at: null, waits_for: null, working: [] });
     },
     resume({ post: id, work }) {
       const post = find("post", id);

@@ -10,6 +10,7 @@ pub mod core;
 pub mod engine;
 mod file;
 pub mod flow;
+mod folder;
 pub mod git;
 pub mod model;
 pub mod pieces;

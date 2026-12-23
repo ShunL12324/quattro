@@ -37,13 +37,18 @@ export function defaultIsFocused(): boolean {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
-export function formatPostNotification(post: Post, projectName: string | undefined, t: Text): NotificationPayload {
+export function formatPostNotification(
+  post: Post,
+  projectName: string | undefined,
+  t: Text,
+  projectMissing = false,
+): NotificationPayload {
   const title = projectName ? `${projectName} · #${post.n} ${post.title}` : `#${post.n} ${post.title}`;
   let body: string;
   if (post.state === "asking") {
     body = post.last?.text?.trim() || t.notify.asking;
   } else if (post.state === "halted") {
-    body = t.notify.halted;
+    body = projectMissing ? t.folder.missing : t.notify.halted;
   } else {
     body = post.result?.trim() || t.notify.done;
   }
@@ -110,8 +115,8 @@ export function startPostNotifications(store: Store, options: NotifyOptions = {}
       if (!isEnabled()) continue;
       if (isFocused()) continue;
 
-      const projectName = store.getProject(next.project)?.name;
-      const payload = formatPostNotification(next, projectName, textOf());
+      const project = store.getProject(next.project);
+      const payload = formatPostNotification(next, project?.name, textOf(), project?.missing ?? false);
       void deliver(payload);
     }
   });

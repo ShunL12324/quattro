@@ -11,6 +11,11 @@ pub fn start(store: &Store, max: usize) -> rusqlite::Result<Vec<Given>> {
     store.write(|tx| {
         let mut started = Vec::new();
         while let Some(next) = due(&tx.ready()?, &tx.running()?, max) {
+            if let Some(project) = tx.project_of_post(next.post)?
+                && tx.check_folder(&project)?
+            {
+                continue;
+            }
             let Some(given) = flow::begin(tx, next)? else { break };
             started.push(given);
         }

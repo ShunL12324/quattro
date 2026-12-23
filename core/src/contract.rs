@@ -30,6 +30,8 @@ pub struct Project {
     pub name: String,
     /// Its folder.
     pub path: String,
+    /// Its folder cannot be found.
+    pub missing: bool,
     /// What its posts can be filed under. A new project has Feature, Issue, Design, Discussion and Question,
     /// which the app shows in its own language; any other is shown as it is.
     pub sections: Vec<String>,
@@ -513,6 +515,8 @@ pub struct Request {
 pub enum Act {
     /// Boss: a folder becomes a project (or is one already: its id). The id is the project's.
     Project { path: String },
+    /// Boss: reconnect the project to its moved folder. The id is the project's.
+    Move { project: Id, path: String },
     /// A new post, which gets its own moderator. `origin`: it is split off there, and with an empty `body` its
     /// text is that comment's. A moderator splits off only what the boss wrote in its own post. The id is the
     /// post's.

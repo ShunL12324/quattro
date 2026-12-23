@@ -367,6 +367,43 @@ async fn a_post_is_answered_and_solved_over_live() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_missing_folder_pauses_only_its_work_until_it_returns_or_is_reselected() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("old");
+    let moved = home.path().join("new");
+    std::fs::create_dir(&dir).unwrap();
+    let (_engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(&dir, "wait", "wait here").await;
+    c.until(post, |s| s.rows.session[0].tokens.input > 0).await;
+    let project = c.sync("").await.rows.project[0].id;
+
+    std::fs::rename(&dir, &moved).unwrap();
+    let blocked = c.until(post, |s| s.rows.project[0].missing && s.rows.session[0].state == SessionState::Halted).await;
+    assert_eq!(blocked.rows.post[0].state, PostState::Halted);
+    let wrong = home.path().join("unrelated");
+    std::fs::create_dir(&wrong).unwrap();
+    let (status, error) = c.send(json!({"do":"move", "key":"wrong", "project":project, "path":wrong})).await;
+    assert_eq!(status, 409);
+    assert!(error["message"].as_str().unwrap().contains("original project"));
+    let kept = c.did(json!({"do":"post", "key":"keep", "project":project, "body":"hold"})).await;
+    c.did(json!({"do":"stop", "key":"stop", "post":kept})).await;
+    std::fs::rename(&moved, &dir).unwrap();
+    c.until(post, |s| !s.rows.project[0].missing && !s.rows.post[0].working.is_empty()).await;
+
+    std::fs::rename(&dir, &moved).unwrap();
+    c.until(post, |s| s.rows.project[0].missing && s.rows.post[0].working.is_empty()).await;
+    let request = json!({"do":"move", "key":"move", "project":project, "path":moved});
+    assert_eq!(c.did(request.clone()).await, project.0);
+    assert_eq!(c.did(request).await, project.0);
+    c.until(post, |s| !s.rows.project[0].missing && !s.rows.post[0].working.is_empty()).await;
+    c.did(json!({"do":"say", "key":"finish", "post":post, "body":"finish"})).await;
+    let done = c.until(post, |s| s.rows.post[0].state == PostState::Done).await;
+    assert_eq!(done.rows.project[0].name, "new");
+    assert_eq!(done.rows.post[1].state, PostState::Halted);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_run_that_breaks_twice_says_so_and_loses_nothing() {
     let home = tempfile::tempdir().unwrap();
     let (engine, _core) = start(home.path());

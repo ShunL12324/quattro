@@ -90,6 +90,34 @@ pub fn inside(dir: &Path) -> anyhow::Result<String> {
     git(dir, &["rev-parse", "--show-prefix"])
 }
 
+pub fn checkpoint(dir: &Path) -> Option<(String, String)> {
+    let commit = git(dir, &["rev-parse", "--verify", "HEAD^{commit}"]).ok()?;
+    Some((commit, inside(dir).ok()?))
+}
+
+pub fn contains_checkpoint(dir: &Path, commit: &str, prefix: &str) -> bool {
+    inside(dir).is_ok_and(|p| p == prefix) && git(dir, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).is_ok()
+}
+
+/// Registered working folders and their branches, as recorded by the candidate repository.
+pub fn worktrees(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
+    let list = git(dir, &["worktree", "list", "--porcelain", "-z"])?;
+    Ok(list
+        .split("\0\0")
+        .filter_map(|entry| {
+            let mut fields = entry.split('\0');
+            let path = fields.next()?.strip_prefix("worktree ")?;
+            let branch = fields.find_map(|field| field.strip_prefix("branch refs/heads/"))?;
+            Some((path.into(), branch.into()))
+        })
+        .collect())
+}
+
+/// Reconnects the registered worktrees after the main repository moved, keeping their indexes and files.
+pub fn repair(dir: &Path) -> anyhow::Result<()> {
+    git(dir, &["worktree", "repair"]).map(drop)
+}
+
 pub fn has_branch(dir: &Path, branch: &str) -> anyhow::Result<bool> {
     is(dir, &["show-ref", "--verify", "--quiet", &head(branch)])
 }

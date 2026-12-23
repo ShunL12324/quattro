@@ -120,7 +120,7 @@ mod tests {
             .conn()
             .execute_batch(
                 "
-            insert into project values (1,1,'One','/one','[]'),(2,1,'Two','/two','[]');
+            insert into project (id,rev,name,path,sections) values (1,1,'One','/one','[]'),(2,1,'Two','/two','[]');
             insert into post(id,rev,key,project,n,title,result,body,created_at,active_at) values
                 (1,1,'a',2,1,'水位图',null,'water',1,1),
                 (2,1,'b',1,1,'水位图','Ready','',1,1),
@@ -155,7 +155,7 @@ mod tests {
             .conn()
             .execute_batch(
                 "
-            insert into project values (1,1,'One','/one','[]'),(2,1,'Two','/two','[]');
+            insert into project (id,rev,name,path,sections) values (1,1,'One','/one','[]'),(2,1,'Two','/two','[]');
             insert into post(id,rev,key,project,n,title,result,body,created_at,active_at) values
                 (1,1,'a',1,1,'Colours','Ready','The dark ones',1,1),(3,1,'c',2,1,'Other',null,'x',1,1);
             insert into member(id,rev,project,name,form,engine,post) values

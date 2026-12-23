@@ -24,7 +24,7 @@ export function many(): Sync;
 
 /** `pace`: milliseconds per step of the scripted moderator. `changes`: custom changes keyed by `post:<id>` or `work:<id>`. */
 export function serve(options?: {
-  fixture?: "home" | "post" | "empty" | "many";
+  fixture?: "home" | "post" | "empty" | "many" | "missing";
   port?: number;
   token?: string;
   pace?: number;

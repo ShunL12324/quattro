@@ -298,7 +298,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         let gate = core.runs.gate(id);
         let held = gate.lock().await;
         // (a member whose engine was changed leaves its old conversation behind)
-        if session.engine != engine
+        if (session.engine != engine || matches!(job.start, Start::Tell { engine_ref: None, .. }))
             && let Some(old) = &session.engine_ref
             && let Ok(its) = core.engines.of(session.engine)
         {
@@ -308,7 +308,9 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
             let done = match r {
                 Report::HandedOver { engine_ref, origin } => {
                     let origin = i64::try_from(origin).unwrap_or(0);
-                    core.store.write(|tx| tx.handed_over((id, turn), (engine, &engine_ref), origin, &told))
+                    core.store.write(|tx| {
+                        tx.handed_over((id, turn), (engine, &engine_ref, &job.cwd.to_string_lossy()), origin, &told)
+                    })
                 }
                 Report::Took(wakes) => core.store.write(|tx| tx.taken(turn, &wakes)),
                 Report::Used(tokens) => core.store.write(|tx| tx.set_tokens((id, turn), tokens)),
@@ -390,7 +392,10 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
     let (engine, start) = match start {
         Start::Follow { .. } => (session.engine, start),
         Start::Tell { news, whole, .. } => {
-            let engine_ref = session.talk_on(member.engine).map(String::from);
+            let engine_ref = session
+                .talk_on(member.engine)
+                .filter(|_| member.engine != Engine::Claude || session.cwd.as_deref() == Some(&project.path))
+                .map(String::from);
             (member.engine, Start::Tell { engine_ref, news, whole })
         }
     };

@@ -196,6 +196,8 @@ impl Claude {
 
     /// Ends the session's process and waits until it is gone (a wake while it goes down goes down with it).
     async fn stop(&self, cwd: &Path, session: &str, pid: u32) {
+        let home = dirs::home_dir().unwrap_or_default();
+        let cwd = if cwd.is_dir() { cwd } else { &home };
         let _ = self.claude(cwd, &["stop".into(), short_id(session)]).await;
         let deadline = Instant::now() + Duration::from_secs(15);
         while alive(pid) && Instant::now() < deadline {
