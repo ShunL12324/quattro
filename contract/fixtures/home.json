@@ -10,6 +10,7 @@
         "rev": 1,
         "name": "Quattro",
         "path": "C:/work/quattro",
+        "missing": false,
         "sections": [
           "Feature",
           "Issue",

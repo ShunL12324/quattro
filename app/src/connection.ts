@@ -279,6 +279,11 @@ export class Connection {
     return await this.sendImmediate({ key: makeKey(), do: "project", path });
   }
 
+  /** Points an existing project at another folder in the core. Rejects with `RefusedError` if refused. */
+  async moveProject(project: Id, path: string): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "move", project, path });
+  }
+
   /** Creates a new post optimistically, replacing the pending row when the real row arrives. */
   createPost(project: Id, body: string, origin: Origin | null = null): Promise<Did | null> {
     const key = makeKey();

@@ -23,6 +23,17 @@ test("reads everything once, then only what changed", async () => {
   expect(Object.values(none.rows).flat()).toEqual([]);
 });
 
+test("reconnecting a missing folder resumes the post that was waiting for it", async () => {
+  core = await serve({ fixture: "missing", pace: 5 });
+  const post = (await (await send({ key: "p", do: "post", project: 1, body: "hello", origin: null })).json()) as Did;
+  const state = async () => (await read()).rows.post.find((p) => p.id === post.id)?.state;
+  expect(await state()).toBe("halted");
+  const request: Request = { key: "m", do: "move", project: 1, path: "/new/place" };
+  expect(await (await send(request)).json()).toMatchObject({ id: 1 });
+  expect((await read()).rows.project[0]).toMatchObject({ path: request.path, name: "place", missing: false });
+  await expect.poll(state).toBe("done");
+});
+
 test("a repeated key does nothing", async () => {
   core = await serve({ fixture: "empty" });
   const project = (await (await send({ key: "a", do: "project", path: "C:/work/demo" })).json()) as Did;

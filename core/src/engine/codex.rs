@@ -85,7 +85,9 @@ impl Codex {
         let command = match &self.command {
             Some(cmd) => cmd.clone(),
             None => {
-                vec![path::find("codex", &shell.path).context("Codex is not installed")?.into(), "app-server".into()]
+                let codex = path::find("codex", &shell.path).context("Codex is not installed")?;
+                let args = shell.args.iter().map(OsString::from);
+                [codex.into(), "app-server".into()].into_iter().chain(args).collect()
             }
         };
         let path = std::env::join_paths(std::iter::once(job.bin.clone()).chain(std::env::split_paths(&shell.path)))?;

@@ -127,6 +127,7 @@ export { getText, type Locale, type Text, useText } from "./text.ts";
 
 export interface AppActions {
   createProject: (path: string) => Promise<Did>;
+  moveProject: (project: Id, path: string) => Promise<Did>;
   createPost: (project: Id, body: string, origin?: Origin | null) => Promise<Did | null>;
   split: (project: Id, body: string, origin: Origin) => Promise<Did>;
   join: (post: Id, into: Id) => Promise<Did>;
@@ -874,6 +875,7 @@ export function useActions(): AppActions {
   return useMemo<AppActions>(
     () => ({
       createProject: (path) => connection.createProject(path),
+      moveProject: (project, path) => connection.moveProject(project, path),
       createPost: (project, body, origin) => connection.createPost(project, body, origin),
       split: (project, body, origin) => connection.split(project, body, origin),
       join: (post, into) => connection.join(post, into),
@@ -905,6 +907,12 @@ export function useActions(): AppActions {
 export function whyNot(err: unknown, t: Text): string {
   if (err instanceof ChangesRefusedError) return t.refusal[err.code];
   return err instanceof RefusedError ? t.refusal[err.code] : t.unreachable;
+}
+
+/** Why moving a project folder was refused: the core explains the reason in `message`. */
+export function moveWhyNot(err: unknown, t: Text): string {
+  if (err instanceof RefusedError) return t.folder.refused(err.message.trim()) || t.refusal[err.code];
+  return t.unreachable;
 }
 
 // ---------------------------------------------------------------- face helpers

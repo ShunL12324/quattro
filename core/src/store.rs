@@ -158,7 +158,7 @@ alter table post add column waits integer not null default 0;
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 10] = [
+const VERSIONS: [&str; 11] = [
     SCHEMA,
     WORK_COMES,
     FILES_COME,
@@ -171,6 +171,13 @@ const VERSIONS: [&str; 10] = [
     "create table change_merge (post integer not null references post, work integer references work,
         hash text not null, primary key(post, hash));
      alter table post add column dirty_start text;",
+    "update meta set rev = rev + 1;
+     update project set rev = (select rev from meta);
+     alter table project add column missing integer not null default 0;
+     alter table project add column identity text;
+     alter table session add column cwd text;
+     update session set cwd = (select project.path from post join project on project.id = post.project
+         where post.id = session.post) where engine_ref is not null;",
 ];
 
 macro_rules! numbers {
@@ -212,6 +219,7 @@ pub struct SessionInfo {
     pub token: String,
     /// Its conversation, and whose that is: not its member's engine when that was changed since.
     pub engine_ref: Option<String>,
+    pub cwd: Option<String>,
     pub engine: Engine,
     pub told: Option<String>,
     /// It is the post's moderator's.
@@ -423,7 +431,19 @@ impl Store {
         }
         let (db, token, rev) =
             conn.query_row("select db, token, rev from meta", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-        Ok(Self { conn: Mutex::new(conn), changed: watch::Sender::new(rev), db, token })
+        let store = Self { conn: Mutex::new(conn), changed: watch::Sender::new(rev), db, token };
+        store.write(|tx| {
+            let projects = all(&tx.tx, &format!("{PROJECT} where identity is null"), [], project)?;
+            for p in projects {
+                if Path::new(&p.path).is_dir() {
+                    tx.remember_folder(p.id, &p.path)?;
+                } else if !p.missing {
+                    tx.recover_launch_failures(p.id)?;
+                }
+            }
+            Ok::<_, rusqlite::Error>(())
+        })?;
+        Ok(store)
     }
 
     fn conn(&self) -> MutexGuard<'_, Connection> {
@@ -534,12 +554,12 @@ fn all<T>(
 
 // ---------------------------------------------------------------- rows of the contract
 
-const PROJECT: &str = "select id, rev, name, path, sections from project";
+const PROJECT: &str = "select id, rev, name, path, sections, missing from project";
 
 fn project(r: &Row) -> rusqlite::Result<Project> {
     let sections: String = r.get(4)?;
     let sections = sections.lines().map(String::from).collect();
-    Ok(Project { id: r.get(0)?, rev: r.get(1)?, name: r.get(2)?, path: r.get(3)?, sections })
+    Ok(Project { id: r.get(0)?, rev: r.get(1)?, name: r.get(2)?, path: r.get(3)?, missing: r.get(5)?, sections })
 }
 
 const MEMBER: &str = "select id, rev, project, name, form, engine, model, post, role, left_at is not null from member";
@@ -623,7 +643,7 @@ const POST: &str = concat!(
             and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1),
     (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1)),
     p.waits, case when p.waits then (select o.id from post o
-        where o.project = p.project and o.works_there and o.id <> p.id) end
+        where o.project = p.project and o.works_there and o.id <> p.id) end, (select missing from project where id = p.project)
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -641,11 +661,13 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         fewest_tries: r.get(26)?,
         turns: r.get(27)?,
     };
-    let state = model::post_state(stands);
+    let blocked = r.get::<_, bool>(34)? && model::post_state(stands) == PostState::Doing;
+    let state = if blocked { PostState::Halted } else { model::post_state(stands) };
     // (one that waits for the service goes on by itself)
     let retry_at = r.get::<_, Option<Ms>>(29)?.filter(|_| state == PostState::Doing);
     let waits_for = r.get::<_, Option<Id>>(33)?.filter(|_| state == PostState::Doing);
     let error = match state {
+        PostState::Halted if blocked => Some("The project folder is missing".into()),
         PostState::Halted => r.get(28)?,
         _ if retry_at.is_some() => r.get(30)?,
         _ => None,
@@ -804,7 +826,7 @@ const SESSION: &str = "select s.id, s.rev, s.post, s.member,
     (select coalesce(sum(cached), 0) from turn where session = s.id),
     (select coalesce(sum(output), 0) from turn where session = s.id),
     (select turns from post where id = s.post), (select work from turn where session = s.id and ended_at is null),
-    (select stopped from post where id = s.post) or not exists (select 1 from wake k left join work on work.id = k.work
+    (select p.stopped or project.missing from post p join project on project.id = p.project where p.id = s.post) or not exists (select 1 from wake k left join work on work.id = k.work
         where k.session = s.id and k.done = 0 and k.turn is null and ifnull(work.held, 0) = 0),
     (select group_concat(at || char(10) || files, char(10) || char(10)) from made where session = s.id)
     from session s";
@@ -895,9 +917,87 @@ impl Tx<'_> {
         self.one(&format!("{PROJECT} where id = ?1"), [id], project)
     }
 
+    pub fn project_of_post(&self, post: i64) -> Sql<Option<Project>> {
+        self.one(&format!("{PROJECT} where id = (select project from post where id = ?1)"), [post], project)
+    }
+
     pub fn add_project(&self, name: &str, path: &str, sections: &[&str]) -> Sql<i64> {
         let sql = "insert into project (rev, name, path, sections) values (?1, ?2, ?3, ?4)";
-        self.insert(sql, params![self.rev, name, path, sections.join("\n")])
+        let id = self.insert(sql, params![self.rev, name, path, sections.join("\n")])?;
+        self.remember_folder(Id(id), path)?;
+        Ok(id)
+    }
+
+    /// Before folder monitoring, a missing working directory used up the engine's launch attempts.
+    fn recover_launch_failures(&self, id: Id) -> Sql<()> {
+        let sql = "update wake set tries = 0 where done = 0 and turn is null and tries > 0 and session in
+            (select s.id from session s join post p on p.id = s.post where p.project = ?1 and p.closed_at is null)
+            and (select ((error like 'starting claude:%' or error like '%starting quattro hold:%')
+                and (error like '%(os error 2)' or error like '%(os error 3)' or error like '%(os error 267)'))
+                or error like 'the piece''s folder:%cannot change to%'
+                from turn t where t.session = wake.session and t.work is wake.work order by t.id desc limit 1)";
+        self.run(sql, [id]).map(drop)
+    }
+
+    fn remember_folder(&self, id: Id, path: &str) -> Sql<()> {
+        let identity = crate::folder::Identity::read(Path::new(path));
+        let data = serde_json::to_string(&identity).expect("folder identity is serializable");
+        self.run("update project set identity = ?2 where id = ?1", params![id, data]).map(drop)
+    }
+
+    pub fn folder_matches(&self, id: Id, path: &Path) -> Sql<bool> {
+        let data: Option<String> =
+            self.tx.query_row("select identity from project where id = ?1", [id], |r| r.get(0))?;
+        Ok(data.as_deref().is_none_or(|s| {
+            serde_json::from_str::<crate::folder::Identity>(s).is_ok_and(|identity| identity.matches(path))
+        }))
+    }
+
+    pub fn refresh_folders(&self) -> Sql<()> {
+        for project in self.projects()? {
+            self.check_folder(&project)?;
+        }
+        Ok(())
+    }
+
+    pub fn check_folder(&self, project: &Project) -> Sql<bool> {
+        let dir = Path::new(&project.path);
+        let missing = !dir.is_dir() || !self.folder_matches(project.id, dir)?;
+        if missing != project.missing {
+            self.set_missing(project.id, missing)?;
+            if !missing {
+                self.remember_folder(project.id, &project.path)?;
+            }
+        }
+        Ok(missing)
+    }
+
+    pub fn set_missing(&self, id: Id, missing: bool) -> Sql<()> {
+        self.run("update project set rev = ?2, missing = ?3 where id = ?1", params![id, self.rev, missing])?;
+        let posts = "select id from post where project = ?1";
+        if missing {
+            let sql = format!(
+                "update turn set stop = 2 where stop = 0 and ended_at is null and session in
+                (select id from session where post in ({posts}))"
+            );
+            self.run(&sql, [id])?;
+        }
+        self.run("update post set rev = ?2 where project = ?1 and closed_at is null", params![id, self.rev])?;
+        self.run(&format!("update session set rev = ?2 where post in ({posts})"), params![id, self.rev]).map(drop)
+    }
+
+    pub fn move_project(&self, id: Id, name: &str, path: &str) -> Sql<()> {
+        self.run("update project set path = ?2, name = ?3 where id = ?1", params![id, path, name])?;
+        self.remember_folder(id, path)?;
+        self.set_missing(id, false)
+    }
+
+    pub fn folders_of(&self, id: Id) -> Sql<Vec<(String, String)>> {
+        let sql = "select w.folder, w.branch from work w join post p on p.id = w.post
+                where p.project = ?1 and w.folder is not null
+            union all select w.folder, w.branch from whole w join post p on p.id = w.post
+                where p.project = ?1 and w.folder is not null";
+        all(&self.tx, sql, [id], |r| Ok((r.get(0)?, r.get(1)?)))
     }
 
     pub fn member(&self, id: i64) -> Sql<Option<Member>> {
@@ -1415,7 +1515,7 @@ impl Tx<'_> {
     /// Pieces that ended, whose folder is still there and nobody but the moderator is at.
     pub fn trees_left(&self) -> Sql<Vec<Tree>> {
         let sql = format!(
-            "{TREE} and w.closed_at is not null and w.folder is not null and not exists
+            "{TREE} and project.missing = 0 and w.closed_at is not null and w.folder is not null and not exists
                 (select 1 from turn t join session s on s.id = t.session
                     where t.work = w.id and t.ended_at is null and s.member <> post.moderator) order by w.id"
         );
@@ -1443,7 +1543,7 @@ impl Tx<'_> {
     /// Of solved posts that nobody is at, with no folder of a piece left.
     pub fn wholes_left(&self) -> Sql<Vec<Whole>> {
         let sql = format!(
-            "{WHOLE} where post.closed_at is not null and whole.folder is not null
+            "{WHOLE} where project.missing = 0 and post.closed_at is not null and whole.folder is not null
                 and not exists (select 1 from work where work.post = post.id and work.folder is not null)
                 and not exists (select 1 from turn t join session s on s.id = t.session
                     where s.post = post.id and t.ended_at is null)"
@@ -1520,7 +1620,7 @@ impl Tx<'_> {
 
     /// Sessions whose run is to end.
     pub fn to_stop(&self) -> Sql<Vec<i64>> {
-        all(&self.tx, "select session from turn where ended_at is null and stop = 1", [], |r| r.get(0))
+        all(&self.tx, "select session from turn where ended_at is null and stop <> 0", [], |r| r.get(0))
     }
 
     // sessions, runs, wake-ups
@@ -1537,7 +1637,7 @@ impl Tx<'_> {
 
     pub fn session(&self, id: i64) -> Sql<Option<SessionInfo>> {
         let sql = "select s.id, s.post, s.member, s.token, s.engine_ref, s.told, s.member = post.moderator,
-                ifnull(s.engine, member.engine)
+                ifnull(s.engine, member.engine), s.cwd
             from session s join post on post.id = s.post join member on member.id = s.member where s.id = ?1";
         self.one(sql, [id], |r| {
             Ok(SessionInfo {
@@ -1546,6 +1646,7 @@ impl Tx<'_> {
                 member: r.get(2)?,
                 token: r.get(3)?,
                 engine_ref: r.get(4)?,
+                cwd: r.get(8)?,
                 told: r.get(5)?,
                 moderates: r.get(6)?,
                 engine: engine_called(&r.get::<_, String>(7)?),
@@ -1629,7 +1730,8 @@ impl Tx<'_> {
     pub fn ready(&self) -> Sql<Vec<Ready>> {
         let sql = "select w.session, s.post, w.work, max(w.boss), s.member = post.moderator, min(w.id)
             from wake w join session s on s.id = w.session join post on post.id = s.post left join work on work.id = w.work
-            where w.done = 0 and w.turn is null and post.turns < ?2 and post.stopped = 0 and ifnull(work.held, 0) = 0
+            where (select missing from project where id = post.project) = 0
+                and w.done = 0 and w.turn is null and post.turns < ?2 and post.stopped = 0 and ifnull(work.held, 0) = 0
                 and not exists (select 1 from turn t where t.session = w.session and t.ended_at is null)
             group by w.session, w.work having min(w.tries) < ?1 and max(ifnull(w.until, 0)) <= ?3 order by min(w.id)";
         all(&self.tx, sql, params![model::TRIES, model::MOST_TURNS, self.now], |r| {
@@ -1700,7 +1802,7 @@ impl Tx<'_> {
     pub fn handed_over(
         &self,
         open: (i64, i64),
-        (engine, engine_ref): (Engine, &str),
+        (engine, engine_ref, cwd): (Engine, &str, &str),
         origin: i64,
         told: &str,
     ) -> Sql<()> {
@@ -1711,8 +1813,8 @@ impl Tx<'_> {
                 and (select engine_ref from session where id = ?1) is not ?3",
             params![session, turn, engine_ref],
         )?;
-        let sql = "update session set engine_ref = ?2, told = ?3, engine = ?4 where id = ?1";
-        self.run(sql, params![session, engine_ref, told, engine_name(engine)])?;
+        let sql = "update session set engine_ref = ?2, told = ?3, engine = ?4, cwd = ?5 where id = ?1";
+        self.run(sql, params![session, engine_ref, told, engine_name(engine), cwd])?;
         self.run("update turn set origin = ?2 where id = ?1", [turn, origin]).map(drop)
     }
 
@@ -1735,7 +1837,12 @@ impl Tx<'_> {
     /// what a run had that was stopped, waits as before; for a stopped one not if what it is about is over or the
     /// member is gone. When the service was away it costs no try, but a pause.
     pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<(&str, Again)>) -> Sql<()> {
-        let stopped = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(false);
+        let stop: i64 = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(0);
+        let stopped = stop != 0;
+        if stop == 2 {
+            // A turn interrupted by the missing folder is owed another place in the post's turn budget.
+            self.run("update post set turns = max(0, turns - 1) where id = ?1", [session.post])?;
+        }
         let (error, again) = error.filter(|_| !stopped).map_or((None, Again::Once), |(e, again)| (Some(e), again));
         let cut = stopped && self.goes_on(turn)?;
         self.run("update turn set ended_at = ?2, error = ?3 where id = ?1", params![turn, self.now, error])?;
@@ -1798,7 +1905,7 @@ mod tests {
         store
             .conn()
             .execute_batch(
-                "insert into project values (1, 1, 'p', '/p', '');
+                "insert into project (id,rev,name,path,sections) values (1, 1, 'p', '/p', '');
                 insert into member (id, rev, project, name, form, engine) values (1, 1, 1, 'vic', 'coil', 'claude');
                 insert into post (id, rev, key, project, n, title, body, moderator, created_at, active_at, seen_at)
                     values (1, 1, 'a', 1, 1, 'Seen', '', 1, 0, 0, 100), (2, 1, 'b', 1, 2, 'Never', '', 1, 0, 0, null);",
@@ -1823,7 +1930,7 @@ mod tests {
         conn.execute_batch(SCHEMA).unwrap();
         conn.execute_batch(
             "insert into meta (id, db, token, rev) values (1, 'd', 't', 5);
-            insert into project values (1, 1, 'p', '/p', 'Question');
+            insert into project (id,rev,name,path,sections) values (1, 1, 'p', '/p', 'Question');
             insert into post (id, rev, key, project, n, title, body, created_at, active_at)
                 values (1, 2, 'k', 1, 1, 'Title', 'Body', 0, 0);
             insert into member (id, rev, project, name, form, engine, post) values (1, 2, 1, 'vic', 'coil', 'claude', 1);
@@ -1843,6 +1950,31 @@ mod tests {
     }
 
     #[test]
+    fn an_upgrade_recovers_the_missing_working_directory_but_keeps_other_failures() {
+        let conn = Connection::open_in_memory().unwrap();
+        for step in &VERSIONS[..9] {
+            conn.execute_batch(step).unwrap();
+        }
+        conn.execute_batch(
+            "insert into meta (id, db, token, rev) values (1,'d','t',5);
+            insert into project (id,rev,name,path,sections) values (1,1,'p','/missing-quattro-example','');
+            insert into post (id,rev,key,project,n,title,body,created_at,active_at) values (1,2,'k',1,1,'t','',0,0);
+            insert into member (id,rev,project,name,form,engine) values
+                (1,1,1,'kai','coil','codex'), (2,1,1,'rex','coil','claude');
+            insert into session (id,rev,post,member,token) values (1,3,1,1,'a'), (2,3,1,2,'b');
+            insert into wake (session,tries) values (1,2), (2,2);
+            insert into turn (session,started_at,ended_at,error) values
+                (1,0,1,'starting Codex: starting quattro hold: No such file or directory (os error 2)'),
+                (2,0,1,'invalid model');
+            pragma user_version = 9;",
+        )
+        .unwrap();
+        let store = Store::with(conn).unwrap();
+        let tries = all(&store.conn(), "select tries from wake order by id", [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(tries, [0, 2]);
+    }
+
+    #[test]
     fn what_was_done_before_files_had_names_goes_on_without_them() {
         let conn = Connection::open_in_memory().unwrap();
         for step in &VERSIONS[..7] {
@@ -1850,7 +1982,7 @@ mod tests {
         }
         conn.execute_batch(
             "insert into meta (id, db, token, rev) values (1, 'd', 't', 5);
-            insert into project values (1, 1, 'p', '/p', 'Question');
+            insert into project (id,rev,name,path,sections) values (1, 1, 'p', '/p', 'Question');
             insert into post (id, rev, key, project, n, title, body, created_at, active_at, closed_at)
                 values (1, 2, 'k', 1, 1, 'Title', 'Body', 0, 9, 9);
             insert into member (id, rev, project, name, form, engine, post) values (1, 2, 1, 'vic', 'coil', 'claude', 1);

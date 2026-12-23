@@ -37,6 +37,10 @@ const AGY: &[&str] = &["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL"];
 pub struct UserEnv {
     pub path: OsString,
     pub vars: Vec<(&'static str, OsString)>,
+    /// Not to be passed on from the core's own environment.
+    pub without: &'static [&'static str],
+    /// What the engine's command needs to take a key in `vars`.
+    pub args: Vec<String>,
 }
 
 impl UserEnv {
@@ -63,7 +67,7 @@ pub async fn user(program: &str) -> UserEnv {
     {
         env.vars.retain(|(k, _)| !CLAUDE.contains(k));
     }
-    env
+    super::signin::settle(program, env).await
 }
 
 async fn user_env(
@@ -89,7 +93,7 @@ fn compute() -> UserEnv {
     #[cfg(windows)]
     {
         let path = merge(registry::path().as_deref(), current.as_deref(), &windows_install_dirs(home.as_deref()));
-        UserEnv { path, vars: Vec::new() }
+        UserEnv { path, ..Default::default() }
     }
     #[cfg(not(windows))]
     {
