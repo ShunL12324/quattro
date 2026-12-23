@@ -1,0 +1,277 @@
+// @vitest-environment node
+// End-to-end data layer tests against the real fake core (`@quattro/contract/fake`):
+// row merging, per-row subscriptions, pending row replacement by `key`, resending after `drop()`,
+// per-post `post_since` tracking, `reset`, and `Refused` error + retry.
+import { serve } from "@quattro/contract/fake";
+import { afterEach, expect, test } from "vitest";
+
+import { Connection, RefusedError } from "./connection.ts";
+import { Store } from "./store.ts";
+
+const cleanup: Array<() => Promise<void> | void> = [];
+
+afterEach(async () => {
+  while (cleanup.length) {
+    const fn = cleanup.pop()!;
+    await fn();
+  }
+});
+
+async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  throw new Error("timed out waiting for condition");
+}
+
+test("merges rows and isolates per-row subscriptions", async () => {
+  const core = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 30,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.watchPost(1);
+  conn.start();
+
+  await waitFor(() => store.getProjectIds().length === 1 && store.getPostCommentIds(1).length >= 10);
+  expect(store.getProject(1)?.name).toBe("Quattro");
+  expect(store.getProjectPostIds(1).doing.length).toBeGreaterThan(0);
+  expect(store.getProjectPostIds(1).done.length).toBeGreaterThan(0);
+
+  // Subscribing to comment #1 must NOT fire when a new comment is appended to post #1.
+  let c1Calls = 0;
+  let c2Calls = 0;
+  const unsub1 = store.subscribeRow("comment", 1, () => c1Calls++);
+  const unsub2 = store.subscribeRow("comment", 2, () => c2Calls++);
+  cleanup.push(unsub1, unsub2);
+
+  await conn.say(1, 2, "isolated update check");
+  await waitFor(() => [...store.comment.values()].some((c) => c.body === "isolated update check"));
+
+  expect(c1Calls).toBe(0);
+  expect(c2Calls).toBe(0);
+});
+
+test("pending post and comment are shown immediately and replaced by key when core responds", async () => {
+  const core = await serve({ fixture: "home", pace: 15 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 30,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getProjectIds().length === 1);
+
+  const postPromise = conn.createPost(1, "测试新帖子\n详细说明");
+  // Pending post is immediately visible before the HTTP response finishes.
+  const pendingBefore = store.getPendingPosts(1);
+  expect(pendingBefore).toHaveLength(1);
+  const postKey = pendingBefore[0].key;
+
+  const did = await postPromise;
+  expect(did).not.toBeNull();
+
+  // Wait for the real post with the same key to replace the pending post, then for moderator to solve it.
+  await waitFor(() => store.getPost(did!.id)?.key === postKey && store.getPendingPosts(1).length === 0);
+  expect(store.getPost(did!.id)?.title).toBe("测试新帖子");
+
+  conn.watchPost(did!.id);
+  await waitFor(() => store.getPost(did!.id)?.state === "done");
+  expect(store.getPostCommentIds(did!.id).length).toBeGreaterThanOrEqual(1);
+
+  // Reply to the solved post: pending comment appears immediately, then gets replaced by key and reopens post.
+  const sayPromise = conn.say(did!.id, null, "再追问一句");
+  const pendingComments = store.getPendingComments(did!.id);
+  expect(pendingComments).toHaveLength(1);
+  const commentKey = pendingComments[0].key;
+
+  const said = await sayPromise;
+  expect(said).not.toBeNull();
+  await waitFor(() => store.getComment(said!.id)?.key === commentKey && store.getPendingComments(did!.id).length === 0);
+});
+
+test("resends unsent request with the same key after drop() without duplicating", async () => {
+  const core = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => core.close());
+
+  let blockHttp = true;
+  const realFetch = globalThis.fetch.bind(globalThis);
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 40,
+    noticeDelayMs: 50,
+    fetch: (input, init) => {
+      if (blockHttp) return Promise.reject(new TypeError("simulated disconnect"));
+      return realFetch(input, init);
+    },
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.watchPost(1);
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getPostCommentIds(1).length >= 10);
+
+  // Simulate connection drop while sending: request stays pending with its key.
+  const sendPromise = conn.say(1, null, "sent across drop");
+  expect(store.getPendingComments(1)).toHaveLength(1);
+  const key = store.getPendingComments(1)[0].key;
+
+  core.drop();
+  await waitFor(() => store.getConnection().state === "reconnecting");
+
+  // Core comes back: reconnect flushes outbox with the exact same key.
+  blockHttp = false;
+  const did = await sendPromise;
+  expect(did).not.toBeNull();
+  await waitFor(() => store.getPendingComments(1).length === 0);
+
+  const matches = [...store.comment.values()].filter((c) => c.key === key);
+  expect(matches).toHaveLength(1);
+  expect(matches[0].body).toBe("sent across drop");
+});
+
+test("tracks post_since per post and clears all rows + post_since on reset", async () => {
+  const coreA = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => coreA.close());
+
+  let activeTarget = { url: coreA.url, token: coreA.token };
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => activeTarget,
+    reconnectMs: 30,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.watchPost(1);
+  conn.start();
+  await waitFor(() => store.getPostCommentIds(1).length >= 10);
+  const post1Rev = conn.getPostSince(1);
+  expect(post1Rev).toBeGreaterThan(0);
+
+  // Switching to post 2 preserves post 1's post_since and records post 2's post_since.
+  conn.watchPost(2);
+  await waitFor(() => conn.getPostSince(2) > 0);
+  expect(conn.getPostSince(1)).toBe(post1Rev);
+
+  // Start a fresh core with a different fixture/db (`empty` has db "empty" vs "fixture") and drop coreA.
+  const coreB = await serve({ fixture: "empty", pace: 20 });
+  cleanup.push(() => coreB.close());
+
+  activeTarget = { url: coreB.url, token: coreB.token };
+  coreA.drop();
+
+  // On reconnect to coreB, `reset: true` clears every row from coreA and resets per-post `post_since`.
+  await waitFor(() => store.getProjectIds().length === 0 && store.getPostCommentIds(1).length === 0);
+  expect(conn.getPostSince(1)).toBe(0);
+  expect(store.project.size).toBe(0);
+  expect(store.post.size).toBe(0);
+  expect(store.comment.size).toBe(0);
+  expect(store.session.size).toBe(0);
+});
+
+test("marks refused requests with error code and supports retry and dismiss", async () => {
+  const core = await serve({ fixture: "empty", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 30,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live");
+
+  // Sending a comment to non-existent post 99 returns 404 not_found.
+  const result = await conn.say(99, null, "hello?");
+  expect(result).toBeNull();
+
+  const pending = store.getPendingComments(99);
+  expect(pending).toHaveLength(1);
+  expect(pending[0].error?.code).toBe("not_found");
+
+  // Dismiss removes the failed pending comment cleanly.
+  conn.dismissFailed(pending[0].key);
+  expect(store.getPendingComments(99)).toHaveLength(0);
+
+  // Refused project creation rejects with RefusedError and does not stay queued.
+  await expect(conn.createProject("   ")).rejects.toMatchObject({ name: "RefusedError", code: "invalid" });
+  expect(new RefusedError("invalid", "empty").code).toBe("invalid");
+});
+
+test("clears stale now lines on reconnect and when a session stops working", async () => {
+  const core = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 30,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.watchPost(1);
+  conn.start();
+  await waitFor(() => store.getPostSessionIds(1).length > 0);
+
+  // Simulate an active `now` line, then a session leaving `working` clears it immediately.
+  store.applyNow({ session: 2, text: "正在写回复" });
+  expect(store.getNow(2)).toBe("正在写回复");
+  const s2 = store.getSession(2)!;
+  store.applySync({
+    db: "fixture",
+    rev: 999,
+    reset: false,
+    post: 1,
+    rows: { project: [], member: [], post: [], comment: [], session: [{ ...s2, state: "resting" }] },
+  });
+  expect(store.getNow(2)).toBeNull();
+
+  // Simulate a `now` line on another session, then drop() reconnects and clears stale `now` lines.
+  store.applyNow({ session: 3, text: "正在跑测试" });
+  expect(store.getNow(3)).toBe("正在跑测试");
+  core.drop();
+  await waitFor(() => store.getConnection().state === "reconnecting");
+  await waitFor(() => store.getConnection().state === "live");
+  expect(store.getNow(3)).toBeNull();
+});
+
+test("groups 600 comments by parent in one pass for O(1) child lookups", () => {
+  const store = new Store();
+  const comments = Array.from({ length: 600 }, (_, i) => ({
+    id: i + 1,
+    rev: i + 1,
+    key: `k-${i + 1}`,
+    post: 1,
+    parent: i === 0 ? null : Math.floor((i - 1) / 3) + 1,
+    author: 1,
+    body: `comment ${i + 1}`,
+    created_at: 1798000000000 + i * 1000,
+  }));
+  store.applySync({
+    db: "bench",
+    rev: 600,
+    reset: true,
+    post: 1,
+    rows: { project: [], member: [], post: [], comment: comments, session: [] },
+  });
+
+  expect(store.getChildCommentIds(1, null)).toEqual([1]);
+  expect(store.getChildCommentIds(1, 1)).toEqual([2, 3, 4]);
+  expect(store.getChildCommentIds(1, 2)).toEqual([5, 6, 7]);
+  // Stable reference on repeated reads
+  expect(store.getChildCommentIds(1, 1)).toBe(store.getChildCommentIds(1, 1));
+});
