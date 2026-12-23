@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { phases } from "./phases.mjs";
+import { priced, usage } from "./usage.mjs";
 
 const BASE = "cb6e931"; // the code every run starts from
 const LIMIT = 60 * 60_000;
@@ -121,7 +122,7 @@ const result = {
   id,
   minutes: +((ended - start) / 60_000).toFixed(1),
   ...used,
-  priced: Math.round(2 * used.written + used.fresh + 0.05 * used.cached + 5 * used.output),
+  priced: priced(used),
   pass: quick.status === 0 && tests.numTotalTests > 0 && !failed.length,
   check: quick.status === 0,
   hidden: `${tests.numPassedTests ?? 0}/${tests.numTotalTests ?? 0}`,
@@ -251,44 +252,5 @@ async function next() {
         for (const c of ["stop", "rm"]) spawnSync("claude", [c, j], { env });
       }
     },
-  };
-}
-
-// ---------------------------------------------------------------- tokens, from Claude Code's transcripts
-
-/** Of all sessions whose folder is in this run's, and their subagents; each model response once. */
-function usage(id) {
-  const all = path.join(os.homedir(), ".claude/projects");
-  const files = fs.readdirSync(all).filter((d) => d.includes(id));
-  const seen = new Map();
-  const sessions = new Set();
-  for (const d of files)
-    for (const f of fs.readdirSync(path.join(all, d), { recursive: true })) {
-      if (!f.endsWith(".jsonl")) continue;
-      sessions.add(f);
-      for (const line of fs.readFileSync(path.join(all, d, f), "utf8").split("\n")) {
-        if (!line.includes('"usage"')) continue;
-        const { type, message: m } = JSON.parse(line);
-        if (type !== "assistant" || !m?.usage) continue;
-        const u = seen.get(m.id) ?? [0, 0, 0, 0, m.model];
-        const now = [
-          m.usage.input_tokens,
-          m.usage.cache_creation_input_tokens,
-          m.usage.cache_read_input_tokens,
-          m.usage.output_tokens,
-        ];
-        seen.set(m.id, [...now.map((n, i) => Math.max(n ?? 0, u[i])), m.model]);
-      }
-    }
-  const sum = (i) => [...seen.values()].reduce((a, u) => a + u[i], 0);
-  const models = [...new Set([...seen.values()].map((u) => u[4]))];
-  return {
-    sessions: sessions.size,
-    calls: seen.size,
-    models,
-    fresh: sum(0),
-    written: sum(1),
-    cached: sum(2),
-    output: sum(3),
   };
 }
