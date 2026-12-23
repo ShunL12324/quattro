@@ -159,7 +159,13 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     const start = (title, owner, after) => {
       const c = comment(post, post.moderator, null, `@${owner.name} ${title}，做完说一句结果。`);
       const work = { id: c.id, post: post.id, title, owner: owner.id, helpers: [], after, last: null };
-      insert("work", { ...work, state: after.length ? "waiting" : "doing", result: null, branch: null });
+      insert("work", {
+        ...work,
+        state: after.length ? "waiting" : "doing",
+        stopped: false,
+        result: null,
+        branch: null,
+      });
       works.push(rows.work.at(-1));
     };
     const run = (member, work, line) => {
@@ -309,16 +315,26 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       return said;
     },
     seen: ({ post }) => touch(find("post", post), { news: false, seen_at: Date.now() }),
-    stop({ post: id }) {
+    stop({ post: id, work }) {
       const post = find("post", id);
+      if (work !== null) {
+        for (const s of rows.session.filter((s) => s.post === id && s.work === work)) {
+          touch(s, { state: "halted", work: null });
+          doing(s, null);
+        }
+        touch(find("work", work), { stopped: true });
+        return post;
+      }
       for (const s of rows.session.filter((s) => s.post === id && s.state === "working")) {
         touch(s, { state: "halted", work: null });
         doing(s, null);
       }
       return touch(post, { state: "halted", working: [] });
     },
-    resume({ post: id }) {
+    resume({ post: id, work }) {
       const post = find("post", id);
+      for (const w of rows.work.filter((w) => w.post === id && w.stopped && (work === null || w.id === work)))
+        touch(w, { stopped: false });
       for (const s of rows.session.filter((s) => s.post === id && ["halted", "failed"].includes(s.state)))
         touch(s, { state: "resting", error: null });
       touch(post, { state: "doing", error: null });

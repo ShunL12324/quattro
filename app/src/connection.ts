@@ -277,9 +277,9 @@ export class Connection {
     return await this.sendImmediate({ key: makeKey(), do: "stop", post, work });
   }
 
-  /** Resumes a halted or failed post. */
-  async resume(post: Id): Promise<Did> {
-    return await this.sendImmediate({ key: makeKey(), do: "resume", post });
+  /** Resumes a halted or failed post (or a single stopped `work` piece). */
+  async resume(post: Id, work: Id | null = null): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "resume", post, work });
   }
 
   /** Marks `post` as seen by the boss right now. Best-effort when connected. */

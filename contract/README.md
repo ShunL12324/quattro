@@ -156,7 +156,8 @@ What makes one project's threads fork without end is that something else comes u
 - **No post is left lying.** When the last turn in a post ends, it is `doing`, and nothing in it is queued or asked: its
   moderator is woken with "nobody is on this". If that turn leaves it so again, the post is `halted`.
 - `stop` ends the running turns; what had woken them stays, and is taken up again by `resume` or the boss's next
-  comment. `resume` is also the way to try again after a failure.
+  comment. `resume` is also the way to try again after a failure. Both can take one piece alone; it is `stopped`
+  meanwhile.
 - `news` and `seen_at` are for coming back. The app sends `seen` when a post is on the screen and the window has the
   focus, once on opening and again when `news` turns true there. It keeps the `seen_at` it found on opening: members'
   comments after it are `fresh` until the post is left.

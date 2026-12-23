@@ -635,6 +635,7 @@
         "helpers": [],
         "after": [],
         "state": "done",
+        "stopped": false,
         "result": "断线会提示一次，重新连上后不会重复发",
         "last": null,
         "branch": {
@@ -656,6 +657,7 @@
         "helpers": [],
         "after": [],
         "state": "done",
+        "stopped": false,
         "result": "名字后面标「离线」，发过去马上提示没送到",
         "last": null,
         "branch": {
@@ -679,6 +681,7 @@
         ],
         "after": [],
         "state": "asking",
+        "stopped": false,
         "result": null,
         "last": {
           "by": 7,
@@ -697,6 +700,7 @@
         ],
         "after": [],
         "state": "doing",
+        "stopped": false,
         "result": null,
         "last": {
           "by": 4,
@@ -724,6 +728,7 @@
           7
         ],
         "state": "waiting",
+        "stopped": false,
         "result": null,
         "last": null,
         "branch": null

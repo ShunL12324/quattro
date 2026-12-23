@@ -506,6 +506,7 @@ mod tests {
             helpers: vec![],
             after: after.iter().map(|a| Id(*a)).collect(),
             state,
+            stopped: false,
             result: None,
             last: None,
             branch: None,

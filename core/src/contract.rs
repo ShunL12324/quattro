@@ -178,6 +178,8 @@ pub struct Work {
     /// The pieces that must be done first.
     pub after: Vec<Id>,
     pub state: WorkState,
+    /// The boss stopped it: nobody goes on with it until they write in it or let it go on.
+    pub stopped: bool,
     /// One line for the boss: how it ended; set from `review` on.
     pub result: Option<String>,
     /// The newest comment below it, in one line of plain text.
@@ -438,8 +440,9 @@ pub enum Act {
     /// Boss: its running turns end, and nobody goes on until the boss writes in it or lets it go on. With
     /// `work`, only that piece's turn, and its owner is told so. The id is the post's.
     Stop { post: Id, work: Option<Id> },
-    /// Boss: whoever stopped or failed in the post goes on. The id is the post's.
-    Resume { post: Id },
+    /// Boss: whoever stopped or failed in the post goes on; with `work`, other pieces that were stopped stay so.
+    /// The id is the post's.
+    Resume { post: Id, work: Option<Id> },
     /// Boss: a comment that answers the question, with one of its options, with words, or both. Any answer to
     /// that comment with `say` is one too. The id is the comment's.
     Answer {

@@ -64,9 +64,9 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 only_boss(&me)?;
                 stop(tx, post.0, work.map(|w| w.0))?
             }
-            Act::Resume { post } => {
+            Act::Resume { post, work } => {
                 only_boss(&me)?;
-                resume(tx, post.0)?
+                resume(tx, post.0, work.map(|w| w.0))?
             }
             Act::Answer { question, option, body } => {
                 only_boss(&me)?;
@@ -300,13 +300,7 @@ fn all_done(tx: &Tx, post: i64) -> Result<(), Error> {
 
 fn stop(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     let there = the_post(tx, post)?;
-    if let Some(work) = work {
-        let piece = the_work(tx, work)?;
-        if piece.post.0 != post {
-            return Err(refuse(Refusal::Invalid, format!("piece {work} is in another post")));
-        }
-        not_over(&piece)?;
-    }
+    open_piece(tx, post, work)?;
     if there.state == PostState::Done {
         // (nothing goes on in it but a last word)
         tx.end_runs(post, None)?;
@@ -316,9 +310,20 @@ fn stop(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     Ok(post)
 }
 
-fn resume(tx: &Tx, post: i64) -> Result<i64, Error> {
+/// If a piece is named, it is one of the post's that can go on.
+fn open_piece(tx: &Tx, post: i64, work: Option<i64>) -> Result<(), Error> {
+    let Some(work) = work else { return Ok(()) };
+    let piece = the_work(tx, work)?;
+    if piece.post.0 != post {
+        return Err(refuse(Refusal::Invalid, format!("piece {work} is in another post")));
+    }
+    not_over(&piece)
+}
+
+fn resume(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     the_post(tx, post)?;
-    tx.go_on(post, None)?;
+    open_piece(tx, post, work)?;
+    tx.go_on(post, work)?;
     tx.try_again(post)?;
     let there = the_post(tx, post)?;
     if there.state == PostState::Halted {
@@ -1646,7 +1651,13 @@ mod tests {
         s.b.boss("other", say(s.post, Some(second.0), "Thanks"));
         s.end(&s.run("rex"), None);
         assert_eq!(post().state, PostState::Halted);
-        s.b.boss("it", say(s.post, Some(first.0), "Go on"));
+        assert!(s.work(first).stopped && !s.work(second).stopped);
+        let before = s.work(first).rev;
+        s.b.boss("it", Act::Resume { post: Id(s.post), work: Some(first) });
+        assert!(!s.work(first).stopped && s.work(first).rev > before);
+        s.b.boss("once more", Act::Stop { post: Id(s.post), work: Some(first) });
+        s.b.boss("it said", say(s.post, Some(first.0), "Go on"));
+        assert!(!s.work(first).stopped);
         let kai = s.run("kai");
         assert_eq!((kai.wakes.len(), kai.wakes[0].cut, kai.wakes[0].tries), (2, true, 0));
         // all of it
@@ -1655,7 +1666,7 @@ mod tests {
         assert_eq!((to_stop(), post().state), (vec![kai.session.id], PostState::Halted));
         s.end(&kai, None);
         assert!(s.waiting().is_empty());
-        s.b.boss("on", Act::Resume { post: Id(s.post) });
+        s.b.boss("on", Act::Resume { post: Id(s.post), work: None });
         assert_eq!((s.waiting().len(), post().state), (2, PostState::Doing));
         s.end(&s.run("kai"), None);
         s.b.boss("last", Act::Stop { post: Id(s.post), work: None });
@@ -1680,10 +1691,10 @@ mod tests {
         b.boss("seen", Act::Seen { post: Id(post) });
         assert!(!row().news && row().seen_at.is_some());
         // let go on, it is told again; a failure is the boss's to look at at once
-        b.boss("on", Act::Resume { post: Id(post) });
+        b.boss("on", Act::Resume { post: Id(post), work: None });
         assert_eq!((run(Some("no quota")), run(Some("no quota"))), (Why::Idle, Why::Idle));
         assert_eq!((row().state, row().news, row().error.as_deref()), (PostState::Halted, true, Some("no quota")));
-        b.boss("on again", Act::Resume { post: Id(post) });
+        b.boss("on again", Act::Resume { post: Id(post), work: None });
         assert_eq!(row().error, None, "it is tried again");
         assert_eq!((run(None), row().state, row().error), (Why::Idle, PostState::Halted, None));
     }
@@ -1857,7 +1868,7 @@ mod tests {
                 3 if posts.len() < 6 => from(project.0, post.0, parent, "Another"),
                 4 => Act::Join { post, into: self.one(&posts).unwrap() },
                 5 | 6 => Act::Stop { post, work },
-                7 => Act::Resume { post },
+                7 => Act::Resume { post, work: None },
                 8 => match rows.question.last() {
                     Some(q) => Act::Answer { question: q.id, option: None, body: Some("This".into()) },
                     None => Act::Seen { post },

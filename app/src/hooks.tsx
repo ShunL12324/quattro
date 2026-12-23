@@ -112,7 +112,7 @@ export interface AppActions {
   join: (post: Id, into: Id) => Promise<Did>;
   answer: (question: Id, option: number | null, body?: string | null) => Promise<Did>;
   stop: (post: Id, work?: Id | null) => Promise<Did>;
-  resume: (post: Id) => Promise<Did>;
+  resume: (post: Id, work?: Id | null) => Promise<Did>;
   seen: (post: Id) => Promise<void>;
   find: (project: Id, query: string, signal?: AbortSignal) => Promise<Found[]>;
   saveMember: (input: SaveMemberInput) => Promise<Did>;
@@ -751,7 +751,7 @@ export function useActions(): AppActions {
       join: (post, into) => connection.join(post, into),
       answer: (question, option, body) => connection.answer(question, option, body),
       stop: (post, work) => connection.stopPost(post, work),
-      resume: (post) => connection.resume(post),
+      resume: (post, work) => connection.resume(post, work),
       seen: (post) => connection.seen(post),
       find: (project, query, signal) => connection.find(project, query, signal),
       saveMember: (input) => connection.saveMember(input),

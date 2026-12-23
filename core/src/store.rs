@@ -546,7 +546,7 @@ const WORK: &str = concat!(
     (select group_concat(member) from helper where work = w.id),
     (select group_concat(before) from needs where work = w.id), ",
     work_state!(),
-    ", w.result, c.id, c.author, c.body, w.branch, w.base, w.files, w.added, w.removed, w.folder, w.merged
+    ", w.result, c.id, c.author, c.body, w.branch, w.base, w.files, w.added, w.removed, w.folder, w.merged, w.held
     from work w left join comment c on c.id = (select max(id) from comment where work = w.id and id <> w.id)"
 );
 
@@ -572,6 +572,7 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
         helpers: ids(r.get(5)?),
         after: ids(r.get(6)?),
         state: work_state(&r.get::<_, String>(7)?),
+        stopped: r.get(19)?,
         result: r.get(8)?,
         last: line(r, 9)?,
         branch,
@@ -944,7 +945,8 @@ impl Tx<'_> {
     /// What the boss stopped may go on: all of it, or the post and only this one of its pieces.
     pub fn go_on(&self, post: i64, work: Option<i64>) -> Sql<()> {
         self.run("update post set stopped = 0 where id = ?1", [post])?;
-        self.run("update work set held = 0 where post = ?1 and (?2 is null or id = ?2)", params![post, work])?;
+        let sql = "update work set held = 0, rev = ?3 where post = ?1 and held = 1 and (?2 is null or id = ?2)";
+        self.run(sql, params![post, work, self.rev])?;
         self.count_anew(post)
     }
 
