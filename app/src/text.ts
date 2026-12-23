@@ -1,6 +1,6 @@
 // Every word shown by the app, in Chinese and English. Kit parts hold no text of their own; pages
 // read strings and formatters from here.
-import { type Ms, type Refusal } from "@quattro/contract";
+import { type Ms, type Refusal, type WorkState } from "@quattro/contract";
 
 export type Locale = "zh" | "en";
 
@@ -59,7 +59,17 @@ export interface Text {
     solved: string;
     noComments: string;
     moreReplies: (count: number) => string;
+    progress: string;
+    changes: string;
     meta: (n: number, time: string, section?: string | null) => string;
+  };
+  work: {
+    who: (owner: string, helpers: readonly string[], done: boolean) => string;
+    stage: Record<WorkState, string>;
+    waitingFor: (titles: readonly string[]) => string;
+    files: (count: number) => string;
+    beadsLabel: (stages: readonly WorkState[]) => string;
+    replyPlaceholder: string;
   };
   refusal: Record<Refusal, string>;
   /** Localizes default English section names (`Feature`, `Issue`, `Design`, `Discussion`, `Question`). */
@@ -122,6 +132,39 @@ function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlde
   return withClockOnOlder ? `${date} ${clock}` : date;
 }
 
+function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: Record<WorkState, string>): string {
+  if (stages.length === 0) return locale === "zh" ? "暂无进度" : "No work yet";
+  const counts: Record<WorkState, number> = { waiting: 0, doing: 0, review: 0, done: 0 };
+  for (const s of stages) counts[s] += 1;
+  if (counts.done === stages.length) {
+    return locale === "zh" ? `${stages.length} 件事，全部已完成` : `${stages.length} of ${stages.length} done`;
+  }
+  const order: readonly WorkState[] = ["done", "review", "doing", "waiting"];
+  const parts: string[] = [];
+  for (const s of order) {
+    if (counts[s] > 0) {
+      parts.push(locale === "zh" ? `${counts[s]} ${labels[s]}` : `${counts[s]} ${labels[s].toLowerCase()}`);
+    }
+  }
+  return locale === "zh"
+    ? `${stages.length} 件事：${parts.join("，")}`
+    : `${stages.length} ${stages.length === 1 ? "piece" : "pieces"}: ${parts.join(", ")}`;
+}
+
+const WORK_STAGE_ZH: Record<WorkState, string> = {
+  waiting: "等待",
+  doing: "进行中",
+  review: "待合并",
+  done: "已完成",
+};
+
+const WORK_STAGE_EN: Record<WorkState, string> = {
+  waiting: "Waiting",
+  doing: "In progress",
+  review: "In review",
+  done: "Done",
+};
+
 const ZH: Text = {
   locale: "zh",
   appName: "Quattro Next",
@@ -177,7 +220,20 @@ const ZH: Text = {
     solved: "已解决",
     noComments: "版主正在看这个帖子",
     moreReplies: (count) => `展开其余 ${count} 条回复`,
+    progress: "进度",
+    changes: "改动",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("zh", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  work: {
+    who: (owner, helpers, done) => {
+      const base = done ? `${owner} 做的` : `${owner} 来做`;
+      return helpers.length ? `${base}，${helpers.join("、")} 帮看` : base;
+    },
+    stage: WORK_STAGE_ZH,
+    waitingFor: (titles) => (titles.length ? `等 ${titles.join("、")}` : "等待前置完成"),
+    files: (count) => `${count} 个文件`,
+    beadsLabel: (stages) => formatBeadsLabel("zh", stages, WORK_STAGE_ZH),
+    replyPlaceholder: "回复这件事",
   },
   refusal: {
     invalid: "内容无效，请检查后重试。",
@@ -246,7 +302,20 @@ const EN: Text = {
     solved: "Solved",
     noComments: "The moderator is reading this post.",
     moreReplies: (count) => `Show ${count} more replies`,
+    progress: "Progress",
+    changes: "Changes",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("en", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  work: {
+    who: (owner, helpers, done) => {
+      const base = done ? `Done by ${owner}` : owner;
+      return helpers.length ? `${base}, ${helpers.join(", ")} ${done ? "helped" : "helping"}` : base;
+    },
+    stage: WORK_STAGE_EN,
+    waitingFor: (titles) => (titles.length ? `Waiting on ${titles.join(", ")}` : "Waiting on earlier work"),
+    files: (count) => (count === 1 ? "1 file" : `${count} files`),
+    beadsLabel: (stages) => formatBeadsLabel("en", stages, WORK_STAGE_EN),
+    replyPlaceholder: "Reply to this piece",
   },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",
