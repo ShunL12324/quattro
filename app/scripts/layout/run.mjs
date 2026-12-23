@@ -85,6 +85,7 @@ async function startBigCore() {
     }
   }
   fixture.rows.comment = comments;
+  fixture.rows.work = [];
   fixture.rev = 1000;
   const token = "big600";
   const server = http.createServer((req, res) => {
@@ -100,6 +101,7 @@ async function startBigCore() {
         member: reset || watch.since < 1000 ? fixture.rows.member : [],
         post: reset || watch.since < 1000 ? fixture.rows.post : [],
         comment: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.comment : [],
+        work: [],
         session: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.session : [],
       };
       ws.send(JSON.stringify({ sync: { db: "big600", rev: 1000, reset, post: watch.post, rows } }));

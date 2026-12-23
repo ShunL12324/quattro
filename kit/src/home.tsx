@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
+import { Beads, type Stage } from "./work.tsx";
 
 /** The home page's column: the writer, then the groups. */
 export function Home(p: { writer: ReactNode; children: ReactNode }) {
@@ -38,6 +39,8 @@ export function PostRow(p: {
   by?: string;
   line: string;
   working: Face[];
+  /** Its pieces of work; left out when it was not split. */
+  work?: { stages: Stage[]; label: string };
   section?: string;
   time: string;
   tone: "doing" | "done";
@@ -61,6 +64,7 @@ export function PostRow(p: {
           <span className="clip" title={p.line}>
             {p.line}
           </span>
+          {p.work && <Beads {...p.work} />}
         </span>
       </span>
       <span className="workers" title={p.working.map((w) => w.name).join(", ")}>

@@ -30,6 +30,7 @@ export function personDoing(
     working: string;
     queued: string;
     resting: string;
+    halted: string;
     failed: string;
     failedWith: (reason: string) => string;
     solved: string;
@@ -37,6 +38,7 @@ export function personDoing(
 ): string {
   if (session?.state === "working") return nowLine?.trim() || labels.working;
   if (session?.state === "queued") return labels.queued;
+  if (session?.state === "halted") return labels.halted;
   if (session?.state === "failed") return session.error ? labels.failedWith(session.error) : labels.failed;
   if (post.state === "done" && (!session || session.member === post.moderator)) return labels.solved;
   return labels.resting;

@@ -1,5 +1,5 @@
 // A stand-in for the core: the contract over a fixture kept in memory, with a moderator who answers
-// from a script. `pnpm fake [home|post|empty] [--port 47700]`; tests import `serve`.
+// from a script: a text with 「拆」 or "split" is done as three pieces of work. `pnpm fake [home|post|empty] [--port 47700]`; tests import `serve`.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import { WebSocketServer } from "ws";
 
-const REFUSED = { invalid: 400, unknown: 401, not_allowed: 403, not_found: 404 };
+const REFUSED = { invalid: 400, unknown: 401, not_allowed: 403, not_found: 404, conflict: 409 };
 
 /** @param {{ fixture?: string, port?: number, token?: string, pace?: number }} options `pace`: ms per step of the moderator */
 export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900 } = {}) {
@@ -45,6 +45,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         member: after("member", since),
         post: after("post", since),
         comment: inside("comment"),
+        work: inside("work"),
         session: inside("session"),
       },
     };
@@ -74,16 +75,19 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     touch(post, { last: { by: author, text: body.split("\n")[0] }, active_at: c.created_at });
     return c;
   }
+  const sessionOf = (post, member) =>
+    rows.session.find((s) => s.post === post.id && s.member === member) ??
+    insert("session", {
+      post: post.id,
+      member,
+      state: "queued",
+      work: null,
+      error: null,
+      tokens: { input: 0, cached: 0, output: 0 },
+    });
   function moderate(post, parent, first) {
-    const session =
-      rows.session.find((s) => s.post === post.id && s.member === post.moderator) ??
-      insert("session", {
-        post: post.id,
-        member: post.moderator,
-        state: "queued",
-        error: null,
-        tokens: { input: 0, cached: 0, output: 0 },
-      });
+    const session = sessionOf(post, post.moderator);
+    if (/拆|split/i.test(first ? post.body : rows.comment.at(-1).body)) return split(post);
     later(1, () => {
       touch(session, { state: "working" });
       touch(post, { working: [post.moderator] });
@@ -108,11 +112,98 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     });
   }
 
+  /** Two pieces at the same time, a third after both, then solved. */
+  function split(post) {
+    const project = find("project", post.project);
+    const standing = rows.member.filter((m) => m.project === project.id && m.post === null);
+    const helper = (n) =>
+      standing[n] ??
+      insert("member", {
+        project: project.id,
+        name: ["mira", "kai"][n],
+        form: ["chain", "band"][n],
+        engine: "claude",
+        model: null,
+        role: ["桌面端", "后台"][n],
+        post: post.id,
+      });
+    const works = [];
+    const stand = () => ({
+      work: rows.work.filter((w) => w.post === post.id).map((w) => w.state),
+      working: rows.session.filter((s) => s.post === post.id && s.state === "working").map((s) => s.member),
+    });
+    const start = (title, owner, after) => {
+      const c = comment(post, post.moderator, null, `@${owner.name} ${title}，做完说一句结果。`);
+      const work = { id: c.id, post: post.id, title, owner: owner.id, helpers: [], after, last: null };
+      insert("work", { ...work, state: after.length ? "waiting" : "doing", result: null, branch: null });
+      works.push(rows.work.at(-1));
+    };
+    const run = (member, work, line) => {
+      const session = sessionOf(post, member);
+      touch(session, { state: line ? "working" : "resting", work: line ? (work?.id ?? null) : null });
+      touch(post, stand());
+      push();
+      doing(session, line);
+    };
+    const report = (work, body, n) => {
+      comment(post, work.owner, work.id, body);
+      const branch = { name: `post-${post.n}/${work.id}`, into: "master", files: n, added: 40 * n, removed: 7 * n };
+      touch(work, {
+        last: { by: work.owner, text: body },
+        branch: { ...branch, folder: `C:/work/${work.id}`, merged: false },
+      });
+    };
+    const steps = [
+      [1, () => run(post.moderator, null, "正在看怎么分")],
+      [
+        2,
+        () => {
+          start("后台部分", helper(1), []);
+          start("界面部分", helper(0), []);
+          start("一起验收", helper(1), [works[0].id, works[1].id]);
+          run(post.moderator, null, null);
+          run(works[0].owner, works[0], "正在改后台");
+          run(works[1].owner, works[1], "正在改界面");
+        },
+      ],
+      [
+        4,
+        () => (
+          report(works[0], "后台改好了，测试通过。", 3),
+          touch(works[0], { state: "review", result: "后台改好了" })
+        ),
+      ],
+      [4, () => run(works[0].owner, null, null)],
+      [5, () => (report(works[1], "界面还差一处对齐。", 2), run(works[1].owner, works[1], "正在对齐"))],
+      [6, () => touch(works[0], { state: "done", branch: { ...works[0].branch, folder: null, merged: true } })],
+      [
+        7,
+        () => {
+          const branch = { ...works[1].branch, folder: null, merged: true };
+          touch(works[1], { state: "done", result: "界面改好了", branch });
+          touch(works[2], { state: "doing" });
+          run(works[1].owner, null, null);
+          run(works[2].owner, works[2], "正在从头走一遍");
+        },
+      ],
+      [
+        9,
+        () => {
+          comment(post, works[2].owner, works[2].id, "走了一遍，没有问题。");
+          touch(works[2], { state: "done", result: "走了一遍，没有问题" });
+          run(works[2].owner, null, null);
+          touch(post, { ...stand(), state: "done", result: "两部分都做完并验收了" });
+        },
+      ],
+    ];
+    for (const [at, step] of steps) later(at, () => (step(), touch(post, stand()), push()));
+  }
+
   // ---------------------------------------------------------------- what the boss can do
   const acts = {
     project({ path }) {
       const name = text(path).split(/[\\/]/).filter(Boolean).at(-1);
-      const sections = ["功能", "问题", "设计", "讨论", "提问"];
+      const sections = ["Feature", "Issue", "Design", "Discussion", "Question"];
       return rows.project.find((p) => p.path === path) ?? insert("project", { name, path, sections });
     },
     post({ project, body, key }) {
@@ -126,6 +217,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         form: ["coil", "twist", "cross", "drop"][id % 4],
         engine: "claude",
         model: null,
+        role: null,
         post: id,
       });
       const post = insert("post", {
@@ -141,6 +233,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         result: null,
         last: null,
         working: [],
+        work: [],
         created_at: at,
         active_at: at,
       });
@@ -155,9 +248,9 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       moderate(post, said.id, false);
       return said;
     },
-    title: () => refuse("not_allowed", "only the post's moderator gives it a title"),
-    solve: () => refuse("not_allowed", "only the post's moderator solves it"),
   };
+  for (const members of ["title", "solve", "start", "branch", "done", "merge", "drop", "hire"])
+    acts[members] = () => refuse("not_allowed", "only a member of the post does this");
   function act(request) {
     if (!request.key) refuse("invalid", "no key");
     if (!Object.hasOwn(acts, request.do)) refuse("invalid", `unknown: ${request.do}`);

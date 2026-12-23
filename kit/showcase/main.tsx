@@ -157,10 +157,10 @@ function Discussion({ id, wide, back }: { id: number; wide: boolean; back: () =>
           <Said
             key={c.id}
             id={"c" + c.id}
-            face={face(c.author, c.id === 9 || c.id === 10 ? "work" : "rest")}
+            face={face(c.author, c.id === 11 || c.id === 12 ? "work" : "rest")}
             tag={post.moderator === c.author ? "版主" : undefined}
             time={clock(c.created_at)}
-            now={c.id === 9 ? "正在查别处会不会重复" : c.id === 10 ? "正在改设置里的提示" : undefined}
+            now={c.id === 11 ? "正在查别处会不会重复" : c.id === 12 ? "正在改设置里的提示" : undefined}
             replies={branch(c.id)}
             reply={{ label: "回复", onClick: () => setReply(c.id === reply ? undefined : c.id) }}
           >

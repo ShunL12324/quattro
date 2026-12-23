@@ -53,6 +53,7 @@ export interface Text {
     working: string;
     queued: string;
     resting: string;
+    halted: string;
     failed: string;
     failedWith: (reason: string) => string;
     solved: string;
@@ -170,6 +171,7 @@ const ZH: Text = {
     working: "正在工作",
     queued: "排队中",
     resting: "空闲",
+    halted: "停下了，你说句话就继续",
     failed: "执行失败",
     failedWith: (reason) => `失败：${reason}`,
     solved: "已解决",
@@ -182,6 +184,7 @@ const ZH: Text = {
     unknown: "连接凭证无效，请重新连接。",
     not_allowed: "当前没有执行此操作的权限。",
     not_found: "目标对象不存在或已被移除。",
+    conflict: "现在还不能这样做。",
   },
   sectionName: (section) => sectionNameFor("zh", section),
   formatTime: (ms, now) => formatTimeFor("zh", ms, now, false),
@@ -237,6 +240,7 @@ const EN: Text = {
     working: "Working",
     queued: "Queued",
     resting: "Resting",
+    halted: "Paused until you write",
     failed: "Failed",
     failedWith: (reason) => `Failed: ${reason}`,
     solved: "Solved",
@@ -249,6 +253,7 @@ const EN: Text = {
     unknown: "Invalid session token. Reconnecting…",
     not_allowed: "This action is not allowed.",
     not_found: "The target item could not be found.",
+    conflict: "This cannot be done right now.",
   },
   sectionName: (section) => sectionNameFor("en", section),
   formatTime: (ms, now) => formatTimeFor("en", ms, now, false),

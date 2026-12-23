@@ -67,6 +67,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         result: "假后台已经回答",
         last: { by: 13, text: "假后台已经回答" },
         working: [],
+        work: [],
         created_at: now,
         active_at: now,
       };
@@ -75,7 +76,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         rev,
         reset: false,
         post: null,
-        rows: { project: [], member: [], post: [post], comment: [], session: [] },
+        rows: { project: [], member: [], post: [post], comment: [], work: [], session: [] },
       });
       return new Response(JSON.stringify({ rev, id }), {
         status: 200,
@@ -99,7 +100,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         rev,
         reset: false,
         post: req.post,
-        rows: { project: [], member: [], post: [], comment: [comment], session: [] },
+        rows: { project: [], member: [], post: [], comment: [comment], work: [], session: [] },
       });
       return new Response(JSON.stringify({ rev, id }), {
         status: 200,
@@ -173,6 +174,7 @@ describe("Home and Post pages", () => {
         result: `结论 ${i + 1}`,
         last: { by: 13, text: `结论 ${i + 1}` },
         working: [],
+        work: [],
         created_at: 1797900000000 - i * 60000,
         active_at: 1797900000000 - i * 60000,
       });
@@ -263,12 +265,12 @@ describe("Home and Post pages", () => {
     store.applySync(structuredClone(postFixture) as Sync);
     const { connection, sent } = createMockTransport(store);
     clearDraft(postDraftKey(1));
-    clearDraft(replyDraftKey(1, 2));
+    clearDraft(replyDraftKey(1, 4));
 
     await act(async () => {
       root.render(
         <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
-          <Post projectId={1} postN={112} commentId={7} />
+          <Post projectId={1} postN={112} commentId={9} />
         </RuntimeProvider>,
       );
     });
@@ -277,13 +279,13 @@ describe("Home and Post pages", () => {
     });
 
     const t = getText();
-    // Header, Markdown @boss -> @<boss>, nested tree #c1..#c10, and live now on stella's leaf comment #c10
+    // Header, Markdown @boss -> @<boss>, nested tree #c1..#c12, and live now on stella's leaf comment #c12
     expect(host.querySelector("h1")?.textContent).toBe("微信也能看到远程电脑");
-    expect(host.querySelector("#c4 [data-you='true']")?.textContent).toBe(`@${t.boss}`);
-    expect(host.querySelector("#c10")?.textContent).toContain("正在改设置里的提示");
+    expect(host.querySelector("#c6 [data-you='true']")?.textContent).toBe(`@${t.boss}`);
+    expect(host.querySelector("#c12")?.textContent).toContain("正在改设置里的提示");
 
-    // Next frame highlights #c7
-    await waitFor(() => host.querySelector("#c7")?.getAttribute("data-lit") === "true");
+    // Next frame highlights #c9
+    await waitFor(() => host.querySelector("#c9")?.getAttribute("data-lit") === "true");
 
     // Sidebar lists moderator vic + working stella with live now
     const aside = host.querySelector("aside")!;
@@ -291,10 +293,10 @@ describe("Home and Post pages", () => {
     expect(aside.textContent).toContain(t.moderator);
     expect(aside.textContent).toContain("正在改设置里的提示");
 
-    // Click reply on #c2, press Escape -> closes inline writer
-    const c2ReplyBtn = host.querySelector("#c2 button") as HTMLButtonElement;
+    // Click reply on #c4, press Escape -> closes inline writer
+    const replyBtn = host.querySelector("#c4 button") as HTMLButtonElement;
     await act(async () => {
-      c2ReplyBtn.click();
+      replyBtn.click();
     });
     const replyTa = host.querySelector('[data-writer="reply"] textarea') as HTMLTextAreaElement;
     expect(replyTa).not.toBeNull();
@@ -303,9 +305,9 @@ describe("Home and Post pages", () => {
     });
     expect(host.querySelector('[data-writer="reply"]')).toBeNull();
 
-    // Re-open reply on #c2 and send via Enter
+    // Re-open reply on #c4 and send via Enter
     await act(async () => {
-      c2ReplyBtn.click();
+      replyBtn.click();
     });
     const replyTa2 = host.querySelector('[data-writer="reply"] textarea') as HTMLTextAreaElement;
     await act(async () => {
@@ -316,8 +318,8 @@ describe("Home and Post pages", () => {
     });
     expect(host.querySelector('[data-writer="reply"]')).toBeNull();
 
-    await waitFor(() => store.getChildCommentIds(1, 2).some((id) => store.getComment(id)?.body === "我支持方案 A"));
-    expect(sent[0]).toMatchObject({ do: "say", post: 1, parent: 2, body: "我支持方案 A" });
+    await waitFor(() => store.getChildCommentIds(1, 4).some((id) => store.getComment(id)?.body === "我支持方案 A"));
+    expect(sent[0]).toMatchObject({ do: "say", post: 1, parent: 4, body: "我支持方案 A" });
   });
 
   it("folds a 600-comment post initially and unfolds ancestor chain when jumping to an old #c<id>", async () => {
@@ -418,15 +420,15 @@ describe("Home and Post pages", () => {
       await act(async () => {
         root.render(
           <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
-            <Post projectId={1} postN={112} commentId={7} />
+            <Post projectId={1} postN={112} commentId={9} />
           </RuntimeProvider>,
         );
       });
-      await waitFor(() => host.querySelector("#c7")?.getAttribute("data-lit") === "true");
+      await waitFor(() => host.querySelector("#c9")?.getAttribute("data-lit") === "true");
       const callsAfterJump = scrollSpy.mock.calls.length;
       expect(callsAfterJump).toBeGreaterThan(0);
 
-      // New comment arrives while URL still carries #c7: must NOT re-scroll to #c7
+      // New comment arrives while URL still carries #c9: must NOT re-scroll to #c9
       await act(async () => {
         store.applySync({
           db: "fixture",
@@ -439,9 +441,9 @@ describe("Home and Post pages", () => {
             post: [],
             comment: [
               {
-                id: 11,
+                id: 14,
                 rev: 99,
-                key: "c11",
+                key: "c14",
                 post: 1,
                 parent: null,
                 author: 7,
@@ -449,12 +451,13 @@ describe("Home and Post pages", () => {
                 created_at: 1798013500000,
               },
             ],
+            work: [],
             session: [],
           },
         });
       });
       await new Promise((r) => setTimeout(r, 40));
-      expect(host.querySelector("#c11")).not.toBeNull();
+      expect(host.querySelector("#c14")).not.toBeNull();
       expect(scrollSpy.mock.calls.length).toBe(callsAfterJump);
     } finally {
       scrollSpy.mockRestore();
@@ -523,7 +526,7 @@ describe("Home and Post pages", () => {
     expect(host.querySelector("#c1")).not.toBeNull();
     expect(host.querySelector("#c10")).not.toBeNull();
     expect(host.querySelector("#c522")).not.toBeNull();
-    expect(host.querySelector("#c11")).toBeNull();
+    expect(host.querySelector("#c14")).toBeNull();
 
     // Another new reply #602 arrives in old root #11 (under #20): opens #11..#20..#602 without closing #522
     await act(async () => {
@@ -548,12 +551,13 @@ describe("Home and Post pages", () => {
               created_at: 1798000702000,
             },
           ],
+          work: [],
           session: [],
         },
       });
     });
     expect(host.querySelector("#c602")).not.toBeNull();
-    expect(host.querySelector("#c11")).not.toBeNull();
+    expect(host.querySelector("#c14")).not.toBeNull();
     expect(host.querySelector("#c522")).not.toBeNull();
   });
 
@@ -563,9 +567,9 @@ describe("Home and Post pages", () => {
     // Add two more unanswered comments by working member stella (author 4)
     sync.rows.comment.push(
       {
-        id: 11,
+        id: 14,
         rev: 50,
-        key: "c11",
+        key: "c14",
         post: 1,
         parent: null,
         author: 4,
@@ -573,9 +577,9 @@ describe("Home and Post pages", () => {
         created_at: 1798013100000,
       },
       {
-        id: 12,
+        id: 15,
         rev: 51,
-        key: "c12",
+        key: "c15",
         post: 1,
         parent: null,
         author: 4,
@@ -598,8 +602,8 @@ describe("Home and Post pages", () => {
       store.applyNow({ session: 2, text: "正在改设置里的提示" });
     });
 
-    expect(host.querySelector("#c10")?.textContent).not.toContain("正在改设置里的提示");
-    expect(host.querySelector("#c11")?.textContent).not.toContain("正在改设置里的提示");
-    expect(host.querySelector("#c12")?.textContent).toContain("正在改设置里的提示");
+    expect(host.querySelector("#c12")?.textContent).not.toContain("正在改设置里的提示");
+    expect(host.querySelector("#c14")?.textContent).not.toContain("正在改设置里的提示");
+    expect(host.querySelector("#c15")?.textContent).toContain("正在改设置里的提示");
   });
 });

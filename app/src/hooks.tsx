@@ -1,6 +1,15 @@
 // Data hooks and actions for pages (`app/src/pages/`). Pages subscribe per row and never touch
 // WebSocket, fetch, or storage directly.
-import { type Comment, type Did, type Id, type Member, type Post, type Project, type Session } from "@quattro/contract";
+import {
+  type Comment,
+  type Did,
+  type Id,
+  type Member,
+  type Post,
+  type Project,
+  type Session,
+  type Work,
+} from "@quattro/contract";
 import { type Face, type Form, forms, type Light } from "@quattro/kit";
 import {
   createContext,
@@ -164,7 +173,7 @@ export function usePostByNumber(projectId: Id | null, n: number | null): Post | 
   );
 }
 
-// ---------------------------------------------------------------- comments & sessions
+// ---------------------------------------------------------------- comments, pieces of work & sessions
 
 export function usePostCommentIds(postId: Id | null): readonly Id[] {
   const { store } = useRuntime();
@@ -214,6 +223,25 @@ export function usePendingComments(postId: Id | null): readonly PendingComment[]
     ),
     () => store.getPendingComments(postId),
     () => store.getPendingComments(postId),
+  );
+}
+
+export function usePostWorkIds(postId: Id | null): readonly Id[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`works:${postId}`, cb)), [store, postId]),
+    () => store.getPostWorkIds(postId),
+    () => store.getPostWorkIds(postId),
+  );
+}
+
+/** The piece of work that the comment `id` is; `undefined`: an ordinary comment. */
+export function useWork(id: Id): Work | undefined {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => store.subscribeRow("work", id, cb), [store, id]),
+    () => store.getWork(id),
+    () => store.getWork(id),
   );
 }
 

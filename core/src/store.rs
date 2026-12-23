@@ -270,6 +270,7 @@ fn member(r: &Row) -> rusqlite::Result<Member> {
         form: r.get(4)?,
         engine,
         model: r.get(6)?,
+        role: None,
         post: r.get(7)?,
     })
 }
@@ -301,6 +302,7 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         result: r.get(11)?,
         last,
         working: working.iter().flat_map(|w| w.split(',')).filter_map(|n| n.parse().ok()).map(Id).collect(),
+        work: vec![],
         created_at: r.get(12)?,
         active_at: r.get(13)?,
     })
@@ -339,6 +341,7 @@ fn session(r: &Row) -> rusqlite::Result<Session> {
         post: r.get(2)?,
         member: r.get(3)?,
         state,
+        work: None,
         error: error.filter(|_| state == SessionState::Failed),
         tokens: Tokens { input: r.get(7)?, cached: r.get(8)?, output: r.get(9)? },
     })

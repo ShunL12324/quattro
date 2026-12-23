@@ -96,33 +96,33 @@ export const SCENARIOS = [
     },
   },
   {
-    name: "post: tree, sidebar, address jump (#c7), inline reply (Escape & Enter) & end reply",
+    name: "post: tree, sidebar, address jump (#c9), inline reply (Escape & Enter) & end reply",
     run: async ({ page, snap, base, fake }) => {
       const out = [];
-      // Open post #112 directly by address with hash `#c7`.
-      await page.goto(`${base}1/112?url=${encodeURIComponent(fake.url)}&token=${encodeURIComponent(fake.token)}#c7`);
+      // Open post #112 directly by address with hash `#c9`.
+      await page.goto(`${base}1/112?url=${encodeURIComponent(fake.url)}&token=${encodeURIComponent(fake.token)}#c9`);
       await page.locator("[data-post]").waitFor({ timeout: 5000 });
-      await page.locator("#c10").waitFor({ timeout: 5000 });
+      await page.locator("#c12").waitFor({ timeout: 5000 });
       await page.addScriptTag({
         path: new URL("./checks.js", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
       });
       await page.waitForTimeout(200);
 
-      // Verify #c7 jump highlight and @boss mention rendering.
+      // Verify #c9 jump highlight and @boss mention rendering.
       const jump = await page.evaluate(() => ({
         title: document.querySelector("[data-post] h1")?.textContent?.trim() ?? "",
-        c7Lit: document.querySelector("#c7")?.getAttribute("data-lit"),
-        c4You: document.querySelector("#c4 [data-you='true']")?.textContent?.trim() ?? "",
+        c9Lit: document.querySelector("#c9")?.getAttribute("data-lit"),
+        c6You: document.querySelector("#c6 [data-you='true']")?.textContent?.trim() ?? "",
         sideText: document.querySelector("[data-post] aside")?.textContent ?? "",
       }));
       if (!jump.title.includes("微信也能看到远程电脑")) {
         out.push({ check: "post open", detail: `unexpected title: "${jump.title}"` });
       }
-      if (jump.c7Lit !== "true") {
-        out.push({ check: "address jump", detail: `expected #c7 data-lit="true", got "${jump.c7Lit}"` });
+      if (jump.c9Lit !== "true") {
+        out.push({ check: "address jump", detail: `expected #c9 data-lit="true", got "${jump.c9Lit}"` });
       }
-      if (!jump.c4You.startsWith("@")) {
-        out.push({ check: "mentions", detail: `expected @mention for boss in #c4, got "${jump.c4You}"` });
+      if (!jump.c6You.startsWith("@")) {
+        out.push({ check: "mentions", detail: `expected @mention for boss in #c6, got "${jump.c6You}"` });
       }
       if (!jump.sideText.includes("vic") || !jump.sideText.includes("stella")) {
         out.push({ check: "post sidebar", detail: `sidebar missing participants: "${jump.sideText.slice(0, 80)}"` });
@@ -130,8 +130,8 @@ export const SCENARIOS = [
 
       out.push(...(await snap(await checks(page, all("[data-frame]")))));
 
-      // Click reply on #c2, test Escape closes inline reply writer.
-      await page.locator("#c2 button").first().click();
+      // Click reply on #c4, test Escape closes inline reply writer.
+      await page.locator("#c4 button").first().click();
       const replyTa = page.locator('[data-writer="reply"] textarea');
       await replyTa.waitFor({ timeout: 3000 });
       await page.keyboard.press("Escape");
@@ -139,13 +139,13 @@ export const SCENARIOS = [
         out.push({ check: "keyboard Escape", detail: "Escape did not close inline reply writer" });
       }
 
-      // Open reply on #c2 again and submit a reply with Enter.
-      await page.locator("#c2 button").first().click();
+      // Open reply on #c4 again and submit a reply with Enter.
+      await page.locator("#c4 button").first().click();
       await replyTa.waitFor({ timeout: 3000 });
       await replyTa.fill("inline-reply-test");
       await replyTa.press("Enter");
       await page
-        .locator("#c2 ~ ul article")
+        .locator("#c4 ~ ul article")
         .filter({ hasText: "inline-reply-test" })
         .first()
         .waitFor({ timeout: 5000 });
