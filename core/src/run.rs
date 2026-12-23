@@ -95,7 +95,7 @@ fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
     for (session, inbox) in running.iter().filter(|(s, _)| !stopping.contains(s)) {
         let more = core.store.write(|tx| -> anyhow::Result<_> {
             let Some(given) = flow::take(tx, *session)? else { return Ok(None) };
-            let text = tell(tx, &given.session, given.work, &given.wakes)?.0;
+            let text = tell(tx, &core.home, &given.session, given.work, &given.wakes)?.0;
             Ok(Some(Incoming::More { wakes: given.wakes.iter().map(|w| w.id).collect(), text }))
         })?;
         if let Some(more) = more {
@@ -122,7 +122,7 @@ fn tidy(core: &Arc<Core>) -> anyhow::Result<()> {
 
 fn start(core: &Arc<Core>) -> anyhow::Result<()> {
     for Given { turn, session, work, wakes } in schedule::start(&core.store, core.max_running)? {
-        let (news, whole) = match core.store.write(|tx| tell(tx, &session, work, &wakes)) {
+        let (news, whole) = match core.store.write(|tx| tell(tx, &core.home, &session, work, &wakes)) {
             Ok(t) => t,
             Err(e) => {
                 flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken)?;
@@ -143,10 +143,16 @@ fn broken(e: flow::Error) -> anyhow::Error {
 }
 
 /// What the session is told, for a conversation that goes on and for a new one. It knows it from now on.
-fn tell(tx: &Tx, session: &SessionInfo, work: Option<i64>, wakes: &[Wake]) -> anyhow::Result<(String, String)> {
+fn tell(
+    tx: &Tx,
+    home: &std::path::Path,
+    session: &SessionInfo,
+    work: Option<i64>,
+    wakes: &[Wake],
+) -> anyhow::Result<(String, String)> {
     let thread = thread(tx, session, work)?;
     tx.set_seen(session.id, work, thread.newest())?;
-    Ok((thread.news(wakes), thread.all(wakes)))
+    Ok((crate::file::tell(tx, home, thread.news(wakes))?, crate::file::tell(tx, home, thread.all(wakes))?))
 }
 
 pub fn thread(tx: &Tx, session: &SessionInfo, work: Option<i64>) -> anyhow::Result<Thread> {

@@ -55,6 +55,30 @@ impl Script {
         report(Report::HandedOver { engine_ref: talk, origin: 42 });
         report(Report::Says("looking".into()));
         report(Report::Used(Tokens { input: 10, cached: 200, output: 3 }));
+        if text.contains("attach the sample") {
+            let sample = job.cwd.join("样本 [1]+#.png");
+            std::fs::write(&sample, b"sample bytes")?;
+            let sent = quattro(job, &["say", "--attach", sample.to_str().unwrap()], "").await;
+            assert!(sent.starts_with("said (comment "), "{sent}");
+            let read = quattro(job, &["read"], "").await;
+            let (_, file) = read.lines().find(|l| l.starts_with("File ")).unwrap().split_once(": ").unwrap();
+            assert_eq!(std::fs::read(file)?, b"sample bytes");
+            assert!(quattro(job, &["find", "the", "sample"], "").await.contains("#1:"));
+            let (url, token) = (job.url.clone(), job.token.clone());
+            let status = tokio::task::spawn_blocking(move || {
+                let agent = ureq::Agent::config_builder().proxy(None).http_status_as_error(false).build().new_agent();
+                agent
+                    .get(format!("{url}/find?project=2&q=sample"))
+                    .header("authorization", format!("Bearer {token}"))
+                    .call()
+                    .unwrap()
+                    .status()
+            })
+            .await?;
+            assert_eq!(status.as_u16(), 403);
+            assert_eq!(quattro(job, &["solve", "Attached"], "").await, "solved\n");
+            return Ok(());
+        }
         if text.contains("in pieces")
             || job.rules.contains("You work on one post")
             || text.contains("piece ")
@@ -378,4 +402,31 @@ async fn runs_side_by_side_go_on_with_the_next_core_and_end_when_dropped() {
         s.rows.session.iter().filter(|x| x.work.is_some_and(|w| w.0 <= all.rows.work[1].id.0)).count() == 0
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn members_attach_find_and_read_through_the_cli() {
+    let home = tempfile::tempdir().unwrap();
+    let (_engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "attach", "attach the sample").await;
+    let done = c.until(post, |s| s.rows.post[0].result.as_deref() == Some("Attached")).await;
+    let link = &done.rows.comment[0].body;
+    assert!(link.starts_with("!["), "{link}");
+    let (_, id) = link.trim_end_matches(')').rsplit_once("quattro:file/").unwrap();
+    let path = format!("/file/{id}");
+    assert_eq!(c.ask("GET", &path, "wrong", None).await.0, 401);
+    assert_eq!(c.ask("GET", "/file/0", &c.core.token, None).await.0, 404);
+    let url = format!("{}{path}", c.core.url);
+    let boss = c.core.token.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut response = ureq::get(url).query("token", boss).call().unwrap();
+        assert_eq!(response.headers()["content-type"], "image/png");
+        assert_eq!(response.body_mut().read_to_vec().unwrap(), b"sample bytes");
+    })
+    .await
+    .unwrap();
+    let (status, found) = c.ask("GET", "/find?project=1&q=%231", &c.core.token, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(found[0]["post"], post);
 }

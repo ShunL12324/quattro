@@ -1,6 +1,9 @@
-[data-frame] {
+[data-frame],
+.layer {
   --bar: 48px;
+}
 
+[data-frame] {
   display: grid;
   grid-template: minmax(0, 1fr) / clamp(168px, 15vw, 236px) minmax(0, 1fr);
   height: 100dvh;
@@ -9,9 +12,20 @@
 }
 
 [data-frame] > nav {
+  display: flex;
+  flex-direction: column;
   padding-inline: var(--u5);
   overflow: auto;
   user-select: none;
+}
+
+/* What belongs to no project stays at the foot. */
+[data-frame] > nav > .rail-row {
+  margin-top: auto;
+}
+
+[data-frame] > nav > * {
+  flex: none;
 }
 
 .brand {
@@ -58,6 +72,14 @@
   width: 20px;
   height: 20px;
   background: url("./assets/marks.svg") no-repeat;
+}
+
+.rail-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
 }
 
 .rail-row small {
@@ -130,7 +152,7 @@
 
 .window-tools {
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   top: var(--u4);
   right: var(--u4);
   height: var(--bar);

@@ -1,6 +1,6 @@
 [package]
 name = "quattro-core"
-version = "0.2.0"
+version = "0.3.0"
 description = "Quattro's background process and command line"
 edition = "2024"
 rust-version = "1.93"
@@ -21,13 +21,17 @@ anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }
 clap = { version = "4.6", features = ["derive"] }
 dirs = "7"
+futures-util = "0.3"
 getrandom = "0.4"
+percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+tempfile = "3"
+tokio-util = { version = "0.7", features = ["io"] }
 tokio = { version = "1.54", features = ["full"] }
 tower-http = { version = "0.7", features = ["cors"] }
 ts-rs = { version = "12", optional = true }
@@ -41,8 +45,6 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading"] }
 
 [dev-dependencies]
-futures-util = "0.3"
-tempfile = "3"
 tokio-tungstenite = "0.30"
 
 [lints]
