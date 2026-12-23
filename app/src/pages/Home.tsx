@@ -1,12 +1,12 @@
-// Home page (Step 3): start a post (with attachments), search posts & comments in the bar,
-// read posts grouped into 等你 / 进行中 / 已解决 with news marks and progress beads, and open any post.
+// Home page (Step 3): start a post (with attachments), search posts & comments in the bar
+// (remembering the search query per project while the window lives), read posts grouped into
+// 等你 / 进行中 / 已解决 with news marks and progress beads, and open any post.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
 import type { Found, Id, Member } from "@quattro/contract";
-import { Button, Empty, Hit, Home as HomeColumn, Page, PostGroup, PostRow, Search, Writer } from "@quattro/kit";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Button, Empty, Hit, Home as HomeColumn, Page, PostGroup, PostRow, Search } from "@quattro/kit";
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import {
-  appendFilesToBody,
   bossFace,
   memberFace,
   openPost,
@@ -14,8 +14,6 @@ import {
   startDraftKey,
   type Text,
   useActions,
-  useAttachments,
-  useDraft,
   useMember,
   usePendingPosts,
   usePost,
@@ -25,9 +23,44 @@ import {
   useProjectPostGroups,
   useText,
 } from "../hooks.tsx";
+import { Composer } from "./Composer.tsx";
 import { homeModeratorLight, postTone } from "./format.ts";
 
 const SOLVED_INITIAL = 10;
+
+// Remember the search query per project in memory while the window lives so returning from a hit
+// keeps the search results on screen.
+const searchByProject = new Map<Id, string>();
+const searchListeners = new Set<() => void>();
+
+function subscribeSearch(cb: () => void): () => void {
+  searchListeners.add(cb);
+  return () => searchListeners.delete(cb);
+}
+
+function setProjectSearch(projectId: Id, value: string): void {
+  if ((searchByProject.get(projectId) ?? "") === value) return;
+  if (value) searchByProject.set(projectId, value);
+  else searchByProject.delete(projectId);
+  for (const fn of [...searchListeners]) fn();
+}
+
+function useProjectSearch(projectId: Id): readonly [string, (value: string) => void] {
+  const query = useSyncExternalStore(
+    subscribeSearch,
+    () => searchByProject.get(projectId) ?? "",
+    () => "",
+  );
+  const setQuery = useCallback((value: string) => setProjectSearch(projectId, value), [projectId]);
+  return [query, setQuery] as const;
+}
+
+/** Clears remembered in-memory Home search queries between unit tests. */
+export function _resetHomeSearchForTests(): void {
+  if (searchByProject.size === 0) return;
+  searchByProject.clear();
+  for (const fn of [...searchListeners]) fn();
+}
 
 const HomePostRow = memo(function HomePostRow({
   projectId,
@@ -138,18 +171,9 @@ export function Home({ projectId }: { projectId: Id }) {
   const { asking, doing, done } = useProjectPostGroups(projectId);
   const pendingPosts = usePendingPosts(projectId);
   const actions = useActions();
-  const [draft, setDraft, clearDraft] = useDraft(startDraftKey(projectId));
   const [showAllDone, setShowAllDone] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useProjectSearch(projectId);
   const [searchResult, setSearchResult] = useState<{ query: string; hits: Found[] } | null>(null);
-
-  const handleInsertPaths = useCallback(
-    (paths: string) => {
-      setDraft(draft ? `${draft} ${paths}` : paths);
-    },
-    [draft, setDraft],
-  );
-  const attach = useAttachments(handleInsertPaths);
 
   const trimmedQuery = query.trim();
 
@@ -173,14 +197,7 @@ export function Home({ projectId }: { projectId: Id }) {
     return map;
   }, [members]);
 
-  const handleSend = useCallback(() => {
-    if (attach.uploading) return;
-    const uploaded = attach.takeUploaded();
-    const body = appendFilesToBody(draft, uploaded);
-    if (!body) return;
-    clearDraft();
-    void actions.createPost(projectId, body);
-  }, [actions, attach, clearDraft, draft, projectId]);
+  const handleCreatePost = useCallback((body: string) => actions.createPost(projectId, body), [actions, projectId]);
 
   const isSearching = trimmedQuery.length > 0 && searchResult?.query !== trimmedQuery;
   const searchHits = trimmedQuery.length > 0 && searchResult?.query === trimmedQuery ? searchResult.hits : [];
@@ -197,22 +214,17 @@ export function Home({ projectId }: { projectId: Id }) {
     >
       <HomeColumn
         writer={
-          <Writer
+          <Composer
             kind="start"
-            face={bossFace(t)}
-            value={draft}
+            draftKey={startDraftKey(projectId)}
             placeholder={t.home.askPlaceholder}
             sendLabel={t.home.send}
-            files={attach.files}
-            attachLabel={t.post.attachLabel}
-            onFiles={attach.onFiles}
-            onChange={setDraft}
-            onSend={handleSend}
+            optimistic
+            onSubmit={handleCreatePost}
+            t={t}
           />
         }
       >
-        {attach.error && <p role="alert">{attach.error}</p>}
-
         {trimmedQuery ? (
           isSearching ? (
             <Empty>{t.home.searching}</Empty>

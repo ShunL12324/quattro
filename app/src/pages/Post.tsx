@@ -3,16 +3,7 @@
 // into a new post (`另开一帖`), related `PostLink`s, `#12` links, post menu (stop / resume / join),
 // fresh marks on new comments & folded pieces, attachments, and `#c<id>` jump/highlight.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
-import type {
-  Found,
-  Id,
-  Member,
-  Ms,
-  Origin,
-  Post as PostRowType,
-  Refusal,
-  Work as WorkRowType,
-} from "@quattro/contract";
+import type { Found, Id, Member, Ms, Post as PostRowType, Refusal, Work as WorkRowType } from "@quattro/contract";
 import {
   Ask,
   Button,
@@ -32,7 +23,6 @@ import {
   Step,
   Tree,
   Work,
-  Writer,
 } from "@quattro/kit";
 import {
   createContext,
@@ -48,7 +38,6 @@ import {
 } from "react";
 
 import {
-  appendFilesToBody,
   bossFace,
   type CommentIndex,
   leavePost,
@@ -61,11 +50,9 @@ import {
   replyDraftKey,
   type Text,
   useActions,
-  useAttachments,
   useChildCommentIds,
   useComment,
   useCoreTarget,
-  useDraft,
   useJoinedIntoPost,
   useJumpSeq,
   useMember,
@@ -90,6 +77,7 @@ import {
   useWatchPost,
   useWork,
 } from "../hooks.tsx";
+import { Composer } from "./Composer.tsx";
 import {
   hasBranchChange,
   isCommentFresh,
@@ -408,166 +396,6 @@ function PostMenu({
   );
 }
 
-function InlineReplyWriter({
-  postId,
-  parentId,
-  t,
-  onClose,
-}: {
-  postId: Id;
-  parentId: Id;
-  t: Text;
-  onClose: () => void;
-}) {
-  const actions = useActions();
-  const [draft, setDraft, clearDraft] = useDraft(replyDraftKey(postId, parentId));
-  const attach = useAttachments((paths) => setDraft(draft ? `${draft} ${paths}` : paths));
-
-  const handleSend = useCallback(() => {
-    if (attach.uploading) return;
-    const uploaded = attach.takeUploaded();
-    const body = appendFilesToBody(draft, uploaded);
-    if (!body) return;
-    clearDraft();
-    onClose();
-    void actions.say(postId, parentId, body);
-  }, [actions, attach, clearDraft, draft, onClose, parentId, postId]);
-
-  return (
-    <li>
-      <Writer
-        kind="reply"
-        face={bossFace(t)}
-        value={draft}
-        placeholder={t.post.replyPlaceholder}
-        sendLabel={t.post.send}
-        autoFocus
-        files={attach.files}
-        attachLabel={t.post.attachLabel}
-        onFiles={attach.onFiles}
-        onChange={setDraft}
-        onSend={handleSend}
-        onEscape={onClose}
-      />
-    </li>
-  );
-}
-
-/** Inline writer opened by 「另开一帖」 on any comment: may be sent empty; reader stays on this post. */
-function InlineSplitWriter({
-  projectId,
-  postId,
-  commentId,
-  t,
-  onClose,
-}: {
-  projectId: Id;
-  postId: Id;
-  commentId: Id;
-  t: Text;
-  onClose: () => void;
-}) {
-  const actions = useActions();
-  const [draft, setDraft] = useState("");
-  const attach = useAttachments((paths) => setDraft((prev) => (prev ? `${prev} ${paths}` : paths)));
-
-  const handleSend = useCallback(() => {
-    if (attach.uploading) return;
-    const uploaded = attach.takeUploaded();
-    const body = appendFilesToBody(draft, uploaded);
-    const origin: Origin = { post: postId, comment: commentId };
-    setDraft("");
-    onClose();
-    void actions.split(projectId, body, origin).catch(() => {
-      // refused split leaves current post intact
-    });
-  }, [actions, attach, commentId, draft, onClose, postId, projectId]);
-
-  return (
-    <li>
-      <Writer
-        kind="reply"
-        face={bossFace(t)}
-        value={draft}
-        placeholder={t.post.splitPlaceholder}
-        sendLabel={t.post.split}
-        autoFocus
-        allowEmpty
-        files={attach.files}
-        attachLabel={t.post.attachLabel}
-        onFiles={attach.onFiles}
-        onChange={setDraft}
-        onSend={handleSend}
-        onEscape={onClose}
-      />
-    </li>
-  );
-}
-
-/** Free-text answer writer embedded inside an open `Ask` block. */
-function QuestionAnswerWriter({ postId, questionId, t }: { postId: Id; questionId: Id; t: Text }) {
-  const actions = useActions();
-  const [draft, setDraft, clearDraft] = useDraft(replyDraftKey(postId, questionId));
-  const attach = useAttachments((paths) => setDraft(draft ? `${draft} ${paths}` : paths));
-
-  const handleSend = useCallback(() => {
-    if (attach.uploading) return;
-    const uploaded = attach.takeUploaded();
-    const body = appendFilesToBody(draft, uploaded);
-    if (!body) return;
-    clearDraft();
-    void actions.answer(questionId, null, body).catch(() => {
-      // handled if question closed meanwhile
-    });
-  }, [actions, attach, clearDraft, draft, questionId]);
-
-  return (
-    <Writer
-      kind="reply"
-      face={bossFace(t)}
-      value={draft}
-      placeholder={t.post.answerPlaceholder}
-      sendLabel={t.post.send}
-      files={attach.files}
-      attachLabel={t.post.attachLabel}
-      onFiles={attach.onFiles}
-      onChange={setDraft}
-      onSend={handleSend}
-    />
-  );
-}
-
-/** Reply writer at the bottom of an open `Work` plate; answers that piece's comment with its own draft. */
-function WorkReplyWriter({ postId, workId, t }: { postId: Id; workId: Id; t: Text }) {
-  const actions = useActions();
-  const [draft, setDraft, clearDraft] = useDraft(replyDraftKey(postId, workId));
-  const attach = useAttachments((paths) => setDraft(draft ? `${draft} ${paths}` : paths));
-
-  const handleSend = useCallback(() => {
-    if (attach.uploading) return;
-    const uploaded = attach.takeUploaded();
-    const body = appendFilesToBody(draft, uploaded);
-    if (!body) return;
-    clearDraft();
-    void actions.say(postId, workId, body);
-  }, [actions, attach, clearDraft, draft, postId, workId]);
-
-  return (
-    <Writer
-      kind="reply"
-      face={bossFace(t)}
-      value={draft}
-      placeholder={t.work.replyPlaceholder}
-      sendLabel={t.post.send}
-      files={attach.files}
-      attachLabel={t.post.attachLabel}
-      onFiles={attach.onFiles}
-      onChange={setDraft}
-      onSend={handleSend}
-    />
-  );
-}
-
 function PendingSaid({
   pending,
   memberNames,
@@ -674,7 +502,6 @@ interface CommentNodeProps {
   onExpandHidden: (hiddenIds: readonly Id[]) => void;
   onToggleWriter: (id: Id, mode: "reply" | "split") => void;
   onCloseWriter: () => void;
-  onAnswerOption: (questionId: Id, optionIndex: number) => void;
   onRetry: (key: string) => void;
   t: Text;
 }
@@ -696,15 +523,16 @@ const CommentNode = memo(function CommentNode({
   onExpandHidden,
   onToggleWriter,
   onCloseWriter,
-  onAnswerOption,
   onRetry,
   t,
 }: CommentNodeProps) {
+  const actions = useActions();
   const comment = useComment(commentId);
   const author = useMember(comment?.author ?? null);
   const childIds = useChildCommentIds(post.id, commentId);
   const question = useQuestion(commentId);
   const splitPostIds = useSplitFromComment(commentId);
+  const [pickError, setPickError] = useState<Refusal | null>(null);
 
   const handleReplyClick = useCallback(() => {
     onToggleWriter(commentId, "reply");
@@ -716,9 +544,28 @@ const CommentNode = memo(function CommentNode({
 
   const handlePickOption = useCallback(
     (at: number) => {
-      if (question) onAnswerOption(question.id, at);
+      if (!question) return;
+      setPickError(null);
+      void actions.answer(question.id, at, null).catch((err) => {
+        setPickError(err instanceof RefusedError ? err.code : "conflict");
+      });
     },
-    [onAnswerOption, question],
+    [actions, question],
+  );
+
+  const handleReplySubmit = useCallback(
+    (body: string) => actions.say(post.id, commentId, body),
+    [actions, commentId, post.id],
+  );
+
+  const handleSplitSubmit = useCallback(
+    (body: string) => actions.split(projectId, body, { post: post.id, comment: commentId }),
+    [actions, commentId, post.id, projectId],
+  );
+
+  const handleAnswerTextSubmit = useCallback(
+    (body: string) => (question ? actions.answer(question.id, null, body) : Promise.resolve()),
+    [actions, question],
   );
 
   if (!comment) return null;
@@ -783,7 +630,6 @@ const CommentNode = memo(function CommentNode({
             onExpandHidden={onExpandHidden}
             onToggleWriter={onToggleWriter}
             onCloseWriter={onCloseWriter}
-            onAnswerOption={onAnswerOption}
             onRetry={onRetry}
             t={t}
           />
@@ -791,15 +637,37 @@ const CommentNode = memo(function CommentNode({
         {pendingHere.map((p) => (
           <PendingSaid key={p.key} pending={p} memberNames={memberNames} mdEnv={mdEnv} t={t} onRetry={onRetry} />
         ))}
-        {isReplyingHere && <InlineReplyWriter postId={post.id} parentId={commentId} t={t} onClose={onCloseWriter} />}
+        {isReplyingHere && (
+          <li>
+            <Composer
+              kind="reply"
+              draftKey={replyDraftKey(post.id, commentId)}
+              placeholder={t.post.replyPlaceholder}
+              sendLabel={t.post.send}
+              autoFocus
+              optimistic
+              onSubmit={handleReplySubmit}
+              onSubmitted={onCloseWriter}
+              onEscape={onCloseWriter}
+              t={t}
+            />
+          </li>
+        )}
         {isSplittingHere && (
-          <InlineSplitWriter
-            projectId={projectId}
-            postId={post.id}
-            commentId={commentId}
-            t={t}
-            onClose={onCloseWriter}
-          />
+          <li>
+            <Composer
+              kind="reply"
+              draftKey={null}
+              placeholder={t.post.splitPlaceholder}
+              sendLabel={t.post.split}
+              autoFocus
+              allowEmpty
+              onSubmit={handleSplitSubmit}
+              onSubmitted={onCloseWriter}
+              onEscape={onCloseWriter}
+              t={t}
+            />
+          </li>
         )}
       </>
     );
@@ -807,7 +675,7 @@ const CommentNode = memo(function CommentNode({
 
   const showAsk = isOpenQuestion || (question?.state === "answered" && question.picked !== null);
   let extraNode: ReactNode = undefined;
-  if (showAsk || splitPostIds.length > 0) {
+  if (showAsk || pickError || splitPostIds.length > 0) {
     extraNode = (
       <>
         {showAsk && question && (
@@ -817,11 +685,21 @@ const CommentNode = memo(function CommentNode({
             picked={question.picked !== null ? { at: question.picked, label: t.post.picked } : undefined}
             closed={!isOpenQuestion}
             writer={
-              isOpenQuestion ? <QuestionAnswerWriter postId={post.id} questionId={question.id} t={t} /> : undefined
+              isOpenQuestion ? (
+                <Composer
+                  kind="reply"
+                  draftKey={replyDraftKey(post.id, question.id)}
+                  placeholder={t.post.answerPlaceholder}
+                  sendLabel={t.post.send}
+                  onSubmit={handleAnswerTextSubmit}
+                  t={t}
+                />
+              ) : undefined
             }
             onPick={handlePickOption}
           />
         )}
+        {pickError && <p role="alert">{t.refusal[pickError]}</p>}
         {splitPostIds.map((spId) => (
           <RelatedPostLink key={spId} projectId={projectId} postId={spId} why={t.post.splitWhy} t={t} />
         ))}
@@ -891,7 +769,6 @@ function WorkBody({
   commentWriter,
   onToggleWriter,
   onCloseWriter,
-  onAnswerOption,
   onRetry,
   t,
 }: {
@@ -909,10 +786,10 @@ function WorkBody({
   commentWriter: CommentWriterTarget | null;
   onToggleWriter: (id: Id, mode: "reply" | "split") => void;
   onCloseWriter: () => void;
-  onAnswerOption: (questionId: Id, optionIndex: number) => void;
   onRetry: (key: string) => void;
   t: Text;
 }) {
+  const actions = useActions();
   const subtreeIds = useMemo(() => collectSubtreeIds(workId, index.childrenByParent), [workId, index.childrenByParent]);
 
   const pinnedIds = useMemo(() => {
@@ -957,6 +834,11 @@ function WorkBody({
     [index.childrenByParent],
   );
 
+  const handleWorkReplySubmit = useCallback(
+    (body: string) => actions.say(post.id, workId, body),
+    [actions, post.id, workId],
+  );
+
   return (
     <>
       <Tree>
@@ -977,12 +859,19 @@ function WorkBody({
           onExpandHidden={handleExpandHidden}
           onToggleWriter={onToggleWriter}
           onCloseWriter={onCloseWriter}
-          onAnswerOption={onAnswerOption}
           onRetry={onRetry}
           t={t}
         />
       </Tree>
-      <WorkReplyWriter postId={post.id} workId={workId} t={t} />
+      <Composer
+        kind="reply"
+        draftKey={replyDraftKey(post.id, workId)}
+        placeholder={t.work.replyPlaceholder}
+        sendLabel={t.post.send}
+        optimistic
+        onSubmit={handleWorkReplySubmit}
+        t={t}
+      />
     </>
   );
 }
@@ -1006,7 +895,6 @@ const WorkItem = memo(function WorkItem({
   onToggle,
   onToggleWriter,
   onCloseWriter,
-  onAnswerOption,
   onRetry,
   t,
 }: {
@@ -1028,7 +916,6 @@ const WorkItem = memo(function WorkItem({
   onToggle: (workId: Id) => void;
   onToggleWriter: (id: Id, mode: "reply" | "split") => void;
   onCloseWriter: () => void;
-  onAnswerOption: (questionId: Id, optionIndex: number) => void;
   onRetry: (key: string) => void;
   t: Text;
 }) {
@@ -1083,7 +970,6 @@ const WorkItem = memo(function WorkItem({
           commentWriter={commentWriter}
           onToggleWriter={onToggleWriter}
           onCloseWriter={onCloseWriter}
-          onAnswerOption={onAnswerOption}
           onRetry={onRetry}
           t={t}
         />
@@ -1120,8 +1006,6 @@ function PostContent({
   const jumpSeq = useJumpSeq();
   const [storedOpenWorks, setStoredOpenWorks] = useOpenWorks(postId);
 
-  const [endDraft, setEndDraft, clearEndDraft] = useDraft(postDraftKey(postId));
-  const endAttach = useAttachments((paths) => setEndDraft(endDraft ? `${endDraft} ${paths}` : paths));
   const [commentWriter, setCommentWriter] = useState<CommentWriterTarget | null>(null);
   const [litId, setLitId] = useState<Id | null>(null);
   const [actionError, setActionError] = useState<Refusal | null>(null);
@@ -1376,24 +1260,7 @@ function PostContent({
     setCommentWriter(null);
   }, []);
 
-  const handleAnswerOption = useCallback(
-    (questionId: Id, optionIndex: number) => {
-      setActionError(null);
-      void actions.answer(questionId, optionIndex, null).catch((err) => {
-        if (err instanceof RefusedError) setActionError(err.code);
-      });
-    },
-    [actions],
-  );
-
-  const handleSendEnd = useCallback(() => {
-    if (endAttach.uploading) return;
-    const uploaded = endAttach.takeUploaded();
-    const body = appendFilesToBody(endDraft, uploaded);
-    if (!body) return;
-    clearEndDraft();
-    void actions.say(postId, null, body);
-  }, [actions, clearEndDraft, endAttach, endDraft, postId]);
+  const handleEndSubmit = useCallback((body: string) => actions.say(postId, null, body), [actions, postId]);
 
   const handleBack = useCallback(() => {
     leavePost(projectId);
@@ -1529,7 +1396,6 @@ function PostContent({
                     onToggle={handleToggleWork}
                     onToggleWriter={handleToggleWriter}
                     onCloseWriter={handleCloseWriter}
-                    onAnswerOption={handleAnswerOption}
                     onRetry={actions.retry}
                     t={t}
                   />
@@ -1569,7 +1435,6 @@ function PostContent({
                       onExpandHidden={handleExpandHidden}
                       onToggleWriter={handleToggleWriter}
                       onCloseWriter={handleCloseWriter}
-                      onAnswerOption={handleAnswerOption}
                       onRetry={actions.retry}
                       t={t}
                     />
@@ -1607,18 +1472,14 @@ function PostContent({
           <Empty>{t.post.noComments}</Empty>
         )}
 
-        {endAttach.error && <p role="alert">{endAttach.error}</p>}
-        <Writer
+        <Composer
           kind="end"
-          face={bossFace(t)}
-          value={endDraft}
+          draftKey={postDraftKey(postId)}
           placeholder={t.post.endPlaceholder}
           sendLabel={t.post.send}
-          files={endAttach.files}
-          attachLabel={t.post.attachLabel}
-          onFiles={endAttach.onFiles}
-          onChange={setEndDraft}
-          onSend={handleSendEnd}
+          optimistic
+          onSubmit={handleEndSubmit}
+          t={t}
         />
       </PostLayout>
     </Page>

@@ -9,7 +9,7 @@ import { Connection } from "../connection.ts";
 import { clearDraft, postDraftKey, replyDraftKey, startDraftKey } from "../drafts.ts";
 import { bossFace, getText, openPost, RuntimeProvider, Store } from "../hooks.tsx";
 import { _resetRouteForTests } from "../route.ts";
-import { Home } from "./Home.tsx";
+import { _resetHomeSearchForTests, Home } from "./Home.tsx";
 import { Post } from "./Post.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,6 +64,14 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         }
       }
       return new Response(JSON.stringify(hits), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+
+    if (parsed.pathname === "/file") {
+      const name = parsed.searchParams.get("name") ?? "file.txt";
+      return new Response(JSON.stringify({ id: 99, name, size: 12 }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -305,6 +313,7 @@ describe("Home and Post pages (Step 3)", () => {
     document.body.appendChild(host);
     root = createRoot(host);
     localStorage.clear();
+    _resetHomeSearchForTests();
     _resetRouteForTests({ page: "home", project: 1 });
   });
 
@@ -411,6 +420,105 @@ describe("Home and Post pages (Step 3)", () => {
       setInputValue(searchInput, "");
     });
     expect(host.querySelectorAll("[data-home] > section").length).toBe(3);
+
+    // Search query is remembered per project when leaving Home and coming back
+    await act(async () => {
+      setInputValue(searchInput, "微信");
+    });
+    await waitFor(() => host.querySelectorAll("button.hit").length > 0);
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+    expect((host.querySelector("input.search") as HTMLInputElement).value).toBe("微信");
+    await waitFor(() => host.querySelectorAll("button.hit").length > 0);
+  });
+
+  it("keeps text and attachments next to the writer when split or question answer is refused, and shows option error beside the question", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection } = createMockTransport(store, { refuseFirst: true });
+    clearDraft(replyDraftKey(1, 6));
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const t = getText();
+    // 1. Refused option pick on Question #6 shows error right inside #c6, NOT in PostHead
+    const askOpt0 = host.querySelector("#c6 .ask .options > button") as HTMLButtonElement;
+    await act(async () => {
+      askOpt0.click();
+    });
+    await waitFor(() => host.querySelector('#c6 [role="alert"]') !== null);
+    expect(host.querySelector('#c6 [role="alert"]')?.textContent).toBe(t.refusal.invalid);
+    expect(host.querySelector('[data-post] > article > header [role="alert"]')).toBeNull();
+
+    // 2. Refused split keeps typed text, uploaded attachment, stays open, shows error beside the split writer, and succeeds on retry
+    const store2 = new Store();
+    store2.applySync(structuredClone(postFixture) as Sync);
+    const { connection: conn2 } = createMockTransport(store2, { refuseFirst: true });
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store: store2, connection: conn2, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const c8SplitBtn = [...host.querySelectorAll("#c8 header button")].find(
+      (b) => b.textContent === t.post.split,
+    ) as HTMLButtonElement;
+    await act(async () => {
+      c8SplitBtn.click();
+    });
+    const splitLi = host.querySelector("#c8 ~ ul > li:last-child")!;
+    const fileInput = splitLi.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["hello"], "note.txt", { type: "text/plain" });
+    Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitFor(
+      () => splitLi.textContent?.includes("note.txt") === true && !splitLi.textContent.includes(t.post.uploading),
+    );
+
+    const splitTa = splitLi.querySelector("textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      setInputValue(splitTa, "保留这段分帖说明");
+    });
+    await act(async () => {
+      splitTa.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    // First attempt refused -> text, attachment, writer, and local alert all remain
+    await waitFor(() => splitLi.querySelector('[role="alert"]') !== null);
+    expect(splitLi.querySelector('[role="alert"]')?.textContent).toBe(t.refusal.invalid);
+    expect(splitTa.value).toBe("保留这段分帖说明");
+    expect(splitLi.textContent).toContain("note.txt");
+
+    // Second attempt succeeds -> closes writer and appends the new split PostLink under #c8
+    await act(async () => {
+      splitTa.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await waitFor(() => store2.getSplitsFromComment(8).length === 1);
+    expect(host.querySelector('#c8 ~ ul [data-writer="reply"]')).toBeNull();
+    const splitPost = store2.getPost(store2.getSplitsFromComment(8)[0])!;
+    expect(splitPost.body).toContain("保留这段分帖说明");
+    expect(splitPost.body).toContain("[note.txt](quattro:file/99)");
   });
 
   it("posts from Home, guards IME and Shift+Enter, handles solved state, and retries refused writes", async () => {

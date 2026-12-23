@@ -99,6 +99,15 @@ export interface MarkdownProps {
   onOpenFile?: (id: Id, name: string) => void;
 }
 
+function textContent(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textContent).join("");
+  if (node && typeof node === "object" && "props" in node) {
+    return textContent((node as { props?: { children?: ReactNode } }).props?.children);
+  }
+  return "";
+}
+
 function renderBody(p: MarkdownProps): ReactNode {
   const fast = tryFastParagraph(p.body, p.members, p.youLabel);
   if (fast !== null) return fast;
@@ -117,11 +126,11 @@ function renderBody(p: MarkdownProps): ReactNode {
         if (href.startsWith("post:")) {
           const n = Number(href.slice(5));
           const title = p.postTitles?.get(n);
-          const tooltip = title ? `#${n} ${title}` : `#${n}`;
+          if (title === undefined) return <>{children}</>;
           return (
             <a
               href={p.projectId ? `/${p.projectId}/${n}` : `#${n}`}
-              title={tooltip}
+              title={`#${n} ${title}`}
               onClick={(e) => {
                 if (!p.onOpenPost) return;
                 e.preventDefault();
@@ -135,7 +144,7 @@ function renderBody(p: MarkdownProps): ReactNode {
         if (href.startsWith("quattro:file/")) {
           const id = Number(href.slice(13));
           const url = p.fileUrl?.(id) ?? href;
-          const label = typeof children === "string" ? children : `file-${id}`;
+          const label = textContent(children).trim() || `file-${id}`;
           return (
             <a
               href={url}
