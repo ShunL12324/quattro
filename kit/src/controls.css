@@ -21,6 +21,33 @@
   opacity: 1;
 }
 
+/* A change of read state never shifts a name or a tree wire. */
+:is(.post-row, .work-head, .said > article) > .avatar {
+  position: relative;
+}
+
+:where(.post-row, .work-head, .said > article) > .avatar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 5px;
+  height: 5px;
+  background: var(--link);
+  box-shadow: 0 0 0 1px var(--base);
+  border-radius: 50%;
+  opacity: 0;
+  scale: 0;
+  transition:
+    opacity var(--speed) var(--ease),
+    scale var(--speed) var(--ease);
+}
+
+:is([data-news="true"], [data-fresh="true"]) > .avatar::after {
+  opacity: 1;
+  scale: 1;
+}
+
 button,
 textarea {
   padding: 0;

@@ -75,11 +75,14 @@ export function Writer(p: {
   sendLabel: string;
   face?: Face;
   autoFocus?: boolean;
+  /** A split can use the original comment without further words. */
+  allowEmpty?: boolean;
   onChange: (value: string) => void;
   onSend: () => void;
   onEscape?: () => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const canSend = p.allowEmpty || !!p.value.trim();
   useLayoutEffect(() => {
     const el = input.current;
     if (!el || globalThis.CSS?.supports?.("field-sizing", "content")) return;
@@ -102,10 +105,10 @@ export function Writer(p: {
           if (e.key === "Escape") p.onEscape?.();
           if (e.key !== "Enter" || e.shiftKey) return;
           e.preventDefault();
-          if (p.value.trim()) p.onSend();
+          if (canSend) p.onSend();
         }}
       />
-      <Button tone="primary" disabled={!p.value.trim()} onClick={p.onSend}>
+      <Button tone="primary" disabled={!canSend} onClick={p.onSend}>
         {p.sendLabel}
       </Button>
     </div>

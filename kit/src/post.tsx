@@ -83,8 +83,12 @@ export function Said(p: {
             <time className="clip" title={p.time}>
               {p.time}
             </time>
-            {p.split && <Button onClick={p.split.onClick}>{p.split.label}</Button>}
-            {p.reply && <Button onClick={p.reply.onClick}>{p.reply.label}</Button>}
+            {(p.split || p.reply) && (
+              <span className="comment-actions">
+                {p.split && <Button onClick={p.split.onClick}>{p.split.label}</Button>}
+                {p.reply && <Button onClick={p.reply.onClick}>{p.reply.label}</Button>}
+              </span>
+            )}
           </header>
           {p.children}
           {p.extra}

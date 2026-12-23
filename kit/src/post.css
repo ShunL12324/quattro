@@ -152,27 +152,35 @@
 
 .said header {
   min-height: 20px;
+  flex-wrap: wrap;
 }
 
 .said time {
   font-variant-numeric: tabular-nums;
 }
 
-.said header .button {
-  opacity: 0;
+.comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   margin-left: auto;
-  min-height: 20px;
-  padding: 0 var(--u3);
-  font: var(--meta);
+  opacity: 0;
   transition: opacity var(--speed) var(--ease);
 }
 
-.said > article:is(:hover, :focus-within) .button {
+.comment-actions .button {
+  max-width: 100%;
+  min-height: 20px;
+  padding: 0 var(--u3);
+  font: var(--meta);
+}
+
+.said > article:is(:hover, :focus-within) .comment-actions {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .said header .button {
+  .comment-actions {
     opacity: 1;
   }
 }
