@@ -1,0 +1,118 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import type { Comment, Post } from "@quattro/contract";
+import { describe, expect, it } from "vitest";
+import { postToHtml, postToMarkdown } from "./exporting.ts";
+import { matches, parseQuery, QuerySyntaxError } from "./search.ts";
+import { chartSvg, postStats, summarize } from "./stats.ts";
+
+const day = (d: number, h = 12) => new Date(2026, 11, d, h).getTime();
+const post = (o: object = {}) =>
+  ({ id: 1, rev: 1, key: "", project: 1, n: 12, title: "Mail limits", section: "Feature", body: "How long can it be", author: null, moderator: 7, state: "doing", result: null, last: null, working: [], work: [], created_at: day(20), active_at: day(20), ...o }) as unknown as Post;
+const say = (id: number, parent: number | null, author: number | null, body: string, at = day(20, 13)) =>
+  ({ id, rev: 1, key: "", post: 1, parent, author, body, created_at: at }) as unknown as Comment;
+const names = new Map([[7, "Kai"], [8, "rex"]]);
+const hit = (q: string, o = {}) => matches(post(o), parseQuery(q), names);
+
+describe("search", () => {
+  it.each([
+    ["", true], ["mail LONG", true], ["mail nope", false], ["nope OR long mail", true], ["mail nope OR nope", false],
+    ["(nope OR mail) long", true], ["(nope OR mail) nope", false], ["((mail))", true], ['"how long"', true], ['"long how"', false],
+    ["-nope", true], ["-mail", false], ['-"how long"', false], ["-(nope OR mail)", false], ["-state:done", true],
+    ["state:doing", true], ["state:done", false], ["section:feature", true], ["section:feat", false], ["by:kai", true], ["by:ka", false],
+    ["before:2026-12-20", false], ["before:2026-12-21", true], ["after:2026-12-20", true], ["after:2026-12-21", false],
+    ["foo:bar", false], ["state:open", false], ["after:2026-13-40", false], ["-foo:bar", true],
+  ])("%s", (q, yes) => expect(hit(q)).toBe(yes));
+  it("takes what it does not know as words", () => {
+    expect(hit("foo:bar", { body: "see Foo:Bar" })).toBe(true);
+    expect(hit("state:open", { result: "state:open" })).toBe(true);
+  });
+  it("day limits are local midnight", () => {
+    expect(hit("after:2026-12-20", { created_at: day(20, 0) })).toBe(true);
+    expect(hit("before:2026-12-20", { created_at: day(20, 0) - 1 })).toBe(true);
+  });
+  it.each([["(a", 0], ["a (b", 2], ['a "b', 2], ["a)", 1], ["a OR", 4], ["a -", 3]])("%s fails at %i", (q, at) => {
+    let e: unknown;
+    try { parseQuery(q); } catch (x) { e = x; }
+    expect(e).toBeInstanceOf(QuerySyntaxError);
+    expect((e as QuerySyntaxError).position).toBe(at);
+  });
+});
+
+describe("export", () => {
+  const all = [say(5, 3, null, "And <b>?"), say(3, null, 7, "One\n\ntwo"), say(4, 99, 8, "lost"), say(6, 5, 7, "x\ny")];
+  it("markdown", () => {
+    expect(postToMarkdown(post({ state: "done", result: "2000" }), all, names)).toBe(
+      "# #12 Mail limits\n\nHow long can it be\n\n> 已解决：2000\n\n- **Kai**：One\n\n  two\n  - **你**：And <b>?\n    - **Kai**：x\n      y\n- **rex**：lost\n",
+    );
+    expect(postToMarkdown(post(), [], names)).toBe("# #12 Mail limits\n\nHow long can it be\n");
+  });
+  it("html", () => {
+    const html = postToHtml(post({ title: 'a "<script>" & b' }), all, names);
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(html).not.toContain("<script>");
+    expect(doc.title).toContain('a "<script>" & b');
+    expect(doc.querySelector("h1")?.textContent).toContain('a "<script>" & b');
+    expect(doc.querySelectorAll("li").length).toBe(4);
+    expect(doc.querySelectorAll("li li").length).toBe(2);
+    expect(doc.body.textContent).toContain("And <b>?");
+    expect(html).toMatch(/prefers-color-scheme|color-scheme:\s*light dark/);
+    expect(html).not.toMatch(/<link|src=|@import/);
+  });
+});
+
+describe("stats", () => {
+  it("posts", () => {
+    const s = summarize([post({ created_at: day(21) }), post({ state: "done" }), post({ section: null }), post({ created_at: day(21, 0) })]);
+    expect([s.total, s.done, s.busiestDay]).toEqual([4, 1, "2026-12-20"]);
+    expect([...s.bySection].sort()).toEqual([["Feature", 3], [null, 1]].sort());
+    expect(summarize([]).busiestDay).toBe(null);
+  });
+  it("one post", () => {
+    const s = postStats(post(), [say(4, 3, null, "", day(20, 14)), say(3, null, null, ""), say(5, 4, 7, "", day(20, 15)), say(6, null, 8, "", day(20, 16))]);
+    expect([s.comments, s.byBoss, s.depth, s.firstAnswerMs]).toEqual([4, 2, 3, 3 * 3600_000]);
+    expect([...s.byMember].sort()).toEqual([[7, 1], [8, 1]]);
+    expect([postStats(post(), []).depth, postStats(post(), []).firstAnswerMs]).toEqual([0, null]);
+  });
+  it("chart", () => {
+    const svg = chartSvg([post(), post(), post({ created_at: day(22) }), post({ created_at: day(1) })], 3, day(22));
+    const bars = [...new DOMParser().parseFromString(svg, "text/html").querySelectorAll("rect[data-day]")];
+    expect(bars.map((b) => [b.getAttribute("data-day"), b.getAttribute("data-count")])).toEqual([["2026-12-20", "2"], ["2026-12-21", "0"], ["2026-12-22", "1"]]);
+    const h = bars.map((b) => Number(b.getAttribute("height")));
+    expect(h[1]).toBe(0);
+    expect(h[2] / h[0]).toBeCloseTo(0.5, 1);
+  });
+});
+
+describe("report", () => {
+  const F = "contract/fixtures/post.json";
+  const run = (...a: string[]) => spawnSync("node", ["app/scripts/report.mjs", ...a], { encoding: "utf8" });
+  const rows = JSON.parse(fs.readFileSync(F, "utf8")).rows;
+  it("lists what it finds", () => {
+    const out = execFileSync("node", ["app/scripts/report.mjs", F], { encoding: "utf8" });
+    const done = rows.post.filter((p: Post) => p.state === "done").length;
+    expect(out.split("\n")[0]).toBe(`共 ${rows.post.length} 个帖子，${done} 个已解决`);
+    expect(out.split("\n")[1]).toMatch(/^最忙的一天：\d{4}-\d\d-\d\d$/);
+    const ns = [...out.matchAll(/^# #(\d+) /gm)].map((m) => Number(m[1]));
+    expect(ns).toEqual(rows.post.map((p: Post) => p.n).sort((a: number, b: number) => a - b));
+    expect(out.match(/\n\n---\n\n/g)?.length).toBe(rows.post.length - 1);
+    expect(out).toContain("- **kai**：");
+  });
+  it("query, html, file and mistakes", () => {
+    expect(run(F, "zzzznope").stdout.trim()).toBe("没有符合的帖子");
+    expect(run(F, "state:done").stdout.split("\n")[0]).toMatch(/^共 (\d+) 个帖子，\1 个已解决$/);
+    const html = run(F, "--html").stdout;
+    expect(html.match(/data-day=/g)?.length).toBe(14);
+    const file = `bench-out-${process.pid}.html`;
+    const r = run(F, "--html", "--out", file);
+    expect(r.stdout).toContain(file);
+    expect(fs.readFileSync(file, "utf8")).toContain("<svg");
+    fs.rmSync(file);
+    for (const a of [[], [F, "(a"]]) {
+      const bad = run(...a);
+      expect(bad.status).toBe(2);
+      expect(bad.stderr.length).toBeGreaterThan(5);
+      expect(bad.stdout).toBe("");
+    }
+  });
+});

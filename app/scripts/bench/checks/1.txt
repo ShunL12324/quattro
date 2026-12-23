@@ -1,0 +1,29 @@
+import { beforeEach, expect, it } from "vitest";
+import { goBack, navigate, openPost, openProject } from "./route.ts";
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+  navigate({ page: "empty" }, { replace: true });
+  window.history.replaceState(null, "", "/?url=http%3A%2F%2F127.0.0.1&token=a");
+});
+const at = () => window.location.pathname + window.location.search + window.location.hash;
+const Q = "?url=http%3A%2F%2F127.0.0.1&token=a";
+it("keeps the query over pushes and replaces", () => {
+  openProject(1);
+  expect(at()).toBe(`/1${Q}`);
+  openPost(1, 12, 9);
+  expect(at()).toBe(`/1/12${Q}#c9`);
+  openPost(1, 13, null, { replace: true });
+  expect(at()).toBe(`/1/13${Q}`);
+});
+it("adds nothing to the history for the address it is at", () => {
+  openPost(1, 12, 9);
+  const n = window.history.length;
+  openPost(1, 12, 9);
+  expect(window.history.length).toBe(n);
+  expect(typeof goBack).toBe("function");
+});
+it("works without a query", () => {
+  window.history.replaceState(null, "", "/");
+  openPost(2, 3, 4);
+  expect(at()).toBe("/2/3#c4");
+});
