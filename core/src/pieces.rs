@@ -99,6 +99,9 @@ impl Pieces {
         if key.is_empty() {
             return Err(refuse(Refusal::Invalid, "no key"));
         }
+        if let Act::Move { project, path } = &request.act {
+            return self.relocate(store, who, *project, path, key);
+        }
         if let Act::Place { post } = &request.act {
             return self.place(store, who, post.0, key);
         }
@@ -193,6 +196,65 @@ impl Pieces {
                 })
             }
         }
+    }
+
+    fn relocate(&self, store: &Store, who: Who, id: Id, path: &str, key: &str) -> Result<Did, Error> {
+        if who != Who::Boss {
+            return Err(refuse(Refusal::NotAllowed, "only the boss can move a project"));
+        }
+        let project =
+            store.write(|tx| tx.project(id.0))?.ok_or_else(|| refuse(Refusal::NotFound, "no such project"))?;
+        let lane = self.project(&project.path);
+        let _only = lock(&lane);
+        store.write(|tx| {
+            if let Some(did) = tx.answered(key)? {
+                return Ok(did);
+            }
+            let (name, path) = flow::folder(path)?;
+            let current = tx.project(id.0)?.ok_or_else(|| refuse(Refusal::NotFound, "no such project"))?;
+            if current.path != project.path {
+                return Err(refuse(Refusal::Conflict, "the project was moved while choosing a folder"));
+            }
+            if tx.projects()?.iter().any(|p| p.id != id && flow::same_folder(&p.path, &path)) {
+                return Err(refuse(Refusal::Conflict, "another project already uses this folder"));
+            }
+            let old = Path::new(&current.path);
+            if !flow::same_folder(&current.path, &path) && old.is_dir() && tx.folder_matches(id, old)? {
+                return Err(refuse(Refusal::Conflict, "the original project folder is still present"));
+            }
+            let dir = Path::new(&path);
+            if dir.starts_with(&self.folder) || !tx.folder_matches(id, dir)? {
+                return Err(refuse(Refusal::Conflict, "choose the original project folder at its new location"));
+            }
+            let folders = tx.folders_of(id)?;
+            if !folders.is_empty() {
+                let wrong = |why| refuse(Refusal::Conflict, format!("cannot reconnect the project's work: {why}"));
+                let inside = git::inside(dir).map_err(|e| wrong(e.to_string()))?;
+                let registered = git::worktrees(dir).map_err(|e| wrong(e.to_string()))?;
+                for (folder, branch) in &folders {
+                    let top = self.top(Some(folder)).ok_or_else(|| wrong(format!("unknown worktree {folder}")))?;
+                    if !flow::same_folder(folder, &shown(&top, &inside)) {
+                        return Err(wrong("choose the original project's folder inside the repository".into()));
+                    }
+                    let real = std::fs::canonicalize(&top).ok().map(|p| crate::model::plain_path(&p));
+                    let top_name = slashes(real.as_deref().map_or(&top, Path::new));
+                    if !registered.iter().any(|(p, b)| flow::same_folder(p, &top_name) && b == branch) {
+                        return Err(wrong(format!(
+                            "this repository has no worktree for {branch} at {}",
+                            top.display()
+                        )));
+                    }
+                }
+                git::repair(dir).map_err(|e| wrong(e.to_string()))?;
+            }
+            if !current.missing && !flow::same_folder(&current.path, &path) {
+                tx.set_missing(id, true)?;
+            }
+            tx.move_project(id, &name, &path)?;
+            let did = Did { rev: tx.rev, id };
+            tx.answer(key, did.clone())?;
+            Ok(did)
+        })
     }
 
     /// A piece that is done goes where the others of its post are. Lines that another one changed too are for its
@@ -512,6 +574,13 @@ impl Pieces {
         let project = self.project(&whole.project);
         let _only = lock(&project);
         let dir = Path::new(&whole.project);
+        if !dir.is_dir()
+            || store
+                .write(|tx| tx.whole(whole.post))?
+                .is_none_or(|now| now.project != whole.project || now.folder != whole.folder)
+        {
+            return Ok(());
+        }
         self.clear(dir, whole.folder.as_deref(), "Left when the post was solved")?;
         let there = git::has_branch(dir, &whole.branch)?;
         if there && !git::is_in(dir, &whole.branch, &whole.into)? {
@@ -527,6 +596,13 @@ impl Pieces {
         let project = self.project(&tree.project);
         let _only = lock(&project);
         let dir = Path::new(&tree.project);
+        if !dir.is_dir()
+            || store
+                .write(|tx| tx.tree(tree.work))?
+                .is_none_or(|now| now.project != tree.project || now.folder != tree.folder)
+        {
+            return Ok(());
+        }
         self.clear(dir, tree.folder.as_deref(), "Left when the piece ended")?;
         let empty = !tree.dropped && git::has_branch(dir, &tree.branch)? && git::is_in(dir, &tree.branch, &tree.into)?;
         if empty {
@@ -596,9 +672,12 @@ mod tests {
         fn does(&self, who: Who, act: Act) -> Result<Id, Refused> {
             let request = Request { key: random(), act };
             let did = match request.act {
-                Act::Branch { .. } | Act::Place { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
-                    self.pieces.act(&self.store, who, &request)
-                }
+                Act::Move { .. }
+                | Act::Branch { .. }
+                | Act::Place { .. }
+                | Act::Done { .. }
+                | Act::Merge { .. }
+                | Act::Solve { .. } => self.pieces.act(&self.store, who, &request),
                 _ => flow::act(&self.store, who, &request),
             };
             match did {
@@ -663,6 +742,38 @@ mod tests {
         fn tidy(&self) {
             self.pieces.tidy(&self.store, &self.pieces.untidy(&self.store).unwrap());
         }
+    }
+
+    #[test]
+    fn moving_a_repository_reconnects_the_whole_post_and_its_dirty_piece() {
+        let b = bench(Some("app"));
+        let (work, owner) = b.piece("kai");
+        b.does(owner, Act::Branch { work }).unwrap();
+        let folder = b.folder(work);
+        commit(&folder, "committed", "first");
+        std::fs::write(folder.join("unfinished"), "second").unwrap();
+        sh(&folder, &["add", "unfinished"]);
+        std::fs::write(folder.join("unfinished"), "third").unwrap();
+        let before = sh(&folder, &["status", "--porcelain"]);
+        let moved = b._temp.path().join("renamed");
+        std::fs::rename(b.dir.parent().unwrap(), &moved).unwrap();
+        let project = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let relocate = |who, path: &Path| b.does(who, Act::Move { project, path: path.to_string_lossy().into_owned() });
+        assert_eq!(relocate(owner, &moved).unwrap_err().code, Refusal::NotAllowed);
+        let other = b._temp.path().join("other");
+        std::fs::create_dir_all(other.join("app")).unwrap();
+        sh(&other, &["init", "-q", "-b", "main"]);
+        assert_eq!(relocate(Who::Boss, &other.join("app")).unwrap_err().code, Refusal::Conflict);
+        assert_eq!(relocate(Who::Boss, &moved).unwrap_err().code, Refusal::Conflict);
+        assert_eq!(relocate(Who::Boss, &moved.join("app")).unwrap(), project);
+        assert_eq!(sh(&folder, &["status", "--porcelain"]), before);
+        assert_eq!(std::fs::read_to_string(folder.join("unfinished")).unwrap(), "third");
+        assert_eq!(sh(&folder, &["show", ":app/unfinished"]), "second");
+        commit(&folder, "unfinished", "done");
+        b.done(work, owner).unwrap();
+        b.solve().unwrap();
+        assert_eq!(std::fs::read_to_string(moved.join("app/committed")).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(moved.join("app/unfinished")).unwrap(), "done");
     }
 
     #[test]
