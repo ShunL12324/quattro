@@ -20,7 +20,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
 use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
-use crate::contract::Tokens;
+use crate::contract::{self, EngineInfo, Tokens};
 use crate::model::plain_line;
 
 /// How often the transcript is read while a run goes on, and while an answer is waited for.
@@ -32,6 +32,9 @@ const ANSWER: Duration = Duration::from_secs(90);
 const SAY: Duration = Duration::from_secs(2);
 /// How long a stopped run may take to end before its process is ended.
 const STOP: Duration = Duration::from_secs(10);
+/// How long `agy models` may take.
+const LIST: Duration = Duration::from_secs(30);
+const NOT_INSTALLED: &str = "Antigravity is not installed (no `agy` on PATH)";
 /// A message the last core gave shows up within this long, or it never gave it.
 const GIVEN: Duration = Duration::from_secs(5);
 
@@ -70,11 +73,18 @@ impl Engine for Agy {
 }
 
 impl Agy {
+    /// Whether it can be used here, and the models it offers.
+    pub async fn info(&self) -> EngineInfo {
+        let found = models().await;
+        let missing = found.as_ref().err().map(|e| format!("{e:#}"));
+        EngineInfo { engine: contract::Engine::Agy, missing, models: found.unwrap_or_default() }
+    }
+
     async fn command(&self) -> Result<Vec<OsString>> {
         if let Some(c) = &self.command {
             return Ok(c.clone());
         }
-        let agy = path::find("agy", path::user().await).context("Antigravity is not installed (no `agy` on PATH)")?;
+        let agy = path::find("agy", path::user().await).context(NOT_INSTALLED)?;
         Ok(vec![agy.into(), "acp".into(), "--dangerously-skip-permissions".into()])
     }
 
@@ -133,6 +143,29 @@ impl Agy {
         talk.prompt(&mut held, text).await?;
         Ok((held, talk))
     }
+}
+
+/// As `agy models` lists them: its own default first.
+async fn models() -> Result<Vec<String>> {
+    let agy = path::find("agy", path::user().await).context(NOT_INSTALLED)?;
+    let mut cmd = tokio::process::Command::new(agy);
+    cmd.arg("models").env("PATH", path::user().await).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let out = tokio::time::timeout(LIST, cmd.output()).await;
+    let out = out.map_err(|_| anyhow!("Antigravity did not list its models within {} seconds", LIST.as_secs()))??;
+    let models = listed(&String::from_utf8_lossy(&out.stdout));
+    if models.is_empty() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        let why = why.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("is it signed in? (agy login)");
+        bail!("Antigravity offers no models: {}", plain_line(why, 200));
+    }
+    Ok(models)
+}
+
+/// One line for each: its id, a tab, its name.
+fn listed(out: &str) -> Vec<String> {
+    out.lines().filter_map(|l| l.split_once('\t')).map(|(id, _)| id.trim().to_string()).collect()
 }
 
 /// Opens the conversation in a new process, or a new one when there is none or it is lost. Returns its id
@@ -470,5 +503,17 @@ impl Talk {
             held.give(&answer.to_string()).await.context("Antigravity is gone")?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_are_listed_by_their_ids() {
+        let out = "Fetching available models...\r\ngemini-4-neon-high\tGemini Neon (High)\r\ngemini-4-neon-low\tLow\n";
+        assert_eq!(listed(out), ["gemini-4-neon-high", "gemini-4-neon-low"]);
+        assert!(listed("Fetching available models...\n").is_empty());
     }
 }
