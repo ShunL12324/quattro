@@ -1,0 +1,286 @@
+/* Hollow, half, ringed and solid. Change the fill in place, even at 8px. */
+.bead {
+  display: block;
+  position: relative;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--dim);
+  transition: box-shadow var(--speed) var(--ease);
+}
+
+.bead::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 34% 28%, var(--ink), var(--wire-lit) 26%, var(--wire) 68%, var(--dim));
+  clip-path: inset(0);
+  transition: clip-path var(--speed) var(--ease);
+}
+
+.bead[data-stage="waiting"] {
+  box-shadow: inset 0 0 0 1.5px var(--wire);
+}
+
+.bead[data-stage="waiting"]::before {
+  clip-path: inset(0 100% 0 0);
+}
+
+.bead[data-stage="doing"]::before {
+  clip-path: inset(0 50% 0 0);
+}
+
+.bead[data-stage="review"] {
+  box-shadow: inset 0 0 0 1px var(--body-ink);
+}
+
+.bead[data-stage="review"]::before {
+  background: var(--ink);
+  clip-path: inset(32% round 50%);
+}
+
+.step {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  min-height: 28px;
+  gap: var(--u4);
+  border-radius: var(--r1);
+  font: var(--label);
+  color: var(--muted);
+}
+
+.step[data-stage="waiting"] {
+  color: var(--dim);
+}
+
+.step[data-stage="review"] {
+  color: var(--ink);
+}
+
+.step:focus-visible {
+  outline-offset: var(--u1);
+}
+
+.change {
+  display: inline-flex;
+  gap: var(--u3);
+  align-items: baseline;
+  flex-wrap: wrap;
+  max-width: 100%;
+  font: var(--meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.change ins {
+  text-decoration: none;
+  color: var(--added);
+}
+
+.change del {
+  text-decoration: none;
+  color: var(--removed);
+}
+
+[data-post] aside .change {
+  width: 100%;
+  justify-content: space-between;
+  font: var(--label);
+}
+
+/* Disclosure. Keep a closed run on the paper with no gaps between rows. */
+.work {
+  border-radius: var(--r4);
+  scroll-margin-block: var(--u5);
+}
+
+.work[data-open="true"] {
+  position: relative;
+  margin-block: var(--u5);
+  background: var(--plate);
+  box-shadow: var(--plate-shadow);
+}
+
+.work[data-open="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--plate-edge);
+  mask:
+    linear-gradient(var(--ink) 0 0) content-box exclude,
+    linear-gradient(var(--ink) 0 0);
+  pointer-events: none;
+}
+
+.work-head {
+  display: flex;
+  width: 100%;
+  gap: var(--u5);
+  align-items: center;
+  padding: var(--u4) var(--u5);
+  border-radius: inherit;
+  font: var(--label);
+  text-align: left;
+}
+
+.work-head svg {
+  flex: none;
+  color: var(--dim);
+  transition: rotate var(--speed) var(--ease);
+}
+
+.work-name {
+  display: flex;
+  min-width: 0;
+  max-width: 52%;
+  margin-right: auto;
+  gap: var(--u5);
+  align-items: baseline;
+}
+
+.work-name b {
+  font: var(--heading);
+  font-weight: 500;
+  color: var(--body-ink);
+}
+
+.work-name small {
+  flex: none;
+  max-width: min(52%, 12em);
+  color: var(--dim);
+  font: var(--label);
+}
+
+.work-line {
+  flex: 1 0 0;
+  min-width: min(5em, 18%);
+  color: var(--muted);
+  text-align: right;
+}
+
+.work-head .change {
+  flex: none;
+  max-width: 32%;
+  flex-wrap: nowrap;
+}
+
+.work-head .change > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-head[aria-expanded="true"] {
+  padding: var(--u6) var(--u6) var(--u4);
+}
+
+.work-head[aria-expanded="true"] .work-name {
+  display: grid;
+  gap: var(--u1);
+}
+
+.work-head[aria-expanded="true"] .work-name b {
+  font: var(--title);
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.work-head[aria-expanded="true"] .work-name small {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.work-head[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+
+/* The comments and their reply field belong to the same plate. */
+.work-body {
+  transition:
+    opacity var(--speed) var(--ease),
+    translate var(--speed) var(--ease);
+}
+
+@starting-style {
+  .work-body {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--u2));
+  }
+}
+
+.work-body .tree {
+  padding-block: var(--u4) var(--u5);
+  background: none;
+  box-shadow: none;
+}
+
+.work-body .tree::before {
+  content: none;
+}
+
+.work-body > [data-writer] {
+  margin: 0 var(--u6);
+  padding: var(--u4) var(--u2) var(--u5);
+  background: none;
+  border-radius: 0;
+  border-top: 1px solid var(--seam);
+  box-shadow: none;
+}
+
+.work-body > [data-writer]:focus-within {
+  border-color: var(--focus);
+}
+
+@container (width < 960px) {
+  .work-head {
+    gap: var(--u4);
+    padding-inline: var(--u4);
+  }
+
+  .work-name {
+    gap: var(--u4);
+  }
+}
+
+/* Large text: give the latest words and the diff a shared second line. */
+@container (width < 50em) {
+  .work-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) fit-content(56%) 14px;
+    row-gap: var(--u1);
+  }
+
+  .work-head > svg {
+    grid-area: 1 / 4;
+  }
+
+  .work-name {
+    grid-column: 2 / 4;
+    max-width: 100%;
+  }
+
+  .work-head .change {
+    grid-area: 2 / 3;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .work-line {
+    grid-area: 2 / 2 / auto / 4;
+    text-align: left;
+    min-width: 0;
+  }
+
+  .work-line:has(+ .change) {
+    grid-column-end: 3;
+  }
+}
