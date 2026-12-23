@@ -188,6 +188,24 @@ describe("route, jumps, and history state", () => {
     expect(keyA).not.toBe("e1");
     expect(keyB).not.toBe("e1");
   });
+
+  it("preserves query parameters (?url=...&token=...) across replaceState and pushState", () => {
+    window.history.replaceState(null, "", "/?url=http%3A%2F%2F127.0.0.1%3A47700&token=fake");
+    _resetRouteForTests({ page: "empty" });
+    expect(window.location.search).toBe("?url=http%3A%2F%2F127.0.0.1%3A47700&token=fake");
+
+    openProject(1);
+    expect(window.location.pathname).toBe("/1");
+    expect(window.location.search).toBe("?url=http%3A%2F%2F127.0.0.1%3A47700&token=fake");
+
+    openPost(1, 5, 12);
+    expect(window.location.pathname).toBe("/1/5");
+    expect(window.location.search).toBe("?url=http%3A%2F%2F127.0.0.1%3A47700&token=fake");
+    expect(window.location.hash).toBe("#c12");
+
+    // Reset query string for subsequent tests.
+    window.history.replaceState(null, "", "/");
+  });
 });
 
 describe("drafts", () => {
