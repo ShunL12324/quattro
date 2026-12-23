@@ -217,6 +217,7 @@ async fn one_conversation_goes_on_in_one_process() {
     let first = place.run(tell(None, "wait"));
     first.working().await;
     first.inbox.send(Incoming::More { wakes: vec![1], text: "wait, and this".into() }).unwrap();
+    first.until("it took it", |r| *r == Report::Took(vec![1])).await;
     until("it was told", || place.lines("told").len() == 2).await;
     assert!(!first.over.is_finished(), "the first prompt's answer is not the end");
     place.go();

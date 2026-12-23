@@ -21,7 +21,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::claude_config::{self as config, read_json};
-use super::transcript::{Seen, read_new, str_at};
+use super::transcript::{self, Seen, read_new, str_at};
 use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
 use crate::contract::Tokens;
 use crate::log;
@@ -621,6 +621,31 @@ mod tests {
         assert!(ends(&[said("tool_use", "tool_use"), answer, said("text", "end_turn")]).is_ok());
         // told more after its last word
         assert!(ends(&[said("text", "end_turn"), json!({"type":"user","message":{"content":"and?"}})]).is_err());
+    }
+
+    #[test]
+    fn a_message_is_taken_once_the_conversation_has_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("t.jsonl");
+        let on_the_way = [(1, "New in post #1:\n\none\n"), (2, "New in post #1:\n\n\"two\"\n")];
+        let on_the_way = on_the_way.map(|(wake, text)| (vec![wake], text.to_string())).to_vec();
+        let mut run = Followed { file: Some(file.clone()), on_the_way, ..Followed::default() };
+        let mut took = |entries: &[Value]| {
+            use std::io::Write;
+            let mut f = std::fs::File::options().create(true).append(true).open(&file).unwrap();
+            entries.iter().for_each(|e| writeln!(f, "{e}").unwrap());
+            let reports = std::sync::Mutex::new(vec![]);
+            run.catch_up(&|r| reports.lock().unwrap().push(r));
+            reports.into_inner().unwrap()
+        };
+        // (waiting in its queue is not having it)
+        let queued = json!({"type":"queue-operation","operation":"enqueue","content":"New in post #1:\n\none\n"});
+        assert_eq!(took(&[queued, json!({"type":"user","message":{"content":"another"}})]), []);
+        let meanwhile =
+            json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"New in post #1:\n\n\"two\"\n"}});
+        assert_eq!(took(&[meanwhile]), [Report::Took(vec![2])]);
+        let turn = "Another Claude session sent a message:\nNew in post #1:\n\none\n\n\nThis came from another";
+        assert_eq!(took(&[json!({"type":"user","message":{"content":turn}})]), [Report::Took(vec![1])]);
     }
 
     #[test]

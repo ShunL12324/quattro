@@ -80,9 +80,7 @@ fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
                 spawn(core, info, (turn, work), Start::Follow { engine_ref, origin })?;
             }
             // it never reached its engine
-            _ => {
-                flow::end(&core.store, session, turn, Some("Quattro stopped before it started")).map_err(broken)?
-            }
+            _ => flow::end(&core.store, session, turn, Some("Quattro stopped before it started")).map_err(broken)?,
         }
     }
     for session in resting {

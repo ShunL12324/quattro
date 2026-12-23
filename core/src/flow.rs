@@ -1064,12 +1064,12 @@ mod tests {
         b.store.write(|tx| tx.handed_over((id, turn), (Engine::Claude, "talk"), 0, "")).unwrap();
         b.store.write(|tx| tx.set_seen(id, None, 0)).unwrap();
         // two on the way, one after the other; each time the session is told all there is
-        let mut said = |key: &str| {
+        let said = |key: &str| {
             let comment = b.boss(key, say(post, None, key));
             let given = b.store.write(|tx| -> rusqlite::Result<_> {
                 let given = take(tx, id)?.unwrap();
                 tx.on_the_way(id, None, &given.wakes)?;
-                tx.set_seen(id, None, comment)?;
+                tx.set_seen(id, None, comment.id.0)?;
                 Ok(given.wakes[0].id)
             });
             (comment, given.unwrap())
@@ -1077,13 +1077,13 @@ mod tests {
         let ((first, taken), (_, lost)) = (said("one"), said("two"));
         b.store.write(|tx| tx.taken(turn, &[taken])).unwrap();
         end(&b.store, id, turn, None).unwrap();
-        assert_eq!(b.store.write(|tx| tx.seen(id, None)).unwrap(), Some(first), "it does not know the second");
+        assert_eq!(b.store.write(|tx| tx.seen(id, None)).unwrap(), Some(first.id.0), "it does not know the second");
         let next = b.start().remove(0);
         assert_eq!(next.wakes.iter().map(|w| (w.id, w.tries)).collect::<Vec<_>>(), [(lost, 0)]);
         // (told late: that run is over)
         b.store.write(|tx| tx.taken(turn, &[lost])).unwrap();
         end(&b.store, id, next.turn, None).unwrap();
-        assert!(b.start().is_empty());
+        assert!(b.start().iter().flat_map(|g| &g.wakes).all(|w| w.why == Why::Idle), "nothing is told again");
     }
 
     #[test]
@@ -1594,8 +1594,8 @@ mod tests {
         assert_eq!(s.b.code(Who::Boss, answered(Some(0), None)), Refusal::Conflict);
 
         // a comment on it is an answer too; a new question takes the place of the one before
-        let first = s.ask(words(s.post, None, None));
-        let second = s.ask(words(s.post, None, None));
+        let first = s.ask(words(s.post, None, &[], None));
+        let second = s.ask(words(s.post, None, &[], None));
         let states = || s.b.see(s.post).rows.question.iter().map(|q| q.state).collect::<Vec<_>>()[1..].to_vec();
         assert_eq!(states(), [QuestionState::Withdrawn, QuestionState::Open]);
         s.b.boss("on the old one", say(s.post, Some(first.0), "Never mind"));
@@ -1605,15 +1605,15 @@ mod tests {
         assert!(s.waiting().contains(&is("rex", Why::Said, None)) && s.waiting().contains(&is("vic", Why::Said, None)));
 
         // a piece whose question is open starts when it can, and dropped it asks no more
-        s.ask(words(s.post, Some(next), None));
+        s.ask(words(s.post, Some(next), &[], None));
         s.ask(Act::Drop { work: piece, result: "No".into() });
         assert!(s.waiting().contains(&is("rex", Why::Starts, Some(next))));
         s.ask(Act::Drop { work: next, result: "No".into() });
         assert_eq!(states()[2], QuestionState::Withdrawn);
-        let open = s.ask(words(s.post, None, None));
+        let open = s.ask(words(s.post, None, &[], None));
         s.ask(Act::Withdraw { question: open });
         assert_eq!(s.b.code(s.moderator, Act::Withdraw { question: open }), Refusal::Conflict);
-        s.ask(words(s.post, None, None));
+        s.ask(words(s.post, None, &[], None));
         s.ask(solve(s.post, "Done"));
         assert_eq!((post().state, states()[4]), (PostState::Done, QuestionState::Withdrawn));
         for (options, best) in [(&["one"][..], None), (&["a", "b", "c", "d", "e"], None), (&["a", "b"], Some(2))] {
@@ -1743,7 +1743,7 @@ mod tests {
         }
         // a question taken back when its moderator's run is over
         let s = split();
-        let asked = s.ask(words(s.post, None, None));
+        let asked = s.ask(words(s.post, None, &[], None));
         s.rest();
         assert!(s.waiting().is_empty());
         s.ask(Act::Withdraw { question: asked });
@@ -1918,7 +1918,7 @@ mod tests {
                     let (title, body, helpers) = ("Piece".into(), "Do it".into(), vec![]);
                     self.act(who, Act::Start { post, title, body, owner: name, helpers, after });
                 }
-                10 => self.act(who, words(post.0, work.filter(|w| w.0 % 2 == 0), None)),
+                10 => self.act(who, words(post.0, work.filter(|w| w.0 % 2 == 0), &[], None)),
                 11 => {
                     if let Some(q) = rows.question.last() {
                         self.act(who, Act::Withdraw { question: q.id });
