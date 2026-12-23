@@ -21,6 +21,33 @@
   opacity: 1;
 }
 
+/* A change of read state never shifts a name or a tree wire. */
+:is(.post-row, .work-head, .said > article) > .avatar {
+  position: relative;
+}
+
+:where(.post-row, .work-head, .said > article) > .avatar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 5px;
+  height: 5px;
+  background: var(--link);
+  box-shadow: 0 0 0 1px var(--base);
+  border-radius: 50%;
+  opacity: 0;
+  scale: 0;
+  transition:
+    opacity var(--speed) var(--ease),
+    scale var(--speed) var(--ease);
+}
+
+:is([data-news="true"], [data-fresh="true"]) > .avatar::after {
+  opacity: 1;
+  scale: 1;
+}
+
 button,
 textarea {
   padding: 0;
@@ -107,6 +134,7 @@ button:enabled:active {
 
 [data-writer] {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--u5);
   padding: var(--u5);
@@ -123,7 +151,7 @@ button:enabled:active {
 }
 
 [data-writer] textarea {
-  flex: 1;
+  flex: 1 1 0;
   field-sizing: content;
   min-width: 0;
   min-height: 24px;
@@ -152,6 +180,67 @@ button:enabled:active {
 
 [data-writer="reply"] textarea {
   font: var(--body);
+}
+
+[data-writer][data-dragging] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.attachments {
+  flex: 0 0 100%;
+  display: flex;
+  gap: var(--u3);
+  flex-wrap: wrap;
+  min-width: 0;
+  max-height: min(128px, 24dvh);
+  overflow: auto;
+}
+
+.attachments > span {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  max-width: min(100%, 16em);
+  min-height: 32px;
+  padding-left: var(--u4);
+  border-radius: var(--r2);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font: var(--label);
+}
+
+.attachments img {
+  flex: none;
+  object-fit: cover;
+  width: 32px;
+  height: 32px;
+  margin-left: calc(-1 * var(--u4));
+  border-radius: var(--r2) 0 0 var(--r2);
+}
+
+.image-view {
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  gap: var(--u4);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.image-view [data-icon] {
+  justify-self: end;
+  background: var(--plate);
+  box-shadow: var(--pane-shadow);
+  color: var(--ink);
+}
+
+.image-view img {
+  place-self: center;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }
 
 [data-pending="true"] {

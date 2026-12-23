@@ -33,7 +33,8 @@ const member = (change: Partial<Member>): Member => ({
 describe("what the members page works out", () => {
   it("names follow the core's rule", () => {
     for (const good of ["kai", "a", "gpt-5", "a".repeat(24)]) expect(isName(good)).toBe(true);
-    for (const bad of ["", "Kai", "5a", "-a", "a b", "界面", "a".repeat(25)]) expect(isName(bad)).toBe(false);
+    for (const bad of ["", "Kai", "5a", "-a", "a b", "界面", "a".repeat(25), "kai-", "boss"])
+      expect(isName(bad)).toBe(false);
   });
 
   it("lists who stays: no moderators, no helpers of one post, nobody who left", () => {
@@ -73,11 +74,13 @@ describe("members and settings on the fake core", () => {
     }
   };
   const button = (name: string) =>
-    [...box.querySelectorAll("button")].filter((b) => (b.getAttribute("aria-label") ?? b.textContent) === name).at(-1)!;
+    [...document.querySelectorAll("button")]
+      .filter((b) => (b.getAttribute("aria-label") ?? b.textContent) === name)
+      .at(-1)!;
   const click = (name: string) => act(async () => button(name).click());
   const type = (label: string, value: string) =>
     act(async () => {
-      const el = box.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      const el = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -121,16 +124,16 @@ describe("members and settings on the fake core", () => {
     await type(t.members.name, "界面");
     await type(t.members.role, "桌面端");
     await click(t.members.add);
-    expect(box.querySelector('[role="alert"]')?.textContent).toContain(t.members.nameRule);
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(t.members.nameRule);
     expect(sent).toHaveLength(0);
 
     await type(t.members.name, "stella");
     await click(t.members.add);
-    await until(() => box.querySelector('[role="alert"]')?.textContent === t.members.nameTaken);
+    await until(() => document.querySelector('[role="alert"]')?.textContent === t.members.nameTaken);
 
     await type(t.members.name, " Nova-2 ");
     await click(t.members.add);
-    await until(() => !box.querySelector("dialog"));
+    await until(() => !document.querySelector(".dialog"));
     expect(sent.at(-1)).toMatchObject({ do: "member", member: null, name: "nova-2", role: "桌面端", engine: "claude" });
     await until(() => names().includes("nova-2"));
   });
@@ -139,7 +142,7 @@ describe("members and settings on the fake core", () => {
     await act(async () => openMembers(1, 2));
     await type(t.members.role, "窗口");
     await click(t.members.save);
-    await until(() => !box.querySelector("dialog"));
+    await until(() => !document.querySelector(".dialog"));
     expect(getRoute()).toEqual({ page: "members", project: 1, member: null });
     expect(sent[0]).toMatchObject({ do: "member", member: 2, name: "mira", role: "窗口" });
     await until(() => !!box.textContent?.includes("窗口"));

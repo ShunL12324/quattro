@@ -4,9 +4,9 @@ import "./showcase.css";
 import { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { type Rows, type Work as Piece } from "../../contract/contract.ts";
-import sample from "../../contract/fixtures/post.json";
+import { type Post, type Work as Piece } from "../../contract/contract.ts";
 import {
+  Ask,
   Avatar,
   Button,
   Change,
@@ -27,6 +27,7 @@ import {
   RailGroup,
   RailRow,
   Said,
+  Search,
   setTheme,
   SideSection,
   Step,
@@ -36,14 +37,13 @@ import {
   Work,
   Writer,
 } from "../src/index.ts";
+import { Actions, clock, Examples, Matches, Related, rows, toneOf, useFiles } from "./demos.tsx";
 import { MembersSample, SettingsSample } from "./forms.tsx";
 import { extra, longProgress, progress, sections, stageText } from "./pieces.ts";
 
-const rows = sample.rows as Rows;
 const boss: Face = { form: "wheel", name: "你", light: "done" };
 const lights: Light[] = ["rest", "work", "ask", "done"];
 const long = "QuattroNextDesktop_InternationalPreview_2026_12_23";
-const clock = (at: number) => new Date(at + 8 * 3600000).toISOString().slice(11, 16);
 function face(id: number | null, light: Light = "rest"): Face {
   const m = rows.member.find((m) => m.id === id);
   return m ? { name: m.name, form: m.form as Face["form"], light } : boss;
@@ -53,29 +53,39 @@ function Draft({
   kind,
   onSend,
   onEscape,
+  mode,
 }: {
   kind: "reply" | "start" | "end";
+  mode?: "answer" | "split";
   onSend: (v: string) => void;
   onEscape?: () => void;
 }) {
   const [value, set] = useState("");
+  const { fields, clear } = useFiles();
   return (
     <Writer
-      face={boss}
+      {...(mode ? {} : fields)}
+      face={mode === "answer" ? undefined : boss}
       kind={kind}
+      allowEmpty={mode === "split"}
       value={value}
       placeholder={
-        {
-          start: "说一句就能开帖，标题由版主补上",
-          end: "补充想法，或者交代一件新的事",
-          reply: onEscape ? "回复这条评论" : "回复这件事",
-        }[kind]
+        mode === "answer"
+          ? "或者写下你的想法"
+          : mode === "split"
+            ? "补充说明（可选）"
+            : {
+                start: "说一句就能开帖，标题由版主补上",
+                end: "补充想法，或者交代一件新的事",
+                reply: onEscape ? "回复这条评论" : "回复这件事",
+              }[kind]
       }
-      sendLabel={kind === "start" ? "发帖" : "发送"}
+      sendLabel={kind === "start" ? "发帖" : mode === "split" ? "另开一帖" : "发送"}
       autoFocus={kind === "reply" && !!onEscape}
       onChange={set}
       onSend={() => {
-        onSend(value.trim());
+        onSend([value.trim(), ...fields.files.map((f) => f.name)].filter(Boolean).join(" "));
+        clear();
         set("");
       }}
       onEscape={onEscape}
@@ -85,52 +95,64 @@ function Draft({
 
 function Project({ open, wide }: { open: (id: number) => void; wide: boolean }) {
   const [pending, set] = useState<string[]>([]);
+  const [query, search] = useState("");
   return (
-    <Page title={wide ? long.repeat(4) : "Quattro"}>
-      <Home writer={<Draft kind="start" onSend={(v) => set([v, ...pending])} />}>
-        {(["doing", "done"] as const).map((tone) => {
-          const items = rows.post.filter((p) => p.state === tone);
-          const done = tone === "done";
-          return (
-            <PostGroup
-              key={tone}
-              title={done ? "已解决" : "进行中"}
-              tone={tone}
-              count={items.length + (done ? 0 : pending.length)}
-            >
-              {!done &&
-                pending.map((v, i) => (
+    <Page
+      title={wide ? long.repeat(4) : "Quattro"}
+      tools={<Search value={query} placeholder="搜索帖子和评论" onChange={search} />}
+    >
+      <Home writer={!query.trim() && <Draft kind="start" onSend={(v) => set([v, ...pending])} />}>
+        {query.trim() ? (
+          <Matches query={query} open={open} />
+        ) : (
+          (["asking", "doing", "done"] as const).map((tone) => {
+            const items = rows.post.filter((p) => toneOf(p) === tone);
+            const done = tone === "done";
+            return (
+              <PostGroup
+                key={tone}
+                title={done ? "已解决" : tone === "asking" ? "等你" : "进行中"}
+                tone={tone}
+                count={items.length + (tone === "doing" ? pending.length : 0)}
+              >
+                {tone === "doing" &&
+                  pending.map((v, i) => (
+                    <PostRow
+                      key={i}
+                      face={boss}
+                      title={v}
+                      by="你"
+                      line="等待发送"
+                      working={[]}
+                      time="16:15"
+                      tone="doing"
+                      pending
+                      onOpen={() => set(pending.filter((_, n) => i !== n))}
+                    />
+                  ))}
+                {items.map((p) => (
                   <PostRow
-                    key={i}
-                    face={boss}
-                    title={v}
-                    by="你"
-                    line="等待发送"
-                    working={[]}
-                    time="16:15"
-                    tone="doing"
-                    pending
-                    onOpen={() => set(pending.filter((_, n) => i !== n))}
+                    key={p.id}
+                    tone={tone}
+                    face={face(
+                      p.moderator,
+                      p.state === "asking" ? "ask" : done ? "done" : p.working.includes(p.moderator) ? "work" : "rest",
+                    )}
+                    news={p.news}
+                    title={wide ? p.title.repeat(9) : p.title}
+                    by={wide ? long : face(p.last?.by ?? null).name}
+                    line={p.state === "halted" ? "停下了，你说句话就继续" : (p.result ?? p.last?.text ?? "")}
+                    section={wide ? long : p.section ? (sections[p.section] ?? p.section) : undefined}
+                    work={wide ? longProgress(p.id) : progress(p.work)}
+                    working={(wide ? [1, 2, 3, 4, 5, 6] : p.working).map((id) => face(id, "work"))}
+                    time={wide ? "12月20日" : p.id === 8 ? "昨天" : clock(p.active_at)}
+                    onOpen={() => open(p.id)}
                   />
                 ))}
-              {items.map((p) => (
-                <PostRow
-                  key={p.id}
-                  tone={tone}
-                  face={face(p.moderator, done ? "done" : p.working.includes(p.moderator) ? "work" : "rest")}
-                  title={wide ? p.title.repeat(9) : p.title}
-                  by={wide ? long : face(p.last?.by ?? null).name}
-                  line={p.result ?? p.last?.text ?? ""}
-                  section={wide ? long : p.section ? (sections[p.section] ?? p.section) : undefined}
-                  work={wide ? longProgress(p.id) : progress(p.work)}
-                  working={(wide ? [1, 2, 3, 4, 5, 6] : p.working).map((id) => face(id, "work"))}
-                  time={wide ? "12月20日" : p.id === 8 ? "昨天" : clock(p.active_at)}
-                  onOpen={() => open(p.id)}
-                />
-              ))}
-            </PostGroup>
-          );
-        })}
+              </PostGroup>
+            );
+          })
+        )}
       </Home>
     </Page>
   );
@@ -148,9 +170,41 @@ function words(text: string) {
     );
 }
 
-function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: boolean; back: () => void }) {
-  const post = rows.post.find((p) => p.id === id) ?? rows.post[0];
+function Discussion({
+  id,
+  wide,
+  ten,
+  back,
+  visit,
+  posts,
+  create,
+}: {
+  id: number;
+  wide: boolean;
+  ten: boolean;
+  back: () => void;
+  visit: (id: number) => void;
+  posts: Post[];
+  create: (post: Post) => void;
+}) {
+  const post = posts.find((p) => p.id === id) ?? rows.post[0];
+  const [joined, join] = useState<number>();
+  const [split, startSplit] = useState<number>();
+  const [choice, pick] = useState<number | null>();
+  const question = rows.question.find((q) => q.post === post.id);
+  const waiting = !!question && choice === undefined;
+  const related = posts.filter((p) => p.origin?.post === id || p.id === post.origin?.post || p.id === joined);
+  const source = posts.find((p) => p.id === (joined ?? post.origin?.post));
   const pieces: Piece[] = wide ? [] : rows.work.filter((w) => w.post === post.id);
+  if (question && !waiting) {
+    const index = pieces.findIndex((w) => w.id === question.work);
+    if (index >= 0)
+      pieces[index] = {
+        ...pieces[index],
+        state: "doing",
+        last: { by: null, text: choice == null ? "已回复" : question.options[choice] },
+      };
+  }
   if (ten) {
     for (const w of extra) {
       pieces.push({
@@ -195,6 +249,7 @@ function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: b
     ]);
     setReply(undefined);
   };
+  const fresh = (c: (typeof comments)[number]) => c.author !== null && c.created_at > (post.seen_at ?? 0);
   function branch(parent: number | null, root?: number): ReactNode {
     const kids = comments.filter(
       (c) =>
@@ -208,12 +263,84 @@ function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: b
           <Said
             key={c.id}
             id={"c" + c.id}
-            face={face(c.author, c.id === 11 || c.id === 12 ? "work" : "rest")}
+            face={face(
+              c.author,
+              waiting && c.id === question.id ? "ask" : c.id === 11 || c.id === 12 ? "work" : "rest",
+            )}
             tag={post.moderator === c.author ? "版主" : undefined}
             time={clock(c.created_at)}
             now={c.id === 11 ? "正在查别处会不会重复" : c.id === 12 ? "正在改设置里的提示" : undefined}
             replies={branch(c.id)}
-            reply={root ? undefined : { label: "回复", onClick: () => setReply(c.id === reply ? undefined : c.id) }}
+            fresh={fresh(c)}
+            reply={
+              root
+                ? undefined
+                : {
+                    label: "回复",
+                    onClick: () => {
+                      startSplit(undefined);
+                      setReply(c.id === reply ? undefined : c.id);
+                    },
+                  }
+            }
+            split={{
+              label: "另开一帖",
+              onClick: () => {
+                setReply(undefined);
+                startSplit(c.id === split ? undefined : c.id);
+              },
+            }}
+            extra={
+              <>
+                {question?.id === c.id && (
+                  <Ask
+                    options={question.options}
+                    best={question.best === null ? undefined : { at: question.best, label: "推荐" }}
+                    picked={choice == null ? undefined : { at: choice, label: "已选" }}
+                    closed={!waiting}
+                    onPick={pick}
+                    writer={
+                      <Draft
+                        kind="reply"
+                        mode="answer"
+                        onSend={(body) => {
+                          pick(null);
+                          add(body, c.id);
+                        }}
+                      />
+                    }
+                  />
+                )}
+                {related
+                  .filter((p) => p.origin?.comment === c.id)
+                  .map((p) => (
+                    <Related key={p.id} post={p} why="分出" open={visit} />
+                  ))}
+                {split === c.id && (
+                  <Draft
+                    kind="reply"
+                    mode="split"
+                    onSend={(body) => {
+                      startSplit(undefined);
+                      create({
+                        ...rows.post[0],
+                        id: posts.length + 1,
+                        n: Math.max(...posts.map((p) => p.n)) + 1,
+                        body: c.body,
+                        title: body || c.body,
+                        origin: { post: id, comment: c.id },
+                        state: "doing",
+                        work: [],
+                        working: [],
+                        last: null,
+                        section: post.section,
+                      });
+                    }}
+                    onEscape={() => startSplit(undefined)}
+                  />
+                )}
+              </>
+            }
           >
             <Prose>
               <p>{words(c.body)}</p>
@@ -252,6 +379,7 @@ function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: b
         who={who}
         line={line}
         stage={w.state}
+        fresh={comments.some((c) => fresh(c) && (c.id === w.id || c.parent === w.id))}
         change={
           w.branch && <Change files={w.branch.files + " 个文件"} added={w.branch.added} removed={w.branch.removed} />
         }
@@ -269,14 +397,14 @@ function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: b
   }
   const people = post.id === 1 ? [7, 4, 5, 3] : [post.moderator, ...post.working];
   const status: Record<number, string> = {
-    7: "正在看回复",
+    7: waiting ? "等你回复" : "正在看回复",
     4: "正在改设置里的提示",
     5: "正在查别处会不会重复",
     3: "已回复",
   };
   const [body, list] = post.body.split("\n\n- ");
   return (
-    <Page title="帖子" onBack={back}>
+    <Page title="帖子" onBack={back} tools={<Actions post={post} join={join} />}>
       <PostLayout
         side={
           <>
@@ -285,7 +413,16 @@ function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: b
                 <Person
                   key={mid}
                   face={{
-                    ...face(mid, post.working.includes(mid) ? "work" : post.result ? "done" : "rest"),
+                    ...face(
+                      mid,
+                      waiting && mid === post.moderator
+                        ? "ask"
+                        : post.working.includes(mid)
+                          ? "work"
+                          : post.result
+                            ? "done"
+                            : "rest",
+                    ),
                     ...(wide ? { name: long } : {}),
                   }}
                   tag={mid === post.moderator ? "版主" : undefined}
@@ -311,6 +448,13 @@ function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: b
                 <Change files={totals.files + " 个文件"} added={totals.added} removed={totals.removed} />
               </SideSection>
             )}
+            {!!related.length && (
+              <SideSection title="相关帖子">
+                {related.map((p) => (
+                  <Related key={p.id} post={p} open={visit} />
+                ))}
+              </SideSection>
+            )}
           </>
         }
       >
@@ -329,6 +473,7 @@ function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: b
               </ul>
             )}
           </Prose>
+          {source && <Related post={source} why={joined ? "已并入" : "来自"} open={visit} />}
         </PostHead>
         {pieces.map(piece)}
         {wide ? (
@@ -432,6 +577,7 @@ const pages = {
   ten: "十件事",
   rows: "超长标题",
   deep: "六层回复",
+  examples: "长选项与附件",
   avatars: "银头像",
   members: "成员",
   settings: "设置",
@@ -442,6 +588,7 @@ function Showcase() {
   const init = new URLSearchParams(location.search).get("p") as Demo;
   const [page, go] = useState<Demo>(Object.hasOwn(pages, init) ? init : "home");
   const [post, open] = useState(1);
+  const [posts, setPosts] = useState(rows.post);
   const [message, setMessage] = useState("");
   const [max, setMax] = useState(false);
   const select = (next: Demo) => {
@@ -453,7 +600,7 @@ function Showcase() {
       key={name}
       label={pages[name]}
       selected={page === name}
-      count={name === "home" ? 6 : undefined}
+      count={name === "home" ? rows.post.filter((p) => toneOf(p) === "asking").length : undefined}
       onClick={() => {
         open(1);
         select(name);
@@ -468,7 +615,7 @@ function Showcase() {
             {row("home")}
           </RailGroup>
           <RailGroup title="组件陈列">
-            {(["post", "ten", "rows", "deep", "avatars", "members", "settings", "empty"] as const).map(row)}
+            {(["post", "ten", "rows", "deep", "examples", "avatars", "members", "settings", "empty"] as const).map(row)}
           </RailGroup>
         </>
       }
@@ -503,6 +650,8 @@ function Showcase() {
             select("post");
           }}
         />
+      ) : page === "examples" ? (
+        <Examples />
       ) : page === "avatars" ? (
         <Faces />
       ) : page === "members" ? (
@@ -525,6 +674,12 @@ function Showcase() {
         <Discussion
           key={page + post}
           id={post}
+          posts={posts}
+          create={(p) => setPosts([...posts, p])}
+          visit={(id) => {
+            open(id);
+            select("post");
+          }}
           wide={page === "deep"}
           ten={page === "ten"}
           back={() => select("home")}

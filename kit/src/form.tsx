@@ -1,4 +1,6 @@
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useId } from "react";
+
+import { Layer } from "./layer.tsx";
 
 /** A small window over the page, with a form in it. Escape is `onClose`; Enter in a field is `onSubmit`. */
 export function Dialog(p: {
@@ -10,25 +12,10 @@ export function Dialog(p: {
   onSubmit: () => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
-  useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="dialog"
-      aria-labelledby={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        p.onClose();
-      }}
-    >
+    <Layer className="dialog" labelledBy={title} onClose={p.onClose}>
       <form
-        method="dialog"
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -42,7 +29,7 @@ export function Dialog(p: {
           <div>{p.actions}</div>
         </footer>
       </form>
-    </dialog>
+    </Layer>
   );
 }
 

@@ -267,24 +267,24 @@ export const SCENARIOS = [
       // By keyboard: open the first, change what it is for, Enter saves; the focus starts in the first field.
       await page.locator(".member-who button").first().focus();
       await page.keyboard.press("Enter");
-      await page.locator("dialog[open]").waitFor({ timeout: 3000 });
+      await page.locator(".dialog").waitFor({ timeout: 3000 });
       await page.waitForTimeout(200);
-      expect(await page.evaluate(() => document.activeElement?.matches("dialog .input")), "the dialog has no focus");
-      out.push(...(await snap(await checks(page, all("dialog")))));
+      expect(await page.evaluate(() => document.activeElement?.matches(".dialog .input")), "the dialog has no focus");
+      out.push(...(await snap(await checks(page, all(".dialog")))));
       await page.keyboard.press("Tab");
       await page.keyboard.type("保存与恢复、数据迁移、和另一台电脑同步时谁先谁后，以及这些事的自动测试");
       await page.keyboard.press("Enter");
-      await page.locator("dialog").waitFor({ state: "detached", timeout: 3000 });
+      await page.locator(".dialog").waitFor({ state: "detached", timeout: 3000 });
       await page.locator(".member-who", { hasText: "数据迁移" }).waitFor({ timeout: 3000 });
       out.push(...(await snap(await checks(page, all("[data-frame]")))));
 
       // Escape leaves the new one unmade.
       await page.locator(".page-tools .button").click();
-      await page.locator("dialog[open]").waitFor({ timeout: 3000 });
+      await page.locator(".dialog").waitFor({ timeout: 3000 });
       await page.keyboard.press("Enter");
-      out.push(...(await snap(await checks(page, all("dialog")))));
+      out.push(...(await snap(await checks(page, all(".dialog")))));
       await page.keyboard.press("Escape");
-      await page.locator("dialog").waitFor({ state: "detached", timeout: 3000 });
+      await page.locator(".dialog").waitFor({ state: "detached", timeout: 3000 });
       expect((await page.locator(".member-row").count()) === rows, "Escape made a member");
 
       await open("settings", ".ready");

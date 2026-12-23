@@ -189,11 +189,10 @@
 }
 
 .dialog {
-  width: min(33em, 100vw - var(--u9));
-  max-height: calc(100dvh - var(--u9));
-  padding: 0;
+  position: relative;
+  width: min(33em, 100%);
+  max-height: 100%;
   overflow: auto;
-  border: 0;
   border-radius: var(--r4);
   background: var(--plate);
   box-shadow:
@@ -201,24 +200,12 @@
     var(--plate-shadow);
   color: var(--ink);
   font: var(--body);
-  transition:
-    opacity var(--speed) var(--ease),
-    translate var(--speed) var(--ease);
-}
-
-.dialog::backdrop {
-  background: color-mix(in srgb, var(--base) 62%, transparent);
-  transition: opacity var(--speed) var(--ease);
+  transition: translate var(--speed) var(--ease);
 }
 
 @starting-style {
-  .dialog[open] {
-    opacity: 0;
+  .dialog {
     translate: 0 var(--u3);
-  }
-
-  .dialog[open]::backdrop {
-    opacity: 0;
   }
 }
 

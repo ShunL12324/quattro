@@ -8,8 +8,9 @@ export const ENGINE_NAMES: Readonly<Record<Engine, string>> = {
   agy: "Antigravity",
 };
 
-/** The core's rule: one lowercase word, as `@name` finds it. */
-export const isName = (name: string): boolean => /^[a-z][a-z0-9-]{0,23}$/.test(name);
+/** The core's rule (`is_name` in `core/src/model.rs`): one lowercase word, as `@name` finds it. */
+export const isName = (name: string): boolean =>
+  /^[a-z][a-z0-9-]{0,23}$/.test(name) && !name.endsWith("-") && name !== "boss";
 
 /** Standing members that are still there, in the order they came. */
 export const standing = (members: readonly Member[]): Member[] =>

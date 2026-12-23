@@ -1,6 +1,9 @@
-[data-frame] {
+[data-frame],
+.layer {
   --bar: 48px;
+}
 
+[data-frame] {
   display: grid;
   grid-template: minmax(0, 1fr) / clamp(168px, 15vw, 236px) minmax(0, 1fr);
   height: 100dvh;
@@ -149,7 +152,7 @@
 
 .window-tools {
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   top: var(--u4);
   right: var(--u4);
   height: var(--bar);
