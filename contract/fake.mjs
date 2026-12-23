@@ -259,6 +259,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         origin,
         joined: null,
         state: "doing",
+        error: null,
         result: null,
         last: null,
         news: false,
@@ -275,7 +276,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       if (parent !== null && find("comment", parent).post !== id) refuse("invalid", "parent is in another post");
       const said = comment(post, null, parent, text(body), key);
-      touch(post, { state: "doing", result: null, joined: null });
+      touch(post, { state: "doing", error: null, result: null, joined: null });
       const question = rows.question.find((q) => q.id === parent && q.state === "open");
       if (question) answered(question, said, null);
       moderate(post, said.id, false);
@@ -318,7 +319,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       for (const s of rows.session.filter((s) => s.post === id && ["halted", "failed"].includes(s.state)))
         touch(s, { state: "resting", error: null });
-      touch(post, { state: "doing" });
+      touch(post, { state: "doing", error: null });
       moderate(post, null, false);
       return post;
     },

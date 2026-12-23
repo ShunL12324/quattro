@@ -447,6 +447,9 @@ fn ids(list: Option<String>) -> Vec<Id> {
     list.iter().flat_map(|l| l.split(',')).filter_map(|n| n.parse().ok()).map(Id).collect()
 }
 
+// (the 2 in it)
+const _: () = assert!(model::TRIES == 2);
+
 const POST: &str = concat!(
     "select p.id, p.rev, p.key, p.project, p.n, p.title, p.section, p.body, p.author, p.moderator,
     p.closed_at, p.result, p.created_at, p.active_at, c.id, c.author, c.body,
@@ -458,7 +461,10 @@ const POST: &str = concat!(
     p.origin_post, p.origin_comment, p.joined, p.seen_at, p.news,
     exists (select 1 from question where post = p.id and state = 'open'), p.stopped,
     (select min(k.tries) from session s join wake k on k.session = s.id and k.done = 0 and k.turn is null
-        left join work on work.id = k.work where s.post = p.id and ifnull(work.held, 0) = 0), p.turns
+        left join work on work.id = k.work where s.post = p.id and ifnull(work.held, 0) = 0), p.turns,
+    (select t.error from session s join turn t on t.session = s.id
+        where s.post = p.id and t.error is not null and (select min(tries) from wake
+            where session = s.id and done = 0 and turn is null) >= 2 order by t.id desc limit 1)
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -475,6 +481,7 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         fewest_tries: r.get(26)?,
         turns: r.get(27)?,
     };
+    let state = model::post_state(stands);
     let origin = match r.get(19)? {
         Some(post) => Some(Origin { post, comment: r.get(20)? }),
         None => None,
@@ -490,7 +497,8 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         body: r.get(7)?,
         author: r.get(8)?,
         moderator: r.get(9)?,
-        state: model::post_state(stands),
+        state,
+        error: r.get::<_, Option<String>>(28)?.filter(|_| state == PostState::Halted),
         result: r.get(11)?,
         last: line(r, 14)?,
         working,

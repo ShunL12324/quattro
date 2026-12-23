@@ -216,6 +216,7 @@
         "origin": null,
         "joined": null,
         "state": "asking",
+        "error": null,
         "result": null,
         "last": {
           "by": 7,
@@ -251,6 +252,7 @@
         "origin": null,
         "joined": null,
         "state": "asking",
+        "error": null,
         "result": null,
         "last": {
           "by": 8,
@@ -281,6 +283,7 @@
         "origin": null,
         "joined": null,
         "state": "doing",
+        "error": null,
         "result": null,
         "last": {
           "by": 2,
@@ -315,6 +318,7 @@
         "origin": null,
         "joined": null,
         "state": "doing",
+        "error": null,
         "result": null,
         "last": {
           "by": 3,
@@ -347,6 +351,7 @@
         "origin": null,
         "joined": null,
         "state": "doing",
+        "error": null,
         "result": null,
         "last": {
           "by": 6,
@@ -379,6 +384,7 @@
         "origin": null,
         "joined": null,
         "state": "halted",
+        "error": "You've hit your usage limit",
         "result": null,
         "last": {
           "by": 12,
@@ -409,6 +415,7 @@
         "origin": null,
         "joined": null,
         "state": "done",
+        "error": null,
         "result": "约 2000 字，更长的会自动分成几条",
         "last": {
           "by": 13,
@@ -435,6 +442,7 @@
         "origin": null,
         "joined": null,
         "state": "done",
+        "error": null,
         "result": "支持 GitHub 和 GitLab，没推送的分支不加链接",
         "last": {
           "by": 1,
@@ -469,6 +477,7 @@
         },
         "joined": null,
         "state": "doing",
+        "error": null,
         "result": null,
         "last": {
           "by": 15,

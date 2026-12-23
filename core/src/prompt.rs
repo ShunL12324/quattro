@@ -466,6 +466,7 @@ mod tests {
                 news: false,
                 seen_at: None,
                 state: PostState::Doing,
+                error: None,
                 result: None,
                 last: None,
                 working: vec![],

@@ -1655,9 +1655,10 @@ mod tests {
         // let go on, it is told again; a failure is the boss's to look at at once
         b.boss("on", Act::Resume { post: Id(post) });
         assert_eq!((run(Some("no quota")), run(Some("no quota"))), (Why::Idle, Why::Idle));
-        assert_eq!((row().state, row().news), (PostState::Halted, true));
+        assert_eq!((row().state, row().news, row().error.as_deref()), (PostState::Halted, true, Some("no quota")));
         b.boss("on again", Act::Resume { post: Id(post) });
-        assert_eq!((run(None), row().state), (Why::Idle, PostState::Halted));
+        assert_eq!(row().error, None, "it is tried again");
+        assert_eq!((run(None), row().state, row().error), (Why::Idle, PostState::Halted, None));
     }
 
     #[test]
