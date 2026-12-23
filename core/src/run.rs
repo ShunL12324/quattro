@@ -70,7 +70,8 @@ fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
     let mut resting = core.store.conversations()?;
     for Open { turn, session, work, origin } in core.store.open_turns()? {
         resting.retain(|s| *s != session);
-        let info = core.store.write(|tx| tx.session(session))?;
+        // (whether its engine got what was on the way is not known: twice is better than never)
+        let info = core.store.write(|tx| tx.give_back(turn).and_then(|()| tx.session(session)))?;
         match (info, origin) {
             (Some(info), Some(origin)) if info.engine_ref.is_some() => {
                 let engine_ref = info.engine_ref.clone().unwrap_or_default();
@@ -79,7 +80,7 @@ fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
             }
             // it never reached its engine
             _ => {
-                flow::end(&core.store, session, turn, &[], Some("Quattro stopped before it started")).map_err(broken)?
+                flow::end(&core.store, session, turn, Some("Quattro stopped before it started")).map_err(broken)?
             }
         }
     }
@@ -97,6 +98,7 @@ fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
     for (session, inbox) in running.iter().filter(|(s, _)| !stopping.contains(s)) {
         let more = core.store.write(|tx| -> anyhow::Result<_> {
             let Some(given) = flow::take(tx, *session)? else { return Ok(None) };
+            tx.on_the_way(*session, given.work, &given.wakes)?;
             let text = tell(tx, &core.home, &given.session, given.work, &given.wakes, false)?.0;
             Ok(Some(Incoming::More { wakes: given.wakes.iter().map(|w| w.id).collect(), text }))
         })?;
@@ -127,7 +129,7 @@ fn start(core: &Arc<Core>) -> anyhow::Result<()> {
         let (news, whole) = match core.store.write(|tx| tell(tx, &core.home, &session, work, &wakes, true)) {
             Ok(t) => t,
             Err(e) => {
-                flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken)?;
+                flow::end(&core.store, session.id, turn, Some(&format!("{e:#}"))).map_err(broken)?;
                 continue;
             }
         };
@@ -200,7 +202,7 @@ pub fn thread(tx: &Tx, post: i64, session: &SessionInfo, work: Option<i64>) -> a
 fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>), start: Start) -> anyhow::Result<()> {
     let (job, engine, told) = match job(core, &session, start) {
         Ok(j) => j,
-        Err(e) => return flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken),
+        Err(e) => return flow::end(&core.store, session.id, turn, Some(&format!("{e:#}"))).map_err(broken),
     };
     let (tx, mut inbox) = unbounded_channel();
     lock(&core.runs.running).insert(session.id, tx);
@@ -222,6 +224,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
                     let origin = i64::try_from(origin).unwrap_or(0);
                     core.store.write(|tx| tx.handed_over((id, turn), (engine, &engine_ref), origin, &told))
                 }
+                Report::Took(wakes) => core.store.write(|tx| tx.taken(turn, &wakes)),
                 Report::Used(tokens) => core.store.write(|tx| tx.set_tokens((id, turn), tokens)),
                 Report::Says(line) => {
                     core.now.set(session.post, Now { session: Id(id), text: Some(line) });
@@ -242,21 +245,15 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         if let Err(e) = git(&core, work, Pieces::after).await {
             log(&format!("what session {id} changed: {e:#}"));
         }
-        // nothing more comes for this run; what it had taken but not passed on waits for the next
+        // nothing more comes for this run
         lock(&core.runs.running).remove(&id);
-        let mut unread = Vec::new();
-        while let Ok(incoming) = inbox.try_recv() {
-            if let Incoming::More { wakes, .. } = incoming {
-                unread.extend(wakes);
-            }
-        }
         let error = over.err().map(|e| {
             log(&format!("session {id}, turn {turn}: {e:#}"));
             first_line(&format!("{e:#}"), 300)
         });
         core.now.set(session.post, Now { session: Id(id), text: None });
         drop(held);
-        if let Err(e) = flow::end(&core.store, id, turn, &unread, error.as_deref()) {
+        if let Err(e) = flow::end(&core.store, id, turn, error.as_deref()) {
             log(&format!("ending turn {turn} of session {id}: {:#}", broken(e)));
         }
         put_away_later(&core, id);

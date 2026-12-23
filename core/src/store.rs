@@ -111,8 +111,15 @@ update session set engine = 'claude' where engine_ref is not null;
 update post set seen_at = active_at;
 ";
 
+/// Version 5: what came on the way is a run's only once its engine took it.
+const ENGINES_TAKE: &str = "
+-- passed on to the run that has it, whose engine did not say yet that it took it: the newest comment the
+-- session knew before
+alter table wake add column before integer;
+";
+
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 4] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK];
+const VERSIONS: [&str; 5] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -1288,6 +1295,36 @@ impl Tx<'_> {
         self.touch_session(session)
     }
 
+    /// These go to the session's run on the way; what the session is told with them it knows only once they are
+    /// taken.
+    pub fn on_the_way(&self, session: i64, work: Option<i64>, wakes: &[Wake]) -> Sql<()> {
+        let before = self.seen(session, work)?.unwrap_or(0);
+        for wake in wakes {
+            self.run("update wake set before = ?2 where id = ?1", [wake.id, before])?;
+        }
+        Ok(())
+    }
+
+    /// The run's engine took these.
+    pub fn taken(&self, turn: i64, wakes: &[i64]) -> Sql<()> {
+        for id in wakes {
+            self.run("update wake set before = null where id = ?1 and turn = ?2", [id, &turn])?;
+        }
+        Ok(())
+    }
+
+    /// What the run's engine did not take waits again, as if the run never had it.
+    pub fn give_back(&self, turn: i64) -> Sql<()> {
+        self.run(
+            "update seen set comment = min(comment, (select min(before) from wake where turn = ?1))
+                where exists (select 1 from turn t join wake w on w.turn = t.id where t.id = ?1
+                    and w.before is not null and t.session = seen.session and ifnull(t.work, 0) = seen.work)",
+            [turn],
+        )?;
+        let sql = "update wake set turn = null, before = null where turn = ?1 and done = 0 and before is not null";
+        self.run(sql, [turn]).map(drop)
+    }
+
     /// Who has something to do, is not running, did not fail with it, and is in a post that may go on.
     pub fn ready(&self) -> Sql<Vec<Ready>> {
         let sql = "select w.session, s.post, w.work, max(w.boss), s.member = post.moderator, min(w.id)
@@ -1373,8 +1410,9 @@ impl Tx<'_> {
         self.touch_session(session)
     }
 
-    /// Ended: what it had is done, or with an error waits again, one try less. What a run had that was stopped
-    /// waits as before, unless what it is about is over or the member is gone.
+    /// Ended: what it had is done, or with an error waits again, one try less. What its engine did not take, and
+    /// what a run had that was stopped, waits as before; for a stopped one not if what it is about is over or the
+    /// member is gone.
     pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<&str>) -> Sql<()> {
         let stopped = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(false);
         let error = error.filter(|_| !stopped);
@@ -1383,6 +1421,9 @@ impl Tx<'_> {
             where t.id = ?1 and post.closed_at is null and work.closed_at is null and m.left_at is null";
         let cut = stopped && self.one(goes_on, [turn], |_| Ok(()))?.is_some();
         self.run("update turn set ended_at = ?2, error = ?3 where id = ?1", params![turn, self.now, error])?;
+        if cut || !stopped {
+            self.give_back(turn)?;
+        }
         // what never reached the engine is not known
         self.run(
             "delete from seen where exists (select 1 from turn where id = ?1 and origin is null
@@ -1401,14 +1442,6 @@ impl Tx<'_> {
         )?;
         self.touch_session(session.id)?;
         self.touch_post(session.post)
-    }
-
-    /// Wake-ups the run took but could not give its engine wait again, as if it never had them.
-    pub fn give_back(&self, wakes: &[i64]) -> Sql<()> {
-        for id in wakes {
-            self.run("update wake set turn = null where id = ?1", [id])?;
-        }
-        Ok(())
     }
 }
 

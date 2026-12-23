@@ -73,6 +73,15 @@ impl Seen {
     }
 }
 
+/// The message an entry gives the model: a turn's, or one that came on the way.
+pub fn message(v: &Value) -> Option<&str> {
+    match str_at(v, "/type")? {
+        "user" => str_at(v, "/message/content"),
+        "attachment" if str_at(v, "/attachment/type") == Some("queued_command") => str_at(v, "/attachment/prompt"),
+        _ => None,
+    }
+}
+
 /// The last text in an entry.
 fn said(v: &Value) -> Option<&str> {
     let blocks = v.pointer("/message/content")?.as_array()?;

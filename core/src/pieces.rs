@@ -384,7 +384,7 @@ mod tests {
 
         fn end_runs(&self) {
             for open in self.store.open_turns().unwrap() {
-                flow::end(&self.store, open.session, open.turn, &[], None).unwrap();
+                flow::end(&self.store, open.session, open.turn, None).unwrap();
             }
         }
 
