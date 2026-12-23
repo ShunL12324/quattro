@@ -40,6 +40,17 @@ export function formatRoute(route: Route): string {
   return `/${route.project}/${route.postN}${route.comment !== null ? `#c${route.comment}` : ""}`;
 }
 
+/** Formats `route` for `history.pushState`/`replaceState` while preserving any `?query` parameters
+ *  (e.g. `?url=…&token=…` used in browser/layout tests). */
+function historyUrl(route: Route): string {
+  const search = typeof window !== "undefined" ? window.location.search : "";
+  if (!search) return formatRoute(route);
+  const path =
+    route.page === "empty" ? "/" : route.page === "home" ? `/${route.project}` : `/${route.project}/${route.postN}`;
+  const hash = route.page === "post" && route.comment !== null ? `#c${route.comment}` : "";
+  return `${path}${search}${hash}`;
+}
+
 function sameRoute(a: Route, b: Route): boolean {
   if (a.page !== b.page) return false;
   if (a.page === "empty") return true;
@@ -109,7 +120,7 @@ let currentEntryKey: string = (() => {
     const key = allocKey();
     seenEntries.add(key);
     try {
-      window.history.replaceState(makeState(key), "", formatRoute(current));
+      window.history.replaceState(makeState(key), "", historyUrl(current));
     } catch {
       // ignore restricted history environments (e.g. opaque origins)
     }
@@ -160,7 +171,7 @@ function syncFromLocation() {
     seenEntries.add(nextEntryKey);
     if (statePrevHome !== undefined) prevHomeByEntry.set(nextEntryKey, statePrevHome);
     try {
-      window.history.replaceState(makeState(nextEntryKey, statePrevHome), "", formatRoute(next));
+      window.history.replaceState(makeState(nextEntryKey, statePrevHome), "", historyUrl(next));
     } catch {
       // ignore
     }
@@ -272,7 +283,7 @@ function subscribeOpenWorks(postId: Id, listener: () => void): () => void {
 export function navigate(route: Route, options?: { replace?: boolean }): void {
   captureCurrentScroll();
 
-  const url = formatRoute(route);
+  const url = historyUrl(route);
   const isSame = sameRoute(current, route);
 
   // Re-jumping to the `#c<id>` already in the address lights it again without pushing a duplicate entry.
@@ -414,7 +425,7 @@ export function _resetRouteForTests(route: Route = { page: "empty" }): void {
   activeJumpSeq = jumpCounter;
   if (typeof window !== "undefined") {
     try {
-      window.history.replaceState(makeState(currentEntryKey), "", formatRoute(route));
+      window.history.replaceState(makeState(currentEntryKey), "", historyUrl(route));
     } catch {
       // ignore
     }
