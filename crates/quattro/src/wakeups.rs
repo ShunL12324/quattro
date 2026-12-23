@@ -116,17 +116,19 @@ fn running(f: impl FnOnce(&mut HashSet<i64>) -> bool) -> bool {
 }
 
 /// Checks stopped in a row, per wake-up (a restart counts from 0 again).
-static STOPPED: Mutex<Option<HashMap<i64, u32>>> = Mutex::new(None);
+static STOPPED: Mutex<Option<HashMap<(std::path::PathBuf, i64), u32>>> = Mutex::new(None);
 
 /// Counts a stopped check (`true`) or clears the count (`false`); returns the checks stopped in a row.
-fn stopped_in_a_row(id: i64, stopped: bool) -> u32 {
+fn stopped_in_a_row(home: &std::path::Path, id: i64, stopped: bool) -> u32 {
+    // (a home's own: numbers repeat across them)
+    let key = (home.to_path_buf(), id);
     let mut s = STOPPED.lock().unwrap_or_else(|e| e.into_inner());
     let s = s.get_or_insert_with(HashMap::new);
     if !stopped {
-        s.remove(&id);
+        s.remove(&key);
         return 0;
     }
-    let n = s.entry(id).or_default();
+    let n = s.entry(key).or_default();
     *n += 1;
     *n
 }
@@ -231,7 +233,7 @@ fn start_check(app: &Arc<App>, w: Wakeup, cmd: Vec<String>, cwd: String) {
 fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, String)>) {
     // cancelled meanwhile
     if app.db().wakeup(w.id).is_err() {
-        stopped_in_a_row(w.id, false);
+        stopped_in_a_row(&app.cfg.home, w.id, false);
         return;
     }
     let (code, out) = match result {
@@ -244,7 +246,7 @@ fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, St
         }
     };
     if code == Some(0) {
-        stopped_in_a_row(w.id, false);
+        stopped_in_a_row(&app.cfg.home, w.id, false);
         let at = Local::now().format("%H:%M").to_string();
         fire(app, w, Notice::wake_condition(&w.member, w.id, &w.note, &at, w.checks + 1, &cmd.join(" "), &out));
         return;
@@ -256,9 +258,9 @@ fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, St
         let notice = Notice::wake_check_failing(&w.member, w.id, &w.note, &cmd.join(" "), code, failing, &out);
         app.notify_in(w.group_id, w.topic, notice, &[&w.member]);
     }
-    let stopped = stopped_in_a_row(w.id, code.is_none());
+    let stopped = stopped_in_a_row(&app.cfg.home, w.id, code.is_none());
     if stopped >= MAX_STOPPED {
-        stopped_in_a_row(w.id, false);
+        stopped_in_a_row(&app.cfg.home, w.id, false);
         let mut why = format!(
             "the check `{}` was stopped {stopped} times in a row: each ran longer than {} minutes, so it would never \
              fire. The wake-up is removed; set one with a check that ends sooner",

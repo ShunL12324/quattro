@@ -224,12 +224,55 @@ fn trust_keys(cwd: &Path) -> Vec<String> {
 /// file (created when missing), written
 /// only when something changes, through a file beside it.
 fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
-    let text = match std::fs::read_to_string(file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}".into(),
-        Err(e) => return Err(e.into()),
+    if with_trust(read_config(file)?, keys)?.is_none() {
+        return Ok(());
+    }
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // one writer at a time: turns starting together, also of another daemon, share this file
+    let beside = |what: &str| {
+        let mut name = file.file_name().unwrap_or_default().to_os_string();
+        name.push(what);
+        file.with_file_name(name)
     };
-    let mut cfg: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
+    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(beside(".quattro-lock"))?;
+    lock.lock()?;
+    // as it is now: someone may have written it while this waited
+    let Some(cfg) = with_trust(read_config(file)?, keys)? else { return Ok(()) };
+    let tmp = beside(".quattro-tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&cfg)?)?;
+    // (Windows refuses the rename while Claude Code has the file open)
+    patiently(|| std::fs::rename(&tmp, file))?;
+    Ok(())
+}
+
+/// Tries for up to half a second: Claude Code replaces its config file while others use it.
+fn patiently<T, E>(mut f: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+    for _ in 0..10 {
+        if let Ok(v) = f() {
+            return Ok(v);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    f()
+}
+
+/// Claude Code's config. Missing or cut short for a moment (it is being replaced) is waited out:
+/// taken for an empty one, everything in it would be lost. Only one that stays missing is new.
+fn read_config(file: &Path) -> Result<Value> {
+    patiently(|| {
+        let text = std::fs::read_to_string(file)?;
+        Ok(serde_json::from_str(text.trim_start_matches('\u{feff}'))?)
+    })
+    .or_else(|e: anyhow::Error| match e.downcast_ref::<std::io::Error>() {
+        Some(io) if io.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+        _ => Err(e),
+    })
+}
+
+/// The config with these folders trusted; `None` when they are already.
+fn with_trust(mut cfg: Value, keys: &[String]) -> Result<Option<Value>> {
     let projects = cfg.as_object_mut().context("it is not a JSON object")?.entry("projects").or_insert(json!({}));
     let projects = projects.as_object_mut().context("its projects are not an object")?;
     let mut changed = false;
@@ -249,16 +292,7 @@ fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
         root.insert("bypassPermissionsModeAccepted".into(), true.into());
         changed = true;
     }
-    if !changed {
-        return Ok(());
-    }
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = file.with_extension("json.quattro-tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(&cfg)?)?;
-    std::fs::rename(&tmp, file)?;
-    Ok(())
+    Ok(changed.then_some(cfg))
 }
 
 /// The provider variables of the daemon's environment, unless the user's settings choose a
@@ -1176,6 +1210,35 @@ mod tests {
         assert_eq!(cfg["theme"], "dark");
         assert_eq!(cfg["bypassPermissionsModeAccepted"], true);
         assert_eq!(cfg["projects"].as_object().unwrap().len(), keys.len() + 1);
+    }
+
+    /// Turns starting together (one member in several topics, several members) trust their folders
+    /// in the same file: each is recorded, and nothing else in it is lost, also while Claude Code
+    /// replaces the file.
+    #[test]
+    fn folders_trusted_at_the_same_time_all_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(".claude.json");
+        std::fs::write(&file, r#"{"mcpServers":{"a":{}},"projects":{}}"#).unwrap();
+        std::thread::scope(|s| {
+            for i in 0..8 {
+                let file = &file;
+                s.spawn(move || trust_in(file, &[format!("/work/{i}")]).unwrap());
+            }
+        });
+        let read = || parse_json(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(read()["projects"].as_object().unwrap().len(), 8);
+        // missing for a moment
+        let away = dir.path().join("away");
+        std::fs::rename(&file, &away).unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| trust_in(&file, &["/work/late".into()]).unwrap());
+            std::thread::sleep(Duration::from_millis(120));
+            std::fs::rename(&away, &file).unwrap();
+        });
+        let v = read();
+        assert!(v["mcpServers"]["a"].is_object(), "the rest is kept: {v}");
+        assert_eq!(v["projects"].as_object().unwrap().len(), 9);
     }
 
     #[test]
