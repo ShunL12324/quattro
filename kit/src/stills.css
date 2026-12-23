@@ -1,0 +1,80 @@
+/* Written by scripts/stills.mjs. */
+.avatar[data-size="24"] {
+  background-image: image-set(
+    url("./assets/stills/dark-24.webp") 1x,
+    url("./assets/stills/dark-30.webp") 1.25x,
+    url("./assets/stills/dark-36.webp") 1.5x,
+    url("./assets/stills/dark-48.webp") 2x,
+    url("./assets/stills/dark-120.webp") 3x
+  );
+}
+
+.avatar[data-size="28"] {
+  background-image: image-set(
+    url("./assets/stills/dark-28.webp") 1x,
+    url("./assets/stills/dark-35.webp") 1.25x,
+    url("./assets/stills/dark-42.webp") 1.5x,
+    url("./assets/stills/dark-56.webp") 2x,
+    url("./assets/stills/dark-120.webp") 3x
+  );
+}
+
+.avatar[data-size="36"] {
+  background-image: image-set(
+    url("./assets/stills/dark-36.webp") 1x,
+    url("./assets/stills/dark-45.webp") 1.25x,
+    url("./assets/stills/dark-54.webp") 1.5x,
+    url("./assets/stills/dark-72.webp") 2x,
+    url("./assets/stills/dark-120.webp") 3x
+  );
+}
+
+.avatar[data-size="40"] {
+  background-image: image-set(
+    url("./assets/stills/dark-40.webp") 1x,
+    url("./assets/stills/dark-50.webp") 1.25x,
+    url("./assets/stills/dark-60.webp") 1.5x,
+    url("./assets/stills/dark-80.webp") 2x,
+    url("./assets/stills/dark-120.webp") 3x
+  );
+}
+
+:where([data-theme="light"]) .avatar[data-size="24"] {
+  background-image: image-set(
+    url("./assets/stills/light-24.webp") 1x,
+    url("./assets/stills/light-30.webp") 1.25x,
+    url("./assets/stills/light-36.webp") 1.5x,
+    url("./assets/stills/light-48.webp") 2x,
+    url("./assets/stills/light-120.webp") 3x
+  );
+}
+
+:where([data-theme="light"]) .avatar[data-size="28"] {
+  background-image: image-set(
+    url("./assets/stills/light-28.webp") 1x,
+    url("./assets/stills/light-35.webp") 1.25x,
+    url("./assets/stills/light-42.webp") 1.5x,
+    url("./assets/stills/light-56.webp") 2x,
+    url("./assets/stills/light-120.webp") 3x
+  );
+}
+
+:where([data-theme="light"]) .avatar[data-size="36"] {
+  background-image: image-set(
+    url("./assets/stills/light-36.webp") 1x,
+    url("./assets/stills/light-45.webp") 1.25x,
+    url("./assets/stills/light-54.webp") 1.5x,
+    url("./assets/stills/light-72.webp") 2x,
+    url("./assets/stills/light-120.webp") 3x
+  );
+}
+
+:where([data-theme="light"]) .avatar[data-size="40"] {
+  background-image: image-set(
+    url("./assets/stills/light-40.webp") 1x,
+    url("./assets/stills/light-50.webp") 1.25x,
+    url("./assets/stills/light-60.webp") 1.5x,
+    url("./assets/stills/light-80.webp") 2x,
+    url("./assets/stills/light-120.webp") 3x
+  );
+}
