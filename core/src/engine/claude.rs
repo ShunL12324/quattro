@@ -1,0 +1,620 @@
+//! Claude Code: each session is a background session of its own (`claude --bg`) that lives outside the
+//! core. A run is a message into it, through its inbox while it is live, else by waking it with
+//! `claude --bg --resume`; messages that come meanwhile go into the inbox too, so it takes them on the
+//! way. The session tells through hooks when the run is over.
+//!
+//! What Claude Code keeps on disk (observed with 2.1.332):
+//! - `<config>/sessions/<pid>.json`: a live session: `sessionId`, `status` (busy | idle | waiting
+//!   | shell), `messagingSocketPath` (a Unix socket, a named pipe on Windows);
+//! - `<config>/sessions/<pid>.<sha256 of the socket path>.key`: `{"peerToken"}` for the inbox
+//!   (the path is lowercased first on Windows);
+//! - `<config>/projects/<dir>/<sessionId>.jsonl`: the transcript;
+//! - `<config>/jobs/<short id>/state.json`: a background session, live or stopped.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use super::claude_config::{self as config, read_json};
+use super::transcript::{Seen, read_new, str_at};
+use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
+use crate::contract::Tokens;
+use crate::log;
+
+/// How often the transcript and the session's status are read while a run goes on. (Claude Code tells
+/// through hooks when a run is over, not what it says on the way or that its process died.)
+const LOOK: Duration = Duration::from_millis(600);
+/// Idle this long after working ends the run: a short idle between steps is not the end.
+const SETTLE: Duration = Duration::from_millis(1500);
+/// A session that shows no sign of taking the message within this long has failed the run (a resume
+/// can be slow: MCP servers starting, a long conversation loading).
+const NO_START: Duration = Duration::from_secs(5 * 60);
+/// How long a `claude` command may take (`--bg` returns once the session is started).
+const COMMAND: Duration = Duration::from_secs(3 * 60);
+/// How long a session may take to show up after that.
+const COME_UP: Duration = Duration::from_secs(2 * 60);
+/// Claude Code brings a session whose process died back by itself, and it goes on where it was (seen
+/// after 11 seconds); one not back within this long is lost.
+const COME_BACK: Duration = Duration::from_secs(45);
+/// Longer messages go to a file (Windows limits a command line to 32 K characters).
+const MAX_INLINE: usize = 12_000;
+
+#[derive(Default)]
+pub struct Claude {
+    path: tokio::sync::OnceCell<OsString>,
+}
+
+impl Engine for Claude {
+    fn run<'a>(
+        &'a self,
+        job: &'a Job,
+        inbox: &'a mut UnboundedReceiver<Incoming>,
+        report: &'a (dyn Fn(Report) + Send + Sync),
+    ) -> Boxed<'a, Result<()>> {
+        Box::pin(async move {
+            let (session, origin) = match &job.start {
+                Start::Follow { engine_ref, origin } => (engine_ref.clone(), *origin),
+                Start::Tell { engine_ref, news, whole } => {
+                    self.tell(job, engine_ref.as_deref(), news, whole, report).await?
+                }
+            };
+            self.follow(job, &session, origin, inbox, report).await
+        })
+    }
+
+    fn park<'a>(&'a self, engine_ref: &'a str) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            if let Some(l) = live(engine_ref).filter(|l| l.status == "idle") {
+                let home = dirs::home_dir().unwrap_or_default();
+                self.stop(&home, engine_ref, l.pid).await;
+            }
+        })
+    }
+}
+
+impl Claude {
+    async fn path(&self) -> &OsString {
+        let compute = || async { tokio::task::spawn_blocking(path::compute).await.unwrap_or_default() };
+        self.path.get_or_init(compute).await
+    }
+
+    async fn program(&self) -> Result<PathBuf> {
+        path::find("claude", self.path().await).context("Claude Code is not installed (no `claude` on PATH)")
+    }
+
+    /// Gives the message to the conversation, or starts one with everything. Returns its id and where
+    /// this run starts in its transcript.
+    async fn tell(
+        &self,
+        job: &Job,
+        engine_ref: Option<&str>,
+        news: &str,
+        whole: &str,
+        report: &(dyn Fn(Report) + Send + Sync),
+    ) -> Result<(String, u64)> {
+        // (off the runtime: it may wait for the file)
+        let cwd = job.cwd.clone();
+        tokio::task::spawn_blocking(move || config::trust(&cwd)).await??;
+        let mut path = vec![job.bin.clone()];
+        path.extend(std::env::split_paths(self.path().await));
+        let (settings, changed) = config::write_settings(job, &std::env::join_paths(path)?.to_string_lossy())?;
+        let rules = job.dir.join("rules.md");
+        std::fs::write(&rules, &job.rules)?;
+        let flags = flags(job, &settings, &rules);
+
+        let Some((session, file)) = engine_ref.and_then(|s| Some((s, transcript(s)?))) else {
+            let session = self.launch(job, flags, whole).await?;
+            report(Report::HandedOver { engine_ref: session.clone(), origin: 0 });
+            return Ok((session, 0));
+        };
+        let origin = std::fs::metadata(file)?.len();
+        report(Report::HandedOver { engine_ref: session.to_string(), origin });
+        let mut there = live(session).filter(|l| !l.socket.is_empty());
+        if changed && let Some(l) = there.take() {
+            // it reads its settings (the core's address, PATH) only when its process starts
+            self.stop(&job.cwd, session, l.pid).await;
+        }
+        match there {
+            Some(l) if deliver(&l, session, news).await.is_ok() => {}
+            _ => self.wake(job, flags, session, news).await?,
+        }
+        Ok((session.to_string(), origin))
+    }
+
+    async fn claude(&self, cwd: &Path, args: &[String]) -> Result<String> {
+        let mut cmd = tokio::process::Command::new(self.program().await?);
+        cmd.args(args).current_dir(cwd).env("PATH", self.path().await);
+        // Claude Code's own background process may start with this: nothing of a Quattro may stick to it
+        for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("QUATTRO_")) {
+            cmd.env_remove(k);
+        }
+        cmd.stdin(std::process::Stdio::null()).kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let out = tokio::time::timeout(COMMAND, cmd.output())
+            .await
+            .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?
+            .context("starting claude")?;
+        // stderr last: a failure's telling line is looked for from the end
+        let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        let text = strip_ansi(&format!("{stdout}\n{stderr}"));
+        if !out.status.success() {
+            log(&format!("claude {}: {}", args.first().map_or("", |a| a), text.trim()));
+            bail!("{}", telling_line(&text));
+        }
+        Ok(text)
+    }
+
+    /// The message as given on the command line; a long one, or one with line breaks for a batch file
+    /// (cmd.exe takes none in an argument), is read from a file instead.
+    async fn inline(&self, job: &Job, text: &str) -> Result<String> {
+        let batch = self.program().await?.extension().is_some_and(|e| {
+            let e = e.to_ascii_lowercase();
+            e == "cmd" || e == "bat"
+        });
+        if text.len() <= MAX_INLINE && !(batch && text.contains(['\n', '\r'])) {
+            return Ok(text.to_string());
+        }
+        let file = job.dir.join("message.md");
+        std::fs::write(&file, text)?;
+        Ok(format!("[quattro] The message is in a file: read all of {} first, then act on it.", file.display()))
+    }
+
+    /// A new session with the message.
+    async fn launch(&self, job: &Job, flags: Vec<String>, text: &str) -> Result<String> {
+        let mut args = vec!["--bg".to_string()];
+        args.extend(flags);
+        args.extend(["--".into(), self.inline(job, text).await?]);
+        let out = self.claude(&job.cwd, &args).await?;
+        let short = backgrounded(&out).with_context(|| format!("claude started no session: {}", telling_line(&out)))?;
+        let deadline = Instant::now() + COME_UP;
+        while Instant::now() < deadline {
+            if let Some(id) = full_id(&short) {
+                return Ok(id);
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        bail!("the new Claude Code session {short} did not appear within {} minutes", COME_UP.as_secs() / 60)
+    }
+
+    /// Wakes a session that is not live with a message. One that still has its job is resumed as it is:
+    /// flags given then start a copy of it under a new id. So does any resume while Claude Code is
+    /// bringing the session back itself: the copy, which knows neither its member nor its rules, is ended
+    /// and the message goes to the session.
+    async fn wake(&self, job: &Job, flags: Vec<String>, session: &str, text: &str) -> Result<()> {
+        let (message, short) = (self.inline(job, text).await?, short_id(session));
+        for wait in [Duration::from_secs(20), COME_UP] {
+            let mut args = vec!["--bg".to_string(), "--resume".into(), session.to_string()];
+            // asked each time: a first attempt that did not come up may have made the job
+            if job_state(session).is_none() {
+                args.extend(flags.iter().cloned());
+            }
+            args.extend(["--".into(), message.clone()]);
+            let started = backgrounded(&self.claude(&job.cwd, &args).await?);
+            let copy = started.filter(|id| *id != short);
+            if let Some(copy) = &copy {
+                log(&format!("session {short}: resuming it made the copy {copy}, which is ended"));
+                self.claude(&job.cwd, &["stop".into(), copy.clone()]).await?;
+                let _ = self.claude(&job.cwd, &["rm".into(), copy.clone()]).await;
+            }
+            let deadline = Instant::now() + wait;
+            while Instant::now() < deadline {
+                if let Some(l) = live(session).filter(|l| !l.socket.is_empty() && alive(l.pid)) {
+                    if copy.is_none() {
+                        return Ok(());
+                    }
+                    if deliver(&l, session, text).await.is_ok() {
+                        return Ok(());
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            // (right after a stop the new process can go down with the old one)
+            let _ = self.claude(&job.cwd, &["stop".into(), short.clone()]).await;
+        }
+        bail!("the Claude Code session {short} did not come up")
+    }
+
+    /// Ends the session's process and waits until it is gone (a wake while it goes down goes down with it).
+    async fn stop(&self, cwd: &Path, session: &str, pid: u32) {
+        let _ = self.claude(cwd, &["stop".into(), short_id(session)]).await;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while alive(pid) && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    /// Until the run is over. The hooks tell that at once; the status file is there for a run that
+    /// leaves background tasks running, hooks turned off by a policy, and a process that died.
+    async fn follow(
+        &self,
+        job: &Job,
+        session: &str,
+        origin: u64,
+        inbox: &mut UnboundedReceiver<Incoming>,
+        report: &(dyn Fn(Report) + Send + Sync),
+    ) -> Result<()> {
+        let mut run = Followed { session, file: None, offset: origin, seen: Seen::default(), used: Tokens::default() };
+        let started = Instant::now();
+        let mut idle_since: Option<Instant> = None;
+        let mut delivered: Option<Instant> = None;
+        let mut checked = Instant::now();
+        // a process that died and left its status file behind
+        let mut dead: Option<u32> = None;
+        let mut process = live(session).map(|l| l.pid);
+        // whether the process went away during the run (nobody looked while there was no core)
+        let mut broke = process.is_none() || matches!(job.start, Start::Follow { .. });
+        let mut tick = tokio::time::interval(LOOK);
+        loop {
+            tokio::select! {
+                Some(incoming) = inbox.recv() => match incoming {
+                    Incoming::More { text, .. } => {
+                        let there = live(session).filter(|l| !l.socket.is_empty());
+                        let done = match &there {
+                            Some(l) => deliver(l, session, &text).await.is_ok(),
+                            None => false,
+                        };
+                        if !done {
+                            let flags = flags(job, &job.dir.join("claude-settings.json"), &job.dir.join("rules.md"));
+                            self.wake(job, flags, session, &text).await?;
+                        }
+                        (idle_since, delivered) = (None, Some(Instant::now()));
+                    }
+                    Incoming::Hook(event) if str_at(&event, "/session_id") == Some(session) => {
+                        let failure = match str_at(&event, "/hook_event_name").unwrap_or_default() {
+                            "UserPromptSubmit" => {
+                                (run.seen.working, idle_since) = (true, None);
+                                continue;
+                            }
+                            // it goes on with a message it just got, or with what still runs in the
+                            // background: the status file tells
+                            "Stop"
+                                if delivered.is_none_or(|t| t.elapsed() > 2 * SETTLE)
+                                    && nothing_running(event.get("background_tasks")) =>
+                            {
+                                None
+                            }
+                            "StopFailure" => {
+                                let why = str_at(&event, "/last_assistant_message").or(str_at(&event, "/error"));
+                                Some(why.unwrap_or_default().trim().to_string())
+                            }
+                            "SessionEnd" if run.seen.working => {
+                                run.catch_up(report);
+                                return over(cut_short(&run.seen));
+                            }
+                            _ => continue,
+                        };
+                        // (its last lines reach the transcript a moment later)
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                        run.catch_up(report);
+                        return over(failure.or(run.seen.error));
+                    }
+                    Incoming::Hook(_) => {}
+                },
+                _ = tick.tick() => {
+                    run.catch_up(report);
+                    let mut now = live(session).filter(|l| dead != Some(l.pid));
+                    let settled = idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
+                    // now and then, and before it counts as over: is the process still there?
+                    if let Some(l) = &now
+                        && (settled || checked.elapsed() > Duration::from_secs(5))
+                    {
+                        checked = Instant::now();
+                        if !alive(l.pid) {
+                            dead = Some(l.pid);
+                            now = None;
+                        }
+                    }
+                    let pid = now.as_ref().map(|l| l.pid);
+                    if pid != process {
+                        // gone, or back: how long it has been quiet counts from here
+                        broke |= process.is_some();
+                        (process, idle_since) = (pid, None);
+                    }
+                    match now.as_ref().map(|l| l.status.as_str()) {
+                        Some("busy" | "shell") => (run.seen.working, idle_since) = (true, None),
+                        Some("idle") | None if run.seen.working => {
+                            let quiet = idle_since.get_or_insert_with(Instant::now).elapsed();
+                            if quiet >= SETTLE {
+                                run.catch_up(report);
+                            }
+                            // (its job's state lags behind; only `stopped` says that it is not coming back)
+                            let coming = || job_state(session).is_some_and(|s| s != "stopped");
+                            if let Some(end) = ending(&run.seen, quiet, broke, now.is_some() || coming()) {
+                                return over(end);
+                            }
+                        }
+                        _ => {}
+                    }
+                    if !run.seen.working && started.elapsed() > NO_START {
+                        // stopped first, so it does not take the message later with nobody following
+                        if let Some(l) = now {
+                            self.stop(&job.cwd, session, l.pid).await;
+                        }
+                        bail!("Claude Code did not take the message within {} minutes", NO_START.as_secs() / 60);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whether a session quiet for this long is done with its run, and how. One whose process never went away
+/// is, once it settled. After a break it is only when it had said its last; else it may still go on
+/// (`there`: it runs, or is coming back) and is given time for that.
+fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Option<String>> {
+    if quiet < SETTLE {
+        return None;
+    }
+    if !broke {
+        return Some(seen.error.clone());
+    }
+    let end = cut_short(seen);
+    (end.is_none() || quiet >= COME_BACK || !there).then_some(end)
+}
+
+/// How a run ended whose process is gone: well only if it had said its last.
+fn cut_short(seen: &Seen) -> Option<String> {
+    let cut = || (!seen.ended).then(|| "the Claude Code session ended before it was done".to_string());
+    seen.error.clone().or_else(cut)
+}
+
+fn over(error: Option<String>) -> Result<()> {
+    match error {
+        None => Ok(()),
+        Some(e) if e.is_empty() => bail!("Claude Code failed without saying why"),
+        Some(e) => bail!("{e}"),
+    }
+}
+
+/// A run as its transcript shows it.
+struct Followed<'a> {
+    session: &'a str,
+    /// (it appears once the session has written something)
+    file: Option<PathBuf>,
+    offset: u64,
+    seen: Seen,
+    used: Tokens,
+}
+
+impl Followed<'_> {
+    fn catch_up(&mut self, report: &(dyn Fn(Report) + Send + Sync)) {
+        if self.file.is_none() {
+            self.file = transcript(self.session);
+        }
+        let Some(file) = &self.file else { return };
+        for line in read_new(file, &mut self.offset) {
+            if let Ok(entry) = serde_json::from_str::<Value>(&line) {
+                self.seen.entry(&entry);
+            }
+        }
+        if let Some(says) = self.seen.says.take() {
+            report(Report::Says(says));
+        }
+        let used = self.seen.used();
+        if used != self.used {
+            self.used = used;
+            report(Report::Used(used));
+        }
+    }
+}
+
+/// What a session starts with, and again one whose job was removed: `--resume` alone then starts it
+/// with Claude Code's defaults.
+fn flags(job: &Job, settings: &Path, rules: &Path) -> Vec<String> {
+    let mut args: Vec<String> =
+        ["--name", &job.name, "--permission-mode", "bypassPermissions"].map(String::from).to_vec();
+    if let Some(m) = &job.model {
+        args.extend(["--model".into(), m.clone()]);
+    }
+    args.extend(["--settings".into(), settings.to_string_lossy().into_owned()]);
+    args.extend(["--append-system-prompt-file".into(), rules.to_string_lossy().into_owned()]);
+    args
+}
+
+// ---------------------------------------------------------------- sessions on disk
+
+/// A live session, from its file in `sessions/`.
+struct Live {
+    pid: u32,
+    status: String,
+    socket: String,
+}
+
+/// The files of all live sessions, `<pid>.json`.
+fn session_files() -> impl Iterator<Item = Value> {
+    let entries = std::fs::read_dir(config::dir().join("sessions")).into_iter().flatten().flatten();
+    entries.filter(|e| e.path().extension().is_some_and(|x| x == "json")).filter_map(|e| read_json(&e.path()))
+}
+
+fn live(session: &str) -> Option<Live> {
+    let owner = session_files().find(|v| {
+        str_at(v, "/sessionId") == Some(session)
+            // a spare or parked process is not the session's live owner
+            && v.get("spare").and_then(Value::as_bool) != Some(true)
+            && str_at(v, "/parkedJobId").is_none_or(str::is_empty)
+    })?;
+    // (a file can outlive a session that crashed: delivery then fails, and the run checks)
+    Some(Live {
+        pid: u32::try_from(owner.get("pid")?.as_u64()?).ok()?,
+        status: str_at(&owner, "/status").unwrap_or("").to_string(),
+        socket: str_at(&owner, "/messagingSocketPath").unwrap_or("").to_string(),
+    })
+}
+
+/// The full id of a session from the short one `claude --bg` prints.
+fn full_id(short: &str) -> Option<String> {
+    session_files().find_map(|v| str_at(&v, "/sessionId").filter(|id| id.starts_with(short)).map(String::from))
+}
+
+fn alive(pid: u32) -> bool {
+    let pid = sysinfo::Pid::from_u32(pid);
+    let mut system = sysinfo::System::new();
+    system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+    system.process(pid).is_some()
+}
+
+fn transcript(session: &str) -> Option<PathBuf> {
+    let projects = std::fs::read_dir(config::dir().join("projects")).ok()?.flatten();
+    let files = projects.map(|d| d.path().join(format!("{session}.jsonl"))).filter(|p| p.is_file());
+    files.max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+}
+
+/// What Claude Code thinks of the session's background job (working, done, stopped, ...); `None`: it
+/// has none.
+fn job_state(session: &str) -> Option<String> {
+    let job = read_json(&config::dir().join("jobs").join(short_id(session)).join("state.json"))?;
+    (str_at(&job, "/sessionId") == Some(session)).then(|| str_at(&job, "/state").unwrap_or("").to_string())
+}
+
+/// The id `claude stop | rm | attach` take.
+fn short_id(session: &str) -> String {
+    session.split('-').next().unwrap_or(session).to_string()
+}
+
+// ---------------------------------------------------------------- the inbox
+
+/// Writes a message into a live session's inbox: it takes it now, on the way if it is working.
+async fn deliver(live: &Live, session: &str, text: &str) -> Result<()> {
+    let mut frames = String::new();
+    if let Some(token) = peer_token(live) {
+        frames = format!("{}\n", json!({ "type": "auth", "token": token }));
+    }
+    let message = json!({ "role": "user", "content": text });
+    let frame = json!({ "type": "user", "message": message, "priority": "next", "session_id": session });
+    frames.push_str(&format!("{frame}\n"));
+    write_socket(&live.socket, frames.as_bytes()).await.with_context(|| format!("writing to the inbox of {session}"))
+}
+
+fn peer_token(live: &Live) -> Option<String> {
+    let path = if cfg!(windows) { live.socket.to_lowercase() } else { live.socket.clone() };
+    let hash: String = Sha256::digest(path.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    let key = read_json(&config::dir().join("sessions").join(format!("{}.{hash}.key", live.pid)))?;
+    str_at(&key, "/peerToken").map(String::from)
+}
+
+#[cfg(windows)]
+async fn write_socket(path: &str, bytes: &[u8]) -> Result<()> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    const PIPE_BUSY: i32 = 231;
+    let mut tries = 0;
+    let mut pipe = loop {
+        match ClientOptions::new().open(path) {
+            Ok(p) => break p,
+            Err(e) if e.raw_os_error() == Some(PIPE_BUSY) && tries < 20 => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    };
+    pipe.write_all(bytes).await?;
+    pipe.flush().await?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+async fn write_socket(path: &str, bytes: &[u8]) -> Result<()> {
+    let mut s = tokio::net::UnixStream::connect(path).await?;
+    s.write_all(bytes).await?;
+    s.shutdown().await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- what claude prints
+
+/// The job `claude --bg` started: "backgrounded · 2a5a5728 · name" (the start of the session's id).
+fn backgrounded(out: &str) -> Option<String> {
+    let rest = out.split("backgrounded").nth(1)?;
+    rest.split(|c: char| !c.is_ascii_hexdigit()).find(|w| w.len() >= 6).map(String::from)
+}
+
+/// The line that says why a command failed (Claude Code may print warnings and banners around it).
+fn telling_line(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let tells = |l: &&&str| {
+        let l = l.to_lowercase();
+        l.contains("error") || l.contains("fail") || l.contains("not trusted")
+    };
+    lines.iter().rev().find(tells).or(lines.last()).map_or("claude failed without saying why".into(), |l| l.to_string())
+}
+
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() || c == '~' {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// No background task left running (the `background_tasks` a `Stop` hook reports).
+fn nothing_running(tasks: Option<&Value>) -> bool {
+    match tasks {
+        None | Some(Value::Null) => true,
+        Some(Value::Array(a)) => a.is_empty(),
+        Some(Value::Object(o)) => o.is_empty(),
+        Some(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A crash or a restart of the computer in the middle of a run is not its end.
+    #[test]
+    fn a_process_that_is_gone_ended_well_only_after_its_last_word() {
+        let said = |kind: &str, reason: &str| json!({"type":"assistant","message":{"id":"m","content":[{"type":kind}],"stop_reason":reason}});
+        let answer = json!({"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}});
+        let ends = |entries: &[Value]| {
+            let mut seen = Seen::default();
+            entries.iter().for_each(|e| seen.entry(e));
+            over(cut_short(&seen))
+        };
+        assert!(ends(&[said("tool_use", "tool_use")]).is_err());
+        assert!(ends(&[said("tool_use", "tool_use"), answer.clone()]).is_err());
+        assert!(ends(&[said("tool_use", "tool_use"), answer, said("text", "end_turn")]).is_ok());
+        // told more after its last word
+        assert!(ends(&[said("text", "end_turn"), json!({"type":"user","message":{"content":"and?"}})]).is_err());
+    }
+
+    #[test]
+    fn a_session_that_came_back_is_not_done_because_it_is_idle() {
+        let mut seen = Seen::default();
+        seen.entry(&json!({"type":"assistant","message":{"id":"m","content":[],"stop_reason":"tool_use"}}));
+        let cut = |end: Option<Option<String>>| matches!(end, Some(Some(_)));
+        assert_eq!(ending(&seen, SETTLE, false, true), Some(None), "it never went away: idle is done");
+        assert_eq!(ending(&seen, SETTLE, true, true), None, "back or coming back: it may go on");
+        assert!(cut(ending(&seen, COME_BACK, true, true)), "it did not go on");
+        assert!(cut(ending(&seen, SETTLE, true, false)), "it is not coming back");
+        seen.entry(&json!({"type":"assistant","message":{"id":"n","content":[],"stop_reason":"end_turn"}}));
+        assert_eq!(ending(&seen, SETTLE, true, true), Some(None));
+        assert_eq!(ending(&seen, Duration::ZERO, true, true), None);
+    }
+
+    #[test]
+    fn what_claude_prints() {
+        let out = strip_ansi("\u{1b}[2mbackgrounded\u{1b}[0m · 2a5a5728 · quattro");
+        assert_eq!(backgrounded(&out).as_deref(), Some("2a5a5728"));
+        assert_eq!(backgrounded("no such thing"), None);
+        assert_eq!(telling_line("Warning: x\nError: session is locked\nbye\n"), "Error: session is locked");
+        assert_eq!(telling_line("\n"), "claude failed without saying why");
+        assert!(nothing_running(Some(&json!([]))) && !nothing_running(Some(&json!([{ "id": 1 }]))));
+    }
+}

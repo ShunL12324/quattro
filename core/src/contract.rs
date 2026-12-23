@@ -30,7 +30,8 @@ pub struct Project {
     pub name: String,
     /// Its folder.
     pub path: String,
-    /// What its posts can be filed under.
+    /// What its posts can be filed under. A new project has Feature, Issue, Design, Discussion and Question,
+    /// which the app shows in its own language; any other is shown as it is.
     pub sections: Vec<String>,
 }
 

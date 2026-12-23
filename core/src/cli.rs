@@ -1,0 +1,144 @@
+//! The command line: the core itself, and what members say and do from inside their sessions.
+
+use std::io::{Read, Write};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+use serde_json::{Value, json};
+
+use crate::contract::{Id, Refused};
+use crate::engine::claude::Claude;
+use crate::{core, store};
+
+#[derive(Parser)]
+#[command(name = "quattro", version, about = "Quattro: posts that members see through")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the background process in the foreground
+    #[command(hide = true)]
+    Core,
+    /// Say something in the post; without --to it answers what woke you
+    Say {
+        /// The comment to answer
+        #[arg(long, value_name = "COMMENT")]
+        to: Option<i64>,
+        /// The text, or - to read it from stdin
+        #[arg(allow_hyphen_values = true)]
+        text: String,
+    },
+    /// The whole post, with anything new
+    Read,
+    /// Name the post and file it
+    Title {
+        title: String,
+        #[arg(long)]
+        section: Option<String>,
+    },
+    /// The post is solved, with one line on how it ended
+    Solve { result: String },
+}
+
+pub fn main() -> Result<()> {
+    match Cli::parse().command {
+        Command::Core => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            let ran = runtime.block_on(core::serve(&core::home(), Arc::new(Claude::default())))?;
+            runtime.shutdown_background();
+            if !ran {
+                println!("a core runs already");
+            }
+            Ok(())
+        }
+        Command::Say { to, text } => {
+            let body = if text == "-" { stdin()? } else { text };
+            let did = act(json!({ "do": "say", "parent": to.map(Id), "body": body }))?;
+            print(&format!("said (comment {did})\n"))
+        }
+        Command::Read => print(&Session::from_env()?.post("/read", None)?),
+        Command::Title { title, section } => {
+            act(json!({ "do": "title", "title": title, "section": section }))?;
+            print("named\n")
+        }
+        Command::Solve { result } => {
+            act(json!({ "do": "solve", "result": result }))?;
+            print("solved\n")
+        }
+    }
+}
+
+fn stdin() -> Result<String> {
+    let mut bytes = Vec::new();
+    std::io::stdin().read_to_end(&mut bytes)?;
+    // (PowerShell puts a byte order mark before what it pipes)
+    Ok(String::from_utf8(bytes).context("the text is not UTF-8")?.trim_start_matches('\u{feff}').to_string())
+}
+
+fn print(text: &str) -> Result<()> {
+    Ok(std::io::stdout().write_all(text.as_bytes())?)
+}
+
+/// Does it in the session's own post; the id of what it made.
+fn act(mut what: Value) -> Result<i64> {
+    let session = Session::from_env()?;
+    what["key"] = store::random().into();
+    let answer: Value = serde_json::from_str(&session.post("/do", Some(&what))?)?;
+    answer["id"].as_i64().context("no id in the answer")
+}
+
+/// The core, as a member's session reaches it.
+struct Session {
+    url: String,
+    token: String,
+}
+
+impl Session {
+    fn from_env() -> Result<Self> {
+        let var = |name: &str| {
+            std::env::var(name).ok().filter(|v| !v.is_empty()).with_context(|| {
+                format!("this works only inside a member's session of Quattro Next ({name} is not set)")
+            })
+        };
+        Ok(Self { url: var("QUATTRO_FORUM_URL")?, token: var("QUATTRO_FORUM_SESSION")? })
+    }
+
+    /// Asks again for a while when nobody answers: the core may be on its way back. The request keeps
+    /// its key, so it is done once.
+    fn post(&self, path: &str, body: Option<&Value>) -> Result<String> {
+        let config = ureq::Agent::config_builder().http_status_as_error(false).proxy(None);
+        let agent = config.timeout_global(Some(Duration::from_secs(30))).build().new_agent();
+        let send = || {
+            let request = agent.post(format!("{}{path}", self.url));
+            let request = request.header("authorization", format!("Bearer {}", self.token));
+            match body {
+                Some(b) => request.send_json(b),
+                None => request.send_empty(),
+            }
+        };
+        let mut tries = 0;
+        let mut answer = loop {
+            match send() {
+                Ok(a) => break a,
+                Err(_) if tries < 20 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                Err(e) => return Err(e).context("Quattro does not answer; nothing was sent"),
+            }
+        };
+        let text = answer.body_mut().read_to_string()?;
+        if answer.status().is_success() {
+            return Ok(text);
+        }
+        match serde_json::from_str::<Refused>(&text) {
+            Ok(refused) => bail!("{}", refused.message),
+            Err(_) => bail!("Quattro answered {}", answer.status()),
+        }
+    }
+}
