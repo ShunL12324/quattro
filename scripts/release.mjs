@@ -1,10 +1,12 @@
-// Cuts a release: node scripts/release.mjs <version>
+// Cuts a release of the stable line: node scripts/release.mjs <version>, in a checkout of `stable`
 // Sets the version everywhere it is written, commits, tags vX.Y.Z and pushes, then starts the Release
-// workflow (.github/workflows/release.yml) on master for that tag (needs the GitHub CLI, gh).
+// workflow (.github/workflows/release.yml) on stable for that tag (needs the GitHub CLI, gh).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { LINE, refusal } from "./release-line.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const version = process.argv[2]?.replace(/^v/, "");
@@ -13,6 +15,19 @@ if (!version || !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) {
   process.exit(1);
 }
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const branch = git("rev-parse", "--abbrev-ref", "HEAD");
+let no = refusal({ branch, version });
+if (!no) {
+  git("fetch", "-q", "origin");
+  // (not there before the line's first push)
+  const known = git("branch", "-r", "--list", `origin/${LINE.branch}`);
+  const behind = known ? Number(git("rev-list", "--count", `HEAD..origin/${LINE.branch}`)) : 0;
+  no = refusal({ branch, version, behind });
+}
+if (no) {
+  console.error(no);
+  process.exit(1);
+}
 if (git("status", "--porcelain")) {
   console.error("the working tree has changes; commit them first");
   process.exit(1);
@@ -40,8 +55,8 @@ git("add", "-A");
 git("commit", "-m", `release v${version}`);
 git("tag", `v${version}`);
 execFileSync("git", ["push", "--atomic", "origin", "HEAD", `v${version}`], { cwd: root, stdio: "inherit" });
-// on master, not the tag: that is where the workflow's build cache lives
-execFileSync("gh", ["workflow", "run", "release.yml", "--ref", "master", "-f", `tag=v${version}`], {
+// on the branch, not the tag: that is where the workflow's build cache lives
+execFileSync("gh", ["workflow", "run", "release.yml", "--ref", LINE.branch, "-f", `tag=v${version}`], {
   cwd: root,
   stdio: "inherit",
 });
