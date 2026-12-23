@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { type Post, type Rows } from "../../contract/contract.ts";
 import sample from "../../contract/fixtures/post.json";
-import stills from "../src/assets/stills.webp";
+import stills from "../src/assets/stills/dark-120.webp";
 import {
   Ask,
   Button,

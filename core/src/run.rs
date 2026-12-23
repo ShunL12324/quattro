@@ -53,14 +53,15 @@ impl Runs {
     }
 }
 
-/// At most this long until it is looked again who waits for the service: the computer may have slept.
+/// At most this long until it is looked again who waits for the service (the computer may have slept), and
+/// whether a folder that was in use can be removed by now.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 
 /// At most this long until a stopping core ends. A run that is still not over then is followed by the next core.
 const STOPPED: Duration = Duration::from_secs(25);
 
 /// Until the core stops: after every write, starts what may start and passes on what came; also when a pause
-/// is over.
+/// is over, and while folders are left to remove.
 pub async fn work(core: Arc<Core>) {
     let mut changed = core.store.changed();
     if let Err(e) = pick_up(&core) {
@@ -71,8 +72,8 @@ pub async fn work(core: Arc<Core>) {
         if let Err(e) = pass_on(&core).and_then(|()| start(&core)).and_then(|()| tidy(&core)) {
             log(&format!("starting runs: {e:#}"));
         }
-        let next = core.store.write(|tx| tx.next_try()).unwrap_or_else(|e| {
-            log(&format!("who waits for the service: {e:#}"));
+        let next = next_look(&core.store).unwrap_or_else(|e| {
+            log(&format!("when to look again: {e:#}"));
             Some(LOOK_AGAIN)
         });
         let paused = async {
@@ -109,6 +110,16 @@ async fn stop(core: &Arc<Core>) {
         parked.spawn(async move { put_away(&core, session).await });
     }
     while parked.join_next().await.is_some() {}
+}
+
+/// When there is something to do though nothing is written; `None`: not before the next write.
+fn next_look(store: &Store) -> rusqlite::Result<Option<Duration>> {
+    store.write(|tx| {
+        let next = tx.next_try()?;
+        // (a folder that could not be removed: nothing else may ever happen that would have it tried again)
+        let left = !tx.trees_left()?.is_empty() || !tx.wholes_left()?.is_empty();
+        Ok(if left { Some(next.map_or(LOOK_AGAIN, |n| n.min(LOOK_AGAIN))) } else { next })
+    })
 }
 
 /// Runs the last core left: their engines worked on without it.
@@ -158,7 +169,7 @@ fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Folders of pieces that ended are removed on the side; the next change tries again what did not work.
+/// Folders of pieces that ended are removed on the side; what did not work is tried again later.
 fn tidy(core: &Arc<Core>) -> anyhow::Result<()> {
     let left = core.pieces.untidy(&core.store)?;
     if !left.is_empty() {
@@ -432,5 +443,30 @@ async fn put_away(core: &Core, session: i64) {
         && let Ok(its) = core.engines.of(engine)
     {
         its.park(&dir(core, session), &r).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contract::{Act, Request};
+    use crate::model::Who;
+
+    #[test]
+    fn it_looks_again_while_a_folder_is_left() {
+        let (store, dir) = (Store::memory(), tempfile::tempdir().unwrap());
+        let act = |who: Who, key: &str, act: Act| flow::act(&store, who, &Request { key: key.into(), act }).unwrap().id;
+        let project = act(Who::Boss, "p", Act::Project { path: dir.path().to_string_lossy().into_owned() });
+        let post = act(Who::Boss, "q", Act::Post { project, body: "Do it".into(), origin: None });
+        let moderator = Who::Session(schedule::start(&store, 3).unwrap()[0].session.id);
+        act(moderator, "h", Act::Hire { post, name: "kai".into(), role: "x".into(), stay: false });
+        let (title, body, owner) = ("Part".into(), "Do it".into(), "kai".into());
+        let work = act(moderator, "s", Act::Start { post, title, body, owner, helpers: vec![], after: vec![] });
+        store.write(|tx| tx.set_branch(work.0, Some(("post-1/1", "main", "there")))).unwrap();
+        assert_eq!(next_look(&store).unwrap(), None);
+        act(moderator, "d", Act::Drop { work, result: "Not needed".into() });
+        assert_eq!(next_look(&store).unwrap(), Some(LOOK_AGAIN));
+        store.write(|tx| tx.folder_gone(work.0)).unwrap();
+        assert_eq!(next_look(&store).unwrap(), None);
     }
 }
