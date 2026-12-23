@@ -3145,7 +3145,7 @@ dependencies = [
 
 [[package]]
 name = "quattro-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3154,6 +3154,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "libc",
+ "percent-encoding",
  "pulldown-cmark",
  "rusqlite",
  "serde",
@@ -3163,6 +3164,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "tokio-util",
  "tower-http 0.7.1",
  "ts-rs",
  "unicode-normalization",
@@ -3172,7 +3174,7 @@ dependencies = [
 
 [[package]]
 name = "quattro-next"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "block2",
  "objc2",

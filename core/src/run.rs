@@ -12,8 +12,9 @@ use crate::core::Core;
 use crate::engine::{Incoming, Job, Report, Start};
 use crate::flow::{self, Given};
 use crate::model::first_line;
+use crate::pieces::Pieces;
 use crate::prompt::{self, Thread};
-use crate::store::{Open, SessionInfo, Tx};
+use crate::store::{Open, SessionInfo, Store, Tx, Wake};
 use crate::{log, schedule};
 
 /// A session at rest this long gives its process's memory back.
@@ -52,7 +53,7 @@ pub async fn work(core: Arc<Core>) {
     }
     loop {
         changed.borrow_and_update();
-        if let Err(e) = pass_on(&core).and_then(|()| start(&core)) {
+        if let Err(e) = pass_on(&core).and_then(|()| start(&core)).and_then(|()| tidy(&core)) {
             log(&format!("starting runs: {e:#}"));
         }
         if changed.changed().await.is_err() {
@@ -64,17 +65,19 @@ pub async fn work(core: Arc<Core>) {
 /// Runs the last core left: their engines worked on without it.
 fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
     let mut resting = core.store.conversations()?;
-    for Open { turn, session, origin } in core.store.open_turns()? {
+    for Open { turn, session, work, origin } in core.store.open_turns()? {
         resting.retain(|s| *s != session);
         let info = core.store.write(|tx| tx.session(session))?;
         match (info, origin) {
             (Some(info), Some(origin)) if info.engine_ref.is_some() => {
                 let engine_ref = info.engine_ref.clone().unwrap_or_default();
                 let origin = u64::try_from(origin).unwrap_or(0);
-                spawn(core, info, turn, Start::Follow { engine_ref, origin })?;
+                spawn(core, info, (turn, work), Start::Follow { engine_ref, origin })?;
             }
             // it never reached its engine
-            _ => flow::end(&core.store, session, turn, &[], Some("Quattro stopped before it started"))?,
+            _ => {
+                flow::end(&core.store, session, turn, &[], Some("Quattro stopped before it started")).map_err(broken)?
+            }
         }
     }
     for session in resting {
@@ -86,55 +89,90 @@ fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
 fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
     // (held across both: a run that ends takes its inbox away first, so nothing goes to a dead one)
     let running = lock(&core.runs.running);
-    for (session, inbox) in running.iter() {
+    let stopping = core.store.write(|tx| tx.to_stop())?;
+    // (what comes for a run that is being stopped waits for the next)
+    for (session, inbox) in running.iter().filter(|(s, _)| !stopping.contains(s)) {
         let more = core.store.write(|tx| -> anyhow::Result<_> {
             let Some(given) = flow::take(tx, *session)? else { return Ok(None) };
-            let text = thread(tx, given.session.post)?.news(&given.wakes);
+            let text = tell(tx, &core.home, &given.session, given.work, &given.wakes)?.0;
             Ok(Some(Incoming::More { wakes: given.wakes.iter().map(|w| w.id).collect(), text }))
         })?;
         if let Some(more) = more {
             let _ = inbox.send(more);
         }
     }
+    for session in stopping {
+        if let Some(inbox) = running.get(&session) {
+            let _ = inbox.send(Incoming::Stop);
+        }
+    }
+    Ok(())
+}
+
+/// Folders of pieces that ended are removed on the side; the next change tries again what did not work.
+fn tidy(core: &Arc<Core>) -> anyhow::Result<()> {
+    let left = core.pieces.untidy(&core.store)?;
+    if !left.is_empty() {
+        let core = core.clone();
+        tokio::task::spawn_blocking(move || core.pieces.tidy(&core.store, &left));
+    }
     Ok(())
 }
 
 fn start(core: &Arc<Core>) -> anyhow::Result<()> {
-    for Given { turn, session, wakes } in schedule::start(&core.store, core.max_running)? {
-        let told = core.store.write(|tx| -> anyhow::Result<_> {
-            let thread = thread(tx, session.post)?;
-            Ok((thread.news(&wakes), thread.all(&wakes)))
-        });
-        let (news, whole) = match told {
+    for Given { turn, session, work, wakes } in schedule::start(&core.store, core.max_running)? {
+        let (news, whole) = match core.store.write(|tx| tell(tx, &core.home, &session, work, &wakes)) {
             Ok(t) => t,
             Err(e) => {
-                flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}")))?;
+                flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken)?;
                 continue;
             }
         };
         let start = Start::Tell { engine_ref: session.engine_ref.clone(), news, whole };
-        spawn(core, session, turn, start)?;
+        spawn(core, session, (turn, work), start)?;
     }
     Ok(())
 }
 
-pub fn thread(tx: &Tx, post: i64) -> anyhow::Result<Thread> {
-    let post = tx.post(post)?.ok_or_else(|| anyhow::anyhow!("the post is gone"))?;
-    let comments = tx.comments(post.id.0)?;
-    let mut names = HashMap::new();
-    for author in comments.iter().filter_map(|c| c.author).chain(post.author) {
-        if let Some(m) = tx.member(author.0)? {
-            names.insert(author.0, m.name);
-        }
+fn broken(e: flow::Error) -> anyhow::Error {
+    match e {
+        flow::Error::Refused(r) => anyhow::anyhow!(r.message),
+        flow::Error::Broken(e) => e,
     }
-    Ok(Thread { post, comments, names })
+}
+
+/// What the session is told, for a conversation that goes on and for a new one. It knows it from now on.
+fn tell(
+    tx: &Tx,
+    home: &std::path::Path,
+    session: &SessionInfo,
+    work: Option<i64>,
+    wakes: &[Wake],
+) -> anyhow::Result<(String, String)> {
+    let thread = thread(tx, session, work)?;
+    tx.set_seen(session.id, work, thread.newest())?;
+    Ok((crate::file::tell(tx, home, thread.news(wakes))?, crate::file::tell(tx, home, thread.all(wakes))?))
+}
+
+pub fn thread(tx: &Tx, session: &SessionInfo, work: Option<i64>) -> anyhow::Result<Thread> {
+    let post = tx.post(session.post)?.ok_or_else(|| anyhow::anyhow!("the post is gone"))?;
+    Ok(Thread {
+        comments: tx.comments(session.post)?,
+        works: tx.works(session.post)?,
+        members: tx.members_of(session.post)?,
+        me: session.member,
+        work,
+        seen: tx.seen(session.id, work)?,
+        broke: work.map_or(Ok(None), |w| tx.last_error(w))?,
+        post,
+    })
 }
 
 /// Runs the turn on its own task, reachable through `core.runs` from now on.
-fn spawn(core: &Arc<Core>, session: SessionInfo, turn: i64, start: Start) -> anyhow::Result<()> {
+fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>), start: Start) -> anyhow::Result<()> {
     let (job, told) = match job(core, &session, start) {
         Ok(j) => j,
-        Err(e) => return Ok(flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}")))?),
+        Err(e) => return flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken),
     };
     let (tx, mut inbox) = unbounded_channel();
     lock(&core.runs.running).insert(session.id, tx);
@@ -159,7 +197,13 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, turn: i64, start: Start) -> any
                 log(&format!("session {id}: {e:#}"));
             }
         };
-        let over = core.engine.run(&job, &mut inbox, &report).await;
+        let over = match git(&core, work, Pieces::before).await {
+            Ok(()) => core.engine.run(&job, &mut inbox, &report).await,
+            Err(e) => Err(e.context("the piece's folder")),
+        };
+        if let Err(e) = git(&core, work, Pieces::after).await {
+            log(&format!("what session {id} changed: {e:#}"));
+        }
         // nothing more comes for this run; what it had taken but not passed on waits for the next
         lock(&core.runs.running).remove(&id);
         let mut unread = Vec::new();
@@ -175,23 +219,40 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, turn: i64, start: Start) -> any
         core.now.set(session.post, Now { session: Id(id), text: None });
         drop(held);
         if let Err(e) = flow::end(&core.store, id, turn, &unread, error.as_deref()) {
-            log(&format!("ending turn {turn} of session {id}: {e:#}"));
+            log(&format!("ending turn {turn} of session {id}: {:#}", broken(e)));
         }
         put_away_later(&core, id);
     });
     Ok(())
 }
 
+/// Something git does for a run's piece, if it is about one.
+async fn git(
+    core: &Arc<Core>,
+    work: Option<i64>,
+    what: fn(&Pieces, &Store, i64) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let Some(work) = work else { return Ok(()) };
+    let core = core.clone();
+    tokio::task::spawn_blocking(move || what(&core.pieces, &core.store, work)).await?
+}
+
 /// The job, and the version of the rules it tells.
 fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job, String)> {
-    let (member, project, n) = core.store.write(|tx| -> anyhow::Result<_> {
+    let (member, project, n, moderator) = core.store.write(|tx| -> anyhow::Result<_> {
         let gone = || anyhow::anyhow!("the member or its project is gone");
         let member = tx.member(session.member)?.ok_or_else(gone)?;
         let project = tx.project(member.project.0)?.ok_or_else(gone)?;
-        Ok((member, project, tx.post(session.post)?.ok_or_else(gone)?.n))
+        let post = tx.post(session.post)?.ok_or_else(gone)?;
+        let moderator = tx.member(post.moderator.0)?.ok_or_else(gone)?.name;
+        Ok((member, project, post.n, moderator))
     })?;
     anyhow::ensure!(member.engine == Engine::Claude, "this engine comes later");
-    let rules = prompt::moderator_rules(&member, &project);
+    let rules = if session.moderates {
+        prompt::moderator_rules(&member, &project)
+    } else {
+        prompt::member_rules(&member, &moderator, &project)
+    };
     let version = prompt::version(&rules);
     let start = match start {
         Start::Tell { engine_ref: Some(r), news, whole } if session.told.as_deref() != Some(&*version) => {

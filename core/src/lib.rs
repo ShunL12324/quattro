@@ -1,13 +1,17 @@
 //! Quattro's core: posts, their members' work and everything that must go on while no window is open.
-//! Dependencies only point down: entries (api, cli) → flow → schedule → engine, prompt → store → model.
+//! Dependencies only point down: entries (api, cli) → run → schedule, pieces → flow → engine, prompt, git →
+//! store → model.
 
 pub mod api;
 pub mod cli;
 pub mod contract;
 pub mod core;
 pub mod engine;
+mod file;
 pub mod flow;
+pub mod git;
 pub mod model;
+pub mod pieces;
 pub mod prompt;
 pub mod run;
 pub mod schedule;

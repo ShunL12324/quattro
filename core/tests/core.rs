@@ -50,9 +50,42 @@ impl Script {
             Start::Tell { engine_ref: None, whole, .. } => whole.clone(),
         };
         self.given.lock().unwrap().push(text.clone());
-        report(Report::HandedOver { engine_ref: "talk".into(), origin: 42 });
+        // (each session has a conversation of its own)
+        let talk = if job.rules.contains("You work on one post") { job.token.clone() } else { "talk".into() };
+        report(Report::HandedOver { engine_ref: talk, origin: 42 });
         report(Report::Says("looking".into()));
         report(Report::Used(Tokens { input: 10, cached: 200, output: 3 }));
+        if text.contains("attach the sample") {
+            let sample = job.cwd.join("样本 [1]+#.png");
+            std::fs::write(&sample, b"sample bytes")?;
+            let sent = quattro(job, &["say", "--attach", sample.to_str().unwrap()], "").await;
+            assert!(sent.starts_with("said (comment "), "{sent}");
+            let read = quattro(job, &["read"], "").await;
+            let (_, file) = read.lines().find(|l| l.starts_with("File ")).unwrap().split_once(": ").unwrap();
+            assert_eq!(std::fs::read(file)?, b"sample bytes");
+            assert!(quattro(job, &["find", "the", "sample"], "").await.contains("#1:"));
+            let (url, token) = (job.url.clone(), job.token.clone());
+            let status = tokio::task::spawn_blocking(move || {
+                let agent = ureq::Agent::config_builder().proxy(None).http_status_as_error(false).build().new_agent();
+                agent
+                    .get(format!("{url}/find?project=2&q=sample"))
+                    .header("authorization", format!("Bearer {token}"))
+                    .call()
+                    .unwrap()
+                    .status()
+            })
+            .await?;
+            assert_eq!(status.as_u16(), 403);
+            assert_eq!(quattro(job, &["solve", "Attached"], "").await, "solved\n");
+            return Ok(());
+        }
+        if text.contains("in pieces")
+            || job.rules.contains("You work on one post")
+            || text.contains("piece ")
+            || text.contains("drop ")
+        {
+            return self.split(job, inbox, &text).await;
+        }
         if text.contains("break") {
             quattro(job, &["read"], "").await;
             anyhow::bail!("the engine broke\nwith details");
@@ -74,6 +107,64 @@ impl Script {
         assert_eq!(quattro(job, &["solve", "8000 characters"], "").await, "solved\n");
         Ok(())
     }
+}
+
+impl Script {
+    /// The moderator gives kai and rex a piece each and mia one after both, and merges what comes; whoever
+    /// is told to `hold` does so until it is stopped, or its core is.
+    async fn split(&self, job: &Job, inbox: &mut UnboundedReceiver<Incoming>, text: &str) -> anyhow::Result<()> {
+        if job.rules.contains("You work on one post") {
+            if text.contains("hold") || text.starts_with("follow ") {
+                while !matches!(inbox.recv().await, Some(Incoming::Stop) | None) {}
+                return Ok(());
+            }
+            let folder = quattro(job, &["branch"], "").await;
+            let folder = Path::new(folder.trim());
+            std::fs::write(folder.join(format!("{}.txt", text.len())), text)?;
+            git(folder, &["add", "-A"]);
+            git(folder, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "work"]);
+            assert_eq!(quattro(job, &["done", "It works"], "").await, "done\n");
+            return Ok(());
+        }
+        if text.contains("in pieces") {
+            let hold = if text.contains("hold") { "hold" } else { "go" };
+            for name in ["kai", "rex", "mia"] {
+                assert_eq!(quattro(job, &["hire", name, "helps"], "").await, format!("{name} is here\n"));
+            }
+            let one = quattro(job, &["start", "One", "--to", "kai", "-"], hold).await;
+            let two = quattro(job, &["start", "Two", "--to", "@rex", "-"], hold).await;
+            let after = format!("{},{}", number(&one), number(&two));
+            quattro(job, &["start", "Three", "--to", "mia", "--with", "kai", "--after", &after, "-"], "go").await;
+            return Ok(());
+        }
+        if let Some(rest) = text.split("said that piece ").nth(1) {
+            let piece = rest.split(' ').next().unwrap();
+            assert_eq!(quattro(job, &["merge", piece], "").await, "merged\n");
+            quattro(job, &["solve", "All there"], "").await;
+        } else if text.contains("drop") {
+            for piece in text.split("drop ").nth(1).unwrap().split_whitespace() {
+                assert_eq!(quattro(job, &["drop", piece, "Not needed"], "").await, "dropped\n");
+            }
+        }
+        Ok(())
+    }
+}
+
+fn number(said: &str) -> &str {
+    said.trim().strip_prefix("piece ").unwrap_or_else(|| panic!("{said}"))
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// A repository with one commit.
+fn repository(dir: &Path) {
+    git(dir, &["init", "-q", "-b", "main"]);
+    std::fs::write(dir.join("a.txt"), "a").unwrap();
+    git(dir, &["add", "-A"]);
+    git(dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "first"]);
 }
 
 impl Engine for Script {
@@ -263,4 +354,79 @@ async fn the_next_core_follows_the_run_on() {
     assert_eq!((&next.core.token, &next.core.url), (&c.core.token, &c.core.url), "members still reach it");
     next.until(post, |s| s.rows.post[0].state == PostState::Done).await;
     assert_eq!(engine.given.lock().unwrap()[..], ["follow talk from 42"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_is_split_done_side_by_side_and_brought_together() {
+    let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    repository(project.path());
+    let (engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(project.path(), "k", "Do it in pieces").await;
+    let all = c.until(post, |s| s.rows.post[0].state == PostState::Done && s.rows.post[0].working.is_empty()).await;
+    assert_eq!(all.rows.work.len(), 3);
+    assert!(all.rows.work.iter().all(|w| w.state == WorkState::Done && w.branch.as_ref().unwrap().merged));
+    assert_eq!(all.rows.work[2].after, [all.rows.work[0].id, all.rows.work[1].id]);
+    // a file of each owner's and the first one
+    let files = std::fs::read_dir(project.path()).unwrap().filter(|f| f.as_ref().unwrap().path().is_file()).count();
+    assert_eq!(files, 4, "{:?}", engine.given.lock().unwrap());
+    c.until(post, |s| s.rows.work.iter().all(|w| w.branch.as_ref().unwrap().folder.is_none())).await;
+    assert_eq!(std::fs::read_dir(home.path().join("work")).unwrap().count(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_side_by_side_go_on_with_the_next_core_and_end_when_dropped() {
+    let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    repository(project.path());
+    let (_engine, first) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(project.path(), "k", "Do it in pieces, and hold").await;
+    let handed = |s: &Sync| s.rows.session.iter().filter(|x| x.tokens.output > 0 && x.work.is_some()).count() == 2;
+    c.until(post, |s| handed(s) && s.rows.post[0].working.len() == 2).await;
+    assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+    first.await.unwrap().unwrap();
+
+    let (engine, _core) = start(home.path());
+    let next = Client::find(home.path()).await;
+    let all = next.until(post, |_| engine.given.lock().unwrap().len() == 2).await;
+    assert!(engine.given.lock().unwrap().iter().all(|g| g.starts_with("follow ")));
+    let pieces: Vec<String> = all.rows.work[..2].iter().map(|w| w.id.0.to_string()).collect();
+    // (the scripted followers stand still: only a stop ends them)
+    let body = format!("drop {}", pieces.join(" "));
+    next.did(json!({ "key": "d", "do": "say", "post": post, "parent": null, "body": body })).await;
+    let all = next
+        .until(post, |s| s.rows.work[1].state == WorkState::Done && s.rows.work[2].state != WorkState::Waiting)
+        .await;
+    assert_eq!(all.rows.work[0].result.as_deref(), Some("Not needed"));
+    next.until(post, |s| {
+        s.rows.session.iter().filter(|x| x.work.is_some_and(|w| w.0 <= all.rows.work[1].id.0)).count() == 0
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn members_attach_find_and_read_through_the_cli() {
+    let home = tempfile::tempdir().unwrap();
+    let (_engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "attach", "attach the sample").await;
+    let done = c.until(post, |s| s.rows.post[0].result.as_deref() == Some("Attached")).await;
+    let link = &done.rows.comment[0].body;
+    assert!(link.starts_with("!["), "{link}");
+    let (_, id) = link.trim_end_matches(')').rsplit_once("quattro:file/").unwrap();
+    let path = format!("/file/{id}");
+    assert_eq!(c.ask("GET", &path, "wrong", None).await.0, 401);
+    assert_eq!(c.ask("GET", "/file/0", &c.core.token, None).await.0, 404);
+    let url = format!("{}{path}", c.core.url);
+    let boss = c.core.token.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut response = ureq::get(url).query("token", boss).call().unwrap();
+        assert_eq!(response.headers()["content-type"], "image/png");
+        assert_eq!(response.body_mut().read_to_vec().unwrap(), b"sample bytes");
+    })
+    .await
+    .unwrap();
+    let (status, found) = c.ask("GET", "/find?project=1&q=%231", &c.core.token, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(found[0]["post"], post);
 }
