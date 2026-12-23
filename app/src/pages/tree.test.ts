@@ -222,6 +222,7 @@ describe("format helpers for Step 2", () => {
       work: 7,
       error: null,
       tokens: { input: 0, cached: 0, output: 0 },
+      changed: [],
     };
     const workingOn3: Session = { ...workingOn7, work: 3 };
 
@@ -250,9 +251,11 @@ describe("format helpers for Step 2", () => {
     expect(hasBranchChange(null)).toBe(false);
     expect(
       sumBranches([
-        { branch: { name: "a", into: "m", files: 4, added: 168, removed: 22, folder: null, merged: true } },
-        { branch: { name: "b", into: "m", files: 2, added: 61, removed: 8, folder: null, merged: true } },
-        { branch: { name: "c", into: "m", files: 3, added: 57, removed: 11, folder: "/tmp", merged: false } },
+        { branch: { name: "a", into: "m", files: 4, added: 168, removed: 22, paths: [], folder: null, merged: true } },
+        { branch: { name: "b", into: "m", files: 2, added: 61, removed: 8, paths: [], folder: null, merged: true } },
+        {
+          branch: { name: "c", into: "m", files: 3, added: 57, removed: 11, paths: [], folder: "/tmp", merged: false },
+        },
         { branch: null },
       ]),
     ).toEqual({ files: 9, added: 286, removed: 41 });

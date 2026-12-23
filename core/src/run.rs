@@ -272,6 +272,15 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
                 }
                 Report::Took(wakes) => core.store.write(|tx| tx.taken(turn, &wakes)),
                 Report::Used(tokens) => core.store.write(|tx| tx.set_tokens((id, turn), tokens)),
+                Report::Ran(ran) => {
+                    let core = core.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(e) = core.pieces.committed(&core.store, id, &ran) {
+                            log(&format!("what session {id} committed: {e:#}"));
+                        }
+                    });
+                    Ok(())
+                }
                 Report::Says(line) => {
                     core.now.set(session.post, Now { session: Id(id), text: Some(line) });
                     Ok(())

@@ -1,5 +1,5 @@
 // Layout, keyboard, and Step 3 scenarios for Quattro Next:
-// Home (3 groups with 等你 on top, news, halted, beads, search Hits, 「选」 & 「拆」 scripts) and
+// Home (4 groups with 等你 on top, new comments, halted, beads, search Hits, 「选」 & 「拆」 scripts) and
 // Post (pieces, Ask one-click answer, split off empty, PostLinks, fresh marks, Menu stop/resume/join, title rule).
 const all = (root) => [
   ["overflow", root],
@@ -30,7 +30,7 @@ async function checks(page, list) {
 
 export const SCENARIOS = [
   {
-    name: "home: 3 groups (等你 on top), news, beads, search Hits, 「选」 asking & 「拆」 split",
+    name: "home: 4 groups (等你 on top), new comments, beads, search Hits, 「选」 asking & 「拆」 split",
     run: async ({ page, snap }) => {
       const out = [];
       await page.locator("[data-home]").waitFor({ timeout: 5000 });
@@ -43,11 +43,11 @@ export const SCENARIOS = [
         const tones = [...document.querySelectorAll("[data-home] > section")].map((s) => s.getAttribute("data-tone"));
         const askingRows = [...document.querySelectorAll('section[data-tone="asking"] button.post-row')];
         const doingRows = [...document.querySelectorAll('section[data-tone="doing"] button.post-row')];
-        const doneRows = [...document.querySelectorAll('section[data-tone="done"] button.post-row')];
+        const newsRows = [...document.querySelectorAll('section[data-tone="news"] button.post-row')];
         const row112 = askingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"));
         const row104 = askingRows.find((el) => el.textContent?.includes("安装包再小一些"));
         const row106 = doingRows.find((el) => el.textContent?.includes("任务完成后，要不要自动清理临时文件"));
-        const row110 = doneRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"));
+        const row110 = newsRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"));
         return {
           tones,
           news112: row112?.getAttribute("data-news"),
@@ -57,8 +57,8 @@ export const SCENARIOS = [
           beads110: row110 ? row110.querySelectorAll(".beads").length : -1,
         };
       });
-      if (homeCheck.tones.join(",") !== "asking,doing,done") {
-        out.push({ check: "home groups", detail: `expected asking,doing,done, got ${homeCheck.tones.join(",")}` });
+      if (homeCheck.tones.join(",") !== "asking,news,doing,done") {
+        out.push({ check: "home groups", detail: `expected asking,news,doing,done, got ${homeCheck.tones.join(",")}` });
       }
       if (homeCheck.news112 !== "true") {
         out.push({ check: "home news", detail: `expected #112 data-news="true", got "${homeCheck.news112}"` });
@@ -100,7 +100,7 @@ export const SCENARIOS = [
         .first()
         .waitFor({ timeout: 6000 });
 
-      // Keyboard Shift+Enter, IME, Tab, Enter with 「拆」 triggers 3-piece split script -> solved with 3 beads.
+      // Keyboard Shift+Enter, IME, Tab, Enter with 「拆」 triggers 3-piece split script -> solved with 3 beads, in 有新的 with its members' comments.
       await ta.focus();
       await page.keyboard.type("拆成三步验证");
       await page.keyboard.press("Shift+Enter");
@@ -118,13 +118,15 @@ export const SCENARIOS = [
       await ta.press("Enter");
 
       const solvedSplit = page
-        .locator('section[data-tone="done"] button.post-row')
+        .locator('section[data-tone="news"] button.post-row')
         .filter({ hasText: "拆成三步验证" })
         .first();
       await solvedSplit.waitFor({ timeout: 6000 });
       if ((await solvedSplit.locator(".beads i").count()) !== 3) {
         out.push({ check: "split beads", detail: "expected 3 beads on split post" });
       }
+      // (rows glide to their new group)
+      await page.waitForFunction(() => !document.getAnimations().some((a) => a.id === "slide"));
 
       out.push(...(await snap(await checks(page, all("[data-frame]")))));
       return out;

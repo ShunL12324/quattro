@@ -117,22 +117,72 @@ pub fn commits(dir: &Path, branch: &str, into: &str) -> anyhow::Result<u64> {
     count.parse().context("git counted no commits")
 }
 
-/// What the branch changes against where it left `into`: files, lines added, lines removed. With its
-/// folder, also what is not committed there.
-pub fn changes(dir: &Path, folder: Option<&Path>, branch: &str, into: &str) -> anyhow::Result<(i64, i64, i64)> {
+/// What a branch changes.
+#[derive(Debug, Default)]
+pub struct Changes {
+    /// From the top of the repository.
+    pub paths: Vec<String>,
+    pub added: i64,
+    pub removed: i64,
+}
+
+/// What the branch changes against where it left `into`. With its folder, also what is not committed there.
+pub fn changes(dir: &Path, folder: Option<&Path>, branch: &str, into: &str) -> anyhow::Result<Changes> {
     let base = git(dir, &["merge-base", &head(into), &head(branch)])?;
     let diff = ["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", &base];
     let out = match folder {
         Some(folder) => git(folder, &diff)?,
         None => git(dir, &[&diff[..], &[&head(branch)]].concat())?,
     };
-    let mut sum = (0, 0, 0);
+    let mut sum = Changes::default();
     for line in out.split('\0').filter(|l| !l.is_empty()) {
+        let mut parts = line.splitn(3, '\t');
         // (`-` for a file that is not text)
-        let mut lines = line.split('\t').map(|n| n.parse::<i64>().unwrap_or(0));
-        sum = (sum.0 + 1, sum.1 + lines.next().unwrap_or(0), sum.2 + lines.next().unwrap_or(0));
+        let mut lines = || parts.next().and_then(|n| n.parse::<i64>().ok()).unwrap_or(0);
+        sum.added += lines();
+        sum.removed += lines();
+        sum.paths.push(parts.next().unwrap_or_default().to_string());
     }
     Ok(sum)
+}
+
+/// A commit made in a folder by `git commit` (not one that came with a merge or a pull).
+#[derive(Debug)]
+pub struct Commit {
+    pub hash: String,
+    /// Seconds since 1970.
+    pub at: i64,
+    pub subject: String,
+    /// It was written anew in place of this one.
+    pub instead_of: Option<String>,
+}
+
+/// The commits made in the folder from one second to another, oldest first, as its reflog has them.
+pub fn made(dir: &Path, from: i64, to: i64) -> anyhow::Result<Vec<Commit>> {
+    // (each worktree has a reflog of its own: what is committed in a piece's folder is not in here)
+    let args = ["log", "-g", "-n", "500", "--no-show-signature", "--date=unix", "--format=%H%x09%gd%x09%gs", "HEAD"];
+    let log = git(dir, &args)?;
+    let lines: Vec<Vec<&str>> = log.lines().map(|l| l.splitn(3, '\t').collect()).collect();
+    let mut made = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let [hash, when, what] = line[..] else { continue };
+        let at = when.rsplit_once("@{").and_then(|(_, t)| t.trim_end_matches('}').parse().ok()).unwrap_or(0);
+        let Some((how, subject)) = what.split_once(": ") else { continue };
+        if !(from..=to).contains(&at) || !matches!(how, "commit" | "commit (initial)" | "commit (amend)") {
+            continue;
+        }
+        let before = || lines.get(i + 1).and_then(|l| l.first()).map(|h| (*h).to_string());
+        let instead_of = if how == "commit (amend)" { before() } else { None };
+        made.push(Commit { hash: hash.into(), at, subject: subject.into(), instead_of });
+    }
+    made.reverse();
+    Ok(made)
+}
+
+/// The files a commit changes, from the top of the repository.
+pub fn files_of(dir: &Path, commit: &str) -> anyhow::Result<Vec<String>> {
+    let args = ["diff-tree", "--no-commit-id", "--name-only", "-z", "-r", "--root", "--no-renames", commit];
+    Ok(git(dir, &args)?.split('\0').filter(|f| !f.is_empty()).map(String::from).collect())
 }
 
 pub fn is_in(dir: &Path, branch: &str, into: &str) -> anyhow::Result<bool> {

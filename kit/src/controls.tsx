@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
 
@@ -94,7 +94,7 @@ export function Writer(p: {
   onFiles?: (files: File[], from: "paste" | "drop" | "tool") => void;
   onChange: (value: string) => void;
   onSend: () => void;
-  onEscape?: () => void;
+  onEscape?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -157,7 +157,7 @@ export function Writer(p: {
         onChange={(e) => p.onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          if (e.key === "Escape") p.onEscape?.();
+          if (e.key === "Escape") p.onEscape?.(e);
           if (e.key !== "Enter" || e.shiftKey) return;
           e.preventDefault();
           if (canSend) p.onSend();

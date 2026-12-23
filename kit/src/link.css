@@ -124,6 +124,12 @@
   grid-column: 1 / -1;
 }
 
+.hit em {
+  margin-right: var(--u3);
+  font-style: normal;
+  color: var(--ink);
+}
+
 .menu > button {
   display: grid;
   place-items: center;

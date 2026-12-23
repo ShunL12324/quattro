@@ -105,17 +105,17 @@ function Project({ open, wide }: { open: (id: number) => void; wide: boolean }) 
         {query.trim() ? (
           <Matches query={query} open={open} />
         ) : (
-          (["asking", "doing", "done"] as const).map((tone) => {
-            const items = rows.post.filter((p) => toneOf(p) === tone);
-            const done = tone === "done";
+          (["asking", "news", "doing", "done"] as const).map((group) => {
+            const isNew = (p: Post) => toneOf(p) !== "asking" && (p.news || p.fresh > 0);
+            const items = rows.post.filter((p) => (isNew(p) ? "news" : toneOf(p)) === group);
             return (
               <PostGroup
-                key={tone}
-                title={done ? "已解决" : tone === "asking" ? "等你" : "进行中"}
-                tone={tone}
-                count={items.length + (tone === "doing" ? pending.length : 0)}
+                key={group}
+                title={{ asking: "等你", news: "有新的", doing: "进行中", done: "已解决" }[group]}
+                tone={group}
+                count={items.length + (group === "doing" ? pending.length : 0)}
               >
-                {tone === "doing" &&
+                {group === "doing" &&
                   pending.map((v, i) => (
                     <PostRow
                       key={i}
@@ -135,12 +135,19 @@ function Project({ open, wide }: { open: (id: number) => void; wide: boolean }) 
                   <PostRow
                     key={p.id}
                     id={p.key}
-                    tone={tone}
+                    tone={toneOf(p)}
                     face={face(
                       p.moderator,
-                      p.state === "asking" ? "ask" : done ? "done" : p.working.includes(p.moderator) ? "work" : "rest",
+                      p.state === "asking"
+                        ? "ask"
+                        : p.state === "done"
+                          ? "done"
+                          : p.working.includes(p.moderator)
+                            ? "work"
+                            : "rest",
                     )}
-                    news={p.news}
+                    news={p.news || p.fresh > 0}
+                    fresh={p.fresh > 0 ? `${wide ? 1234 : p.fresh} 条新的` : undefined}
                     title={wide ? p.title.repeat(9) : p.title}
                     by={wide ? long : face(p.last?.by ?? null).name}
                     line={p.state === "halted" ? "停下了，你说句话就继续" : (p.result ?? p.last?.text ?? "")}

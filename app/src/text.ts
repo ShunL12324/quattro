@@ -16,6 +16,28 @@ export interface Text {
     members: string;
     settings: string;
   };
+  menu: {
+    file: string;
+    edit: string;
+    view: string;
+    window: string;
+    help: string;
+    about: string;
+    services: string;
+    hide: string;
+    hideOthers: string;
+    quit: string;
+    newPost: string;
+    back: string;
+    undo: string;
+    redo: string;
+    cut: string;
+    copy: string;
+    paste: string;
+    selectAll: string;
+    fullscreen: string;
+    closeWindow: string;
+  };
   window: {
     minimize: string;
     maximize: string;
@@ -42,6 +64,10 @@ export interface Text {
     asking: string;
     doing: string;
     done: string;
+    /** The group of posts with something new. */
+    news: string;
+    /** On a row: how many comments are new. */
+    fresh: (count: number) => string;
     more: (count: number) => string;
     pending: string;
     searchPlaceholder: string;
@@ -95,6 +121,31 @@ export interface Text {
     fileTooLarge: string;
     closeImage: string;
     meta: (n: number, time: string, section?: string | null) => string;
+  };
+  /** What happened in a post while the boss was away. */
+  away: {
+    title: string;
+    fold: string;
+    unfold: string;
+    asks: string;
+    stopped: string;
+    solved: string;
+    joined: string;
+    did: (title: string) => string;
+    toMerge: (title: string) => string;
+    dropped: (title: string) => string;
+    committed: string;
+    moreFiles: (count: number) => string;
+    said: (count: number) => string;
+    names: (names: readonly string[]) => string;
+  };
+  usage: {
+    title: string;
+    total: (amount: string) => string;
+    reread: (amount: string) => string;
+    amount: (tokens: number) => string;
+    share: (share: number) => string;
+    parts: (read: string, wrote: string, reread: string) => string;
   };
   notify: {
     asking: string;
@@ -262,6 +313,34 @@ function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: 
     : `${stages.length} ${stages.length === 1 ? "piece" : "pieces"}: ${parts.join(", ")}`;
 }
 
+/** A count as people say it: 3200, 12.3 万, 1.2 亿; 3.2K, 1.2M. */
+function formatAmount(locale: Locale, count: number): string {
+  const steps: ReadonlyArray<readonly [number, string]> =
+    locale === "zh"
+      ? [
+          [1e8, " 亿"],
+          [1e4, " 万"],
+        ]
+      : [
+          [1e9, "B"],
+          [1e6, "M"],
+          [1e3, "K"],
+        ];
+  for (const [step, unit] of steps) {
+    // (what rounds up to the step is said in it)
+    if (count >= step * 0.9995) {
+      const n = count / step;
+      return `${n >= 99.95 ? Math.round(n) : Math.round(n * 10) / 10}${unit}`;
+    }
+  }
+  return String(count);
+}
+
+function formatShare(share: number): string {
+  const percent = Math.round(share * 100);
+  return percent === 0 && share > 0 ? "<1%" : `${percent}%`;
+}
+
 const WORK_STAGE_ZH: Record<WorkState, string> = {
   waiting: "等待",
   asking: "等你",
@@ -304,6 +383,28 @@ const ZH: Text = {
     members: "成员",
     settings: "设置",
   },
+  menu: {
+    file: "文件",
+    edit: "编辑",
+    view: "显示",
+    window: "窗口",
+    help: "帮助",
+    about: "关于 Quattro Next",
+    services: "服务",
+    hide: "隐藏 Quattro Next",
+    hideOthers: "隐藏其他应用",
+    quit: "退出 Quattro Next",
+    newPost: "发帖",
+    back: "返回",
+    undo: "撤销",
+    redo: "重做",
+    cut: "剪切",
+    copy: "复制",
+    paste: "粘贴",
+    selectAll: "全选",
+    fullscreen: "切换全屏",
+    closeWindow: "关闭窗口",
+  },
   window: {
     minimize: "最小化",
     maximize: "最大化",
@@ -330,9 +431,11 @@ const ZH: Text = {
     asking: "等你",
     doing: "进行中",
     done: "已解决",
+    news: "有新的",
+    fresh: (count) => `${count} 条新的`,
     more: (count) => `还有 ${count} 条`,
     pending: "发送中…",
-    searchPlaceholder: "搜索帖子和评论",
+    searchPlaceholder: "搜索，@名字 只看某人说的",
     searching: "搜索中…",
     noHits: "没有找到相关内容",
   },
@@ -382,6 +485,30 @@ const ZH: Text = {
     fileTooLarge: "文件超过 100 MB",
     closeImage: "关闭大图",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("zh", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  away: {
+    title: "你不在的时候",
+    fold: "收起",
+    unfold: "展开",
+    asks: "等你回答",
+    stopped: "停下了，等你",
+    solved: "解决了这个帖子",
+    joined: "把这个帖子并入了另一帖",
+    did: (title) => `做完了「${title}」`,
+    toMerge: (title) => `做完了「${title}」，等合并`,
+    dropped: (title) => `「${title}」不做了`,
+    committed: "直接改了文件",
+    moreFiles: (count) => `还有 ${count} 个文件`,
+    said: (count) => `${count} 条新回复`,
+    names: (names) => names.join("、"),
+  },
+  usage: {
+    title: "用量",
+    total: (amount) => `一共 ${amount} token`,
+    reread: (amount) => `反复读旧内容的 ${amount} 没算进去，那部分便宜得多`,
+    amount: (tokens) => formatAmount("zh", tokens),
+    share: formatShare,
+    parts: (read, wrote, reread) => `新读 ${read} · 写出 ${wrote} · 另外反复读旧内容 ${reread}`,
   },
   notify: {
     asking: "等你回答",
@@ -471,6 +598,28 @@ const EN: Text = {
     members: "Members",
     settings: "Settings",
   },
+  menu: {
+    file: "File",
+    edit: "Edit",
+    view: "View",
+    window: "Window",
+    help: "Help",
+    about: "About Quattro Next",
+    services: "Services",
+    hide: "Hide Quattro Next",
+    hideOthers: "Hide Others",
+    quit: "Quit Quattro Next",
+    newPost: "New Post",
+    back: "Back",
+    undo: "Undo",
+    redo: "Redo",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    selectAll: "Select All",
+    fullscreen: "Toggle Full Screen",
+    closeWindow: "Close Window",
+  },
   window: {
     minimize: "Minimize",
     maximize: "Maximize",
@@ -497,9 +646,11 @@ const EN: Text = {
     asking: "Waiting for you",
     doing: "In progress",
     done: "Solved",
+    news: "New",
+    fresh: (count) => `${count} new`,
     more: (count) => `${count} more`,
     pending: "Sending…",
-    searchPlaceholder: "Search posts and comments",
+    searchPlaceholder: "Search words or @name",
     searching: "Searching…",
     noHits: "Nothing found",
   },
@@ -549,6 +700,30 @@ const EN: Text = {
     fileTooLarge: "File is larger than 100 MB",
     closeImage: "Close image",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("en", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  away: {
+    title: "While you were away",
+    fold: "Fold",
+    unfold: "Show",
+    asks: "waits for your answer",
+    stopped: "Stopped, waits for you",
+    solved: "solved this post",
+    joined: "joined this post into another",
+    did: (title) => `finished “${title}”`,
+    toMerge: (title) => `finished “${title}”, to be merged`,
+    dropped: (title) => `“${title}” was dropped`,
+    committed: "changed files directly",
+    moreFiles: (count) => (count === 1 ? "1 more file" : `${count} more files`),
+    said: (count) => (count === 1 ? "1 new reply" : `${count} new replies`),
+    names: (names) => names.join(", "),
+  },
+  usage: {
+    title: "Usage",
+    total: (amount) => `${amount} tokens in all`,
+    reread: (amount) => `Without ${amount} of earlier text read again, which costs far less`,
+    amount: (tokens) => formatAmount("en", tokens),
+    share: formatShare,
+    parts: (read, wrote, reread) => `${read} read · ${wrote} written · besides, ${reread} read again`,
   },
   notify: {
     asking: "Waiting for your answer",

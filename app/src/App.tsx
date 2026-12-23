@@ -4,7 +4,7 @@ import { type Id, type Refusal } from "@quattro/contract";
 import { Button, Empty, Frame, ImageView, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { isTauri, RefusedError } from "./connection.ts";
+import { isMac, isTauri, RefusedError } from "./connection.ts";
 import {
   closeImage,
   getDefaultRuntime,
@@ -32,10 +32,6 @@ import { Home } from "./pages/Home.tsx";
 import { Members } from "./pages/Members.tsx";
 import { Post } from "./pages/Post.tsx";
 import { Settings } from "./pages/Settings.tsx";
-
-function isMac(): boolean {
-  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
-}
 
 /** Windows / Linux title bar controls for the frameless Tauri window (macOS uses native traffic lights). */
 function WindowButtons() {

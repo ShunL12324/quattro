@@ -43,6 +43,7 @@ fn typescript() -> String {
         Question,
         QuestionState,
         Session,
+        Changed,
         SessionState,
         Tokens,
         Watch,

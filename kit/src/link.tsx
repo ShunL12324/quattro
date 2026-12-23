@@ -22,14 +22,23 @@ export function PostLink(p: { n: number; title: string; why?: string; tone: Tone
   );
 }
 
-/** A line of the search's answers. `text`: the words around what was found. */
-export function Hit(p: { n: number; title: string; text: string; time: string; tone: Tone; onOpen: () => void }) {
+/** A line of the search's answers. `text`: the words around what was found; `by`: who said them. */
+export function Hit(p: {
+  n: number;
+  title: string;
+  by?: string;
+  text: string;
+  time: string;
+  tone: Tone;
+  onOpen: () => void;
+}) {
   return (
     <button type="button" className="hit" data-tone={p.tone} onClick={p.onOpen}>
       <b className="clip" title={p.title}>
         <small>#{p.n}</small> {p.title}
       </b>
       <span className="clip" title={p.text}>
+        {p.by && <em>{p.by}</em>}
         {p.text}
       </span>
       <time className="clip" title={p.time}>
