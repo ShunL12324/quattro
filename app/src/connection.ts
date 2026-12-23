@@ -347,8 +347,15 @@ export class Connection {
       target = await this.resolveTarget();
     } catch (err) {
       if (this.closed) return;
-      const msg = err instanceof Error ? err.message : String(err);
-      this.store.setConnection({ state: "offline", showReconnecting: true, bootError: msg });
+      if (this.db !== null) {
+        // Already synced with rows on screen (e.g. core restarting or changing version): keep rows
+        // intact and show at most the single quiet reconnecting notice instead of a boot failure.
+        this.store.setConnection({ state: "reconnecting", bootError: null });
+        this.armNoticeTimer();
+      } else {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.store.setConnection({ state: "offline", showReconnecting: true, bootError: msg });
+      }
       this.scheduleReconnect();
       return;
     }
@@ -472,6 +479,21 @@ export class Connection {
         this.outbox.delete(entry.request.key);
         this.persistOutbox();
         for (const r of entry.resolvers) r(did);
+        return;
+      }
+      if (res.status === 401) {
+        // Token changed (e.g. core restarted or replaced by another version): keep pending and reconnect.
+        entry.inFlight = false;
+        this.target = null;
+        if (this.socket) {
+          try {
+            this.socket.close();
+          } catch {
+            // ignore
+          }
+        } else {
+          this.scheduleReconnect();
+        }
         return;
       }
       // 4xx Refused: requests without a pending row (e.g. `project`) are dropped from the outbox

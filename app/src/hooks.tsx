@@ -28,13 +28,25 @@ import { type Text } from "./text.ts";
 export { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, useDraft, writeDraft } from "./drafts.ts";
 export {
   formatRoute,
+  getEntryKey,
+  getJumpSeq,
+  getNavKind,
+  getOpenWorks,
+  getSavedScroll,
   goBack,
   goForward,
   navigate,
+  type NavKind,
   openPost,
   openProject,
+  type OpenWorksUpdater,
   parseRoute,
   type Route,
+  saveCurrentScroll,
+  setOpenWorks,
+  useEntryKey,
+  useJumpSeq,
+  useOpenWorks,
   useRoute,
 } from "./route.ts";
 export {
