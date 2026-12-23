@@ -398,7 +398,7 @@ impl Followed<'_> {
             if let Ok(entry) = serde_json::from_str::<Value>(&line) {
                 self.seen.entry(&entry);
                 let message = transcript::message(&entry).unwrap_or_default();
-                if let Some(i) = self.on_the_way.iter().position(|(_, text)| message.contains(text.trim())) {
+                while let Some(i) = self.on_the_way.iter().position(|(_, text)| message.contains(text.trim())) {
                     report(Report::Took(self.on_the_way.remove(i).0));
                 }
             }
@@ -627,7 +627,7 @@ mod tests {
     fn a_message_is_taken_once_the_conversation_has_it() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("t.jsonl");
-        let on_the_way = [(1, "New in post #1:\n\none\n"), (2, "New in post #1:\n\n\"two\"\n")];
+        let on_the_way = [(1, "New in post #1:\n\none\n"), (2, "New in post #1:\n\n\"two\"\n"), (3, "three\n")];
         let on_the_way = on_the_way.map(|(wake, text)| (vec![wake], text.to_string())).to_vec();
         let mut run = Followed { file: Some(file.clone()), on_the_way, ..Followed::default() };
         let mut took = |entries: &[Value]| {
@@ -641,9 +641,8 @@ mod tests {
         // (waiting in its queue is not having it)
         let queued = json!({"type":"queue-operation","operation":"enqueue","content":"New in post #1:\n\none\n"});
         assert_eq!(took(&[queued, json!({"type":"user","message":{"content":"another"}})]), []);
-        let meanwhile =
-            json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"New in post #1:\n\n\"two\"\n"}});
-        assert_eq!(took(&[meanwhile]), [Report::Took(vec![2])]);
+        let meanwhile = json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"New in post #1:\n\n\"two\"\n\nthree\n"}});
+        assert_eq!(took(&[meanwhile]), [Report::Took(vec![2]), Report::Took(vec![3])], "two in one");
         let turn = "Another Claude session sent a message:\nNew in post #1:\n\none\n\n\nThis came from another";
         assert_eq!(took(&[json!({"type":"user","message":{"content":turn}})]), [Report::Took(vec![1])]);
     }
