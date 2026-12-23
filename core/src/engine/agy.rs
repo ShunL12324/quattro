@@ -73,13 +73,6 @@ impl Engine for Agy {
 }
 
 impl Agy {
-    /// Whether it can be used here, and the models it offers.
-    pub async fn info(&self) -> EngineInfo {
-        let found = models().await;
-        let missing = found.as_ref().err().map(|e| format!("{e:#}"));
-        EngineInfo { engine: contract::Engine::Agy, missing, models: found.unwrap_or_default() }
-    }
-
     async fn command(&self) -> Result<Vec<OsString>> {
         if let Some(c) = &self.command {
             return Ok(c.clone());
@@ -143,6 +136,13 @@ impl Agy {
         talk.prompt(&mut held, text).await?;
         Ok((held, talk))
     }
+}
+
+/// Whether it can be used here, and the models it offers.
+pub async fn info() -> EngineInfo {
+    let found = models().await;
+    let missing = found.as_ref().err().map(|e| format!("{e:#}"));
+    EngineInfo { engine: contract::Engine::Agy, missing, models: found.unwrap_or_default() }
 }
 
 /// As `agy models` lists them: its own default first.
