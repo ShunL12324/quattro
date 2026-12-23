@@ -26,6 +26,7 @@ import {
   RailGroup,
   RailRow,
   Said,
+  setTheme,
   SideSection,
   Tool,
   Tree,
@@ -401,4 +402,6 @@ function Showcase() {
   );
 }
 
+const wanted = new URLSearchParams(location.search).get("t");
+setTheme(wanted === "light" || wanted === "dark" ? wanted : "system");
 createRoot(document.getElementById("root")!).render(<Showcase />);

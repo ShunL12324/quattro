@@ -194,7 +194,7 @@
 }
 
 .said > article[data-lit="true"] {
-  background: var(--current);
+  background: var(--lit);
   border-radius: var(--r2);
 }
 

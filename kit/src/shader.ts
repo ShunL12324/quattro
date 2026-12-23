@@ -1,6 +1,7 @@
-import { type Form } from "./avatar.tsx";
+import { type Form, type Light } from "./avatar.tsx";
+import { type Theme, theme } from "./theme.ts";
 
-// Working state from the light study. The 192px maps encode the surface normal
+// The light study, and the same silver by day. The 192px maps encode the surface normal
 // in RG, occlusion in B and coverage in A. The light, not the object, turns.
 const tones: Partial<Record<Form, number[]>> = {
   petals: [1.013, 0.98, 1.05],
@@ -14,6 +15,23 @@ const tones: Partial<Record<Form, number[]>> = {
   coil: [1.03, 0.96, 1.04],
 };
 
+// How each state is lit. `level` is exposure in the dark, polish by day: a dull form hardly reflects.
+const states: Record<Theme, Record<Light, { angle: number; level: number; tint: number[] }>> = {
+  dark: {
+    rest: { angle: 0, level: 0.5, tint: [0.95, 0.97, 1.04] },
+    work: { angle: 0, level: 1.12, tint: [1, 1, 1] },
+    ask: { angle: 0.35, level: 1.16, tint: [1.12, 0.9, 0.56] },
+    done: { angle: 0, level: 0.86, tint: [1, 1, 1] },
+  },
+  light: {
+    rest: { angle: 0, level: 0.1, tint: [0.985, 0.995, 1.02] },
+    work: { angle: 0, level: 1.12, tint: [1, 1, 1] },
+    ask: { angle: 0.35, level: 0.95, tint: [1, 0.79, 0.4] },
+    done: { angle: 0, level: 0.8, tint: [1, 1, 1] },
+  },
+};
+const turn = 5200;
+
 const vertex = `
   attribute vec2 p;
   varying vec2 v;
@@ -26,7 +44,8 @@ const fragment = `
   precision highp float;
   varying vec2 v;
   uniform sampler2D map;
-  uniform float angle;
+  uniform float angle, level;
+  uniform bool day;
   uniform vec3 tint;
 
   float f(float x, float w) { return exp(-x*x/(w*w)); }
@@ -41,7 +60,16 @@ const fragment = `
     float broad = max(0., .7*nz - .4*n.x - .82*n.y);
     float spec = f(t+.6,.46)*.5 + f(t+.36,.082)*.2 + f(r.x-.78,.21)*.38
                + f(t-.8,.24)*.5 + f(r.x+.6,.09)*.12;
-    float l = (.1 + broad*.36 + spec + pow(1.-nz,3.)*.38) * m.z * 1.12;
+    float l;
+    if (day) {
+      // a bright room: the horizon and the reader are the dark things in it, and the rim keeps the outline
+      float room = .7 + broad*.3 - f(t+.3,.3)*.44 - f(t-.62,.26)*.34 - f(r.x-.62,.2)*.2 + f(t+.68,.16)*.24
+                 - pow(1.-nz,2.)*.24;
+      float dull = .69 + broad*.17 - pow(1.-nz,3.)*.14;
+      l = mix(dull, .22 + .74*smoothstep(.0, 1., room), level) * mix(1., m.z, .5);
+    } else {
+      l = (.1 + broad*.36 + spec + pow(1.-nz,3.)*.38) * m.z * level;
+    }
     gl_FragColor = vec4(min(vec3(1.), l*tint), m.a);
   }`;
 
@@ -79,6 +107,8 @@ export function makeLamp(onLost: () => void) {
   gl.enableVertexAttribArray(p);
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
   const angle = gl.getUniformLocation(program, "angle");
+  const level = gl.getUniformLocation(program, "level");
+  const byDay = gl.getUniformLocation(program, "day");
   const tint = gl.getUniformLocation(program, "tint");
   const maps = new Map<Form, Promise<WebGLTexture | null>>();
 
@@ -106,10 +136,23 @@ export function makeLamp(onLost: () => void) {
       maps.set(form, map);
       return map;
     },
-    draw(ctx: CanvasRenderingContext2D, texture: WebGLTexture, form: Form, now: number) {
+    /** `light` other than `work` stands still: that is how the stills are made (`scripts/stills.mjs`). */
+    draw(ctx: CanvasRenderingContext2D, texture: WebGLTexture, form: Form, now: number, light: Light = "work") {
+      const lit = states[theme()][light];
+      // (by day a full tone reads as coloured plastic)
+      const day = theme() === "light";
+      const tone = (tones[form] ?? [1, 1, 1]).map((c) => (day ? (1 + c) / 2 : c));
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.uniform1f(angle, ((now % 5200) / 5200) * 2 * Math.PI + ((form.length * 1.7) % 6.28));
-      gl.uniform3fv(tint, tones[form] ?? [1, 1, 1]);
+      gl.uniform1f(
+        angle,
+        light === "work" ? ((now % turn) / turn) * 2 * Math.PI + ((form.length * 1.7) % 6.28) : lit.angle,
+      );
+      gl.uniform1f(level, lit.level);
+      gl.uniform1i(byDay, day ? 1 : 0);
+      gl.uniform3fv(
+        tint,
+        lit.tint.map((c, i) => c * tone[i]),
+      );
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       const size = ctx.canvas.width;
       ctx.clearRect(0, 0, size, size);

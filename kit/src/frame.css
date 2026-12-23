@@ -16,7 +16,7 @@
 
 .brand {
   height: var(--bar);
-  background: url("./assets/brand.svg") no-repeat var(--u5) center;
+  background: var(--brand) no-repeat var(--u5) center;
 }
 
 [data-frame] nav section {
@@ -159,7 +159,7 @@
 
 .window-tools [data-window="close"]:hover {
   background: var(--close);
-  color: var(--ink);
+  color: var(--on-close);
 }
 
 .window-tools:empty {
