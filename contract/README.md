@@ -219,7 +219,7 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - From row to light: a session `working` → `work`; a post `done` → its moderator `done`; everything else `rest`. In the
   home list, `doing` with nobody working is `rest`. The boss is always `done`.
 - Dark and light: `setTheme` puts `data-theme` on the document, `tokens.css` holds both sets. A new colour is a token in
-  both. After a change of the daylight shader: `node kit/scripts/stills.mjs`.
+  both. After a change of the shader: `node kit/scripts/stills.mjs`.
 - An address is `/<project id>/<post n>#c<comment id>`; `Said` gets `id="c<comment id>"`.
 - `Work.state` is the kit's `Stage`, one to one. A piece's owner lights `work` while working on that piece, `done` when it is
   done, else `rest`.
