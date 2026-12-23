@@ -43,6 +43,9 @@ const COMMAND: Duration = Duration::from_secs(3 * 60);
 /// How long a session started or woken by `claude --bg` may take to show up (a slow resume would
 /// otherwise be stopped and started again, and fail the same way).
 const COME_UP: Duration = Duration::from_secs(2 * 60);
+/// Claude Code brings a session whose process died back by itself, and it goes on where it was (seen
+/// after 11 seconds, 80 on a busy computer); one that does not go on within this long is lost.
+const COME_BACK: Duration = Duration::from_secs(3 * 60);
 /// Longer prompts go to a file (Windows limits a command line to 32 K characters).
 const MAX_INLINE_PROMPT: usize = 12_000;
 
@@ -145,8 +148,9 @@ fn process_alive(pid: u64) -> bool {
             .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
             .creation_flags(0x0800_0000)
             .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
-            .unwrap_or(false)
+            // (one that could not be asked about is not known to be gone)
+            .map(|o| !o.status.success() || String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
+            .unwrap_or(true)
     }
     #[cfg(not(windows))]
     {
@@ -653,7 +657,7 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
         let offset = a.get("offset").and_then(Value::as_u64).unwrap_or(0);
         let working = a.get("working").and_then(Value::as_bool).unwrap_or(false);
         log(ctx.log, "--- followed on by a new daemon ---");
-        let mut out = follow(&mut ctx, &session, offset, working).await;
+        let mut out = follow(&mut ctx, &session, offset, working, Some(a)).await;
         out.session = Some(session);
         return Ok(out);
     }
@@ -708,19 +712,18 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     std::fs::write(&state, json!({ "session": session, "setup": setup }).to_string())?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
 
-    let mut out = follow(&mut ctx, &session, offset, false).await;
+    let mut out = follow(&mut ctx, &session, offset, false, None).await;
     out.session = Some(session);
     Ok(out)
 }
 
-/// Whether Claude Code still keeps the session's background job (`<config>/jobs/<short id>/`): a
-/// stopped one (a parked member) restarts with the flags it was started with.
-fn has_job(session: &str) -> bool {
-    let state = config_dir().join("jobs").join(short_id(session)).join("state.json");
-    std::fs::read_to_string(state)
-        .ok()
-        .and_then(|t| parse_json(&t))
-        .is_some_and(|v| str_at(&v, "/sessionId") == Some(session))
+/// The state of the session's background job (`<config>/jobs/<short id>/`: working, done, stopped
+/// ...); `None` when Claude Code keeps none. A stopped one (a parked member) restarts with the flags
+/// it was started with.
+fn job_state(session: &str) -> Option<String> {
+    let file = config_dir().join("jobs").join(short_id(session)).join("state.json");
+    let job = std::fs::read_to_string(file).ok().and_then(|t| parse_json(&t))?;
+    (str_at(&job, "/sessionId") == Some(session)).then(|| str_at(&job, "/state").unwrap_or("").to_string())
 }
 
 /// Wakes a session that is not live with a message. Right after the session was stopped (the
@@ -731,35 +734,53 @@ fn has_job(session: &str) -> bool {
 /// A session that still has its job is resumed as it is: flags given then start a copy of it
 /// under a new id instead. One without (`claude rm`: a member dismissed, then brought back) gets
 /// the member's flags again.
+///
+/// One whose process died is stopped first: Claude Code is about to bring it back itself, and
+/// resuming it meanwhile starts a second session with the same conversation.
 async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
     let prompt = inline(ctx, text).await?;
+    let short = short_id(session);
     for attempt in 1..=2 {
+        if job_state(session).is_some_and(|s| s != "stopped") {
+            let pid = live(session).map(|l| l.pid);
+            let _ = claude(ctx.cwd, &["stop".into(), short.clone()]).await;
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while pid.is_some_and(process_alive) && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        }
         // asked each time: a first attempt that did not come up may have made the job
         let mut args: Vec<String> = vec!["--bg".into(), "--resume".into(), session.to_string()];
-        if !has_job(session) {
+        if job_state(session).is_none() {
             args.extend(session_flags(ctx)?);
         }
         args.extend(["--".into(), prompt.clone()]);
         log(ctx.log, "--- claude --bg --resume ---");
         let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
+        let job = backgrounded(&out);
+        // (a copy of the session never becomes it: not waited for)
+        let copy = job.as_ref().is_some_and(|j| *j != short);
         let deadline = Instant::now() + if attempt == 1 { Duration::from_secs(20) } else { COME_UP };
-        while Instant::now() < deadline {
-            if live(session).is_some() {
+        while !copy && Instant::now() < deadline {
+            if live(session).is_some_and(|l| process_alive(l.pid)) {
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         // the job it started did not become the session (it waits on a startup question, or
         // runs as a copy of the session): ended, not left behind
-        if let Some(job) = backgrounded(&out) {
-            let _ = claude(ctx.cwd, &["stop".into(), job]).await;
+        if let Some(job) = job {
+            let _ = claude(ctx.cwd, &["stop".into(), job.clone()]).await;
+            if copy {
+                let _ = claude(ctx.cwd, &["rm".into(), job]).await;
+            }
         }
         if attempt == 1 {
             log(ctx.log, "--- the session did not come up; waking it again ---");
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
     }
-    bail!("the Claude Code session {} did not come up within {} minutes", short_id(session), COME_UP.as_secs() / 60)
+    bail!("the Claude Code session {} did not come up within {} minutes", short, COME_UP.as_secs() / 60)
 }
 
 /// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
@@ -769,20 +790,38 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
 /// fallback — hooks turned off by a policy, a process that died: idle for a moment, the turn is
 /// over. It also covers a turn that leaves background tasks running, which the session goes on
 /// with after its `Stop`.
-async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: bool) -> Outcome {
+///
+/// A process that dies mid-turn is brought back by Claude Code, and the session goes on where it was:
+/// that is waited for ([`ending`]), and messages that arrive meanwhile are held for it.
+async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: bool, left: Option<&Value>) -> Outcome {
     let mut out = Outcome::default();
     let started = Instant::now();
-    let mut seen = Seen { working, ..Seen::default() };
+    let left = |key: &str| left.and_then(|a| a.get(key));
+    let mut seen = Seen { working, ended: left("ended").and_then(Value::as_bool) == Some(true), ..Seen::default() };
+    // messages that found no process to take them
+    let mut held: Vec<String> = left("held")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+        .unwrap_or_default();
+    // the session's process, and whether it went away during the turn
+    let mut process = left("pid").and_then(Value::as_u64).or_else(|| live(session).map(|l| l.pid));
+    let mut broke = left("broke").and_then(Value::as_bool) == Some(true);
+    // one that died and left its status file behind
+    let mut dead: Option<u64> = None;
     // what the next daemon needs to follow on, reported whenever it changes
     let handoff = ctx.handoff;
     let mut last_handoff = None;
-    let mut report = |offset: u64, working: bool| {
-        if last_handoff != Some((offset, working)) {
-            last_handoff = Some((offset, working));
-            handoff(json!({ "session": session, "offset": offset, "working": working }));
+    let mut report = |offset: u64, seen: &Seen, pid: Option<u64>, broke: bool, held: &[String]| {
+        let state = json!({
+            "session": session, "offset": offset, "working": seen.working, "ended": seen.ended,
+            "pid": pid, "broke": broke, "held": held,
+        });
+        if last_handoff.as_ref() != Some(&state) {
+            last_handoff = Some(state.clone());
+            handoff(state);
         }
     };
-    report(offset, seen.working);
+    report(offset, &seen, process, broke, &held);
     let mut idle_since: Option<Instant> = None;
     let mut progress = Progress::new();
     let mut path = transcript(session);
@@ -812,13 +851,11 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
             }
             Some(text) = incoming => {
                 log(ctx.log, &format!("--- live input ---\n{text}"));
-                // the message belongs to this run now: the session gets it, live or woken
-                let delivered = match live(session) {
-                    Some(l) if !l.socket.is_empty() => deliver(&l, session, &text).await.is_ok(),
-                    _ => false,
-                };
-                if !delivered && let Err(e) = wake(ctx, session, &text).await {
-                    log(ctx.log, &format!("--- could not give the session the message: {e:#} ---"));
+                // the message belongs to this run now: the session gets it, once it is there again
+                if !hand_over(session, &text).await {
+                    log(ctx.log, "--- the session's process is gone: the message waits for it ---");
+                    held.push(text);
+                    report(offset, &seen, process, broke, &held);
                 }
                 idle_since = None;
                 progress.saw();
@@ -854,9 +891,19 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     _ => continue,
                 };
                 catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
-                if failure.is_none() && take_late(ctx, session, &mut live_rx).await {
-                    idle_since = None;
-                    continue;
+                if failure.is_none() {
+                    let more = take_late(ctx, session, &mut live_rx, &mut held).await;
+                    match give_held(ctx, session, &mut held, &mut seen).await {
+                        Ok(gave) if more || gave => {
+                            idle_since = None;
+                            continue;
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            out.error = Some(format!("{e:#}"));
+                            return out;
+                        }
+                    }
                 }
                 out.error = failure.or(seen.error.take());
                 out.ok = out.error.is_none();
@@ -870,15 +917,27 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 if catch_up(ctx, &path, &mut offset, &mut out, &mut seen) {
                     progress.saw();
                 }
-                let mut status = live(session).map(|l| (l.status, l.pid));
-                // now and then: is the process behind the status file still there?
-                if checked_alive.elapsed() > Duration::from_secs(5) {
+                let mut now = live(session);
+                // now and then, and before the turn counts as over: is the process behind the
+                // status file still there?
+                let settled = idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
+                if checked_alive.elapsed() > if settled { SETTLE } else { Duration::from_secs(5) } {
                     checked_alive = Instant::now();
-                    if status.as_ref().is_some_and(|(_, pid)| !process_alive(*pid)) {
-                        status = None;
-                    }
+                    dead = now.as_ref().map(|l| l.pid).filter(|pid| !process_alive(*pid));
                 }
-                let status = status.map(|(s, _)| s);
+                now = now.filter(|l| dead != Some(l.pid));
+                let pid = now.as_ref().map(|l| l.pid);
+                // (its status file cannot be read for a moment while it is written: not a break)
+                let unread = pid.is_none() && dead != process && process.is_some_and(process_alive);
+                if pid != process && !unread {
+                    // gone, or back: how long it has been quiet counts from here
+                    if let Some(old) = process {
+                        broke = true;
+                        log(ctx.log, &format!("--- the session's process {old} is gone ---"));
+                    }
+                    (process, idle_since) = (pid, None);
+                }
+                let status = now.map(|l| l.status);
                 // the session runs a shell command (also one started before a handover, whose call
                 // this daemon did not see)
                 let in_shell = status.as_deref() == Some("shell");
@@ -886,25 +945,52 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     Some("busy" | "shell") => {
                         seen.working = true;
                         idle_since = None;
+                        // back at work: it takes what was held for it on the way
+                        while let Some(text) = held.first() {
+                            if !hand_over(session, text).await {
+                                break;
+                            }
+                            held.remove(0);
+                        }
                     }
                     Some("idle") | None if seen.working => {
-                        let since = *idle_since.get_or_insert_with(Instant::now);
-                        if since.elapsed() >= SETTLE {
-                            // over, unless messages arrived just now: then it goes on with them
-                            if take_late(ctx, session, &mut live_rx).await {
-                                idle_since = None;
-                                continue;
+                        let quiet = idle_since.get_or_insert_with(Instant::now).elapsed();
+                        if quiet >= SETTLE {
+                            // (its last lines may just have come)
+                            catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
+                        }
+                        // (the job's state lags behind; only `stopped` says it is not coming back)
+                        let there = || pid.is_some() || job_state(session).is_some_and(|s| s != "stopped");
+                        match ending(&seen, quiet, broke, there) {
+                            None => {}
+                            Some(None) => {
+                                // over, unless messages arrived just now: then it goes on with them
+                                let more = take_late(ctx, session, &mut live_rx, &mut held).await;
+                                match give_held(ctx, session, &mut held, &mut seen).await {
+                                    Ok(gave) if more || gave => {
+                                        idle_since = None;
+                                        continue;
+                                    }
+                                    Ok(_) => out.ok = true,
+                                    Err(e) => out.error = Some(format!("{e:#}")),
+                                }
+                                return out;
                             }
-                            out.error = seen.error.take();
-                            out.ok = out.error.is_none();
-                            return out;
+                            Some(error) => {
+                                // not left to come back later, with nobody following it
+                                if broke {
+                                    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+                                }
+                                out.error = error;
+                                return out;
+                            }
                         }
                     }
                     _ => {}
                 }
-                report(offset, seen.working);
+                report(offset, &seen, process, broke, &held);
                 // handed to a session that was going down (stopped just before): wake it with the message
-                if !seen.working && !rewoken && started.elapsed() > REWAKE && live(session).is_none() {
+                if !seen.working && !rewoken && started.elapsed() > REWAKE && process.is_none() {
                     rewoken = true;
                     log(ctx.log, "--- the session went away before taking the message; waking it ---");
                     if let Err(e) = wake(ctx, session, ctx.prompt).await {
@@ -945,6 +1031,8 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
 struct Seen {
     /// The session took the message (it worked, or said it took a prompt).
     working: bool,
+    /// It said its last: nothing after it is left to do.
+    ended: bool,
     /// The last API error the transcript showed.
     error: Option<String>,
     /// Tokens counted so far per model response (the transcript writes one response as several
@@ -952,6 +1040,29 @@ struct Seen {
     usage: std::collections::HashMap<String, Usage>,
     /// Tool calls started and not answered yet (by id).
     open_tools: std::collections::HashSet<String>,
+}
+
+/// Whether a session quiet for this long is done with its turn, and how (`Some(None)`: well). One
+/// whose process never went away is, once it settled. After a break it is only when it had said its
+/// last; else it may still go on (`there`: it runs, or is coming back) and is given time for that.
+fn ending(seen: &Seen, quiet: Duration, broke: bool, there: impl Fn() -> bool) -> Option<Option<String>> {
+    if quiet < SETTLE {
+        return None;
+    }
+    if !broke || seen.ended {
+        return Some(seen.error.clone());
+    }
+    let cut = || seen.error.clone().or(Some("the Claude Code session ended before the turn was done".into()));
+    (quiet >= COME_BACK || !there()).then(cut)
+}
+
+/// Whether an entry leaves the turn at its end: the model's last word, with nothing after it.
+fn ends(v: &Value, so_far: bool) -> bool {
+    match str_at(v, "/type") {
+        Some("assistant") => matches!(str_at(v, "/message/stop_reason"), Some("end_turn" | "stop_sequence")),
+        Some("user") => false,
+        _ => so_far,
+    }
 }
 
 /// A turn quiet for [`super::STALL`] that still goes on: a sub-agent writes its own transcript
@@ -1018,6 +1129,7 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
         log(ctx.log, line);
         if let Some(v) = parse_json(line) {
             track_tools(&mut seen.open_tools, &v);
+            seen.ended = ends(&v, seen.ended);
             for (name, input) in tool_calls(&v) {
                 (ctx.step)(edited_files(name, input));
             }
@@ -1040,20 +1152,46 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
     !lines.is_empty()
 }
 
+/// Gives a message to the session if its process is there.
+async fn hand_over(session: &str, text: &str) -> bool {
+    match live(session) {
+        Some(l) if !l.socket.is_empty() => deliver(&l, session, text).await.is_ok(),
+        _ => false,
+    }
+}
+
+/// The turn is ending with messages held for a process that was gone: the session goes on with them
+/// (true), woken when it is not there.
+async fn give_held(ctx: &TurnCtx<'_>, session: &str, held: &mut Vec<String>, seen: &mut Seen) -> Result<bool> {
+    if held.is_empty() {
+        return Ok(false);
+    }
+    let text = held.join("\n\n");
+    if !hand_over(session, &text).await {
+        wake(ctx, session, &text).await?;
+    }
+    held.clear();
+    seen.ended = false;
+    Ok(true)
+}
+
 /// The turn is ending: from now on messages wait for the next one. Any that arrived just before
 /// go to the session, which then goes on with them (true).
 async fn take_late(
     ctx: &TurnCtx<'_>,
     session: &str,
     live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<String>>,
+    held: &mut Vec<String>,
 ) -> bool {
     let Some(rx) = live_rx.as_mut() else { return false };
     rx.close();
     let mut more = false;
     while let Ok(text) = rx.try_recv() {
         log(ctx.log, &format!("--- live input ---\n{text}"));
-        if let Some(l) = live(session).filter(|l| !l.socket.is_empty()) {
-            more |= deliver(&l, session, &text).await.is_ok();
+        if hand_over(session, &text).await {
+            more = true;
+        } else {
+            held.push(text);
         }
     }
     more
@@ -1300,6 +1438,31 @@ mod tests {
         assert_eq!(open.iter().collect::<Vec<_>>(), ["b"]);
         track_tools(&mut open, &result("b"));
         assert!(open.is_empty());
+    }
+
+    /// A process that dies mid-turn is not the turn's end, nor is the session idle after coming back.
+    #[test]
+    fn a_turn_whose_process_died_is_done_only_after_its_last_word() {
+        let said = |reason: &str| json!({"type":"assistant","message":{"content":[],"stop_reason":reason}});
+        let answer = json!({"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}});
+        let after = |entries: &[Value]| Seen {
+            ended: entries.iter().fold(false, |so_far, v| ends(v, so_far)),
+            ..Seen::default()
+        };
+        let (there, gone) = (|| true, || false);
+        let cut = |end: Option<Option<String>>| matches!(end, Some(Some(_)));
+
+        let working = after(&[said("tool_use"), answer]);
+        assert_eq!(ending(&working, SETTLE, false, there), Some(None), "it never went away: idle is done");
+        assert_eq!(ending(&working, SETTLE, true, there), None, "back or coming back: it may go on");
+        assert!(cut(ending(&working, COME_BACK, true, there)), "it did not go on");
+        assert!(cut(ending(&working, SETTLE, true, gone)), "it is not coming back");
+
+        let done = after(&[said("tool_use"), said("end_turn"), json!({"type":"system"})]);
+        assert_eq!(ending(&done, SETTLE, true, gone), Some(None));
+        assert_eq!(ending(&done, Duration::ZERO, true, gone), None);
+        let more = after(&[said("end_turn"), json!({"type":"user","message":{"content":"and?"}})]);
+        assert!(cut(ending(&more, SETTLE, true, gone)), "told more after its last word");
     }
 
     /// A failed command's telling line comes first (shown in the chat), the whole output after it.
