@@ -7,14 +7,15 @@
     "dev": "vite",
     "build": "vite build",
     "layout": "node scripts/layout/run.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "package": "tauri build --config src-tauri/tauri.release.conf.json"
   },
   "dependencies": {
     "@quattro/contract": "workspace:*",
     "@quattro/kit": "workspace:*",
     "@tanstack/markdown": "^1.2.4",
-    "@tauri-apps/api": "^2.12.5",
-    "@tauri-apps/plugin-dialog": "^2.4.2",
+    "@tauri-apps/api": "~2.12.5",
+    "@tauri-apps/plugin-dialog": "~2.8.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

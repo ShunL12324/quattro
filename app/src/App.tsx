@@ -1,8 +1,8 @@
 // Root application frame: left project rail, top connection/boot notice, non-Mac window controls,
-// and route-driven page slot (Home / Post from `app/src/pages/` once merged).
+// and the page the address names.
 import { type Id, type Refusal } from "@quattro/contract";
-import { Button, Empty, Frame, Page, RailGroup, RailRow, Tool } from "@quattro/kit";
-import { type ComponentType, useCallback, useEffect, useState } from "react";
+import { Button, Empty, Frame, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
+import { useCallback, useEffect, useState } from "react";
 
 import { isTauri, RefusedError } from "./connection.ts";
 import {
@@ -12,21 +12,14 @@ import {
   RuntimeProvider,
   useActions,
   useConnection,
-  usePostByNumber,
   useProject,
   useProjectIds,
   useProjectPostIds,
   useRoute,
   useText,
 } from "./hooks.tsx";
-
-export type HomePage = ComponentType<{ projectId: Id }>;
-export type PostPage = ComponentType<{ projectId: Id; postN: number; commentId: Id | null }>;
-
-export interface AppPages {
-  Home?: HomePage;
-  Post?: PostPage;
-}
+import { Home } from "./pages/Home.tsx";
+import { Post } from "./pages/Post.tsx";
 
 function isMac(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
@@ -66,17 +59,15 @@ function WindowButtons() {
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().close());
 
   return (
-    <div data-window-buttons>
-      <button type="button" aria-label={t.window.minimize} onClick={minimize}>
-        −
-      </button>
-      <button type="button" aria-label={maximized ? t.window.restore : t.window.maximize} onClick={toggleMaximize}>
-        {maximized ? "❐" : "□"}
-      </button>
-      <button type="button" aria-label={t.window.close} onClick={closeWindow}>
-        ×
-      </button>
-    </div>
+    <>
+      <WindowButton kind="minimize" label={t.window.minimize} onClick={minimize} />
+      <WindowButton
+        kind={maximized ? "restore" : "maximize"}
+        label={maximized ? t.window.restore : t.window.maximize}
+        onClick={toggleMaximize}
+      />
+      <WindowButton kind="close" label={t.window.close} onClick={closeWindow} />
+    </>
   );
 }
 
@@ -94,27 +85,7 @@ function ProjectRailRow({ id, selected }: { id: Id; selected: boolean }) {
   );
 }
 
-function FallbackHome({ projectId }: { projectId: Id }) {
-  const t = useText();
-  const project = useProject(projectId);
-  return (
-    <Page title={project?.name ?? t.appName}>
-      <Empty>{t.empty.noPosts}</Empty>
-    </Page>
-  );
-}
-
-function FallbackPost({ projectId, postN }: { projectId: Id; postN: number }) {
-  const t = useText();
-  const post = usePostByNumber(projectId, postN);
-  return (
-    <Page title={post ? `#${post.n} ${post.title}` : `#${postN}`} onBack={() => openProject(projectId)}>
-      <Empty>{post ? post.body : t.empty.postNotFound}</Empty>
-    </Page>
-  );
-}
-
-function Shell({ pages }: { pages: AppPages }) {
+function Shell() {
   const t = useText();
   const route = useRoute();
   const projectIds = useProjectIds();
@@ -169,15 +140,9 @@ function Shell({ pages }: { pages: AppPages }) {
 
   let content;
   if (route.page === "post") {
-    const PostView = pages.Post;
-    content = PostView ? (
-      <PostView projectId={route.project} postN={route.postN} commentId={route.comment} />
-    ) : (
-      <FallbackPost projectId={route.project} postN={route.postN} />
-    );
+    content = <Post projectId={route.project} postN={route.postN} commentId={route.comment} />;
   } else if (route.page === "home") {
-    const HomeView = pages.Home;
-    content = HomeView ? <HomeView projectId={route.project} /> : <FallbackHome projectId={route.project} />;
+    content = <Home projectId={route.project} />;
   } else {
     content = (
       <Page title={t.appName}>
@@ -201,7 +166,7 @@ function Shell({ pages }: { pages: AppPages }) {
   );
 }
 
-export function App({ runtime, pages = {} }: { runtime?: Runtime; pages?: AppPages } = {}) {
+export function App({ runtime }: { runtime?: Runtime } = {}) {
   const activeRuntime = runtime ?? getDefaultRuntime();
 
   useEffect(() => {
@@ -213,7 +178,7 @@ export function App({ runtime, pages = {} }: { runtime?: Runtime; pages?: AppPag
 
   return (
     <RuntimeProvider runtime={activeRuntime}>
-      <Shell pages={pages} />
+      <Shell />
     </RuntimeProvider>
   );
 }

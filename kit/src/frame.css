@@ -157,17 +157,13 @@
     sans-serif;
 }
 
-.window-tools button:is([data-window="close"], [data-window-buttons] > :last-child):hover {
+.window-tools [data-window="close"]:hover {
   background: var(--close);
   color: var(--ink);
 }
 
 .window-tools:empty {
   display: none;
-}
-
-.window-tools [data-window-buttons] {
-  display: contents;
 }
 
 .window-tools:not(:empty) ~ main > header {

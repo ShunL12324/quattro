@@ -258,6 +258,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // (links in texts open in the browser: its script takes clicks on `target="_blank"`)
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![ensure_core])
         .run(tauri::generate_context!())
         .expect("error while running Quattro Next");

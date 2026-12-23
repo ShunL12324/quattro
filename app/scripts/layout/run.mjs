@@ -213,17 +213,18 @@ try {
     });
     const page = await ctx.newPage();
     try {
-      // Load Home and warm Post once on a small post (#110) so JIT matches a running app,
-      // then measure first-ever open of the 600-comment post (#112) under 4x slower CPU.
-      await page.goto(`${base}1?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}`);
-      await page.locator('section[data-tone="doing"] button[data-tone="doing"]').first().waitFor({ timeout: 5000 });
-      await page.locator('section[data-tone="done"] button[data-tone="done"]').first().click();
-      await page.locator("[data-post]").waitFor({ timeout: 5000 });
-      await page.locator("header[data-tauri-drag-region] button").first().click();
-      await page.locator("[data-home]").waitFor({ timeout: 5000 });
-
       const cdp = await ctx.newCDPSession(page);
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      // A freshly loaded app at Home; Post is warmed on a small post so JIT matches a running app.
+      const freshHome = async () => {
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+        await page.goto(`${base}1?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}`);
+        await page.locator('section[data-tone="doing"] button[data-tone="doing"]').first().waitFor({ timeout: 5000 });
+        await page.locator('section[data-tone="done"] button[data-tone="done"]').first().click();
+        await page.locator("[data-post]").waitFor({ timeout: 5000 });
+        await page.locator("header[data-tauri-drag-region] button").first().click();
+        await page.locator("[data-home]").waitFor({ timeout: 5000 });
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      };
 
       // Measure click -> Post #112 (600 comments) rendered and painted under 4x CPU throttle (cold & reopen)
       const measureOpen = () =>
@@ -251,7 +252,13 @@ try {
             }),
         );
 
-      const openMs = await measureOpen();
+      // (the best of three: other work on the machine only ever adds time)
+      const opens = [];
+      for (let i = 0; i < 3; i++) {
+        await freshHome();
+        opens.push(await measureOpen());
+      }
+      const openMs = Math.min(...opens);
       const renderedCount = await page.locator("[data-post] article[id^='c']").count();
       await page.locator("header[data-tauri-drag-region] button").first().click();
       await page.locator("[data-home]").waitFor({ timeout: 5000 });
@@ -264,14 +271,14 @@ try {
 
       benchResult = { openMs, reopenMs, renderedCount, c5Visible };
       console.log(
-        `600-comment post @ 4x slower CPU: first-open (incl. WS+sync) ${openMs} ms, reopen (store->paint) ${reopenMs} ms (${renderedCount} comments mounted initially, #c5 jump ok: ${c5Visible})`,
+        `600-comment post @ 4x slower CPU: first-open (incl. WS+sync) ${opens.join(" / ")} ms, reopen (store->paint) ${reopenMs} ms (${renderedCount} comments mounted initially, #c5 jump ok: ${c5Visible})`,
       );
-      if (reopenMs > 300) {
+      if (Math.max(openMs, reopenMs) > 300) {
         findings.push({
           config: "1440×900 (4x CPU)",
           scenario: "perf: 600-comment post",
           check: "open time",
-          detail: `600-comment post reopen took ${reopenMs} ms (limit 300 ms)`,
+          detail: `600-comment post took ${openMs} ms to open, ${reopenMs} ms to reopen (limit 300 ms)`,
         });
       }
       if (!c5Visible) {
