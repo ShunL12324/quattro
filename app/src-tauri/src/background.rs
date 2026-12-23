@@ -86,7 +86,35 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Tells the page whether it can be seen. WebView2 does not find out by itself that its window is hidden or
+/// minimised: the page went on drawing, and took what came for seen.
+#[cfg(windows)]
+pub fn set_page_visible(app: &AppHandle, visible: bool) {
+    let Some(main) = app.get_webview_window("main") else { return };
+    let page: &tauri::Webview = main.as_ref();
+    let _ = if visible { page.show() } else { page.hide() };
+    // (hidden, it lost the keyboard)
+    if visible && main.is_focused().unwrap_or(false) {
+        let _ = page.set_focus();
+    }
+}
+
+fn hide(window: &Window) {
+    let _ = window.hide();
+    #[cfg(windows)]
+    set_page_visible(window.app_handle(), false);
+}
+
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    #[cfg(windows)]
+    if let WindowEvent::Resized(_) = event {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static MINIMIZED: AtomicBool = AtomicBool::new(false);
+        let minimized = window.is_minimized().unwrap_or(false);
+        if window.label() == "main" && MINIMIZED.swap(minimized, Ordering::Relaxed) != minimized {
+            set_page_visible(window.app_handle(), !minimized);
+        }
+    }
     let WindowEvent::CloseRequested { api, .. } = event else { return };
     if window.label() != "main" {
         return;
@@ -97,7 +125,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match *state {
         Hint::Seen => {
             drop(state);
-            let _ = window.hide();
+            hide(window);
         }
         Hint::Showing => {}
         Hint::First => {
@@ -120,7 +148,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             let main = window.clone();
             window.dialog().message(message).title("Quattro Next").parent(window).show(move |_| {
                 main.state::<CloseHint>().acknowledge();
-                let _ = main.hide();
+                hide(&main);
             });
         }
     }

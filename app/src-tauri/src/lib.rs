@@ -421,6 +421,8 @@ fn show_main(app: &tauri::AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        #[cfg(windows)]
+        background::set_page_visible(app, true);
     }
 }
 

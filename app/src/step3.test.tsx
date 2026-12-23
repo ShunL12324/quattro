@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connection } from "./connection.ts";
-import { type Runtime, RuntimeProvider, useAttachments, useOpenedSeenAt } from "./hooks.tsx";
+import { type Runtime, RuntimeProvider, useAttachments, useAway, useOpenedSeenAt } from "./hooks.tsx";
 import { defaultIsFocused, type NotificationPayload, startPostNotifications } from "./notify.ts";
 import { Store } from "./store.ts";
 import { getText } from "./text.ts";
@@ -275,6 +275,68 @@ describe("useOpenedSeenAt", () => {
     probe.render(null);
     expect(seenSpy).toHaveBeenCalledTimes(4);
     expect(seenSpy).toHaveBeenLastCalledWith(2);
+  });
+});
+
+describe("a window hidden and shown again", () => {
+  it("opens its post anew when something came meanwhile, and only then", () => {
+    const store = new Store();
+    store.setConnection({ state: "live" });
+    const sync = (rev: number, row: Partial<Post>) =>
+      syncPosts(store, [makePost({ id: 1, n: 1, rev, state: "doing", ...row })], rev === 1, rev);
+    sync(1, { seen_at: 2000, news: true });
+    const conn = new Connection(store, {
+      resolveTarget: async () => ({ url: "http://127.0.0.1:1", token: "t" }),
+      storageKey: null,
+    });
+    const seen = vi.spyOn(conn, "seen").mockResolvedValue();
+    let visible = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => visible);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (visible ? "visible" : "hidden"),
+    });
+    const show = (on: boolean) =>
+      act(() => {
+        visible = on;
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+    let away: ReturnType<typeof useAway> | undefined;
+    function Probe() {
+      const v = useAway(1, useOpenedSeenAt(1));
+      useEffect(() => {
+        away = v;
+      });
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() =>
+      root.render(
+        <RuntimeProvider runtime={{ store, connection: conn, pickFolder: async () => null }}>
+          <Probe />
+        </RuntimeProvider>,
+      ),
+    );
+    act(() => sync(2, { seen_at: 3000 }));
+    expect(away).toEqual({ from: 2000, to: 3000 });
+
+    show(false);
+    show(true);
+    expect(away).toEqual({ from: 2000, to: 3000 });
+
+    show(false);
+    seen.mockClear();
+    act(() => sync(3, { seen_at: 3000, news: true }));
+    expect(seen).not.toHaveBeenCalled();
+    show(true);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(away).toEqual({ from: 3000, to: null });
+    act(() => sync(4, { seen_at: 9000 }));
+    expect(away).toEqual({ from: 3000, to: 9000 });
+
+    act(() => root.unmount());
+    vi.restoreAllMocks();
   });
 });
 
