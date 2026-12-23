@@ -27,47 +27,73 @@ impl Store {
         }
         let conn = self.conn();
         if let Some(n) = query.strip_prefix('#').and_then(|s| s.parse::<u32>().ok()) {
+            let sql = "select id, n, title, (select name from member where id=author) from post
+                where project=?1 and n=?2";
             let hit = conn
-                .query_row("select id, n, title from post where project=?1 and n=?2", params![project, n], |r| {
-                    Ok(Hit { n: r.get(1)?, found: Found { post: r.get(0)?, comment: None, text: r.get(2)? } })
+                .query_row(sql, params![project, n], |r| {
+                    let found = Found { post: r.get(0)?, comment: None, by: r.get(3)?, text: r.get(2)? };
+                    Ok(Hit { n: r.get(1)?, found })
                 })
                 .optional()?;
             return Ok(hit.into_iter().collect());
         }
 
-        let words: Vec<_> = query.split_whitespace().map(str::to_ascii_lowercase).collect();
+        // `@name` of a member: only what they wrote. Helpers of several posts may share a name. Any other `@` is a word.
+        let mut named = conn.prepare_cached("select id from member where project=?1 and lower(name)=?2")?;
+        let (mut words, mut authors) = (Vec::new(), Vec::<i64>::new());
+        for word in query.split_whitespace().map(str::to_ascii_lowercase) {
+            let ids = match word.strip_prefix('@') {
+                Some(name) => {
+                    named.query_map(params![project, name], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?
+                }
+                None => Vec::new(),
+            };
+            if ids.is_empty() { words.push(word) } else { authors.extend(ids) }
+        }
+        drop(named);
         // A post is one hit even when words span title, result and body. Each comment is a separate hit.
+        // Of an author's post only the body is theirs: the moderator gives it its title and result.
         let mut stmt = conn.prepare_cached(
             "
             with words(w) as materialized (select value from json_each(?2)),
+            authors(a) as materialized (select value from json_each(?3)),
             posts as (
-                select id,n,title,result,body,active_at,
-                    case when exists (select 1 from words where instr(lower(p.title),w)) then 2
+                select id,n,title,result,body,author,active_at,
+                    case when exists (select 1 from authors) then 0
+                         when exists (select 1 from words where instr(lower(p.title),w)) then 2
                          when exists (select 1 from words where instr(lower(p.result),w)) then 1
                          else 0 end rank
                 from post p where project=?1 and not exists (
                     select 1 from words where instr(lower(p.title),w)=0 and
                       instr(lower(coalesce(p.result,'')),w)=0 and instr(lower(p.body),w)=0)
+                  and (not exists (select 1 from authors) or (author in (select a from authors) and not exists (
+                    select 1 from words where instr(lower(p.body),w)=0)))
             ),
-            hits(post,n,comment,text,rank,stamp) as (
-                select id,n,null,case rank when 2 then title when 1 then result else body end,rank,active_at from posts
+            hits(post,n,comment,author,text,rank,stamp) as (
+                select id,n,null,author,case rank when 2 then title when 1 then result else body end,rank,active_at from posts
                 union all
-                select p.id,p.n,c.id,c.body,0,c.created_at from post p join comment c on c.post=p.id
+                select p.id,p.n,c.id,c.author,c.body,0,c.created_at from post p join comment c on c.post=p.id
                 where p.project=?1 and not exists (select 1 from words where instr(lower(c.body),w)=0)
+                  and (not exists (select 1 from authors) or c.author in (select a from authors))
             )
-            select post,n,comment,text from hits order by rank desc,stamp desc,post desc,comment desc limit 50
+            select post,n,comment,(select name from member where id=hits.author),text from hits
+            order by rank desc,stamp desc,post desc,comment desc limit 50
         ",
         )?;
         let hits = stmt
-            .query_map(params![project, serde_json::json!(words).to_string()], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
-            })?
+            .query_map(
+                params![project, serde_json::json!(words).to_string(), serde_json::json!(authors).to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, String>(4)?)),
+            )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         drop(stmt);
         drop(conn);
         Ok(hits
             .into_iter()
-            .map(|(post, n, comment, text)| Hit { n, found: Found { post, comment, text: snippet(&text, &words) } })
+            .map(|(post, n, comment, by, text)| Hit {
+                n,
+                found: Found { post, comment, by, text: snippet(&text, &words) },
+            })
             .collect())
     }
 }
@@ -120,5 +146,44 @@ mod tests {
         assert_eq!(store.find(Id(1), "%_").unwrap().len(), 2);
         assert_eq!(store.find(Id(1), "条评论").unwrap().len(), 50);
         assert!(store.find(Id(1), " \t").unwrap().is_empty());
+    }
+
+    #[test]
+    fn finds_what_a_member_said() {
+        let store = Store::memory();
+        store
+            .conn()
+            .execute_batch(
+                "
+            insert into project values (1,1,'One','/one','[]'),(2,1,'Two','/two','[]');
+            insert into post(id,rev,key,project,n,title,result,body,created_at,active_at) values
+                (1,1,'a',1,1,'Colours','Ready','The dark ones',1,1),(3,1,'c',2,1,'Other',null,'x',1,1);
+            insert into member(id,rev,project,name,form,engine,post) values
+                (1,1,1,'Gem','','claude',null),(2,1,1,'cody','','claude',null),
+                (3,1,1,'gem','','claude',1),(4,1,2,'gem','','claude',null);
+            insert into post(id,rev,key,project,n,title,result,body,author,created_at,active_at) values
+                (2,1,'b',1,2,'Icons','Ready','They blur',1,2,2);
+            insert into comment(id,rev,key,post,author,body,created_at) values
+                (1,1,'',1,1,'Dark edges blur',3),(2,1,'',1,2,'Dark edges are fine',4),
+                (3,1,'',1,null,'@gem dark? me@home',5),(4,1,'',1,3,'Not dark',6),(5,1,'',3,4,'Dark too',7);
+        ",
+            )
+            .unwrap();
+        let find = |q: &str| -> Vec<_> {
+            let hits = store.find(Id(1), q).unwrap();
+            hits.into_iter().map(|h| (h.n, h.found.comment.map(|c| c.0), h.found.by)).collect()
+        };
+        let (gem, helper, cody) = (Some("Gem".to_owned()), Some("gem".to_owned()), Some("cody".to_owned()));
+        assert_eq!(find("@gem dark"), [(1, Some(4), helper.clone()), (1, Some(1), gem.clone())]);
+        assert_eq!(find("BLUR @GEM"), [(1, Some(1), gem.clone()), (2, None, gem.clone())]);
+        // the title and the result are not theirs
+        assert!(find("@gem icons").is_empty() && find("@gem ready").is_empty());
+        // all of it, newest first
+        assert_eq!(find("@gem"), [(1, Some(4), helper), (1, Some(1), gem.clone()), (2, None, gem.clone())]);
+        assert_eq!(find("@gem @cody edges"), [(1, Some(2), cody), (1, Some(1), gem.clone())]);
+        // without a member of that name, and without `@`, they are words
+        assert_eq!(find("@home"), [(1, Some(3), None)]);
+        assert_eq!(find("gem"), [(1, Some(3), None)]);
+        assert_eq!(find("#2"), [(2, None, gem)]);
     }
 }

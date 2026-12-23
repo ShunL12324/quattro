@@ -46,7 +46,7 @@ enum Command {
         #[arg(allow_hyphen_values = true, required_unless_present = "attach")]
         text: Option<String>,
     },
-    /// Find posts and comments in your project; #N goes directly to a post
+    /// Find posts and comments in your project; @name: only what they wrote; #N goes directly to a post
     Find {
         #[arg(required = true, num_args = 1..)]
         words: Vec<String>,

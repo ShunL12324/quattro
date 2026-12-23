@@ -12,10 +12,14 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use tokio::sync::watch;
 
 use crate::contract::*;
+use crate::git::{Changes, Commit};
 use crate::model::{self, Again};
 
 #[path = "find.rs"]
 pub(crate) mod find;
+#[cfg(test)]
+#[path = "speed.rs"]
+mod speed;
 
 const SCHEMA: &str = "
 create table meta (id integer primary key check (id = 1), db text not null, token text not null,
@@ -133,8 +137,21 @@ create table whole (post integer primary key references post, branch text not nu
     folder text);
 ";
 
+/// Version 8: which files were changed, not only how many.
+const FILES_HAVE_NAMES: &str = "
+-- a line each, the first ones
+alter table work add column paths text not null default '';
+-- commits members made right in the project's folder; `files`: a line each
+create table made (session integer not null references session, hash text not null, at integer not null,
+    files text not null, primary key (session, hash)) without rowid;
+";
+
+/// So many names of files are kept for a branch or a commit, and told of a session.
+const MOST_FILES: usize = 200;
+
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 7] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE, SERVICES_GO_AWAY, PIECES_MEET];
+const VERSIONS: [&str; 8] =
+    [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE, SERVICES_GO_AWAY, PIECES_MEET, FILES_HAVE_NAMES];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -559,7 +576,8 @@ const POST: &str = concat!(
         where s.post = p.id),
     (select t.error from session s join turn t on t.session = s.id
         where s.post = p.id and t.error is not null and exists (select 1 from wake k where k.session = s.id
-            and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1)
+            and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1),
+    (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1))
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -609,9 +627,11 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         origin,
         joined: r.get(21)?,
         news: r.get(23)?,
+        fresh: r.get(31)?,
         seen_at: r.get(22)?,
         created_at: r.get(12)?,
         active_at: r.get(13)?,
+        done_at: r.get(10)?,
     })
 }
 
@@ -628,7 +648,8 @@ const WORK: &str = concat!(
     (select group_concat(member) from helper where work = w.id),
     (select group_concat(before) from needs where work = w.id), ",
     work_state!(),
-    ", w.result, c.id, c.author, c.body, w.branch, w.base, w.files, w.added, w.removed, w.folder, w.merged, w.held
+    ", w.result, c.id, c.author, c.body, w.branch, w.base, w.files, w.added, w.removed, w.folder, w.merged, w.held,
+    w.paths, ifnull(w.closed_at, w.said_done), w.dropped
     from work w left join comment c on c.id = (select max(id) from comment where work = w.id and id <> w.id)"
 );
 
@@ -640,11 +661,14 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
             files: r.get(14)?,
             added: r.get(15)?,
             removed: r.get(16)?,
+            paths: r.get::<_, String>(20)?.lines().map(String::from).collect(),
             folder: r.get(17)?,
             merged: r.get(18)?,
         }),
         None => None,
     };
+    let state = work_state(&r.get::<_, String>(7)?);
+    let over = matches!(state, WorkState::Review | WorkState::Done);
     Ok(Work {
         id: r.get(0)?,
         rev: r.get(1)?,
@@ -653,9 +677,11 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
         owner: r.get(4)?,
         helpers: ids(r.get(5)?),
         after: ids(r.get(6)?),
-        state: work_state(&r.get::<_, String>(7)?),
+        state,
         stopped: r.get(19)?,
         result: r.get(8)?,
+        done_at: r.get::<_, Option<Ms>>(21)?.filter(|_| over),
+        dropped: r.get(22)?,
         last: line(r, 9)?,
         branch,
     })
@@ -730,8 +756,31 @@ const SESSION: &str = "select s.id, s.rev, s.post, s.member,
     (select coalesce(sum(output), 0) from turn where session = s.id),
     (select turns from post where id = s.post), (select work from turn where session = s.id and ended_at is null),
     (select stopped from post where id = s.post) or not exists (select 1 from wake k left join work on work.id = k.work
-        where k.session = s.id and k.done = 0 and k.turn is null and ifnull(work.held, 0) = 0)
+        where k.session = s.id and k.done = 0 and k.turn is null and ifnull(work.held, 0) = 0),
+    (select group_concat(at || char(10) || files, char(10) || char(10)) from made where session = s.id)
     from session s";
+
+/// Of commits (the time and its files, a line each; an empty line between two), each file with its last.
+fn changed(commits: &str) -> Vec<Changed> {
+    let mut last: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
+    for commit in commits.split("\n\n") {
+        let mut lines = commit.lines();
+        let Some(at) = lines.next().and_then(|at| at.parse::<i64>().ok()) else { continue };
+        for path in lines {
+            let known = last.entry(path).or_insert(at);
+            *known = at.max(*known);
+        }
+    }
+    let mut files: Vec<Changed> = last.into_iter().map(|(p, at)| Changed { path: p.into(), at: Ms(at) }).collect();
+    files.sort_by_key(|f| f.at);
+    files.split_off(files.len().saturating_sub(MOST_FILES))
+}
+
+/// Names of files as they are stored. (One with a line break in it is left out.)
+fn names(paths: &[String]) -> String {
+    let names: Vec<&str> = paths.iter().map(|p| &**p).filter(|p| !p.contains(['\n', '\r'])).take(MOST_FILES).collect();
+    names.join("\n")
+}
 
 fn session(r: &Row) -> rusqlite::Result<Session> {
     let state = model::session_state(r.get(4)?, r.get(5)?, r.get(12)?, r.get(10)?);
@@ -745,6 +794,7 @@ fn session(r: &Row) -> rusqlite::Result<Session> {
         work: r.get(11)?,
         error: error.filter(|_| state == SessionState::Failed),
         tokens: Tokens { input: r.get(7)?, cached: r.get(8)?, output: r.get(9)? },
+        changed: changed(&r.get::<_, Option<String>>(13)?.unwrap_or_default()),
     })
 }
 
@@ -1002,9 +1052,10 @@ impl Tx<'_> {
         self.run("update post set rev = ?2, news = 1 where id = ?1", params![post, self.rev]).map(drop)
     }
 
-    /// The boss looked at it.
+    /// The boss looked at it: nothing there is new, also when the clock was set back since.
     pub fn looked(&self, post: i64) -> Sql<()> {
-        let sql = "update post set rev = ?2, news = 0, seen_at = ?3 where id = ?1";
+        let sql = "update post set rev = ?2, news = 0,
+            seen_at = max(?3, (select ifnull(max(created_at), 0) from comment where post = ?1)) where id = ?1";
         self.run(sql, params![post, self.rev, self.now]).map(drop)
     }
 
@@ -1304,11 +1355,32 @@ impl Tx<'_> {
         self.run("delete from whole where post = ?1", [post]).map(drop)
     }
 
-    /// What the branch changes: files, lines added, lines removed.
-    pub fn set_changes(&self, work: i64, (files, added, removed): (i64, i64, i64)) -> Sql<()> {
-        let sql = "update work set files = ?2, added = ?3, removed = ?4 where id = ?1";
-        self.run(sql, [work, files, added, removed])?;
+    /// What the branch changes.
+    pub fn set_changes(&self, work: i64, changes: &Changes) -> Sql<()> {
+        let files = i64::try_from(changes.paths.len()).unwrap_or(i64::MAX);
+        let sql = "update work set files = ?2, added = ?3, removed = ?4, paths = ?5 where id = ?1";
+        self.run(sql, params![work, files, changes.added, changes.removed, names(&changes.paths)])?;
         self.touch_work(work)
+    }
+
+    /// The session made this commit in the project's folder. One written in place of another counts only if that
+    /// was the session's too: else it has files of somebody else's.
+    pub fn add_commit(&self, session: i64, commit: &Commit, files: &[String]) -> Sql<()> {
+        let known = |hash: &str| {
+            self.one("select 1 from made where session = ?1 and hash = ?2", params![session, hash], |_| Ok(()))
+        };
+        if known(&commit.hash)?.is_some() {
+            return Ok(());
+        }
+        if let Some(old) = &commit.instead_of {
+            if known(old)?.is_none() {
+                return Ok(());
+            }
+            self.run("delete from made where session = ?1 and hash = ?2", params![session, old])?;
+        }
+        let sql = "insert into made (session, hash, at, files) values (?1, ?2, ?3, ?4)";
+        self.run(sql, params![session, commit.hash, commit.at * 1000, names(files)])?;
+        self.touch_session(session)
     }
 
     /// Why the last run about the piece failed, if it did.
@@ -1606,6 +1678,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn members_comments_are_new_until_the_boss_looks() {
+        let store = Store::memory();
+        let comment = |post: i64, author: Option<i64>, at: i64| {
+            let sql = "insert into comment (rev, key, post, author, body, created_at) values (1, '', ?1, ?2, 'x', ?3)";
+            store.conn().execute(sql, params![post, author, at]).unwrap();
+        };
+        store
+            .conn()
+            .execute_batch(
+                "insert into project values (1, 1, 'p', '/p', '');
+                insert into member (id, rev, project, name, form, engine) values (1, 1, 1, 'vic', 'coil', 'claude');
+                insert into post (id, rev, key, project, n, title, body, moderator, created_at, active_at, seen_at)
+                    values (1, 1, 'a', 1, 1, 'Seen', '', 1, 0, 0, 100), (2, 1, 'b', 1, 2, 'Never', '', 1, 0, 0, null);",
+            )
+            .unwrap();
+        let fresh = || store.sync(&Watch::default()).unwrap().rows.post.iter().map(|p| p.fresh).collect::<Vec<_>>();
+        assert_eq!(fresh(), [0, 0]);
+        for (author, at) in [(Some(1), 99), (Some(1), 100), (Some(1), 101), (None, 102), (Some(1), 103)] {
+            comment(1, author, at);
+            comment(2, author, at);
+        }
+        assert_eq!(fresh(), [2, 4], "not the boss's own; all but those where they never looked");
+        // also when the clock was ahead
+        comment(1, Some(1), i64::MAX / 2);
+        store.write(|tx| tx.looked(1)).unwrap();
+        assert_eq!(fresh(), [0, 4]);
+    }
+
+    #[test]
     fn data_of_the_first_version_goes_on() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(SCHEMA).unwrap();
@@ -1628,6 +1729,46 @@ mod tests {
         assert_eq!((rows.comment.len(), rows.session[0].state, rows.work.len()), (1, SessionState::Queued, 0));
         assert_eq!(rows.post[0].seen_at, Some(rows.post[0].active_at), "nothing in it is new");
         assert_eq!(store.write(|tx| tx.ready()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn what_was_done_before_files_had_names_goes_on_without_them() {
+        let conn = Connection::open_in_memory().unwrap();
+        for step in &VERSIONS[..7] {
+            conn.execute_batch(step).unwrap();
+        }
+        conn.execute_batch(
+            "insert into meta (id, db, token, rev) values (1, 'd', 't', 5);
+            insert into project values (1, 1, 'p', '/p', 'Question');
+            insert into post (id, rev, key, project, n, title, body, created_at, active_at, closed_at)
+                values (1, 2, 'k', 1, 1, 'Title', 'Body', 0, 9, 9);
+            insert into member (id, rev, project, name, form, engine, post) values (1, 2, 1, 'vic', 'coil', 'claude', 1);
+            update post set moderator = 1;
+            insert into session (id, rev, post, member, token) values (1, 3, 1, 1, 's');
+            insert into comment (id, rev, key, post, body, created_at) values (1, 4, 'c', 1, 'Do it', 0), (2, 4, 'c', 1, 'It', 0);
+            insert into work (id, rev, post, title, owner, said_done, closed_at, result, branch, base, files, merged)
+                values (1, 4, 1, 'Part', 1, 6, 7, 'Works', 'post-1/1', 'main', 3, 1);
+            insert into work (id, rev, post, title, owner) values (2, 4, 1, 'Next', 1);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 7).unwrap();
+        let store = Store::with(conn).unwrap();
+        let rows = store.sync(&Watch { post: Some(Id(1)), ..Watch::default() }).unwrap().rows;
+        let branch = rows.work[0].branch.clone().unwrap();
+        assert_eq!((rows.work[0].done_at, branch.files, branch.paths.len()), (Some(Ms(7)), 3, 0));
+        assert_eq!((rows.work[1].done_at, rows.post[0].done_at), (None, Some(Ms(9))));
+        assert!(rows.session[0].changed.is_empty());
+        let changes = Changes { paths: (0..300).map(|n| format!("{n}.txt")).collect(), added: 1, removed: 0 };
+        store.write(|tx| tx.set_changes(2, &changes)).unwrap();
+        store.write(|tx| tx.set_branch(2, Some(("b", "main", "/w")))).unwrap();
+        let branch = store.write(|tx| tx.work(2)).unwrap().unwrap().branch.unwrap();
+        assert_eq!((branch.files, branch.paths.len()), (300, MOST_FILES), "the count is whole");
+    }
+
+    #[test]
+    fn a_file_is_told_once_with_its_last_commit() {
+        let changed = changed("5\nb\na\n\n9\na\n\n7");
+        assert_eq!(changed.iter().map(|c| (&*c.path, c.at.0)).collect::<Vec<_>>(), [("b", 5), ("a", 9)]);
     }
 
     #[test]
@@ -1658,7 +1799,7 @@ mod tests {
         for version in 1..=3 {
             old(version);
             drop(Store::open(&file).unwrap());
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(copies(), ["quattro.before-upgrade-from-2.db", "quattro.before-upgrade-from-3.db"]);
 
