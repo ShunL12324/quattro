@@ -8,18 +8,21 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
-use crate::contract::{Id, Now};
+use crate::contract::{Engine, Id, Now};
 use crate::core::Core;
-use crate::engine::{Engine, Incoming, Job, Report, Start};
+use crate::engine::{Incoming, Job, Report, Start};
 use crate::flow::{self, Given};
 use crate::model::first_line;
 use crate::pieces::Pieces;
-use crate::prompt::{self, Thread};
+use crate::prompt::{self, Beginning, Thread};
 use crate::store::{Open, SessionInfo, Store, Tx, Wake};
 use crate::{log, schedule};
 
 /// A session at rest this long gives its process's memory back.
 const REST: Duration = Duration::from_secs(10 * 60);
+
+/// How many of the project's posts a new moderator hears of: open ones, and the last done.
+const OTHER_POSTS: (i64, i64) = (60, 20);
 
 /// Sessions running now.
 #[derive(Default)]
@@ -95,7 +98,7 @@ fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
     for (session, inbox) in running.iter().filter(|(s, _)| !stopping.contains(s)) {
         let more = core.store.write(|tx| -> anyhow::Result<_> {
             let Some(given) = flow::take(tx, *session)? else { return Ok(None) };
-            let text = tell(tx, &core.home, &given.session, given.work, &given.wakes)?.0;
+            let text = tell(tx, &core.home, &given.session, given.work, &given.wakes, false)?.0;
             Ok(Some(Incoming::More { wakes: given.wakes.iter().map(|w| w.id).collect(), text }))
         })?;
         if let Some(more) = more {
@@ -122,7 +125,7 @@ fn tidy(core: &Arc<Core>) -> anyhow::Result<()> {
 
 fn start(core: &Arc<Core>) -> anyhow::Result<()> {
     for Given { turn, session, work, wakes } in schedule::start(&core.store, core.max_running)? {
-        let (news, whole) = match core.store.write(|tx| tell(tx, &core.home, &session, work, &wakes)) {
+        let (news, whole) = match core.store.write(|tx| tell(tx, &core.home, &session, work, &wakes, true)) {
             Ok(t) => t,
             Err(e) => {
                 flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken)?;
@@ -143,35 +146,60 @@ fn broken(e: flow::Error) -> anyhow::Error {
 }
 
 /// What the session is told, for a conversation that goes on and for a new one. It knows it from now on.
+/// `begins`: with this its run starts.
 fn tell(
     tx: &Tx,
     home: &std::path::Path,
     session: &SessionInfo,
     work: Option<i64>,
     wakes: &[Wake],
+    begins: bool,
 ) -> anyhow::Result<(String, String)> {
-    let thread = thread(tx, session, work)?;
+    let mut thread = thread(tx, session.post, session, work)?;
+    if begins && session.moderates {
+        thread.split_off = tx.split_off(session.post)?;
+        if tx.first_run(session.id)? {
+            thread.other_posts = tx.other_posts(session.post, OTHER_POSTS)?;
+        }
+    }
     tx.set_seen(session.id, work, thread.newest())?;
     Ok((crate::file::tell(tx, home, thread.news(wakes))?, crate::file::tell(tx, home, thread.all(wakes))?))
 }
 
-pub fn thread(tx: &Tx, session: &SessionInfo, work: Option<i64>) -> anyhow::Result<Thread> {
-    let post = tx.post(session.post)?.ok_or_else(|| anyhow::anyhow!("the post is gone"))?;
+/// The post as the session reads it.
+pub fn thread(tx: &Tx, post: i64, session: &SessionInfo, work: Option<i64>) -> anyhow::Result<Thread> {
+    let gone = || anyhow::anyhow!("the post is gone");
+    let there = tx.post(post)?.ok_or_else(gone)?;
+    let origin = match &there.origin {
+        Some(o) => Some(Beginning {
+            post: tx.post(o.post.0)?.ok_or_else(gone)?,
+            branch: o.comment.map_or(Ok(vec![]), |c| tx.branch_to(c.0))?,
+            members: tx.people(o.post.0)?,
+        }),
+        None => None,
+    };
     Ok(Thread {
-        comments: tx.comments(session.post)?,
-        works: tx.works(session.post)?,
-        members: tx.members_of(session.post)?,
+        comments: tx.comments(post)?,
+        works: tx.works(post)?,
+        questions: tx.questions(post)?,
+        members: tx.people(post)?,
         me: session.member,
         work,
         seen: tx.seen(session.id, work)?,
         broke: work.map_or(Ok(None), |w| tx.last_error(w))?,
-        post,
+        failed: tx.failed(post)?,
+        held: tx.held(post)?,
+        origin,
+        joined: there.joined.map_or(Ok(None), |p| tx.post(p.0))?.map(|p| p.n),
+        split_off: vec![],
+        other_posts: vec![],
+        post: there,
     })
 }
 
 /// Runs the turn on its own task, reachable through `core.runs` from now on.
 fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>), start: Start) -> anyhow::Result<()> {
-    let (engine, job, told) = match job(core, &session, start) {
+    let (job, engine, told) = match job(core, &session, start) {
         Ok(j) => j,
         Err(e) => return flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken),
     };
@@ -182,11 +210,18 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         let id = session.id;
         let gate = core.runs.gate(id);
         let held = gate.lock().await;
+        // (a member whose engine was changed leaves its old conversation behind)
+        if session.engine != engine
+            && let Some(old) = &session.engine_ref
+            && let Ok(its) = core.engines.of(session.engine)
+        {
+            its.park(&dir(&core, id), old).await;
+        }
         let report = |r: Report| {
             let done = match r {
                 Report::HandedOver { engine_ref, origin } => {
                     let origin = i64::try_from(origin).unwrap_or(0);
-                    core.store.write(|tx| tx.handed_over((id, turn), &engine_ref, origin, &told))
+                    core.store.write(|tx| tx.handed_over((id, turn), (engine, &engine_ref), origin, &told))
                 }
                 Report::Used(tokens) => core.store.write(|tx| tx.set_tokens((id, turn), tokens)),
                 Report::Says(line) => {
@@ -199,7 +234,10 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
             }
         };
         let over = match git(&core, work, Pieces::before).await {
-            Ok(()) => engine.run(&job, &mut inbox, &report).await,
+            Ok(()) => match core.engines.of(engine) {
+                Ok(its) => its.run(&job, &mut inbox, &report).await,
+                Err(e) => Err(e),
+            },
             Err(e) => Err(e.context("the piece's folder")),
         };
         if let Err(e) = git(&core, work, Pieces::after).await {
@@ -243,8 +281,8 @@ fn dir(core: &Core, session: i64) -> PathBuf {
     core.home.join("sessions").join(session.to_string())
 }
 
-/// The engine and its job, and the version of the rules it tells.
-fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Arc<dyn Engine>, Job, String)> {
+/// The job, the engine it is for, and the version of the rules it tells.
+fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job, Engine, String)> {
     let (member, project, n, moderator) = core.store.write(|tx| -> anyhow::Result<_> {
         let gone = || anyhow::anyhow!("the member or its project is gone");
         let member = tx.member(session.member)?.ok_or_else(gone)?;
@@ -253,7 +291,14 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Arc<
         let moderator = tx.member(post.moderator.0)?.ok_or_else(gone)?.name;
         Ok((member, project, post.n, moderator))
     })?;
-    let engine = core.engines.of(member.engine)?.clone();
+    // a run is followed where it is; a new one is on the member's engine, and goes on with a conversation there
+    let (engine, start) = match start {
+        Start::Follow { .. } => (session.engine, start),
+        Start::Tell { news, whole, .. } => {
+            let engine_ref = session.talk_on(member.engine).map(String::from);
+            (member.engine, Start::Tell { engine_ref, news, whole })
+        }
+    };
     let rules = if session.moderates {
         prompt::moderator_rules(&member, &project)
     } else {
@@ -280,7 +325,7 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Arc<
     // (followed on, it still knows the rules it was told, whatever this core's are)
     let told =
         if matches!(job.start, Start::Follow { .. }) { session.told.clone().unwrap_or_default() } else { version };
-    Ok((engine, job, told))
+    Ok((job, engine, told))
 }
 
 /// Puts the session's process away once it has rested, unless it ran again by then.
@@ -294,14 +339,10 @@ fn put_away_later(core: &Arc<Core>, session: i64) {
         if core.store.last_turn(session).ok() != before {
             return;
         }
-        let resting = core.store.write(|tx| -> anyhow::Result<_> {
-            let Some(SessionInfo { engine_ref: Some(r), member, .. }) = tx.session(session)? else { return Ok(None) };
-            Ok(tx.member(member)?.map(|m| (m.engine, r)))
-        });
-        if let Ok(Some((kind, engine_ref))) = resting
-            && let Ok(engine) = core.engines.of(kind)
+        if let Ok(Some(SessionInfo { engine_ref: Some(r), engine, .. })) = core.store.write(|tx| tx.session(session))
+            && let Ok(its) = core.engines.of(engine)
         {
-            engine.park(&dir(&core, session), &engine_ref).await;
+            its.park(&dir(&core, session), &r).await;
         }
     });
 }
