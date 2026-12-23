@@ -36,6 +36,7 @@ import {
   Work,
   Writer,
 } from "../src/index.ts";
+import { MembersSample, SettingsSample } from "./forms.tsx";
 import { extra, longProgress, progress, sections, stageText } from "./pieces.ts";
 
 const rows = sample.rows as Rows;
@@ -432,6 +433,8 @@ const pages = {
   rows: "超长标题",
   deep: "六层回复",
   avatars: "银头像",
+  members: "成员",
+  settings: "设置",
   empty: "空项目",
 };
 type Demo = keyof typeof pages;
@@ -465,7 +468,7 @@ function Showcase() {
             {row("home")}
           </RailGroup>
           <RailGroup title="组件陈列">
-            {(["post", "ten", "rows", "deep", "avatars", "empty"] as const).map(row)}
+            {(["post", "ten", "rows", "deep", "avatars", "members", "settings", "empty"] as const).map(row)}
           </RailGroup>
         </>
       }
@@ -502,6 +505,10 @@ function Showcase() {
         />
       ) : page === "avatars" ? (
         <Faces />
+      ) : page === "members" ? (
+        <MembersSample />
+      ) : page === "settings" ? (
+        <SettingsSample />
       ) : page === "empty" ? (
         <Page title="Quattro Next">
           <Empty

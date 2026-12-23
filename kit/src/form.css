@@ -138,9 +138,14 @@
     background-color var(--speed) var(--ease);
 }
 
+.switch:checked {
+  background: var(--key);
+  box-shadow: var(--key-shadow);
+}
+
 .switch:checked::before {
   translate: 16px;
-  background: var(--ink);
+  background: var(--on-key);
 }
 
 .switch::after {
@@ -149,6 +154,10 @@
   inset: 0;
   border-radius: inherit;
   box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.switch:checked::after {
+  content: none;
 }
 
 .notice {
@@ -175,11 +184,12 @@
 
 .field > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--u2);
 }
 
 .dialog {
-  width: min(460px, 100vw - var(--u9));
+  width: min(33em, 100vw - var(--u9));
   max-height: calc(100dvh - var(--u9));
   padding: 0;
   overflow: auto;
@@ -190,6 +200,7 @@
     inset 0 0 0 1px var(--edge),
     var(--plate-shadow);
   color: var(--ink);
+  font: var(--body);
   transition:
     opacity var(--speed) var(--ease),
     translate var(--speed) var(--ease);
@@ -281,6 +292,7 @@
 
 .setting-row b {
   display: block;
+  overflow-wrap: anywhere;
   font: var(--body);
 }
 

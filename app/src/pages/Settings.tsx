@@ -3,10 +3,10 @@ import {
   Choice,
   Page,
   Ready,
+  setTheme,
   SettingGroup,
   SettingRow,
   Settings as SettingsColumn,
-  setTheme,
   Switch,
 } from "@quattro/kit";
 
