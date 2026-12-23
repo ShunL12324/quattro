@@ -307,12 +307,12 @@ fn versions_dir(root: &Path, name: &str) -> PathBuf {
 fn version_path(root: &Path, name: &str) -> PathBuf {
     let dir = versions_dir(root, name);
     let ext = Path::new(name).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    let mut to = dir.join(format!("{}{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
-    // two changes in the same millisecond
-    let mut n = 1;
+    let named = || dir.join(format!("{}{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
+    let mut to = named();
+    // two changes in the same millisecond: the names are the order, so the later one takes a later name
     while to.exists() {
-        to = dir.join(format!("{}-{n}{ext}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
-        n += 1;
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        to = named();
     }
     to
 }
