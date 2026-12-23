@@ -223,6 +223,7 @@
           "text": "两种都能做，选一种就行。我建议 A，每条都写明发给谁，不会发错。"
         },
         "news": true,
+        "fresh": 3,
         "seen_at": 1798010400000,
         "working": [
           4,
@@ -259,6 +260,7 @@
           "text": "当时搜的是哪个词？照描述试了几次，没有遇到"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "working": [],
         "work": [
@@ -290,6 +292,7 @@
           "text": "聊天里修好了，知识文档还在改"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "working": [
           2,
@@ -325,6 +328,7 @@
           "text": "行高和文字合成了一段动画，正在调时长"
         },
         "news": false,
+        "fresh": 2,
         "seen_at": 1798010400000,
         "working": [
           3
@@ -358,6 +362,7 @@
           "text": "大文件多半是构建产物，截图占得很少"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "working": [
           6,
@@ -391,6 +396,7 @@
           "text": "字体占了 38 MB，正在试只带常用字"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "working": [],
         "work": [
@@ -422,6 +428,7 @@
           "text": "约 2000 字，更长的会自动分成几条"
         },
         "news": true,
+        "fresh": 1,
         "seen_at": 1798010400000,
         "working": [],
         "work": [],
@@ -449,6 +456,7 @@
           "text": "支持 GitHub 和 GitLab，没推送的分支不加链接"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "working": [],
         "work": [
@@ -484,6 +492,7 @@
           "text": "微信允许两分钟内撤回，正在试"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": null,
         "working": [
           15

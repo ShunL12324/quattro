@@ -464,6 +464,7 @@ mod tests {
                 origin: None,
                 joined: None,
                 news: false,
+                fresh: 0,
                 seen_at: None,
                 state: PostState::Doing,
                 error: None,

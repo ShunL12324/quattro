@@ -41,6 +41,10 @@ export interface Text {
     asking: string;
     doing: string;
     done: string;
+    /** The group of posts with something new. */
+    news: string;
+    /** On a row: how many comments are new. */
+    fresh: (count: number) => string;
     more: (count: number) => string;
     pending: string;
     searchPlaceholder: string;
@@ -292,6 +296,8 @@ const ZH: Text = {
     asking: "等你",
     doing: "进行中",
     done: "已解决",
+    news: "有新的",
+    fresh: (count) => `${count} 条新的`,
     more: (count) => `还有 ${count} 条`,
     pending: "发送中…",
     searchPlaceholder: "搜索帖子和评论",
@@ -450,6 +456,8 @@ const EN: Text = {
     asking: "Waiting for you",
     doing: "In progress",
     done: "Solved",
+    news: "New",
+    fresh: (count) => `${count} new`,
     more: (count) => `${count} more`,
     pending: "Sending…",
     searchPlaceholder: "Search posts and comments",

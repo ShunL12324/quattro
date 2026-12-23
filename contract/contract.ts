@@ -96,6 +96,10 @@ last: Line | null,
  */
 news: boolean, 
 /**
+ * Members' comments since then; all of them if the boss never looked.
+ */
+fresh: number, 
+/**
  * When the boss last looked; `null`: never. What came later is new to them.
  */
 seen_at: Ms | null, 

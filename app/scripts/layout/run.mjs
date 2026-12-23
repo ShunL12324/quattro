@@ -247,6 +247,56 @@ async function runBench({ browser, base, mode, jumpId, label }) {
   }
 }
 
+/** Home with 500 solved posts, from the address to what is on the screen. */
+async function benchHome({ browser, base }) {
+  const core = await serve({ fixture: "many" });
+  const took = { open: [], "back from a post": [], "show all": [], search: [], "search with all shown": [] };
+  try {
+    // Best of three, as above.
+    for (let i = 0; i < 3; i++) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "zh-CN" });
+      const page = await ctx.newPage();
+      await page.goto(`${base}1?url=${encodeURIComponent(core.url)}&token=${encodeURIComponent(core.token)}`);
+      await page.locator(".post-row").first().waitFor({ timeout: 5000 });
+      took.open.push(
+        await page.evaluate(() => Math.round(performance.getEntriesByName("first-contentful-paint")[0].startTime)),
+      );
+      /** From `act` until `selector` is there `count` times and painted. */
+      const until = (act, selector, count) =>
+        page.evaluate(
+          ([act, selector, count]) =>
+            new Promise((done) => {
+              const start = performance.now();
+              const look = new MutationObserver(() => {
+                if (document.querySelectorAll(selector).length < count) return;
+                look.disconnect();
+                requestAnimationFrame(() => setTimeout(() => done(Math.round(performance.now() - start))));
+              });
+              look.observe(document.body, { childList: true, subtree: true });
+              if (act.click) return document.querySelector(act.click).click();
+              const input = document.querySelector("input.search");
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, act.type);
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+            }),
+          [act, selector, count],
+        );
+      await page.locator(".post-row").first().click();
+      await page.locator("[data-post]").waitFor({ timeout: 5000 });
+      took["back from a post"].push(await until({ click: "header[data-tauri-drag-region] button" }, ".post-row", 10));
+      took.search.push(await until({ type: "Windows" }, ".hit", 50));
+      await until({ type: "" }, ".post-row", 10);
+      took["show all"].push(await until({ click: 'section[data-tone="done"] > .button' }, ".post-row", 500));
+      took["search with all shown"].push(await until({ type: "窄窗口" }, ".hit", 50));
+      await ctx.close();
+    }
+  } finally {
+    await core.close();
+  }
+  const best = Object.fromEntries(Object.entries(took).map(([what, all]) => [what, Math.min(...all)]));
+  console.log(`home with 500 solved posts: ${Object.entries(took).map(([w, all]) => `${w} ${all.join(" / ")} ms`)}`);
+  return best;
+}
+
 const started = Date.now();
 const secs = () => ((Date.now() - started) / 1000).toFixed(1) + "s";
 
@@ -330,6 +380,16 @@ try {
     } finally {
       await ctx.close();
       await fake.close();
+    }
+  }
+
+  if (!only || "home500".includes(only) || "perf".includes(only)) {
+    for (const [what, ms] of Object.entries(await benchHome({ browser, base }))) {
+      const limit = what.startsWith("search") ? 100 : 200;
+      if (ms > limit) {
+        const detail = `${what} took ${ms} ms (limit ${limit} ms)`;
+        findings.push({ config: "1440×900", scenario: "perf: home with 500 solved posts", check: what, detail });
+      }
     }
   }
 

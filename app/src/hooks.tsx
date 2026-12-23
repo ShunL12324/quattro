@@ -42,6 +42,7 @@ import { clipboardFiles, isImageName, openComputerFile, pathsText } from "./file
 import {
   type CommentIndex,
   type ConnectionSnapshot,
+  type HomeGroups,
   type PendingComment,
   type PendingPost,
   type PostGroups,
@@ -96,6 +97,7 @@ export {
   type CommentIndex,
   type ConnectionSnapshot,
   type ConnectionState,
+  type HomeGroups,
   type PendingComment,
   type PendingError,
   type PendingPost,
@@ -272,6 +274,18 @@ export function useProjectPostGroups(projectId: Id | null): PostGroups {
   );
 }
 
+export function useHomeGroups(projectId: Id | null): HomeGroups {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (projectId === null ? () => {} : store.subscribeTable(`posts:${projectId}`, cb)),
+      [store, projectId],
+    ),
+    () => store.getHomeGroups(projectId),
+    () => store.getHomeGroups(projectId),
+  );
+}
+
 /** Map of `post.n -> post.title` in `projectId` (for `#12` link tooltips). */
 export function useProjectPostTitles(projectId: Id | null): ReadonlyMap<number, string> {
   const { store } = useRuntime();
@@ -368,7 +382,7 @@ function isWindowActive(): boolean {
 
 /**
  * Sends `seen` when `postId` is on screen and the window has focus — once on opening, again when
- * `news` turns true there, and when focus returns. Returns the `seen_at` the post had when opened
+ * something new comes there, and when focus returns. Returns the `seen_at` the post had when opened
  * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left.
  */
 export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
@@ -403,15 +417,16 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   useEffect(() => {
     if (postId === null || !post || connState !== "live") return;
 
+    const isNew = post.news || post.fresh > 0;
     const sendIfNeeded = () => {
       if (!isWindowActive()) return;
       if (sentOpenForRef.current !== post.id) {
         sentOpenForRef.current = post.id;
-        if (post.news) sentNewsRevRef.current = post.rev;
+        if (isNew) sentNewsRevRef.current = post.rev;
         void connection.seen(post.id);
         return;
       }
-      if (post.news && sentNewsRevRef.current !== post.rev) {
+      if (isNew && sentNewsRevRef.current !== post.rev) {
         sentNewsRevRef.current = post.rev;
         void connection.seen(post.id);
       }

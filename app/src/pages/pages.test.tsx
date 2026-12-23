@@ -110,6 +110,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         result: req.origin ? null : "假后台已经回答",
         last: req.origin ? null : { by: 13, text: "假后台已经回答" },
         news: false,
+        fresh: 0,
         seen_at: now,
         working: [],
         work: [],
@@ -267,7 +268,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
           rows: {
             project: [],
             member: [],
-            post: [{ ...post, rev, news: false, seen_at: now }],
+            post: [{ ...post, rev, news: false, fresh: 0, seen_at: now }],
             comment: [],
             work: [],
             question: [],
@@ -325,7 +326,7 @@ describe("Home and Post pages (Step 3)", () => {
     host.remove();
   });
 
-  it("renders Home three groups (等你 on top with asking + halted, 进行中, 已解决), news, beads, halted reason, and search Hits", async () => {
+  it("renders Home four groups (等你 on top with asking + halted, 有新的, 进行中, 已解决), counts of new comments, beads, halted reason, and search Hits", async () => {
     const store = new Store();
     const base = structuredClone(postFixture) as Sync;
     for (let i = 0; i < 10; i++) {
@@ -347,6 +348,7 @@ describe("Home and Post pages (Step 3)", () => {
         result: `结论 ${i + 1}`,
         last: { by: 13, text: `结论 ${i + 1}` },
         news: false,
+        fresh: 0,
         seen_at: 1798010400000,
         working: [],
         work: [],
@@ -367,12 +369,14 @@ describe("Home and Post pages (Step 3)", () => {
     });
 
     const groups = [...host.querySelectorAll("[data-home] > section")];
-    expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "doing", "done"]);
+    expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "news", "doing", "done"]);
 
     const askingGroup = groups[0];
-    const doingGroup = groups[1];
-    const doneGroup = groups[2];
-    // Fixture: #112 (asking), #109 (asking), #104 (halted) -> 3 in 等你; #111, #108, #106, #113 -> 4 in 进行中; 12 in 已解决 (10 shown)
+    const newsGroup = groups[1];
+    const doingGroup = groups[2];
+    const doneGroup = groups[3];
+    // Fixture: #112 (asking), #109 (asking), #104 (halted) -> 3 in 等你; #111, #108, #106, #113 -> 4 in 进行中;
+    // #110 (solved, news) -> 有新的; 11 in 已解决 (10 shown)
     expect(askingGroup.querySelectorAll("button.post-row").length).toBe(3);
     expect(doingGroup.querySelectorAll("button.post-row").length).toBe(4);
     expect(doneGroup.querySelectorAll("button.post-row").length).toBe(10);
@@ -381,6 +385,7 @@ describe("Home and Post pages (Step 3)", () => {
     const askingRows = [...askingGroup.querySelectorAll("button.post-row")];
     const row112 = askingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"))!;
     expect(row112.getAttribute("data-news")).toBe("true");
+    expect(row112.querySelector(".post-title small")?.textContent).toBe(getText().home.fresh(5));
     expect(row112.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("ask");
     expect([...row112.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"))).toEqual([
       "done",
@@ -396,7 +401,10 @@ describe("Home and Post pages (Step 3)", () => {
 
     // Unsplit done post #110 has news=true and 0 beads; #98 has 4 done beads
     const doneRows = [...doneGroup.querySelectorAll("button.post-row")];
-    const row110 = doneRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"))!;
+    const newsRows = [...newsGroup.querySelectorAll("button.post-row")];
+    const row110 = newsRows[0];
+    expect(newsRows.map((el) => el.querySelector("b")?.textContent)).toEqual(["微信一条消息最长能发多少字？"]);
+    expect(row110.querySelector(".post-title small"), "solved without a new comment: no 0").toBeNull();
     const row98 = doneRows.find((el) => el.textContent?.includes("提交号和分支名可以直接打开 GitHub"))!;
     expect(row110.getAttribute("data-news")).toBe("true");
     expect(row110.querySelector(".beads")).toBeNull();
@@ -420,7 +428,7 @@ describe("Home and Post pages (Step 3)", () => {
     await act(async () => {
       setInputValue(searchInput, "");
     });
-    expect(host.querySelectorAll("[data-home] > section").length).toBe(3);
+    expect(host.querySelectorAll("[data-home] > section").length).toBe(4);
 
     // Search query is remembered per project when leaving Home and coming back
     await act(async () => {
@@ -443,6 +451,63 @@ describe("Home and Post pages (Step 3)", () => {
     });
     expect((host.querySelector("input.search") as HTMLInputElement).value).toBe("微信");
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
+  });
+
+  it("moves a post to 有新的 with its count when members write, and back once it was seen", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection } = createMockTransport(store);
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+    const groupOf = (n: number) => {
+      const { key } = store.getPostByNumber(1, n)!;
+      const rows = host.querySelectorAll(`[data-id="${key}"]`);
+      expect(rows.length).toBe(1);
+      return rows[0].closest("section")!.getAttribute("data-tone");
+    };
+    const set = (n: number, change: Partial<PostRow>) =>
+      act(async () => {
+        const post = { ...store.getPostByNumber(1, n)!, ...change };
+        const none = { project: [], member: [], comment: [], work: [], question: [], session: [] };
+        store.applySync({ db: "fixture", rev: 2000, reset: false, post: null, rows: { ...none, post: [post] } });
+      });
+
+    // #111 at work, #98 solved, #109 waits for the boss
+    for (const n of [111, 98, 109]) await set(n, { fresh: 2 });
+    expect([111, 98, 109].map(groupOf)).toEqual(["news", "news", "asking"]);
+    // the newest first, solved or not: #111, #110, #98
+    expect(store.getHomeGroups(1).news.map((id) => store.getPost(id)!.n)).toEqual([111, 110, 98]);
+    expect(host.querySelectorAll(".post-title small").length).toBe(4);
+    for (const n of [111, 98, 110]) await act(async () => connection.seen(store.getPostByNumber(1, n)!.id));
+    expect([111, 98, 110].map(groupOf)).toEqual(["doing", "done", "done"]);
+    expect(host.querySelector('section[data-tone="news"]')).toBeNull();
+  });
+
+  it("says that the boss saw what comes while the post is open, also when it is no news", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection, sent } = createMockTransport(store);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={98} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    const seen = () => sent.filter((r) => r.do === "seen").length;
+    await waitFor(() => seen() === 1);
+    await act(async () => {
+      const post = { ...store.getPostByNumber(1, 98)!, fresh: 1, rev: 3000 };
+      const none = { project: [], member: [], comment: [], work: [], question: [], session: [] };
+      store.applySync({ db: "fixture", rev: 3000, reset: false, post: null, rows: { ...none, post: [post] } });
+    });
+    await waitFor(() => seen() === 2 && store.getPostByNumber(1, 98)!.fresh === 0);
   });
 
   it("keeps text and attachments next to the writer when split or question answer is refused, and shows option error beside the question", async () => {

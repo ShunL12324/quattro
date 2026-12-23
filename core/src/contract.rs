@@ -99,6 +99,9 @@ pub struct Post {
     pub last: Option<Line>,
     /// Since the boss last looked, it was solved, stopped, or a member spoke to the boss in it.
     pub news: bool,
+    /// Members' comments since then; all of them if the boss never looked.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub fresh: i64,
     /// When the boss last looked; `null`: never. What came later is new to them.
     pub seen_at: Option<Ms>,
     /// Who works on it right now.
