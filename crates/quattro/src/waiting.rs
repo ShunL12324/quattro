@@ -491,7 +491,9 @@ mod tests {
         assert_eq!((w.kind.as_str(), w.what.as_str(), w.wakeup), ("wakeup", "check the deploy", Some(2)));
         assert_eq!(w.since, ws[1].created_at);
         assert_eq!(w.until.as_deref(), Some("2026-12-12T21:30:00+08:00"));
-        assert_eq!(describe(&w), "wake-up #2: check the deploy (at 21:30)");
+        // told in the time of the machine it runs on
+        let at = chrono::DateTime::parse_from_rfc3339("2026-12-12T21:30:00+08:00").unwrap().with_timezone(&Local);
+        assert_eq!(describe(&w), format!("wake-up #2: check the deploy (at {})", at.format("%H:%M")));
         let w = wait(&kai, &ws[..1], &[], &[], None, NOW).unwrap();
         assert_eq!((w.what.as_str(), w.until), ("Release build", None));
         assert_eq!(wait(&member(9, "rex"), &ws, &[], &[], None, NOW), None, "no one else's");
