@@ -140,6 +140,7 @@ const SearchHitRow = memo(function SearchHitRow({ projectId, hit, t }: { project
     <Hit
       n={post.n}
       title={post.title}
+      by={hit.comment === null ? undefined : (hit.by ?? t.boss)}
       text={hit.text}
       time={t.formatTime(post.active_at)}
       tone={postTone(post.state)}

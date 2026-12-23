@@ -357,6 +357,10 @@ export type Found = { post: Id,
  */
 comment: Id | null, 
 /**
+ * The name of the member who wrote that comment or post; `null`: the boss.
+ */
+by: string | null, 
+/**
  * The words around it, in one line of plain text.
  */
 text: string, };

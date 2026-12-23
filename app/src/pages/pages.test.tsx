@@ -56,12 +56,12 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
           (p.result && p.result.toLowerCase().includes(q)) ||
           q === `#${p.n}`
         ) {
-          hits.push({ post: p.id, comment: null, text: p.result ?? p.body.split("\n")[0] });
+          hits.push({ post: p.id, comment: null, by: null, text: p.result ?? p.body.split("\n")[0] });
         }
       }
       for (const c of store.comment.values()) {
         if (c.body.toLowerCase().includes(q)) {
-          hits.push({ post: c.post, comment: c.id, text: c.body.split("\n")[0] });
+          hits.push({ post: c.post, comment: c.id, by: "gem", text: c.body.split("\n")[0] });
         }
       }
       return new Response(JSON.stringify(hits), {
@@ -488,6 +488,8 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
     expect(host.querySelectorAll("[data-home] > section").length).toBe(0);
     expect(host.querySelector("button.hit")?.textContent).toContain("微信");
+    // a comment says whose words it shows
+    expect([...host.querySelectorAll("button.hit em")].map((e) => e.textContent)).toContain("gem");
 
     await act(async () => {
       setInputValue(searchInput, "");
