@@ -224,7 +224,7 @@ async fn one_conversation_goes_on_in_one_process() {
     let (over, reports) = first.end().await;
     assert_eq!(over, Ok(()));
     assert!(matches!(&reports[0], Report::HandedOver { engine_ref, .. } if engine_ref == "s1"));
-    assert!(reports.contains(&Report::Says("All done".into())));
+    assert!(!reports.contains(&Report::Says("All done".into())), "its last word is not progress: {reports:?}");
     assert_eq!(reports.last(), Some(&used(2)));
 
     let (over, reports) = place.run(tell(Some("s1"), "may I")).end().await;
@@ -325,7 +325,8 @@ async fn the_real_one_is_stopped_and_goes_on() {
     let session = reports.iter().find_map(engine_ref).unwrap();
 
     place.park().await;
-    let (over, reports) = run(tell(Some(&session), "Run nothing. Which word did I tell you?")).end().await;
+    let (over, reports) =
+        run(tell(Some(&session), "Write which word I told you, then run `node --version`.")).end().await;
     assert_eq!(over, Ok(()));
     assert!(reports.iter().any(|r| matches!(r, Report::Says(t) if t.contains("KIWI"))), "{reports:?}");
     assert!(reports.iter().any(|r| matches!(r, Report::Used(t) if t.output > 0)));

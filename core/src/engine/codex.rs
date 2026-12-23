@@ -197,13 +197,26 @@ struct Turn {
     late: Option<Value>,
     stopped: bool,
     ended: Option<Result<(), String>>,
+    /// The last text and its item, and whether it is known not to be the turn's last.
     said: String,
     item: String,
+    on_the_way: bool,
     baseline: Option<Tokens>,
     used: Tokens,
 }
 
 impl Turn {
+    /// The text that is written now.
+    fn text(&mut self, item: &Value) {
+        let id = item["id"].as_str().unwrap_or_default();
+        if self.item != id {
+            self.item = id.into();
+            self.said.clear();
+            self.on_the_way = false;
+        }
+        self.on_the_way |= item["phase"] == "commentary";
+    }
+
     fn line(&mut self, sent: bool, v: &Value, thread: &str) {
         let p = &v["params"];
         let method = v["method"].as_str().unwrap_or("");
@@ -265,17 +278,19 @@ impl Turn {
                     _ => Err(str_at(p, "/turn/error/message").unwrap_or("Codex did not complete the turn").to_string()),
                 });
             }
+            // (what follows a text tells it too: Codex may leave the phase out)
+            "item/started" if !matches!(p["item"]["type"].as_str(), Some("agentMessage" | "userMessage")) => {
+                self.on_the_way = true;
+            }
+            "item/started" if p["item"]["type"] == "agentMessage" => self.text(&p["item"]),
             "item/agentMessage/delta" => {
-                let item = p["itemId"].as_str().unwrap_or("");
-                if self.item != item {
-                    self.item = item.into();
-                    self.said.clear();
-                }
+                self.text(&json!({ "id": p["itemId"] }));
                 if let Some(delta) = p["delta"].as_str() {
                     self.said.push_str(delta);
                 }
             }
             "item/completed" if p["item"]["type"] == "agentMessage" => {
+                self.text(&p["item"]);
                 if let Some(text) = str_at(p, "/item/text") {
                     self.said = text.into();
                 }
@@ -329,7 +344,7 @@ async fn follow(
             turn.line(sent, &v, thread);
         }
         let line = plain_line(&turn.said, 200);
-        if !line.is_empty() && line != said {
+        if turn.on_the_way && !line.is_empty() && line != said {
             report(Report::Says(line.clone()));
             said = line;
         }

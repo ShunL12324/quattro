@@ -28,8 +28,6 @@ const LOOK: Duration = Duration::from_millis(250);
 const LOOK_SOON: Duration = Duration::from_millis(40);
 /// How long opening a session may take.
 const ANSWER: Duration = Duration::from_secs(90);
-/// Text that is being written is told at most this often.
-const SAY: Duration = Duration::from_secs(2);
 /// How long a stopped run may take to end before its process is ended.
 const STOP: Duration = Duration::from_secs(10);
 /// How long `agy models` may take.
@@ -272,18 +270,17 @@ fn ended(end: &Result<Value, String>) -> Result<()> {
 /// What the report has already.
 #[derive(Default)]
 struct Told {
-    says: Option<(Instant, String)>,
+    says: String,
     used: Tokens,
 }
 
 impl Told {
     fn tell(&mut self, run: &Run, report: &(dyn Fn(Report) + Send + Sync)) {
         let line = plain_line(&run.says, 200);
-        let whole = run.end.is_some() || !run.saying;
-        let due = |(at, before): &(Instant, String)| *before != line && (whole || at.elapsed() >= SAY);
-        if !line.is_empty() && self.says.as_ref().is_none_or(due) {
+        // (only what comes next tells that a text was not its last)
+        if !run.saying && !line.is_empty() && line != self.says {
             report(Report::Says(line.clone()));
-            self.says = Some((Instant::now(), line));
+            self.says = line;
         }
         let used = run.used();
         if used != self.used {
@@ -401,7 +398,10 @@ impl Talk {
             (">", Some(id), Some(method)) => {
                 self.last = self.last.max(id);
                 match method {
-                    "session/prompt" => (self.held, self.run.prompt, self.run.end) = (id, Some(id), None),
+                    "session/prompt" => {
+                        (self.held, self.run.prompt, self.run.end) = (id, Some(id), None);
+                        (self.run.says, self.run.saying) = (String::new(), false);
+                    }
                     "session/new" | "session/load" => {
                         self.opening.insert(id, str_at(&v, "/params/sessionId").map(String::from));
                     }
