@@ -195,12 +195,12 @@ export type Push = { "sync": Sync } | { "now": Now };
 /**
  * The body of `POST /do`. A request sent again with the same key does nothing and gets the first answer.
  */
-export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "post", project: Id, body: string, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, });
+export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "post", project: Id, body: string, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, });
 
 /**
  * Who asks is told by the token, never by the request.
  */
-export type Act = { "do": "project", path: string, } | { "do": "post", project: Id, body: string, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, };
+export type Act = { "do": "project", path: string, } | { "do": "post", project: Id, body: string, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, };
 
 /**
  * The answer to `POST /do`: status 200 with `Did`, any other status with `Refused`.

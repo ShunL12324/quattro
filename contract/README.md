@@ -80,7 +80,7 @@ The session token says who and in which post.
 | `quattro say [--to COMMENT] -`    | `say`, text from stdin; without `--to` it answers what woke the member           |
 | `quattro read`                    | the post and its comments as text; takes over new ones that wait for this member |
 | `quattro title "…" [--section …]` | `title` (moderator)                                                              |
-| `quattro solve "…"`               | `solve` (moderator)                                                              |
+| `quattro solve "…" [--title …] [--section …] [-]` | `solve` (moderator); the text, from stdin, is said first         |
 
 ## Kit parts
 

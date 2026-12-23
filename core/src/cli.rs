@@ -41,8 +41,17 @@ enum Command {
         #[arg(long)]
         section: Option<String>,
     },
-    /// The post is solved, with one line on how it ended
-    Solve { result: String },
+    /// The post is solved, with one line on how it ended; an answer given with it is said first
+    Solve {
+        result: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        section: Option<String>,
+        /// The answer to what woke you, or - to read it from stdin
+        #[arg(allow_hyphen_values = true)]
+        text: Option<String>,
+    },
 }
 
 pub fn main() -> Result<()> {
@@ -57,7 +66,7 @@ pub fn main() -> Result<()> {
             Ok(())
         }
         Command::Say { to, text } => {
-            let body = if text == "-" { stdin()? } else { text };
+            let body = given(text)?;
             let did = act(json!({ "do": "say", "parent": to.map(Id), "body": body }))?;
             print(&format!("said (comment {did})\n"))
         }
@@ -66,11 +75,16 @@ pub fn main() -> Result<()> {
             act(json!({ "do": "title", "title": title, "section": section }))?;
             print("named\n")
         }
-        Command::Solve { result } => {
-            act(json!({ "do": "solve", "result": result }))?;
+        Command::Solve { result, title, section, text } => {
+            let body = text.map(given).transpose()?;
+            act(json!({ "do": "solve", "result": result, "title": title, "section": section, "body": body }))?;
             print("solved\n")
         }
     }
+}
+
+fn given(text: String) -> Result<String> {
+    if text == "-" { stdin() } else { Ok(text) }
 }
 
 fn stdin() -> Result<String> {

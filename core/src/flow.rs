@@ -52,8 +52,15 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 moderates(tx, &me, post.0)?;
                 name_post(tx, post.0, title, section.as_deref())?
             }
-            Act::Solve { post, result } => {
+            Act::Solve { post, result, title, section, body } => {
                 moderates(tx, &me, post.0)?;
+                if let Some(body) = body {
+                    say(tx, key, me.as_ref(), post.0, None, body)?;
+                }
+                if title.is_some() || section.is_some() {
+                    let title = title.clone().map_or_else(|| the_post(tx, post.0).map(|p| p.title), Ok)?;
+                    name_post(tx, post.0, &title, section.as_deref())?;
+                }
                 tx.close_post(post.0, Some(&one_line(result)?))?;
                 post.0
             }
@@ -246,6 +253,10 @@ mod tests {
         }
     }
 
+    fn solve(post: i64, result: &str) -> Act {
+        Act::Solve { post: Id(post), result: result.into(), title: None, section: None, body: None }
+    }
+
     fn say(post: i64, parent: Option<i64>, body: &str) -> Act {
         Act::Say { post: Id(post), parent: parent.map(Id), body: body.into() }
     }
@@ -323,8 +334,8 @@ mod tests {
             section: section.map(Into::into),
         };
         assert_eq!(b.code(Who::Boss, title("t", None)), Refusal::NotAllowed);
-        assert_eq!(b.code(Who::Boss, Act::Solve { post: Id(post), result: "r".into() }), Refusal::NotAllowed);
-        assert_eq!(b.code(mine, Act::Solve { post: second, result: "r".into() }), Refusal::NotAllowed);
+        assert_eq!(b.code(Who::Boss, solve(post, "r")), Refusal::NotAllowed);
+        assert_eq!(b.code(mine, solve(second.0, "r")), Refusal::NotAllowed);
         assert_eq!(b.code(mine, say(second.0, None, "hi")), Refusal::NotAllowed);
         assert_eq!(b.code(mine, Act::Post { project: Id(b.project), body: "x".into() }), Refusal::NotAllowed);
         assert_eq!(b.code(mine, title("t", Some("nowhere"))), Refusal::Invalid);
@@ -346,7 +357,7 @@ mod tests {
         let row = b.see(post).rows;
         assert_eq!((row.session[0].state, row.post[0].working.len()), (SessionState::Working, 1));
         let first = act(&b.store, me, &ask("a", say(post, None, "8000"))).unwrap().id;
-        act(&b.store, me, &ask("b", Act::Solve { post: Id(post), result: "8000".into() })).unwrap();
+        act(&b.store, me, &ask("b", solve(post, "8000"))).unwrap();
         end(&b.store, given.session.id, given.turn, &[], None).unwrap();
         let row = b.see(post).rows;
         assert_eq!((row.post[0].state, row.post[0].working.len()), (PostState::Done, 0));
@@ -358,6 +369,49 @@ mod tests {
         assert_eq!(b.start().len(), 1);
         let answer = act(&b.store, me, &ask("d", say(post, None, "60"))).unwrap().id;
         assert_eq!(b.see(post).rows.comment.iter().find(|c| c.id == answer).unwrap().parent, Some(boss));
+    }
+
+    #[test]
+    fn a_quick_answer_comes_whole_or_not_at_all() {
+        let b = bench();
+        let post = b.post();
+        let given = b.start().remove(0);
+        let me = Who::Session(given.session.id);
+        let whole = |section: &str| Act::Solve {
+            post: Id(post),
+            result: "8000".into(),
+            title: Some("Length".into()),
+            section: Some(section.into()),
+            body: Some("8000 characters".into()),
+        };
+        let before = b.see(post);
+        assert_eq!(b.code(me, whole("nowhere")), Refusal::Invalid);
+        assert_eq!(b.see(post), before);
+        let did = act(&b.store, me, &ask("w", whole("Question"))).unwrap();
+        // sent again, it is done once
+        assert_eq!(act(&b.store, me, &ask("w", whole("Question"))).unwrap(), did);
+        assert_eq!((did.id, did.rev), (Id(post), Rev(before.rev.0 + 1)));
+        let rows = b.see(post).rows;
+        let p = &rows.post[0];
+        assert_eq!((p.title.as_str(), p.section.as_deref(), p.state), ("Length", Some("Question"), PostState::Done));
+        assert_eq!(p.result.as_deref(), Some("8000"));
+        let said: Vec<_> = rows.comment.iter().map(|c| (c.key.as_str(), c.body.as_str(), c.rev)).collect();
+        assert_eq!(said, [("w", "8000 characters", did.rev)]);
+        // asked on: the answer goes under the question, the name stays
+        end(&b.store, given.session.id, given.turn, &[], None).unwrap();
+        let more = b.boss("more", say(post, None, "And a title?")).id;
+        b.start();
+        let next = Act::Solve {
+            post: Id(post),
+            result: "60".into(),
+            title: None,
+            section: None,
+            body: Some("60 characters".into()),
+        };
+        act(&b.store, me, &ask("n", next)).unwrap();
+        let rows = b.see(post).rows;
+        assert_eq!((rows.post[0].title.as_str(), rows.comment.last().unwrap().parent), ("Length", Some(more)));
+        assert_eq!(rows.post[0].state, PostState::Done);
     }
 
     #[test]

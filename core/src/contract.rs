@@ -262,8 +262,9 @@ pub enum Act {
     Say { post: Id, parent: Option<Id>, body: String },
     /// Moderator: what the post is called and filed under.
     Title { post: Id, title: String, section: Option<String> },
-    /// Moderator: solved, with one line for the boss.
-    Solve { post: Id, result: String },
+    /// Moderator: solved, with one line for the boss. A quick answer comes whole: `body` is said first (it
+    /// answers what woke the moderator), `title` and `section` name the post. The id is the post's.
+    Solve { post: Id, result: String, title: Option<String>, section: Option<String>, body: Option<String> },
 }
 
 /// The answer to `POST /do`: status 200 with `Did`, any other status with `Refused`.
