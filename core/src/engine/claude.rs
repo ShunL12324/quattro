@@ -296,6 +296,13 @@ impl Claude {
                         return over(failure.or(run.seen.error));
                     }
                     Incoming::Hook(_) => {}
+                    Incoming::Stop => {
+                        if let Some(l) = live(session) {
+                            self.stop(&job.cwd, session, l.pid).await;
+                        }
+                        run.catch_up(report);
+                        return Ok(());
+                    }
                 },
                 _ = tick.tick() => {
                     run.catch_up(report);
