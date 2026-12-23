@@ -815,10 +815,12 @@ impl Tx<'_> {
         Ok(())
     }
 
-    /// Sessions at a piece that was dropped, but for the moderator's.
+    /// Sessions at a piece that was dropped meanwhile, but for the moderator's. (Who is asked about it later
+    /// may answer.)
     pub fn to_stop(&self) -> Sql<Vec<i64>> {
         let sql = "select s.id from turn t join session s on s.id = t.session join post on post.id = s.post
-            join work w on w.id = t.work where t.ended_at is null and w.dropped = 1 and s.member <> post.moderator";
+            join work w on w.id = t.work where t.ended_at is null and w.dropped = 1 and t.started_at <= w.closed_at
+                and s.member <> post.moderator";
         all(&self.tx, sql, [], |r| r.get(0))
     }
 
