@@ -276,7 +276,7 @@ export function useProjectPostTitles(projectId: Id | null): ReadonlyMap<number, 
   const { store } = useRuntime();
   return useSyncExternalStore(
     useCallback(
-      (cb) => (projectId === null ? () => {} : store.subscribeTable(`posts:${projectId}`, cb)),
+      (cb) => (projectId === null ? () => {} : store.subscribeTable(`postTitles:${projectId}`, cb)),
       [store, projectId],
     ),
     () => store.getProjectPostTitles(projectId),
@@ -614,9 +614,13 @@ let nextAttachmentSeq = 1;
  * - On `"paste"`, checks `clipboardFiles()` first; if the clipboard holds file/folder paths from
  *   Explorer or Finder, inserts their paths via `onInsertPaths` instead of uploading copies.
  * - Otherwise uploads each file with `POST /file` (up to 100 MB) and exposes `files` matching
- *   `Writer`'s `files` prop plus `takeUploaded()` for composing the sent Markdown body.
+ *   `Writer`'s `files` prop, readonly `uploaded`, and `clear()` (called only after send succeeds
+ *   so attachments stay intact on refusal).
  */
-export function useAttachments(onInsertPaths: (text: string) => void) {
+export function useAttachments(
+  onInsertPaths: (text: string) => void,
+  readClipboardFiles: () => Promise<string[]> = clipboardFiles,
+) {
   const { connection } = useRuntime();
   const t = useText();
   const [items, setItems] = useState<StagedAttachment[]>([]);
@@ -680,7 +684,7 @@ export function useAttachments(onInsertPaths: (text: string) => void) {
   const onFiles = useCallback(
     (incoming: File[], from: FileSource) => {
       if (from === "paste") {
-        void clipboardFiles().then((paths) => {
+        void readClipboardFiles().then((paths) => {
           if (paths.length > 0) {
             insertRef.current(pathsText(paths));
             return;
@@ -691,21 +695,23 @@ export function useAttachments(onInsertPaths: (text: string) => void) {
       }
       if (incoming.length > 0) void uploadBatch(incoming);
     },
-    [uploadBatch],
+    [readClipboardFiles, uploadBatch],
   );
 
-  const takeUploaded = useCallback((): Array<{ id: Id; name: string }> => {
-    const out: Array<{ id: Id; name: string }> = [];
+  const clear = useCallback(() => {
     for (const item of itemsRef.current) {
-      if (item.fileId !== null) out.push({ id: item.fileId, name: item.name });
       if (item.src?.startsWith("blob:")) URL.revokeObjectURL(item.src);
     }
     setItems([]);
     setError(null);
-    return out;
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
+
+  const uploaded: ReadonlyArray<{ readonly id: Id; readonly name: string }> = useMemo(
+    () => items.filter((i) => i.fileId !== null).map((i) => ({ id: i.fileId!, name: i.name })),
+    [items],
+  );
 
   const files: WriterFileItem[] = useMemo(
     () =>
@@ -720,9 +726,9 @@ export function useAttachments(onInsertPaths: (text: string) => void) {
   );
 
   const uploading = items.some((i) => i.uploading);
-  const hasFiles = items.some((i) => i.fileId !== null);
+  const hasFiles = uploaded.length > 0;
 
-  return { files, onFiles, uploading, hasFiles, error, clearError, takeUploaded };
+  return { files, uploaded, onFiles, uploading, hasFiles, error, clearError, clear };
 }
 
 // ---------------------------------------------------------------- connection & actions

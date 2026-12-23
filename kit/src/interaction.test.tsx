@@ -54,6 +54,7 @@ it("keeps join open, wraps focus, and returns it to the trigger on selection or 
       document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     });
   act(() => trigger.click());
+  expect(host.querySelector('[role="menu"]')?.getAttribute("popover")).toBe("manual");
   expect(document.activeElement?.textContent).toBe("Join");
   act(() => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
   expect(close).not.toHaveBeenCalled();
@@ -71,6 +72,29 @@ it("keeps join open, wraps focus, and returns it to the trigger on selection or 
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
   });
   expect(host.querySelector('[role="menu"]')).toBeNull();
+});
+
+it("accounts for an offset fixed containing block without native popovers", () => {
+  const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.matches(".menu-panel") ? new DOMRect(168, 8, 216, 40) : new DOMRect(380, 16, 30, 28);
+  });
+  try {
+    act(() =>
+      root.render(
+        <Menu label="Actions">
+          <MenuItem onClick={() => {}}>Stop</MenuItem>
+        </Menu>,
+      ),
+    );
+    act(() => host.querySelector("button")!.click());
+    const panel = host.querySelector<HTMLElement>(".menu-panel")!;
+    expect(parseFloat(panel.style.left) + 168 + panel.offsetWidth).toBe(410);
+    expect(parseFloat(panel.style.top) + 8).toBe(52);
+  } finally {
+    bounds.mockRestore();
+  }
 });
 
 it("forwards even a copied folder with no File objects, leaves plain paste alone and sends a file without text", () => {

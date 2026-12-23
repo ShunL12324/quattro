@@ -2,6 +2,7 @@ import { type WorkState } from "@quattro/contract";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, writeDraft } from "./drafts.ts";
+import { appendFilesToBody, formatFileMarkdown, isImageName, parseQuattroFileUrl, pathsText } from "./files.ts";
 import {
   _resetRouteForTests,
   formatRoute,
@@ -12,8 +13,10 @@ import {
   getRoute,
   getSavedScroll,
   leavePost,
+  openMembers,
   openPost,
   openProject,
+  openSettings,
   parseRoute,
   saveCurrentScroll,
   setOpenWorks,
@@ -205,6 +208,47 @@ describe("route, jumps, and history state", () => {
 
     // Reset query string for subsequent tests.
     window.history.replaceState(null, "", "/");
+  });
+
+  it("parses, formats, and navigates to members and settings addresses", () => {
+    expect(parseRoute("/3/members")).toEqual({ page: "members", project: 3, member: null });
+    expect(parseRoute("/3/members/17")).toEqual({ page: "members", project: 3, member: 17 });
+    expect(parseRoute("/settings")).toEqual({ page: "settings" });
+
+    expect(formatRoute({ page: "members", project: 3, member: null })).toBe("/3/members");
+    expect(formatRoute({ page: "members", project: 3, member: 17 })).toBe("/3/members/17");
+    expect(formatRoute({ page: "settings" })).toBe("/settings");
+
+    openMembers(2, 9);
+    expect(getRoute()).toEqual({ page: "members", project: 2, member: 9 });
+    expect(window.location.pathname).toBe("/2/members/9");
+
+    openMembers(2, null, { replace: true });
+    expect(getRoute()).toEqual({ page: "members", project: 2, member: null });
+    expect(window.location.pathname).toBe("/2/members");
+
+    openSettings();
+    expect(getRoute()).toEqual({ page: "settings" });
+    expect(window.location.pathname).toBe("/settings");
+  });
+});
+
+describe("files helpers", () => {
+  it("formats Markdown for images vs files, parses quattro:file URLs, and quotes paths with spaces", () => {
+    expect(isImageName("shot.PNG")).toBe(true);
+    expect(isImageName("report.pdf")).toBe(false);
+
+    expect(formatFileMarkdown({ id: 5, name: "screen.png" })).toBe("![screen.png](quattro:file/5)");
+    expect(formatFileMarkdown({ id: 6, name: "spec [v1]\\draft.pdf" })).toBe("[spec (v1)draft.pdf](quattro:file/6)");
+
+    expect(appendFilesToBody("", [{ id: 5, name: "a.png" }])).toBe("![a.png](quattro:file/5)");
+    expect(appendFilesToBody("看下图", [{ id: 5, name: "a.png" }])).toBe("看下图\n\n![a.png](quattro:file/5)");
+
+    expect(parseQuattroFileUrl("quattro:file/42")).toBe(42);
+    expect(parseQuattroFileUrl("https://example.com/file/42")).toBeNull();
+    expect(parseQuattroFileUrl("quattro:file/0")).toBeNull();
+
+    expect(pathsText(["C:\\a\\b.txt", "C:\\my folder\\shot 1.png"])).toBe('C:\\a\\b.txt "C:\\my folder\\shot 1.png"');
   });
 });
 

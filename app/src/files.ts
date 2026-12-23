@@ -23,7 +23,7 @@ export function parseQuattroFileUrl(href: string): Id | null {
 }
 
 function escapeLabel(name: string): string {
-  return name.replace(/[[\]\\]/g, "\\$&");
+  return name.replace(/\[/g, "(").replace(/\]/g, ")").replace(/\\/g, "");
 }
 
 /** Formats an uploaded file for insertion into Markdown text. */

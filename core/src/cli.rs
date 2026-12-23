@@ -1,6 +1,7 @@
 //! The command line: the core itself, and what members say and do from inside their sessions.
 
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::contract::{Id, Refused};
 use crate::engine::claude::Claude;
-use crate::{core, store};
+use crate::{core, file, store};
 
 #[derive(Parser)]
 #[command(name = "quattro", version, about = "Quattro: posts that members see through")]
@@ -29,9 +30,17 @@ enum Command {
         /// The comment to answer
         #[arg(long, value_name = "COMMENT")]
         to: Option<i64>,
+        /// Attach a file (repeat for more)
+        #[arg(long, value_name = "PATH")]
+        attach: Vec<PathBuf>,
         /// The text, or - to read it from stdin
-        #[arg(allow_hyphen_values = true)]
-        text: String,
+        #[arg(allow_hyphen_values = true, required_unless_present = "attach")]
+        text: Option<String>,
+    },
+    /// Find posts and comments in your project; #N goes directly to a post
+    Find {
+        #[arg(required = true, num_args = 1..)]
+        words: Vec<String>,
     },
     /// The whole post, with anything new
     Read,
@@ -97,10 +106,31 @@ pub fn main() -> Result<()> {
             }
             Ok(())
         }
-        Command::Say { to, text } => {
-            let body = given(text)?;
+        Command::Say { to, text, attach } => {
+            let mut body = text.map(given).transpose()?.unwrap_or_default();
+            if !attach.is_empty() {
+                let session = Session::from_env()?;
+                for path in attach {
+                    let link = file::link(&session.upload(&path)?);
+                    if !body.is_empty() {
+                        body.push_str("\n\n");
+                    }
+                    body.push_str(&link);
+                }
+            }
             let did = act(json!({ "do": "say", "parent": to.map(Id), "body": body }))?;
             print(&format!("said (comment {did})\n"))
+        }
+        Command::Find { words } => {
+            let session = Session::from_env()?;
+            let answer = session
+                .agent()
+                .get(format!("{}/find", session.url))
+                .query("q", words.join(" "))
+                .header("authorization", format!("Bearer {}", session.token))
+                .header("accept", "text/plain")
+                .call()?;
+            print(&Session::answer(answer)?)
         }
         Command::Read => print(&Session::from_env()?.post("/read", None)?),
         Command::Title { title, section } => {
@@ -183,8 +213,7 @@ impl Session {
     /// Asks again for a while when nobody answers: the core may be on its way back. The request keeps
     /// its key, so it is done once.
     fn post(&self, path: &str, body: Option<&Value>) -> Result<String> {
-        let config = ureq::Agent::config_builder().http_status_as_error(false).proxy(None);
-        let agent = config.timeout_global(Some(Duration::from_secs(30))).build().new_agent();
+        let agent = self.agent();
         let send = || {
             let request = agent.post(format!("{}{path}", self.url));
             let request = request.header("authorization", format!("Bearer {}", self.token));
@@ -194,7 +223,7 @@ impl Session {
             }
         };
         let mut tries = 0;
-        let mut answer = loop {
+        let answer = loop {
             match send() {
                 Ok(a) => break a,
                 Err(_) if tries < 20 => {
@@ -204,6 +233,33 @@ impl Session {
                 Err(e) => return Err(e).context("Quattro does not answer; nothing was sent"),
             }
         };
+        Self::answer(answer)
+    }
+
+    fn agent(&self) -> ureq::Agent {
+        ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .proxy(None)
+            .timeout_global(Some(Duration::from_secs(30)))
+            .build()
+            .new_agent()
+    }
+
+    fn upload(&self, path: &std::path::Path) -> Result<crate::contract::File> {
+        let name = path.file_name().and_then(|s| s.to_str()).context("give a UTF-8 file name")?;
+        let bytes = std::fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
+        let meta = bytes.metadata()?;
+        anyhow::ensure!(meta.is_file() && meta.len() <= file::LIMIT, "give a file of at most 100 MB");
+        let answer = self
+            .agent()
+            .post(format!("{}/file", self.url))
+            .query("name", name)
+            .header("authorization", format!("Bearer {}", self.token))
+            .send(bytes)?;
+        Ok(serde_json::from_str(&Self::answer(answer)?)?)
+    }
+
+    fn answer(mut answer: ureq::http::Response<ureq::Body>) -> Result<String> {
         let text = answer.body_mut().read_to_string()?;
         if answer.status().is_success() {
             return Ok(text);
