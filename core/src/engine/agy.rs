@@ -17,11 +17,12 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use super::fault::Fault;
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
 use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
 use crate::contract::{self, EngineInfo, Tokens};
-use crate::model::plain_line;
+use crate::model::{Again, plain_line};
 
 /// How often the transcript is read while a run goes on, and while an answer is waited for.
 const LOOK: Duration = Duration::from_millis(250);
@@ -57,7 +58,12 @@ impl Engine for Agy {
                     (Some(held), talk)
                 }
             };
-            follow(job, held, talk, inbox, report).await
+            let over = follow(job, held, talk, inbox, report).await;
+            // (one that started without the network does not get its models later)
+            if over.as_ref().is_err_and(|e| e.downcast_ref::<Fault>().is_some_and(|f| f.again == Again::Away)) {
+                self.park(&job.dir, "").await;
+            }
+            over
         })
     }
 
@@ -125,7 +131,9 @@ impl Agy {
         if let Some(model) = job.model.as_deref().filter(|m| talk.model.as_deref() != Some(*m)) {
             let choose = json!({ "sessionId": session, "modelId": model });
             let chosen = talk.call(&mut held, "session/set_model", choose).await?;
-            chosen.map_err(|e| anyhow!("Antigravity does not take the model {model}: {e}"))?;
+            let why = |e| format!("Antigravity does not take the model {model}: {e}");
+            // (without the network it knows no model)
+            chosen.map_err(|e| if talk.offers { anyhow!(why(e)) } else { Fault::away(why(e)).into() })?;
         }
         talk.catch_up();
         talk.run = Run::default();
@@ -177,18 +185,22 @@ async fn open<'a>(
     whole: &'a str,
 ) -> Result<(String, &'a str)> {
     let hello = json!({ "protocolVersion": 1, "clientCapabilities": {} });
-    talk.call(held, "initialize", hello).await?.map_err(|e| anyhow!("Antigravity: {e}"))?;
+    talk.call(held, "initialize", hello).await?.map_err(|e| Fault::agy(&e))?;
     let meta = json!({ "antigravity": { "systemPrompt": { "append": job.rules } } });
     let mut session = json!({ "cwd": job.cwd, "mcpServers": [], "_meta": meta });
     if let Some(id) = engine_ref {
         session["sessionId"] = id.into();
         match talk.call(held, "session/load", session.clone()).await? {
             Ok(_) => return Ok((id.to_string(), news)),
-            Err(e) => crate::log(&format!("Antigravity session {id} is lost: {e}")),
+            Err(e) if e.to_lowercase().contains("not found") => {
+                crate::log(&format!("Antigravity session {id} is lost: {e}"));
+            }
+            // (it may be there the next time: a new one would know nothing of what it did)
+            Err(e) => return Err(Fault::agy(&format!("opening the conversation: {e}")).into()),
         }
         session.as_object_mut().map(|s| s.remove("sessionId"));
     }
-    let new = talk.call(held, "session/new", session).await?.map_err(|e| anyhow!("Antigravity: {e}"))?;
+    let new = talk.call(held, "session/new", session).await?.map_err(|e| Fault::agy(&e))?;
     Ok((str_at(&new, "/sessionId").context("Antigravity started no session")?.to_string(), whole))
 }
 
@@ -213,7 +225,7 @@ async fn follow(
             report(Report::Took(talk.on_the_way.remove(0).1));
         }
         if let Some(end) = &talk.run.end {
-            return if stopped.is_some() { Ok(()) } else { ended(end) };
+            return if stopped.is_some() { Ok(()) } else { ended(end, &talk.run.says) };
         }
         let Some(h) = held.as_mut().filter(|_| there) else {
             if stopped.is_some() {
@@ -254,16 +266,20 @@ async fn follow(
     }
 }
 
-/// How the run's last prompt was answered.
-fn ended(end: &Result<Value, String>) -> Result<()> {
+/// How the run's last prompt was answered. `says`: its last text. A run that broke off is answered like one
+/// that is done, but for a line of Antigravity's own at the end of that.
+fn ended(end: &Result<Value, String>, says: &str) -> Result<()> {
     match end {
         Ok(v) => match str_at(v, "/stopReason") {
-            Some("end_turn") => Ok(()),
+            Some("end_turn") => match says.rsplit_once("\n⚠ ") {
+                Some((_, why)) => Err(Fault::agy(why.trim()).into()),
+                None => Ok(()),
+            },
             Some("max_tokens") => bail!("Antigravity's answer was longer than it may be"),
             Some("refusal") => bail!("Antigravity refused to go on"),
             other => bail!("Antigravity stopped: {}", other.unwrap_or("it did not say why")),
         },
-        Err(e) => bail!("Antigravity: {e}"),
+        Err(e) => Err(Fault::agy(e).into()),
     }
 }
 
@@ -319,6 +335,8 @@ struct Talk {
     last: i64,
     /// Requests to open a session that are not answered yet, with the session if it was named.
     opening: HashMap<i64, Option<String>>,
+    /// What opened the last one listed its models: it reached the service.
+    offers: bool,
     /// The session that is open.
     session: Option<String>,
     /// The model it was given.
@@ -417,6 +435,7 @@ impl Talk {
                     None => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
                 };
                 if let (Some(named), Ok(v)) = (self.opening.remove(&id), &answer) {
+                    self.offers = v.get("models").is_some();
                     self.session = named.or_else(|| str_at(v, "/sessionId").map(String::from));
                 }
                 if self.run.prompt.is_some_and(|p| id <= p) {
@@ -485,7 +504,8 @@ impl Talk {
                 bail!("Antigravity ended at once: {}", why.unwrap_or_else(|| "it did not say why".into()));
             }
             if Instant::now() > deadline {
-                bail!("Antigravity did not answer within {} seconds ({method})", ANSWER.as_secs());
+                let why = format!("Antigravity did not answer within {} seconds ({method})", ANSWER.as_secs());
+                return Err(Fault::away(why).into());
             }
             tokio::select! {
                 () = held.gone() => there = false,

@@ -1,7 +1,7 @@
 //! The rules: who may do what, and who is woken by it. Each act is one write.
 
 use crate::contract::*;
-use crate::model::{self, Who};
+use crate::model::{self, Again, Who};
 use crate::store::{Ready, SessionInfo, Store, Tx, Wake, Why};
 
 /// What a new project's posts can be filed under (the app shows these in its own language).
@@ -788,6 +788,11 @@ pub fn take(tx: &Tx, session: i64) -> rusqlite::Result<Option<Given>> {
 
 /// The run is over.
 pub fn end(store: &Store, session: i64, turn: i64, error: Option<&str>) -> Result<(), Error> {
+    over(store, session, turn, error.map(|e| (e, Again::Once)))
+}
+
+/// The run is over; with an error, what it waits for.
+pub fn over(store: &Store, session: i64, turn: i64, error: Option<(&str, Again)>) -> Result<(), Error> {
     store.write(|tx| {
         let Some(session) = tx.session(session)? else { return Ok(()) };
         let work = tx.open_turn(session.id)?.and_then(|t| t.1);
@@ -1044,6 +1049,42 @@ mod tests {
         let rows = b.see(post).rows;
         assert_eq!((rows.post[0].title.as_str(), rows.comment.last().unwrap().parent), ("Length", Some(more)));
         assert_eq!(rows.post[0].state, PostState::Done);
+    }
+
+    #[test]
+    fn a_run_without_the_service_waits_for_it_and_never_for_the_boss() {
+        let b = bench();
+        let post = b.post();
+        let row = || b.see(post).rows.post.remove(0);
+        // (its pause is over)
+        let later = || b.store.write(|tx| tx.pauses_are_over()).unwrap();
+        let fails = |again: Again| {
+            let run = b.start().remove(0);
+            over(&b.store, run.session.id, run.turn, Some(("away", again))).unwrap();
+            assert!(b.start().is_empty(), "not before its pause is over");
+            row().retry_at.unwrap().0 - row().active_at.0
+        };
+        let first = fails(Again::Away);
+        for _ in 0..2 * model::MOST_TURNS {
+            later();
+            fails(Again::Away);
+        }
+        assert!(first < 60_000 && row().state == PostState::Doing && row().error.as_deref() == Some("away"));
+        later();
+        assert!(fails(Again::Away) >= 600_000);
+        // more for it does not start it, but the boss's word does; an error of the work still counts
+        b.boss("s", say(post, None, "now"));
+        assert_eq!((row().retry_at, row().error), (None, None));
+        let run = b.start().remove(0);
+        assert_eq!(run.wakes.len(), 2);
+        end(&b.store, run.session.id, run.turn, Some("broke")).unwrap();
+        let run = b.start().remove(0);
+        over(&b.store, run.session.id, run.turn, Some(("used up", Again::Quota(Ms(i64::MAX / 2))))).unwrap();
+        assert!(row().retry_at.unwrap().0 > i64::MAX / 2);
+        later();
+        let run = b.start().remove(0);
+        end(&b.store, run.session.id, run.turn, Some("broke")).unwrap();
+        assert_eq!((row().state, row().retry_at, row().error.as_deref()), (PostState::Halted, None, Some("broke")));
     }
 
     #[test]

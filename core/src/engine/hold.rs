@@ -19,6 +19,8 @@ use anyhow::{Context, Result, bail};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
 use tokio::sync::mpsc;
 
+use super::fault::Fault;
+
 /// With no core there and nothing said for this long, nobody is coming back.
 const ALONE: Duration = Duration::from_secs(60 * 60);
 /// How long the process may take to end once its input did.
@@ -166,7 +168,7 @@ impl Held {
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
         let _ = child.kill();
-        bail!("quattro hold did not come up within {} seconds", COME_UP.as_secs())
+        Err(Fault::away(format!("quattro hold did not come up within {} seconds", COME_UP.as_secs())).into())
     }
 
     pub async fn give(&mut self, line: &str) -> std::io::Result<()> {

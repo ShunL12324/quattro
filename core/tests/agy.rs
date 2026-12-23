@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use quattro_core::contract::Tokens;
 use quattro_core::engine::agy::{self, Agy};
+use quattro_core::engine::fault::Fault;
 use quattro_core::engine::{Engine, Incoming, Job, Report, Start};
+use quattro_core::model::Again;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
@@ -62,7 +64,10 @@ fn stand_in() {
                 says("what was said long ago");
                 send(json!({ "id": v["id"], "result": {} }));
             }
-            Some("session/load") => send(json!({ "id": v["id"], "error": { "message": "Session not found" } })),
+            Some("session/load") => {
+                let why = std::fs::read_to_string("broken").unwrap_or("Session not found: s1".into());
+                send(json!({ "id": v["id"], "error": { "message": why } }));
+            }
             Some("session/prompt") => {
                 let text = v["params"]["prompt"][0]["text"].as_str().unwrap();
                 add("told", &format!("{}: {text}", v["params"]["sessionId"].as_str().unwrap()));
@@ -81,6 +86,11 @@ fn stand_in() {
                         let ask = json!({ "id": 1, "method": "session/request_permission", "params": { "options": options } });
                         send(ask);
                         waiting = Some(v["id"].clone());
+                    }
+                    t if t.contains("offline") => {
+                        says("One, two");
+                        says("\n⚠ There was a network issue connecting to the server, please try again.\n");
+                        done(&v["id"], "end_turn");
                     }
                     t if t.contains("fail") => send(json!({ "id": v["id"], "error": { "message": "no quota left" } })),
                     _ => done(&v["id"], "end_turn"),
@@ -268,6 +278,29 @@ async fn the_next_core_goes_on_with_a_run() {
     assert_eq!(follow().end().await.0, Ok(()));
     assert_eq!(place.lines("told").len(), 2, "nothing was done twice");
     assert_eq!(place.lines("pids").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_the_network_the_conversation_waits() {
+    let again = |over: Result<(), anyhow::Error>| over.unwrap_err().downcast::<Fault>().unwrap().again;
+    let place = Place::new();
+    assert_eq!(place.run(tell(None, "hello")).end().await.0, Ok(()));
+    // it says so and calls it a good end; its process is not kept
+    assert_eq!(again(place.run(tell(Some("s1"), "offline")).over.await.unwrap()), Again::Away);
+    assert_eq!(place.running(), 0);
+    // a conversation that cannot be opened now is not replaced
+    let project = place.home.path().join("project");
+    let known = std::fs::read_to_string(project.join("sessions")).unwrap();
+    std::fs::write(project.join("sessions"), "").unwrap();
+    std::fs::write(project.join("broken"), "dial tcp 172.217.117.4:443: i/o timeout").unwrap();
+    assert_eq!(again(place.run(tell(Some("s1"), "still offline")).over.await.unwrap()), Again::Away);
+    std::fs::write(project.join("broken"), "the file is damaged").unwrap();
+    assert_eq!(again(place.run(tell(Some("s1"), "damaged")).over.await.unwrap()), Again::Once);
+    assert_eq!(place.lines("told").len(), 2);
+    std::fs::write(project.join("sessions"), known).unwrap();
+    assert_eq!(place.run(tell(Some("s1"), "back")).end().await.0, Ok(()));
+    assert_eq!(place.lines("told").last().unwrap(), "s1: back");
+    place.park().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

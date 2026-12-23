@@ -272,6 +272,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         last: null,
         news: false,
         seen_at: at,
+        retry_at: null,
         working: [],
         work: [],
         created_at: at,

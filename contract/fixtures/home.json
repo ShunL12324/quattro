@@ -224,6 +224,7 @@
         },
         "news": true,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           4,
           5
@@ -260,6 +261,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "done",
@@ -291,6 +293,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           2,
           3
@@ -326,6 +329,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           3
         ],
@@ -359,6 +363,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           6,
           1
@@ -392,6 +397,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "doing",
@@ -423,6 +429,7 @@
         },
         "news": true,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [],
         "created_at": 1798005600000,
@@ -450,6 +457,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "done",
@@ -485,6 +493,7 @@
         },
         "news": false,
         "seen_at": null,
+        "retry_at": null,
         "working": [
           15
         ],

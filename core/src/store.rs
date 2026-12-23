@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use anyhow::Context;
 use rusqlite::types::{FromSql, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
@@ -11,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use tokio::sync::watch;
 
 use crate::contract::*;
-use crate::model;
+use crate::model::{self, Again};
 
 #[path = "find.rs"]
 pub(crate) mod find;
@@ -118,8 +119,15 @@ const ENGINES_TAKE: &str = "
 alter table wake add column before integer;
 ";
 
+/// Version 6: the service can be away.
+const SERVICES_GO_AWAY: &str = "
+-- how often in a row its run failed because the service was away or its quota used up, and when the next try is
+alter table wake add column away integer not null default 0;
+alter table wake add column until integer;
+";
+
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 5] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE];
+const VERSIONS: [&str; 6] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE, SERVICES_GO_AWAY];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -178,6 +186,7 @@ impl SessionInfo {
 pub struct Wake {
     pub id: i64,
     pub comment: Option<i64>,
+    /// How many runs that had it failed, for whatever reason.
     pub tries: i64,
     pub why: Why,
     /// The boss stopped the run that had it.
@@ -468,6 +477,9 @@ fn ids(list: Option<String>) -> Vec<Id> {
     list.iter().flat_map(|l| l.split(',')).filter_map(|n| n.parse().ok()).map(Id).collect()
 }
 
+/// A quota is there again this much after the time that was named, which is a round one; milliseconds.
+const QUOTA_IS_BACK: i64 = 30_000;
+
 // (the 2 in it)
 const _: () = assert!(model::TRIES == 2);
 
@@ -485,7 +497,12 @@ const POST: &str = concat!(
         left join work on work.id = k.work where s.post = p.id and ifnull(work.held, 0) = 0), p.turns,
     (select t.error from session s join turn t on t.session = s.id
         where s.post = p.id and t.error is not null and (select min(tries) from wake
-            where session = s.id and done = 0 and turn is null) >= 2 order by t.id desc limit 1)
+            where session = s.id and done = 0 and turn is null) >= 2 order by t.id desc limit 1),
+    (select min(k.until) from session s join wake k on k.session = s.id and k.done = 0 and k.turn is null
+        where s.post = p.id),
+    (select t.error from session s join turn t on t.session = s.id
+        where s.post = p.id and t.error is not null and exists (select 1 from wake k where k.session = s.id
+            and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1)
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -503,6 +520,13 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         turns: r.get(27)?,
     };
     let state = model::post_state(stands);
+    // (one that waits for the service goes on by itself)
+    let retry_at = r.get::<_, Option<Ms>>(29)?.filter(|_| state == PostState::Doing);
+    let error = match state {
+        PostState::Halted => r.get(28)?,
+        _ if retry_at.is_some() => r.get(30)?,
+        _ => None,
+    };
     let origin = match r.get(19)? {
         Some(post) => Some(Origin { post, comment: r.get(20)? }),
         None => None,
@@ -519,7 +543,8 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         author: r.get(8)?,
         moderator: r.get(9)?,
         state,
-        error: r.get::<_, Option<String>>(28)?.filter(|_| state == PostState::Halted),
+        error,
+        retry_at,
         result: r.get(11)?,
         last: line(r, 14)?,
         working,
@@ -942,11 +967,15 @@ impl Tx<'_> {
         self.run(sql, params![post, work]).map(drop)
     }
 
-    /// What the boss stopped may go on: all of it, or the post and only this one of its pieces.
+    /// What the boss stopped may go on: all of it, or the post and only this one of its pieces. Who waits for the
+    /// service tries now.
     pub fn go_on(&self, post: i64, work: Option<i64>) -> Sql<()> {
         self.run("update post set stopped = 0 where id = ?1", [post])?;
         let sql = "update work set held = 0, rev = ?3 where post = ?1 and held = 1 and (?2 is null or id = ?2)";
         self.run(sql, params![post, work, self.rev])?;
+        let sql = "update wake set away = 0, until = null where until is not null and done = 0 and turn is null
+            and session in (select id from session where post = ?1)";
+        self.run(sql, [post])?;
         self.count_anew(post)
     }
 
@@ -1277,7 +1306,7 @@ impl Tx<'_> {
 
     /// What waits for the session about one thing and no run has yet.
     pub fn waiting(&self, session: i64, work: Option<i64>) -> Sql<Vec<Wake>> {
-        let sql = "select id, comment, tries, why, cut from wake
+        let sql = "select id, comment, tries + away, why, cut from wake
             where session = ?1 and work is ?2 and done = 0 and turn is null order by id";
         let row =
             |r: &Row| Ok(Wake { id: r.get(0)?, comment: r.get(1)?, tries: r.get(2)?, why: r.get(3)?, cut: r.get(4)? });
@@ -1327,14 +1356,15 @@ impl Tx<'_> {
         self.run(sql, [turn]).map(drop)
     }
 
-    /// Who has something to do, is not running, did not fail with it, and is in a post that may go on.
+    /// Who has something to do, is not running, did not fail with it, does not wait for the service, and is in a
+    /// post that may go on.
     pub fn ready(&self) -> Sql<Vec<Ready>> {
         let sql = "select w.session, s.post, w.work, max(w.boss), s.member = post.moderator, min(w.id)
             from wake w join session s on s.id = w.session join post on post.id = s.post left join work on work.id = w.work
             where w.done = 0 and w.turn is null and post.turns < ?2 and post.stopped = 0 and ifnull(work.held, 0) = 0
                 and not exists (select 1 from turn t where t.session = w.session and t.ended_at is null)
-            group by w.session, w.work having min(w.tries) < ?1 order by min(w.id)";
-        all(&self.tx, sql, [model::TRIES, model::MOST_TURNS], |r| {
+            group by w.session, w.work having min(w.tries) < ?1 and max(ifnull(w.until, 0)) <= ?3 order by min(w.id)";
+        all(&self.tx, sql, params![model::TRIES, model::MOST_TURNS, self.now], |r| {
             Ok(Ready {
                 session: r.get(0)?,
                 post: r.get(1)?,
@@ -1344,6 +1374,19 @@ impl Tx<'_> {
                 since: r.get(5)?,
             })
         })
+    }
+
+    /// How long until the next of those who wait for the service may start; `None`: nobody waits for it.
+    pub fn next_try(&self) -> Sql<Option<Duration>> {
+        let sql = "select min(until) from (select max(until) as until from wake
+            where done = 0 and turn is null group by session, work) where until > ?1";
+        let at = self.one(sql, [self.now], |r| r.get::<_, Option<i64>>(0))?.flatten();
+        Ok(at.map(|at| Duration::from_millis(u64::try_from(at - self.now.0).unwrap_or(0))))
+    }
+
+    #[cfg(test)]
+    pub fn pauses_are_over(&self) -> Sql<()> {
+        self.run("update wake set until = 0 where until is not null", []).map(drop)
     }
 
     /// The post of each run that goes on.
@@ -1414,10 +1457,10 @@ impl Tx<'_> {
 
     /// Ended: what it had is done, or with an error waits again, one try less. What its engine did not take, and
     /// what a run had that was stopped, waits as before; for a stopped one not if what it is about is over or the
-    /// member is gone.
-    pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<&str>) -> Sql<()> {
+    /// member is gone. When the service was away it costs no try, but a pause.
+    pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<(&str, Again)>) -> Sql<()> {
         let stopped = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(false);
-        let error = error.filter(|_| !stopped);
+        let (error, again) = error.filter(|_| !stopped).map_or((None, Again::Once), |(e, again)| (Some(e), again));
         let goes_on = "select 1 from turn t join session s on s.id = t.session join post on post.id = s.post
             join member m on m.id = s.member left join work on work.id = t.work
             where t.id = ?1 and post.closed_at is null and work.closed_at is null and m.left_at is null";
@@ -1425,6 +1468,9 @@ impl Tx<'_> {
         self.run("update turn set ended_at = ?2, error = ?3 where id = ?1", params![turn, self.now, error])?;
         if cut || !stopped {
             self.give_back(turn)?;
+        }
+        if again != Again::Once {
+            self.wait_for_service(session.post, turn, again)?;
         }
         // what never reached the engine is not known
         self.run(
@@ -1437,13 +1483,31 @@ impl Tx<'_> {
                 "update wake set turn = null, cut = 1 where turn = ?1 and done = 0"
             } else if error.is_none() {
                 "update wake set done = 1 where turn = ?1"
+            } else if again != Again::Once {
+                "update wake set turn = null where turn = ?1 and done = 0"
             } else {
-                "update wake set turn = null, tries = tries + 1 where turn = ?1 and done = 0"
+                "update wake set turn = null, until = null, tries = tries + 1 where turn = ?1 and done = 0"
             },
             [turn],
         )?;
         self.touch_session(session.id)?;
         self.touch_post(session.post)
+    }
+
+    /// What the run had is not tried again before the service may be there.
+    fn wait_for_service(&self, post: i64, turn: i64, again: Again) -> Sql<()> {
+        self.run("update wake set away = away + 1 where turn = ?1 and done = 0", [turn])?;
+        let times = self.one("select max(away) from wake where turn = ?1 and done = 0", [turn], |r| r.get(0))?;
+        let pause = i64::try_from(model::pause(times.flatten().unwrap_or(1)).as_millis()).unwrap_or(0);
+        let mut until = self.now.0 + pause;
+        if let Again::Quota(at) = again {
+            until = until.max(at.0.saturating_add(QUOTA_IS_BACK));
+        }
+        self.run("update wake set until = ?2 where turn = ?1 and done = 0", [turn, until])?;
+        // (a run that never got an answer is none of the many a post may have without the boss)
+        let sql = "update post set turns = max(turns - 1, 0) where id = ?1
+            and (select output from turn where id = ?2) = 0";
+        self.run(sql, [post, turn]).map(drop)
     }
 }
 
