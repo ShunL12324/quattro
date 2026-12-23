@@ -70,6 +70,7 @@ test.each(["form", "image"])("over the page (%s): the page is shut off, the wind
   expect(minimized).toBe(1);
   expect($(".layer")).not.toBe(null);
 
+  $(".layer").querySelector<HTMLElement>("input, button")!.focus();
   await escape();
   expect($(".layer")).toBe(null);
   expect([$("nav").inert, $("main").inert]).toEqual([false, false]);

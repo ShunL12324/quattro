@@ -738,7 +738,7 @@ test("step 3 actions: split, join, answer, stop/resume, seen, find, members, eng
       engine: "claude",
       model: null,
     }),
-  ).rejects.toMatchObject({ name: "RefusedError", code: "invalid" });
+  ).rejects.toMatchObject({ name: "RefusedError", code: "conflict" });
 
   await conn.saveMember({
     project: 1,
