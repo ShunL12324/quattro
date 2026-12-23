@@ -119,7 +119,7 @@ fn running(f: impl FnOnce(&mut HashSet<i64>) -> bool) -> bool {
 static STOPPED: Mutex<Option<HashMap<(std::path::PathBuf, i64), u32>>> = Mutex::new(None);
 
 /// Counts a stopped check (`true`) or clears the count (`false`); returns the checks stopped in a row.
-fn stopped_in_a_row(home: &std::path::Path, id: i64, stopped: bool) -> u32 {
+fn stopped_in_a_row(home: &Path, id: i64, stopped: bool) -> u32 {
     // (a home's own: numbers repeat across them)
     let key = (home.to_path_buf(), id);
     let mut s = STOPPED.lock().unwrap_or_else(|e| e.into_inner());
