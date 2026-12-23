@@ -2,12 +2,15 @@
 
 use std::path::Path;
 
-use pulldown_cmark::{Event, Parser, TagEnd};
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
 use crate::contract::{Ms, PostState, SessionState};
 
 /// How often a wake-up is tried before its session counts as failed.
 pub const TRIES: i64 = 2;
+
+/// So many runs in a post without a word from the boss or a piece done, and no more start there.
+pub const MOST_TURNS: i64 = 40;
 
 /// Who asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,14 +24,58 @@ pub fn post_state(closed_at: Option<Ms>) -> PostState {
     if closed_at.is_some() { PostState::Done } else { PostState::Doing }
 }
 
-/// `fewest_tries`: of the wake-ups that wait; `None`: nothing waits.
-pub fn session_state(running: bool, fewest_tries: Option<i64>) -> SessionState {
+/// `fewest_tries`: of the wake-ups that wait; `None`: nothing waits. `turns`: the post's, see [`MOST_TURNS`].
+pub fn session_state(running: bool, fewest_tries: Option<i64>, turns: i64) -> SessionState {
     match fewest_tries {
         _ if running => SessionState::Working,
         None => SessionState::Resting,
+        Some(n) if n < TRIES && turns >= MOST_TURNS => SessionState::Halted,
         Some(n) if n < TRIES => SessionState::Queued,
         Some(_) => SessionState::Failed,
     }
+}
+
+/// The names written as `@name` in Markdown, outside code, each once and in lower case.
+pub fn named(markdown: &str) -> Vec<String> {
+    let (mut text, mut in_block) = (String::new(), false);
+    for event in Parser::new(markdown) {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => in_block = true,
+            Event::End(TagEnd::CodeBlock) => in_block = false,
+            Event::Text(t) if !in_block => text.push_str(&t),
+            // (markup inside a line does not end a word; what is between lines and in code does)
+            Event::Start(Tag::Emphasis | Tag::Strong) | Event::End(TagEnd::Emphasis | TagEnd::Strong) => {}
+            _ => text.push(' '),
+        }
+    }
+    let mut names = Vec::new();
+    let mut before = ' ';
+    for (at, c) in text.char_indices() {
+        // (not in an address: `me@home`)
+        if c == '@' && !before.is_ascii_alphanumeric() {
+            let rest = &text[at + 1..];
+            let end = rest.find(|c: char| !is_name_char(c)).unwrap_or(rest.len());
+            let name = rest[..end].trim_end_matches('-').to_ascii_lowercase();
+            if !name.is_empty() && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        before = c;
+    }
+    names
+}
+
+fn is_name_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-'
+}
+
+/// Whether a member can be called this: one lowercase word that `@name` finds.
+pub fn is_name(s: &str) -> bool {
+    s.len() <= 24
+        && s.starts_with(|c: char| c.is_ascii_lowercase())
+        && !s.ends_with('-')
+        && s.chars().all(|c| is_name_char(c) && !c.is_ascii_uppercase())
+        && s != "boss"
 }
 
 /// The first line of Markdown as plain text, cut to `max` characters.
@@ -68,24 +115,30 @@ pub fn plain_path(real: &Path) -> String {
     }
 }
 
+/// The forms of members' portraits (`wheel` is the boss).
+const FORMS: [&str; 13] = [
+    "coil",
+    "twist",
+    "beads",
+    "cross",
+    "drop",
+    "heart",
+    "eight",
+    "band",
+    "chain",
+    "frame",
+    "petals",
+    "ruffle",
+    "propeller",
+];
+
+/// A new member's form: one that few of those there have.
+pub fn free_form(there: &[&str]) -> &'static str {
+    FORMS.iter().min_by_key(|f| there.iter().filter(|t| *t == *f).count()).copied().unwrap_or("coil")
+}
+
 /// A moderator's name and the form of its portrait, by its post's number.
 pub fn moderator_look(n: i64) -> (&'static str, &'static str) {
-    // (`wheel` is the boss)
-    const FORMS: [&str; 13] = [
-        "coil",
-        "twist",
-        "beads",
-        "cross",
-        "drop",
-        "heart",
-        "eight",
-        "band",
-        "chain",
-        "frame",
-        "petals",
-        "ruffle",
-        "propeller",
-    ];
     const NAMES: [&str; 32] = [
         "vic", "nova", "otto", "june", "remy", "lumi", "pip", "ada", "finn", "cleo", "hugo", "isla", "jude", "lena",
         "milo", "nell", "owen", "pia", "quin", "rosa", "seth", "tilda", "uma", "vera", "wren", "yara", "zeno", "abel",
@@ -101,10 +154,11 @@ mod tests {
 
     #[test]
     fn states() {
-        assert_eq!(session_state(true, Some(0)), SessionState::Working);
-        assert_eq!(session_state(false, None), SessionState::Resting);
-        assert_eq!(session_state(false, Some(1)), SessionState::Queued);
-        assert_eq!(session_state(false, Some(2)), SessionState::Failed);
+        assert_eq!(session_state(true, Some(0), 40), SessionState::Working);
+        assert_eq!(session_state(false, None, 40), SessionState::Resting);
+        assert_eq!(session_state(false, Some(1), 39), SessionState::Queued);
+        assert_eq!(session_state(false, Some(1), 40), SessionState::Halted);
+        assert_eq!(session_state(false, Some(2), 40), SessionState::Failed);
         assert_eq!(post_state(Some(Ms(1))), PostState::Done);
     }
 
@@ -115,6 +169,15 @@ mod tests {
         assert_eq!(plain_line("first\nsecond", 99), "first");
         assert_eq!(plain_line("```\nlet a;\nlet b;\n```", 99), "let a;");
         assert_eq!(plain_line("能发多少字", 3), "能发多…");
+    }
+
+    #[test]
+    fn who_is_named() {
+        assert_eq!(named("@kai 请看，@Mira也看。**@rex**, (@kai) @boss"), ["kai", "mira", "rex", "boss"]);
+        assert_eq!(named("me@home.org `@kai` @\n\n```\n@mira\n```\n@types/node @a-b- x"), ["types", "a-b"]);
+        assert!(is_name("kai") && is_name("a-1"));
+        assert!(!["", "Kai", "two words", "1st", "boss", "a-", "小明"].iter().any(|n| is_name(n)));
+        assert_eq!(free_form(&["coil", "twist", "coil"]), "beads");
     }
 
     #[test]
