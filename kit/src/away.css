@@ -104,6 +104,11 @@
   color: var(--dim);
 }
 
+/* (under the words of the things above it) */
+.away > .away-more {
+  margin: 0 0 var(--u5) calc(9px + 3 * var(--u4));
+}
+
 button.away-more {
   text-decoration: underline;
   text-underline-offset: var(--u1);
