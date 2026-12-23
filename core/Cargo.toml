@@ -1,6 +1,6 @@
 [package]
 name = "quattro-core"
-version = "0.4.2"
+version = "0.4.3"
 description = "Quattro's background process and command line"
 edition = "2024"
 rust-version = "1.93"
