@@ -85,7 +85,8 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
   moderator wants a change). Its owner then says `done` once more. A `done` piece stays done: more to do is a
   new piece.
 - A post cannot be solved before all its pieces are `done`.
-- A small thing needs no pieces: the moderator does it alone in the project's folder, as in step 1. Once a post has
+- A small thing needs no pieces: the moderator does it alone in the project's folder, and commits there what it
+  changed itself, so that the next merge is not refused over it. It never pushes unless the boss asks. Once a post has
   pieces, files are changed in pieces only.
 
 ## Who is woken

@@ -1193,6 +1193,7 @@ mod tests {
         let helpers: Vec<Id> = s.work(first).helpers;
         assert_eq!(helpers, [w.owner], "an owner does not look on");
         assert_eq!(s.b.see(s.post).rows.post[0].work, [WorkState::Doing, WorkState::Waiting]);
+        assert_eq!(s.b.see(s.post).rows.post[0].last, None, "what is to be done is no news");
 
         let kai = s.run("kai");
         let session = s.b.see(s.post).rows.session.into_iter().find(|x| x.id.0 == kai.session.id).unwrap();
