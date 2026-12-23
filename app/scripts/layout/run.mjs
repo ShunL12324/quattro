@@ -324,6 +324,8 @@ async function benchHome({ browser, base }) {
       const page = await ctx.newPage();
       await page.goto(`${base}1?url=${encodeURIComponent(core.url)}&token=${encodeURIComponent(core.token)}`);
       await page.locator(".post-row").first().waitFor({ timeout: 5000 });
+      // (the rows are in the document a moment before they are painted)
+      await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
       took.open.push(
         await page.evaluate(() => Math.round(performance.getEntriesByName("first-contentful-paint")[0].startTime)),
       );
