@@ -45,6 +45,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(windows)]
     install_tray(app)?;
     #[cfg(target_os = "macos")]
+    mac::hide_after_full_screen(app);
+    #[cfg(target_os = "macos")]
     app.on_menu_event(|app, event| {
         if matches!(event.id().as_ref(), "settings" | "new-post") {
             super::show_main(app);
@@ -86,6 +88,60 @@ fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn hide(window: &Window) {
+    #[cfg(target_os = "macos")]
+    mac::hide(window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.hide();
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    #![allow(unsafe_code)]
+
+    use std::ptr::NonNull;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use block2::RcBlock;
+    use objc2_app_kit::NSWindowDidExitFullScreenNotification;
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+
+    use super::*;
+
+    static HIDE_NEXT: AtomicBool = AtomicBool::new(false);
+
+    /// Hides the whole app, as ⌘H does: macOS 27 was seen to quit an app whose last window is hidden by itself.
+    /// A hidden full-screen window leaves a black screen behind, so it leaves full screen first.
+    pub fn hide(window: &Window) {
+        if window.is_fullscreen().unwrap_or(false) {
+            HIDE_NEXT.store(true, Ordering::Relaxed);
+            let _ = window.set_fullscreen(false);
+        } else {
+            let _ = window.app_handle().hide();
+        }
+    }
+
+    /// Leaving full screen is animated; only this notification tells when it is over.
+    pub fn hide_after_full_screen(app: &AppHandle) {
+        let app = app.clone();
+        let left = RcBlock::new(move |_: NonNull<NSNotification>| {
+            if HIDE_NEXT.swap(false, Ordering::Relaxed) {
+                let _ = app.hide();
+            }
+        });
+        // SAFETY: AppKit posts it on the main thread, and the block only holds the `Send` app handle.
+        // The center keeps the block until process exit.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(NSWindowDidExitFullScreenNotification),
+                None,
+                None,
+                &left,
+            );
+        }
+    }
+}
+
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else { return };
     if window.label() != "main" {
@@ -97,7 +153,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match *state {
         Hint::Seen => {
             drop(state);
-            let _ = window.hide();
+            hide(window);
         }
         Hint::Showing => {}
         Hint::First => {
@@ -120,7 +176,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             let main = window.clone();
             window.dialog().message(message).title("Quattro Next").parent(window).show(move |_| {
                 main.state::<CloseHint>().acknowledge();
-                let _ = main.hide();
+                hide(&main);
             });
         }
     }

@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connection } from "./connection.ts";
 import { type Runtime, RuntimeProvider, useAttachments, useOpenedSeenAt } from "./hooks.tsx";
-import { defaultIsFocused, type NotificationPayload, startPostNotifications } from "./notify.ts";
+import {
+  defaultIsFocused,
+  formatPostNotification,
+  type NotificationPayload,
+  startPostNotifications,
+} from "./notify.ts";
 import { Store } from "./store.ts";
 import { getText } from "./text.ts";
 
@@ -71,6 +76,11 @@ describe("desktop notifications", () => {
       focus.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  it("cuts a long text between characters, so that it can still be delivered", () => {
+    const post = makePost({ id: 1, n: 1, state: "done", result: "x".repeat(239) + "😀😀" });
+    expect(formatPostNotification(post, undefined, getText("zh")).body).toBe("x".repeat(239) + "😀");
   });
 
   it("never notifies for pre-existing states, fires once per transition when unfocused, and respects focus + toggle", () => {
