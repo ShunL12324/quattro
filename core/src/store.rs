@@ -158,7 +158,7 @@ alter table post add column waits integer not null default 0;
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 9] = [
+const VERSIONS: [&str; 10] = [
     SCHEMA,
     WORK_COMES,
     FILES_COME,
@@ -168,6 +168,9 @@ const VERSIONS: [&str; 9] = [
     PIECES_MEET,
     FILES_HAVE_NAMES,
     POSTS_MAKE_WAY,
+    "create table change_merge (post integer not null references post, work integer references work,
+        hash text not null, primary key(post, hash));
+     alter table post add column dirty_start text;",
 ];
 
 macro_rules! numbers {
@@ -1365,6 +1368,44 @@ impl Tx<'_> {
             }
         }
         Ok(free)
+    }
+
+    pub(crate) fn save_merge(&self, post: i64, work: Option<i64>, hash: &str) -> Sql<()> {
+        self.run("insert or ignore into change_merge(post,work,hash) values (?1,?2,?3)", params![post, work, hash])
+            .map(drop)
+    }
+
+    pub(crate) fn change_merges(&self, post: i64, work: Option<i64>) -> Sql<Vec<String>> {
+        all(
+            &self.tx,
+            "select hash from change_merge where post=?1 and work is ?2 order by rowid",
+            params![post, work],
+            |r| r.get(0),
+        )
+    }
+
+    pub(crate) fn made_in_post(&self, post: i64) -> Sql<Vec<String>> {
+        all(
+            &self.tx,
+            "select hash from made join session on session.id=made.session
+            where session.post=?1 order by at, hash",
+            [post],
+            |r| r.get(0),
+        )
+    }
+
+    pub(crate) fn trees_in_post(&self, post: i64) -> Sql<Vec<Tree>> {
+        all(&self.tx, &format!("{TREE} and w.post=?1 order by w.id"), [post], tree)
+    }
+
+    pub(crate) fn dirty_start(&self, post: i64) -> Sql<Option<String>> {
+        Ok(self
+            .one("select coalesce(dirty_start,'[]') from post where id=?1 and works_there", [post], |r| r.get(0))?
+            .flatten())
+    }
+
+    pub(crate) fn set_dirty_start(&self, post: i64, dirty: &str) -> Sql<()> {
+        self.run("update post set dirty_start=?2 where id=?1", params![post, dirty]).map(drop)
     }
 
     pub fn tree(&self, work: i64) -> Sql<Option<Tree>> {

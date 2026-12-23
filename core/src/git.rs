@@ -29,14 +29,18 @@ fn no<T>(why: impl Into<String>) -> Git<T> {
     Err(Trouble::No(why.into()))
 }
 
-fn output(dir: &Path, args: &[&str]) -> anyhow::Result<Output> {
+pub(crate) fn command(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
     // (Windows cuts paths at 260 characters unless told not to)
-    cmd.arg("-C").arg(dir).args(["-c", "core.longpaths=true"]).args(args);
+    cmd.arg("-C").arg(dir).args(["-c", "core.longpaths=true"]);
     cmd.env("LC_ALL", "C").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
-    cmd.output().context("running git (is it installed?)")
+    cmd
+}
+
+fn output(dir: &Path, args: &[&str]) -> anyhow::Result<Output> {
+    command(dir).args(args).output().context("running git (is it installed?)")
 }
 
 fn failed(args: &[&str], out: &Output) -> anyhow::Error {
@@ -44,7 +48,7 @@ fn failed(args: &[&str], out: &Output) -> anyhow::Error {
     anyhow!("git {what}: {}", String::from_utf8_lossy(&out.stderr).trim())
 }
 
-fn git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     let out = output(dir, args)?;
     if !out.status.success() {
         return Err(failed(args, &out));
@@ -194,14 +198,14 @@ pub fn is_in(dir: &Path, branch: &str, into: &str) -> anyhow::Result<bool> {
 /// The branch goes into `into`, which the folder must have checked out. The merge is worked out beside the
 /// folder; the folder then moves forward to it, or, when that would touch what is not committed there, stays as
 /// it is.
-pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
+pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<Option<String>> {
     let now = checked_out(dir)?;
     if now != into {
         return no(format!("{} has {now} checked out, and this goes into {into}", dir.display()));
     }
     // (merged already, by a core that ended before it could write that down)
     if is_in(dir, branch, into)? {
-        return Ok(());
+        return Ok(None);
     }
     let (ours, theirs) = (git(dir, &["rev-parse", &head(into)])?, git(dir, &["rev-parse", &head(branch)])?);
     let args = ["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", &ours, &theirs];
@@ -226,7 +230,7 @@ pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
         let why = format!("the folder of {into} could not move forward to the merge: {}", why.trim());
         return Err(Trouble::InTheWay(why));
     }
-    Ok(())
+    Ok(Some(made))
 }
 
 /// Who commits, for a repository that does not say.
