@@ -134,10 +134,8 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     Ok(json(StatusCode::OK, &did))
 }
 
-/// The piece the session's run is about.
 fn its_piece(core: &Core, session: i64) -> Result<i64, Error> {
-    let work = core.store.write(|tx| tx.open_turn(session))?.and_then(|(_, work)| work);
-    work.ok_or_else(|| refuse(Refusal::Invalid, "this turn is about the post itself, not about a piece of work"))
+    core.store.write(|tx| flow::its_piece(tx, session))
 }
 
 /// Where the owner changes files for the piece its run is about.
