@@ -3,8 +3,13 @@
 import {
   type Comment,
   type Did,
+  type EngineInfo,
+  type File as ContractFile,
+  type Found,
   type Id,
   type Member,
+  type Ms,
+  type Origin,
   type Post,
   type Project,
   type Question,
@@ -19,14 +24,47 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 
-import { Connection, defaultPickFolder, defaultResolveTarget } from "./connection.ts";
-import { type CommentIndex, type ConnectionSnapshot, type PendingComment, type PendingPost, Store } from "./store.ts";
-import { type Text } from "./text.ts";
+import {
+  Connection,
+  type CoreTarget,
+  defaultPickFolder,
+  defaultResolveTarget,
+  MAX_UPLOAD_BYTES,
+  type SaveMemberInput,
+} from "./connection.ts";
+import { clipboardFiles, isImageName, openComputerFile, pathsText } from "./files.ts";
+import {
+  type CommentIndex,
+  type ConnectionSnapshot,
+  type PendingComment,
+  type PendingPost,
+  type PostGroups,
+  Store,
+} from "./store.ts";
+import { type Text, useText } from "./text.ts";
 
+export { type CoreTarget, RefusedError, type SaveMemberInput } from "./connection.ts";
 export { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, useDraft, writeDraft } from "./drafts.ts";
+export {
+  appendFilesToBody,
+  clipboardFiles,
+  closeImage,
+  formatFileMarkdown,
+  getOpenImage,
+  isImageName,
+  MAX_FILE_BYTES,
+  openComputerFile,
+  type OpenImage,
+  openImage,
+  parseQuattroFileUrl,
+  pathsText,
+  useOpenImage,
+} from "./files.ts";
 export {
   formatRoute,
   getEntryKey,
@@ -39,8 +77,10 @@ export {
   leavePost,
   navigate,
   type NavKind,
+  openMembers,
   openPost,
   openProject,
+  openSettings,
   type OpenWorksUpdater,
   parseRoute,
   type Route,
@@ -58,13 +98,27 @@ export {
   type PendingComment,
   type PendingError,
   type PendingPost,
+  type PostGroups,
+  type PostSyncEvent,
   Store,
 } from "./store.ts";
 export { getText, type Locale, type Text, useText } from "./text.ts";
 
 export interface AppActions {
   createProject: (path: string) => Promise<Did>;
-  createPost: (project: Id, body: string) => Promise<Did | null>;
+  createPost: (project: Id, body: string, origin?: Origin | null) => Promise<Did | null>;
+  split: (project: Id, body: string, origin: Origin) => Promise<Did>;
+  join: (post: Id, into: Id) => Promise<Did>;
+  answer: (question: Id, option: number | null, body?: string | null) => Promise<Did>;
+  stop: (post: Id, work?: Id | null) => Promise<Did>;
+  resume: (post: Id) => Promise<Did>;
+  seen: (post: Id) => Promise<void>;
+  find: (project: Id, query: string, signal?: AbortSignal) => Promise<Found[]>;
+  saveMember: (input: SaveMemberInput) => Promise<Did>;
+  leaveMember: (member: Id) => Promise<Did>;
+  getEngines: (signal?: AbortSignal) => Promise<EngineInfo[]>;
+  uploadFile: (file: Blob, name: string) => Promise<ContractFile>;
+  openFile: (fileId: Id, name: string) => Promise<void>;
   say: (post: Id, parent: Id | null, body: string) => Promise<Did | null>;
   retry: (key: string) => void;
   dismissFailed: (key: string) => void;
@@ -140,7 +194,57 @@ export function useProjectMembers(projectId: Id | null): readonly Member[] {
   );
 }
 
-// ---------------------------------------------------------------- posts
+/** Map of `memberId -> posts they are currently working on` in `projectId`. */
+export function useWorkingPosts(projectId: Id | null): ReadonlyMap<Id, readonly Post[]> {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (projectId === null ? () => {} : store.subscribeTable(`workingPosts:${projectId}`, cb)),
+      [store, projectId],
+    ),
+    () => store.getWorkingPosts(projectId),
+    () => store.getWorkingPosts(projectId),
+  );
+}
+
+/** Available engines and models (`GET /engines`); fetched on mount, reconnect, and window focus. */
+export function useEngines(): readonly EngineInfo[] | null {
+  const { connection } = useRuntime();
+  const connState = useConnection().state;
+  const [engines, setEngines] = useState<readonly EngineInfo[] | null>(null);
+
+  useEffect(() => {
+    if (connState !== "live") return;
+    let active = true;
+    let controller: AbortController | null = null;
+
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      void connection
+        .getEngines(controller.signal)
+        .then((list) => {
+          if (active) setEngines(list);
+        })
+        .catch(() => {
+          // aborted or transient network error
+        });
+    };
+
+    load();
+    const onFocus = () => load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [connection, connState]);
+
+  return engines;
+}
+
+// ---------------------------------------------------------------- posts, splits & joins
 
 export function useProjectPostIds(projectId: Id | null): Readonly<{ doing: readonly Id[]; done: readonly Id[] }> {
   const { store } = useRuntime();
@@ -152,6 +256,46 @@ export function useProjectPostIds(projectId: Id | null): Readonly<{ doing: reado
     () => store.getProjectPostIds(projectId),
     () => store.getProjectPostIds(projectId),
   );
+}
+
+/** Step 3 Home groups: `asking` (`asking` | `halted`), `doing`, and `done`. */
+export function useProjectPostGroups(projectId: Id | null): PostGroups {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (projectId === null ? () => {} : store.subscribeTable(`posts:${projectId}`, cb)),
+      [store, projectId],
+    ),
+    () => store.getProjectPostGroups(projectId),
+    () => store.getProjectPostGroups(projectId),
+  );
+}
+
+/** Map of `post.n -> post.title` in `projectId` (for `#12` link tooltips). */
+export function useProjectPostTitles(projectId: Id | null): ReadonlyMap<number, string> {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (projectId === null ? () => {} : store.subscribeTable(`postTitles:${projectId}`, cb)),
+      [store, projectId],
+    ),
+    () => store.getProjectPostTitles(projectId),
+    () => store.getProjectPostTitles(projectId),
+  );
+}
+
+/** First failed session error on `postId`, or `null`. */
+export function usePostError(postId: Id | null): string | null {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`sessions:${postId}`, cb)), [store, postId]),
+    () => store.getPostError(postId),
+    () => store.getPostError(postId),
+  );
+}
+
+export function useProjectWaitingCount(projectId: Id | null): number {
+  return useProjectPostGroups(projectId).asking.length;
 }
 
 export function usePendingPosts(projectId: Id | null): readonly PendingPost[] {
@@ -187,7 +331,114 @@ export function usePostByNumber(projectId: Id | null, n: number | null): Post | 
   );
 }
 
-// ---------------------------------------------------------------- comments, pieces of work & sessions
+/** Posts split off from `commentId`, in id order. */
+export function useSplitFromComment(commentId: Id | null): readonly Id[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (commentId === null ? () => {} : store.subscribeTable(`splits:comment:${commentId}`, cb)),
+      [store, commentId],
+    ),
+    () => store.getSplitsFromComment(commentId),
+    () => store.getSplitsFromComment(commentId),
+  );
+}
+
+/** Posts split off from `postId` (from the post itself or any of its comments), in id order. */
+export function useSplitFromPost(postId: Id | null): readonly Id[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (postId === null ? () => {} : store.subscribeTable(`splits:post:${postId}`, cb)),
+      [store, postId],
+    ),
+    () => store.getSplitsFromPost(postId),
+    () => store.getSplitsFromPost(postId),
+  );
+}
+
+/** Posts that were joined into `postId`, in id order. */
+export function useJoinedIntoPost(postId: Id | null): readonly Id[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (postId === null ? () => {} : store.subscribeTable(`joined:post:${postId}`, cb)),
+      [store, postId],
+    ),
+    () => store.getJoinedIntoPost(postId),
+    () => store.getJoinedIntoPost(postId),
+  );
+}
+
+function isWindowActive(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
+/**
+ * Sends `seen` when `postId` is on screen and the window has focus — once on opening, again when
+ * `news` turns true there, and when focus returns. Returns the `seen_at` the post had when opened
+ * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left.
+ */
+export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
+  const { connection } = useRuntime();
+  const post = usePost(postId);
+  const connState = useConnection().state;
+
+  const [latched, setLatched] = useState<{ postId: Id; seenAt: Ms | null } | null>(null);
+  const openedSeenAt =
+    postId === null
+      ? undefined
+      : latched && latched.postId === postId
+        ? latched.seenAt
+        : post
+          ? post.seen_at
+          : undefined;
+
+  if (postId !== null && post && (!latched || latched.postId !== postId)) {
+    setLatched({ postId, seenAt: post.seen_at });
+  } else if (postId === null && latched !== null) {
+    setLatched(null);
+  }
+
+  const sentOpenForRef = useRef<Id | null>(null);
+  const sentNewsRevRef = useRef<number>(-1);
+
+  useEffect(() => {
+    sentOpenForRef.current = null;
+    sentNewsRevRef.current = -1;
+  }, [postId]);
+
+  useEffect(() => {
+    if (postId === null || !post || connState !== "live") return;
+
+    const sendIfNeeded = () => {
+      if (!isWindowActive()) return;
+      if (sentOpenForRef.current !== post.id) {
+        sentOpenForRef.current = post.id;
+        if (post.news) sentNewsRevRef.current = post.rev;
+        void connection.seen(post.id);
+        return;
+      }
+      if (post.news && sentNewsRevRef.current !== post.rev) {
+        sentNewsRevRef.current = post.rev;
+        void connection.seen(post.id);
+      }
+    };
+
+    sendIfNeeded();
+    window.addEventListener("focus", sendIfNeeded);
+    document.addEventListener("visibilitychange", sendIfNeeded);
+    return () => {
+      window.removeEventListener("focus", sendIfNeeded);
+      document.removeEventListener("visibilitychange", sendIfNeeded);
+    };
+  }, [connection, connState, post, postId]);
+
+  return openedSeenAt;
+}
+
+// ---------------------------------------------------------------- comments, pieces of work, questions & sessions
 
 export function usePostCommentIds(postId: Id | null): readonly Id[] {
   const { store } = useRuntime();
@@ -259,7 +510,31 @@ export function useWork(id: Id): Work | undefined {
   );
 }
 
-/** The question to the boss that the comment `id` is; `undefined`: an ordinary comment. */
+export function usePostQuestionIds(postId: Id | null): readonly Id[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (postId === null ? () => {} : store.subscribeTable(`questions:${postId}`, cb)),
+      [store, postId],
+    ),
+    () => store.getPostQuestionIds(postId),
+    () => store.getPostQuestionIds(postId),
+  );
+}
+
+export function usePostQuestions(postId: Id | null): readonly Question[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (postId === null ? () => {} : store.subscribeTable(`questions:${postId}`, cb)),
+      [store, postId],
+    ),
+    () => store.getPostQuestions(postId),
+    () => store.getPostQuestions(postId),
+  );
+}
+
+/** The question that the comment `id` is; `undefined`: an ordinary comment. */
 export function useQuestion(id: Id): Question | undefined {
   const { store } = useRuntime();
   return useSyncExternalStore(
@@ -296,6 +571,166 @@ export function useNow(sessionId: Id | null): string | null {
   );
 }
 
+// ---------------------------------------------------------------- files & attachments
+
+export function useCoreTarget(): CoreTarget | null {
+  const { connection } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => connection.subscribeTarget(cb), [connection]),
+    () => connection.getTarget(),
+    () => connection.getTarget(),
+  );
+}
+
+/** Browser-loadable URL for `quattro:file/<fileId>`, reactive to core reconnects. */
+export function useFileUrl(fileId: Id | null): string | null {
+  const target = useCoreTarget();
+  if (fileId === null || !target) return null;
+  return `${target.url.replace(/\/+$/, "")}/file/${fileId}?token=${encodeURIComponent(target.token)}`;
+}
+
+export type FileSource = "paste" | "drop" | "tool";
+
+export interface WriterFileItem {
+  id: string;
+  name: string;
+  src?: string;
+  onRemove: () => void;
+  removeLabel?: string;
+}
+
+interface StagedAttachment {
+  localId: string;
+  fileId: Id | null;
+  name: string;
+  src?: string;
+  uploading: boolean;
+}
+
+let nextAttachmentSeq = 1;
+
+/**
+ * Manages pasted/dropped/picked files for a `Writer`:
+ * - On `"paste"`, checks `clipboardFiles()` first; if the clipboard holds file/folder paths from
+ *   Explorer or Finder, inserts their paths via `onInsertPaths` instead of uploading copies.
+ * - Otherwise uploads each file with `POST /file` (up to 100 MB) and exposes `files` matching
+ *   `Writer`'s `files` prop, readonly `uploaded`, and `clear()` (called only after send succeeds
+ *   so attachments stay intact on refusal).
+ */
+export function useAttachments(
+  onInsertPaths: (text: string) => void,
+  readClipboardFiles: () => Promise<string[]> = clipboardFiles,
+) {
+  const { connection } = useRuntime();
+  const t = useText();
+  const [items, setItems] = useState<StagedAttachment[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const itemsRef = useRef(items);
+  const insertRef = useRef(onInsertPaths);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  useEffect(() => {
+    insertRef.current = onInsertPaths;
+  }, [onInsertPaths]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of itemsRef.current) {
+        if (item.src?.startsWith("blob:")) URL.revokeObjectURL(item.src);
+      }
+    };
+  }, []);
+
+  const remove = useCallback((localId: string) => {
+    setItems((prev) => {
+      const target = prev.find((i) => i.localId === localId);
+      if (target?.src?.startsWith("blob:")) URL.revokeObjectURL(target.src);
+      return prev.filter((i) => i.localId !== localId);
+    });
+  }, []);
+
+  const uploadBatch = useCallback(
+    async (list: File[]) => {
+      for (const file of list) {
+        const name = file.name || (file.type.startsWith("image/") ? "image.png" : "file");
+        if (file.size > MAX_UPLOAD_BYTES) {
+          setError(t.post.fileTooLarge);
+          continue;
+        }
+        const localId = `f-${nextAttachmentSeq++}`;
+        const isImg = file.type.startsWith("image/") || isImageName(name);
+        const src = isImg && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined;
+        setItems((prev) => [...prev, { localId, fileId: null, name, src, uploading: true }]);
+        setError(null);
+        try {
+          const uploaded = await connection.uploadFile(file, name);
+          setItems((prev) =>
+            prev.map((i) =>
+              i.localId === localId ? { ...i, fileId: uploaded.id, name: uploaded.name, uploading: false } : i,
+            ),
+          );
+        } catch {
+          setError(t.post.uploadFailed);
+          remove(localId);
+        }
+      }
+    },
+    [connection, remove, t.post.fileTooLarge, t.post.uploadFailed],
+  );
+
+  const onFiles = useCallback(
+    (incoming: File[], from: FileSource) => {
+      if (from === "paste") {
+        void readClipboardFiles().then((paths) => {
+          if (paths.length > 0) {
+            insertRef.current(pathsText(paths));
+            return;
+          }
+          if (incoming.length > 0) void uploadBatch(incoming);
+        });
+        return;
+      }
+      if (incoming.length > 0) void uploadBatch(incoming);
+    },
+    [readClipboardFiles, uploadBatch],
+  );
+
+  const clear = useCallback(() => {
+    for (const item of itemsRef.current) {
+      if (item.src?.startsWith("blob:")) URL.revokeObjectURL(item.src);
+    }
+    setItems([]);
+    setError(null);
+  }, []);
+
+  const clearError = useCallback(() => setError(null), []);
+
+  const uploaded: ReadonlyArray<{ readonly id: Id; readonly name: string }> = useMemo(
+    () => items.filter((i) => i.fileId !== null).map((i) => ({ id: i.fileId!, name: i.name })),
+    [items],
+  );
+
+  const files: WriterFileItem[] = useMemo(
+    () =>
+      items.map((item) => ({
+        id: item.localId,
+        name: item.uploading ? `${item.name} (${t.post.uploading})` : item.name,
+        src: item.src,
+        onRemove: () => remove(item.localId),
+        removeLabel: t.post.removeLabel,
+      })),
+    [items, remove, t.post.removeLabel, t.post.uploading],
+  );
+
+  const uploading = items.some((i) => i.uploading);
+  const hasFiles = uploaded.length > 0;
+
+  return { files, uploaded, onFiles, uploading, hasFiles, error, clearError, clear };
+}
+
 // ---------------------------------------------------------------- connection & actions
 
 export function useConnection(): ConnectionSnapshot {
@@ -320,7 +755,19 @@ export function useActions(): AppActions {
   return useMemo<AppActions>(
     () => ({
       createProject: (path) => connection.createProject(path),
-      createPost: (project, body) => connection.createPost(project, body),
+      createPost: (project, body, origin) => connection.createPost(project, body, origin),
+      split: (project, body, origin) => connection.split(project, body, origin),
+      join: (post, into) => connection.join(post, into),
+      answer: (question, option, body) => connection.answer(question, option, body),
+      stop: (post, work) => connection.stopPost(post, work),
+      resume: (post) => connection.resume(post),
+      seen: (post) => connection.seen(post),
+      find: (project, query, signal) => connection.find(project, query, signal),
+      saveMember: (input) => connection.saveMember(input),
+      leaveMember: (member) => connection.leaveMember(member),
+      getEngines: (signal) => connection.getEngines(signal),
+      uploadFile: (file, name) => connection.uploadFile(file, name),
+      openFile: (fileId, name) => openComputerFile(fileId, name, connection.getFileUrl(fileId)),
       say: (post, parent, body) => connection.say(post, parent, body),
       retry: (key) => connection.retry(key),
       dismissFailed: (key) => connection.dismissFailed(key),

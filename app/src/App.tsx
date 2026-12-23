@@ -1,29 +1,37 @@
 // Root application frame: left project rail, top connection/boot notice, non-Mac window controls,
 // and the page the address names.
 import { type Id, type Refusal } from "@quattro/contract";
-import { Button, Empty, Frame, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
+import { Button, Empty, Frame, ImageView, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { isTauri, RefusedError } from "./connection.ts";
 import {
+  closeImage,
   getDefaultRuntime,
   getNavKind,
   getSavedScroll,
+  openMembers,
+  openPost,
   openProject,
+  openSettings,
   type Runtime,
   RuntimeProvider,
   saveCurrentScroll,
   useActions,
   useConnection,
   useEntryKey,
+  useOpenImage,
   useProject,
   useProjectIds,
-  useProjectPostIds,
+  useProjectWaitingCount,
   useRoute,
   useText,
 } from "./hooks.tsx";
+import { listenNotificationClicks, startPostNotifications } from "./notify.ts";
 import { Home } from "./pages/Home.tsx";
+import { Members } from "./pages/Members.tsx";
 import { Post } from "./pages/Post.tsx";
+import { Settings } from "./pages/Settings.tsx";
 
 function isMac(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
@@ -75,17 +83,34 @@ function WindowButtons() {
   );
 }
 
-function ProjectRailRow({ id, selected }: { id: Id; selected: boolean }) {
+function ProjectRailRow({
+  id,
+  selected,
+  membersSelected,
+  showMembers,
+  membersLabel,
+}: {
+  id: Id;
+  selected: boolean;
+  membersSelected: boolean;
+  showMembers: boolean;
+  membersLabel: string;
+}) {
   const project = useProject(id);
-  const posts = useProjectPostIds(id);
+  const waitingCount = useProjectWaitingCount(id);
   if (!project) return null;
   return (
-    <RailRow
-      label={project.name}
-      selected={selected}
-      count={posts.doing.length}
-      onClick={() => openProject(project.id)}
-    />
+    <>
+      <RailRow label={project.name} selected={selected} count={waitingCount} onClick={() => openProject(project.id)} />
+      {showMembers && (
+        <RailRow
+          icon="members"
+          label={membersLabel}
+          selected={membersSelected}
+          onClick={() => openMembers(project.id)}
+        />
+      )}
+    </>
   );
 }
 
@@ -99,8 +124,22 @@ function Shell() {
   const [actionRefusal, setActionRefusal] = useState<Refusal | null>(null);
   const restoringScrollRef = useRef(false);
 
-  const activeProject = route.page === "empty" ? null : route.project;
+  const activeProject = route.page === "empty" || route.page === "settings" ? null : route.project;
   const routeComment = route.page === "post" ? route.comment : null;
+  const openImg = useOpenImage();
+
+  // Prevent dropping files outside a Writer from navigating the webview away to that file.
+  useEffect(() => {
+    const preventFileNav = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", preventFileNav);
+    window.addEventListener("drop", preventFileNav);
+    return () => {
+      window.removeEventListener("dragover", preventFileNav);
+      window.removeEventListener("drop", preventFileNav);
+    };
+  }, []);
 
   // Record the current `[data-scroll]` scroll offset for the active history entry as the user reads.
   useEffect(() => {
@@ -163,14 +202,29 @@ function Shell() {
   }, [actions]);
 
   const rail = (
-    <RailGroup
-      title={t.rail.projects}
-      action={<Tool icon="plus" label={t.rail.addProject} onClick={() => void handleAddProject()} />}
-    >
-      {projectIds.map((id) => (
-        <ProjectRailRow key={id} id={id} selected={id === activeProject} />
-      ))}
-    </RailGroup>
+    <>
+      <RailGroup
+        title={t.rail.projects}
+        action={<Tool icon="plus" label={t.rail.addProject} onClick={() => void handleAddProject()} />}
+      >
+        {projectIds.map((id) => (
+          <ProjectRailRow
+            key={id}
+            id={id}
+            selected={id === activeProject && route.page !== "members"}
+            membersSelected={id === activeProject && route.page === "members"}
+            showMembers={id === activeProject}
+            membersLabel={t.members.title}
+          />
+        ))}
+      </RailGroup>
+      <RailRow
+        icon="settings"
+        label={t.settings.title}
+        selected={route.page === "settings"}
+        onClick={() => openSettings()}
+      />
+    </>
   );
 
   const notice = connection.bootError ? (
@@ -191,6 +245,10 @@ function Shell() {
     content = <Post projectId={route.project} postN={route.postN} commentId={route.comment} />;
   } else if (route.page === "home") {
     content = <Home projectId={route.project} />;
+  } else if (route.page === "members") {
+    content = <Members projectId={route.project} memberId={route.member} />;
+  } else if (route.page === "settings") {
+    content = <Settings />;
   } else {
     content = (
       <Page title={t.appName}>
@@ -210,6 +268,7 @@ function Shell() {
   return (
     <Frame rail={rail} windowButtons={<WindowButtons />} notice={notice}>
       {content}
+      {openImg && <ImageView src={openImg.src} alt={openImg.alt} closeLabel={t.post.closeImage} onClose={closeImage} />}
     </Frame>
   );
 }
@@ -219,7 +278,11 @@ export function App({ runtime }: { runtime?: Runtime } = {}) {
 
   useEffect(() => {
     activeRuntime.connection.start();
+    const stopNotify = startPostNotifications(activeRuntime.store);
+    const stopClicks = listenNotificationClicks((project, postN) => openPost(project, postN));
     return () => {
+      stopClicks();
+      stopNotify();
       activeRuntime.connection.stop();
     };
   }, [activeRuntime]);

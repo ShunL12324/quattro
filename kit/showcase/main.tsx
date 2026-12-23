@@ -38,6 +38,7 @@ import {
   Writer,
 } from "../src/index.ts";
 import { Actions, clock, Examples, Matches, Related, rows, toneOf, useFiles } from "./demos.tsx";
+import { MembersSample, SettingsSample } from "./forms.tsx";
 import { extra, longProgress, progress, sections, stageText } from "./pieces.ts";
 
 const boss: Face = { form: "wheel", name: "你", light: "done" };
@@ -578,6 +579,8 @@ const pages = {
   deep: "六层回复",
   examples: "长选项与附件",
   avatars: "银头像",
+  members: "成员",
+  settings: "设置",
   empty: "空项目",
 };
 type Demo = keyof typeof pages;
@@ -612,7 +615,7 @@ function Showcase() {
             {row("home")}
           </RailGroup>
           <RailGroup title="组件陈列">
-            {(["post", "ten", "rows", "deep", "examples", "avatars", "empty"] as const).map(row)}
+            {(["post", "ten", "rows", "deep", "examples", "avatars", "members", "settings", "empty"] as const).map(row)}
           </RailGroup>
         </>
       }
@@ -651,6 +654,10 @@ function Showcase() {
         <Examples />
       ) : page === "avatars" ? (
         <Faces />
+      ) : page === "members" ? (
+        <MembersSample />
+      ) : page === "settings" ? (
+        <SettingsSample />
       ) : page === "empty" ? (
         <Page title="Quattro Next">
           <Empty

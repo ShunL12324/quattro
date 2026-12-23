@@ -4,7 +4,7 @@ import { setTheme } from "@quattro/kit";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
+import { getPrefs } from "./prefs.ts";
 
-// (choosing one comes with the settings page)
-setTheme("system");
+setTheme(getPrefs().theme);
 createRoot(document.getElementById("root")!).render(<App />);

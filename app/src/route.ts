@@ -5,7 +5,11 @@ import { type Id } from "@quattro/contract";
 import { useCallback, useSyncExternalStore } from "react";
 
 export type Route =
-  { page: "empty" } | { page: "home"; project: Id } | { page: "post"; project: Id; postN: number; comment: Id | null };
+  | { page: "empty" }
+  | { page: "home"; project: Id }
+  | { page: "post"; project: Id; postN: number; comment: Id | null }
+  | { page: "members"; project: Id; member: Id | null }
+  | { page: "settings" };
 
 export type NavKind = "init" | "push" | "replace" | "pop";
 
@@ -25,8 +29,13 @@ const positiveInt = (s: string | undefined): number | null => {
 
 export function parseRoute(pathname: string, hash = ""): Route {
   const parts = pathname.split("/").filter(Boolean);
+  if (parts[0] === "settings") return { page: "settings" };
   const project = positiveInt(parts[0]);
   if (project === null) return { page: "empty" };
+  if (parts[1] === "members") {
+    const member = positiveInt(parts[2]);
+    return { page: "members", project, member };
+  }
   const postN = positiveInt(parts[1]);
   if (postN === null) return { page: "home", project };
   const m = /^#?c(\d+)$/.exec(hash);
@@ -36,7 +45,11 @@ export function parseRoute(pathname: string, hash = ""): Route {
 
 export function formatRoute(route: Route): string {
   if (route.page === "empty") return "/";
+  if (route.page === "settings") return "/settings";
   if (route.page === "home") return `/${route.project}`;
+  if (route.page === "members") {
+    return route.member !== null ? `/${route.project}/members/${route.member}` : `/${route.project}/members`;
+  }
   return `/${route.project}/${route.postN}${route.comment !== null ? `#c${route.comment}` : ""}`;
 }
 
@@ -46,15 +59,26 @@ function historyUrl(route: Route): string {
   const search = typeof window !== "undefined" ? window.location.search : "";
   if (!search) return formatRoute(route);
   const path =
-    route.page === "empty" ? "/" : route.page === "home" ? `/${route.project}` : `/${route.project}/${route.postN}`;
+    route.page === "empty"
+      ? "/"
+      : route.page === "settings"
+        ? "/settings"
+        : route.page === "home"
+          ? `/${route.project}`
+          : route.page === "members"
+            ? route.member !== null
+              ? `/${route.project}/members/${route.member}`
+              : `/${route.project}/members`
+            : `/${route.project}/${route.postN}`;
   const hash = route.page === "post" && route.comment !== null ? `#c${route.comment}` : "";
   return `${path}${search}${hash}`;
 }
 
 function sameRoute(a: Route, b: Route): boolean {
   if (a.page !== b.page) return false;
-  if (a.page === "empty") return true;
+  if (a.page === "empty" || a.page === "settings") return true;
   if (a.page === "home" && b.page === "home") return a.project === b.project;
+  if (a.page === "members" && b.page === "members") return a.project === b.project && a.member === b.member;
   if (a.page === "post" && b.page === "post") {
     return a.project === b.project && a.postN === b.postN && a.comment === b.comment;
   }
@@ -356,6 +380,14 @@ export function openProject(project: Id, options?: { replace?: boolean }): void 
 
 export function openPost(project: Id, postN: number, comment: Id | null = null, options?: { replace?: boolean }): void {
   navigate({ page: "post", project, postN, comment }, options);
+}
+
+export function openMembers(project: Id, member: Id | null = null, options?: { replace?: boolean }): void {
+  navigate({ page: "members", project, member }, options);
+}
+
+export function openSettings(options?: { replace?: boolean }): void {
+  navigate({ page: "settings" }, options);
 }
 
 /** Leaves a post for its project's Home: uses `history.back()` when the previous entry is already
