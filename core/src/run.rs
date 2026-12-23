@@ -150,16 +150,26 @@ fn tell(
     work: Option<i64>,
     wakes: &[Wake],
 ) -> anyhow::Result<(String, String)> {
-    let thread = thread(tx, session, work)?;
+    let thread = thread(tx, home, session, work)?;
     tx.set_seen(session.id, work, thread.newest())?;
-    Ok((crate::file::tell(tx, home, thread.news(wakes))?, crate::file::tell(tx, home, thread.all(wakes))?))
+    Ok((thread.news(wakes), thread.all(wakes)))
 }
 
-pub fn thread(tx: &Tx, session: &SessionInfo, work: Option<i64>) -> anyhow::Result<Thread> {
-    let post = tx.post(session.post)?.ok_or_else(|| anyhow::anyhow!("the post is gone"))?;
+pub fn thread(tx: &Tx, home: &std::path::Path, session: &SessionInfo, work: Option<i64>) -> anyhow::Result<Thread> {
+    let mut post = tx.post(session.post)?.ok_or_else(|| anyhow::anyhow!("the post is gone"))?;
+    let mut comments = tx.comments(session.post)?;
+    post.body = crate::file::tell(tx, home, post.body)?;
+    post.result = post.result.map(|s| crate::file::tell(tx, home, s)).transpose()?;
+    for (comment, _) in &mut comments {
+        comment.body = crate::file::tell(tx, home, std::mem::take(&mut comment.body))?;
+    }
+    let mut works = tx.works(session.post)?;
+    for work in &mut works {
+        work.result = work.result.take().map(|s| crate::file::tell(tx, home, s)).transpose()?;
+    }
     Ok(Thread {
-        comments: tx.comments(session.post)?,
-        works: tx.works(session.post)?,
+        comments,
+        works,
         members: tx.members_of(session.post)?,
         me: session.member,
         work,

@@ -249,7 +249,7 @@ async fn read(State(core): App, headers: HeaderMap) -> Answer {
     let text = core.store.write(|tx| -> anyhow::Result<_> {
         let info = tx.session(session)?.ok_or_else(|| anyhow::anyhow!("this session is over"))?;
         flow::take(tx, session)?;
-        Ok(file::tell(tx, &core.home, run::thread(tx, &info, None)?.whole())?)
+        Ok(run::thread(tx, &core.home, &info, None)?.whole())
     });
     Ok(text.map_err(Error::Broken)?.into_response())
 }

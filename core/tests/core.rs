@@ -58,6 +58,7 @@ impl Script {
         if text.contains("attach the sample") {
             let sample = job.cwd.join("样本 [1]+#.png");
             std::fs::write(&sample, b"sample bytes")?;
+            assert!(quattro(job, &["say", "```rust\nunclosed"], "").await.starts_with("said"));
             let sent = quattro(job, &["say", "--attach", sample.to_str().unwrap()], "").await;
             assert!(sent.starts_with("said (comment "), "{sent}");
             let read = quattro(job, &["read"], "").await;
@@ -411,7 +412,7 @@ async fn members_attach_find_and_read_through_the_cli() {
     let c = Client::find(home.path()).await;
     let post = c.post(home.path(), "attach", "attach the sample").await;
     let done = c.until(post, |s| s.rows.post[0].result.as_deref() == Some("Attached")).await;
-    let link = &done.rows.comment[0].body;
+    let link = &done.rows.comment.last().unwrap().body;
     assert!(link.starts_with("!["), "{link}");
     let (_, id) = link.trim_end_matches(')').rsplit_once("quattro:file/").unwrap();
     let path = format!("/file/{id}");
