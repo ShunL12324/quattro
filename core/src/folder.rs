@@ -17,16 +17,15 @@ impl Identity {
 
     pub fn matches(&self, dir: &Path) -> bool {
         let candidate = file_id(dir);
-        if let (Some((old_volume, old_id)), Some((volume, id))) = (self.file, candidate)
-            && old_volume == volume
-        {
-            return old_id == id;
+        if self.file.is_some() && self.file == candidate {
+            return true;
         }
+        // (cloned again or restored from a copy, it is another folder with the same history)
         if let Some((commit, prefix)) = &self.repository {
             return crate::git::contains_checkpoint(dir, commit, prefix);
         }
         // A plain folder copied across volumes has no portable identifier.
-        true
+        !matches!((self.file, candidate), (Some((old, _)), Some((new, _))) if old == new)
     }
 }
 

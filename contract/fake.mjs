@@ -9,7 +9,61 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const REFUSED = { invalid: 400, unknown: 401, not_allowed: 403, not_found: 404, conflict: 409 };
+const REFUSED = { invalid: 400, unknown: 401, not_allowed: 403, not_found: 404, conflict: 409, gone: 410 };
+const MAX_CHANGE_FILES = 2000;
+
+const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i;
+const BINARY_EXT = /\.(?:woff2?|ttf|otf|pdf|zip|gz|tar|wasm|exe|dll|so|dylib|bin|ico)$/i;
+
+function fileTypeOf(p) {
+  if (IMAGE_EXT.test(p)) return "image";
+  if (BINARY_EXT.test(p)) return "binary";
+  return "text";
+}
+
+function fakeSvg(label, accent, bg) {
+  const safe = label.replace(/[<>&"]/g, "");
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">` +
+      `<rect width="320" height="180" rx="12" fill="${bg}"/>` +
+      `<circle cx="96" cy="90" r="38" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="3"/>` +
+      `<rect x="156" y="64" width="120" height="14" rx="7" fill="${accent}" fill-opacity="0.7"/>` +
+      `<rect x="156" y="92" width="84" height="10" rx="5" fill="${accent}" fill-opacity="0.35"/>` +
+      `<text x="156" y="132" font-family="sans-serif" font-size="13" fill="${accent}">${safe}</text>` +
+      `</svg>`,
+  );
+}
+
+function makeFakePatch(filePath, kind, added, removed) {
+  const baseName = filePath.split("/").at(-1) ?? filePath;
+  if (kind === "added") {
+    const count = Math.max(1, Math.min(added || 4, 12));
+    const lines = Array.from({ length: count }, (_, i) => `+export const line${i + 1} = "${baseName} #${i + 1}";`);
+    return `@@ -0,0 +1,${count} @@\n${lines.join("\n")}\n`;
+  }
+  if (kind === "removed") {
+    const count = Math.max(1, Math.min(removed || 3, 10));
+    const lines = Array.from({ length: count }, (_, i) => `-// removed from ${baseName} (line ${i + 1})`);
+    return `@@ -1,${count} +0,0 @@\n${lines.join("\n")}\n`;
+  }
+  const delCount = Math.max(1, Math.min(removed || 2, 6));
+  const addCount = Math.max(1, Math.min(added || 4, 8));
+  const dels = Array.from({ length: delCount }, (_, i) => `-  const prev${i + 1} = readLegacy(${i + 1});`);
+  const adds = Array.from(
+    { length: addCount },
+    (_, i) => `+  const next${i + 1} = readCurrent("${baseName}", ${i + 1});`,
+  );
+  return [
+    `@@ -14,${delCount + 4} +14,${addCount + 4} @@ export function handle(${baseName.replace(/\W+/g, "_")})`,
+    ` // ${filePath}`,
+    ` export function update(state) {`,
+    ...dels,
+    ...adds,
+    `   return state;`,
+    ` }`,
+    "",
+  ].join("\n");
+}
 
 const read = (fixture) => JSON.parse(fs.readFileSync(path.join(here, `fixtures/${fixture}.json`), "utf8"));
 
@@ -54,8 +108,8 @@ export function many() {
   return sync;
 }
 
-/** @param {{ fixture?: string, port?: number, token?: string, pace?: number }} options `pace`: ms per step of the moderator */
-export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900 } = {}) {
+/** @param {{ fixture?: string, port?: number, token?: string, pace?: number, changes?: Record<string, "gone" | { files: Array<Record<string, unknown>>, total?: number }> }} options `pace`: ms per step of the moderator */
+export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900, changes = {} } = {}) {
   const { db, rows, ...start } = fixture === "many" ? many() : read(fixture === "missing" ? "home" : fixture);
   let rev = start.rev;
   const answers = new Map(); // key → the first answer
@@ -485,6 +539,76 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     return answers.get(request.key);
   }
 
+  // ---------------------------------------------------------------- changes
+  function parseTarget(q) {
+    const hasPost = q.has("post");
+    const hasWork = q.has("work");
+    if (hasPost === hasWork) refuse("invalid", "give either post or work");
+    const kind = hasPost ? "post" : "work";
+    const id = Number(q.get(kind));
+    if (!Number.isSafeInteger(id) || id <= 0) refuse("invalid", `invalid ${kind}`);
+    find(kind, id);
+    return { kind, id, key: `${kind}:${id}` };
+  }
+
+  function synthWorkFiles(work) {
+    const branch = work.branch;
+    if (!branch || (!branch.paths?.length && !branch.files)) return [];
+    const paths = branch.paths?.length
+      ? branch.paths
+      : Array.from({ length: Math.min(branch.files, 20) }, (_, i) => `src/work-${work.id}/file-${i + 1}.ts`);
+    const n = paths.length;
+    return paths.map((p, i) => {
+      const type = fileTypeOf(p);
+      const kind = i === 0 && n > 2 ? "added" : "changed";
+      const added = type === "text" ? Math.max(1, Math.round(branch.added / n)) : 0;
+      const removed = type === "text" && kind !== "added" ? Math.max(0, Math.round(branch.removed / n)) : 0;
+      return { path: p, kind, added, removed, type };
+    });
+  }
+
+  function resolveChanges(target) {
+    if (Object.hasOwn(changes, target.key)) {
+      const entry = changes[target.key];
+      if (entry === "gone") refuse("gone", "changes are no longer available");
+      const all = entry.files ?? [];
+      return { files: all.slice(0, MAX_CHANGE_FILES), total: entry.total ?? all.length };
+    }
+    if (target.kind === "work") {
+      const work = find("work", target.id);
+      const list = synthWorkFiles(work);
+      return { files: list.slice(0, MAX_CHANGE_FILES), total: Math.max(list.length, work.branch?.files ?? 0) };
+    }
+    const byPath = new Map();
+    for (const work of rows.work.filter((w) => w.post === target.id)) {
+      for (const f of synthWorkFiles(work)) {
+        const prev = byPath.get(f.path);
+        if (!prev) byPath.set(f.path, { ...f });
+        else {
+          prev.added += f.added;
+          prev.removed += f.removed;
+          if (prev.kind === "added" && f.kind === "changed") prev.kind = "added";
+        }
+      }
+    }
+    for (const s of rows.session.filter((s) => s.post === target.id)) {
+      for (const c of s.changed ?? []) {
+        if (!byPath.has(c.path)) {
+          const type = fileTypeOf(c.path);
+          byPath.set(c.path, {
+            path: c.path,
+            kind: "changed",
+            added: type === "text" ? 6 : 0,
+            removed: type === "text" ? 2 : 0,
+            type,
+          });
+        }
+      }
+    }
+    const list = [...byPath.values()];
+    return { files: list.slice(0, MAX_CHANGE_FILES), total: list.length };
+  }
+
   // ---------------------------------------------------------------- the wire
   const headers = {
     "access-control-allow-origin": "*",
@@ -547,6 +671,50 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
           { engine: "codex", missing: "没有安装", models: [] },
           { engine: "agy", missing: null, models: ["neon", "carbon"] },
         ]);
+      if (req.method === "GET" && pathname === "/changes") {
+        const target = parseTarget(q);
+        const { files: list, total } = resolveChanges(target);
+        return reply(200, {
+          files: list.map(({ path: p, kind, added, removed, type }) => ({ path: p, kind, added, removed, type })),
+          total,
+        });
+      }
+      if (req.method === "GET" && pathname === "/changes/file") {
+        const target = parseTarget(q);
+        const filePath = q.get("path");
+        if (!filePath) refuse("invalid", "path is required");
+        const { files: list } = resolveChanges(target);
+        const entry = list.find((f) => f.path === filePath) ?? refuse("not_found", `no file ${filePath}`);
+        if (entry.type !== "text") return reply(200, { patch: "", cut: false });
+        const patch =
+          typeof entry.patch === "string"
+            ? entry.patch
+            : makeFakePatch(entry.path, entry.kind, entry.added, entry.removed);
+        return reply(200, { patch, cut: Boolean(entry.cut) });
+      }
+      if (req.method === "GET" && pathname === "/changes/image") {
+        const target = parseTarget(q);
+        const filePath = q.get("path");
+        const side = q.get("side");
+        if (!filePath) refuse("invalid", "path is required");
+        if (side !== "old" && side !== "new") refuse("invalid", "side must be old or new");
+        const { files: list } = resolveChanges(target);
+        const entry = list.find((f) => f.path === filePath);
+        if (!entry || entry.type !== "image") refuse("not_found", `no image ${filePath}`);
+        if (side === "old" && entry.kind === "added") refuse("not_found", "no old side");
+        if (side === "new" && entry.kind === "removed") refuse("not_found", "no new side");
+        const custom = side === "old" ? entry.oldImage : entry.newImage;
+        if (custom === null) refuse("not_found", `no ${side} image`);
+        const contentType = custom?.type ?? "image/svg+xml";
+        const body = custom
+          ? Buffer.isBuffer(custom.bytes)
+            ? custom.bytes
+            : Buffer.from(custom.bytes)
+          : side === "old"
+            ? fakeSvg("Before", "#94949c", "#1b1b1e")
+            : fakeSvg("After", "#a3cbb1", "#1b1b1e");
+        return res.writeHead(200, { ...headers, "content-type": contentType }).end(body);
+      }
       if (req.method === "POST" && pathname === "/file") {
         const parts = [];
         for await (const part of req) parts.push(part);

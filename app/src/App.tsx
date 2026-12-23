@@ -28,11 +28,12 @@ import {
   useRoute,
   useText,
 } from "./hooks.tsx";
-import { listenNotificationClicks, startPostNotifications } from "./notify.ts";
+import { listenNotificationClicks, notificationsAllowed, startPostNotifications } from "./notify.ts";
 import { Home } from "./pages/Home.tsx";
 import { Members } from "./pages/Members.tsx";
 import { Post } from "./pages/Post.tsx";
 import { Settings } from "./pages/Settings.tsx";
+import { getPrefs } from "./prefs.ts";
 
 /** Windows / Linux title bar controls for the frameless Tauri window (macOS uses native traffic lights). */
 function WindowButtons() {
@@ -320,6 +321,8 @@ export function App({ runtime }: { runtime?: Runtime } = {}) {
   useEffect(() => {
     activeRuntime.connection.start();
     const stopNotify = startPostNotifications(activeRuntime.store);
+    // (macOS asks for permission now, not when the first post is already waiting)
+    if (getPrefs().notify) void notificationsAllowed();
     const stopClicks = listenNotificationClicks((project, postN) => openPost(project, postN));
     return () => {
       stopClicks();

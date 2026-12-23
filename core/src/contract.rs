@@ -386,6 +386,48 @@ pub struct Rows {
     pub session: Vec<Session>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    Added,
+    Changed,
+    Removed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeType {
+    Text,
+    Image,
+    Binary,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ChangedFile {
+    pub path: String,
+    pub kind: ChangeKind,
+    pub added: usize,
+    pub removed: usize,
+    pub r#type: ChangeType,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ChangeList {
+    pub files: Vec<ChangedFile>,
+    pub total: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct FilePatch {
+    pub patch: String,
+    pub cut: bool,
+}
+
 /// The answer to `GET /find`: what fits best first, at most 50.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -574,6 +616,8 @@ pub enum Refusal {
     NotFound,
     /// 409: not as things stand (a branch that does not merge, a post with work that is not done).
     Conflict,
+    /// 410: the git history or working folder is no longer available.
+    Gone,
 }
 
 /// `<data folder>/core.json`, there while a core runs. How the app and the command line find it.

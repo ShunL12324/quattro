@@ -799,7 +799,7 @@ test("step 3 actions: split, join, answer, stop/resume, seen, find, members, eng
 });
 
 test("moveProject updates path, name, and missing on the same project id, and surfaces refusal message", async () => {
-  const core = await serve({ fixture: "home", pace: 20 });
+  const core = await serve({ fixture: "missing", pace: 20 });
   cleanup.push(() => core.close());
 
   const store = new Store();

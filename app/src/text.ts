@@ -162,6 +162,40 @@ export interface Text {
     stopped: string;
     stoppedNote: string;
   };
+  changes: {
+    title: string;
+    openPost: string;
+    openWork: (title: string) => string;
+    close: string;
+    refresh: string;
+    filesToggle: string;
+    filterPlaceholder: string;
+    noMatches: string;
+    empty: string;
+    loading: string;
+    gone: string;
+    loadFailed: string;
+    binary: string;
+    noDiff: string;
+    cut: string;
+    moreFiles: (left: number) => string;
+    truncatedList: (shown: number, total: number) => string;
+    moreLines: (left: number) => string;
+    showAllLines: (count: number) => string;
+    layout: string;
+    unified: string;
+    split: string;
+    kind: Record<"added" | "changed" | "removed", string>;
+    typeTag: { image: string; binary: string };
+    image: {
+      before: string;
+      after: string;
+      added: string;
+      removed: string;
+      missing: string;
+      loading: string;
+    };
+  };
   members: {
     title: string;
     empty: string;
@@ -192,6 +226,7 @@ export interface Text {
     themes: Record<"system" | "light" | "dark", string>;
     notify: string;
     notifyNote: string;
+    notifyBlocked: string;
     engines: string;
     ready: string;
     core: string;
@@ -217,6 +252,8 @@ export interface Text {
     missing: string;
     missingAt: (path: string) => string;
     choose: string;
+    /** Why the core refused the chosen folder, from its English `message`; what is not known stays as it is. */
+    refused: (message: string) => string;
   };
   /** A post that nobody goes on with. */
   stop: { stopped: string; quota: string; missing: string; because: (why: string) => string; later: string };
@@ -229,7 +266,7 @@ export interface Text {
   };
   /** A post whose work goes in once another is through with the project's folder (`waits_for`). */
   waits: { line: (n: number) => string; open: (n: number) => string };
-  refusal: Record<Refusal, string>;
+  refusal: Record<Refusal | "gone", string>;
   /** It was not refused: it did not come to the core. */
   unreachable: string;
   /** Localizes default English section names (`Feature`, `Issue`, `Design`, `Discussion`, `Question`). */
@@ -410,6 +447,14 @@ const POST_STATE_EN: Record<PostState, string> = {
   done: "Solved",
 };
 
+const FOLDER_REFUSED_ZH: [begins: string, zh: string][] = [
+  ["there is no folder", "找不到这个文件夹"],
+  ["another project already uses this folder", "另一个项目已经在用这个文件夹"],
+  ["the original project folder is still present", "原来的文件夹还在"],
+  ["choose the original project folder", "这不是原来的项目，请选它挪过去的位置"],
+  ["cannot reconnect the project's work", "做到一半的改动接不上这个文件夹，请选原来那个项目挪过去的位置"],
+];
+
 const ZH: Text = {
   locale: "zh",
   appName: "Quattro Next",
@@ -567,6 +612,40 @@ const ZH: Text = {
     stopped: "已停下",
     stoppedNote: "这件事已停下，点继续或回复即可恢复",
   },
+  changes: {
+    title: "改动",
+    openPost: "查看全部改动",
+    openWork: (title) => `查看「${title}」的改动`,
+    close: "关闭",
+    refresh: "刷新",
+    filesToggle: "文件列表",
+    filterPlaceholder: "筛选文件",
+    noMatches: "没有匹配的文件",
+    empty: "还没有改动",
+    loading: "正在读取…",
+    gone: "这些改动已经找不到了",
+    loadFailed: "读取改动失败",
+    binary: "二进制文件，无法按行查看",
+    noDiff: "没有行改动",
+    cut: "改动太大，只显示开头部分",
+    moreFiles: (left) => `再显示更多（还剩 ${left} 个）`,
+    truncatedList: (shown, total) => `只列出前 ${shown} 个，共 ${total} 个文件`,
+    moreLines: (left) => `再显示更多（还剩 ${left} 行）`,
+    showAllLines: (count) => `显示全部 ${count} 行`,
+    layout: "显示方式",
+    unified: "统一",
+    split: "并排",
+    kind: { added: "新增", changed: "修改", removed: "删除" },
+    typeTag: { image: "图片", binary: "二进制" },
+    image: {
+      before: "改前",
+      after: "改后",
+      added: "新增",
+      removed: "已删除",
+      missing: "无法显示图片",
+      loading: "正在加载图片…",
+    },
+  },
   members: {
     title: "成员",
     empty: "还没有常驻成员。版主会自己找帮手，想让谁一直在，就加在这里。",
@@ -597,6 +676,7 @@ const ZH: Text = {
     themes: { system: "跟随系统", light: "浅色", dark: "深色" },
     notify: "通知",
     notifyNote: "帖子等你、停下或做完时提醒",
+    notifyBlocked: "Mac 没有允许 Quattro Next 发通知。请到“系统设置”的“通知”里允许",
     engines: "引擎",
     ready: "可用",
     core: "后台",
@@ -621,6 +701,7 @@ const ZH: Text = {
     missing: "文件夹不见了",
     missingAt: (path) => `文件夹不见了：${path}`,
     choose: "重新选文件夹",
+    refused: (message) => FOLDER_REFUSED_ZH.find(([begins]) => message.startsWith(begins))?.[1] ?? message,
   },
   stop: {
     stopped: "停下了，你说句话就继续",
@@ -642,6 +723,7 @@ const ZH: Text = {
     not_allowed: "当前没有执行此操作的权限。",
     not_found: "目标对象不存在或已被移除。",
     conflict: "现在还不能这样做。",
+    gone: "这些改动已经找不到了。",
   },
   unreachable: "没发出去：连不上后台，请再试一次。",
   sectionName: (section) => sectionNameFor("zh", section),
@@ -806,6 +888,40 @@ const EN: Text = {
     stopped: "Stopped",
     stoppedNote: "This piece is stopped. Resume or reply to continue",
   },
+  changes: {
+    title: "Changes",
+    openPost: "View all changes",
+    openWork: (title) => `View changes in “${title}”`,
+    close: "Close",
+    refresh: "Refresh",
+    filesToggle: "Files",
+    filterPlaceholder: "Filter files",
+    noMatches: "No matching files",
+    empty: "No changes yet",
+    loading: "Loading…",
+    gone: "These changes are no longer available",
+    loadFailed: "Could not load changes",
+    binary: "Binary file — line changes cannot be shown",
+    noDiff: "No changed lines",
+    cut: "This diff is too large; only the beginning is shown",
+    moreFiles: (left) => `Show more (${left} left)`,
+    truncatedList: (shown, total) => `Showing the first ${shown} of ${total} files`,
+    moreLines: (left) => `Show more (${left} lines left)`,
+    showAllLines: (count) => `Show all ${count} lines`,
+    layout: "Layout",
+    unified: "Unified",
+    split: "Split",
+    kind: { added: "Added", changed: "Changed", removed: "Removed" },
+    typeTag: { image: "Image", binary: "Binary" },
+    image: {
+      before: "Before",
+      after: "After",
+      added: "Added",
+      removed: "Removed",
+      missing: "Image unavailable",
+      loading: "Loading image…",
+    },
+  },
   members: {
     title: "Members",
     empty:
@@ -838,6 +954,8 @@ const EN: Text = {
     themes: { system: "System", light: "Light", dark: "Dark" },
     notify: "Notifications",
     notifyNote: "When a post is waiting for you, stops, or is solved",
+    notifyBlocked:
+      "Your Mac does not allow Quattro Next to notify you. Allow it in System Settings, under Notifications",
     engines: "Engines",
     ready: "Ready",
     core: "Background service",
@@ -863,6 +981,7 @@ const EN: Text = {
     missing: "Folder is missing",
     missingAt: (path) => `Folder is missing: ${path}`,
     choose: "Choose folder",
+    refused: (message) => message,
   },
   stop: {
     stopped: "Stopped — send a message to continue.",
@@ -884,6 +1003,7 @@ const EN: Text = {
     not_allowed: "This action is not allowed.",
     not_found: "The target item could not be found.",
     conflict: "This cannot be done right now.",
+    gone: "These changes are no longer available.",
   },
   unreachable: "Not sent: could not reach the background service. Try again.",
   sectionName: (section) => sectionNameFor("en", section),

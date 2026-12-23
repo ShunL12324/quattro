@@ -122,21 +122,37 @@ export function startPostNotifications(store: Store, options: NotifyOptions = {}
   });
 }
 
-/** Listens for Tauri `"notify-open"` events emitted when the boss clicks a native notification. */
+/** Whether the computer lets the app notify. The first call on macOS asks the boss, and waits for the answer. */
+export async function notificationsAllowed(): Promise<boolean> {
+  if (!isTauri()) return true;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<boolean>("allow_notifications");
+  } catch {
+    return true;
+  }
+}
+
+/** Opens the post of a clicked native notification: on `"notify-open"`, and once at the start for the
+ *  click that started the app. */
 export function listenNotificationClicks(onOpen: (project: Id, postN: number) => void = openPost): () => void {
   if (!isTauri()) return () => {};
   let unlisten: (() => void) | undefined;
   let active = true;
-  void import("@tauri-apps/api/event").then(async ({ listen }) => {
-    const fn = await listen<{ project: Id; postN: number }>("notify-open", (event) => {
-      const { project, postN } = event.payload;
-      if (typeof project === "number" && typeof postN === "number") {
-        onOpen(project, postN);
-      }
-    });
-    if (active) unlisten = fn;
-    else fn();
-  });
+  void (async () => {
+    const [{ listen }, { invoke }] = await Promise.all([
+      import("@tauri-apps/api/event"),
+      import("@tauri-apps/api/core"),
+    ]);
+    const take = async () => {
+      const clicked = await invoke<{ project: Id; postN: number } | null>("take_clicked_post");
+      if (clicked) onOpen(clicked.project, clicked.postN);
+    };
+    const fn = await listen("notify-open", () => void take());
+    if (!active) return fn();
+    unlisten = fn;
+    await take();
+  })();
   return () => {
     active = false;
     unlisten?.();

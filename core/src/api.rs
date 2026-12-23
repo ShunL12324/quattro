@@ -31,6 +31,9 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/do", post(act))
         .route("/engines", get(engines))
         .route("/find", get(find))
+        .route("/changes", get(change_list))
+        .route("/changes/file", get(change_file))
+        .route("/changes/image", get(change_image))
         .route("/file", post(upload))
         .route("/file/{id}", get(download))
         .route("/health", get(health))
@@ -56,6 +59,7 @@ impl IntoResponse for Error {
                     Refusal::Unknown => StatusCode::UNAUTHORIZED,
                     Refusal::NotAllowed => StatusCode::FORBIDDEN,
                     Refusal::NotFound => StatusCode::NOT_FOUND,
+                    Refusal::Gone => StatusCode::GONE,
                     Refusal::Conflict => StatusCode::CONFLICT,
                 };
                 (status, r)
@@ -152,6 +156,26 @@ async fn find(State(core): App, headers: HeaderMap, Query(search): Query<Search>
         return Ok(lines.into_response());
     }
     Ok(json(StatusCode::OK, &hits.into_iter().map(|hit| hit.found).collect::<Vec<_>>()))
+}
+
+async fn change_list(State(core): App, headers: HeaderMap, Query(q): Query<crate::changes::Query>) -> Answer {
+    change(core, headers, q, crate::changes::Read::List).await
+}
+
+async fn change_file(State(core): App, headers: HeaderMap, Query(q): Query<crate::changes::Query>) -> Answer {
+    change(core, headers, q, crate::changes::Read::Patch).await
+}
+
+async fn change_image(State(core): App, headers: HeaderMap, Query(q): Query<crate::changes::Query>) -> Answer {
+    change(core, headers, q, crate::changes::Read::Image).await
+}
+
+async fn change(core: Arc<Core>, headers: HeaderMap, q: crate::changes::Query, read: crate::changes::Read) -> Answer {
+    let allowed = match who(&core, bearer(&headers))? {
+        Who::Boss => None,
+        Who::Session(id) => Some(core.store.session_project(id)?),
+    };
+    crate::changes::read(core, allowed, q, read).await
 }
 
 #[derive(serde::Deserialize)]

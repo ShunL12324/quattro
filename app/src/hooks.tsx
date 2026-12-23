@@ -31,6 +31,13 @@ import {
 } from "react";
 
 import {
+  type ChangeList,
+  type ChangeSide,
+  ChangesRefusedError,
+  type ChangesTarget,
+  type FilePatch,
+} from "./changes.ts";
+import {
   Connection,
   type CoreTarget,
   defaultPickFolder,
@@ -51,6 +58,16 @@ import {
 } from "./store.ts";
 import { type Text, useText } from "./text.ts";
 
+export {
+  type ChangedFile,
+  type ChangeKind,
+  type ChangeList,
+  type ChangeSide,
+  ChangesRefusedError,
+  type ChangesTarget,
+  type ChangeType,
+  type FilePatch,
+} from "./changes.ts";
 export { type CoreTarget, RefusedError, type SaveMemberInput } from "./connection.ts";
 export { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, useDraft, writeDraft } from "./drafts.ts";
 export {
@@ -122,6 +139,9 @@ export interface AppActions {
   saveMember: (input: SaveMemberInput) => Promise<Did>;
   leaveMember: (member: Id) => Promise<Did>;
   getEngines: (signal?: AbortSignal) => Promise<EngineInfo[]>;
+  getChanges: (target: ChangesTarget, signal?: AbortSignal) => Promise<ChangeList>;
+  getChangeFile: (target: ChangesTarget, path: string, signal?: AbortSignal) => Promise<FilePatch>;
+  getChangeImage: (target: ChangesTarget, path: string, side: ChangeSide, signal?: AbortSignal) => Promise<Blob | null>;
   uploadFile: (file: Blob, name: string) => Promise<ContractFile>;
   openFile: (fileId: Id, name: string) => Promise<void>;
   say: (post: Id, parent: Id | null, body: string) => Promise<Did | null>;
@@ -867,6 +887,9 @@ export function useActions(): AppActions {
       saveMember: (input) => connection.saveMember(input),
       leaveMember: (member) => connection.leaveMember(member),
       getEngines: (signal) => connection.getEngines(signal),
+      getChanges: (target, signal) => connection.getChanges(target, signal),
+      getChangeFile: (target, path, signal) => connection.getChangeFile(target, path, signal),
+      getChangeImage: (target, path, side, signal) => connection.getChangeImage(target, path, side, signal),
       uploadFile: (file, name) => connection.uploadFile(file, name),
       openFile: (fileId, name) => openComputerFile(fileId, name, connection.getFileUrl(fileId)),
       say: (post, parent, body) => connection.say(post, parent, body),
@@ -882,12 +905,13 @@ export function useActions(): AppActions {
 
 /** Why something was not done, in words: it was refused, or it never came to the core. */
 export function whyNot(err: unknown, t: Text): string {
+  if (err instanceof ChangesRefusedError) return t.refusal[err.code];
   return err instanceof RefusedError ? t.refusal[err.code] : t.unreachable;
 }
 
 /** Why moving a project folder was refused: the core explains the reason in `message`. */
 export function moveWhyNot(err: unknown, t: Text): string {
-  if (err instanceof RefusedError) return err.message.trim() || t.refusal[err.code];
+  if (err instanceof RefusedError) return t.folder.refused(err.message.trim()) || t.refusal[err.code];
   return t.unreachable;
 }
 

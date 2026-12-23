@@ -19,6 +19,13 @@ import {
   type Watch,
 } from "@quattro/contract";
 
+import {
+  type ChangeList,
+  type ChangeSide,
+  ChangesRefusedError,
+  type ChangesTarget,
+  type FilePatch,
+} from "./changes.ts";
 import { type Store } from "./store.ts";
 import { getText } from "./text.ts";
 
@@ -130,6 +137,25 @@ function makeKey(): string {
     return crypto.randomUUID();
   }
   return `k-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function changesQuery(target: ChangesTarget): string {
+  return "post" in target
+    ? `post=${encodeURIComponent(String(target.post))}`
+    : `work=${encodeURIComponent(String(target.work))}`;
+}
+
+async function readChangesRefusal(res: Response): Promise<ChangesRefusedError> {
+  let code: Refusal = "invalid";
+  let message = `HTTP ${res.status}`;
+  try {
+    const body = (await res.json()) as { code?: Refusal; message?: string };
+    if (body?.code) code = body.code;
+    if (typeof body?.message === "string") message = body.message;
+  } catch {
+    // keep fallback
+  }
+  return new ChangesRefusedError(code, message);
 }
 
 export class Connection {
@@ -355,6 +381,60 @@ export class Connection {
     });
     if (!res.ok) return [];
     return (await res.json()) as EngineInfo[];
+  }
+
+  /** Lists changed files for a post or piece of work (`GET /changes`). */
+  async getChanges(target: ChangesTarget, signal?: AbortSignal): Promise<ChangeList> {
+    if (!this.target) throw new Error("not connected to core");
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(`${base}/changes?${changesQuery(target)}`, {
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      signal,
+    });
+    if (!res.ok) throw await readChangesRefusal(res);
+    return (await res.json()) as ChangeList;
+  }
+
+  /** Fetches the unified diff patch for one file (`GET /changes/file`). */
+  async getChangeFile(target: ChangesTarget, filePath: string, signal?: AbortSignal): Promise<FilePatch> {
+    if (!this.target) throw new Error("not connected to core");
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(
+      `${base}/changes/file?${changesQuery(target)}&path=${encodeURIComponent(filePath)}`,
+      {
+        headers: { Authorization: `Bearer ${this.target.token}` },
+        signal,
+      },
+    );
+    if (!res.ok) throw await readChangesRefusal(res);
+    return (await res.json()) as FilePatch;
+  }
+
+  /** Fetches the old or new side of a changed image (`GET /changes/image`), or `null` on 404 when absent. */
+  async getChangeImage(
+    target: ChangesTarget,
+    filePath: string,
+    side: ChangeSide,
+    signal?: AbortSignal,
+  ): Promise<Blob | null> {
+    if (!this.target) throw new Error("not connected to core");
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(
+      `${base}/changes/image?${changesQuery(target)}&path=${encodeURIComponent(filePath)}&side=${side}`,
+      {
+        headers: { Authorization: `Bearer ${this.target.token}` },
+        signal,
+      },
+    );
+    if (res.status === 404) {
+      if (res.headers.get("content-type")?.includes("application/json")) {
+        const err = await readChangesRefusal(res);
+        if (err.code === "gone") throw err;
+      }
+      return null;
+    }
+    if (!res.ok) throw await readChangesRefusal(res);
+    return await res.blob();
   }
 
   /** The core itself: version, data folder, since when it runs (`GET /about`). */

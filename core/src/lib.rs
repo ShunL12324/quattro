@@ -3,6 +3,7 @@
 //! store → model.
 
 pub mod api;
+mod changes;
 pub mod cli;
 pub mod contract;
 pub mod core;
