@@ -203,12 +203,14 @@ async function next() {
   let quiet = null;
   let posts = [];
   let comments = [];
+  let questions = [];
   let going = Promise.resolve();
   const look = async () => {
     await going;
     posts = (await call("/sync")).rows.post;
     const rows = await Promise.all(posts.map(async (p) => (await call(`/sync?post=${p.id}`)).rows));
     comments = rows.flatMap((r) => r.comment);
+    questions = rows.flatMap((r) => r.question ?? []).filter((q) => q.state === "open");
     const works = rows.flatMap((r) => r.session).some((s) => s.state === "working" || s.state === "queued");
     if (works || Date.now() - busy < 2000) quiet = null;
     else quiet ??= Date.now();
@@ -220,7 +222,9 @@ async function next() {
       quiet = null;
       going = going.then(async () => {
         if (first === null) first = (await act({ do: "post", project, body })).id;
-        else await act({ do: "say", post: first, parent: null, body });
+        else if (body === YES && questions.length) {
+          for (const q of questions) await act({ do: "answer", question: q.id, option: null, body });
+        } else await act({ do: "say", post: first, parent: null, body });
       });
     },
     async said() {
