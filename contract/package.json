@@ -1,0 +1,17 @@
+{
+  "name": "@quattro/contract",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./contract.ts",
+    "./fixtures/*": "./fixtures/*.json",
+    "./fake": {
+      "types": "./fake.d.mts",
+      "default": "./fake.mjs"
+    }
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "ws": "^8.23.4"
+  }
+}

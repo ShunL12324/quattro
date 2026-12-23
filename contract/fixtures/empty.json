@@ -1,0 +1,13 @@
+{
+  "db": "empty",
+  "rev": 0,
+  "reset": true,
+  "post": null,
+  "rows": {
+    "project": [],
+    "member": [],
+    "post": [],
+    "comment": [],
+    "session": []
+  }
+}

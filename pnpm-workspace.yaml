@@ -1,0 +1,7 @@
+# Quattro Next. apps/gui (the app before it) is not part of this and is built on the `stable` branch.
+packages:
+  - contract
+  - kit
+  - app
+onlyBuiltDependencies:
+  - esbuild

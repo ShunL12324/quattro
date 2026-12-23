@@ -1,0 +1,31 @@
+[package]
+name = "quattro-core"
+version = "0.2.0"
+description = "Quattro's background process and command line"
+edition = "2024"
+rust-version = "1.93"
+
+[lib]
+name = "quattro_core"
+
+[[bin]]
+name = "quattro"
+path = "src/main.rs"
+
+[features]
+# TypeScript for the contract, only for the test that writes and checks contract/contract.ts
+ts = ["dep:ts-rs"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+ts-rs = { version = "12", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "contract"
+required-features = ["ts"]

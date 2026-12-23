@@ -1,12 +1,13 @@
-# Checks only what a push touches: the daemon, the desktop shell (Tauri's Rust side) and the web UI
-# are separate jobs, each skipped when its files did not change. A newer push to the same branch
-# cancels the run still going.
+# Quattro Next: checks only what a push touches, each job skipped when its files did not change. A newer
+# push to the same branch cancels the run still going. The app before it (crates/, apps/) is checked on
+# the `stable` branch, which has its own copy of this file.
 name: CI
 
 on:
   push:
-    branches: [master, stable]
+    branches: [master]
   pull_request:
+    branches: [master]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -22,9 +23,8 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      daemon: ${{ steps.filter.outputs.daemon }}
-      shell: ${{ steps.filter.outputs.shell }}
-      gui: ${{ steps.filter.outputs.gui }}
+      core: ${{ steps.filter.outputs.core }}
+      web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
@@ -36,21 +36,22 @@ jobs:
               - Cargo.lock
               - rustfmt.toml
               - .github/workflows/ci.yml
-            daemon:
+            core:
               - *rust
-              - crates/**
-            shell:
-              - *rust
-              - apps/gui/src-tauri/**
-            gui:
+              - core/**
+              - contract/**
+            web:
               - .github/workflows/ci.yml
-              # the web UI: everything under apps/gui except the Rust side
-              - 'apps/gui/*'
-              - 'apps/gui/!(src-tauri)/**'
+              - '*.{json,js,mjs,ts,yaml}'
+              - scripts/**
+              - contract/**
+              - kit/**
+              - 'app/*'
+              - 'app/!(src-tauri)/**'
 
-  daemon:
+  core:
     needs: changes
-    if: needs.changes.outputs.daemon == 'true'
+    if: needs.changes.outputs.core == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -60,47 +61,24 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy -p quattro --all-targets -- -D warnings
-      - run: cargo test -p quattro
+      - run: cargo fmt -p quattro-core --check
+      - run: cargo clippy -p quattro-core --all-targets --all-features -- -D warnings
+      # --all-features: contract.ts is compared with contract.rs
+      - run: cargo test -p quattro-core --all-features
 
-  shell:
+  web:
     needs: changes
-    if: needs.changes.outputs.shell == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      # tauri-build checks the frontend output exists
-      - run: mkdir -p apps/gui/dist
-        shell: bash
-      - run: cargo clippy -p quattro-gui --all-targets -- -D warnings
-
-  gui:
-    needs: changes
-    if: needs.changes.outputs.gui == 'true'
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/gui
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
-          cache-dependency-path: apps/gui/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      # typecheck, eslint, stylelint and prettier run in parallel (scripts/check.mjs)
       - run: pnpm check
+      - run: pnpm -r build

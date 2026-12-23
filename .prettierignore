@@ -1,0 +1,18 @@
+# the app before Quattro Next and its design studies
+/apps
+/crates
+/design
+/docs
+/ux
+/README.md
+/.github
+/scripts/forum-1a.mjs
+/scripts/release.mjs
+/scripts/release-line.mjs
+/scripts/release-line.test.mjs
+# generated
+/contract/contract.ts
+/contract/fixtures
+/pnpm-lock.yaml
+/target
+dist

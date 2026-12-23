@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/quattro", "apps/gui/src-tauri"]
+members = ["core"]
+# The app before Quattro Next: kept to lift code from, built only on the `stable` branch.
+exclude = ["crates", "apps"]
 
 # Dev builds: no debug info for dependencies (faster compile and link); our own crates keep it.
 [profile.dev.package."*"]

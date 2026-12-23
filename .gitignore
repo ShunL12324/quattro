@@ -13,3 +13,9 @@ apps/gui/src-tauri/binaries/
 
 # group data written by the app into its own folder
 .quattro/
+
+# Quattro Next
+/app/dist/
+/kit/dist/
+/app/src-tauri/gen/
+/app/src-tauri/binaries/

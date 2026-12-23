@@ -1,0 +1,21 @@
+{
+  "name": "@quattro/kit",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kit.css": "./src/kit.css"
+  },
+  "scripts": {
+    "dev": "vite --port 1431",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0"
+  }
+}

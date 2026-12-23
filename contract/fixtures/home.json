@@ -1,0 +1,350 @@
+{
+  "db": "fixture",
+  "rev": 37,
+  "reset": true,
+  "post": null,
+  "rows": {
+    "project": [
+      {
+        "id": 1,
+        "rev": 1,
+        "name": "Quattro",
+        "path": "C:/work/quattro",
+        "sections": [
+          "功能",
+          "问题",
+          "设计",
+          "讨论",
+          "提问"
+        ]
+      }
+    ],
+    "member": [
+      {
+        "id": 1,
+        "rev": 2,
+        "project": 1,
+        "name": "kai",
+        "form": "band",
+        "engine": "claude",
+        "model": null,
+        "post": null
+      },
+      {
+        "id": 2,
+        "rev": 3,
+        "project": 1,
+        "name": "mira",
+        "form": "chain",
+        "engine": "claude",
+        "model": null,
+        "post": null
+      },
+      {
+        "id": 3,
+        "rev": 4,
+        "project": 1,
+        "name": "iris",
+        "form": "frame",
+        "engine": "claude",
+        "model": null,
+        "post": null
+      },
+      {
+        "id": 4,
+        "rev": 5,
+        "project": 1,
+        "name": "stella",
+        "form": "petals",
+        "engine": "claude",
+        "model": null,
+        "post": null
+      },
+      {
+        "id": 5,
+        "rev": 6,
+        "project": 1,
+        "name": "rex",
+        "form": "ruffle",
+        "engine": "claude",
+        "model": null,
+        "post": null
+      },
+      {
+        "id": 6,
+        "rev": 7,
+        "project": 1,
+        "name": "tess",
+        "form": "propeller",
+        "engine": "claude",
+        "model": null,
+        "post": null
+      },
+      {
+        "id": 7,
+        "rev": 8,
+        "project": 1,
+        "name": "vic",
+        "form": "coil",
+        "engine": "claude",
+        "model": null,
+        "post": 1
+      },
+      {
+        "id": 8,
+        "rev": 24,
+        "project": 1,
+        "name": "nova",
+        "form": "twist",
+        "engine": "claude",
+        "model": null,
+        "post": 2
+      },
+      {
+        "id": 9,
+        "rev": 26,
+        "project": 1,
+        "name": "otto",
+        "form": "beads",
+        "engine": "claude",
+        "model": null,
+        "post": 3
+      },
+      {
+        "id": 10,
+        "rev": 28,
+        "project": 1,
+        "name": "june",
+        "form": "cross",
+        "engine": "claude",
+        "model": null,
+        "post": 4
+      },
+      {
+        "id": 11,
+        "rev": 30,
+        "project": 1,
+        "name": "remy",
+        "form": "drop",
+        "engine": "claude",
+        "model": null,
+        "post": 5
+      },
+      {
+        "id": 12,
+        "rev": 32,
+        "project": 1,
+        "name": "lumi",
+        "form": "heart",
+        "engine": "claude",
+        "model": null,
+        "post": 6
+      },
+      {
+        "id": 13,
+        "rev": 34,
+        "project": 1,
+        "name": "pip",
+        "form": "eight",
+        "engine": "claude",
+        "model": null,
+        "post": 7
+      },
+      {
+        "id": 14,
+        "rev": 36,
+        "project": 1,
+        "name": "remy",
+        "form": "drop",
+        "engine": "claude",
+        "model": null,
+        "post": 8
+      }
+    ],
+    "post": [
+      {
+        "id": 1,
+        "rev": 23,
+        "key": "p1",
+        "project": 1,
+        "n": 112,
+        "title": "微信也能看到远程电脑",
+        "section": "功能",
+        "body": "在外面常要看 Mac 上的项目进展，现在微信只能收到这台电脑的消息。希望：\n\n- 两台电脑的消息都能收到，看得出是哪台发的\n- 直接在微信里回复，不用先回到电脑前",
+        "author": null,
+        "moderator": 7,
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 7,
+          "text": "选哪种回复方式：写编号，还是先切换电脑？"
+        },
+        "working": [
+          4,
+          5
+        ],
+        "created_at": 1798005720000,
+        "active_at": 1798012920000
+      },
+      {
+        "id": 2,
+        "rev": 25,
+        "key": "p2",
+        "project": 1,
+        "n": 109,
+        "title": "搜索结果点进去，跳到了错误的位置",
+        "section": "问题",
+        "body": "搜索结果点进去，跳到了错误的位置",
+        "author": null,
+        "moderator": 8,
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 8,
+          "text": "当时搜的是哪个词？照描述试了几次，没有遇到"
+        },
+        "working": [],
+        "created_at": 1798006620000,
+        "active_at": 1798012020000
+      },
+      {
+        "id": 3,
+        "rev": 27,
+        "key": "p3",
+        "project": 1,
+        "n": 111,
+        "title": "复杂表格里，代码和长链接会压住旁边的列",
+        "section": "问题",
+        "body": "复杂表格里，代码和长链接会压住旁边的列",
+        "author": null,
+        "moderator": 9,
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 2,
+          "text": "聊天里修好了，知识文档还在改"
+        },
+        "working": [
+          2,
+          3
+        ],
+        "created_at": 1798008120000,
+        "active_at": 1798013520000
+      },
+      {
+        "id": 4,
+        "rev": 29,
+        "key": "p4",
+        "project": 1,
+        "n": 108,
+        "title": "成员开始工作和空闲时，过渡再平滑一些",
+        "section": "设计",
+        "body": "成员开始工作和空闲时，过渡再平滑一些",
+        "author": null,
+        "moderator": 10,
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 3,
+          "text": "行高和文字合成了一段动画，正在调时长"
+        },
+        "working": [
+          3
+        ],
+        "created_at": 1798006920000,
+        "active_at": 1798012320000
+      },
+      {
+        "id": 5,
+        "rev": 31,
+        "key": "p5",
+        "project": 1,
+        "n": 106,
+        "title": "任务完成后，要不要自动清理临时文件",
+        "section": "讨论",
+        "body": "任务完成后，要不要自动清理临时文件",
+        "author": null,
+        "moderator": 11,
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 6,
+          "text": "大文件多半是构建产物，截图占得很少"
+        },
+        "working": [
+          6,
+          1
+        ],
+        "created_at": 1798001280000,
+        "active_at": 1798006680000
+      },
+      {
+        "id": 6,
+        "rev": 33,
+        "key": "p6",
+        "project": 1,
+        "n": 104,
+        "title": "安装包再小一些",
+        "section": "功能",
+        "body": "安装包再小一些",
+        "author": null,
+        "moderator": 12,
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 1,
+          "text": "字体占了 38 MB，正在试只带常用字"
+        },
+        "working": [
+          1
+        ],
+        "created_at": 1797999000000,
+        "active_at": 1798004400000
+      },
+      {
+        "id": 7,
+        "rev": 35,
+        "key": "p7",
+        "project": 1,
+        "n": 110,
+        "title": "微信一条消息最长能发多少字？",
+        "section": "提问",
+        "body": "微信一条消息最长能发多少字？",
+        "author": null,
+        "moderator": 13,
+        "state": "done",
+        "result": "约 2000 字，更长的会自动分成几条",
+        "last": {
+          "by": 13,
+          "text": "约 2000 字，更长的会自动分成几条"
+        },
+        "working": [],
+        "created_at": 1798005600000,
+        "active_at": 1798011000000
+      },
+      {
+        "id": 8,
+        "rev": 37,
+        "key": "p8",
+        "project": 1,
+        "n": 98,
+        "title": "提交号和分支名可以直接打开 GitHub",
+        "section": "功能",
+        "body": "提交号和分支名可以直接打开 GitHub",
+        "author": null,
+        "moderator": 14,
+        "state": "done",
+        "result": "支持 GitHub 和 GitLab，没推送的分支不加链接",
+        "last": {
+          "by": 1,
+          "text": "支持 GitHub 和 GitLab，没推送的分支不加链接"
+        },
+        "working": [],
+        "created_at": 1797931800000,
+        "active_at": 1797937200000
+      }
+    ],
+    "comment": [],
+    "session": []
+  }
+}

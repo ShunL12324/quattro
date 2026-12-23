@@ -1,0 +1,53 @@
+// @vitest-environment node
+import { afterEach, expect, test } from "vitest";
+
+import { type Did, type Push, type Request, type Sync } from "./contract.ts";
+import { serve } from "./fake.mjs";
+
+let core: Awaited<ReturnType<typeof serve>>;
+afterEach(() => core.close());
+
+const headers = () => ({ authorization: `Bearer ${core.token}` });
+const read = async (query = "") =>
+  (await (await fetch(`${core.url}/sync?${query}`, { headers: headers() })).json()) as Sync;
+const send = (request: Request) =>
+  fetch(`${core.url}/do`, { method: "POST", headers: headers(), body: JSON.stringify(request) });
+
+test("reads everything once, then only what changed", async () => {
+  core = await serve({ fixture: "post" });
+  const all = await read("post=1");
+  expect(all.reset).toBe(true);
+  expect(all.rows.comment.length).toBeGreaterThan(5);
+  const none = await read(`db=${all.db}&since=${all.rev}&post=1&post_since=${all.rev}`);
+  expect(none.reset).toBe(false);
+  expect(Object.values(none.rows).flat()).toEqual([]);
+});
+
+test("a post is answered and solved over /live, and a repeated key does nothing", async () => {
+  core = await serve({ fixture: "empty", pace: 5 });
+  const project = (await (await send({ key: "a", do: "project", path: "C:/work/demo" })).json()) as Did;
+  const asked: Request = { key: "b", do: "post", project: project.id, body: "能发多少字？" };
+  const first = (await (await send(asked)).json()) as Did;
+  expect(await (await send(asked)).json()).toEqual(first);
+
+  const socket = new WebSocket(`${core.url.replace("http", "ws")}/live?token=${core.token}`);
+  socket.onopen = () => socket.send(JSON.stringify({ db: null, since: 0, post: first.id, post_since: 0 }));
+  const lines: string[] = [];
+  const said = await new Promise<string>((done) => {
+    socket.onmessage = ({ data }) => {
+      const push = JSON.parse(data) as Push;
+      if ("now" in push) return void (push.now.text && lines.push(push.now.text));
+      if (push.sync.rows.post.some((p) => p.state === "done")) done(push.sync.rows.comment.at(-1)!.body);
+    };
+  });
+  socket.close();
+  expect(said).toContain("假后台");
+  expect(lines).toContain("正在写回复");
+});
+
+test("refuses with a code", async () => {
+  core = await serve({ fixture: "empty" });
+  const answer = await send({ key: "a", do: "say", post: 9, parent: null, body: "在吗" });
+  expect(answer.status).toBe(404);
+  expect(await answer.json()).toMatchObject({ code: "not_found" });
+});
