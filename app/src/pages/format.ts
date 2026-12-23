@@ -1,10 +1,12 @@
-// Pure light-state and status-label helpers for Home and Post pages.
+// Pure light-state, title-rule, work-line, branch-sum, and status-label helpers for Home and Post.
 // Follows contract/README.md:
 // - a session working -> "work"
 // - a post done -> its moderator "done"
 // - everything else -> "rest"
 // - in the home list, doing with nobody working is "rest"
-import type { Id, Post, Session } from "@quattro/contract";
+// - a piece's owner lights "work" while working on that piece, "done" when it is done, else "rest"
+// - PostHead gets no title while the text begins with it
+import type { Id, Post, Session, Work } from "@quattro/contract";
 import { type Light } from "@quattro/kit";
 
 /** Moderator avatar light on the home list (`doing` with nobody working is `rest`). */
@@ -19,6 +21,68 @@ export function postMemberLight(post: Post, session: Session | undefined, member
   if (session?.state === "working") return "work";
   if (post.state === "done" && memberId === post.moderator) return "done";
   return "rest";
+}
+
+/** Piece-of-work owner avatar light (`work` while working on that piece, `done` when done, else `rest`). */
+export function workOwnerLight(work: Pick<Work, "id" | "state">, ownerSession: Session | undefined): Light {
+  if (ownerSession?.state === "working" && ownerSession.work === work.id) return "work";
+  if (work.state === "done") return "done";
+  return "rest";
+}
+
+/** `PostHead` gets no `title` while the post body begins with it (before the moderator gives a separate title). */
+export function postHeadTitle(post: Pick<Post, "title" | "body">): string | undefined {
+  const title = post.title.trim();
+  if (!title) return undefined;
+  if (post.body.trimStart().startsWith(title)) return undefined;
+  return post.title;
+}
+
+/** One-line summary for a `Work`: `result` if set; for `waiting`, the titles it waits for; else `last`. */
+export function workLine(
+  work: Pick<Work, "state" | "result" | "after" | "last">,
+  workById: ReadonlyMap<Id, Pick<Work, "title" | "state">>,
+  waitingFor: (titles: readonly string[]) => string,
+): string | undefined {
+  const result = work.result?.trim();
+  if (result) return result;
+  if (work.state === "waiting" && work.after.length > 0) {
+    const pendingTitles: string[] = [];
+    const allTitles: string[] = [];
+    for (const depId of work.after) {
+      const dep = workById.get(depId);
+      if (!dep) continue;
+      allTitles.push(dep.title);
+      if (dep.state !== "done") pendingTitles.push(dep.title);
+    }
+    const titles = pendingTitles.length > 0 ? pendingTitles : allTitles;
+    if (titles.length > 0) return waitingFor(titles);
+  }
+  const lastText = work.last?.text.trim();
+  return lastText || undefined;
+}
+
+/** Whether a branch carries any non-zero change to display. */
+export function hasBranchChange(branch: Work["branch"]): branch is NonNullable<Work["branch"]> {
+  return branch !== null && (branch.files > 0 || branch.added > 0 || branch.removed > 0);
+}
+
+/** Sum of files / added / removed across all branches of a post; `null` when nothing changed. */
+export function sumBranches(
+  works: Iterable<Pick<Work, "branch">>,
+): { files: number; added: number; removed: number } | null {
+  let files = 0;
+  let added = 0;
+  let removed = 0;
+  let hasAny = false;
+  for (const w of works) {
+    if (!hasBranchChange(w.branch)) continue;
+    files += w.branch.files;
+    added += w.branch.added;
+    removed += w.branch.removed;
+    hasAny = true;
+  }
+  return hasAny ? { files, added, removed } : null;
 }
 
 /** One-line status text for a `Person` in the post sidebar. */

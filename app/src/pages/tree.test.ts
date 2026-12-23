@@ -1,7 +1,18 @@
-import type { Id } from "@quattro/contract";
+import type { Id, Post, Session, Work } from "@quattro/contract";
 import { describe, expect, it } from "vitest";
 
-import { expandHidden, INITIAL_OPEN_LIMIT, initialOpenSet, mergeOpenSet } from "./tree.ts";
+import { hasBranchChange, postHeadTitle, sumBranches, workLine, workOwnerLight } from "./format.ts";
+import {
+  buildPostSegments,
+  collectOrdinaryIds,
+  collectSubtreeIds,
+  computeInitialOpenWorks,
+  expandHidden,
+  INITIAL_OPEN_LIMIT,
+  initialOpenSet,
+  mergeOpenSet,
+  rootOf,
+} from "./tree.ts";
 
 function buildFixture600() {
   const ids: Id[] = [];
@@ -43,24 +54,20 @@ describe("comment open-set tree helpers", () => {
 
   it("keeps deep new replies inside old branches open on reopen and never closes already-open branches", () => {
     const { ids, parentOf, add } = buildFixture600();
-    // Simulate a new reply (#601 -> #602) nested deep inside the very oldest branch (#1 -> ... -> #10)
     add(601, 10);
     add(602, 601);
 
-    // Reopening the post includes the newest 80 comments + all ancestors of #602 all the way to root #1
     const reopened = initialOpenSet(ids, parentOf);
     expect(reopened.has(602)).toBe(true);
     expect(reopened.has(601)).toBe(true);
     expect(reopened.has(10)).toBe(true);
     expect(reopened.has(1)).toBe(true);
-    // Unrelated old branches (e.g. root #11) stay folded
     expect(reopened.has(11)).toBe(false);
 
-    // Later new comments arriving in another branch only add to the open set, never closing #1..#10 or #521..#600
     add(603, 20);
     const updated = mergeOpenSet(reopened, { ids, prevMaxId: 602, parentOf });
     expect(updated.has(603)).toBe(true);
-    expect(updated.has(11)).toBe(true); // root of #20
+    expect(updated.has(11)).toBe(true);
     expect(updated.has(1)).toBe(true);
     expect(updated.has(523)).toBe(true);
     expect(updated.size).toBeGreaterThan(reopened.size);
@@ -76,11 +83,154 @@ describe("comment open-set tree helpers", () => {
     expect(focused.has(5)).toBe(true);
     expect(focused.has(4)).toBe(true);
     expect(focused.has(1)).toBe(true);
-    // Sibling descendants below #5 (#6..#10) stay folded until expanded
     expect(focused.has(6)).toBe(false);
 
     const expanded = expandHidden(focused, [6], childrenByParent);
     expect(expanded.has(6)).toBe(true);
     expect(expanded.has(10)).toBe(true);
+  });
+
+  it("interleaves pieces of work and consecutive ordinary root comments in ascending id order", () => {
+    expect(buildPostSegments([1, 2, 3, 4, 5, 6], [2, 5])).toEqual([
+      { kind: "tree", rootIds: [1] },
+      { kind: "work", id: 2 },
+      { kind: "tree", rootIds: [3, 4] },
+      { kind: "work", id: 5 },
+      { kind: "tree", rootIds: [6] },
+    ]);
+    expect(buildPostSegments([1, 2, 3, 7, 13], [1, 2, 3, 7, 13])).toEqual([
+      { kind: "work", id: 1 },
+      { kind: "work", id: 2 },
+      { kind: "work", id: 3 },
+      { kind: "work", id: 7 },
+      { kind: "work", id: 13 },
+    ]);
+    expect(buildPostSegments([1, 2, 3], [])).toEqual([{ kind: "tree", rootIds: [1, 2, 3] }]);
+  });
+
+  it("computes rootOf, subtree ids, and ordinary ids excluding folded work subtrees", () => {
+    const parentOf = new Map<Id, Id | null>([
+      [1, null],
+      [2, 1],
+      [3, 2],
+      [10, null],
+      [11, 10],
+    ]);
+    const children = new Map<Id | null, Id[]>([
+      [null, [1, 10]],
+      [1, [2]],
+      [2, [3]],
+      [10, [11]],
+    ]);
+    expect(rootOf(3, parentOf)).toBe(1);
+    expect(rootOf(1, parentOf)).toBe(1);
+    expect(rootOf(999, parentOf)).toBeNull();
+    expect(collectSubtreeIds(1, children)).toEqual([1, 2, 3]);
+    expect(collectOrdinaryIds([1, 10], new Set([1]), [1, 2, 3, 10, 11], children)).toEqual([10, 11]);
+  });
+
+  it("computes initial open works per README rules (focus, only not-done, not-done with boss comment)", () => {
+    const parentOf = new Map<Id, Id | null>([
+      [1, null],
+      [2, null],
+      [3, null],
+      [4, 3],
+      [7, null],
+      [8, 7],
+      [9, 8],
+      [13, null],
+    ]);
+    const works: Pick<Work, "id" | "state">[] = [
+      { id: 1, state: "done" },
+      { id: 2, state: "done" },
+      { id: 3, state: "doing" },
+      { id: 7, state: "doing" },
+      { id: 13, state: "waiting" },
+    ];
+
+    // Boss wrote #9 under work #7 -> only #7 opens initially
+    expect(computeInitialOpenWorks({ works, parentOf, bossCommentIds: [9], focusId: null })).toEqual(new Set([7]));
+
+    // Address points to #4 (under work #3) -> #3 opens alongside #7
+    expect(computeInitialOpenWorks({ works, parentOf, bossCommentIds: [9], focusId: 4 })).toEqual(new Set([3, 7]));
+
+    // Address points directly to folded done work #1 -> #1 opens
+    expect(computeInitialOpenWorks({ works, parentOf, bossCommentIds: [], focusId: 1 })).toEqual(new Set([1]));
+
+    // Only one not-done piece -> opens even without boss comment or focus
+    const singleActive: Pick<Work, "id" | "state">[] = [
+      { id: 1, state: "done" },
+      { id: 3, state: "review" },
+      { id: 7, state: "done" },
+    ];
+    expect(computeInitialOpenWorks({ works: singleActive, parentOf, bossCommentIds: [], focusId: null })).toEqual(
+      new Set([3]),
+    );
+
+    // Boss wrote in a done work -> stays folded because it is done
+    const allDone: Pick<Work, "id" | "state">[] = [
+      { id: 1, state: "done" },
+      { id: 7, state: "done" },
+    ];
+    expect(computeInitialOpenWorks({ works: allDone, parentOf, bossCommentIds: [9], focusId: null })).toEqual(
+      new Set(),
+    );
+  });
+});
+
+describe("format helpers for Step 2", () => {
+  it("omits PostHead title while the body begins with it", () => {
+    expect(postHeadTitle({ title: "搜索结果点进去", body: "搜索结果点进去" } as Post)).toBeUndefined();
+    expect(postHeadTitle({ title: "第一行", body: "  第一行\n第二行补充" } as Post)).toBeUndefined();
+    expect(postHeadTitle({ title: "微信也能看到远程电脑", body: "在外面常要看 Mac 上的进展" } as Post)).toBe(
+      "微信也能看到远程电脑",
+    );
+  });
+
+  it("computes piece owner light, line, and branch totals", () => {
+    const workingOn7: Session = {
+      id: 2,
+      rev: 1,
+      post: 1,
+      member: 4,
+      state: "working",
+      work: 7,
+      error: null,
+      tokens: { input: 0, cached: 0, output: 0 },
+    };
+    const workingOn3: Session = { ...workingOn7, work: 3 };
+
+    expect(workOwnerLight({ id: 7, state: "doing" }, workingOn7)).toBe("work");
+    expect(workOwnerLight({ id: 7, state: "doing" }, workingOn3)).toBe("rest");
+    expect(workOwnerLight({ id: 1, state: "done" }, undefined)).toBe("done");
+    expect(workOwnerLight({ id: 3, state: "review" }, undefined)).toBe("rest");
+
+    const map = new Map<Id, Pick<Work, "title" | "state">>([
+      [1, { title: "后端", state: "done" }],
+      [3, { title: "回复方式", state: "doing" }],
+      [7, { title: "重名处理", state: "doing" }],
+    ]);
+    const waitFmt = (titles: readonly string[]) => `等 ${titles.join("、")}`;
+
+    expect(
+      workLine({ state: "done", result: "已合并", after: [], last: { by: 1, text: "旧消息" } }, map, waitFmt),
+    ).toBe("已合并");
+    expect(workLine({ state: "waiting", result: null, after: [1, 3, 7], last: null }, map, waitFmt)).toBe(
+      "等 回复方式、重名处理",
+    );
+    expect(workLine({ state: "doing", result: null, after: [], last: { by: 4, text: "正在改" } }, map, waitFmt)).toBe(
+      "正在改",
+    );
+
+    expect(hasBranchChange(null)).toBe(false);
+    expect(
+      sumBranches([
+        { branch: { name: "a", into: "m", files: 4, added: 168, removed: 22, folder: null, merged: true } },
+        { branch: { name: "b", into: "m", files: 2, added: 61, removed: 8, folder: null, merged: true } },
+        { branch: { name: "c", into: "m", files: 3, added: 57, removed: 11, folder: "/tmp", merged: false } },
+        { branch: null },
+      ]),
+    ).toEqual({ files: 9, added: 286, removed: 41 });
+    expect(sumBranches([{ branch: null }])).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 // `pnpm --filter @quattro/app layout`: automated layout, keyboard & 600-comment perf check for
-// Quattro Next Step 1 (Home & Post) running against `@quattro/contract/fake`.
+// Quattro Next Step 2 (Home & Post on fake core, 600 comments in a single tree and in 6 pieces).
 //
 //   node scripts/layout/run.mjs [--only <words>] [--no-build] [--out <dir>] [--headed]
 import fs from "node:fs";
@@ -51,43 +51,89 @@ const freePort = () =>
     });
   });
 
-/** Starts a tiny 600-comment fake core (60 roots × 10 nested comments) for the 4x CPU benchmark. */
-async function startBigCore() {
+/** Starts a 600-comment fake core (`mode`: "single" = 60 roots × 10; "pieces" = 6 pieces × 100, 1 open). */
+async function startBigCore(mode) {
   const fixture = JSON.parse(fs.readFileSync(path.join(repo, "contract/fixtures/post.json"), "utf8"));
   const comments = [];
+  const works = [];
   let id = 1;
-  for (let r = 0; r < 60; r++) {
-    const rootId = id++;
-    comments.push({
-      id: rootId,
-      rev: 100 + rootId,
-      key: `big-${rootId}`,
-      post: 1,
-      parent: null,
-      author: 7,
-      body: `第 ${r + 1} 组讨论：请 @stella 和 @rex 核对这一枝的边界情况，并确认 \`pnpm check\` 通过。`,
-      created_at: 1798000000000 + rootId * 1000,
-    });
-    let parent = rootId;
-    for (let d = 0; d < 9; d++) {
-      const cid = id++;
+  if (mode === "pieces") {
+    for (let w = 0; w < 6; w++) {
+      const rootId = id++;
       comments.push({
-        id: cid,
-        rev: 100 + cid,
-        key: `big-${cid}`,
+        id: rootId,
+        rev: 100 + rootId,
+        key: `bigw-${rootId}`,
         post: 1,
-        parent,
-        author: d % 2 === 0 ? 4 : d % 3 === 0 ? 5 : null,
-        body: `第 ${r + 1} 组第 ${d + 1} 层回复：说明细节并引用 \`app/src/pages/Post.tsx\`。`,
-        created_at: 1798000000000 + cid * 1000,
+        parent: null,
+        author: 7,
+        body: `第 ${w + 1} 件事说明：请 @stella 和 @rex 核对边界情况并确认 \`pnpm check\` 通过。`,
+        created_at: 1798000000000 + rootId * 1000,
       });
-      parent = cid;
+      works.push({
+        id: rootId,
+        rev: 900 + w,
+        post: 1,
+        title: `第 ${w + 1} 件事`,
+        owner: 1 + (w % 4),
+        helpers: [],
+        after: [],
+        state: w === 0 ? "doing" : "done",
+        result: w === 0 ? null : `第 ${w + 1} 件事已完成`,
+        last: null,
+        branch: null,
+      });
+      let parent = rootId;
+      for (let k = 1; k < 100; k++) {
+        const cid = id++;
+        comments.push({
+          id: cid,
+          rev: 100 + cid,
+          key: `bigw-${cid}`,
+          post: 1,
+          parent,
+          author: k % 2 === 0 ? 4 : 5,
+          body: `第 ${w + 1} 件事第 ${k} 条回复：说明细节并引用 \`app/src/pages/Post.tsx\`。`,
+          created_at: 1798000000000 + cid * 1000,
+        });
+        parent = k % 5 === 0 ? rootId : cid;
+      }
+    }
+  } else {
+    for (let r = 0; r < 60; r++) {
+      const rootId = id++;
+      comments.push({
+        id: rootId,
+        rev: 100 + rootId,
+        key: `big-${rootId}`,
+        post: 1,
+        parent: null,
+        author: 7,
+        body: `第 ${r + 1} 组讨论：请 @stella 和 @rex 核对这一枝的边界情况，并确认 \`pnpm check\` 通过。`,
+        created_at: 1798000000000 + rootId * 1000,
+      });
+      let parent = rootId;
+      for (let d = 0; d < 9; d++) {
+        const cid = id++;
+        comments.push({
+          id: cid,
+          rev: 100 + cid,
+          key: `big-${cid}`,
+          post: 1,
+          parent,
+          author: d % 2 === 0 ? 4 : d % 3 === 0 ? 5 : null,
+          body: `第 ${r + 1} 组第 ${d + 1} 层回复：说明细节并引用 \`app/src/pages/Post.tsx\`。`,
+          created_at: 1798000000000 + cid * 1000,
+        });
+        parent = cid;
+      }
     }
   }
   fixture.rows.comment = comments;
-  fixture.rows.work = [];
+  fixture.rows.work = works;
   fixture.rev = 1000;
-  const token = "big600";
+  const dbName = `big600-${mode}`;
+  const token = dbName;
   const server = http.createServer((req, res) => {
     res.writeHead(200, { "access-control-allow-origin": "*", "content-type": "application/json" }).end("{}");
   });
@@ -95,16 +141,16 @@ async function startBigCore() {
   wss.on("connection", (ws) => {
     ws.on("message", (raw) => {
       const watch = JSON.parse(String(raw));
-      const reset = watch.db !== "big600";
+      const reset = watch.db !== dbName;
       const rows = {
         project: reset || watch.since < 1000 ? fixture.rows.project : [],
         member: reset || watch.since < 1000 ? fixture.rows.member : [],
         post: reset || watch.since < 1000 ? fixture.rows.post : [],
         comment: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.comment : [],
-        work: [],
+        work: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.work : [],
         session: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.session : [],
       };
-      ws.send(JSON.stringify({ sync: { db: "big600", rev: 1000, reset, post: watch.post, rows } }));
+      ws.send(JSON.stringify({ sync: { db: dbName, rev: 1000, reset, post: watch.post, rows } }));
     });
   });
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
@@ -120,6 +166,82 @@ async function startBigCore() {
   };
 }
 
+async function runBench({ browser, base, mode, jumpId, label }) {
+  const big = await startBigCore(mode);
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+    locale: "zh-CN",
+  });
+  const page = await ctx.newPage();
+  try {
+    const cdp = await ctx.newCDPSession(page);
+    const freshHome = async () => {
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      await page.goto(`${base}1?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}`);
+      await page.locator('section[data-tone="doing"] button[data-tone="doing"]').first().waitFor({ timeout: 5000 });
+      await page.locator('section[data-tone="done"] button[data-tone="done"]').first().click();
+      await page.locator("[data-post]").waitFor({ timeout: 5000 });
+      await page.locator("header[data-tauri-drag-region] button").first().click();
+      await page.locator("[data-home]").waitFor({ timeout: 5000 });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    };
+
+    const measureOpen = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const btn = [...document.querySelectorAll('section[data-tone="doing"] button[data-tone="doing"]')].find(
+              (b) => b.textContent?.includes("微信也能看到远程电脑"),
+            );
+            if (!btn) {
+              reject(new Error("post #112 button not found"));
+              return;
+            }
+            const timer = setTimeout(() => reject(new Error("timed out waiting for 600-comment post")), 10000);
+            const t0 = performance.now();
+            const obs = new MutationObserver(() => {
+              if (document.querySelector("[data-post] article[id^='c']")) {
+                obs.disconnect();
+                clearTimeout(timer);
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve(Math.round(performance.now() - t0))));
+              }
+            });
+            obs.observe(document.body, { childList: true, subtree: true });
+            btn.click();
+          }),
+      );
+
+    // Best of three: background load on the machine only adds time.
+    const opens = [];
+    for (let i = 0; i < 3; i++) {
+      await freshHome();
+      opens.push(await measureOpen());
+    }
+    const openMs = Math.min(...opens);
+    const renderedCount = await page.locator("[data-post] article[id^='c']").count();
+    await page.locator("header[data-tauri-drag-region] button").first().click();
+    await page.locator("[data-home]").waitFor({ timeout: 5000 });
+    const reopenMs = await measureOpen();
+
+    // Verify jumping to an old folded comment unfolds it.
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await page.goto(
+      `${base}1/112?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}#c${jumpId}`,
+    );
+    await page.locator(`#c${jumpId}`).waitFor({ timeout: 5000 });
+    const jumpVisible = await page.locator(`#c${jumpId}`).isVisible();
+
+    console.log(
+      `${label} @ 4x slower CPU: first-open ${opens.join(" / ")} ms (best ${openMs} ms), reopen ${reopenMs} ms (${renderedCount} comments mounted initially, #c${jumpId} jump ok: ${jumpVisible})`,
+    );
+    return { label, openMs, reopenMs, renderedCount, jumpId, jumpVisible };
+  } finally {
+    await ctx.close();
+    await big.close();
+  }
+}
+
 const started = Date.now();
 const secs = () => ((Date.now() - started) / 1000).toFixed(1) + "s";
 
@@ -131,7 +253,7 @@ if (!flag("--no-build")) {
 let server;
 let browser;
 const findings = [];
-let benchResult = null;
+const benchResults = [];
 
 try {
   server = await preview({
@@ -206,95 +328,30 @@ try {
     }
   }
 
-  // 600-comment post open benchmark on 4x slower CPU (1440×900)
+  // 600-comment benchmarks on 4x slower CPU (1440×900): both single tree and 6 pieces (1 open)
   if (!only || "600".includes(only) || "perf".includes(only)) {
-    const big = await startBigCore();
-    const ctx = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      deviceScaleFactor: 1,
-      locale: "zh-CN",
-    });
-    const page = await ctx.newPage();
-    try {
-      const cdp = await ctx.newCDPSession(page);
-      // A freshly loaded app at Home; Post is warmed on a small post so JIT matches a running app.
-      const freshHome = async () => {
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-        await page.goto(`${base}1?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}`);
-        await page.locator('section[data-tone="doing"] button[data-tone="doing"]').first().waitFor({ timeout: 5000 });
-        await page.locator('section[data-tone="done"] button[data-tone="done"]').first().click();
-        await page.locator("[data-post]").waitFor({ timeout: 5000 });
-        await page.locator("header[data-tauri-drag-region] button").first().click();
-        await page.locator("[data-home]").waitFor({ timeout: 5000 });
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-      };
-
-      // Measure click -> Post #112 (600 comments) rendered and painted under 4x CPU throttle (cold & reopen)
-      const measureOpen = () =>
-        page.evaluate(
-          () =>
-            new Promise((resolve, reject) => {
-              const btn = [...document.querySelectorAll('section[data-tone="doing"] button[data-tone="doing"]')].find(
-                (b) => b.textContent?.includes("微信也能看到远程电脑"),
-              );
-              if (!btn) {
-                reject(new Error("post #112 button not found"));
-                return;
-              }
-              const timer = setTimeout(() => reject(new Error("timed out waiting for 600-comment post")), 10000);
-              const t0 = performance.now();
-              const obs = new MutationObserver(() => {
-                if (document.querySelector("[data-post] article[id^='c']")) {
-                  obs.disconnect();
-                  clearTimeout(timer);
-                  requestAnimationFrame(() => requestAnimationFrame(() => resolve(Math.round(performance.now() - t0))));
-                }
-              });
-              obs.observe(document.body, { childList: true, subtree: true });
-              btn.click();
-            }),
-        );
-
-      // (the best of three: other work on the machine only ever adds time)
-      const opens = [];
-      for (let i = 0; i < 3; i++) {
-        await freshHome();
-        opens.push(await measureOpen());
-      }
-      const openMs = Math.min(...opens);
-      const renderedCount = await page.locator("[data-post] article[id^='c']").count();
-      await page.locator("header[data-tauri-drag-region] button").first().click();
-      await page.locator("[data-home]").waitFor({ timeout: 5000 });
-      const reopenMs = await measureOpen();
-
-      // Verify jumping to an old folded comment (#c5) unfolds it and lights it up
-      await page.goto(`${base}1/112?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}#c5`);
-      await page.locator("#c5").waitFor({ timeout: 5000 });
-      const c5Visible = await page.locator("#c5").isVisible();
-
-      benchResult = { openMs, reopenMs, renderedCount, c5Visible };
-      console.log(
-        `600-comment post @ 4x slower CPU: first-open (incl. WS+sync) ${opens.join(" / ")} ms, reopen (store->paint) ${reopenMs} ms (${renderedCount} comments mounted initially, #c5 jump ok: ${c5Visible})`,
-      );
-      if (Math.max(openMs, reopenMs) > 300) {
+    for (const spec of [
+      { mode: "single", jumpId: 5, label: "600-comment single tree" },
+      { mode: "pieces", jumpId: 550, label: "600-comment 6 pieces (1 open)" },
+    ]) {
+      const r = await runBench({ browser, base, ...spec });
+      benchResults.push(r);
+      if (Math.max(r.openMs, r.reopenMs) > 300) {
         findings.push({
           config: "1440×900 (4x CPU)",
-          scenario: "perf: 600-comment post",
+          scenario: `perf: ${r.label}`,
           check: "open time",
-          detail: `600-comment post took ${openMs} ms to open, ${reopenMs} ms to reopen (limit 300 ms)`,
+          detail: `${r.label} took ${r.openMs} ms to open, ${r.reopenMs} ms to reopen (limit 300 ms)`,
         });
       }
-      if (!c5Visible) {
+      if (!r.jumpVisible) {
         findings.push({
           config: "1440×900 (4x CPU)",
-          scenario: "perf: 600-comment post",
+          scenario: `perf: ${r.label}`,
           check: "folded jump",
-          detail: "#c5 did not unfold on address jump",
+          detail: `#c${r.jumpId} did not unfold on address jump`,
         });
       }
-    } finally {
-      await ctx.close();
-      await big.close();
     }
   }
 } finally {
@@ -303,12 +360,12 @@ try {
 }
 
 const lines = [`# Next layout check: ${findings.length} finding(s) (${secs()})`, ""];
-if (benchResult) {
+for (const b of benchResults) {
   lines.push(
-    `- **600-comment post @ 4x CPU**: cold **${benchResult.openMs} ms**, reopen **${benchResult.reopenMs} ms** (${benchResult.renderedCount} mounted initially, #c5 unfold=${benchResult.c5Visible})`,
-    "",
+    `- **${b.label} @ 4x CPU**: cold **${b.openMs} ms**, reopen **${b.reopenMs} ms** (${b.renderedCount} mounted initially, #c${b.jumpId} unfold=${b.jumpVisible})`,
   );
 }
+if (benchResults.length) lines.push("");
 for (const f of findings) {
   lines.push(`- **${f.config} · ${f.scenario} · ${f.check}**: ${f.detail}`);
   if (f.shot) lines.push(`  ![${f.check}](${f.shot})`);
