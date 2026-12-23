@@ -24,7 +24,7 @@
   margin-bottom: var(--u4);
 }
 
-[data-post] > article > header small {
+[data-post] > article > header > small {
   display: block;
   margin-top: var(--u4);
   font: var(--meta);
