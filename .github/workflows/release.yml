@@ -1,11 +1,13 @@
 # Builds the desktop app (Windows x64, macOS Apple silicon) for a tag vX.Y.Z and publishes a GitHub release.
 # The release carries latest.json, which installed apps read to update.
 #
-# scripts/release.mjs pushes the tag, then starts this workflow on master:
-#   gh workflow run release.yml --ref master -f tag=vX.Y.Z
-# It runs on master, not on the tag push, because GitHub scopes caches to the ref that saved them: a
+# scripts/release.mjs pushes the tag, then starts this workflow on stable:
+#   gh workflow run release.yml --ref stable -f tag=vX.Y.Z
+# Only the stable line is released: installed apps update to GitHub's latest release, and master is
+# the next version (Quattro Next), which must never reach them.
+# It runs on the branch, not on the tag push, because GitHub scopes caches to the ref that saved them: a
 # cache saved by a tag run can never be read by the next tag, so every release compiled Rust from
-# scratch. Runs on master save and restore the same Rust cache.
+# scratch. Runs on stable save and restore the same Rust cache.
 #
 # dry_run: builds and signs everything into a throwaway draft release (never published), checks the
 # assets and latest.json are there, then deletes the draft. For testing changes to this workflow.
@@ -40,6 +42,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ env.SOURCE }}
+          fetch-depth: 0
+      - name: Only the stable line is released
+        if: ${{ !inputs.dry_run }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/stable || { echo "::error::releases run on stable, not $GITHUB_REF"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/stable || { echo "::error::$TAG is not on stable"; exit 1; }
+          case "${TAG#v}" in 0.1.*) ;; *) echo "::error::the stable line releases 0.1.x, not $TAG"; exit 1;; esac
       - name: Check the tag matches the app version
         if: ${{ !inputs.dry_run }}
         run: |
