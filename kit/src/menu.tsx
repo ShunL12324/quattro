@@ -22,15 +22,26 @@ export function Menu(p: { label: string; children: ReactNode; onClose?: () => vo
   useLayoutEffect(() => {
     const el = panel.current;
     if (!el || !start) return;
+    // Enter the top layer before measuring the panel against the viewport.
+    el.showPopover?.();
     const place = () => {
       const box = trigger.current!.getBoundingClientRect();
+      // Older WebKit can measure fixed offsets from a containing ancestor.
+      let x = 0;
+      let y = 0;
+      if (typeof el.showPopover !== "function") {
+        el.style.left = el.style.top = "0px";
+        const origin = el.getBoundingClientRect();
+        x = origin.left;
+        y = origin.top;
+      }
       const edge = 8;
       const below = window.innerHeight - box.bottom;
       const above = box.top;
       const up = below < el.scrollHeight + edge * 2 && above > below;
       el.style.maxHeight = Math.max(0, (up ? above : below) - edge * 2) + "px";
-      el.style.top = (up ? box.top - edge - el.offsetHeight : box.bottom + edge) + "px";
-      el.style.left = Math.max(edge, Math.min(box.right, window.innerWidth - edge) - el.offsetWidth) + "px";
+      el.style.top = (up ? box.top - edge - el.offsetHeight : box.bottom + edge) - y + "px";
+      el.style.left = Math.max(edge, Math.min(box.right, window.innerWidth - edge) - el.offsetWidth) - x + "px";
     };
     place();
     const entries = el.querySelectorAll<HTMLElement>(items);
@@ -41,6 +52,7 @@ export function Menu(p: { label: string; children: ReactNode; onClose?: () => vo
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", place);
+      el.hidePopover?.();
     };
   }, [start]);
 
@@ -84,6 +96,7 @@ export function Menu(p: { label: string; children: ReactNode; onClose?: () => vo
       {start && (
         <div
           className="menu-panel"
+          popover="manual"
           id={id}
           role="menu"
           aria-label={p.label}

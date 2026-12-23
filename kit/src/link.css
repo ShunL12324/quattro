@@ -140,6 +140,10 @@
 
 .menu-panel {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  color: inherit;
   z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
