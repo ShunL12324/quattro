@@ -637,7 +637,7 @@ impl App {
     }
 
     /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks
-    /// it seen and its routed messages read. Returns how many were left out too: all older than the
+    /// it seen and its routed messages read (Store::read_upto). Returns how many were left out too: all older than the
     /// first returned, found with `quattro read --before`.
     pub fn read_unseen(&self, member_id: i64, limit: i64) -> Result<(Vec<Message>, i64)> {
         let db = self.db();
@@ -646,7 +646,7 @@ impl App {
         let total = db.count_unseen(m.group_id, m.cursor, &m.name)?;
         let upto = db.max_message_id(m.group_id)?;
         db.advance_cursor(m.id, upto)?;
-        db.ack_upto(m.id, upto)?;
+        db.read_upto(m.id, upto)?;
         Ok((msgs.clone(), total - msgs.len() as i64))
     }
 

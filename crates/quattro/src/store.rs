@@ -1626,10 +1626,16 @@ impl Store {
         Ok(())
     }
 
-    /// The member read messages up to `upto` itself.
-    pub fn ack_upto(&self, member_id: i64, upto: i64) -> Result<()> {
-        self.conn
-            .execute("UPDATE inbox SET acked = 1 WHERE member_id = ? AND message_id <= ?", params![member_id, upto])?;
+    /// The member read messages up to `upto` itself. Read during a turn, they are that turn's, like
+    /// those it started with: done when it succeeds, pending again when it does not. Read outside a
+    /// turn, they are done. What a turn has claimed already stays as it is.
+    pub fn read_upto(&self, member_id: i64, upto: i64) -> Result<()> {
+        self.conn.execute(
+            "WITH turn AS (SELECT MAX(id) AS id FROM runs WHERE member_id = ?1 AND status = 'running')
+             UPDATE inbox SET run_id = (SELECT id FROM turn), acked = (SELECT id FROM turn) IS NULL
+             WHERE member_id = ?1 AND acked = 0 AND run_id IS NULL AND message_id <= ?2",
+            params![member_id, upto],
+        )?;
         Ok(())
     }
 
