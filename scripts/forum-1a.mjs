@@ -26,7 +26,7 @@ const NEW = process.env.QUATTRO_BIN ?? path.join(repo, "target", "debug", exe);
 const OLD = process.env.QUATTRO_OLD ?? path.join(os.homedir(), ".quattro", "cli", exe);
 const model = arg("model", "claude-haiku-5-5");
 const only = arg("only")?.split(",");
-const WAIT = 240_000;
+const WAIT = 120_000;
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-forum1a-"));
 const cwd = path.join(home, "project");
@@ -123,6 +123,7 @@ async function part(id, title, f) {
     await f();
   } catch (e) {
     check(`${id} ran to its end`, false, e.message);
+    release();
   }
   console.log(`  (${Math.round((Date.now() - t) / 1000)} s)`);
 }
@@ -133,6 +134,10 @@ let lead;
 const boss = (text, topic = 0, more = {}) => api("POST", `/groups/${g}/messages`, { text, topic, ...more });
 const waiting = (gate) => until(`gate ${gate} reached`, () => fs.existsSync(path.join(cwd, `waiting-${gate}`)));
 const open = (gate) => fs.writeFileSync(path.join(cwd, `open-${gate}`), "");
+/** Nobody stays held at a gate once its part is over. */
+function release() {
+  for (const f of fs.readdirSync(cwd)) if (f.startsWith("waiting-")) open(f.slice(8));
+}
 /** What members said with this word in it: [{ text, topic, from }]. */
 const said = (word) =>
   rows("SELECT id, sender, text, COALESCE(topic_id, 0) topic, COALESCE(from_topic, 0) origin FROM messages WHERE kind = 'chat' AND sender != 'boss' AND instr(text, ?) > 0 ORDER BY id", word);
@@ -160,21 +165,17 @@ const session = (m, topic) =>
   topic
     ? rows("SELECT session_id s FROM sessions WHERE member_id = ? AND topic_id = ?", m, topic)[0]?.s
     : rows("SELECT session_id s FROM members WHERE id = ?", m)[0]?.s;
-/** Ends the Claude Code process of a conversation, as if it crashed. */
-async function crash(m, topic) {
+/** Ends a conversation's Claude Code session in the middle of its turn. (Killing its process is not
+ *  enough: Claude Code starts it again and the turn goes on.) */
+function crash(m, topic) {
   // (written as soon as the session starts; the database has it once the turn ends)
   const state = path.join(home, "members", String(m), ...(topic ? ["topics", String(topic)] : []), "claude.json");
   const id = JSON.parse(fs.readFileSync(state, "utf8")).session;
-  const dir = path.join(os.homedir(), ".claude", "sessions");
-  const found = fs.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).flatMap((f) => {
-    try {
-      return [JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"))];
-    } catch {
-      return [];
-    }
-  }).find((s) => s.sessionId === id && !s.spare && !s.parkedJobId);
-  if (!found) throw new Error(`no live process for session ${id}`);
-  process.kill(found.pid, "SIGKILL");
+  return new Promise((ok, no) => {
+    spawn("claude", ["stop", id.split("-")[0]], { env, stdio: "ignore", shell: process.platform === "win32" })
+      .on("error", no)
+      .on("exit", (code) => (code ? no(new Error(`claude stop ${id}: exit ${code}`)) : ok()));
+  });
 }
 const hold = (gate, word) =>
   `@kai Step 1: run \`node gate.mjs ${gate}\` with Bash in the foreground (not in the background) and wait until it ends. Step 2: post exactly \`${word}\` once with \`quattro say\`. Then end your turn.`;
@@ -200,7 +201,7 @@ async function group(name, forum) {
   const rule =
     "This is an automated test of Quattro itself. Do exactly what a message asks, with the commands it gives, and " +
     "nothing else: no cards, no knowledge base, no messages it does not ask for. A message that asks nothing of you " +
-    "(a notice, a failed turn, small talk) needs no reply and no action: end your turn.";
+    "(a notice, a failed turn, small talk) needs no reply and no action: end your turn. The script that runs this test tries failed turns again itself: never ask a member to redo one.";
   const cfg = { engine: "claude", model, instructions: rule };
   const made = await api("POST", "/groups", { name, cwd, lead: { ...cfg, name: "lead", role: "leads the test" } });
   const m = await api("POST", `/groups/${made.id}/members`, { ...cfg, name: "kai", role: "does what the test asks" });
@@ -297,9 +298,8 @@ async function main() {
   await part("crash", "the daemon and the engines go down during both turns", async () => {
     const from = await both("crash", "CRASH-APPLE", "CRASH-PEAR");
     child.kill("SIGKILL");
-    await crash(kai, a);
-    await crash(kai, b);
     await gone(child);
+    await Promise.all([crash(kai, a), crash(kai, b)]);
     await start(NEW);
     const state = [a, b].map((t) => runs(kai, t, from)[0]?.status);
     check("both turns are marked as interrupted", state.every((s) => s === "failed"), state);
@@ -421,6 +421,7 @@ try {
 } catch (e) {
   check("the run reached its end", false, e.stack);
 }
+release();
 child?.kill("SIGKILL");
 await sleep(1000);
 endAll();
