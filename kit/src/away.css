@@ -1,0 +1,110 @@
+/* A plate above the post: what to know first after a day away. */
+.away {
+  margin-bottom: var(--u8);
+  border: 1px solid transparent;
+  border-radius: var(--r4);
+  background:
+    var(--plate) padding-box,
+    var(--plate-edge) border-box;
+  box-shadow: var(--plate-shadow);
+}
+
+.away-head {
+  display: flex;
+  width: 100%;
+  gap: var(--u4);
+  align-items: center;
+  padding: var(--u4) var(--u6);
+  border-radius: inherit;
+  text-align: left;
+}
+
+.away-head b {
+  margin-right: auto;
+  font: var(--heading);
+  color: var(--ink);
+}
+
+.away-head small {
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.away-head svg {
+  flex: none;
+  color: var(--dim);
+  transition: rotate var(--speed) var(--ease);
+}
+
+.away-head[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+
+.away > ul {
+  display: grid;
+  gap: var(--u2);
+  margin: 0;
+  padding: 0 var(--u4) var(--u5);
+  list-style: none;
+}
+
+.away-item {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  column-gap: var(--u4);
+  padding-left: var(--u4);
+}
+
+.away-item > .bead {
+  margin-top: 9px;
+}
+
+.away-item > button:first-of-type {
+  display: grid;
+  gap: var(--u1);
+  padding: var(--u2) var(--u4);
+  border-radius: var(--r2);
+  text-align: left;
+  font: var(--body);
+  color: var(--body-ink);
+  overflow-wrap: anywhere;
+}
+
+.away-item b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.away-item[data-stage="asking"] > button:first-of-type > span:first-child {
+  color: var(--amber);
+}
+
+.away-line {
+  color: var(--muted);
+}
+
+.away-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--u5);
+}
+
+.away-files code {
+  font: var(--code);
+  color: var(--dim);
+}
+
+.away-more {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0 var(--u4);
+  border-radius: var(--r1);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+button.away-more {
+  text-decoration: underline;
+  text-underline-offset: var(--u1);
+}

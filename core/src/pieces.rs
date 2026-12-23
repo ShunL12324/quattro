@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::contract::*;
+use crate::engine::Ran;
 use crate::flow::{self, Error, refuse};
 use crate::git::{self, Trouble};
 use crate::log;
@@ -210,7 +211,30 @@ impl Pieces {
     fn measure(&self, store: &Store, tree: &Tree) -> anyhow::Result<()> {
         let top = self.top(tree).filter(|t| t.exists());
         let changes = git::changes(Path::new(&tree.project), top.as_deref(), &tree.branch, &tree.into)?;
-        Ok(store.write(|tx| tx.set_changes(tree.work, changes))?)
+        Ok(store.write(|tx| tx.set_changes(tree.work, &changes))?)
+    }
+
+    /// The session ran a command that may have committed in the project's folder. Others commit there too, the
+    /// boss among them: a commit is the session's if it was made meanwhile and the command names it.
+    pub fn committed(&self, store: &Store, session: i64, ran: &Ran) -> anyhow::Result<()> {
+        let project = store.write(|tx| -> anyhow::Result<_> {
+            let post = tx.session(session)?.map_or(Ok(None), |s| tx.post(s.post))?;
+            Ok(post.map_or(Ok(None), |p| tx.project(p.project.0))?)
+        })?;
+        let Some(project) = project else { return Ok(()) };
+        let dir = Path::new(&project.path);
+        if git::checked_out(dir).is_err() {
+            return Ok(());
+        }
+        for commit in git::made(dir, ran.from.0.div_euclid(1000), ran.to.0.div_euclid(1000))? {
+            let named = !commit.subject.is_empty() && ran.command.contains(&commit.subject);
+            if !named && !commit.hash.get(..7).is_some_and(|h| ran.answer.contains(h)) {
+                continue;
+            }
+            let files = git::files_of(dir, &commit.hash)?;
+            store.write(|tx| tx.add_commit(session, &commit, &files))?;
+        }
+        Ok(())
     }
 
     /// Before a run about a piece: its folder is there.
@@ -416,6 +440,9 @@ mod tests {
         b.done(two, rex).unwrap();
         let branch = b.row(two).branch.unwrap();
         assert_eq!((branch.into.as_str(), branch.files, branch.added, branch.removed), ("main", 1, 1, 1));
+        assert_eq!(branch.paths, ["a.txt"]);
+        let review = b.row(one);
+        assert!(review.state == WorkState::Review && review.done_at.is_some() && !review.dropped);
 
         // the boss is at something else in the project's folder
         std::fs::write(b.dir.join("mine.txt"), "mine").unwrap();
@@ -437,6 +464,7 @@ mod tests {
         assert!(!of_kai.exists() && !of_rex.exists());
         let branch = b.row(one).branch.unwrap();
         assert!(branch.merged && branch.folder.is_none());
+        assert_eq!(branch.paths, ["b.txt"], "its names outlive the branch");
         assert_eq!(sh(&b.dir, &["branch", "--list", "--format=%(refname:short)"]), "main");
     }
 
@@ -507,7 +535,7 @@ mod tests {
         b.tidy();
         assert!(!folder.exists());
         let branch = b.row(work).branch.unwrap();
-        assert!(!branch.merged && branch.folder.is_none());
+        assert!(!branch.merged && branch.folder.is_none() && b.row(work).dropped);
         assert_eq!(sh(&b.dir, &["show", &format!("{}:half.txt", branch.name)]), "half");
     }
 
@@ -537,6 +565,60 @@ mod tests {
         b.end_runs();
         b.tidy();
         assert_eq!(std::fs::read_dir(&b.pieces.folder).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn what_a_member_commits_in_the_projects_folder_is_told_from_the_rest() {
+        let b = bench(Some("apps/web"));
+        let Who::Session(vic) = b.moderator else { panic!() };
+        let ran = |command: &str, answer: &str| Ran {
+            command: command.into(),
+            answer: answer.into(),
+            from: Ms(0),
+            to: Ms(i64::MAX),
+        };
+        let tell = |ran: &Ran| b.pieces.committed(&b.store, vic, ran).unwrap();
+        let changed = || {
+            let rows = b.store.sync(&Watch { post: Some(b.post), ..Watch::default() }).unwrap().rows;
+            let its = rows.session.into_iter().find(|s| s.id.0 == vic).unwrap().changed;
+            its.into_iter().map(|c| c.path).collect::<Vec<_>>()
+        };
+        // (each is committed with its file's name as the message)
+        commit(&b.dir, "名字 1.txt", "vic's");
+        commit(&b.dir, "boss.txt", "the boss's, meanwhile");
+        tell(&ran("git commit -m '名字 1.txt'", ""));
+        assert_eq!(changed(), ["apps/web/名字 1.txt"]);
+        // a message that is not in the command: the answer names the commit
+        commit(&b.dir, "b.txt", "vic's");
+        let hash = sh(&b.dir, &["rev-parse", "HEAD"]);
+        tell(&ran("git commit -F message", &format!("[main {}] b.txt", &hash[..7])));
+        tell(&ran("git commit -F message", &format!("[main {}] b.txt", &hash[..7])));
+        let mut both = changed();
+        both.sort();
+        assert_eq!(both, ["apps/web/b.txt", "apps/web/名字 1.txt"]);
+        // nothing of another time
+        commit(&b.dir, "late.txt", "x");
+        tell(&Ran { to: Ms(1000), ..ran("git commit -m late.txt", "") });
+        // the boss's commit written anew has the boss's file in it
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+        let amend = |message: &str| sh(&b.dir, &[&id[..], &["commit", "-q", "--amend", "-m", message]].concat());
+        amend("anew");
+        tell(&ran("git commit --amend -m anew", ""));
+        assert_eq!(changed().len(), 2);
+        // its own does not
+        commit(&b.dir, "c.txt", "vic's");
+        tell(&ran("git commit -m c.txt", ""));
+        std::fs::write(b.dir.join("d.txt"), "vic's").unwrap();
+        sh(&b.dir, &["add", "-A"]);
+        amend("c and d");
+        tell(&ran("git commit --amend -m 'c and d'", ""));
+        let mut all = changed();
+        all.sort();
+        assert_eq!(all, ["apps/web/b.txt", "apps/web/c.txt", "apps/web/d.txt", "apps/web/名字 1.txt"]);
+        // without git there is nothing to tell
+        let plain = bench(None);
+        let Who::Session(vic) = plain.moderator else { panic!() };
+        plain.pieces.committed(&plain.store, vic, &ran("git commit -m x", "")).unwrap();
     }
 
     #[test]

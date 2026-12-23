@@ -95,6 +95,31 @@ export interface Text {
     closeImage: string;
     meta: (n: number, time: string, section?: string | null) => string;
   };
+  /** What happened in a post while the boss was away. */
+  away: {
+    title: string;
+    fold: string;
+    unfold: string;
+    asks: string;
+    stopped: string;
+    solved: string;
+    joined: string;
+    did: (title: string) => string;
+    toMerge: (title: string) => string;
+    dropped: (title: string) => string;
+    committed: string;
+    moreFiles: (count: number) => string;
+    said: (count: number) => string;
+    names: (names: readonly string[]) => string;
+  };
+  usage: {
+    title: string;
+    total: (amount: string) => string;
+    reread: (amount: string) => string;
+    amount: (tokens: number) => string;
+    share: (share: number) => string;
+    parts: (read: string, wrote: string, reread: string) => string;
+  };
   notify: {
     asking: string;
     halted: string;
@@ -225,6 +250,34 @@ function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: 
     : `${stages.length} ${stages.length === 1 ? "piece" : "pieces"}: ${parts.join(", ")}`;
 }
 
+/** A count as people say it: 3200, 12.3 万, 1.2 亿; 3.2K, 1.2M. */
+function formatAmount(locale: Locale, count: number): string {
+  const steps: ReadonlyArray<readonly [number, string]> =
+    locale === "zh"
+      ? [
+          [1e8, " 亿"],
+          [1e4, " 万"],
+        ]
+      : [
+          [1e9, "B"],
+          [1e6, "M"],
+          [1e3, "K"],
+        ];
+  for (const [step, unit] of steps) {
+    // (what rounds up to the step is said in it)
+    if (count >= step * 0.9995) {
+      const n = count / step;
+      return `${n >= 99.95 ? Math.round(n) : Math.round(n * 10) / 10}${unit}`;
+    }
+  }
+  return String(count);
+}
+
+function formatShare(share: number): string {
+  const percent = Math.round(share * 100);
+  return percent === 0 && share > 0 ? "<1%" : `${percent}%`;
+}
+
 const WORK_STAGE_ZH: Record<WorkState, string> = {
   waiting: "等待",
   asking: "等你",
@@ -344,6 +397,30 @@ const ZH: Text = {
     fileTooLarge: "文件超过 100 MB",
     closeImage: "关闭大图",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("zh", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  away: {
+    title: "你不在的时候",
+    fold: "收起",
+    unfold: "展开",
+    asks: "等你回答",
+    stopped: "停下了，等你",
+    solved: "解决了这个帖子",
+    joined: "把这个帖子并入了另一帖",
+    did: (title) => `做完了「${title}」`,
+    toMerge: (title) => `做完了「${title}」，等合并`,
+    dropped: (title) => `「${title}」不做了`,
+    committed: "直接改了文件",
+    moreFiles: (count) => `还有 ${count} 个文件`,
+    said: (count) => `${count} 条新回复`,
+    names: (names) => names.join("、"),
+  },
+  usage: {
+    title: "用量",
+    total: (amount) => `一共 ${amount} token`,
+    reread: (amount) => `反复读旧内容的 ${amount} 没算进去，那部分便宜得多`,
+    amount: (tokens) => formatAmount("zh", tokens),
+    share: formatShare,
+    parts: (read, wrote, reread) => `新读 ${read} · 写出 ${wrote} · 另外反复读旧内容 ${reread}`,
   },
   notify: {
     asking: "等你回答",
@@ -502,6 +579,30 @@ const EN: Text = {
     fileTooLarge: "File is larger than 100 MB",
     closeImage: "Close image",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("en", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  away: {
+    title: "While you were away",
+    fold: "Fold",
+    unfold: "Show",
+    asks: "waits for your answer",
+    stopped: "Stopped, waits for you",
+    solved: "solved this post",
+    joined: "joined this post into another",
+    did: (title) => `finished “${title}”`,
+    toMerge: (title) => `finished “${title}”, to be merged`,
+    dropped: (title) => `“${title}” was dropped`,
+    committed: "changed files directly",
+    moreFiles: (count) => (count === 1 ? "1 more file" : `${count} more files`),
+    said: (count) => (count === 1 ? "1 new reply" : `${count} new replies`),
+    names: (names) => names.join(", "),
+  },
+  usage: {
+    title: "Usage",
+    total: (amount) => `${amount} tokens in all`,
+    reread: (amount) => `Without ${amount} of earlier text read again, which costs far less`,
+    amount: (tokens) => formatAmount("en", tokens),
+    share: formatShare,
+    parts: (read, wrote, reread) => `${read} read · ${wrote} written · besides, ${reread} read again`,
   },
   notify: {
     asking: "Waiting for your answer",

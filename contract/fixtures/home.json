@@ -236,7 +236,8 @@
           "waiting"
         ],
         "created_at": 1798005720000,
-        "active_at": 1798012920000
+        "active_at": 1798012920000,
+        "done_at": null
       },
       {
         "id": 2,
@@ -267,7 +268,8 @@
           "waiting"
         ],
         "created_at": 1798006620000,
-        "active_at": 1798012020000
+        "active_at": 1798012020000,
+        "done_at": null
       },
       {
         "id": 3,
@@ -302,7 +304,8 @@
           "doing"
         ],
         "created_at": 1798008120000,
-        "active_at": 1798013520000
+        "active_at": 1798013520000,
+        "done_at": null
       },
       {
         "id": 4,
@@ -335,7 +338,8 @@
           "waiting"
         ],
         "created_at": 1798006920000,
-        "active_at": 1798012320000
+        "active_at": 1798012320000,
+        "done_at": null
       },
       {
         "id": 5,
@@ -368,7 +372,8 @@
           "doing"
         ],
         "created_at": 1798001280000,
-        "active_at": 1798006680000
+        "active_at": 1798006680000,
+        "done_at": null
       },
       {
         "id": 6,
@@ -399,7 +404,8 @@
           "waiting"
         ],
         "created_at": 1797999000000,
-        "active_at": 1798004400000
+        "active_at": 1798004400000,
+        "done_at": null
       },
       {
         "id": 7,
@@ -426,7 +432,8 @@
         "working": [],
         "work": [],
         "created_at": 1798005600000,
-        "active_at": 1798011000000
+        "active_at": 1798011000000,
+        "done_at": 1798011000000
       },
       {
         "id": 8,
@@ -458,7 +465,8 @@
           "done"
         ],
         "created_at": 1797931800000,
-        "active_at": 1797937200000
+        "active_at": 1797937200000,
+        "done_at": 1797937200000
       },
       {
         "id": 9,
@@ -490,7 +498,8 @@
         ],
         "work": [],
         "created_at": 1798010700000,
-        "active_at": 1798012200000
+        "active_at": 1798012200000,
+        "done_at": null
       }
     ],
     "comment": [],

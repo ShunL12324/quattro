@@ -34,6 +34,7 @@ function makePost(overrides: Partial<Post> & { id: Id; n: number; state: PostSta
     work: [],
     created_at: 500,
     active_at: 1000,
+    done_at: null,
     ...overrides,
   };
 }
@@ -229,6 +230,15 @@ describe("useOpenedSeenAt", () => {
     probe.render(2);
     expect(probe.get()).toBe(5000);
     expect(seenSpy).toHaveBeenCalledTimes(3);
+    expect(seenSpy).toHaveBeenLastCalledWith(2);
+
+    // Something came on post 2 that is no `news`: the boss saw it, so leaving says so.
+    act(() => {
+      syncPosts(store, [makePost({ id: 2, n: 2, rev: 5, state: "doing", seen_at: 5000 })], false, 5);
+    });
+    expect(seenSpy).toHaveBeenCalledTimes(3);
+    probe.render(null);
+    expect(seenSpy).toHaveBeenCalledTimes(4);
     expect(seenSpy).toHaveBeenLastCalledWith(2);
   });
 });

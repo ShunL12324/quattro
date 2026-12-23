@@ -76,6 +76,7 @@ import {
   useWork,
   whyNot,
 } from "../hooks.tsx";
+import { AwayPanel, HEAD_ID, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
 import { Composer } from "./Composer.tsx";
 import {
   hasBranchChange,
@@ -281,7 +282,7 @@ function Stopped({ post, t }: { post: PostRowType; t: Text }) {
 
   return (
     <>
-      <p role="status">
+      <p role="status" id={STOPPED_ID}>
         {line}
         {quota && ` · ${t.stop.later}`} <Button onClick={handleResume}>{t.post.resume}</Button>
       </p>
@@ -1334,6 +1335,7 @@ function PostContent({
                 />
               </SideSection>
             )}
+            <UsageSection postId={postId} memberById={memberById} t={t} />
             {hasRelated && (
               <SideSection title={t.post.related}>
                 {post.origin && (
@@ -1365,7 +1367,9 @@ function PostContent({
           </>
         }
       >
+        <AwayPanel post={post} openedSeenAt={openedSeenAt} memberById={memberById} t={t} />
         <PostHead
+          id={HEAD_ID}
           title={postHeadTitle(post)}
           meta={t.post.meta(
             post.n,

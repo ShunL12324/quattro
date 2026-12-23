@@ -116,6 +116,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         error: null,
         created_at: now,
         active_at: now,
+        done_at: req.origin ? null : now,
       };
       store.applySync({
         db: "fixture",
@@ -353,6 +354,7 @@ describe("Home and Post pages (Step 3)", () => {
         error: null,
         created_at: 1797900000000 - i * 60000,
         active_at: 1797900000000 - i * 60000,
+        done_at: 1797900000000 - i * 60000,
       });
     }
     store.applySync(base);
@@ -781,6 +783,8 @@ describe("Home and Post pages (Step 3)", () => {
         after: [],
         state: "done",
         result: "做完了",
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       },
@@ -794,6 +798,8 @@ describe("Home and Post pages (Step 3)", () => {
         after: [],
         state: "doing",
         result: null,
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       },
@@ -812,7 +818,7 @@ describe("Home and Post pages (Step 3)", () => {
       );
     });
 
-    const articleChildren = [...host.querySelectorAll("[data-post] > article > :not(header):not([data-writer])")];
+    const articleChildren = [...host.querySelectorAll("[data-post] > article > :not(header, .away, [data-writer])")];
     expect(articleChildren.map((el) => el.tagName)).toEqual(["UL", "SECTION", "UL", "SECTION"]);
     expect([...articleChildren[0].querySelectorAll(":scope > li > article")].map((el) => el.id)).toEqual(["c1"]);
     expect(articleChildren[1].getAttribute("data-open")).toBe("false");
@@ -915,6 +921,8 @@ describe("Home and Post pages (Step 3)", () => {
               after: [],
               state: "doing",
               result: null,
+              done_at: null,
+              dropped: false,
               last: null,
               branch: null,
             },
@@ -975,6 +983,8 @@ describe("Home and Post pages (Step 3)", () => {
         after: [],
         state: w === 0 ? "doing" : "done",
         result: w === 0 ? null : `完成 ${w + 1}`,
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       });
