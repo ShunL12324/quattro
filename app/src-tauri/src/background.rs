@@ -1,0 +1,143 @@
+//! Keep the main webview and its post subscription alive when the window closes.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tauri::{AppHandle, Manager, Window, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+
+use super::data_dir;
+
+enum Hint {
+    First,
+    Showing,
+    Seen,
+}
+
+struct CloseHint {
+    marker: Option<PathBuf>,
+    state: Mutex<Hint>,
+}
+
+impl CloseHint {
+    fn load(dir: Option<PathBuf>) -> Self {
+        let marker = dir.map(|d| d.join("window-close-hint-seen"));
+        let seen = marker.as_ref().is_some_and(|p| p.is_file());
+        Self { marker, state: Mutex::new(if seen { Hint::Seen } else { Hint::First }) }
+    }
+
+    fn acknowledge(&self) {
+        if let Some(path) = &self.marker
+            && let Some(dir) = path.parent()
+            && std::fs::create_dir_all(dir).is_ok()
+        {
+            let _ = std::fs::write(path, []);
+        }
+        *self.state.lock().unwrap() = Hint::Seen;
+    }
+}
+
+fn chinese() -> bool {
+    sys_locale::get_locale().is_some_and(|l| l.to_ascii_lowercase().starts_with("zh"))
+}
+
+pub fn install(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(windows)]
+    install_tray(app)?;
+    #[cfg(target_os = "macos")]
+    app.on_menu_event(|app, event| {
+        if matches!(event.id().as_ref(), "settings" | "new-post") {
+            super::show_main(app);
+        }
+    });
+    app.manage(CloseHint::load(data_dir().ok()));
+    Ok(())
+}
+
+#[cfg(windows)]
+fn install_tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    let (open, quit) = if chinese() {
+        ("打开 Quattro Next", "退出 Quattro Next（成员继续工作）")
+    } else {
+        ("Open Quattro Next", "Quit Quattro Next (members keep working)")
+    };
+    let open = MenuItem::with_id(app, "tray-open", open, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", quit, true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    TrayIconBuilder::new()
+        .icon(app.default_window_icon().expect("bundled app icon").clone())
+        .tooltip("Quattro Next")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray-open" => super::show_main(app),
+            "tray-quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|icon, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                super::show_main(icon.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else { return };
+    if window.label() != "main" {
+        return;
+    }
+    api.prevent_close();
+    let hint = window.state::<CloseHint>();
+    let mut state = hint.state.lock().unwrap();
+    match *state {
+        Hint::Seen => {
+            drop(state);
+            let _ = window.hide();
+        }
+        Hint::Showing => {}
+        Hint::First => {
+            *state = Hint::Showing;
+            drop(state);
+            let message = match (cfg!(windows), chinese()) {
+                (true, true) => {
+                    "窗口将收进系统托盘。成员会继续工作，你仍会收到已开启的通知。点击托盘图标可重新打开窗口。"
+                }
+                (true, false) => {
+                    "Quattro Next will stay in the system tray. Members keep working and your enabled notifications continue. Click the tray icon to reopen the window."
+                }
+                (false, true) => {
+                    "关窗后，成员会继续工作，你仍会收到已开启的通知。点击程序坞中的 Quattro Next 可重新打开窗口。"
+                }
+                (false, false) => {
+                    "Members keep working and your enabled notifications continue after you close the window. Click Quattro Next in the Dock to reopen it."
+                }
+            };
+            let main = window.clone();
+            window.dialog().message(message).title("Quattro Next").parent(window).show(move |_| {
+                main.state::<CloseHint>().acknowledge();
+                let _ = main.hide();
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_close_hint_is_remembered_across_launches() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = || CloseHint::load(Some(dir.path().join("profile")));
+        let first = load();
+        assert!(matches!(*first.state.lock().unwrap(), Hint::First));
+        first.acknowledge();
+        assert!(matches!(*first.state.lock().unwrap(), Hint::Seen));
+        assert!(matches!(*load().state.lock().unwrap(), Hint::Seen));
+    }
+}

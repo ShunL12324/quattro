@@ -24,7 +24,7 @@ Quattro Next 是一个论坛：你一帖说一件事，每帖有一位版主负�
 - **断网或额度用完：** 不用管。帖子留在 **进行中**，写着几点再试，恢复后自己接着做：断网时隔一会儿试一次，间隔逐渐拉长，最长约 10 分钟；额度用完就等到恢复的时间再试。不想等，在帖子里点 **现在就试**。如果引擎没说额度几点恢复，或者是别的错误连着两次，帖子才会停下，排到 **等你** 里，要你点 **继续**。
 - **成员：** 每帖的版主自动到位，缺人手时版主会自己找帮手。想让谁一直在，点左侧 **成员 → 添加成员**，写明负责什么，再选引擎和模型。
 
-关掉窗口，成员仍会继续干活。
+关掉窗口不会退出应用：它收在系统托盘里（macOS 在程序坞里），成员继续干活，通知照常。要退出，右键点托盘图标；macOS 按 ⌘Q。
 
 ## 额度：一个人做，还是分给几个人
 
@@ -45,7 +45,7 @@ Quattro Next 是一个论坛：你一帖说一件事，每帖有一位版主负�
 
 恢复会回到备份那一刻：之后写的帖子和评论不在里面。附件和没做完的改动也不在备份里，所以 `files` 和 `work` 要留在原处。
 
-1. 把进行中的帖子都停下，关掉窗口，再结束后台程序，它不会随窗口退出。
+1. 把进行中的帖子都停下，退出应用（右键点托盘图标；macOS 按 ⌘Q），再结束后台程序，它不会随应用退出。
    - Windows（PowerShell）：`Get-Process quattro | Where-Object Path -like "$HOME\.quattro-forum\*" | Stop-Process`
    - macOS（终端）：`pkill -f .quattro-forum/bin/quattro`
 2. 在 `~/.quattro-forum` 外面新建一个空文件夹。把所有备份**复制**进去，再把 `quattro.db` **移**进去，`quattro.db-wal`、`quattro.db-shm`、`quattro.db-journal` 有的话也一起移走。这四个一个都别留下：旧日志和恢复的备份放在一起，内容可能错乱，而且不会报错。
@@ -57,8 +57,8 @@ Quattro Next 是一个论坛：你一帖说一件事，每帖有一位版主负�
 
 ## 卸载
 
-1. 把进行中的帖子都停下，关掉窗口。
-2. 结束后台程序，它不会随窗口退出。
+1. 把进行中的帖子都停下，退出应用（右键点托盘图标；macOS 按 ⌘Q）。
+2. 结束后台程序，它不会随应用退出。
    - Windows（PowerShell）：`Get-Process quattro | Where-Object Path -like "$HOME\.quattro-forum\*" | Stop-Process`
    - macOS（终端）：`pkill -f .quattro-forum/bin/quattro`
 3. Windows 在 **系统设置 → 应用** 里卸载 Quattro Next；macOS 把它从“应用程序”移到废纸篓。

@@ -20,6 +20,8 @@ use serde::Serialize;
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
+#[cfg(any(windows, target_os = "macos"))]
+mod background;
 mod clipboard;
 mod notify;
 
@@ -408,18 +410,45 @@ async fn open_file(app: tauri::AppHandle, file_id: u64, name: String) -> Result<
     Ok(shown)
 }
 
+fn show_main(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let context = {
+        let mut context = context;
+        if let Some((project, post)) = std::env::args_os().nth(1).and_then(|a| notify::linked_post(a.to_str()?))
+            && let Some(main) = context.config_mut().app.windows.iter_mut().find(|w| w.label == "main")
+        {
+            main.url = tauri::WebviewUrl::App(format!("{project}/{post}").into());
+        }
+        context
+    };
+    let builder = tauri::Builder::default();
+    #[cfg(any(windows, target_os = "macos"))]
+    let builder = builder.on_window_event(background::on_window_event);
+    builder
         .setup(|app| {
+            #[cfg(any(windows, target_os = "macos"))]
+            background::install(app.handle())?;
             notify::install(app.handle());
             Ok(())
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+            #[cfg(windows)]
+            if let Some((project, post)) = _args.get(1).and_then(|arg| notify::linked_post(arg)) {
+                return notify::activate_post(app, project, post);
             }
+            show_main(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         // (links in texts open in the browser: its script takes clicks on `target="_blank"`)
@@ -430,8 +459,14 @@ pub fn run() {
             notify::send_notification,
             open_file,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Quattro Next");
+        .build(context)
+        .expect("error while building Quattro Next")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
+                show_main(_app);
+            }
+        });
 }
 
 #[cfg(test)]
