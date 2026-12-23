@@ -5,12 +5,15 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
 #[cfg(not(windows))]
 use std::{
     io::{BufRead, BufReader},
     process::{Command, Stdio},
-    time::Duration,
 };
+use tokio::sync::Mutex;
+use tokio::time::Instant;
 
 #[cfg(not(windows))]
 use anyhow::{Context, Result, bail};
@@ -22,10 +25,28 @@ const SHELL_TIMEOUT: Duration = Duration::from_secs(8);
 #[cfg(not(windows))]
 const MARK: &str = "__QUATTRO_ENV__";
 
-/// Found out once.
-pub async fn user() -> &'static OsString {
-    static PATH: tokio::sync::OnceCell<OsString> = tokio::sync::OnceCell::const_new();
-    PATH.get_or_init(|| async { tokio::task::spawn_blocking(compute).await.unwrap_or_default() }).await
+/// A short grace period lets simultaneous engine checks share one shell or registry read.
+const FRESH: Duration = Duration::from_secs(10);
+
+pub async fn user(program: &str) -> OsString {
+    static PATH: Mutex<Option<(Instant, OsString)>> = Mutex::const_new(None);
+    user_path(&PATH, program, || async { tokio::task::spawn_blocking(compute).await.unwrap_or_default() }).await
+}
+
+async fn user_path(
+    cache: &Mutex<Option<(Instant, OsString)>>,
+    program: &str,
+    compute: impl AsyncFnOnce() -> OsString,
+) -> OsString {
+    let mut cached = cache.lock().await;
+    if let Some((at, path)) = &*cached
+        && (at.elapsed() < FRESH || find(program, path).is_some())
+    {
+        return path.clone();
+    }
+    let path = compute().await;
+    *cached = Some((Instant::now(), path.clone()));
+    path
 }
 
 /// Can take seconds: not on the async runtime.
@@ -73,7 +94,7 @@ fn merge(shell: Option<&OsStr>, current: Option<&OsStr>, extra: &[PathBuf]) -> O
 }
 
 /// Where CLIs are commonly installed on macOS and Linux, for when the login shell does not tell.
-#[cfg(not(windows))]
+#[cfg(any(not(windows), test))]
 fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> =
         ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"]
@@ -82,11 +103,40 @@ fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
             .collect();
     if let Some(home) = home {
         // ~/.local/bin: the codex, agy and claude installers; then npm, bun, volta, cargo
-        for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin", ".cargo/bin", "bin"] {
+        for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin", ".cargo/bin", "bin", ".claude/local"] {
             dirs.push(home.join(d));
+        }
+        let env_dir = |key| std::env::var_os(key).map(PathBuf::from).filter(|dir| dir.is_absolute());
+        let data = env_dir("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
+        for root in env_dir("PNPM_HOME").into_iter().chain([home.join("Library/pnpm"), data.join("pnpm")]) {
+            dirs.extend([root.join("bin"), root]);
+        }
+        for root in env_dir("NVM_DIR")
+            .into_iter()
+            .chain(env_dir("XDG_CONFIG_HOME").map(|dir| dir.join("nvm")))
+            .chain([home.join(".nvm")])
+        {
+            version_bins(&mut dirs, &root.join("versions/node"), "bin");
+        }
+        for root in env_dir("FNM_DIR").into_iter().chain([
+            data.join("fnm"),
+            home.join(".fnm"),
+            home.join("Library/Application Support/fnm"),
+        ]) {
+            version_bins(&mut dirs, &root.join("node-versions"), "installation/bin");
         }
     }
     dirs
+}
+
+/// Only inspect the version directories immediately below a manager's root.
+#[cfg(any(not(windows), test))]
+fn version_bins(dirs: &mut Vec<PathBuf>, versions: &Path, suffix: &str) {
+    let Ok(entries) = std::fs::read_dir(versions) else { return };
+    let mut bins: Vec<_> =
+        entries.flatten().map(|entry| entry.path().join(suffix)).filter(|bin| bin.is_dir()).collect();
+    bins.sort();
+    dirs.extend(bins);
 }
 
 /// PATH as the user's interactive login shell sets it (`.zprofile`, `.zshrc`, `.bash_profile`, ...).
@@ -232,6 +282,46 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         assert_eq!(find("tool", dir.path().as_os_str()), Some(file));
         assert_eq!(find("other", dir.path().as_os_str()), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_missing_program_is_found_after_installation_in_a_new_path() {
+        let home = tempfile::tempdir().unwrap();
+        let original = home.path().join("old");
+        let installed = home.path().join("new");
+        let cache = Mutex::new(None);
+        let path = user_path(&cache, "codex", async || original.into_os_string()).await;
+        assert!(find("codex", &path).is_none());
+
+        std::fs::create_dir(&installed).unwrap();
+        let exe = installed.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
+        std::fs::write(&exe, "").unwrap();
+        tokio::time::advance(FRESH).await;
+        let path = user_path(&cache, "codex", async || installed.into_os_string()).await;
+        assert_eq!(find("codex", &path), Some(exe));
+        tokio::time::advance(FRESH).await;
+        assert_eq!(user_path(&cache, "codex", async || panic!("already on PATH")).await, path);
+    }
+
+    #[test]
+    fn unix_installs_are_found_without_a_shell_path() {
+        let home = tempfile::tempdir().unwrap();
+        for folder in [
+            ".nvm/versions/node/v22.1.0/bin",
+            "Library/Application Support/fnm/node-versions/v22.1.0/installation/bin",
+            "Library/pnpm",
+            "Library/pnpm/bin",
+            ".claude/local",
+        ] {
+            let dir = home.path().join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            let tool = "quattro-install-path-test";
+            let exe = dir.join(tool).with_extension(if cfg!(windows) { "cmd" } else { "" });
+            std::fs::write(&exe, "").unwrap();
+            let path = merge(None, None, &install_dirs(Some(home.path())));
+            assert_eq!(find(tool, &path), Some(exe.clone()), "{folder}");
+            std::fs::remove_file(exe).unwrap();
+        }
     }
 
     /// Whatever rc files print around it is left out.
