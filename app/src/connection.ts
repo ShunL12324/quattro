@@ -19,6 +19,7 @@ import {
 } from "@quattro/contract";
 
 import { type Store } from "./store.ts";
+import { getText } from "./text.ts";
 
 export interface SaveMemberInput {
   project: Id;
@@ -108,7 +109,7 @@ export async function defaultPickFolder(): Promise<string | null> {
     return typeof picked === "string" ? picked : null;
   }
   if (typeof window !== "undefined") {
-    const entered = window.prompt("Project folder path");
+    const entered = window.prompt(getText().empty.folderPath);
     return entered?.trim() || null;
   }
   return null;
