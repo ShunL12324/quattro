@@ -207,6 +207,13 @@ where
         while Instant::now() < quit_deadline && probe(&existing) {
             std::thread::sleep(Duration::from_millis(100));
         }
+        if probe(&existing) {
+            return Err(format!(
+                "previous quattro core ({}) did not exit within {}s",
+                existing.version,
+                QUIT_WAIT.as_secs()
+            ));
+        }
     }
 
     let mut child = spawn(dir)?;
@@ -219,9 +226,10 @@ where
             return Ok(CoreTarget { url: core.url, token: core.token });
         }
         if let Ok(Some(status)) = child.try_wait() {
-            // A second core for the same folder exits 0 and leaves the first running.
+            // A second core of the same version for the same folder exits 0 and leaves the first running.
             if status.success()
                 && let Some(core) = read_core(dir)
+                && core.version == expected_version
                 && probe(&core)
             {
                 return Ok(CoreTarget { url: core.url, token: core.token });

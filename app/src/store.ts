@@ -50,6 +50,8 @@ export interface CommentIndex {
   readonly parentOf: ReadonlyMap<Id, Id | null>;
   readonly childrenByParent: ReadonlyMap<Id | null, readonly Id[]>;
   readonly latestByAuthor: ReadonlyMap<Id, Id>;
+  /** Comments written by the boss (`author === null`), in id order. */
+  readonly bossCommentIds: readonly Id[];
 }
 
 export type TableName = "project" | "member" | "post" | "comment" | "work" | "session";
@@ -69,6 +71,7 @@ const EMPTY_COMMENT_INDEX: CommentIndex = Object.freeze({
   parentOf: new Map<Id, Id | null>(),
   childrenByParent: new Map<Id | null, readonly Id[]>(),
   latestByAuthor: new Map<Id, Id>(),
+  bossCommentIds: EMPTY_IDS,
 });
 
 function emit(set: Set<Listener> | undefined) {
@@ -247,13 +250,21 @@ export class Store {
         const ids: Id[] = [];
         const parentOf = new Map<Id, Id | null>();
         const latestByAuthor = new Map<Id, Id>();
+        const bossCommentIds: Id[] = [];
         const childrenByParent = this.getPostChildrenMap(postId);
         for (const c of list) {
           ids.push(c.id);
           parentOf.set(c.id, c.parent);
           if (c.author !== null) latestByAuthor.set(c.author, c.id);
+          else bossCommentIds.push(c.id);
         }
-        cached = { ids, parentOf, childrenByParent, latestByAuthor };
+        cached = {
+          ids,
+          parentOf,
+          childrenByParent,
+          latestByAuthor,
+          bossCommentIds: bossCommentIds.length ? bossCommentIds : EMPTY_IDS,
+        };
       }
       this.postCommentIndexCache.set(postId, cached);
     }
