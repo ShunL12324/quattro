@@ -319,7 +319,76 @@ fn fetch_core_file(core: &Core, file_id: u64, name: &str, dir: &Path) -> Result<
     unreachable!()
 }
 
-/// Fetches a non-image attachment from the active local core and opens it with the computer's default app.
+/// Whether the saved attachment's extension marks an executable, installer, script, or shortcut
+/// that must be revealed in its folder instead of launched directly when clicked.
+fn is_executable_attachment(path: &Path) -> bool {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "exe"
+            | "msi"
+            | "msp"
+            | "msu"
+            | "com"
+            | "scr"
+            | "pif"
+            | "cpl"
+            | "dll"
+            | "bat"
+            | "cmd"
+            | "ps1"
+            | "psm1"
+            | "psd1"
+            | "vbs"
+            | "vbe"
+            | "js"
+            | "jse"
+            | "wsf"
+            | "wsh"
+            | "hta"
+            | "lnk"
+            | "url"
+            | "reg"
+            | "inf"
+            | "msc"
+            | "jar"
+            | "appx"
+            | "msix"
+            | "app"
+            | "command"
+            | "pkg"
+            | "mpkg"
+            | "dmg"
+            | "action"
+            | "workflow"
+            | "scpt"
+            | "applescript"
+            | "terminal"
+            | "tool"
+            | "osx"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "csh"
+            | "ksh"
+            | "fish"
+            | "py"
+            | "pyw"
+            | "rb"
+            | "pl"
+            | "php"
+            | "run"
+            | "bin"
+            | "elf"
+            | "appimage"
+            | "desktop"
+    )
+}
+
+/// Fetches a non-image attachment from the active local core and opens it with the computer's default
+/// app — or reveals it in its folder without running it when the final filename is a program/script.
 #[tauri::command]
 async fn open_file(app: tauri::AppHandle, file_id: u64, name: String) -> Result<String, String> {
     let path = tauri::async_runtime::spawn_blocking(move || {
@@ -331,7 +400,11 @@ async fn open_file(app: tauri::AppHandle, file_id: u64, name: String) -> Result<
     .await
     .map_err(|e| e.to_string())??;
     let shown = path.to_string_lossy().into_owned();
-    app.opener().open_path(&shown, None::<&str>).map_err(|e| e.to_string())?;
+    if is_executable_attachment(&path) {
+        app.opener().reveal_item_in_dir(&path).map_err(|e| e.to_string())?;
+    } else {
+        app.opener().open_path(&shown, None::<&str>).map_err(|e| e.to_string())?;
+    }
     Ok(shown)
 }
 
@@ -588,5 +661,34 @@ mod tests {
         let bad =
             Core { url: "http://example.com:8080".into(), token: "tok-f".into(), version: "0.2.0".into(), pid: 1 };
         assert!(fetch_core_file(&bad, 7, "a.txt", dir.path()).is_err());
+    }
+
+    #[test]
+    fn executable_attachments_are_revealed_not_run() {
+        for risky in [
+            "setup.exe",
+            "SETUP.EXE",
+            "setup (2).exe",
+            "installer.msi",
+            "run.bat",
+            "run.cmd",
+            "script.ps1",
+            "macro.vbs",
+            "app.js",
+            "shortcut.lnk",
+            "tweaks.reg",
+            "Quattro.app",
+            "start.command",
+            "install.pkg",
+            "disk.dmg",
+            "deploy.sh",
+            "tool.py",
+        ] {
+            assert!(is_executable_attachment(Path::new(risky)), "expected {risky} to be revealed, not run");
+        }
+
+        for safe in ["report.pdf", "photo.png", "notes.txt", "README", "spec.md", "data.json", "archive.zip"] {
+            assert!(!is_executable_attachment(Path::new(safe)), "expected {safe} to open directly");
+        }
     }
 }
