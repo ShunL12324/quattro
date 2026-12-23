@@ -38,8 +38,8 @@ const out = path.resolve(arg("--out") ?? path.join(os.tmpdir(), "quattro-next-la
 const only = arg("--only");
 
 const CONFIGS = [
-  { w: 1440, h: 900 },
-  { w: 960, h: 600 },
+  { w: 1440, h: 900, theme: "light" },
+  { w: 960, h: 600, theme: "dark" },
 ];
 
 const freePort = () =>
@@ -152,6 +152,7 @@ try {
     const fake = await serve({ fixture: "post", pace: 40 });
     const ctx = await browser.newContext({
       viewport: { width: cfg.w, height: cfg.h },
+      colorScheme: cfg.theme,
       deviceScaleFactor: 1,
       locale: "zh-CN",
     });
