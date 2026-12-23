@@ -33,19 +33,25 @@ Claude Opus 5.6, one run each, at most two at a time, on a computer that others 
 say nothing. "Next 0.2.0" is step 1, where the moderator does everything itself. "Next 0.3.0" is step 2, which can split
 a post; **it split none of the four.**
 
-| Run                 | Minutes | New input |    Cached |  Output |  Priced | Hidden checks | Answered | After (s)  |
-| ------------------- | ------: | --------: | --------: | ------: | ------: | ------------- | -------- | ---------- |
-| 1, alone            |     0.7 |    46,571 |   104,632 |   2,244 | 109,586 | 3/3           |          |            |
-| 1, with Next 0.2.0  |     1.4 |    38,707 |   345,913 |   4,806 | 118,724 | 3/3           |          |            |
-| 1, with Next 0.3.0  |     0.7 |    33,981 |   188,759 |   2,860 |  91,690 | 3/3           |          |            |
-| 2, alone            |     4.6 |    93,220 |   465,010 |  25,511 | 337,228 | 44/44         |          |            |
-| 2, with Next 0.3.0  |     3.7 |    69,039 |   475,155 |  24,972 | 286,681 | 44/44         |          |            |
-| 3, alone            |     2.6 |    37,428 |   272,514 |   9,871 | 137,819 | 5/5           | 1/2      | never, 64  |
-| 3, with Next 0.3.0  |     2.9 |    53,457 |   470,393 |  12,190 | 191,367 | 5/5           | 2/2      | 66, 78     |
-| 4, alone            |    18.2 |   163,180 | 1,543,479 | 116,496 | 985,982 | 85/85         | 1/2      | never, 329 |
-| 4, with Next 0.3.0* |    17.6 |   169,066 | 1,376,003 | 117,551 | 994,665 | 85/85         | 2/2      | 580, 876   |
+| Run                 | Minutes | New input |    Cached |  Output |    Priced | Hidden checks | Answered | After (s)  |
+| ------------------- | ------: | --------: | --------: | ------: | --------: | ------------- | -------- | ---------- |
+| 1, alone            |     0.7 |    46,571 |   104,632 |   2,244 |   109,586 | 3/3           |          |            |
+| 1, with Next 0.2.0  |     1.4 |    38,707 |   345,913 |   4,806 |   118,724 | 3/3           |          |            |
+| 1, with Next 0.3.0  |     0.7 |    33,981 |   188,759 |   2,860 |    91,690 | 3/3           |          |            |
+| 2, alone            |     4.6 |    93,220 |   465,010 |  25,511 |   337,228 | 44/44         |          |            |
+| 2, with Next 0.3.0  |     3.7 |    69,039 |   475,155 |  24,972 |   286,681 | 44/44         |          |            |
+| 3, alone            |     2.6 |    37,428 |   272,514 |   9,871 |   137,819 | 5/5           | 1/2      | never, 64  |
+| 3, with Next 0.3.0  |     2.9 |    53,457 |   470,393 |  12,190 |   191,367 | 5/5           | 2/2      | 66, 78     |
+| 4, alone            |    18.2 |   163,180 | 1,543,479 | 116,496 |   985,982 | 85/85         | 1/2      | never, 329 |
+| 4, with Next 0.3.0* |    17.6 |   169,066 | 1,376,003 | 117,551 |   994,665 | 85/85         | 2/2      | 580, 876   |
+| 4, with Next 0.4.0† |    36.9 |   576,088 | 9,016,972 | 281,691 | 3,011,251 | 85/85         | 2/2      | 10, 5      |
 
 `pnpm check` passed and nobody asked the boss anything in all of them.
 
 \* Its core was stopped by mistake after 11 minutes and started again about two minutes later. The session worked on
 meanwhile, so the numbers should be close, but measure it again.
+
+† The first one that was split: five pieces, four at once, given out after 0.8 minutes. About ten minutes were lost to the
+model's service (an answer that stopped, then a session that did not come up), so some 27 minutes without them: still
+slower than one session, at three times the price. The slowest of the four parts took 18 minutes with its review, as
+long as one session needs for everything; each owner tests and measures far more than one session does.
