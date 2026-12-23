@@ -1,0 +1,144 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe as group, expect, it } from "vitest";
+import { chart, ticks } from "./chart.ts";
+import { calculate, FormulaError, references } from "./formula.ts";
+import { describe, occurrences, parseRepeat, RepeatError } from "./repeat.ts";
+import { columnTypes, CsvError, CsvReader, parseCsv, toCsv, toNumber } from "./table.ts";
+
+const took = (f: () => void) => { const t = performance.now(); f(); return performance.now() - t; };
+const caught = (f: () => unknown): any => { try { f(); } catch (e) { return e; } return null; };
+let tmp = "";
+beforeAll(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bench5-")); });
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+group("table", () => {
+  it("reads quotes, breaks and separators", () => {
+    expect(parseCsv('\uFEFFa,"b,1"\r\n"c ""x""\ny",d\r')).toEqual([["a", "b,1"], ['c "x"\ny', "d"]]);
+    expect(parseCsv('"a,b,c";d\n1;2')).toEqual([["a,b,c", "d"], ["1", "2"]]);
+    expect(parseCsv("a|b\n")).toEqual([["a", "b"]]);
+    expect(parseCsv("")).toEqual([]);
+    expect(parseCsv("a,b;c;d", { separator: "," })).toEqual([["a", "b;c;d"]]);
+  });
+  it("tells where a quote was left open", () => {
+    const e = caught(() => parseCsv('a,b\nc,"d\ne\n'));
+    expect(e).toBeInstanceOf(CsvError); expect(e.line).toBe(2);
+  });
+  it("writes what it reads", () => {
+    const rows = [["a", 'b"c', "d\ne"], ["", "x;y", " z "], [""]];
+    for (const s of [",", ";", "\t", "|"]) expect(parseCsv(toCsv(rows, s), { separator: s })).toEqual(rows);
+    expect(toCsv([["a", "b c"], [""]])).toBe('a,b c\r\n""\r\n');
+  });
+  it("reads in pieces, wherever they are cut", () => {
+    const text = '\uFEFFn;"m;m"\r\n"1\r\n""2""";3\r\r\n中;文\n'; const all = parseCsv(text);
+    for (let i = 0; i <= text.length; i++) for (let j = i; j <= text.length; j++) {
+      const r = new CsvReader(); expect([...r.push(text.slice(0, i)), ...r.push(text.slice(i, j)), ...r.push(text.slice(j)), ...r.end()]).toEqual(all);
+    }
+  });
+  it("is quick", () => {
+    const part = '2026-12-24,"1,234.5",some words here,"he said ""no"""\r\n'.repeat(1200).slice(0, 65536); let n = 0;
+    expect(took(() => { const r = new CsvReader(); for (let i = 0; i < 480; i++) n += r.push(part).length; n += caught(() => r.end()) ? 0 : 1; })).toBeLessThan(6000);
+    expect(n).toBeGreaterThan(1000);
+  }, 20000);
+  it("knows types and numbers", () => {
+    expect(columnTypes([["a", "b", "c", "d", "e"], ["1,234.5", "2026-12-24", "x", "", "2026-02-30"], ["-3%", "2026/1/2".replace("1/2", "01/02"), "1", "", "2026-02-01"]])).toEqual(["number", "date", "text", "text", "text"]);
+    expect(["1,234.5", "12%", "-3", "+4", "1,23", "12a", ""].map(toNumber)).toEqual([1234.5, 0.12, -3, 4, null, null, null]);
+  });
+});
+
+group("formula", () => {
+  it("keeps the order", () => {
+    const all: [string, number][] = [["=1+2*3", 7], ["-2^2", -4], ["2^-1", 0.5], ["2^3^2", 512], ["7%3", 1], ["50%", 0.5], ["(20+30)%*4", 2], ["1<2", 1], ["2<>2", 0], ["3>=3=1", 1], ["--3", 3], ["10-4-3", 3]];
+    for (const [t, n] of all) expect(calculate(t), t).toBeCloseTo(n, 10);
+  });
+  it("has functions and names", () => {
+    const n = { 花费: [1, 2, 3, 10], "每月 花费": 5, a_1: 2 };
+    const all: [string, number][] = [["SUM(花费)", 16], ["avg(花费, 4)", 4], ["median(花费)", 2.5], ["count(花费, 1)", 5], ["[每月 花费]*a_1", 10], ["round(-2.5)", -3], ["round(1.005,2)", 1.01], ["if(1>2, 1/0, 7)", 7], ["max(花费)-min(花费)", 9], ["sqrt(abs(-9))", 3]];
+    for (const [t, x] of all) expect(calculate(t, n), t).toBe(x);
+    expect(references("sum(花费)+[每月 花费]*a_1-花费")).toEqual(["花费", "每月 花费", "a_1"]);
+  });
+  it("tells which character", () => {
+    const all: [string, number][] = [["", 1], ["1+", 3], ["😀", 1], ["1/0", 2], ["1+nope", 3], ["2 $ 3", 3]];
+    for (const [t, at] of all) { const e = caught(() => calculate(t)); expect(e, t).toBeInstanceOf(FormulaError); expect(typeof e.at).toBe("number"); if (t !== "1/0" && t !== "1+") expect(e.at, t).toBe(at); expect(e.message).toMatch(/[\u4e00-\u9fff]/); }
+    expect(caught(() => calculate('[😀]+x', { "😀": 1 })).at).toBe(5);
+    expect(caught(() => calculate("(1+2"))).toBeInstanceOf(FormulaError);
+    expect(caught(() => calculate("constructor"))).toBeInstanceOf(FormulaError);
+    expect(caught(() => calculate("10^400"))).toBeInstanceOf(FormulaError);
+  });
+  it("does not run out of stack", () => {
+    const n = 50000;
+    expect(took(() => expect(calculate("(".repeat(n) + "1" + ")".repeat(n))).toBe(1))).toBeLessThan(2000);
+    expect(took(() => expect(calculate("1+".repeat(n) + "1")).toBe(n + 1))).toBeLessThan(2000);
+    expect(took(() => expect(calculate("-".repeat(n) + "1")).toBe(1))).toBeLessThan(2000);
+  });
+});
+
+group("repeat", () => {
+  const on = (t: string, start: string, from: string, to: string) => occurrences(parseRepeat(t), start, from, to);
+  it("reads both languages the same", () => {
+    const pairs = [["每天", "every day"], ["每 3 天", "every 3 days"], ["每周一、三、五", "every Mon, Wed and Fri"], ["每两周的周二", "every 2 weeks on Tue"], ["每月 15 日", "monthly on the 15th"], ["每月最后一天", "monthly on the last day"], ["每月第二个周二", "monthly on the 2nd Tue"], ["每月最后一个周五", "monthly on the last Fri"], ["每年 2 月 29 日", "yearly on Feb 29"], ["工作日", "weekdays"], ["每天，共 10 次", "every day, 10 times"], ["每月三十一日，到 2027-01-31", "Monthly on the 31st, until 2027-01-31"]];
+    for (const [zh, en] of pairs) { const r = parseRepeat(zh!); expect(parseRepeat(en!), en).toEqual(r); for (const l of ["zh", "en"] as const) expect(parseRepeat(describe(r, l)), describe(r, l)).toEqual(r); expect(JSON.parse(JSON.stringify(r))).toEqual(r); }
+    expect(caught(() => parseRepeat("有空的时候"))).toBeInstanceOf(RepeatError);
+    expect(caught(() => parseRepeat("every 0 days"))).toBeInstanceOf(RepeatError);
+  });
+  it("finds the days", () => {
+    expect(on("每 3 天", "2026-12-01", "2026-12-05", "2026-12-12")).toEqual(["2026-12-07", "2026-12-10"]);
+    expect(on("每两周的周二", "2026-12-24", "2026-12-01", "2027-01-31")).toEqual(["2027-01-05", "2027-01-19"]);
+    expect(on("每月 31 日", "2026-01-01", "2026-03-01", "2026-06-30")).toEqual(["2026-03-31", "2026-05-31"]);
+    expect(on("每月第二个周二", "2026-12-01", "2026-12-01", "2027-01-31")).toEqual(["2026-12-08", "2027-01-12"]);
+    expect(on("每月最后一个周五", "2026-12-01", "2026-12-01", "2027-01-31")).toEqual(["2026-12-25", "2027-01-29"]);
+    expect(on("每年 2 月 29 日", "2026-01-01", "2026-01-01", "2033-01-01")).toEqual(["2028-02-29", "2032-02-29"]);
+    expect(on("每周一、三，共 3 次", "2026-12-24", "2026-12-29", "2027-12-31")).toEqual(["2026-12-30", "2027-01-04"]);
+    expect(on("工作日，到 2026-12-28", "2026-12-24", "2026-12-01", "2027-12-31")).toEqual(["2026-12-24", "2026-12-25", "2026-12-28"]);
+    expect(on("每月最后一天", "2027-02-01", "2027-02-01", "2028-02-29").at(-1)).toBe("2028-02-29");
+  });
+  it("is quick far away", () => {
+    for (const t of ["每天", "每两周的周二", "每月最后一个周五", "每年 2 月 29 日", "每天，共 999999 次"]) { const r = parseRepeat(t); occurrences(r, "2026-01-01", "2026-01-01", "2026-12-31"); expect(took(() => occurrences(r, "2026-01-01", "2526-01-01", "2526-12-31")), t).toBeLessThan(150); }
+  });
+});
+
+group("chart", () => {
+  const svg = (s: string) => new DOMParser().parseFromString(s, "image/svg+xml");
+  it("has round ticks", () => {
+    expect(ticks(0, 1)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
+    for (const [a, b] of [[-3, 17], [0.1, 0.3], [5, 5], [0, 0], [1e9, 1.1e9], [-1e-7, 1e-7]] as const) { const t = ticks(a, b); expect(t.length).toBeGreaterThan(1); expect(t.length).toBeLessThanOrEqual(10); expect(t[0]).toBeLessThanOrEqual(a); expect(t.at(-1)).toBeGreaterThanOrEqual(b); for (const x of t) expect(String(x).length).toBeLessThan(14); }
+  });
+  const data = { title: "T", labels: ["a", "b", "c", "d"], series: [{ name: "x", values: [1, 2, null, 4] }, { name: "y", values: [-1, 0, 3, 2] }] };
+  it("draws lines and bars", () => {
+    const line = chart({ kind: "line", ...data }), bar = chart({ kind: "bar", ...data });
+    expect(line.match(/class="line"/g)).toHaveLength(2); expect(line).toContain("<circle"); expect(bar.match(/class="bar"/g)).toHaveLength(7);
+    for (const s of [line, bar]) { expect(s).toMatch(/^<svg[^>]*role="img"[^>]*><title>T<\/title>/); expect(s.match(/class="legend"/g)).toHaveLength(2); expect(s).not.toMatch(/NaN|Infinity|\d\.\d{3}|#[0-9a-f]{3}/i); expect(s).toContain("a x 1"); }
+  });
+  it("lets nothing through", () => {
+    const bad = '"><script>alert(1)</script>&\'';
+    const s = chart({ kind: "bar", title: bad, labels: [bad], series: [{ name: bad, values: [1] }, { name: bad, values: [2] }] });
+    expect(s).not.toContain("<script"); expect(svg(s).querySelector("script")).toBeNull();
+    for (const kind of ["line", "bar"] as const) expect(chart({ kind, title: "空", labels: [], series: [] })).toContain("<title>空</title>");
+  });
+  it("is quick", () => {
+    const values = Array.from({ length: 5000 }, (_, i) => Math.sin(i / 50) * 100); expect(took(() => chart({ kind: "line", title: "t", labels: values.map(String), series: [{ name: "n", values }] }))).toBeLessThan(600);
+  });
+});
+
+group("ledger", () => {
+  const run = (...a: string[]) => { const r = spawnSync("node", ["scripts/ledger.mjs", ...a], { cwd: path.resolve(import.meta.dirname, ".."), encoding: "utf8" }); return { code: r.status, out: r.stdout.trim().replaceAll("\r\n", "\n"), err: r.stderr }; };
+  const file = () => { const f = path.join(tmp, "账.csv"); fs.writeFileSync(f, "日期,花费,谁\n2026-12-01,\"1,200.5\",kai\n2026-12-15,30,rex\n2026-12-20,,kai\n"); return f; };
+  it("shows, calculates and plans", () => {
+    const f = file();
+    expect(run("show", f).out).toBe("3 列 3 行\n日期：日期，2026-12-01 到 2026-12-20\n花费：数字，合计 1230.5，平均 615.25\n谁：文字，2 种");
+    expect(run("calc", f, "sum(花费)/行数").out).toBe("410.1666667");
+    expect(run("plan", f, "每 7 天", "2026-12-10", "2026-12-31").out).toBe("2026-12-15\n2026-12-22\n2026-12-29");
+    expect(run("plan", f, "每年 2 月 29 日", "2026-12-10", "2026-12-31").out).toBe("没有");
+  });
+  it("draws", () => {
+    const f = file(), o = path.join(tmp, "o.svg"), r = run("draw", f, o, "bar");
+    expect(r).toMatchObject({ code: 0, out: "已画好 1 组 3 个点" }); expect(fs.readFileSync(o, "utf8")).toContain("<title>账</title>");
+  });
+  it("says what is wrong", () => {
+    const f = file(), o = path.join(tmp, "never.svg");
+    for (const a of [[], ["nope", f], ["show"], ["show", path.join(tmp, "none.csv")], ["calc", f, "1+"], ["plan", f, "随便", "2026-01-01", "2026-01-02"], ["draw", f, o, "pie"]]) { const r = run(...a); expect(r, a.join(" ")).toMatchObject({ code: 2, out: "" }); expect(r.err.trim()).not.toBe(""); expect(r.err).not.toContain("    at "); }
+    expect(fs.existsSync(o)).toBe(false);
+  }, 30000);
+});

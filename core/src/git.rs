@@ -10,6 +10,8 @@ use anyhow::{Context, anyhow, bail};
 pub enum Trouble {
     /// Not as things stand; in words for the member who asked.
     No(String),
+    /// Two branches change the same lines; which files, in words too.
+    Clash(String),
     Broken(anyhow::Error),
 }
 
@@ -137,13 +139,13 @@ pub fn is_in(dir: &Path, branch: &str, into: &str) -> anyhow::Result<bool> {
     is(dir, &["merge-base", "--is-ancestor", &head(branch), &head(into)])
 }
 
-/// The branch goes into `into`, which the project's folder must have checked out. The merge is worked
-/// out beside the folder; the folder then moves forward to it, or, when that would touch what is not
-/// committed there, stays as it is.
+/// The branch goes into `into`, which the folder must have checked out. The merge is worked out beside the
+/// folder; the folder then moves forward to it, or, when that would touch what is not committed there, stays as
+/// it is.
 pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
     let now = checked_out(dir)?;
     if now != into {
-        return no(format!("the project's folder has {now} checked out, and this goes into {into}"));
+        return no(format!("{} has {now} checked out, and this goes into {into}", dir.display()));
     }
     // (merged already, by a core that ended before it could write that down)
     if is_in(dir, branch, into)? {
@@ -159,7 +161,7 @@ pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
         Some(0) => {}
         Some(1) => {
             let files: Vec<&str> = parts.collect();
-            return no(format!("{branch} conflicts with {into} in: {}", files.join(", ")));
+            return Err(Trouble::Clash(format!("{branch} conflicts with {into} in: {}", files.join(", "))));
         }
         _ => return Err(failed(&args, &out).into()),
     }
@@ -169,7 +171,7 @@ pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
     let out = output(dir, &["merge", "--ff-only", "--no-autostash", "-q", &made])?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
-        return no(format!("the project's folder could not move forward to the merge: {}", why.trim()));
+        return no(format!("the folder of {into} could not move forward to the merge: {}", why.trim()));
     }
     Ok(())
 }

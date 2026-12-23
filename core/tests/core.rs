@@ -117,7 +117,7 @@ impl Script {
 }
 
 impl Script {
-    /// The moderator gives kai and rex a piece each and mia one after both, and merges what comes; whoever
+    /// The moderator gives kai and rex a piece each and mia one after both, and solves the post after that; whoever
     /// is told to `hold` does so until it is stopped, or its core is.
     async fn split(&self, job: &Job, inbox: &mut UnboundedReceiver<Incoming>, text: &str) -> anyhow::Result<()> {
         if job.rules.contains("You work on one post") {
@@ -144,9 +144,8 @@ impl Script {
             quattro(job, &["start", "Three", "--to", "mia", "--with", "kai", "--after", &after, "-"], "go").await;
             return Ok(());
         }
-        if let Some(rest) = text.split("said that piece ").nth(1) {
-            let piece = rest.split(' ').next().unwrap();
-            assert_eq!(quattro(job, &["merge", piece], "").await, "merged\n");
+        if text.contains("said that piece ") {
+            assert!(text.contains("All pieces are done.") && text.contains("together on post-1/all"), "{text}");
             quattro(job, &["solve", "All there"], "").await;
         } else if text.contains("drop") {
             for piece in text.split("drop ").nth(1).unwrap().split_whitespace() {
@@ -446,7 +445,15 @@ async fn a_post_is_split_done_side_by_side_and_brought_together() {
     let files = std::fs::read_dir(project.path()).unwrap().filter(|f| f.as_ref().unwrap().path().is_file()).count();
     assert_eq!(files, 4, "{:?}", engine.given.lock().unwrap());
     c.until(post, |s| s.rows.work.iter().all(|w| w.branch.as_ref().unwrap().folder.is_none())).await;
-    assert_eq!(std::fs::read_dir(home.path().join("work")).unwrap().count(), 0);
+    // (the post's own goes after those of its pieces)
+    let left = || std::fs::read_dir(home.path().join("work")).unwrap().count();
+    for _ in 0..100 {
+        if left() == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{} folders are left", left());
 }
 
 #[tokio::test(flavor = "multi_thread")]

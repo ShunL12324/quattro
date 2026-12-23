@@ -219,6 +219,7 @@ pub fn thread(
         broke: work.map_or(Ok(None), |w| tx.last_error(w))?,
         failed: tx.failed(post)?,
         held: tx.held(post)?,
+        whole: tx.whole(post)?.and_then(|w| Some((w.branch, w.into, w.folder?))),
         origin,
         joined: there.joined.map_or(Ok(None), |p| tx.post(p.0))?.map(|p| p.n),
         split_off: vec![],

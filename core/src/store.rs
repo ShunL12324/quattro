@@ -118,8 +118,15 @@ const ENGINES_TAKE: &str = "
 alter table wake add column before integer;
 ";
 
+/// Version 6: the pieces of a post come together on a branch of its own before they go into the project's.
+const PIECES_MEET: &str = "
+-- `base`: the branch it goes into when the post is solved; `folder`: null once it was put away
+create table whole (post integer primary key references post, branch text not null, base text not null,
+    folder text);
+";
+
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 5] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE];
+const VERSIONS: [&str; 6] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE, PIECES_MEET];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -248,6 +255,17 @@ pub struct Tree {
     pub closed: bool,
     pub merged: bool,
     pub dropped: bool,
+}
+
+/// Where the pieces of a post come together.
+#[derive(Clone)]
+pub struct Whole {
+    pub post: i64,
+    /// The project's folder.
+    pub project: String,
+    pub branch: String,
+    pub into: String,
+    pub folder: Option<String>,
 }
 
 /// 128 random bits.
@@ -582,6 +600,13 @@ fn work(r: &Row) -> rusqlite::Result<Work> {
 const TREE: &str = "select w.id, project.path, w.branch, w.base, w.folder, w.closed_at is not null, w.merged, w.dropped
     from work w join post on post.id = w.post join project on project.id = post.project
     where w.branch is not null";
+
+const WHOLE: &str = "select whole.post, project.path, whole.branch, whole.base, whole.folder
+    from whole join post on post.id = whole.post join project on project.id = post.project";
+
+fn whole(r: &Row) -> rusqlite::Result<Whole> {
+    Ok(Whole { post: r.get(0)?, project: r.get(1)?, branch: r.get(2)?, into: r.get(3)?, folder: r.get(4)? })
+}
 
 fn tree(r: &Row) -> rusqlite::Result<Tree> {
     Ok(Tree {
@@ -1183,6 +1208,32 @@ impl Tx<'_> {
     pub fn folder_gone(&self, work: i64) -> Sql<()> {
         self.run("update work set folder = null where id = ?1", [work])?;
         self.touch_work(work)
+    }
+
+    /// The branch and folder where the post's pieces come together, if it has one.
+    pub fn whole(&self, post: i64) -> Sql<Option<Whole>> {
+        self.one(&format!("{WHOLE} where whole.post = ?1"), [post], whole)
+    }
+
+    /// Of solved posts that nobody is at, with no folder of a piece left.
+    pub fn wholes_left(&self) -> Sql<Vec<Whole>> {
+        let sql = format!(
+            "{WHOLE} where post.closed_at is not null and whole.folder is not null
+                and not exists (select 1 from work where work.post = post.id and work.folder is not null)
+                and not exists (select 1 from turn t join session s on s.id = t.session
+                    where s.post = post.id and t.ended_at is null)"
+        );
+        all(&self.tx, &sql, [], whole)
+    }
+
+    pub fn set_whole(&self, w: &Whole) -> Sql<()> {
+        let sql = "insert or replace into whole (post, branch, base, folder) values (?1, ?2, ?3, ?4)";
+        self.run(sql, params![w.post, w.branch, w.into, w.folder]).map(drop)
+    }
+
+    /// It is all in: more pieces in the post start another.
+    pub fn whole_is_in(&self, post: i64) -> Sql<()> {
+        self.run("delete from whole where post = ?1", [post]).map(drop)
     }
 
     /// What the branch changes: files, lines added, lines removed.

@@ -1,5 +1,5 @@
 // A real task, done by Next or by one Claude session alone, measured. See README.md.
-//   node app/scripts/bench/run.mjs solo|next 1|2|3|4 [--core quattro.exe]
+//   node app/scripts/bench/run.mjs solo|next 1|2|3|4|5 [--core quattro.exe]
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -30,16 +30,20 @@ const ASIDES = {
     { at: 60_000, ...DRAFTS },
     { at: 180_000, ...DAYS, text: DAYS.text.replace("和草稿", "和备份") },
   ],
+  5: [
+    { at: 60_000, ...DRAFTS },
+    { at: 180_000, ...DAYS, text: DAYS.text.replace("和草稿", "和表格") },
+  ],
 };
 
 const [who, task, ...rest] = process.argv.slice(2);
 const core = rest[rest.indexOf("--core") + 1];
 if (
   !["solo", "next"].includes(who) ||
-  !["1", "2", "3", "4"].includes(task) ||
+  !["1", "2", "3", "4", "5"].includes(task) ||
   (who === "next" && !rest.includes("--core"))
 ) {
-  console.error("run.mjs solo|next 1|2|3|4 [--core quattro.exe]");
+  console.error("run.mjs solo|next 1|2|3|4|5 [--core quattro.exe]");
   process.exit(2);
 }
 const here = import.meta.dirname;

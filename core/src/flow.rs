@@ -286,7 +286,7 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     Ok(id)
 }
 
-fn all_done(tx: &Tx, post: i64) -> Result<(), Error> {
+pub fn all_done(tx: &Tx, post: i64) -> Result<(), Error> {
     let open: Vec<String> =
         tx.works(post)?.iter().filter(|w| w.state != WorkState::Done).map(|w| w.id.0.to_string()).collect();
     if !open.is_empty() {
@@ -714,13 +714,27 @@ fn finish(tx: &Tx, work: &Work, result: &str, how: (bool, bool)) -> Result<(), E
     Ok(())
 }
 
-/// The owner says that the piece is done. `review`: it has a branch to merge first.
-pub fn done(tx: &Tx, work: &Work, result: &str, review: bool) -> Result<(), Error> {
+/// What became of a piece's branch when its owner was done.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Went {
+    /// There is nothing on one.
+    Nowhere,
+    In,
+    /// It is the moderator's to merge.
+    NotYet,
+}
+
+/// The owner says that the piece is done. The moderator hears of it when it is needed: for this one, or because
+/// nobody is at another.
+pub fn done(tx: &Tx, work: &Work, result: &str, went: Went) -> Result<(), Error> {
     let result = one_line(result)?;
-    if review {
+    if went == Went::NotYet {
         tx.set_done(work.id.0, Some(&result))?;
     } else {
-        finish(tx, work, &result, (false, false))?;
+        finish(tx, work, &result, (went == Went::In, false))?;
+        if tx.works(work.post.0)?.iter().any(|w| w.state == WorkState::Doing && !w.stopped) {
+            return Ok(());
+        }
     }
     wake(tx, work.post.0, the_post(tx, work.post.0)?.moderator.0, work.id.0, Why::Done, false)
 }
@@ -1195,7 +1209,8 @@ mod tests {
         }
 
         fn done(&self, id: Id, review: bool) {
-            self.b.store.write(|tx| done(tx, &the_work(tx, id.0)?, "It works", review)).unwrap();
+            let went = if review { Went::NotYet } else { Went::Nowhere };
+            self.b.store.write(|tx| done(tx, &the_work(tx, id.0)?, "It works", went)).unwrap();
         }
     }
 
@@ -1918,9 +1933,9 @@ mod tests {
                 6 => self.act(who, say(post.0, None, "@kai @rex what now?")),
                 7 => self.act(who, say(post.0, None, "So it is")),
                 8 if !me.moderates => {
-                    let review = t.turn % 2 == 0;
+                    let went = [Went::NotYet, Went::In, Went::Nowhere][self.roll(3)];
                     if let Some(w) = work {
-                        store(&self.b, &|tx| done(tx, &owns(tx, &asking(tx, who)?, w.0)?, "Done", review));
+                        store(&self.b, &|tx| done(tx, &owns(tx, &asking(tx, who)?, w.0)?, "Done", went));
                     }
                 }
                 8 | 9 => {

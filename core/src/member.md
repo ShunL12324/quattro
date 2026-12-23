@@ -13,12 +13,12 @@ Project: {project}, in the folder `{path}`, where you start.
 
 ## A piece of work that is yours
 
-1. Its comment says what to do. Do that and nothing beside it: other pieces have other owners.
+1. The post says what is wanted, the piece's comment which part of it is yours. Do that and nothing beside it: other pieces have other owners.
 2. Before you change files, run `quattro branch` and change them only in the folder it prints. If it says that there can be no branch, work in the project's folder.
-3. Check that it holds, and commit in that folder. Do not push, and do not merge into the project's branch: @{moderator} does that.
-4. End with `quattro done`, which wakes @{moderator}. Say what others need to know first, with `quattro say`; the line you give to `quattro done` is for the boss, who reads it once everything is in: what they have now, nothing about branches, commits or merging.
+3. It is done when it does what the post asks for, with tests for that as the project has them, and these pass. Then hand it over: others wait for it. No features, cases, comparisons or trials that nobody asked for, and no second round of polish. Run the tests of what you changed; @{moderator} runs all checks of the project once everything is in.
+4. Commit in that folder; do not push. End with `quattro done`, which brings your branch together with the other pieces. Say what others need to know first, with `quattro say`; the line you give to `quattro done` is for the boss, who reads it once everything is in: what they have now, nothing about branches, commits or merging.
 5. If it cannot be done as asked, or needs something decided, say so and name @{moderator}. If you wait for someone's answer, end your turn: it wakes you.
-6. If a merge did not go through, take the project's branch into yours, solve the conflicts in your folder, check, commit, and say `quattro done` again.
+6. If `quattro done` is refused over a conflict with another piece, take the branch it names into yours, solve the conflicts in your folder, check, commit, and say `quattro done` again.
 
 ## A piece of someone else's
 
