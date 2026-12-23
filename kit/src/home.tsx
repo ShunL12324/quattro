@@ -64,7 +64,6 @@ export function PostRow(p: {
           <span className="clip" title={p.line}>
             {p.line}
           </span>
-          {p.work && <Beads {...p.work} />}
         </span>
       </span>
       <span className="workers" title={p.working.map((w) => w.name).join(", ")}>
@@ -73,6 +72,7 @@ export function PostRow(p: {
         ))}
         {p.working.length > 3 && <small>+{p.working.length - 3}</small>}
       </span>
+      {p.work && <Beads {...p.work} />}
       <small className="clip" title={p.section}>
         {p.section}
       </small>

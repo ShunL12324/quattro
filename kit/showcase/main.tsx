@@ -4,11 +4,12 @@ import "./showcase.css";
 import { type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { type Rows } from "../../contract/contract.ts";
+import { type Rows, type Work as Piece } from "../../contract/contract.ts";
 import sample from "../../contract/fixtures/post.json";
 import {
   Avatar,
   Button,
+  Change,
   Empty,
   type Face,
   forms,
@@ -28,11 +29,14 @@ import {
   Said,
   setTheme,
   SideSection,
+  Step,
   Tool,
   Tree,
   WindowButton,
+  Work,
   Writer,
 } from "../src/index.ts";
+import { extra, longProgress, progress, sections, stageText } from "./pieces.ts";
 
 const rows = sample.rows as Rows;
 const boss: Face = { form: "wheel", name: "你", light: "done" };
@@ -60,10 +64,14 @@ function Draft({
       kind={kind}
       value={value}
       placeholder={
-        { start: "说一句就能开帖，标题由版主补上", end: "补充想法，或者交代一件新的事", reply: "回复这条评论" }[kind]
+        {
+          start: "说一句就能开帖，标题由版主补上",
+          end: "补充想法，或者交代一件新的事",
+          reply: onEscape ? "回复这条评论" : "回复这件事",
+        }[kind]
       }
       sendLabel={kind === "start" ? "发帖" : "发送"}
-      autoFocus={kind === "reply"}
+      autoFocus={kind === "reply" && !!onEscape}
       onChange={set}
       onSend={() => {
         onSend(value.trim());
@@ -112,7 +120,8 @@ function Project({ open, wide }: { open: (id: number) => void; wide: boolean }) 
                   title={wide ? p.title.repeat(9) : p.title}
                   by={wide ? long : face(p.last?.by ?? null).name}
                   line={p.result ?? p.last?.text ?? ""}
-                  section={wide ? long : (p.section ?? undefined)}
+                  section={wide ? long : p.section ? (sections[p.section] ?? p.section) : undefined}
+                  work={wide ? longProgress(p.id) : progress(p.work)}
                   working={(wide ? [1, 2, 3, 4, 5, 6] : p.working).map((id) => face(id, "work"))}
                   time={wide ? "12月20日" : p.id === 8 ? "昨天" : clock(p.active_at)}
                   onOpen={() => open(p.id)}
@@ -138,10 +147,46 @@ function words(text: string) {
     );
 }
 
-function Discussion({ id, wide, back }: { id: number; wide: boolean; back: () => void }) {
+function Discussion({ id, wide, ten, back }: { id: number; wide: boolean; ten: boolean; back: () => void }) {
   const post = rows.post.find((p) => p.id === id) ?? rows.post[0];
+  const pieces: Piece[] = wide ? [] : rows.work.filter((w) => w.post === post.id);
+  if (ten) {
+    for (const w of extra) {
+      pieces.push({
+        ...rows.work[0],
+        ...w,
+        branch: null,
+        result: w.state === "review" || w.state === "done" ? w.body : null,
+        last: { by: w.owner, text: w.body },
+      });
+    }
+  }
+  const [expanded, expand] = useState<number[]>(ten ? [] : [3, 7]);
+  const jump = (id: number) => {
+    expand((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    requestAnimationFrame(() =>
+      document
+        .getElementById("c" + id)
+        ?.closest(".work")
+        ?.scrollIntoView({ block: "start" }),
+    );
+  };
+  const totals = pieces.reduce(
+    (sum, w) => {
+      if (w.branch) {
+        sum.files += w.branch.files;
+        sum.added += w.branch.added;
+        sum.removed += w.branch.removed;
+      }
+      return sum;
+    },
+    { files: 0, added: 0, removed: 0 },
+  );
   const [reply, setReply] = useState<number>();
-  const [comments, set] = useState(() => rows.comment.filter((c) => c.post === post.id));
+  const [comments, set] = useState(() => [
+    ...rows.comment.filter((c) => c.post === post.id),
+    ...(ten ? extra.map((w) => ({ ...rows.comment[0], id: w.id, body: w.body })) : []),
+  ]);
   const add = (body: string, parent: number | null) => {
     set([
       ...comments,
@@ -149,8 +194,12 @@ function Discussion({ id, wide, back }: { id: number; wide: boolean; back: () =>
     ]);
     setReply(undefined);
   };
-  function branch(parent: number | null): ReactNode {
-    const kids = comments.filter((c) => c.parent === parent);
+  function branch(parent: number | null, root?: number): ReactNode {
+    const kids = comments.filter(
+      (c) =>
+        c.parent === parent &&
+        (parent !== null || (root !== undefined ? c.id === root : !pieces.some((w) => w.id === c.id))),
+    );
     if (!kids.length && reply !== parent) return null;
     return (
       <>
@@ -163,7 +212,7 @@ function Discussion({ id, wide, back }: { id: number; wide: boolean; back: () =>
             time={clock(c.created_at)}
             now={c.id === 11 ? "正在查别处会不会重复" : c.id === 12 ? "正在改设置里的提示" : undefined}
             replies={branch(c.id)}
-            reply={{ label: "回复", onClick: () => setReply(c.id === reply ? undefined : c.id) }}
+            reply={root ? undefined : { label: "回复", onClick: () => setReply(c.id === reply ? undefined : c.id) }}
           >
             <Prose>
               <p>{words(c.body)}</p>
@@ -178,6 +227,45 @@ function Discussion({ id, wide, back }: { id: number; wide: boolean; back: () =>
       </>
     );
   }
+  function piece(w: Piece) {
+    const owner = face(
+      w.owner,
+      rows.session.some((s) => s.work === w.id && s.member === w.owner && s.state === "working")
+        ? "work"
+        : w.state === "done"
+          ? "done"
+          : "rest",
+    );
+    const who =
+      (ten && w.id >= 17 ? long : owner.name) +
+      (w.state === "done" ? " 做的" : " 来做") +
+      (w.helpers.length ? "，" + w.helpers.map((id) => face(id).name).join("、") + " 帮看" : "");
+    const wait = w.after.map((id) => pieces.find((item) => item.id === id)?.title).join("、");
+    const line = w.result ?? (wait ? "等待" + wait : w.last?.text.replaceAll("@boss", "@你"));
+    const open = expanded.includes(w.id);
+    return (
+      <Work
+        key={w.id}
+        face={owner}
+        title={w.title}
+        who={who}
+        line={line}
+        stage={w.state}
+        change={
+          w.branch && <Change files={w.branch.files + " 个文件"} added={w.branch.added} removed={w.branch.removed} />
+        }
+        open={open}
+        onToggle={() => expand((ids) => (open ? ids.filter((id) => id !== w.id) : [...ids, w.id]))}
+      >
+        {open && (
+          <>
+            <Tree>{branch(null, w.id)}</Tree>
+            <Draft kind="reply" onSend={(body) => add(body, w.id)} />
+          </>
+        )}
+      </Work>
+    );
+  }
   const people = post.id === 1 ? [7, 4, 5, 3] : [post.moderator, ...post.working];
   const status: Record<number, string> = {
     7: "正在看回复",
@@ -190,24 +278,44 @@ function Discussion({ id, wide, back }: { id: number; wide: boolean; back: () =>
     <Page title="帖子" onBack={back}>
       <PostLayout
         side={
-          <SideSection title="在这个帖子里">
-            {people.map((mid) => (
-              <Person
-                key={mid}
-                face={{
-                  ...face(mid, post.working.includes(mid) ? "work" : post.result ? "done" : "rest"),
-                  ...(wide ? { name: long } : {}),
-                }}
-                tag={mid === post.moderator ? "版主" : undefined}
-                doing={wide ? long : post.result ? "已解决" : (status[mid] ?? "正在处理")}
-              />
-            ))}
-          </SideSection>
+          <>
+            <SideSection title="在这个帖子里">
+              {people.map((mid) => (
+                <Person
+                  key={mid}
+                  face={{
+                    ...face(mid, post.working.includes(mid) ? "work" : post.result ? "done" : "rest"),
+                    ...(wide ? { name: long } : {}),
+                  }}
+                  tag={mid === post.moderator ? "版主" : undefined}
+                  doing={wide ? long : post.result ? "已解决" : (status[mid] ?? "正在处理")}
+                />
+              ))}
+            </SideSection>
+            {!!pieces.length && (
+              <SideSection title="进度">
+                {pieces.map((w) => (
+                  <Step
+                    key={w.id}
+                    title={w.title}
+                    stage={w.state}
+                    label={stageText[w.state]}
+                    onOpen={() => jump(w.id)}
+                  />
+                ))}
+              </SideSection>
+            )}
+            {!!totals.files && (
+              <SideSection title="改动">
+                <Change files={totals.files + " 个文件"} added={totals.added} removed={totals.removed} />
+              </SideSection>
+            )}
+          </>
         }
       >
         <PostHead
           title={wide ? long.repeat(3) : post.title}
-          meta={"你，" + clock(post.created_at) + " 发在「" + post.section + "」"}
+          meta={"你，" + clock(post.created_at) + " 发在「" + (sections[post.section ?? ""] ?? post.section) + "」"}
           result={post.result ?? undefined}
         >
           <Prose>
@@ -221,12 +329,13 @@ function Discussion({ id, wide, back }: { id: number; wide: boolean; back: () =>
             )}
           </Prose>
         </PostHead>
+        {pieces.map(piece)}
         {wide ? (
           <Deep />
-        ) : comments.length ? (
+        ) : comments.some((c) => c.parent === null && !pieces.some((w) => w.id === c.id)) ? (
           <Tree>{branch(null)}</Tree>
         ) : (
-          <Empty>{post.result ? "版主已答" : "版主正在看这个帖子"}</Empty>
+          !pieces.length && <Empty>{post.result ? "版主已答" : "版主正在看这个帖子"}</Empty>
         )}
         <Draft kind="end" onSend={(body) => add(body, null)} />
       </PostLayout>
@@ -316,7 +425,15 @@ function Faces() {
   );
 }
 
-const pages = { home: "Quattro", post: "帖子", rows: "超长标题", deep: "六层回复", avatars: "银头像", empty: "空项目" };
+const pages = {
+  home: "Quattro",
+  post: "帖子",
+  ten: "十件事",
+  rows: "超长标题",
+  deep: "六层回复",
+  avatars: "银头像",
+  empty: "空项目",
+};
 type Demo = keyof typeof pages;
 function Showcase() {
   const init = new URLSearchParams(location.search).get("p") as Demo;
@@ -347,7 +464,9 @@ function Showcase() {
           <RailGroup title="本机" action={<Tool icon="plus" label="添加项目" onClick={() => select("empty")} />}>
             {row("home")}
           </RailGroup>
-          <RailGroup title="组件陈列">{(["post", "rows", "deep", "avatars", "empty"] as const).map(row)}</RailGroup>
+          <RailGroup title="组件陈列">
+            {(["post", "ten", "rows", "deep", "avatars", "empty"] as const).map(row)}
+          </RailGroup>
         </>
       }
       notice={
@@ -396,7 +515,13 @@ function Showcase() {
           </Empty>
         </Page>
       ) : (
-        <Discussion key={page + post} id={post} wide={page === "deep"} back={() => select("home")} />
+        <Discussion
+          key={page + post}
+          id={post}
+          wide={page === "deep"}
+          ten={page === "ten"}
+          back={() => select("home")}
+        />
       )}
     </Frame>
   );

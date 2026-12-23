@@ -337,3 +337,301 @@ test("fake core /health requires token and returns 200 empty body", async () => 
   expect(ok.status).toBe(200);
   expect(await ok.text()).toBe("");
 });
+
+test("work row updates wake only that row's subscriber, and reset clears work table", () => {
+  const store = new Store();
+  const baseWork = (id: number, title: string) => ({
+    id,
+    rev: id,
+    post: 1,
+    title,
+    owner: 2,
+    helpers: [] as number[],
+    after: [] as number[],
+    state: "doing" as const,
+    result: null,
+    last: null,
+    branch: null,
+  });
+
+  store.applySync({
+    db: "d1",
+    rev: 10,
+    reset: true,
+    post: 1,
+    rows: {
+      project: [],
+      member: [],
+      post: [],
+      comment: [
+        { id: 1, rev: 1, key: "k1", post: 1, parent: null, author: null, body: "boss line", created_at: 1000 },
+        { id: 2, rev: 2, key: "k2", post: 1, parent: 1, author: 2, body: "member line", created_at: 2000 },
+        { id: 3, rev: 3, key: "k3", post: 1, parent: 2, author: null, body: "boss follow-up", created_at: 3000 },
+      ],
+      work: [baseWork(10, "后台部分"), baseWork(11, "界面部分")],
+      session: [],
+    },
+  });
+
+  expect(store.getPostWorkIds(1)).toEqual([10, 11]);
+  expect(store.getPostCommentIndex(1).bossCommentIds).toEqual([1, 3]);
+
+  let w10Calls = 0;
+  let w11Calls = 0;
+  let listCalls = 0;
+  const u1 = store.subscribeRow("work", 10, () => w10Calls++);
+  const u2 = store.subscribeRow("work", 11, () => w11Calls++);
+  const u3 = store.subscribeTable("works:1", () => listCalls++);
+  cleanup.push(u1, u2, u3);
+
+  // Updating work #10 wakes ONLY work #10 — not work #11 and not the post's work list.
+  store.applySync({
+    db: "d1",
+    rev: 11,
+    reset: false,
+    post: 1,
+    rows: {
+      project: [],
+      member: [],
+      post: [],
+      comment: [],
+      work: [{ ...baseWork(10, "后台部分"), rev: 11, state: "review", result: "改好了" }],
+      session: [],
+    },
+  });
+
+  expect(w10Calls).toBe(1);
+  expect(w11Calls).toBe(0);
+  expect(listCalls).toBe(0);
+  expect(store.getWork(10)?.state).toBe("review");
+
+  // Adding a brand-new work #12 wakes the post's work list.
+  store.applySync({
+    db: "d1",
+    rev: 12,
+    reset: false,
+    post: 1,
+    rows: {
+      project: [],
+      member: [],
+      post: [],
+      comment: [],
+      work: [baseWork(12, "一起验收")],
+      session: [],
+    },
+  });
+  expect(listCalls).toBe(1);
+  expect(store.getPostWorkIds(1)).toEqual([10, 11, 12]);
+
+  // Reset clears the work table and its cached post list.
+  store.applySync({
+    db: "d2",
+    rev: 1,
+    reset: true,
+    post: 1,
+    rows: { project: [], member: [], post: [], comment: [], work: [], session: [] },
+  });
+  expect(store.work.size).toBe(0);
+  expect(store.getPostWorkIds(1)).toEqual([]);
+  expect(store.getWork(10)).toBeUndefined();
+});
+
+test("drop() while members work keeps pieces on screen and reconnects quietly", async () => {
+  const core = await serve({ fixture: "home", pace: 40 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const bootErrors: Array<string | null> = [];
+  const unsub = store.subscribeStatus(() => bootErrors.push(store.getConnection().bootError));
+  cleanup.push(unsub);
+
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 25,
+    noticeDelayMs: 500,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getProjectIds().length === 1);
+
+  const did = await conn.createPost(1, "请帮我拆成几件事一起做");
+  expect(did).not.toBeNull();
+  conn.watchPost(did!.id);
+
+  // Wait until pieces of work exist and members are actively working.
+  await waitFor(() => store.getPostWorkIds(did!.id).length === 3);
+  const workIdsBefore = [...store.getPostWorkIds(did!.id)];
+
+  core.drop();
+  await waitFor(() => store.getConnection().state === "reconnecting");
+
+  // While reconnecting: pieces and post stay on screen, no bootError banner.
+  expect(store.getPost(did!.id)).toBeDefined();
+  expect(store.getPostWorkIds(did!.id)).toEqual(workIdsBefore);
+  expect(store.getConnection().bootError).toBeNull();
+
+  // Reconnects cleanly and pieces finish without dropping off screen.
+  await waitFor(() => store.getConnection().state === "live");
+  await waitFor(() => store.getPost(did!.id)?.state === "done", 6000);
+  expect(store.getPostWorkIds(did!.id)).toEqual(workIdsBefore);
+  expect(bootErrors.every((e) => e === null)).toBe(true);
+});
+
+test("core replacement with another token while working keeps rows, avoids bootError, and delivers in-flight say", async () => {
+  const coreV1 = await serve({ fixture: "home", token: "tok-v1", pace: 40 });
+  cleanup.push(() => coreV1.close());
+  const coreV2 = await serve({ fixture: "home", token: "tok-v2", pace: 40 });
+  cleanup.push(() => coreV2.close());
+
+  let activeCore = coreV1;
+  let transientFailures = 0;
+  let reconnectingShown = 0;
+  const bootErrors: Array<string | null> = [];
+
+  const store = new Store();
+  const unsub = store.subscribeStatus(() => {
+    const snap = store.getConnection();
+    bootErrors.push(snap.bootError);
+    if (snap.showReconnecting) reconnectingShown += 1;
+  });
+  cleanup.push(unsub);
+
+  const conn = new Connection(store, {
+    resolveTarget: async () => {
+      if (transientFailures > 0) {
+        transientFailures -= 1;
+        throw new Error("core restarting during version swap");
+      }
+      return { url: activeCore.url, token: activeCore.token };
+    },
+    reconnectMs: 25,
+    noticeDelayMs: 40,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getProjectIds().length === 1);
+
+  const did = await conn.createPost(1, "拆一下这个功能");
+  expect(did).not.toBeNull();
+  conn.watchPost(did!.id);
+  await waitFor(() => store.getPostWorkIds(did!.id).length === 3);
+
+  // Swap from coreV1 to coreV2 (different port + token) with one transient ensure_core failure in between.
+  transientFailures = 1;
+  activeCore = coreV2;
+  coreV1.drop();
+
+  await waitFor(() => store.getConnection().state === "reconnecting");
+  // Existing rows and pieces stay visible while the replacement core is coming up.
+  expect(store.getPostWorkIds(did!.id).length).toBe(3);
+
+  // Reconnects to coreV2 cleanly; notice clears and no bootError was ever shown.
+  await waitFor(() => store.getConnection().state === "live" && !store.getConnection().showReconnecting, 5000);
+  expect(bootErrors.every((e) => e === null)).toBe(true);
+  expect(reconnectingShown).toBeLessThanOrEqual(2);
+
+  // If a write hits a stale token (401) right across a swap, it resends with the same key once connected.
+  const coreV3 = await serve({ fixture: "post", token: "tok-v3", pace: 20 });
+  cleanup.push(() => coreV3.close());
+  activeCore = coreV3;
+  // Trigger a write against a mismatched token by swapping coreV2's target via a 401-returning fetch wrapper.
+  const store2 = new Store();
+  let useV3 = false;
+  let rejected401 = false;
+  const realFetch = globalThis.fetch.bind(globalThis);
+  const conn2 = new Connection(store2, {
+    resolveTarget: async () => ({
+      url: useV3 ? coreV3.url : coreV2.url,
+      token: useV3 ? coreV3.token : coreV2.token,
+    }),
+    reconnectMs: 25,
+    storageKey: null,
+    fetch: (input, init) => {
+      if (!rejected401 && String(input).endsWith("/do")) {
+        rejected401 = true;
+        useV3 = true;
+        return Promise.resolve(
+          new Response(JSON.stringify({ code: "unknown", message: "stale token" }), {
+            status: 401,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
+      return realFetch(input, init);
+    },
+  });
+  cleanup.push(() => conn2.stop());
+
+  conn2.watchPost(1);
+  conn2.start();
+  await waitFor(() => store2.getConnection().state === "live");
+
+  const sayPromise = conn2.say(1, null, "sent across token swap");
+  const key = store2.getPendingComments(1)[0].key;
+  const said = await sayPromise;
+  expect(said).not.toBeNull();
+  await waitFor(() => store2.getPendingComments(1).length === 0);
+  expect([...store2.comment.values()].filter((c) => c.key === key)).toHaveLength(1);
+});
+
+test("exposes bootError on second consecutive resolveTarget failure after sync while keeping rows, then clears on recovery", async () => {
+  const core = await serve({ fixture: "home", pace: 40 });
+  cleanup.push(() => core.close());
+
+  let failCount = 0;
+  let attemptsAfterDrop = 0;
+  let dropStarted = false;
+  const seenStates: Array<{ state: string; bootError: string | null }> = [];
+
+  const store = new Store();
+  const unsub = store.subscribeStatus(() => {
+    const snap = store.getConnection();
+    seenStates.push({ state: snap.state, bootError: snap.bootError });
+  });
+  cleanup.push(unsub);
+
+  const conn = new Connection(store, {
+    resolveTarget: async () => {
+      if (dropStarted) {
+        attemptsAfterDrop += 1;
+        if (attemptsAfterDrop <= failCount) {
+          throw new Error(`core failed to start (#${attemptsAfterDrop})`);
+        }
+      }
+      return { url: core.url, token: core.token };
+    },
+    reconnectMs: 25,
+    noticeDelayMs: 500,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getProjectIds().length === 1);
+
+  const did = await conn.createPost(1, "拆成几件事来测换版本失败");
+  expect(did).not.toBeNull();
+  conn.watchPost(did!.id);
+  await waitFor(() => store.getPostWorkIds(did!.id).length === 3);
+
+  // Fail twice in a row after drop, then allow recovery on attempt 3.
+  failCount = 2;
+  dropStarted = true;
+  core.drop();
+
+  // First failure stays quiet; second failure exposes bootError while keeping rows and pieces on screen.
+  await waitFor(() => store.getConnection().bootError !== null);
+  expect(store.getConnection().state).toBe("offline");
+  expect(store.getConnection().bootError).toContain("#2");
+  expect(store.getPost(did!.id)).toBeDefined();
+  expect(store.getPostWorkIds(did!.id)).toHaveLength(3);
+  expect(seenStates.some((s) => s.state === "reconnecting" && s.bootError === null)).toBe(true);
+
+  // Once the core recovers on attempt 3, bootError clears and state returns to live.
+  await waitFor(() => store.getConnection().state === "live" && store.getConnection().bootError === null);
+  expect(store.getPostWorkIds(did!.id)).toHaveLength(3);
+});

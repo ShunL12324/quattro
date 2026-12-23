@@ -25,7 +25,7 @@
 
 .post-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 116px 72px 64px;
+  grid-template-columns: 36px minmax(0, 1fr) 108px 132px 64px 64px;
   gap: var(--u6);
   align-items: center;
   width: 100%;
@@ -87,20 +87,78 @@
   gap: var(--u2);
 }
 
+.workers small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Reserve the same last two columns even when a quick answer has no beads. */
+.post-row > small {
+  grid-column: -3;
+}
+
+.beads {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+
+.beads:has(i:nth-child(9)),
+.beads:has(small) {
+  gap: var(--u1);
+}
+
 [data-home] section > .button {
   margin-left: 56px;
 }
 
 @container (width < 850px) {
   .post-row {
-    grid-template-columns: 36px minmax(0, 1fr) 106px 54px 56px;
+    grid-template-columns: 36px minmax(0, 1fr) 106px 122px 54px 56px;
     gap: var(--u5);
+  }
+
+  .beads .bead {
+    width: 8px;
+    height: 8px;
+  }
+}
+
+/* Large text: stack the two indicators alongside the two lines of copy. */
+@container (620px <= width < 50em) {
+  .post-row {
+    grid-template-columns: 36px minmax(0, 1fr) 144px 4.5em;
+    row-gap: 0;
+  }
+
+  .post-row > :first-child,
+  .post-summary {
+    grid-row: 1 / 3;
+  }
+
+  .post-row > small {
+    grid-area: 2 / 4;
+    text-align: right;
+  }
+
+  .post-row time {
+    grid-area: 1 / 4;
+  }
+
+  .post-row .beads {
+    grid-area: 2 / 3;
   }
 }
 
 @container (width < 620px) {
   .post-row {
     grid-template-columns: 36px minmax(0, 1fr) 56px;
+    row-gap: var(--u2);
+  }
+
+  .post-row .beads {
+    grid-area: 2 / 2 / auto / -1;
   }
 
   [data-home] button > .workers,
