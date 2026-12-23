@@ -275,3 +275,65 @@ test("groups 600 comments by parent in one pass for O(1) child lookups", () => {
   // Stable reference on repeated reads
   expect(store.getChildCommentIds(1, 1)).toBe(store.getChildCommentIds(1, 1));
 });
+
+test("persists unsent outbox across app restart and sends once with original key", async () => {
+  const mem = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+    removeItem: (k: string) => void mem.delete(k),
+  };
+
+  // Window 1: core is unreachable; boss sends a comment, then window closes immediately.
+  const store1 = new Store();
+  const conn1 = new Connection(store1, {
+    resolveTarget: () => Promise.reject(new Error("core stopped")),
+    reconnectMs: 5000,
+    storage,
+    storageKey: "test-outbox",
+  });
+  conn1.start();
+  void conn1.say(1, null, "sent while core was stopped");
+  const pending1 = store1.getPendingComments(1);
+  expect(pending1).toHaveLength(1);
+  const originalKey = pending1[0].key;
+  expect(mem.has("test-outbox")).toBe(true);
+  conn1.stop();
+
+  // Window 2: core comes back; new Store + Connection hydrate outbox and send once with the same key.
+  const core = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store2 = new Store();
+  const conn2 = new Connection(store2, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 30,
+    storage,
+    storageKey: "test-outbox",
+  });
+  cleanup.push(() => conn2.stop());
+  conn2.watchPost(1);
+  conn2.start();
+
+  // Pending row is visible right away before sync lands.
+  expect(store2.getPendingComments(1)).toHaveLength(1);
+  expect(store2.getPendingComments(1)[0].key).toBe(originalKey);
+
+  // Once connected, it sends with originalKey, lands exactly once, and clears persisted outbox.
+  await waitFor(() => store2.getPendingComments(1).length === 0 && !mem.has("test-outbox"));
+  const matching = [...store2.comment.values()].filter((c) => c.key === originalKey);
+  expect(matching).toHaveLength(1);
+  expect(matching[0].body).toBe("sent while core was stopped");
+});
+
+test("fake core /health requires token and returns 200 empty body", async () => {
+  const core = await serve({ fixture: "empty" });
+  cleanup.push(() => core.close());
+
+  const noAuth = await fetch(`${core.url}/health`);
+  expect(noAuth.status).toBe(401);
+
+  const ok = await fetch(`${core.url}/health`, { headers: { authorization: `Bearer ${core.token}` } });
+  expect(ok.status).toBe(200);
+  expect(await ok.text()).toBe("");
+});

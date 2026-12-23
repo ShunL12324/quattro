@@ -4,6 +4,7 @@
 import {
   type Did,
   type Id,
+  type Ms,
   type Push,
   type Refusal,
   type Refused,
@@ -12,7 +13,6 @@ import {
   type Watch,
 } from "@quattro/contract";
 
-import { postDraftKey, replyDraftKey, startDraftKey, writeDraft } from "./drafts.ts";
 import { type Store } from "./store.ts";
 
 export class RefusedError extends Error {
@@ -36,6 +36,10 @@ export interface ConnectionOptions {
   reconnectMs?: number;
   /** Delay before showing the top "Reconnecting…" notice (default 2000ms). */
   noticeDelayMs?: number;
+  /** localStorage key for persisting unsent posts/comments across restarts (`null` disables). */
+  storageKey?: string | null;
+  /** Custom Storage implementation (defaults to globalThis.localStorage when available). */
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
   /** Custom WebSocket constructor (defaults to globalThis.WebSocket). */
   WebSocket?: typeof WebSocket;
   /** Custom fetch function (defaults to globalThis.fetch). */
@@ -44,12 +48,19 @@ export interface ConnectionOptions {
 
 interface OutboxEntry {
   request: Request;
+  created_at: Ms;
   inFlight: boolean;
   failed: boolean;
   resolvers: Array<(did: Did | null) => void>;
   rejecters: Array<(err: Error) => void>;
 }
 
+interface PersistedOutboxItem {
+  request: Request;
+  created_at: Ms;
+}
+
+const DEFAULT_OUTBOX_KEY = "quattro.forum.outbox.v1";
 const DEFAULT_FAKE_URL = "http://127.0.0.1:47700";
 const DEFAULT_FAKE_TOKEN = "fake";
 
@@ -104,6 +115,8 @@ export class Connection {
   private readonly resolveTarget: () => Promise<CoreTarget>;
   private readonly baseReconnectMs: number;
   private readonly noticeDelayMs: number;
+  private readonly storageKey: string | null;
+  private readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
   private readonly Ws: typeof WebSocket;
   private readonly httpFetch: typeof fetch;
 
@@ -111,6 +124,7 @@ export class Connection {
   private socket: WebSocket | null = null;
   private closed = false;
   private started = false;
+  private hydrated = false;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -126,6 +140,13 @@ export class Connection {
     this.resolveTarget = options.resolveTarget;
     this.baseReconnectMs = options.reconnectMs ?? 200;
     this.noticeDelayMs = options.noticeDelayMs ?? 2000;
+    this.storageKey = options.storageKey === undefined ? DEFAULT_OUTBOX_KEY : options.storageKey;
+    this.storage =
+      options.storage !== undefined
+        ? options.storage
+        : typeof globalThis !== "undefined" && "localStorage" in globalThis
+          ? globalThis.localStorage
+          : null;
     this.Ws = options.WebSocket ?? globalThis.WebSocket;
     this.httpFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
@@ -134,6 +155,10 @@ export class Connection {
     if (this.started) return;
     this.started = true;
     this.closed = false;
+    if (!this.hydrated) {
+      this.hydrated = true;
+      this.hydrateOutbox();
+    }
     void this.connect();
   }
 
@@ -188,15 +213,17 @@ export class Connection {
   /** Creates a new post optimistically, replacing the pending row when the real row arrives. */
   createPost(project: Id, body: string): Promise<Did | null> {
     const key = makeKey();
-    this.store.addPendingPost({ key, project, body, created_at: Date.now(), error: null });
-    return this.enqueue({ key, do: "post", project, body });
+    const created_at = Date.now();
+    this.store.addPendingPost({ key, project, body, created_at, error: null });
+    return this.enqueue({ key, do: "post", project, body }, created_at);
   }
 
   /** Posts a comment optimistically under a post or parent comment. */
   say(post: Id, parent: Id | null, body: string): Promise<Did | null> {
     const key = makeKey();
-    this.store.addPendingComment({ key, post, parent, body, created_at: Date.now(), error: null });
-    return this.enqueue({ key, do: "say", post, parent, body });
+    const created_at = Date.now();
+    this.store.addPendingComment({ key, post, parent, body, created_at, error: null });
+    return this.enqueue({ key, do: "say", post, parent, body }, created_at);
   }
 
   /** Retries a refused request with the same key. */
@@ -205,6 +232,7 @@ export class Connection {
     if (!entry) return;
     entry.failed = false;
     this.store.setPendingError(key, null);
+    this.persistOutbox();
     void this.flushEntry(entry);
   }
 
@@ -214,19 +242,65 @@ export class Connection {
     if (entry) {
       for (const r of entry.resolvers) r(null);
       this.outbox.delete(key);
+      this.persistOutbox();
     }
     this.store.removePending(key);
   }
 
-  /** Persist any unsent posts/comments back into drafts before the window closes. */
-  flushPendingToDrafts(): void {
-    for (const entry of this.outbox.values()) {
-      const req = entry.request;
-      if (req.do === "post") writeDraft(startDraftKey(req.project), req.body);
-      else if (req.do === "say") {
-        const key = req.parent !== null ? replyDraftKey(req.post, req.parent) : postDraftKey(req.post);
-        writeDraft(key, req.body);
+  // ---------------------------------------------------------------- persistence
+
+  private hydrateOutbox(): void {
+    if (!this.storageKey || !this.storage) return;
+    let items: PersistedOutboxItem[] = [];
+    try {
+      const raw = this.storage.getItem(this.storageKey);
+      if (raw) items = JSON.parse(raw) as PersistedOutboxItem[];
+    } catch {
+      return;
+    }
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      const req = item?.request;
+      if (!req || typeof req.key !== "string" || this.outbox.has(req.key)) continue;
+      const created_at = typeof item.created_at === "number" ? item.created_at : Date.now();
+      if (req.do === "post") {
+        this.store.addPendingPost({ key: req.key, project: req.project, body: req.body, created_at, error: null });
+      } else if (req.do === "say") {
+        this.store.addPendingComment({
+          key: req.key,
+          post: req.post,
+          parent: req.parent,
+          body: req.body,
+          created_at,
+          error: null,
+        });
+      } else {
+        continue;
       }
+      this.outbox.set(req.key, {
+        request: req,
+        created_at,
+        inFlight: false,
+        failed: false,
+        resolvers: [],
+        rejecters: [],
+      });
+    }
+  }
+
+  private persistOutbox(): void {
+    if (!this.storageKey || !this.storage) return;
+    const list: PersistedOutboxItem[] = [];
+    for (const entry of this.outbox.values()) {
+      if (entry.request.do === "post" || entry.request.do === "say") {
+        list.push({ request: entry.request, created_at: entry.created_at });
+      }
+    }
+    try {
+      if (list.length) this.storage.setItem(this.storageKey, JSON.stringify(list));
+      else this.storage.removeItem(this.storageKey);
+    } catch {
+      // ignore quota / storage errors
     }
   }
 
@@ -318,6 +392,14 @@ export class Connection {
           this.postSince.set(s.post, s.rev);
         }
         this.store.applySync(s);
+        let pruned = false;
+        for (const p of s.rows.post) {
+          if (this.outbox.delete(p.key)) pruned = true;
+        }
+        for (const c of s.rows.comment) {
+          if (this.outbox.delete(c.key)) pruned = true;
+        }
+        if (pruned) this.persistOutbox();
       } else if ("now" in push) {
         this.store.applyNow(push.now);
       }
@@ -346,16 +428,18 @@ export class Connection {
     }, delay);
   }
 
-  private enqueue(request: Request): Promise<Did | null> {
+  private enqueue(request: Request, created_at = Date.now()): Promise<Did | null> {
     return new Promise<Did | null>((resolve, reject) => {
       const entry: OutboxEntry = {
         request,
+        created_at,
         inFlight: false,
         failed: false,
         resolvers: [resolve],
         rejecters: [reject],
       };
       this.outbox.set(request.key, entry);
+      this.persistOutbox();
       if (this.target && this.store.getConnection().state === "live") {
         void this.flushEntry(entry);
       }
@@ -386,6 +470,7 @@ export class Connection {
       if (res.ok) {
         const did = (await res.json()) as Did;
         this.outbox.delete(entry.request.key);
+        this.persistOutbox();
         for (const r of entry.resolvers) r(did);
         return;
       }

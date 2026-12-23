@@ -78,7 +78,7 @@ fn probe(core: &Core) -> bool {
     let Some(addr) = parse_loopback_addr(&core.url) else {
         return false;
     };
-    http_status(addr, "GET", "/sync?since=0", &core.token) == Some(200)
+    http_status(addr, "GET", "/health", &core.token) == Some(200)
 }
 
 fn request_quit(core: &Core) {
@@ -144,6 +144,13 @@ fn resolve_core_binary(dir: &Path) -> Result<PathBuf, String> {
     install_core_binary(&dir.join("bin"), &shipped).map_err(|e| format!("installing core binary: {e}"))
 }
 
+/// Whether an environment variable belongs to the older Quattro app (`QUATTRO_*`, excluding
+/// `QUATTRO_FORUM_*`) and must be stripped before spawning the Next core.
+fn is_legacy_quattro_env(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    upper.starts_with("QUATTRO_") && !upper.starts_with("QUATTRO_FORUM_")
+}
+
 fn spawn_core(dir: &Path, bin: &Path) -> Result<Child, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("creating data folder: {e}"))?;
     let log = std::fs::OpenOptions::new()
@@ -154,15 +161,13 @@ fn spawn_core(dir: &Path, bin: &Path) -> Result<Child, String> {
     let log_err = log.try_clone().map_err(|e| format!("cloning core.log handle: {e}"))?;
 
     let mut cmd = Command::new(bin);
-    cmd.arg("core")
-        .env("QUATTRO_FORUM_HOME", dir)
-        .env_remove("QUATTRO_HOME")
-        .env_remove("QUATTRO_PORT")
-        .env_remove("QUATTRO_URL")
-        .env_remove("QUATTRO_TOKEN")
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(log_err);
+    cmd.arg("core");
+    for (k, _) in std::env::vars_os() {
+        if k.to_str().is_some_and(is_legacy_quattro_env) {
+            cmd.env_remove(&k);
+        }
+    }
+    cmd.env("QUATTRO_FORUM_HOME", dir).stdin(Stdio::null()).stdout(log).stderr(log_err);
 
     #[cfg(windows)]
     {
@@ -289,8 +294,8 @@ mod tests {
                         } else if first.starts_with("POST /quit ") {
                             stop.store(true, Ordering::SeqCst);
                             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
-                        } else if first.starts_with("GET /sync") {
-                            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+                        } else if first.starts_with("GET /health ") {
+                            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
                         } else {
                             let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
                         }
@@ -380,5 +385,17 @@ mod tests {
         let copy2 = install_core_binary(&bin, &v2).unwrap();
         assert_eq!(copy2, copy);
         assert_eq!(std::fs::read(&copy2).unwrap(), b"core-v2");
+    }
+
+    #[test]
+    fn strips_all_legacy_quattro_env_vars_except_forum() {
+        assert!(is_legacy_quattro_env("QUATTRO_HOME"));
+        assert!(is_legacy_quattro_env("QUATTRO_GROUP"));
+        assert!(is_legacy_quattro_env("QUATTRO_MEMBER"));
+        assert!(is_legacy_quattro_env("quattro_token"));
+        assert!(!is_legacy_quattro_env("QUATTRO_FORUM_HOME"));
+        assert!(!is_legacy_quattro_env("QUATTRO_FORUM_URL"));
+        assert!(!is_legacy_quattro_env("QUATTRO_FORUM_SESSION"));
+        assert!(!is_legacy_quattro_env("PATH"));
     }
 }

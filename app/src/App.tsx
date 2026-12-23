@@ -206,10 +206,7 @@ export function App({ runtime, pages = {} }: { runtime?: Runtime; pages?: AppPag
 
   useEffect(() => {
     activeRuntime.connection.start();
-    const onUnload = () => activeRuntime.connection.flushPendingToDrafts();
-    window.addEventListener("beforeunload", onUnload);
     return () => {
-      window.removeEventListener("beforeunload", onUnload);
       activeRuntime.connection.stop();
     };
   }, [activeRuntime]);

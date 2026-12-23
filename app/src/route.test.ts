@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, writeDraft } from "./drafts.ts";
 import { formatRoute, getRoute, navigate, openPost, openProject, parseRoute } from "./route.ts";
+import { getText } from "./text.ts";
 
 describe("route", () => {
   beforeEach(() => {
@@ -55,5 +56,29 @@ describe("drafts", () => {
     clearDraft(reply);
     expect(readDraft(reply)).toBe("");
     expect(readDraft(post)).toBe("End reply draft");
+  });
+});
+
+describe("time formatting", () => {
+  it("uses clock time today, yesterday label, and date for older (with clock in formatDateTime)", () => {
+    const zh = getText("zh");
+    const en = getText("en");
+    const now = new Date(2026, 11, 24, 16, 30).getTime();
+    const today = new Date(2026, 11, 24, 16, 2).getTime();
+    const yesterday = new Date(2026, 11, 23, 9, 5).getTime();
+    const earlier = new Date(2026, 11, 20, 14, 18).getTime();
+
+    expect(zh.formatTime(today, now)).toBe("16:02");
+    expect(zh.formatTime(yesterday, now)).toBe("昨天");
+    expect(zh.formatTime(earlier, now)).toBe("12月20日");
+
+    expect(zh.formatDateTime(today, now)).toBe("16:02");
+    expect(zh.formatDateTime(yesterday, now)).toBe("昨天 09:05");
+    expect(zh.formatDateTime(earlier, now)).toBe("12月20日 14:18");
+
+    expect(en.formatTime(today, now)).toBe("16:02");
+    expect(en.formatTime(yesterday, now)).toBe("Yesterday");
+    expect(en.formatTime(earlier, now)).toBe("12/20");
+    expect(en.formatDateTime(earlier, now)).toBe("12/20 14:18");
   });
 });

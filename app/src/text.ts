@@ -60,7 +60,10 @@ export interface Text {
     meta: (n: number, time: string, section?: string | null) => string;
   };
   refusal: Record<Refusal, string>;
+  /** Compact clock/date for lists: today `16:02`, yesterday `昨天`, earlier `12月20日`. */
   formatTime: (ms: Ms, now?: Ms) => string;
+  /** Full clock/date for post header and comments: today `16:02`, earlier dates include the clock (`12月20日 16:02`). */
+  formatDateTime: (ms: Ms, now?: Ms) => string;
 }
 
 function detectLocale(): Locale {
@@ -69,20 +72,36 @@ function detectLocale(): Locale {
   return lang.startsWith("zh") ? "zh" : "en";
 }
 
-function formatTimeFor(locale: Locale, ms: Ms, now = Date.now()): string {
-  const diffSec = Math.floor((now - ms) / 1000);
-  if (diffSec >= 0 && diffSec < 60) return locale === "zh" ? "刚刚" : "just now";
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin >= 1 && diffMin < 60) return locale === "zh" ? `${diffMin} 分钟前` : `${diffMin}m ago`;
+function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlder = false): string {
   const d = new Date(ms);
   const t = new Date(now);
-  const sameDay = d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
-  if (sameDay) return `${hh}:${mm}`;
+  const clock = `${hh}:${mm}`;
+
+  const sameDay = d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
+  if (sameDay) return clock;
+
+  const y = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1);
+  const isYesterday =
+    d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate();
+  if (isYesterday) {
+    const label = locale === "zh" ? "昨天" : "Yesterday";
+    return withClockOnOlder ? `${label} ${clock}` : label;
+  }
+
   const m = d.getMonth() + 1;
   const day = d.getDate();
-  return locale === "zh" ? `${m}月${day}日 ${hh}:${mm}` : `${m}/${day} ${hh}:${mm}`;
+  const sameYear = d.getFullYear() === t.getFullYear();
+  const date =
+    locale === "zh"
+      ? sameYear
+        ? `${m}月${day}日`
+        : `${d.getFullYear()}年${m}月${day}日`
+      : sameYear
+        ? `${m}/${day}`
+        : `${d.getFullYear()}/${m}/${day}`;
+  return withClockOnOlder ? `${date} ${clock}` : date;
 }
 
 const ZH: Text = {
@@ -146,7 +165,8 @@ const ZH: Text = {
     not_allowed: "当前没有执行此操作的权限。",
     not_found: "目标对象不存在或已被移除。",
   },
-  formatTime: (ms, now) => formatTimeFor("zh", ms, now),
+  formatTime: (ms, now) => formatTimeFor("zh", ms, now, false),
+  formatDateTime: (ms, now) => formatTimeFor("zh", ms, now, true),
 };
 
 const EN: Text = {
@@ -210,7 +230,8 @@ const EN: Text = {
     not_allowed: "This action is not allowed.",
     not_found: "The target item could not be found.",
   },
-  formatTime: (ms, now) => formatTimeFor("en", ms, now),
+  formatTime: (ms, now) => formatTimeFor("en", ms, now, false),
+  formatDateTime: (ms, now) => formatTimeFor("en", ms, now, true),
 };
 
 export function getText(locale: Locale = detectLocale()): Text {
