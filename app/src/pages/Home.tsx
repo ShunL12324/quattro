@@ -63,11 +63,13 @@ export function _resetHomeSearchForTests(): void {
 
 const HomePostRow = memo(function HomePostRow({
   projectId,
+  projectMissing,
   postId,
   memberById,
   t,
 }: {
   projectId: Id;
+  projectMissing: boolean;
   postId: Id;
   memberById: ReadonlyMap<Id, Member>;
   t: Text;
@@ -92,7 +94,7 @@ const HomePostRow = memo(function HomePostRow({
   let line: string;
   let by: string | undefined;
   if (isHalted) {
-    line = stoppedWhy(post.error, t.stop).line;
+    line = stoppedWhy(post.error, t.stop, projectMissing).line;
     by = undefined;
   } else if (isRetrying && post.retry_at !== null) {
     line = retryWhy(post.error, post.retry_at, t.retry).line;
@@ -213,6 +215,7 @@ export function Home({ projectId }: { projectId: Id }) {
   const searchHits = trimmedQuery.length > 0 && searchResult?.query === trimmedQuery ? searchResult.hits : [];
 
   const doingCount = pendingPosts.length + doing.length;
+  const projectMissing = project?.missing ?? false;
   const visibleDone = showAllDone ? done : done.slice(0, SOLVED_INITIAL);
   const hiddenDone = done.length - visibleDone.length;
   const isEmpty = asking.length === 0 && news.length === 0 && doingCount === 0 && done.length === 0;
@@ -252,7 +255,14 @@ export function Home({ projectId }: { projectId: Id }) {
             {asking.length > 0 && (
               <PostGroup title={t.home.asking} count={asking.length} tone="asking">
                 {asking.map((id) => (
-                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
                 ))}
               </PostGroup>
             )}
@@ -260,7 +270,14 @@ export function Home({ projectId }: { projectId: Id }) {
             {news.length > 0 && (
               <PostGroup title={t.home.news} count={news.length} tone="news">
                 {news.map((id) => (
-                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
                 ))}
               </PostGroup>
             )}
@@ -271,7 +288,14 @@ export function Home({ projectId }: { projectId: Id }) {
                   <PendingPostRow key={p.key} pending={p} t={t} onRetry={actions.retry} />
                 ))}
                 {doing.map((id) => (
-                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
                 ))}
               </PostGroup>
             )}
@@ -288,7 +312,14 @@ export function Home({ projectId }: { projectId: Id }) {
                 }
               >
                 {visibleDone.map((id) => (
-                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
                 ))}
               </PostGroup>
             )}

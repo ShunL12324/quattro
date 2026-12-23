@@ -12,6 +12,7 @@ import {
   usePostQuestions,
   usePostSessions,
   usePostWorks,
+  useProject,
 } from "../hooks.tsx";
 import { type AwayFact, awayFacts, firstLine, usageOf } from "./away.ts";
 import { stoppedWhy, toYou } from "./format.ts";
@@ -38,11 +39,13 @@ const STAGE: Record<AwayFact["kind"], Stage> = {
 function Fact({
   fact,
   post,
+  projectMissing,
   memberById,
   t,
 }: {
   fact: AwayFact;
   post: Post;
+  projectMissing: boolean;
   memberById: ReadonlyMap<Id, Member>;
   t: Text;
 }) {
@@ -63,7 +66,7 @@ function Fact({
   }[fact.kind];
   const line =
     fact.kind === "stopped"
-      ? stoppedWhy(post.error, t.stop).line
+      ? stoppedWhy(post.error, t.stop, projectMissing).line
       : fact.kind === "joined"
         ? other && `#${other.n} ${other.title}`
         : fact.line && toYou(firstLine(fact.line), t.boss);
@@ -111,6 +114,7 @@ export function AwayPanel({
   memberById: ReadonlyMap<Id, Member>;
   t: Text;
 }) {
+  const projectMissing = useProject(post.project)?.missing ?? false;
   const comments = usePostComments(post.id);
   const works = usePostWorks(post.id);
   const questions = usePostQuestions(post.id);
@@ -131,7 +135,7 @@ export function AwayPanel({
       onToggle={() => setOpen((was) => !was)}
     >
       {facts.map((fact) => (
-        <Fact key={fact.key} fact={fact} post={post} memberById={memberById} t={t} />
+        <Fact key={fact.key} fact={fact} post={post} projectMissing={projectMissing} memberById={memberById} t={t} />
       ))}
     </Away>
   );

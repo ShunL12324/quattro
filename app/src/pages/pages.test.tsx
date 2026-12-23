@@ -5,12 +5,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import postFixture from "../../../contract/fixtures/post.json";
+import { App } from "../App.tsx";
 import { Connection } from "../connection.ts";
 import { clearDraft, postDraftKey, replyDraftKey, startDraftKey } from "../drafts.ts";
-import { bossFace, getText, openPost, RuntimeProvider, Store } from "../hooks.tsx";
+import { bossFace, getText, openMembers, openPost, RuntimeProvider, Store } from "../hooks.tsx";
 import { _resetRouteForTests } from "../route.ts";
 import { Composer } from "./Composer.tsx";
-import { retryWhy } from "./format.ts";
+import { retryWhy, stoppedWhy } from "./format.ts";
 import { _resetHomeSearchForTests, Home } from "./Home.tsx";
 import { Post } from "./Post.tsx";
 
@@ -33,7 +34,7 @@ async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
 }
 
 /** Tiny in-memory core transport for happy-dom page tests (real fake-core E2E runs in app/scripts/layout). */
-function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {}) {
+function createMockTransport(store: Store, opts: { refuseFirst?: boolean; refuseMoveMessage?: string } = {}) {
   let rev = 1000;
   let nextPostId = 50;
   let nextPostN = 200;
@@ -90,6 +91,41 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
     }
     rev += 1;
     const now = Date.now();
+    if (req.do === "move") {
+      if (opts.refuseMoveMessage && req.path === "/taken") {
+        return new Response(JSON.stringify({ code: "conflict", message: opts.refuseMoveMessage }), {
+          status: 409,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const project = store.getProject(req.project);
+      if (!project) {
+        return new Response(JSON.stringify({ code: "not_found", message: "project not found" }), { status: 404 });
+      }
+      const name = req.path.split(/[\\/]/).filter(Boolean).at(-1) ?? req.path;
+      const resumedPosts = [...store.post.values()]
+        .filter((p) => p.project === req.project && p.state === "halted")
+        .map((p) => ({ ...p, rev, state: "doing" as const, error: null }));
+      store.applySync({
+        db: "fixture",
+        rev,
+        reset: false,
+        post: null,
+        rows: {
+          project: [{ ...project, rev, path: req.path, name, missing: false }],
+          member: [],
+          post: resumedPosts,
+          comment: [],
+          work: [],
+          question: [],
+          session: [],
+        },
+      });
+      return new Response(JSON.stringify({ rev, id: req.project }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
     if (req.do === "post") {
       const id = nextPostId++;
       const n = nextPostN++;
@@ -1686,5 +1722,108 @@ describe("Home and Post pages (Step 3)", () => {
       });
     });
     expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
+  });
+
+  it("shows missing folder notice with re-choose button across project pages, surfaces refusal message, and moves without sending resume", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.project[0].missing = true;
+    const halted = sync.rows.post.find((p) => p.n === 104)!;
+    halted.error = "spawn ENOENT";
+    store.applySync(sync);
+
+    const refusalReason = "another project already uses this folder";
+    const { connection, sent } = createMockTransport(store, { refuseMoveMessage: refusalReason });
+    const picks: Array<string | null> = [null, "/taken", "/moved/quattro-new"];
+    const pickFolder = vi.fn(async () => picks.shift() ?? null);
+
+    const t = getText();
+    const zh = getText("zh");
+    const en = getText("en");
+    expect(zh.folder.missingAt("/old")).toBe("文件夹不见了：/old");
+    expect(en.folder.missingAt("/old")).toBe("Folder is missing: /old");
+    expect(stoppedWhy("spawn ENOENT", zh.stop, true).line).toBe("已停下 · 文件夹不见了");
+    expect(stoppedWhy("spawn ENOENT", en.stop, true).line).toBe("Stopped · folder is missing");
+
+    await act(async () => {
+      root.render(<App runtime={{ store, connection, pickFolder }} />);
+    });
+    await waitFor(() => host.querySelector('[data-frame] > main > [role="status"]') !== null);
+
+    // 1. Home shows top missing-folder notice with path & Choose button, and halted row says folder is missing.
+    const notice = () => host.querySelector('[data-frame] > main > [role="status"]');
+    expect(notice()?.textContent).toContain(t.folder.missingAt(sync.rows.project[0].path));
+    expect(notice()?.querySelector("button")?.textContent).toBe(t.folder.choose);
+    const row104 = [...host.querySelectorAll("button.post-row")].find((el) => el.textContent?.includes(halted.title))!;
+    expect(row104.textContent).toContain(t.stop.because(t.stop.missing));
+    expect(row104.textContent).not.toContain("spawn ENOENT");
+
+    // 2. Members page also keeps the missing-folder notice visible.
+    await act(async () => openMembers(1));
+    expect(notice()?.textContent).toContain(t.folder.missingAt(sync.rows.project[0].path));
+
+    // 3. Cancelling the folder picker sends nothing.
+    await act(async () => {
+      (notice()!.querySelector("button") as HTMLButtonElement).click();
+    });
+    expect(pickFolder).toHaveBeenCalledTimes(1);
+    expect(sent.filter((r) => r.do === "move")).toHaveLength(0);
+
+    // 4. Refused folder shows the core's refusal message and keeps the Choose button ready.
+    await act(async () => {
+      (notice()!.querySelector("button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => notice()?.textContent?.includes(refusalReason) === true);
+    expect(notice()?.querySelector("button")?.textContent).toBe(t.folder.choose);
+
+    // 5. Opening halted Post #104 shows folder-missing status + Choose folder button (not Resume), and hides Resume in menu.
+    await act(async () => openPost(1, 104));
+    const stoppedEl = host.querySelector("#post-stopped")!;
+    expect(stoppedEl.textContent).toContain(t.stop.because(t.stop.missing));
+    expect(stoppedEl.querySelector("button")?.textContent).toBe(t.folder.choose);
+    await act(async () => {
+      (host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).click();
+    });
+    const menuItems = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
+    expect(menuItems).not.toContain(t.post.resume);
+
+    // 6. Choosing a valid folder from the stopped bar sends move (and never resume), clears notice, and updates project name.
+    await act(async () => {
+      (stoppedEl.querySelector("button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => store.getProject(1)?.missing === false);
+    expect(sent.filter((r) => r.do === "move").at(-1)).toMatchObject({
+      do: "move",
+      project: 1,
+      path: "/moved/quattro-new",
+    });
+    expect(sent.filter((r) => r.do === "resume")).toHaveLength(0);
+    expect(notice()).toBeNull();
+    expect(host.querySelector("#post-stopped")).toBeNull();
+    expect(host.querySelector(".rail-row")?.textContent).toContain("quattro-new");
+  });
+
+  it("shows refusal message beside Stopped bar when moving from a halted post is refused", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.project[0].missing = true;
+    store.applySync(sync);
+
+    const refusalReason = "not a folder";
+    const { connection } = createMockTransport(store, { refuseMoveMessage: refusalReason });
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => "/taken" }}>
+          <Post projectId={1} postN={104} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const stoppedEl = host.querySelector("#post-stopped")!;
+    await act(async () => {
+      (stoppedEl.querySelector("button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => host.querySelector('[data-post] [role="alert"]')?.textContent === refusalReason);
   });
 });

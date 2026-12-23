@@ -295,7 +295,16 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     project({ path }) {
       const name = text(path).split(/[\\/]/).filter(Boolean).at(-1);
       const sections = ["Feature", "Issue", "Design", "Discussion", "Question"];
-      return rows.project.find((p) => p.path === path) ?? insert("project", { name, path, sections });
+      return rows.project.find((p) => p.path === path) ?? insert("project", { name, path, missing: false, sections });
+    },
+    move({ project, path }) {
+      const row = find("project", project);
+      path = text(path);
+      if (rows.project.some((p) => p.id !== project && p.path === path)) {
+        refuse("conflict", "another project already uses this folder");
+      }
+      const name = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+      return touch(row, { path, name, missing: false });
     },
     post({ project, body, key, origin = null }) {
       find("project", project);
