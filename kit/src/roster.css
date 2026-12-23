@@ -1,0 +1,111 @@
+[data-roster] {
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: var(--u5) var(--gutter) var(--u10);
+}
+
+.member-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 5fr) minmax(0, 4fr) minmax(0, 8fr);
+  gap: var(--u6);
+  align-items: center;
+  min-height: 56px;
+  padding: var(--u2) var(--u5);
+  border-radius: var(--r3);
+  transition: background-color var(--speed) var(--ease);
+}
+
+/* The name is the button, and reaches over the whole row; the posts lie above it. */
+.member-row:has(.member-who button:hover) {
+  background: var(--hover);
+}
+
+.member-row:has(.member-who button:active) {
+  background: var(--press);
+}
+
+.member-who button:enabled {
+  display: block;
+  max-width: 100%;
+  background: none;
+  outline: 0;
+  text-align: left;
+}
+
+.member-who button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.member-row:has(.member-who button:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.member-who,
+.member-runs,
+.member-posts {
+  display: grid;
+  min-width: 0;
+}
+
+.member-who b {
+  display: block;
+  color: var(--ink);
+  font: var(--heading);
+}
+
+.member-who > span {
+  color: var(--muted);
+  font: var(--label);
+}
+
+.member-runs {
+  color: var(--dim);
+  font: var(--meta);
+}
+
+.member-runs [data-missing] {
+  color: var(--amber);
+}
+
+.member-posts button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--u3);
+  align-items: baseline;
+  justify-self: start;
+  max-width: 100%;
+  padding: var(--u2) var(--u4);
+  border-radius: var(--r2);
+  color: var(--body-ink);
+  font: var(--label);
+  text-align: left;
+}
+
+.member-posts small {
+  flex: none;
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: tabular-nums;
+}
+
+@container (width < 40em) {
+  .member-row {
+    grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .member-posts {
+    grid-column: 2 / -1;
+    margin-left: calc(-1 * var(--u4));
+  }
+
+  .member-posts:empty {
+    display: none;
+  }
+}

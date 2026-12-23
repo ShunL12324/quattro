@@ -1,0 +1,317 @@
+/* What is written or chosen lies in a well; what is chosen catches the light. */
+.input,
+.select,
+.choice {
+  width: 100%;
+  min-height: 32px;
+  border: 0;
+  border-radius: var(--r2);
+  background: var(--well);
+  box-shadow: var(--sunken);
+  color: var(--ink);
+  font: var(--body);
+}
+
+.input {
+  padding: var(--u2) var(--u4);
+  outline: 0;
+}
+
+.input::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+
+.input:focus {
+  box-shadow:
+    var(--sunken),
+    inset 0 0 0 1px var(--focus);
+}
+
+.input[aria-invalid="true"] {
+  box-shadow:
+    var(--sunken),
+    inset 0 0 0 1px var(--error);
+}
+
+.select {
+  appearance: none;
+  padding: var(--u2) 28px var(--u2) var(--u4);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background:
+    linear-gradient(45deg, #0000 50%, var(--muted) 50% 64%, #0000 64%) calc(100% - 14px) 50% / 5px 5px no-repeat,
+    linear-gradient(-45deg, #0000 50%, var(--muted) 50% 64%, #0000 64%) calc(100% - 10px) 50% / 5px 5px no-repeat,
+    var(--well);
+}
+
+.select option {
+  background: var(--base);
+  color: var(--ink);
+}
+
+.choice {
+  display: flex;
+  padding: var(--u1);
+}
+
+.choice label {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice span {
+  display: block;
+  padding: var(--u2) var(--u5);
+  border-radius: calc(var(--r2) - var(--u1));
+  color: var(--muted);
+  font: var(--label);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color var(--speed) var(--ease),
+    color var(--speed) var(--ease),
+    box-shadow var(--speed) var(--ease);
+}
+
+.choice input:enabled:hover + span {
+  color: var(--ink);
+}
+
+.choice input:checked + span {
+  background-color: var(--current);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--ink);
+}
+
+.choice input:disabled {
+  cursor: default;
+}
+
+.choice input:disabled:not(:checked) + span {
+  opacity: 0.6;
+}
+
+.choice input:focus-visible + span {
+  outline: 2px solid var(--focus);
+}
+
+.switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow: var(--sunken);
+  cursor: pointer;
+}
+
+.switch:focus-visible {
+  outline-offset: 2px;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 14px;
+  border-radius: 50%;
+  background: var(--wire);
+  transition:
+    translate var(--speed) var(--ease),
+    background-color var(--speed) var(--ease);
+}
+
+.switch:checked::before {
+  translate: 16px;
+  background: var(--ink);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.notice {
+  color: var(--dim);
+  font: var(--meta);
+  overflow-wrap: anywhere;
+}
+
+.notice[data-tone="error"] {
+  color: var(--error);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(56px, 5em) minmax(0, 1fr);
+  gap: var(--u5);
+}
+
+.field > span {
+  padding-block: 6px;
+  color: var(--muted);
+  font: var(--label);
+}
+
+.field > div {
+  display: grid;
+  gap: var(--u2);
+}
+
+.dialog {
+  width: min(460px, 100vw - var(--u9));
+  max-height: calc(100dvh - var(--u9));
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: var(--r4);
+  background: var(--plate);
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    var(--plate-shadow);
+  color: var(--ink);
+  transition:
+    opacity var(--speed) var(--ease),
+    translate var(--speed) var(--ease);
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--base) 62%, transparent);
+  transition: opacity var(--speed) var(--ease);
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    translate: 0 var(--u3);
+  }
+
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.dialog form {
+  display: grid;
+  gap: var(--u5);
+  padding: var(--u7);
+}
+
+.dialog h3 {
+  margin-bottom: var(--u2);
+  font: var(--title);
+  overflow-wrap: anywhere;
+}
+
+.dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--u4);
+  margin-top: var(--u4);
+}
+
+.dialog footer > div {
+  display: flex;
+  gap: var(--u4);
+  margin-left: auto;
+}
+
+.dialog footer .button {
+  min-height: 30px;
+  padding-inline: var(--u5);
+}
+
+.dialog footer > .button {
+  margin-left: calc(-1 * var(--u5));
+}
+
+[data-settings] {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: var(--u5) var(--gutter) var(--u10);
+}
+
+[data-settings] section + section {
+  margin-top: var(--u9);
+}
+
+[data-settings] h3 {
+  margin-bottom: var(--u2);
+  color: var(--dim);
+  font: var(--meta);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u3) var(--u8);
+  min-height: 52px;
+  padding-block: var(--u4);
+}
+
+.setting-row + .setting-row {
+  border-top: 1px solid var(--seam);
+}
+
+.setting-row > div:first-child {
+  min-width: 0;
+}
+
+.setting-row b {
+  display: block;
+  font: var(--body);
+}
+
+.setting-row small {
+  display: block;
+  color: var(--dim);
+  font: var(--meta);
+}
+
+.setting-row > .choice {
+  flex: none;
+  width: auto;
+}
+
+.ready {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u4);
+  min-width: 0;
+  color: var(--muted);
+  font: var(--label);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ready[data-ok="false"] {
+  color: var(--amber);
+}
+
+@container (width < 30em) {
+  .setting-row {
+    flex-wrap: wrap;
+  }
+}

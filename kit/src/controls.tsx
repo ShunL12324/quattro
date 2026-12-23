@@ -2,7 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
 
-export type IconName = "search" | "attach" | "back" | "plus" | "settings" | "panel" | "check" | "retry";
+export type IconName = "search" | "attach" | "back" | "plus" | "settings" | "panel" | "check" | "retry" | "members";
 
 const icons: Record<IconName, string> = {
   search: "M17.4 9.9a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM15.2 15.2l2.1 2.1m-.8.6 1.4-1.4 3.7 3.7-1.4 1.4Z",
@@ -14,6 +14,8 @@ const icons: Record<IconName, string> = {
     "m9.5 4 .9-2h3.2l.9 2 3 1.7 2.2-.2 1.6 2.9L20 10.2v3.6l1.3 1.8-1.6 2.9-2.2-.2-3 1.7-.9 2h-3.2l-.9-2-3-1.7-2.2.2-1.6-2.9L4 13.8v-3.6L2.7 8.4l1.6-2.9 2.2.2ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z",
   panel: "M6 4h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V7q0-3 3-3ZM10.5 4v16M6.7 8.2v4.6M6.7 15.8v.1",
   check: "m4 12 5 5L20 6",
+  members:
+    "M12.6 7.6a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 0 1 7.2 0ZM2.5 20q0-6.2 6.5-6.2t6.5 6.2M15.6 4.3a3.6 3.6 0 0 1 0 6.6M18 14.4q3.5 1.2 3.5 5.6",
   retry: "M20.3 7.2A9.6 9.6 0 1 0 21.5 13.4M20.3 2.4v4.8h-5.2",
 };
 

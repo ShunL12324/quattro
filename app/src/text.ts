@@ -71,6 +71,40 @@ export interface Text {
     beadsLabel: (stages: readonly WorkState[]) => string;
     replyPlaceholder: string;
   };
+  members: {
+    title: string;
+    empty: string;
+    add: string;
+    save: string;
+    cancel: string;
+    change: (name: string) => string;
+    name: string;
+    namePlaceholder: string;
+    nameRule: string;
+    nameTaken: string;
+    role: string;
+    rolePlaceholder: string;
+    roleNeeded: string;
+    engine: string;
+    engineMissing: (engine: string, missing: string) => string;
+    listSeparator: string;
+    model: string;
+    defaultModel: (model?: string) => string;
+    leave: string;
+    leaveTitle: (name: string) => string;
+    leaveNote: string;
+    unreachable: string;
+  };
+  settings: {
+    title: string;
+    app: string;
+    theme: string;
+    themes: Record<"system" | "light" | "dark", string>;
+    notify: string;
+    notifyNote: string;
+    engines: string;
+    ready: string;
+  };
   refusal: Record<Refusal, string>;
   /** Localizes default English section names (`Feature`, `Issue`, `Design`, `Discussion`, `Question`). */
   sectionName: (section: string) => string;
@@ -237,6 +271,40 @@ const ZH: Text = {
     beadsLabel: (stages) => formatBeadsLabel("zh", stages, WORK_STAGE_ZH),
     replyPlaceholder: "回复这件事",
   },
+  members: {
+    title: "成员",
+    empty: "还没有常驻成员。版主会自己找帮手，想让谁一直在，就加在这里。",
+    add: "添加成员",
+    save: "保存",
+    cancel: "取消",
+    change: (name) => `修改 ${name}`,
+    name: "名字",
+    namePlaceholder: "小写英文，如 mira",
+    nameRule: "用小写英文字母、数字和 -，以字母开头，最多 24 个。",
+    nameTaken: "这个名字已经有人用了。",
+    role: "负责",
+    rolePlaceholder: "如 桌面端、评审",
+    roleNeeded: "写一句负责什么，版主按它派活。",
+    engine: "引擎",
+    engineMissing: (engine, missing) => `${engine}：${missing}`,
+    listSeparator: "；",
+    model: "模型",
+    defaultModel: (model) => (model ? `默认（${model}）` : "默认"),
+    leave: "移出项目",
+    leaveTitle: (name) => `把 ${name} 移出项目？`,
+    leaveNote: "手上的活会停下，说过的话都留着，以后不能再叫。",
+    unreachable: "没连上后台，请再试一次。",
+  },
+  settings: {
+    title: "设置",
+    app: "这台电脑",
+    theme: "外观",
+    themes: { system: "跟随系统", light: "浅色", dark: "深色" },
+    notify: "通知",
+    notifyNote: "帖子等你、停下或做完时提醒",
+    engines: "引擎",
+    ready: "可用",
+  },
   refusal: {
     invalid: "内容无效，请检查后重试。",
     unknown: "连接凭证无效，请重新连接。",
@@ -318,6 +386,40 @@ const EN: Text = {
     files: (count) => (count === 1 ? "1 file" : `${count} files`),
     beadsLabel: (stages) => formatBeadsLabel("en", stages, WORK_STAGE_EN),
     replyPlaceholder: "Reply to this piece",
+  },
+  members: {
+    title: "Members",
+    empty: "No standing members yet. Moderators find their own helpers; add here who should always be around.",
+    add: "Add member",
+    save: "Save",
+    cancel: "Cancel",
+    change: (name) => `Change ${name}`,
+    name: "Name",
+    namePlaceholder: "lowercase, like mira",
+    nameRule: "Lowercase letters, digits and -, starting with a letter, up to 24.",
+    nameTaken: "Somebody has this name already.",
+    role: "For",
+    rolePlaceholder: "like desktop app, review",
+    roleNeeded: "Say what they are for: moderators go by it.",
+    engine: "Engine",
+    engineMissing: (engine, missing) => `${engine}: ${missing}`,
+    listSeparator: "; ",
+    model: "Model",
+    defaultModel: (model) => (model ? `Default (${model})` : "Default"),
+    leave: "Remove from project",
+    leaveTitle: (name) => `Remove ${name} from the project?`,
+    leaveNote: "Their work stops, what they said stays, and nobody can call them any more.",
+    unreachable: "The core could not be reached. Try again.",
+  },
+  settings: {
+    title: "Settings",
+    app: "This computer",
+    theme: "Appearance",
+    themes: { system: "System", light: "Light", dark: "Dark" },
+    notify: "Notifications",
+    notifyNote: "When a post waits for you, stops or is done",
+    engines: "Engines",
+    ready: "Ready",
   },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",

@@ -60,6 +60,14 @@
   background: url("./assets/marks.svg") no-repeat;
 }
 
+.rail-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
 .rail-row small {
   flex: none;
   margin-left: auto;
