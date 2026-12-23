@@ -18,6 +18,10 @@ use std::time::{Duration, Instant};
 use quattro_core::contract::Core;
 use serde::Serialize;
 use tauri::Manager;
+use tauri_plugin_opener::OpenerExt;
+
+mod clipboard;
+mod notify;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const START_WAIT: Duration = Duration::from_secs(15);
@@ -269,9 +273,75 @@ async fn ensure_core() -> Result<CoreTarget, String> {
     .map_err(|e| e.to_string())?
 }
 
+fn sanitize_filename(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
+    let clean = clean.trim().trim_matches('.');
+    if clean.is_empty() { "file".to_string() } else { clean.to_string() }
+}
+
+/// Downloads `/file/<file_id>` from the active local core into `dir` using a free sanitized name.
+fn fetch_core_file(core: &Core, file_id: u64, name: &str, dir: &Path) -> Result<PathBuf, String> {
+    if file_id == 0 {
+        return Err("invalid file id".into());
+    }
+    if parse_loopback_addr(&core.url).is_none() {
+        return Err("refusing non-loopback core URL".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("creating download folder: {e}"))?;
+
+    let url = format!("{}/file/{file_id}?token={}", core.url.trim_end_matches('/'), core.token);
+    let agent: ureq::Agent = ureq::Agent::config_builder().proxy(None).build().into();
+    let mut response = agent
+        .get(&url)
+        .header("Authorization", &format!("Bearer {}", core.token))
+        .call()
+        .map_err(|e| format!("fetching file: {e}"))?;
+
+    let (mut file, mut temp) =
+        tempfile::NamedTempFile::new_in(dir).map_err(|e| format!("creating temp file: {e}"))?.into_parts();
+    std::io::copy(&mut response.body_mut().as_reader(), &mut file).map_err(|e| format!("saving file: {e}"))?;
+    file.flush().map_err(|e| format!("flushing file: {e}"))?;
+    drop(file);
+
+    let safe = sanitize_filename(name);
+    let safe_path = Path::new(&safe);
+    let stem = safe_path.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = safe_path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    for n in 1u32.. {
+        let candidate = if n == 1 { dir.join(&safe) } else { dir.join(format!("{stem} ({n}){ext}")) };
+        match temp.persist_noclobber(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => temp = e.path,
+            Err(e) => return Err(format!("saving file: {}", e.error)),
+        }
+    }
+    unreachable!()
+}
+
+/// Fetches a non-image attachment from the active local core and opens it with the computer's default app.
+#[tauri::command]
+async fn open_file(app: tauri::AppHandle, file_id: u64, name: String) -> Result<String, String> {
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        let dir = data_dir()?;
+        let core = read_core(&dir).ok_or_else(|| "no running core".to_string())?;
+        let dest = std::env::temp_dir().join("quattro-forum-files");
+        fetch_core_file(&core, file_id, &name, &dest)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let shown = path.to_string_lossy().into_owned();
+    app.opener().open_path(&shown, None::<&str>).map_err(|e| e.to_string())?;
+    Ok(shown)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            notify::install(app.handle());
+            Ok(())
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -281,7 +351,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // (links in texts open in the browser: its script takes clicks on `target="_blank"`)
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![ensure_core])
+        .invoke_handler(tauri::generate_handler![
+            ensure_core,
+            clipboard::clipboard_files,
+            notify::send_notification,
+            open_file,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Quattro Next");
 }
@@ -482,5 +557,36 @@ mod tests {
 
         stale_stop.store(true, Ordering::SeqCst);
         let _ = stale_handle.join();
+    }
+
+    #[test]
+    fn fetches_core_file_with_sanitized_unique_name_and_rejects_remote_host() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let n = stream.read(&mut buf).unwrap();
+            let req = String::from_utf8_lossy(&buf[..n]);
+            assert!(req.starts_with("GET /file/7?token=tok-f "));
+            assert!(req.to_ascii_lowercase().contains("authorization: bearer tok-f"));
+            let body = b"hello attachment";
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            stream.write_all(resp.as_bytes()).unwrap();
+            stream.write_all(body).unwrap();
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("report_1.pdf"), b"existing").unwrap();
+        let core =
+            Core { url: format!("http://127.0.0.1:{port}"), token: "tok-f".into(), version: "0.2.0".into(), pid: 1 };
+        let saved = fetch_core_file(&core, 7, "../../report:1.pdf", dir.path()).unwrap();
+        assert_eq!(saved.file_name().unwrap(), "report_1 (2).pdf");
+        assert_eq!(std::fs::read(&saved).unwrap(), b"hello attachment");
+        server.join().unwrap();
+
+        let bad =
+            Core { url: "http://example.com:8080".into(), token: "tok-f".into(), version: "0.2.0".into(), pid: 1 };
+        assert!(fetch_core_file(&bad, 7, "a.txt", dir.path()).is_err());
     }
 }

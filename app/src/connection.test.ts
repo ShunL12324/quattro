@@ -646,3 +646,127 @@ test("exposes bootError on second consecutive resolveTarget failure after sync w
   await waitFor(() => store.getConnection().state === "live" && store.getConnection().bootError === null);
   expect(store.getPostWorkIds(did!.id)).toHaveLength(3);
 });
+
+test("step 3 actions: split, join, answer, stop/resume, seen, find, members, engines, uploadFile, and indexes", async () => {
+  const core = await serve({ fixture: "post", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 25,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.watchPost(1);
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getPostCommentIds(1).length >= 5);
+
+  // Project post groups & rail waiting count (asking + halted only, not doing).
+  const groups = store.getProjectPostGroups(1);
+  expect(groups.asking.length).toBeGreaterThan(0);
+  expect(store.getProjectWaitingCount(1)).toBe(groups.asking.length);
+  expect(store.getProjectPostTitles(1).get(112)).toBe(store.getPost(1)?.title);
+
+  // Working posts map is cached and returns the same reference until working changes.
+  const workingA = store.getWorkingPosts(1);
+  const workingB = store.getWorkingPosts(1);
+  expect(workingA).toBe(workingB);
+
+  // CommentIndex.latestMemberAtByRoot tracks non-boss latest timestamp per top-level subtree.
+  const idx = store.getPostCommentIndex(1);
+  expect(idx.latestMemberAtByRoot.size).toBeGreaterThan(0);
+
+  // Find returns hits for #112 and keywords, empty for blank query.
+  const byNumber = await conn.find(1, "#112");
+  expect(byNumber.some((h) => h.post === 1)).toBe(true);
+  expect(await conn.find(1, "   ")).toEqual([]);
+
+  // Engines endpoint returns list of engines.
+  const engines = await conn.getEngines();
+  expect(engines.some((e) => e.engine === "claude")).toBe(true);
+
+  // Split off from a comment with an empty body; split indexes update reactively.
+  let splitNotified = 0;
+  const unsubSplit = store.subscribeTable("splits:comment:1", () => splitNotified++);
+  cleanup.push(unsubSplit);
+
+  const splitDid = await conn.split(1, "", { post: 1, comment: 1 });
+  await waitFor(() => store.getSplitsFromComment(1).includes(splitDid.id));
+  expect(store.getSplitsFromPost(1)).toContain(splitDid.id);
+  expect(splitNotified).toBeGreaterThanOrEqual(1);
+
+  // Stop & resume on the split post.
+  await conn.stopPost(splitDid.id);
+  await waitFor(() => store.getPost(splitDid.id)?.state === "halted");
+  await conn.resume(splitDid.id);
+  await waitFor(() => store.getPost(splitDid.id)?.state !== "halted");
+
+  // Join the newly split post into post #1.
+  await conn.join(splitDid.id, 1);
+  await waitFor(() => store.getPost(splitDid.id)?.joined === 1);
+  expect(store.getJoinedIntoPost(1)).toContain(splitDid.id);
+
+  // Answer open question on post #1, then answering a second time rejects with RefusedError("conflict").
+  const openQ = store.getPostQuestions(1).find((q) => q.state === "open");
+  expect(openQ).toBeDefined();
+  await conn.answer(openQ!.id, 0, null);
+  await waitFor(() => store.getQuestion(openQ!.id)?.state === "answered");
+  await expect(conn.answer(openQ!.id, 0, null)).rejects.toMatchObject({ name: "RefusedError", code: "conflict" });
+
+  // Seen clears news.
+  await conn.seen(1);
+  await waitFor(() => store.getPost(1)?.news === false);
+
+  // Standing member CRUD: create, duplicate refusal (throws RefusedError), edit, leave.
+  const added = await conn.saveMember({
+    project: 1,
+    member: null,
+    name: "zephyr",
+    role: "测试成员",
+    engine: "claude",
+    model: null,
+  });
+  await waitFor(() => store.getMember(added.id)?.name === "zephyr");
+  await expect(
+    conn.saveMember({
+      project: 1,
+      member: null,
+      name: "zephyr",
+      role: "重复",
+      engine: "claude",
+      model: null,
+    }),
+  ).rejects.toMatchObject({ name: "RefusedError", code: "invalid" });
+
+  await conn.saveMember({
+    project: 1,
+    member: added.id,
+    name: "zephyr",
+    role: "更新后的职责",
+    engine: "claude",
+    model: "sonnet",
+  });
+  await waitFor(() => store.getMember(added.id)?.role === "更新后的职责");
+
+  await conn.leaveMember(added.id);
+  await waitFor(() => store.getMember(added.id)?.left === true);
+
+  // Upload file and read bytes back via getFileUrl.
+  const blob = new Blob(["hello file bytes"], { type: "text/plain" });
+  const uploaded = await conn.uploadFile(blob, "notes.txt");
+  expect(uploaded.id).toBeGreaterThan(0);
+  expect(uploaded.name).toBe("notes.txt");
+  expect(uploaded.size).toBe(16);
+
+  const fileUrl = conn.getFileUrl(uploaded.id);
+  expect(fileUrl).not.toBeNull();
+  const downloaded = await fetch(fileUrl!);
+  expect(downloaded.status).toBe(200);
+  expect(await downloaded.text()).toBe("hello file bytes");
+
+  // Rejects files > 100 MB before sending.
+  const tooBig = { size: 100 * 1024 * 1024 + 1 } as Blob;
+  await expect(conn.uploadFile(tooBig, "huge.bin")).rejects.toMatchObject({ name: "RefusedError", code: "invalid" });
+});
