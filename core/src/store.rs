@@ -13,6 +13,9 @@ use tokio::sync::watch;
 use crate::contract::*;
 use crate::model;
 
+#[path = "find.rs"]
+pub(crate) mod find;
+
 const SCHEMA: &str = "
 create table meta (id integer primary key check (id = 1), db text not null, token text not null,
     port integer not null default 0, rev integer not null default 0);
@@ -74,7 +77,10 @@ create table seen (session integer not null references session, work integer not
     primary key (session, work)) without rowid;
 ";
 
-/// Version 3: posts split off and joined, questions, stops, members who leave.
+const FILES_COME: &str = "create table file (id integer primary key, name text not null,
+    path text not null unique, size integer not null);";
+
+/// Version 4: posts split off and joined, questions, stops, members who leave.
 const POSTS_FORK: &str = "
 alter table post add column origin_post integer references post;
 alter table post add column origin_comment integer references comment;
@@ -103,7 +109,7 @@ alter table session add column engine text;
 ";
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 3] = [SCHEMA, WORK_COMES, POSTS_FORK];
+const VERSIONS: [&str; 4] = [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -277,6 +283,15 @@ impl Store {
     fn conn(&self) -> MutexGuard<'_, Connection> {
         // (a panic leaves no half write: its transaction rolled back)
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn add_file(&self, file: &File, leaf: &str) -> rusqlite::Result<()> {
+        self.conn()
+            .execute(
+                "insert into file(id,name,path,size) values(?1,?2,?3,?4)",
+                params![file.id, file.name, leaf, file.size],
+            )
+            .map(drop)
     }
 
     /// Told after every write.
@@ -619,6 +634,14 @@ fn session(r: &Row) -> rusqlite::Result<Session> {
 type Sql<T> = rusqlite::Result<T>;
 
 impl Tx<'_> {
+    pub(crate) fn file(&self, id: Id) -> rusqlite::Result<Option<(File, String)>> {
+        self.tx
+            .query_row("select name,size,path from file where id=?1", [id], |r| {
+                Ok((File { id, name: r.get(0)?, size: r.get(1)? }, r.get(2)?))
+            })
+            .optional()
+    }
+
     fn run(&self, sql: &str, params: impl rusqlite::Params) -> Sql<usize> {
         self.wrote.set(true);
         self.tx.prepare_cached(sql)?.execute(params)

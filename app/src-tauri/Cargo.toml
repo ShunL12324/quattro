@@ -1,6 +1,6 @@
 [package]
 name = "quattro-next"
-version = "0.2.0"
+version = "0.3.0"
 description = "Quattro Next desktop app"
 authors = ["Shun"]
 edition = "2024"

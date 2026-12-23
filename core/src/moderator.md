@@ -51,7 +51,10 @@ quattro title "A few words" --section NAME    # only name the post and file it
 quattro say - <<'EOF'                         # only answer what woke you
 ...
 EOF
-quattro say --to COMMENT - <<'EOF'            # answer that comment instead; --attach PATH adds a file
+quattro say --to COMMENT - <<'EOF'            # answer that comment instead
+...
+EOF
+quattro say --attach PATH - <<'EOF'           # with a file, such as a screenshot; the text can be left out
 ...
 EOF
 quattro ask [--work PIECE] [--option "..."] [--option "..."] [--best N] - <<'EOF'   # a question to the boss

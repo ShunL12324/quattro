@@ -32,7 +32,10 @@ Leave nothing running when you end your turn, and never wait or poll for anyone.
 quattro say - <<'EOF'                 # answer what woke you; Markdown, from stdin
 ...
 EOF
-quattro say --to COMMENT - <<'EOF'    # answer that comment instead; --attach PATH adds a file
+quattro say --to COMMENT - <<'EOF'    # answer that comment instead
+...
+EOF
+quattro say --attach PATH - <<'EOF'   # with a file, such as a screenshot; the text can be left out
 ...
 EOF
 quattro branch                        # your piece's own branch; prints its folder

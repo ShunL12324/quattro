@@ -91,7 +91,7 @@ pub async fn serve(home: &Path, engine: Arc<dyn Engine>) -> Result<bool> {
     let core = Arc::new(Core {
         store,
         engine,
-        home: home.to_path_buf(),
+        home: std::path::absolute(home)?,
         url: format!("http://127.0.0.1:{port}"),
         max_running: schedule::max_running(),
         runs: Runs::default(),

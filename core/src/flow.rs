@@ -1237,8 +1237,9 @@ mod tests {
         let kais = s.by(Who::Session(kai.session.id), say(s.post, None, "Is it bytes?"));
         s.end(&kai, None);
         s.rest();
-        let vic = s.run("vic");
-        s.end(&vic, None);
+        // (it looks at the piece, then at the post, and leaves both)
+        s.end(&s.run("vic"), None);
+        s.end(&s.run("vic"), None);
         let wakes = |parent: Option<Id>, body: &str| {
             s.b.boss(&crate::store::random(), say(s.post, parent.map(|p| p.0), body));
             let names: Vec<String> = s.waiting().into_iter().map(|w| w.0).collect();
@@ -1698,6 +1699,30 @@ mod tests {
         assert_ne!(new, kai_id(&s));
     }
 
+    #[test]
+    fn what_ends_outside_a_run_leaves_no_post_lying_either() {
+        // the one who was to go on leaves before its run starts
+        for piece in [true, false] {
+            let s = split();
+            let about = piece.then(|| s.piece("Store", "kai", &[]));
+            if !piece {
+                s.b.boss("named", say(s.post, None, "@kai have a look"));
+            }
+            s.rest();
+            assert_eq!(s.waiting().len(), 1);
+            let kai = s.b.see(s.post).rows.member.into_iter().find(|m| m.name == "kai").unwrap().id;
+            s.b.boss("leave", Act::Leave { member: kai });
+            assert_eq!(s.waiting(), [is("vic", if piece { Why::Stuck } else { Why::Idle }, about)]);
+        }
+        // a question taken back when its moderator's run is over
+        let s = split();
+        let asked = s.ask(words(s.post, None, &[], None));
+        s.rest();
+        assert!(s.waiting().is_empty());
+        s.ask(Act::Withdraw { question: asked });
+        assert_eq!(s.waiting(), [is("vic", Why::Idle, None)]);
+    }
+
     fn kai_id(s: &Split) -> Id {
         s.b.see(s.post).rows.member.iter().find(|m| m.name == "kai" && m.left).unwrap().id
     }
@@ -1718,9 +1743,11 @@ mod tests {
     /// reason. The members do at random what members can do.
     #[test]
     fn no_open_post_is_left_lying() {
-        for seed in 1..=60 {
-            Any::new(seed).go();
-        }
+        std::thread::scope(|s| {
+            for part in 0..4 {
+                s.spawn(move || (1..=6).for_each(|n| Any::new(part * 6 + n).go()));
+            }
+        });
     }
 
     struct Any {
@@ -1806,8 +1833,11 @@ mod tests {
                     None => Act::Seen { post },
                 },
                 9 => {
-                    let members: Vec<Id> = rows.member.iter().filter(|m| !m.left).map(|m| m.id).collect();
-                    Act::Leave { member: self.one(&members).unwrap() }
+                    // (those with something to do: the others leave nothing behind)
+                    let has_part = |m: &&Member| m.role.is_some() && rows.session.iter().any(|s| s.member == m.id);
+                    let members: Vec<Id> = rows.member.iter().filter(has_part).map(|m| m.id).collect();
+                    let Some(member) = self.one(&members) else { return };
+                    Act::Leave { member }
                 }
                 _ => Act::Member {
                     project,

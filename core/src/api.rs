@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -18,7 +18,7 @@ use crate::core::Core;
 use crate::flow::{self, Error, refuse};
 use crate::model::Who;
 use crate::store::SessionInfo;
-use crate::{log, run};
+use crate::{file, log, run};
 
 type App = State<Arc<Core>>;
 type Answer = Result<Response, Error>;
@@ -28,6 +28,9 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/sync", get(sync))
         .route("/live", get(live))
         .route("/do", post(act))
+        .route("/find", get(find))
+        .route("/file", post(upload))
+        .route("/file/{id}", get(download))
         .route("/health", get(health))
         .route("/quit", post(quit))
         .route("/hook", post(hook))
@@ -108,6 +111,75 @@ async fn sync(State(core): App, headers: HeaderMap, Query(q): Query<HashMap<Stri
         post_since: Rev(number("post_since")?.unwrap_or(0)),
     };
     Ok(json(StatusCode::OK, &core.store.sync(&watch)?))
+}
+
+#[derive(serde::Deserialize)]
+struct Search {
+    project: Option<Id>,
+    q: String,
+}
+
+async fn find(State(core): App, headers: HeaderMap, Query(search): Query<Search>) -> Answer {
+    let project = match who(&core, bearer(&headers))? {
+        Who::Boss => search.project.ok_or_else(|| refuse(Refusal::Invalid, "give the project to search"))?,
+        Who::Session(id) => {
+            let own = core.store.session_project(id)?;
+            if search.project.is_some_and(|p| p != own) {
+                return Err(refuse(Refusal::NotAllowed, "members search their own project"));
+            }
+            own
+        }
+    };
+    let hits = tokio::task::spawn_blocking(move || core.store.find(project, &search.q))
+        .await
+        .map_err(|e| Error::Broken(e.into()))??;
+    if headers.get(header::ACCEPT).is_some_and(|v| v == "text/plain") {
+        use std::fmt::Write;
+        let mut lines = String::new();
+        for hit in hits {
+            let comment = hit.found.comment.map_or(String::new(), |c| format!(" (comment {})", c.0));
+            let _ = writeln!(lines, "#{}{comment}: {}", hit.n, hit.found.text);
+        }
+        return Ok(lines.into_response());
+    }
+    Ok(json(StatusCode::OK, &hits.into_iter().map(|hit| hit.found).collect::<Vec<_>>()))
+}
+
+#[derive(serde::Deserialize)]
+struct Upload {
+    name: String,
+}
+
+async fn upload(State(core): App, headers: HeaderMap, Query(q): Query<Upload>, body: Body) -> Answer {
+    who(&core, bearer(&headers))?;
+    Ok(json(StatusCode::OK, &file::save(&core.store, &core.home, q.name, body).await?))
+}
+
+async fn download(
+    State(core): App,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Answer {
+    who(&core, bearer(&headers).or_else(|| q.get("token").map(String::as_str)))?;
+    let (meta, leaf) =
+        core.store.write(|tx| tx.file(Id(id)))?.ok_or_else(|| refuse(Refusal::NotFound, "no such file"))?;
+    let bytes = tokio::fs::File::open(file::path(&core.home, &leaf)).await.map_err(|e| Error::Broken(e.into()))?;
+    let image = file::image_type(&meta.name);
+    let disposition = if image.is_some() { "inline" } else { "attachment" };
+    let filename = percent_encoding::utf8_percent_encode(&meta.name, percent_encoding::NON_ALPHANUMERIC);
+    Ok((
+        [
+            (header::CONTENT_TYPE, image.unwrap_or("application/octet-stream").to_owned()),
+            (header::CONTENT_LENGTH, meta.size.to_string()),
+            (header::CONTENT_DISPOSITION, format!("{disposition}; filename*=UTF-8''{filename}")),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".into()),
+            (header::REFERRER_POLICY, "no-referrer".into()),
+        ],
+        Body::from_stream(tokio_util::io::ReaderStream::new(bytes)),
+    )
+        .into_response())
 }
 
 async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
@@ -217,7 +289,8 @@ async fn read(State(core): App, headers: HeaderMap, Query(q): Query<HashMap<Stri
         if other.is_none() {
             flow::take(tx, session)?;
         }
-        Ok(run::thread(tx, other.unwrap_or(info.post), &info, None)?.whole())
+        let text = run::thread(tx, other.unwrap_or(info.post), &info, None)?.whole();
+        Ok(file::tell(tx, &core.home, text)?)
     });
     Ok(text.map_err(Error::Broken)?.into_response())
 }
