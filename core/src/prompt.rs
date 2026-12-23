@@ -484,6 +484,7 @@ mod tests {
                 state: PostState::Doing,
                 error: None,
                 retry_at: None,
+                waits_for: None,
                 result: None,
                 last: None,
                 working: vec![],

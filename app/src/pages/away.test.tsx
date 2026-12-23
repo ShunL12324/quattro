@@ -28,6 +28,7 @@ const post = (change: Partial<PostRow> = {}): PostRow => ({
   state: "doing",
   error: null,
   retry_at: null,
+  waits_for: null,
   result: null,
   last: null,
   news: false,

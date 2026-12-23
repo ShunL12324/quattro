@@ -88,6 +88,11 @@ error: string | null,
  */
 retry_at: Ms | null, 
 /**
+ * Its work is ready, and goes in by itself once this other post is through with the project's folder. Only while
+ * it is `doing`.
+ */
+waits_for: Id | null, 
+/**
  * One line for the boss: how it ended.
  */
 result: string | null, 

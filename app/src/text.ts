@@ -204,6 +204,8 @@ export interface Text {
     now: string;
     formatWhen: (ms: Ms, now?: Ms) => string;
   };
+  /** A post whose work goes in once another is through with the project's folder (`waits_for`). */
+  waits: { line: (n: number) => string; open: (n: number) => string };
   refusal: Record<Refusal, string>;
   /** It was not refused: it did not come to the core. */
   unreachable: string;
@@ -573,6 +575,7 @@ const ZH: Text = {
     now: "现在就试",
     formatWhen: (ms, now) => formatRetryWhenFor("zh", ms, now),
   },
+  waits: { line: (n) => `等 #${n} 用完项目文件夹`, open: (n) => `打开 #${n}` },
   refusal: {
     invalid: "内容无效，请检查后重试。",
     unknown: "连接凭证无效，请重新连接。",
@@ -790,6 +793,7 @@ const EN: Text = {
     now: "Try now",
     formatWhen: (ms, now) => formatRetryWhenFor("en", ms, now),
   },
+  waits: { line: (n) => `Waiting for #${n} to finish with the project folder`, open: (n) => `Open #${n}` },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",
     unknown: "Invalid session token. Please reconnect.",

@@ -95,6 +95,9 @@ pub struct Post {
     /// The service cannot be reached, or its quota is used up: when the next try is, by itself. `resume` or a
     /// comment of the boss's tries at once. Only while it is `doing`; others in it may be at work meanwhile.
     pub retry_at: Option<Ms>,
+    /// Its work is ready, and goes in by itself once this other post is through with the project's folder. Only while
+    /// it is `doing`.
+    pub waits_for: Option<Id>,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
     /// What tells the boss most, in one line of plain text: the question that waits for them, else the newest

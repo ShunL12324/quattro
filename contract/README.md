@@ -262,6 +262,8 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
   A post is in the first one that fits. `news` or `fresh` marks a row, and `fresh` is on it in words when it is not 0.
   A `halted` row says why: its `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
   that the service cannot be reached (`error`) and when the next try is; so does the post, with a button that tries now.
+  A `doing` row with a `waits_for` says which post must be through with the project's folder first; so does the post,
+  with a button that opens that one.
 - The rail counts, for each project, what waits for the boss; no number when nothing does. Posts at work are not counted.
 - Searching replaces the lists by `Hit` lines while there are words in the field.
 - Below a comment that is an open question: `Ask`. Its writer answers it; an option is one click, without a second one.

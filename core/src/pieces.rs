@@ -915,13 +915,15 @@ mod tests {
         let refused = solve(two, others).unwrap_err();
         assert!(refused.code == Refusal::Conflict && refused.message.contains("#1"), "{}", refused.message);
         flow::end(&b.store, session, turn, None).unwrap();
-        assert_eq!(row(others).state, PostState::Doing);
+        assert_eq!((row(others).state, row(others).waits_for), (PostState::Doing, Some(b.post)));
+        assert_eq!(row(b.post).waits_for, None);
         assert!(schedule::start(&b.store, 9).unwrap().is_empty());
 
         // once the first is through, it is woken and its work goes in
         std::fs::write(b.dir.join("a.txt"), "zero\none\ntwo\nthree\n").unwrap();
         sh(&b.dir, &["commit", "-qam", "first"]);
         solve(b.moderator, b.post).unwrap();
+        assert_eq!(row(others).waits_for, None);
         let given = schedule::start(&b.store, 9).unwrap();
         assert_eq!((given.len(), given[0].session.id, given[0].wakes[0].why), (1, session, crate::store::Why::Free));
         solve(two, others).unwrap();

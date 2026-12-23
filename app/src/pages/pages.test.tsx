@@ -115,6 +115,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         fresh: 0,
         seen_at: now,
         retry_at: null,
+        waits_for: null,
         working: [],
         work: [],
         error: null,
@@ -448,6 +449,7 @@ describe("Home and Post pages (Step 3)", () => {
         fresh: 0,
         seen_at: 1798010400000,
         retry_at: null,
+        waits_for: null,
         working: [],
         work: [],
         error: null,
@@ -1627,6 +1629,55 @@ describe("Home and Post pages (Step 3)", () => {
           project: [],
           member: [],
           post: [{ ...p4, rev: 201, error: null, retry_at: null }],
+          comment: [],
+          work: [],
+          question: [],
+          session: [],
+        },
+      });
+    });
+    expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
+  });
+
+  it("says on Home and Post which post must be through with the project's folder, and opens it", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    const waiting = sync.rows.post.find((p) => p.n === 108)!;
+    const other = sync.rows.post.find((p) => p.n === 106)!;
+    waiting.waits_for = other.id;
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+    const show = (page: React.ReactNode) =>
+      act(async () => {
+        root.render(
+          <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>{page}</RuntimeProvider>,
+        );
+      });
+    const t = getText();
+    const zh = getText("zh");
+    expect(zh.waits.line(13)).toBe("等 #13 用完项目文件夹");
+
+    await show(<Home projectId={1} />);
+    const row = [...host.querySelectorAll("button.post-row")].find((el) => el.textContent?.includes(waiting.title))!;
+    expect(row.textContent).toContain(t.waits.line(106));
+
+    await show(<Post projectId={1} postN={108} commentId={null} />);
+    const status = host.querySelector('[data-post] [role="status"][data-tone="calm"]')!;
+    expect(status.textContent).toContain(t.waits.line(106));
+    expect(host.textContent).not.toContain(t.post.noComments);
+    await act(async () => status.querySelector("button")!.click());
+    expect(window.location.pathname).toBe("/1/106");
+
+    await act(async () => {
+      store.applySync({
+        ...sync,
+        rev: 300,
+        reset: false,
+        post: null,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...waiting, rev: 300, waits_for: null }],
           comment: [],
           work: [],
           question: [],

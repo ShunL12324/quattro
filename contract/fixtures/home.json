@@ -226,6 +226,7 @@
         "fresh": 3,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           4,
           5
@@ -265,6 +266,7 @@
         "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [
           "done",
@@ -299,6 +301,7 @@
         "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           2,
           3
@@ -337,6 +340,7 @@
         "fresh": 2,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           3
         ],
@@ -373,6 +377,7 @@
         "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": 1798063920000,
+        "waits_for": null,
         "working": [],
         "work": [
           "done",
@@ -406,6 +411,7 @@
         "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [
           "doing",
@@ -440,6 +446,7 @@
         "fresh": 1,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [],
         "created_at": 1798005600000,
@@ -470,6 +477,7 @@
         "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [
           "done",
@@ -508,6 +516,7 @@
         "fresh": 0,
         "seen_at": null,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           15
         ],

@@ -619,7 +619,8 @@ const POST: &str = concat!(
         where s.post = p.id and t.error is not null and exists (select 1 from wake k where k.session = s.id
             and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1),
     (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1)),
-    p.waits
+    p.waits, case when p.waits then (select o.id from post o
+        where o.project = p.project and o.works_there and o.id <> p.id) end
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -640,6 +641,7 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
     let state = model::post_state(stands);
     // (one that waits for the service goes on by itself)
     let retry_at = r.get::<_, Option<Ms>>(29)?.filter(|_| state == PostState::Doing);
+    let waits_for = r.get::<_, Option<Id>>(33)?.filter(|_| state == PostState::Doing);
     let error = match state {
         PostState::Halted => r.get(28)?,
         _ if retry_at.is_some() => r.get(30)?,
@@ -663,6 +665,7 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         state,
         error,
         retry_at,
+        waits_for,
         result: r.get(11)?,
         last: line(r, 14)?,
         working,

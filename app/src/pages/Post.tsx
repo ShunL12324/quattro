@@ -315,6 +315,17 @@ function Retrying({ post, t }: { post: PostRowType; t: Text }) {
   );
 }
 
+/** Above the writer of a post whose work is ready: which post it waits for, and a button that opens that one. */
+function WaitingFor({ projectId, postId, t }: { projectId: Id; postId: Id; t: Text }) {
+  const target = usePost(postId);
+  if (!target) return null;
+  return (
+    <p role="status" data-tone="calm">
+      {t.waits.line(target.n)} <Button onClick={() => openPost(projectId, target.n)}>{t.waits.open(target.n)}</Button>
+    </p>
+  );
+}
+
 /** Post actions menu in the top bar: stop or resume, and join into another post via inline search. */
 function PostMenu({
   projectId,
@@ -1552,11 +1563,14 @@ function PostContent({
             )}
           </SessionByMemberContext.Provider>
         ) : (
-          post.state === "doing" && post.retry_at === null && <Empty>{t.post.noComments}</Empty>
+          post.state === "doing" &&
+          post.retry_at === null &&
+          post.waits_for === null && <Empty>{t.post.noComments}</Empty>
         )}
 
         {post.state === "halted" && <Stopped post={post} t={t} />}
         {post.state === "doing" && post.retry_at !== null && <Retrying post={post} t={t} />}
+        {post.waits_for !== null && <WaitingFor projectId={projectId} postId={post.waits_for} t={t} />}
         <Composer
           kind="end"
           draftKey={postDraftKey(postId)}

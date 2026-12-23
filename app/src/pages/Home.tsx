@@ -77,6 +77,7 @@ const HomePostRow = memo(function HomePostRow({
   const lastById = post?.last?.by ?? null;
   const lastMember = useMember(lastById);
   const joinedTarget = usePost(post?.joined ?? null);
+  const waitsFor = usePost(post?.waits_for ?? null);
 
   const handleOpen = useCallback(() => {
     if (post) openPost(projectId, post.n);
@@ -95,6 +96,9 @@ const HomePostRow = memo(function HomePostRow({
     by = undefined;
   } else if (isRetrying && post.retry_at !== null) {
     line = retryWhy(post.error, post.retry_at, t.retry).line;
+    by = undefined;
+  } else if (waitsFor) {
+    line = t.waits.line(waitsFor.n);
     by = undefined;
   } else if (isDone && post.result) {
     line = post.result;
