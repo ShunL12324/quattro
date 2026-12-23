@@ -27,6 +27,7 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/sync", get(sync))
         .route("/live", get(live))
         .route("/do", post(act))
+        .route("/engines", get(engines))
         .route("/find", get(find))
         .route("/file", post(upload))
         .route("/file/{id}", get(download))
@@ -109,6 +110,11 @@ async fn sync(State(core): App, headers: HeaderMap, Query(q): Query<HashMap<Stri
         post_since: Rev(number("post_since")?.unwrap_or(0)),
     };
     Ok(json(StatusCode::OK, &core.store.sync(&watch)?))
+}
+
+async fn engines(State(core): App, headers: HeaderMap) -> Answer {
+    boss(&core, bearer(&headers))?;
+    Ok(json(StatusCode::OK, &crate::engine::info::list().await))
 }
 
 #[derive(serde::Deserialize)]

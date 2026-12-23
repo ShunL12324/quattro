@@ -252,7 +252,7 @@ impl Client {
 fn start(home: &Path) -> (Arc<Script>, tokio::task::JoinHandle<anyhow::Result<bool>>) {
     let engine = Arc::new(Script::default());
     let (home, e) = (home.to_path_buf(), engine.clone());
-    (engine, tokio::spawn(async move { serve(&home, Engines { claude: e.clone(), agy: e }).await }))
+    (engine, tokio::spawn(async move { serve(&home, Engines { claude: e.clone(), codex: e.clone(), agy: e }).await }))
 }
 
 #[tokio::test(flavor = "multi_thread")]
