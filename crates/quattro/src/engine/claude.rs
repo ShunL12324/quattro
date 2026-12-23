@@ -224,32 +224,27 @@ fn trust_keys(cwd: &Path) -> Vec<String> {
 /// file (created when missing), written
 /// only when something changes, through a file beside it.
 fn trust_in(file: &Path, keys: &[String]) -> Result<()> {
-    if with_trust(read_config(file)?, keys)?.is_none() {
-        return Ok(());
-    }
+    let Some(first) = with_trust(read_config(file)?, keys)? else { return Ok(()) };
+    let new = !file.exists() && !was_there(file);
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
     // one writer at a time: turns starting together, also of another daemon, share this file
-    let beside = |what: &str| {
-        let mut name = file.file_name().unwrap_or_default().to_os_string();
-        name.push(what);
-        file.with_file_name(name)
-    };
-    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(beside(".quattro-lock"))?;
+    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(beside(file, LOCK))?;
     lock.lock()?;
     // as it is now: someone may have written it while this waited
-    let Some(cfg) = with_trust(read_config(file)?, keys)? else { return Ok(()) };
-    let tmp = beside(".quattro-tmp");
+    let cfg = if new && !file.exists() { Some(first) } else { with_trust(read_config(file)?, keys)? };
+    let Some(cfg) = cfg else { return Ok(()) };
+    let tmp = beside(file, ".quattro-tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(&cfg)?)?;
     // (Windows refuses the rename while Claude Code has the file open)
     patiently(|| std::fs::rename(&tmp, file))?;
     Ok(())
 }
 
-/// Tries for up to half a second: Claude Code replaces its config file while others use it.
+/// Tries for up to two seconds: Claude Code replaces its config file while others use it.
 fn patiently<T, E>(mut f: impl FnMut() -> Result<T, E>) -> Result<T, E> {
-    for _ in 0..10 {
+    for _ in 0..40 {
         if let Ok(v) = f() {
             return Ok(v);
         }
@@ -258,17 +253,38 @@ fn patiently<T, E>(mut f: impl FnMut() -> Result<T, E>) -> Result<T, E> {
     f()
 }
 
-/// Claude Code's config. Missing or cut short for a moment (it is being replaced) is waited out:
-/// taken for an empty one, everything in it would be lost. Only one that stays missing is new.
+/// Claude Code's config. Missing or cut short for a moment (it is being replaced) is waited out. One
+/// that stays unreadable is an error, and so is one that is gone though it was there before: the
+/// turn fails and says so. An empty one is made only where there never was any; anything else would
+/// throw away the user's settings.
 fn read_config(file: &Path) -> Result<Value> {
     patiently(|| {
         let text = std::fs::read_to_string(file)?;
-        Ok(serde_json::from_str(text.trim_start_matches('\u{feff}'))?)
+        let cfg: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
+        anyhow::ensure!(cfg.is_object(), "it is not a JSON object");
+        Ok(cfg)
     })
     .or_else(|e: anyhow::Error| match e.downcast_ref::<std::io::Error>() {
-        Some(io) if io.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+        Some(io) if io.kind() == std::io::ErrorKind::NotFound && !was_there(file) => Ok(json!({})),
         _ => Err(e),
     })
+}
+
+/// Whether the config was there before: Quattro has written it (its lock is beside it), or Claude
+/// Code has kept backups of it.
+fn was_there(file: &Path) -> bool {
+    let dir = file.parent().unwrap_or(Path::new(""));
+    let backups = |d: PathBuf| std::fs::read_dir(d).is_ok_and(|mut all| all.next().is_some());
+    beside(file, LOCK).exists() || backups(dir.join("backups")) || backups(dir.join(".claude").join("backups"))
+}
+
+/// Taken by whoever writes the config; it stays, empty, beside it.
+const LOCK: &str = ".quattro-lock";
+
+fn beside(file: &Path, what: &str) -> PathBuf {
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(what);
+    file.with_file_name(name)
 }
 
 /// The config with these folders trusted; `None` when they are already.
@@ -648,7 +664,9 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
         return Ok(out);
     }
     read_shell_vars().await;
-    trust(ctx.cwd)?;
+    // (off the runtime: it may wait for the file)
+    let cwd = ctx.cwd.to_path_buf();
+    tokio::task::spawn_blocking(move || trust(&cwd)).await??;
     let (setup, own) = (setup_of(&ctx), own_setup(ctx.member));
     let state = state_file(&ctx);
     let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
@@ -1210,6 +1228,40 @@ mod tests {
         assert_eq!(cfg["theme"], "dark");
         assert_eq!(cfg["bypassPermissionsModeAccepted"], true);
         assert_eq!(cfg["projects"].as_object().unwrap().len(), keys.len() + 1);
+    }
+
+    /// A config that is gone, empty or cut short is never replaced by an empty one: the turn fails
+    /// instead, and what is there stays as it is. Only where there never was one is one made.
+    #[test]
+    fn a_config_that_cannot_be_read_is_never_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let keys = ["/work".to_string()];
+        let file = |name: &str| {
+            let d = dir.path().join(name);
+            std::fs::create_dir_all(&d).unwrap();
+            d.join(".claude.json")
+        };
+        // never was one: made
+        let new = file("new");
+        trust_in(&new, &keys).unwrap();
+        assert!(std::fs::read_to_string(&new).unwrap().contains("/work"));
+        // written by Quattro before, now gone
+        std::fs::remove_file(&new).unwrap();
+        assert!(trust_in(&new, &["/other".into()]).is_err());
+        assert!(!new.exists());
+        // never written by Quattro, but Claude Code has backups of it
+        let gone = file("gone");
+        std::fs::create_dir_all(gone.with_file_name(".claude").join("backups")).unwrap();
+        std::fs::write(gone.with_file_name(".claude").join("backups/.claude.json.backup.1"), "{}").unwrap();
+        assert!(trust_in(&gone, &keys).is_err());
+        assert!(!gone.exists());
+        // empty, cut short, not an object
+        for bad in ["", r#"{"mcpServers":{"a":"#, "[]"] {
+            let f = file("bad");
+            std::fs::write(&f, bad).unwrap();
+            assert!(trust_in(&f, &keys).is_err(), "{bad:?}");
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), bad, "left as it was");
+        }
     }
 
     /// Turns starting together (one member in several topics, several members) trust their folders
