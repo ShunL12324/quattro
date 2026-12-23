@@ -60,10 +60,26 @@ export interface Text {
     meta: (n: number, time: string, section?: string | null) => string;
   };
   refusal: Record<Refusal, string>;
+  /** Localizes default English section names (`Feature`, `Issue`, `Design`, `Discussion`, `Question`). */
+  sectionName: (section: string) => string;
   /** Compact clock/date for lists: today `16:02`, yesterday `昨天`, earlier `12月20日`. */
   formatTime: (ms: Ms, now?: Ms) => string;
   /** Full clock/date for post header and comments: today `16:02`, earlier dates include the clock (`12月20日 16:02`). */
   formatDateTime: (ms: Ms, now?: Ms) => string;
+}
+
+/** Default sections from the core are fixed English; Chinese UI maps them, unknown names pass through. */
+export const SECTION_LABELS_ZH: Readonly<Record<string, string>> = {
+  Feature: "功能",
+  Issue: "问题",
+  Design: "设计",
+  Discussion: "讨论",
+  Question: "提问",
+};
+
+export function sectionNameFor(locale: Locale, section: string): string {
+  if (locale !== "zh") return section;
+  return Object.hasOwn(SECTION_LABELS_ZH, section) ? SECTION_LABELS_ZH[section] : section;
 }
 
 function detectLocale(): Locale {
@@ -157,7 +173,7 @@ const ZH: Text = {
     solved: "已解决",
     noComments: "版主正在看这个帖子",
     moreReplies: (count) => `展开其余 ${count} 条回复`,
-    meta: (n, time, section) => (section ? `#${n} · ${section} · ${time}` : `#${n} · ${time}`),
+    meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("zh", section)} · ${time}` : `#${n} · ${time}`),
   },
   refusal: {
     invalid: "内容无效，请检查后重试。",
@@ -165,6 +181,7 @@ const ZH: Text = {
     not_allowed: "当前没有执行此操作的权限。",
     not_found: "目标对象不存在或已被移除。",
   },
+  sectionName: (section) => sectionNameFor("zh", section),
   formatTime: (ms, now) => formatTimeFor("zh", ms, now, false),
   formatDateTime: (ms, now) => formatTimeFor("zh", ms, now, true),
 };
@@ -222,7 +239,7 @@ const EN: Text = {
     solved: "Solved",
     noComments: "The moderator is reading this post.",
     moreReplies: (count) => `Show ${count} more replies`,
-    meta: (n, time, section) => (section ? `#${n} · ${section} · ${time}` : `#${n} · ${time}`),
+    meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("en", section)} · ${time}` : `#${n} · ${time}`),
   },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",
@@ -230,6 +247,7 @@ const EN: Text = {
     not_allowed: "This action is not allowed.",
     not_found: "The target item could not be found.",
   },
+  sectionName: (section) => sectionNameFor("en", section),
   formatTime: (ms, now) => formatTimeFor("en", ms, now, false),
   formatDateTime: (ms, now) => formatTimeFor("en", ms, now, true),
 };
