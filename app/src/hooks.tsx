@@ -63,7 +63,6 @@ export {
   type ChangeKind,
   type ChangeList,
   type ChangeSide,
-  type ChangesRefusal,
   ChangesRefusedError,
   type ChangesTarget,
   type ChangeType,

@@ -22,7 +22,6 @@ import {
 import {
   type ChangeList,
   type ChangeSide,
-  type ChangesRefusal,
   ChangesRefusedError,
   type ChangesTarget,
   type FilePatch,
@@ -147,10 +146,10 @@ function changesQuery(target: ChangesTarget): string {
 }
 
 async function readChangesRefusal(res: Response): Promise<ChangesRefusedError> {
-  let code: ChangesRefusal = "invalid";
+  let code: Refusal = "invalid";
   let message = `HTTP ${res.status}`;
   try {
-    const body = (await res.json()) as { code?: ChangesRefusal; message?: string };
+    const body = (await res.json()) as { code?: Refusal; message?: string };
     if (body?.code) code = body.code;
     if (typeof body?.message === "string") message = body.message;
   } catch {

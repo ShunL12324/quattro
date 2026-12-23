@@ -285,6 +285,10 @@ export function ChangesModal({
 
   const totals = useMemo(() => {
     if (!data) return initialSummary ?? null;
+    // the lines of the files left out are not known here
+    if (data.total > data.files.length) {
+      return { files: data.total, added: initialSummary?.added, removed: initialSummary?.removed };
+    }
     let added = 0;
     let removed = 0;
     for (const f of data.files) {
