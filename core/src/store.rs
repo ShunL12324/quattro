@@ -334,10 +334,12 @@ fn now() -> Ms {
 /// How many copies from before an upgrade are kept.
 const BACKUPS: usize = 2;
 
-/// Keeps a copy of the data as `version` left it, beside `file`, and only the newest [`BACKUPS`] of them.
-fn back_up(conn: &Connection, file: &Path, version: usize) -> anyhow::Result<()> {
+/// Between the data's name and the version in the name of a copy.
+const BEFORE: &str = ".before-upgrade-from-";
+
+/// Keeps a copy of the data as `version` left it, beside `file`. Returns where it is.
+fn back_up(conn: &Connection, file: &Path, version: usize) -> anyhow::Result<PathBuf> {
     let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-    let prefix = format!("{stem}.before-upgrade-from-");
     // (it has its name only once it is whole and on the disk: a power cut leaves no half copy that looks good)
     let part = file.with_file_name(format!("{stem}.backup.part"));
     if part.exists() {
@@ -345,16 +347,25 @@ fn back_up(conn: &Connection, file: &Path, version: usize) -> anyhow::Result<()>
     }
     conn.execute("vacuum into ?1", [part.to_str().context("the path is not Unicode")?])?;
     std::fs::File::options().write(true).open(&part)?.sync_all()?;
-    let copy = file.with_file_name(format!("{prefix}{version}.db"));
+    let copy = file.with_file_name(format!("{stem}{BEFORE}{version}.db"));
     std::fs::rename(&part, &copy)?;
+    Ok(copy)
+}
 
+/// Removes all but the newest [`BACKUPS`] copies; `copy` is the one just made. Only for after the upgrade: one that
+/// fails must not cost an older copy.
+fn remove_old_backups(file: &Path, copy: &Path) {
+    let prefix = format!("{}{BEFORE}", file.file_stem().unwrap_or_default().to_string_lossy());
+    let Ok(entries) = file.parent().unwrap_or(Path::new("")).read_dir() else { return };
     let mut old = Vec::new();
-    for entry in file.parent().unwrap_or(Path::new("")).read_dir()? {
-        let entry = entry?;
+    for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let from = name.strip_prefix(&prefix).and_then(|n| n.strip_suffix(".db"));
-        if from.is_some_and(|n| n.parse::<usize>().is_ok()) && entry.path() != copy {
-            old.push((entry.metadata()?.modified()?, entry.path()));
+        if from.is_some_and(|n| n.parse::<usize>().is_ok())
+            && entry.path() != copy
+            && let Ok(modified) = entry.metadata().and_then(|m| m.modified())
+        {
+            old.push((modified, entry.path()));
         }
     }
     old.sort();
@@ -363,7 +374,6 @@ fn back_up(conn: &Connection, file: &Path, version: usize) -> anyhow::Result<()>
         // (one too many is no reason not to start)
         let _ = std::fs::remove_file(path);
     }
-    Ok(())
 }
 
 impl Store {
@@ -389,9 +399,12 @@ impl Store {
             .with_context(|| format!("this data was written by a newer Quattro (version {version})"))?;
         if !missing.is_empty() {
             let file = conn.path().filter(|f| !f.is_empty()).map(PathBuf::from);
-            if let Some(file) = file.filter(|_| version > 0) {
-                back_up(&conn, &file, version).context("backing up the data before its upgrade")?;
-            }
+            let copy = match &file {
+                Some(file) if version > 0 => {
+                    Some(back_up(&conn, file, version).context("backing up the data before its upgrade")?)
+                }
+                _ => None,
+            };
             let tx = conn.transaction()?;
             for step in missing {
                 tx.execute_batch(step)?;
@@ -401,6 +414,9 @@ impl Store {
             }
             tx.pragma_update(None, "user_version", i64::try_from(VERSIONS.len())?)?;
             tx.commit()?;
+            if let (Some(file), Some(copy)) = (&file, &copy) {
+                remove_old_backups(file, copy);
+            }
         }
         let (db, token, rev) =
             conn.query_row("select db, token, rev from meta", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
@@ -1853,6 +1869,16 @@ mod tests {
         let version: i64 = copy.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         let db: String = copy.query_row("select db from meta", [], |r| r.get(0)).unwrap();
         assert_eq!((version, db.as_str()), (3, "d"));
+
+        // an upgrade that fails costs no older copy
+        old(4);
+        Connection::open(&file).unwrap().execute_batch("alter table wake rename to gone").unwrap();
+        assert!(Store::open(&file).is_err());
+        let names = [2, 3, 4].map(|n| format!("quattro.before-upgrade-from-{n}.db"));
+        assert_eq!(copies(), names);
+        Connection::open(&file).unwrap().execute_batch("alter table gone rename to wake").unwrap();
+        drop(Store::open(&file).unwrap());
+        assert_eq!(copies(), names[1..], "the oldest goes once the upgrade is through");
     }
 
     #[test]

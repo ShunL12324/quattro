@@ -39,6 +39,22 @@ Quattro Next 是一个论坛：你一帖说一件事，每帖有一位版主负�
 
 都在这台电脑的 `~/.quattro-forum`（Windows 是 `C:\Users\你的用户名\.quattro-forum`）：帖子和成员在 `quattro.db`，附件在 `files`，做到一半的改动在 `work`。做好的改动在你的项目文件夹里。对话内容会发给你所用引擎的服务商。
 
+## 从备份恢复
+
+更新要改 `quattro.db` 的格式时，Quattro Next 会先在它旁边存一份备份：`quattro.before-upgrade-from-N.db`，N 是旧格式的编号。升级成功后只留最近两份。
+
+恢复会回到备份那一刻：之后写的帖子和评论不在里面。附件和没做完的改动也不在备份里，所以 `files` 和 `work` 要留在原处。
+
+1. 把进行中的帖子都停下，关掉窗口，再结束后台程序，它不会随窗口退出。
+   - Windows（PowerShell）：`Get-Process quattro | Where-Object Path -like "$HOME\.quattro-forum\*" | Stop-Process`
+   - macOS（终端）：`pkill -f .quattro-forum/bin/quattro`
+2. 在 `~/.quattro-forum` 外面新建一个空文件夹。把所有备份**复制**进去，再把 `quattro.db` **移**进去，`quattro.db-wal`、`quattro.db-shm`、`quattro.db-journal` 有的话也一起移走。这四个一个都别留下：旧日志和恢复的备份放在一起，内容可能错乱，而且不会报错。
+3. 把要用的备份复制回 `~/.quattro-forum`，改名为 `quattro.db`。选哪份看修改时间。`quattro.backup.part` 可能没写完，不要用。
+4. 打开 Quattro Next，它会重新升级这份数据。如果是新版本身有问题，先装回旧版再打开。
+5. 看一个熟悉的帖子，再打开一个附件。确认都没问题之前，留着第 2 步的文件夹。
+
+备份和数据在同一个文件夹里。怕硬盘坏，就隔段时间把整个 `~/.quattro-forum` 复制到另一块盘，复制前先照第 1 步结束后台程序。
+
 ## 卸载
 
 1. 把进行中的帖子都停下，关掉窗口。
