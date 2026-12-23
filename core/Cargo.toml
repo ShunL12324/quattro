@@ -45,6 +45,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading"] }
 
 [dev-dependencies]
+tokio = { version = "1.54", features = ["test-util"] }
 tokio-tungstenite = "0.30"
 
 [lints]

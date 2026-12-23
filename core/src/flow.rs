@@ -689,17 +689,30 @@ fn leave(tx: &Tx, member: i64) -> Result<i64, Error> {
     Ok(member)
 }
 
-/// The piece the session's run is about. Named under the post itself, a member means its only open one.
+/// The member's own piece that the session's run is about. Named under the post itself, a member means its
+/// only open one; at someone else's piece it has to say which: it may only be done with its answer.
 pub fn its_piece(tx: &Tx, session: i64) -> Result<i64, Error> {
     let none = "this turn is about the post itself, not about a piece of work; ask the moderator which piece it is";
     let none = || refuse(Refusal::Invalid, none);
-    let (_, work) = tx.open_turn(session)?.ok_or_else(none)?;
-    if let Some(work) = work {
-        return Ok(work);
-    }
+    let (_, about) = tx.open_turn(session)?.ok_or_else(none)?;
     let me = tx.session(session)?.ok_or_else(none)?;
     let works = tx.works(me.post)?;
     let mut mine = works.iter().filter(|w| w.owner.0 == me.member && w.state != WorkState::Done);
+    if let Some(about) = about {
+        if the_work(tx, about)?.owner.0 == me.member {
+            return Ok(about);
+        }
+        let own: Vec<_> = mine.map(|w| format!("`quattro done --piece {}`", w.id.0)).collect();
+        let hint = if own.is_empty() {
+            "answer with `quattro say`".into()
+        } else {
+            format!("for your own: {}", own.join(", "))
+        };
+        return Err(refuse(
+            Refusal::NotAllowed,
+            format!("this turn is about piece {about}, which is someone else's; {hint}"),
+        ));
+    }
     match (mine.next(), mine.next()) {
         (Some(only), None) => Ok(only.id.0),
         _ => Err(none()),
@@ -1430,6 +1443,25 @@ mod tests {
         assert_eq!(its(), None, "which of the two?");
         s.done(first, false);
         assert_eq!(its(), Some(second.0));
+    }
+
+    #[test]
+    fn at_someone_elses_piece_a_member_says_which_of_its_own_is_done() {
+        let s = split();
+        let own = s.piece("Store", "kai", &[]);
+        let other = s.piece("Tests", "rex", &[]);
+        let run = s.run("kai");
+        s.end(&run, None);
+        s.b.boss("look", say(s.post, Some(other.0), "@kai look"));
+        let run = s.run("kai");
+        assert_eq!(run.work, Some(other.0));
+        let refused = || match s.b.store.write(|tx| its_piece(tx, run.session.id)) {
+            Err(Error::Refused(r)) => r.message,
+            did => panic!("{did:?}"),
+        };
+        assert!(refused().contains(&format!("quattro done --piece {}`", own.0)), "{}", refused());
+        s.done(own, false);
+        assert!(refused().contains("quattro say"), "{}", refused());
     }
 
     #[test]
