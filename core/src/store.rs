@@ -74,8 +74,36 @@ create table seen (session integer not null references session, work integer not
     primary key (session, work)) without rowid;
 ";
 
+/// Version 3: posts split off and joined, questions, stops, members who leave.
+const POSTS_FORK: &str = "
+alter table post add column origin_post integer references post;
+alter table post add column origin_comment integer references comment;
+alter table post add column joined integer references post;
+-- the boss stopped it
+alter table post add column stopped integer not null default 0;
+-- something for the boss since they last looked
+alter table post add column news integer not null default 0;
+alter table post add column seen_at integer;
+create index post_origin on post (origin_post) where origin_post is not null;
+-- a comment that waits for the boss's answer; `state`: open, answered, withdrawn; `options`: a line each
+create table question (id integer primary key references comment, rev integer not null,
+    post integer not null references post, work integer references work, options text not null, best integer,
+    state text not null default 'open', picked integer, answer integer references comment);
+create index question_post on question (post);
+create index question_open on question (post, work) where state = 'open';
+-- the boss stopped the piece
+alter table work add column held integer not null default 0;
+alter table member add column left_at integer;
+-- it is to end, whatever it is doing
+alter table turn add column stop integer not null default 0;
+-- the boss stopped the run that had it
+alter table wake add column cut integer not null default 0;
+-- whose the conversation is
+alter table session add column engine text;
+";
+
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 2] = [SCHEMA, WORK_COMES];
+const VERSIONS: [&str; 3] = [SCHEMA, WORK_COMES, POSTS_FORK];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -127,6 +155,8 @@ pub struct Wake {
     pub comment: Option<i64>,
     pub tries: i64,
     pub why: Why,
+    /// The boss stopped the run that had it.
+    pub cut: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,10 +169,12 @@ pub enum Why {
     Done,
     /// The piece is not done and nobody is on it.
     Stuck,
+    /// The post is not done and nobody is on it.
+    Idle,
 }
 
-const WHYS: [(Why, &str); 4] =
-    [(Why::Said, "said"), (Why::Starts, "starts"), (Why::Done, "done"), (Why::Stuck, "stuck")];
+const WHYS: [(Why, &str); 5] =
+    [(Why::Said, "said"), (Why::Starts, "starts"), (Why::Done, "done"), (Why::Stuck, "stuck"), (Why::Idle, "idle")];
 
 impl ToSql for Why {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
@@ -305,6 +337,7 @@ impl Store {
             let of = params![id, inside];
             rows.comment = all(&conn, &format!("{COMMENT} where post = ?1 and rev > ?2 order by id"), of, comment)?;
             rows.work = all(&conn, &format!("{WORK} where w.post = ?1 and w.rev > ?2 order by w.id"), of, work)?;
+            rows.question = all(&conn, &format!("{QUESTION} where post = ?1 and rev > ?2 order by id"), of, question)?;
             rows.session =
                 all(&conn, &format!("{SESSION} where s.post = ?1 and s.rev > ?2 order by s.id"), of, session)?;
         }
@@ -348,15 +381,17 @@ fn project(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project { id: r.get(0)?, rev: r.get(1)?, name: r.get(2)?, path: r.get(3)?, sections })
 }
 
-const MEMBER: &str = "select id, rev, project, name, form, engine, model, post, role from member";
+const MEMBER: &str = "select id, rev, project, name, form, engine, model, post, role, left_at is not null from member";
+
+const ENGINES: [(Engine, &str); 3] = [(Engine::Claude, "claude"), (Engine::Codex, "codex"), (Engine::Agy, "agy")];
+
+fn engine_name(engine: Engine) -> &'static str {
+    ENGINES.iter().find(|e| e.0 == engine).map_or("claude", |e| e.1)
+}
 
 fn member(r: &Row) -> rusqlite::Result<Member> {
     let engine: String = r.get(5)?;
-    let engine = match engine.as_str() {
-        "codex" => Engine::Codex,
-        "agy" => Engine::Agy,
-        _ => Engine::Claude,
-    };
+    let engine = ENGINES.iter().find(|e| e.1 == engine).map_or(Engine::Claude, |e| e.0);
     Ok(Member {
         id: r.get(0)?,
         rev: r.get(1)?,
@@ -366,7 +401,7 @@ fn member(r: &Row) -> rusqlite::Result<Member> {
         engine,
         model: r.get(6)?,
         role: r.get(8)?,
-        left: false,
+        left: r.get(9)?,
         post: r.get(7)?,
     })
 }
@@ -375,6 +410,7 @@ fn member(r: &Row) -> rusqlite::Result<Member> {
 macro_rules! work_state {
     () => {
         "case when w.closed_at is not null then 'done'
+            when exists (select 1 from question where work = w.id and state = 'open') then 'asking'
             when exists (select 1 from needs join work b on b.id = needs.before
                 where needs.work = w.id and b.closed_at is null) then 'waiting'
             when w.said_done is not null then 'review' else 'doing' end"
@@ -384,6 +420,7 @@ macro_rules! work_state {
 fn work_state(s: &str) -> WorkState {
     match s {
         "waiting" => WorkState::Waiting,
+        "asking" => WorkState::Asking,
         "review" => WorkState::Review,
         "done" => WorkState::Done,
         _ => WorkState::Doing,
@@ -402,12 +439,31 @@ const POST: &str = concat!(
         where s.post = p.id),
     (select group_concat(state) from (select ",
     work_state!(),
-    " as state from work w where w.post = p.id order by w.id))
-    from post p left join comment c on c.id = (select max(id) from comment where post = p.id)"
+    " as state from work w where w.post = p.id order by w.id)),
+    p.origin_post, p.origin_comment, p.joined, p.seen_at, p.news,
+    exists (select 1 from question where post = p.id and state = 'open'), p.stopped,
+    (select min(k.tries) from session s join wake k on k.session = s.id and k.done = 0 and k.turn is null
+        left join work on work.id = k.work where s.post = p.id and ifnull(work.held, 0) = 0), p.turns
+    from post p left join comment c on c.id = coalesce(
+        (select max(id) from question where post = p.id and state = 'open'),
+        (select max(id) from comment where post = p.id and work is null))"
 );
 
 fn post(r: &Row) -> rusqlite::Result<Post> {
     let work: Option<String> = r.get(18)?;
+    let working = ids(r.get(17)?);
+    let stands = model::Stands {
+        closed: r.get::<_, Option<Ms>>(10)?.is_some(),
+        asking: r.get(24)?,
+        stopped: r.get(25)?,
+        running: !working.is_empty(),
+        fewest_tries: r.get(26)?,
+        turns: r.get(27)?,
+    };
+    let origin = match r.get(19)? {
+        Some(post) => Some(Origin { post, comment: r.get(20)? }),
+        None => None,
+    };
     Ok(Post {
         id: r.get(0)?,
         rev: r.get(1)?,
@@ -419,15 +475,15 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         body: r.get(7)?,
         author: r.get(8)?,
         moderator: r.get(9)?,
-        state: model::post_state(r.get(10)?),
+        state: model::post_state(stands),
         result: r.get(11)?,
         last: line(r, 14)?,
-        working: ids(r.get(17)?),
+        working,
         work: work.iter().flat_map(|w| w.split(',')).map(work_state).collect(),
-        origin: None,
-        joined: None,
-        news: false,
-        seen_at: None,
+        origin,
+        joined: r.get(21)?,
+        news: r.get(23)?,
+        seen_at: r.get(22)?,
         created_at: r.get(12)?,
         active_at: r.get(13)?,
     })
@@ -510,6 +566,27 @@ fn comment(r: &Row) -> rusqlite::Result<Comment> {
     })
 }
 
+const QUESTION: &str = "select id, rev, post, work, options, best, state, picked, answer from question";
+
+fn question(r: &Row) -> rusqlite::Result<Question> {
+    let (options, state): (String, String) = (r.get(4)?, r.get(6)?);
+    Ok(Question {
+        id: r.get(0)?,
+        rev: r.get(1)?,
+        post: r.get(2)?,
+        work: r.get(3)?,
+        options: options.lines().map(String::from).collect(),
+        best: r.get(5)?,
+        state: match state.as_str() {
+            "answered" => QuestionState::Answered,
+            "withdrawn" => QuestionState::Withdrawn,
+            _ => QuestionState::Open,
+        },
+        picked: r.get(7)?,
+        answer: r.get(8)?,
+    })
+}
+
 const SESSION: &str = "select s.id, s.rev, s.post, s.member,
     exists (select 1 from turn where session = s.id and ended_at is null),
     (select min(tries) from wake where session = s.id and done = 0 and turn is null),
@@ -517,11 +594,13 @@ const SESSION: &str = "select s.id, s.rev, s.post, s.member,
     (select coalesce(sum(input), 0) from turn where session = s.id),
     (select coalesce(sum(cached), 0) from turn where session = s.id),
     (select coalesce(sum(output), 0) from turn where session = s.id),
-    (select turns from post where id = s.post), (select work from turn where session = s.id and ended_at is null)
+    (select turns from post where id = s.post), (select work from turn where session = s.id and ended_at is null),
+    (select stopped from post where id = s.post) or not exists (select 1 from wake k left join work on work.id = k.work
+        where k.session = s.id and k.done = 0 and k.turn is null and ifnull(work.held, 0) = 0)
     from session s";
 
 fn session(r: &Row) -> rusqlite::Result<Session> {
-    let state = model::session_state(r.get(4)?, r.get(5)?, r.get(10)?);
+    let state = model::session_state(r.get(4)?, r.get(5)?, r.get(12)?, r.get(10)?);
     let error: Option<String> = r.get(6)?;
     Ok(Session {
         id: r.get(0)?,
@@ -587,15 +666,63 @@ impl Tx<'_> {
     /// Who can be named in the post: the project's standing members and the post's own.
     pub fn members_of(&self, post: i64) -> Sql<Vec<Member>> {
         let sql = format!(
-            "{MEMBER} where post = ?1 or (post is null and project = (select project from post where id = ?1)) order by id"
+            "{MEMBER} where left_at is null and
+                (post = ?1 or (post is null and project = (select project from post where id = ?1))) order by id"
         );
         all(&self.tx, &sql, [post], member)
     }
 
-    /// Whether anyone in the project has the name.
-    pub fn name_taken(&self, project: i64, name: &str) -> Sql<bool> {
-        let sql = "select 1 from member where project = ?1 and name = ?2";
-        Ok(self.one(sql, params![project, name], |_| Ok(()))?.is_some())
+    /// Those, and whoever else wrote in the post or had a part in it.
+    pub fn people(&self, post: i64) -> Sql<Vec<Member>> {
+        let sql = format!(
+            "{MEMBER} where post = ?1 or (post is null and project = (select project from post where id = ?1))
+                or id = (select author from post where id = ?1) or id in (select author from comment where post = ?1)
+                order by id"
+        );
+        all(&self.tx, &sql, [post], member)
+    }
+
+    /// The members that stay in the project.
+    pub fn standing_members(&self, project: i64) -> Sql<Vec<Member>> {
+        let sql = format!("{MEMBER} where project = ?1 and post is null and left_at is null order by id");
+        all(&self.tx, &sql, [project], member)
+    }
+
+    /// What the boss says a standing member is.
+    pub fn set_member(&self, id: i64, name: &str, role: &str, engine: Engine, model: Option<&str>) -> Sql<()> {
+        let sql = "update member set rev = ?2, name = ?3, role = ?4, engine = ?5, model = ?6 where id = ?1";
+        self.run(sql, params![id, self.rev, name, role, engine_name(engine), model]).map(drop)
+    }
+
+    /// The member is gone: its runs are to end, and nothing waits for it.
+    pub fn leave(&self, id: i64) -> Sql<()> {
+        self.run("update member set rev = ?2, left_at = ?3 where id = ?1", params![id, self.rev, self.now])?;
+        self.run(
+            "update turn set stop = 1 where ended_at is null and session in (select id from session where member = ?1)",
+            [id],
+        )?;
+        for session in all(&self.tx, "select id from session where member = ?1", [id], |r| r.get::<_, i64>(0))? {
+            self.run("update wake set done = 1 where session = ?1 and turn is null", [session])?;
+            self.touch_session(session)?;
+        }
+        self.run(
+            "update post set rev = ?2 where id in (select post from session where member = ?1)",
+            params![id, self.rev],
+        )
+        .map(drop)
+    }
+
+    /// Posts the member has a part in that are not done.
+    pub fn open_posts_of(&self, member: i64) -> Sql<Vec<i64>> {
+        let sql = "select post.id from session s join post on post.id = s.post
+            where s.member = ?1 and post.closed_at is null order by post.id";
+        all(&self.tx, sql, [member], |r| r.get(0))
+    }
+
+    /// Whether anyone in the project but `me` has the name.
+    pub fn name_taken(&self, project: i64, name: &str, me: Option<i64>) -> Sql<bool> {
+        let sql = "select 1 from member where project = ?1 and name = ?2 and left_at is null and id is not ?3";
+        Ok(self.one(sql, params![project, name, me], |_| Ok(()))?.is_some())
     }
 
     /// `post`: the one it is there for; `None`: it stays.
@@ -606,14 +733,34 @@ impl Tx<'_> {
         )
     }
 
-    /// A post of the boss's with its own moderator, a member there for this post only.
-    pub fn add_post(&self, key: &str, project: i64, title: &str, body: &str) -> Sql<(i64, i64)> {
+    /// A post with its own moderator, a member there for this post only. The boss (`author` is `None`) has
+    /// seen what they wrote.
+    pub fn add_post(
+        &self,
+        key: &str,
+        project: i64,
+        (title, body): (&str, &str),
+        author: Option<i64>,
+        origin: Option<&Origin>,
+    ) -> Sql<(i64, i64)> {
         let last = self.one("select max(n) from post where project = ?1", [project], |r| r.get::<_, Option<i64>>(0))?;
         let n = last.flatten().unwrap_or(0) + 1;
         let post = self.insert(
-            "insert into post (rev, key, project, n, title, body, created_at, active_at)
-                values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-            params![self.rev, key, project, n, title, body, self.now],
+            "insert into post (rev, key, project, n, title, body, author, origin_post, origin_comment, created_at,
+                active_at, seen_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)",
+            params![
+                self.rev,
+                key,
+                project,
+                n,
+                title,
+                body,
+                author,
+                origin.map(|o| o.post),
+                origin.and_then(|o| o.comment),
+                self.now,
+                author.is_none().then_some(self.now)
+            ],
         )?;
         // (a standing member keeps its name to itself)
         let mut look = model::moderator_look(n);
@@ -650,10 +797,140 @@ impl Tx<'_> {
         self.run(sql, params![post, self.rev, title, section]).map(drop)
     }
 
+    pub fn post_called(&self, project: i64, n: i64) -> Sql<Option<Post>> {
+        self.one(&format!("{POST} where p.project = ?1 and p.n = ?2"), [project, n], post)
+    }
+
+    /// The project's other posts that are open, and those that were done last, newest first; joined ones left out.
+    pub fn other_posts(&self, post_id: i64, (open, done): (i64, i64)) -> Sql<Vec<Post>> {
+        let of = "p.project = (select project from post where id = ?1) and p.id <> ?1 and p.joined is null";
+        let mut posts = all(
+            &self.tx,
+            &format!("{POST} where {of} and p.closed_at is null order by p.active_at desc, p.id desc limit ?2"),
+            [post_id, open],
+            post,
+        )?;
+        let sql =
+            format!("{POST} where {of} and p.closed_at is not null order by p.closed_at desc, p.id desc limit ?2");
+        posts.extend(all(&self.tx, &sql, [post_id, done], post)?);
+        Ok(posts)
+    }
+
+    /// Posts that were split off from this one.
+    pub fn split_off(&self, from: i64) -> Sql<Vec<Post>> {
+        all(&self.tx, &format!("{POST} where p.origin_post = ?1 order by p.id"), [from], post)
+    }
+
     /// `result`: solved with it; `None`: open again.
     pub fn close_post(&self, post: i64, result: Option<&str>) -> Sql<()> {
-        let sql = "update post set rev = ?2, active_at = ?3, closed_at = ?4, result = ?5 where id = ?1";
-        self.run(sql, params![post, self.rev, self.now, result.map(|_| self.now), result]).map(drop)
+        let sql = "update post set active_at = ?2, closed_at = ?3, result = ?4, joined = null where id = ?1";
+        self.run(sql, params![post, self.now, result.map(|_| self.now), result])?;
+        self.over(post, result.is_some())
+    }
+
+    /// The post is done: the other one goes on with it.
+    pub fn join_post(&self, post: i64, into: i64) -> Sql<()> {
+        let sql = "update post set active_at = ?2, closed_at = ?2, result = null, joined = ?3 where id = ?1";
+        self.run(sql, params![post, self.now, into])?;
+        self.over(post, true)
+    }
+
+    /// Nothing is asked in a post that is done, and nobody is stopped in it.
+    fn over(&self, post: i64, done: bool) -> Sql<()> {
+        if done {
+            self.withdraw(post, None)?;
+            self.go_on(post, None)?;
+        }
+        self.touch_post(post)
+    }
+
+    /// Nobody has anything to do in it any more, but for the session.
+    pub fn forget_post(&self, post: i64, but: Option<i64>) -> Sql<()> {
+        let sql = "select id from session where post = ?1 and id is not ?2";
+        for session in all(&self.tx, sql, params![post, but], |r| r.get::<_, i64>(0))? {
+            self.run("update wake set done = 1 where session = ?1 and turn is null", [session])?;
+            self.run("update turn set stop = 1 where session = ?1 and ended_at is null", [session])?;
+            self.touch_session(session)?;
+        }
+        self.touch_post(post)
+    }
+
+    /// Something happened in it that the boss wants to know.
+    pub fn news(&self, post: i64) -> Sql<()> {
+        self.run("update post set rev = ?2, news = 1 where id = ?1", params![post, self.rev]).map(drop)
+    }
+
+    /// The boss looked at it.
+    pub fn looked(&self, post: i64) -> Sql<()> {
+        let sql = "update post set rev = ?2, news = 0, seen_at = ?3 where id = ?1";
+        self.run(sql, params![post, self.rev, self.now]).map(drop)
+    }
+
+    /// The boss stops the post, or one piece: its runs are to end, and none starts until [`Tx::go_on`].
+    pub fn stop(&self, post: i64, work: Option<i64>) -> Sql<()> {
+        match work {
+            Some(work) => {
+                self.run("update work set held = 1 where id = ?1", [work])?;
+                self.touch_work(work)?;
+            }
+            None => {
+                self.run("update post set stopped = 1 where id = ?1", [post])?;
+            }
+        }
+        self.end_runs(post, work)?;
+        self.touch_waiting(post)?;
+        self.touch_post(post)
+    }
+
+    /// The runs in the post are to end; `work`: only those about the piece.
+    pub fn end_runs(&self, post: i64, work: Option<i64>) -> Sql<()> {
+        let sql = "update turn set stop = 1 where ended_at is null and (?2 is null or work = ?2)
+            and session in (select id from session where post = ?1)";
+        self.run(sql, params![post, work]).map(drop)
+    }
+
+    /// What the boss stopped may go on: all of it, or the post and only this one of its pieces.
+    pub fn go_on(&self, post: i64, work: Option<i64>) -> Sql<()> {
+        self.run("update post set stopped = 0 where id = ?1", [post])?;
+        self.run("update work set held = 0 where post = ?1 and (?2 is null or id = ?2)", params![post, work])?;
+        self.count_anew(post)
+    }
+
+    /// Whatever failed in the post is tried again.
+    pub fn try_again(&self, post: i64) -> Sql<()> {
+        let sql = "update wake set tries = 0 where done = 0 and turn is null
+            and session in (select id from session where post = ?1)";
+        self.run(sql, [post])?;
+        self.touch_waiting(post)?;
+        self.touch_post(post)
+    }
+
+    /// Pieces the boss stopped.
+    pub fn held(&self, post: i64) -> Sql<Vec<i64>> {
+        all(&self.tx, "select id from work where post = ?1 and held = 1 and closed_at is null", [post], |r| r.get(0))
+    }
+
+    /// Of a post that nobody goes on with: whether the boss stopped it or a piece.
+    pub fn stopped_by_boss(&self, post: i64) -> Sql<bool> {
+        let stopped = self.one("select stopped from post where id = ?1", [post], |r| r.get(0))?.unwrap_or(false);
+        Ok(stopped || !self.held(post)?.is_empty())
+    }
+
+    /// Whether its moderator can be woken because nobody goes on: it did not fail, was not woken for this just
+    /// now, and the post may have more runs.
+    pub fn can_be_told(&self, post: i64) -> Sql<bool> {
+        let sql = "select turns < ?2 and not exists (select 1 from wake w join session s on s.id = w.session
+                where s.post = post.id and s.member = post.moderator and w.done = 0)
+            and (select w.why from wake w join session s on s.id = w.session where s.post = post.id
+                order by w.id desc limit 1) is not 'idle' from post where id = ?1";
+        Ok(self.one(sql, [post, model::MOST_TURNS], |r| r.get(0))?.unwrap_or(false))
+    }
+
+    /// Who failed in the post, and why.
+    pub fn failed(&self, post: i64) -> Sql<Vec<(i64, String)>> {
+        let sql = format!("{SESSION} where s.post = ?1 order by s.id");
+        let sessions = all(&self.tx, &sql, [post], session)?;
+        Ok(sessions.into_iter().filter_map(|s| Some((s.member.0, s.error?))).collect())
     }
 
     /// The boss wrote in it, or a piece was done: its runs count from nothing again.
@@ -708,7 +985,70 @@ impl Tx<'_> {
         Ok(id)
     }
 
+    /// The comments from the top down to this one.
+    pub fn branch_to(&self, comment_id: i64) -> Sql<Vec<Comment>> {
+        let sql = format!(
+            "with recursive up (id) as (select ?1 union all
+                select c.parent from comment c join up on c.id = up.id where c.parent is not null)
+            {COMMENT} where id in up order by id"
+        );
+        all(&self.tx, &sql, [comment_id], comment)
+    }
+
+    // questions
+
+    pub fn question(&self, id: i64) -> Sql<Option<Question>> {
+        self.one(&format!("{QUESTION} where id = ?1"), [id], question)
+    }
+
+    pub fn questions(&self, post: i64) -> Sql<Vec<Question>> {
+        all(&self.tx, &format!("{QUESTION} where post = ?1 order by id"), [post], question)
+    }
+
+    /// The comment becomes a question, in place of an open one about the same thing.
+    pub fn add_question(&self, id: i64, post: i64, options: &[String], best: Option<i64>) -> Sql<()> {
+        let work = self.about(id)?;
+        for old in self.questions(post)?.iter().filter(|q| q.state == QuestionState::Open) {
+            if old.work.map(|w| w.0) == work {
+                self.close_question(old, None)?;
+            }
+        }
+        let sql = "insert into question (id, rev, post, work, options, best) values (?1, ?2, ?3, ?4, ?5, ?6)";
+        self.run(sql, params![id, self.rev, post, work, options.join("\n"), best])?;
+        self.touch_about(post, work)
+    }
+
+    /// `answer`: the boss's comment, and the option it takes; `None`: it is not asked any more.
+    pub fn close_question(&self, question: &Question, answer: Option<(i64, Option<i64>)>) -> Sql<()> {
+        let state = if answer.is_some() { "answered" } else { "withdrawn" };
+        let sql = "update question set rev = ?2, state = ?3, answer = ?4, picked = ?5 where id = ?1";
+        self.run(sql, params![question.id, self.rev, state, answer.map(|a| a.0), answer.and_then(|a| a.1)])?;
+        self.touch_about(question.post.0, question.work.map(|w| w.0))
+    }
+
+    /// Nothing is asked any more in the post, or about the piece.
+    fn withdraw(&self, post: i64, work: Option<i64>) -> Sql<()> {
+        for q in self.questions(post)? {
+            if q.state == QuestionState::Open && (work.is_none() || q.work.map(|w| w.0) == work) {
+                self.close_question(&q, None)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn touch_about(&self, post: i64, work: Option<i64>) -> Sql<()> {
+        work.map_or(Ok(()), |w| self.touch_work(w))?;
+        self.touch_post(post)
+    }
+
     // pieces of work
+
+    /// Whether the piece waits for others to be done.
+    pub fn waits(&self, id: i64) -> Sql<bool> {
+        let sql =
+            "select 1 from needs join work b on b.id = needs.before where needs.work = ?1 and b.closed_at is null";
+        Ok(self.one(sql, [id], |_| Ok(()))?.is_some())
+    }
 
     pub fn work(&self, id: i64) -> Sql<Option<Work>> {
         self.one(&format!("{WORK} where w.id = ?1"), [id], work)
@@ -748,15 +1088,18 @@ impl Tx<'_> {
 
     /// The piece ends. Returns the pieces that waited for it and now wait for none.
     pub fn close_work(&self, work: &Work, result: &str, (merged, dropped): (bool, bool)) -> Sql<Vec<Work>> {
-        let sql = "update work set closed_at = ?2, result = ?3, merged = ?4, dropped = ?5 where id = ?1";
+        let sql = "update work set closed_at = ?2, result = ?3, merged = ?4, dropped = ?5, held = 0 where id = ?1";
         self.run(sql, params![work.id, self.now, result, merged, dropped])?;
+        self.withdraw(work.post.0, Some(work.id.0))?;
         self.touch_work(work.id.0)?;
         self.count_anew(work.post.0)?;
         let next = all(&self.tx, "select work from needs where before = ?1 order by work", [work.id], |r| r.get(0))?;
         let mut free = Vec::new();
         for id in next {
             self.touch_work(id)?;
-            free.extend(self.work(id)?.filter(|w| w.state == WorkState::Doing));
+            if !self.waits(id)? {
+                free.extend(self.work(id)?.filter(|w| w.state != WorkState::Done));
+            }
         }
         Ok(free)
     }
@@ -809,24 +1152,24 @@ impl Tx<'_> {
         Ok(self.one(sql, [work, model::TRIES], |r| r.get(0))?.unwrap_or(false))
     }
 
-    /// Nobody but the moderator has anything to do about the piece any more.
+    /// Nobody but the moderator has anything to do about the piece any more; their runs are to end.
     pub fn forget(&self, work: i64) -> Sql<()> {
         let sql = "select wake.session from wake join session s on s.id = wake.session join post on post.id = s.post
             where wake.work = ?1 and wake.done = 0 and s.member <> post.moderator group by wake.session";
         for session in all(&self.tx, sql, [work], |r| r.get::<_, i64>(0))? {
             self.run("update wake set done = 1 where work = ?1 and session = ?2 and done = 0", [work, session])?;
+            self.run(
+                "update turn set stop = 1 where work = ?1 and session = ?2 and ended_at is null",
+                [work, session],
+            )?;
             self.touch_session(session)?;
         }
         Ok(())
     }
 
-    /// Sessions at a piece that was dropped meanwhile, but for the moderator's. (Who is asked about it later
-    /// may answer.)
+    /// Sessions whose run is to end.
     pub fn to_stop(&self) -> Sql<Vec<i64>> {
-        let sql = "select s.id from turn t join session s on s.id = t.session join post on post.id = s.post
-            join work w on w.id = t.work where t.ended_at is null and w.dropped = 1 and t.started_at <= w.closed_at
-                and s.member <> post.moderator";
-        all(&self.tx, sql, [], |r| r.get(0))
+        all(&self.tx, "select session from turn where ended_at is null and stop = 1", [], |r| r.get(0))
     }
 
     // sessions, runs, wake-ups
@@ -842,8 +1185,11 @@ impl Tx<'_> {
     }
 
     pub fn session(&self, id: i64) -> Sql<Option<SessionInfo>> {
-        let sql = "select s.id, s.post, s.member, s.token, s.engine_ref, s.told, s.member = post.moderator
-            from session s join post on post.id = s.post where s.id = ?1";
+        // (a member that runs on another engine now starts a new conversation there)
+        let sql = "select s.id, s.post, s.member, s.token,
+                case when ifnull(s.engine, member.engine) = member.engine then s.engine_ref end,
+                s.told, s.member = post.moderator
+            from session s join post on post.id = s.post join member on member.id = s.member where s.id = ?1";
         self.one(sql, [id], |r| {
             Ok(SessionInfo {
                 id: r.get(0)?,
@@ -868,14 +1214,20 @@ impl Tx<'_> {
             "insert into wake (session, comment, work, why, boss) values (?1, ?2, ?3, ?4, ?5)",
             params![session, comment, work, why, boss],
         )?;
-        self.touch_session(session)
+        self.touch_session(session)?;
+        self.run(
+            "update post set rev = ?2 where id = (select post from session where id = ?1)",
+            params![session, self.rev],
+        )
+        .map(drop)
     }
 
     /// What waits for the session about one thing and no run has yet.
     pub fn waiting(&self, session: i64, work: Option<i64>) -> Sql<Vec<Wake>> {
-        let sql = "select id, comment, tries, why from wake
+        let sql = "select id, comment, tries, why, cut from wake
             where session = ?1 and work is ?2 and done = 0 and turn is null order by id";
-        let row = |r: &Row| Ok(Wake { id: r.get(0)?, comment: r.get(1)?, tries: r.get(2)?, why: r.get(3)? });
+        let row =
+            |r: &Row| Ok(Wake { id: r.get(0)?, comment: r.get(1)?, tries: r.get(2)?, why: r.get(3)?, cut: r.get(4)? });
         all(&self.tx, sql, params![session, work], row)
     }
 
@@ -895,8 +1247,8 @@ impl Tx<'_> {
     /// Who has something to do, is not running, did not fail with it, and is in a post that may go on.
     pub fn ready(&self) -> Sql<Vec<Ready>> {
         let sql = "select w.session, s.post, w.work, max(w.boss), s.member = post.moderator, min(w.id)
-            from wake w join session s on s.id = w.session join post on post.id = s.post
-            where w.done = 0 and w.turn is null and post.turns < ?2
+            from wake w join session s on s.id = w.session join post on post.id = s.post left join work on work.id = w.work
+            where w.done = 0 and w.turn is null and post.turns < ?2 and post.stopped = 0 and ifnull(work.held, 0) = 0
                 and not exists (select 1 from turn t where t.session = w.session and t.ended_at is null)
             group by w.session, w.work having min(w.tries) < ?1 order by min(w.id)";
         all(&self.tx, sql, [model::TRIES, model::MOST_TURNS], |r| {
@@ -933,6 +1285,12 @@ impl Tx<'_> {
         Ok(turn)
     }
 
+    /// Whether the session never had anything to do before the run it has now.
+    pub fn first_run(&self, session: i64) -> Sql<bool> {
+        let sql = "select 1 from turn where session = ?1 and ended_at is not null and origin is not null";
+        Ok(self.one(sql, [session], |_| Ok(()))?.is_none())
+    }
+
     /// The newest comment about one thing that the session was told of; `None`: it knows nothing of it.
     pub fn seen(&self, session: i64, work: Option<i64>) -> Sql<Option<i64>> {
         let sql = "select comment from seen where session = ?1 and work = ?2";
@@ -945,7 +1303,13 @@ impl Tx<'_> {
     }
 
     /// The engine has the run: its conversation, where the run starts there, and the rules it was told.
-    pub fn handed_over(&self, open: (i64, i64), engine_ref: &str, origin: i64, told: &str) -> Sql<()> {
+    pub fn handed_over(
+        &self,
+        open: (i64, i64),
+        (engine, engine_ref): (Engine, &str),
+        origin: i64,
+        told: &str,
+    ) -> Sql<()> {
         let (session, turn) = open;
         // in a conversation that is not the one before, it knows only what this run is about
         self.run(
@@ -953,7 +1317,8 @@ impl Tx<'_> {
                 and (select engine_ref from session where id = ?1) is not ?3",
             params![session, turn, engine_ref],
         )?;
-        self.run("update session set engine_ref = ?2, told = ?3 where id = ?1", params![session, engine_ref, told])?;
+        let sql = "update session set engine_ref = ?2, told = ?3, engine = ?4 where id = ?1";
+        self.run(sql, params![session, engine_ref, told, engine_name(engine)])?;
         self.run("update turn set origin = ?2 where id = ?1", [turn, origin]).map(drop)
     }
 
@@ -964,8 +1329,15 @@ impl Tx<'_> {
         self.touch_session(session)
     }
 
-    /// Ended: what it had is done, or with an error waits again, one try less.
+    /// Ended: what it had is done, or with an error waits again, one try less. What a run had that was stopped
+    /// waits as before, unless what it is about is over or the member is gone.
     pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<&str>) -> Sql<()> {
+        let stopped = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(false);
+        let error = error.filter(|_| !stopped);
+        let goes_on = "select 1 from turn t join session s on s.id = t.session join post on post.id = s.post
+            join member m on m.id = s.member left join work on work.id = t.work
+            where t.id = ?1 and post.closed_at is null and work.closed_at is null and m.left_at is null";
+        let cut = stopped && self.one(goes_on, [turn], |_| Ok(()))?.is_some();
         self.run("update turn set ended_at = ?2, error = ?3 where id = ?1", params![turn, self.now, error])?;
         // what never reached the engine is not known
         self.run(
@@ -974,7 +1346,9 @@ impl Tx<'_> {
             [turn],
         )?;
         self.run(
-            if error.is_none() {
+            if cut {
+                "update wake set turn = null, cut = 1 where turn = ?1 and done = 0"
+            } else if error.is_none() {
                 "update wake set done = 1 where turn = ?1"
             } else {
                 "update wake set turn = null, tries = tries + 1 where turn = ?1 and done = 0"
