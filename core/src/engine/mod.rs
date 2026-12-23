@@ -14,6 +14,7 @@ pub mod agy;
 pub mod claude;
 mod claude_config;
 pub mod codex;
+pub mod fault;
 pub mod hold;
 pub(crate) mod info;
 mod path;
@@ -71,6 +72,7 @@ pub enum Report {
     /// The conversation has what came on the way, by its wake-ups. What no engine took is told again.
     Took(Vec<i64>),
     /// The member's own words on what it is doing.
+    /// Never its last ones: those are not progress, and may be a bare "done".
     Says(String),
     /// Everything the run used so far.
     Used(Tokens),

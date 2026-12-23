@@ -3145,7 +3145,7 @@ dependencies = [
 
 [[package]]
 name = "quattro-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -3153,6 +3153,7 @@ dependencies = [
  "dirs",
  "futures-util",
  "getrandom 0.4.4",
+ "jiff 1.1.1",
  "libc",
  "percent-encoding",
  "pulldown-cmark",
@@ -3174,7 +3175,7 @@ dependencies = [
 
 [[package]]
 name = "quattro-next"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "block2",
  "objc2",

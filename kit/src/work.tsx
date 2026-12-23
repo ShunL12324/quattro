@@ -3,6 +3,7 @@ import "./work.css";
 import { type ReactNode } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
+import { Button } from "./controls.tsx";
 
 /** How a piece of work stands. Its shape tells it as well as its light. */
 export type Stage = "waiting" | "asking" | "doing" | "review" | "done";
@@ -43,39 +44,54 @@ export function Work(p: {
   line?: string;
   stage: Stage;
   fresh?: boolean;
+  stopped?: boolean;
+  action?: { label: string; onClick: () => void };
+  error?: string;
   change?: ReactNode;
   open: boolean;
   onToggle: () => void;
   children?: ReactNode;
 }) {
   return (
-    <section className="work" data-stage={p.stage} data-open={p.open}>
-      <button
-        type="button"
-        className="work-head"
-        data-fresh={!p.open && p.fresh}
-        aria-expanded={p.open}
-        onClick={p.onToggle}
-      >
-        <Avatar face={p.face} size={p.open ? 36 : 28} />
-        <span className="work-name">
-          <b className="clip" title={p.title}>
-            {p.title}
-          </b>
-          <small className="clip" title={p.who}>
-            {p.who}
-          </small>
-        </span>
-        {p.line && (
-          <span className="work-line clip" title={p.line}>
-            {p.line}
+    <section className="work" data-stage={p.stage} data-open={p.open} data-stopped={p.stopped || undefined}>
+      <div className="work-bar">
+        <button
+          type="button"
+          className="work-head"
+          data-fresh={!p.open && p.fresh}
+          aria-expanded={p.open}
+          onClick={p.onToggle}
+        >
+          <Avatar face={p.face} size={p.open ? 36 : 28} />
+          <span className="work-name">
+            <b className="clip" title={p.title}>
+              {p.title}
+            </b>
+            <small className="clip" title={p.who}>
+              {p.who}
+            </small>
           </span>
+          {p.line && (
+            <span className="work-line clip" title={p.line}>
+              {p.line}
+            </span>
+          )}
+          {p.change}
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M6 3 11 8 6 13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {p.action && (
+          <Button tone="plain" onClick={p.action.onClick}>
+            {p.action.label}
+          </Button>
         )}
-        {p.change}
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-          <path d="M6 3 11 8 6 13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+      </div>
+      {p.error && (
+        <p role="alert" className="work-error">
+          {p.error}
+        </p>
+      )}
       {p.open && <div className="work-body">{p.children}</div>}
     </section>
   );

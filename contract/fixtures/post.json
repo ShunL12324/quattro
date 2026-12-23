@@ -224,6 +224,7 @@
         },
         "news": true,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           4,
           5
@@ -261,6 +262,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "done",
@@ -293,6 +295,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           2,
           3
@@ -329,6 +332,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [
           3
         ],
@@ -355,7 +359,7 @@
         "origin": null,
         "joined": null,
         "state": "doing",
-        "error": null,
+        "error": "API Error: 503 Service Unavailable",
         "result": null,
         "last": {
           "by": 6,
@@ -363,10 +367,8 @@
         },
         "news": false,
         "seen_at": 1798010400000,
-        "working": [
-          6,
-          1
-        ],
+        "retry_at": 1798063920000,
+        "working": [],
         "work": [
           "done",
           "doing"
@@ -397,6 +399,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "doing",
@@ -429,6 +432,7 @@
         },
         "news": true,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [],
         "created_at": 1798005600000,
@@ -457,6 +461,7 @@
         },
         "news": false,
         "seen_at": 1798010400000,
+        "retry_at": null,
         "working": [],
         "work": [
           "done",
@@ -493,6 +498,7 @@
         },
         "news": false,
         "seen_at": null,
+        "retry_at": null,
         "working": [
           15
         ],
@@ -644,6 +650,7 @@
         "helpers": [],
         "after": [],
         "state": "done",
+        "stopped": false,
         "result": "断线会提示一次，重新连上后不会重复发",
         "done_at": 1798011000000,
         "dropped": false,
@@ -673,6 +680,7 @@
         "helpers": [],
         "after": [],
         "state": "done",
+        "stopped": false,
         "result": "名字后面标「离线」，发过去马上提示没送到",
         "done_at": 1798009900000,
         "dropped": false,
@@ -702,6 +710,7 @@
         ],
         "after": [],
         "state": "asking",
+        "stopped": false,
         "result": null,
         "done_at": null,
         "dropped": false,
@@ -722,6 +731,7 @@
         ],
         "after": [],
         "state": "doing",
+        "stopped": false,
         "result": null,
         "done_at": null,
         "dropped": false,
@@ -756,6 +766,7 @@
           7
         ],
         "state": "waiting",
+        "stopped": false,
         "result": null,
         "done_at": null,
         "dropped": false,

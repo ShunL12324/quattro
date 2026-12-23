@@ -60,6 +60,8 @@ pub struct Thread {
     pub failed: Vec<(i64, String)>,
     /// Pieces the boss stopped.
     pub held: Vec<i64>,
+    /// Where its pieces come together: branch, the branch that goes into, folder.
+    pub whole: Option<(String, String, String)>,
     /// Where it was split off.
     pub origin: Option<Beginning>,
     /// The number of the post it was joined to.
@@ -226,6 +228,13 @@ impl Thread {
         for w in others {
             let _ = writeln!(out, "- Piece {}: {}. {}", w.id.0, w.title, self.stands(w));
         }
+        if let Some((branch, into, folder)) = self.whole.as_ref().filter(|_| self.moderates()) {
+            let _ = write!(
+                out,
+                "\nWhat is done of the pieces is together on {branch}, in the folder `{folder}`. `quattro solve` brings \
+                 it into {into}.\n"
+            );
+        }
     }
 
     fn comment(&self, out: &mut String, c: &Comment, quote: bool) {
@@ -359,7 +368,10 @@ impl Thread {
             let what = match w.state {
                 WorkState::Review => "Look at it, then merge it or say what is missing.",
                 WorkState::Asking => "It can be merged once the question about it is settled.",
-                WorkState::Done => "It changed no files on a branch, so there is nothing to merge.",
+                WorkState::Done if self.works.iter().all(|w| w.state == WorkState::Done) => {
+                    "All pieces are done. Look at the whole, then solve the post."
+                }
+                WorkState::Done => "Nobody is at another piece now.",
                 _ => "It is not done any more: its owner is at it again.",
             };
             let _ = write!(out, "\n{owner} said that piece {id} ({}) is done. {}\n{what}\n", w.title, self.stands(w));
@@ -467,6 +479,7 @@ mod tests {
                 seen_at: None,
                 state: PostState::Doing,
                 error: None,
+                retry_at: None,
                 result: None,
                 last: None,
                 working: vec![],
@@ -485,6 +498,7 @@ mod tests {
             questions: vec![],
             failed: vec![],
             held: vec![],
+            whole: None,
             origin: None,
             joined: None,
             split_off: vec![],
@@ -507,6 +521,7 @@ mod tests {
             helpers: vec![],
             after: after.iter().map(|a| Id(*a)).collect(),
             state,
+            stopped: false,
             result: None,
             done_at: None,
             dropped: false,
@@ -573,7 +588,7 @@ mod tests {
         let done = told(WorkState::Review, Why::Done, None);
         assert!(done.contains("kai said that piece 5 (Store) is done.") && done.contains("then merge it"), "{done}");
         assert!(done.contains("- Piece 6: Tests."), "{done}");
-        assert!(told(WorkState::Done, Why::Done, None).contains("nothing to merge"));
+        assert!(told(WorkState::Done, Why::Done, None).contains("Nobody is at another"));
         let stuck = told(WorkState::Doing, Why::Stuck, Some("out of quota"));
         assert!(stuck.contains("nobody is on it") && stuck.contains("failed: out of quota"), "{stuck}");
         // (someone took it up since)

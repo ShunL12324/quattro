@@ -54,7 +54,7 @@ export function awayFacts(
 
   const ended = rows.works.filter((w) => isAway(w.done_at, time));
   for (const w of ended.sort((a, b) => (a.done_at ?? 0) - (b.done_at ?? 0) || a.id - b.id)) {
-    // (only what is merged is in the project)
+    // (what is merged is with the post's other pieces, and in the project once the post is solved)
     const branch = w.branch?.merged ? w.branch : null;
     news.push({
       key: `w${w.id}`,

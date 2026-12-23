@@ -216,7 +216,7 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
     let did = match request.act {
-        Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } => {
+        Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
             tokio::task::spawn_blocking(move || core.pieces.act(&core.store, who, &request))
                 .await
                 .map_err(|e| Error::Broken(e.into()))??

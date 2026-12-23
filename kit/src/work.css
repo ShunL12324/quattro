@@ -54,7 +54,8 @@
 }
 
 .step[data-stage="asking"],
-.work[data-stage="asking"][data-open="false"] .work-line {
+.work[data-stage="asking"][data-open="false"] .work-line,
+.work[data-stopped="true"] .work-line {
   color: var(--amber);
 }
 
@@ -136,15 +137,42 @@
   pointer-events: none;
 }
 
+.work-bar {
+  display: flex;
+  align-items: center;
+  border-radius: inherit;
+}
+
+.work-bar > .button {
+  margin-right: var(--u4);
+}
+
+.work[data-open="true"] .work-bar > .button {
+  margin-right: var(--u5);
+}
+
+.work[data-stopped="true"] .work-bar > .button {
+  color: var(--ink);
+}
+
 .work-head {
   display: flex;
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
   gap: var(--u5);
   align-items: center;
   padding: var(--u4) var(--u5);
   border-radius: inherit;
   font: var(--label);
   text-align: left;
+}
+
+.work-error {
+  margin: 0 var(--u5) var(--u3);
+}
+
+.work[data-open="true"] .work-error {
+  margin: 0 var(--u6) var(--u3);
 }
 
 .work-head svg {
@@ -242,6 +270,14 @@
 
 .work-body .tree::before {
   content: none;
+}
+
+.work-body > [role="status"] {
+  margin: 0 var(--u6) var(--u3);
+}
+
+.work-body > [role="status"] .button {
+  margin-left: var(--u4);
 }
 
 .work-body > [data-writer] {

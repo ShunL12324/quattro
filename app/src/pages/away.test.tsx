@@ -27,6 +27,7 @@ const post = (change: Partial<PostRow> = {}): PostRow => ({
   joined: null,
   state: "doing",
   error: null,
+  retry_at: null,
   result: null,
   last: null,
   news: false,
@@ -60,6 +61,7 @@ const work = (id: Id, done_at: number | null, change: Partial<Work> = {}): Work 
   state: done_at === null ? "doing" : "done",
   result: done_at === null ? null : `Result ${id}`,
   done_at,
+  stopped: false,
   dropped: false,
   last: null,
   branch: null,
@@ -120,7 +122,7 @@ describe("what happened while the boss was away", () => {
     ]);
   });
 
-  it("tells who finished what, with the files that are in the project, in the order it happened", () => {
+  it("tells who finished what, with the files that went in, in the order it happened", () => {
     const facts = awayFacts(
       post({ done_at: 250, result: "All in", state: "done" }),
       {

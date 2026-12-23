@@ -164,8 +164,15 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     const start = (title, owner, after) => {
       const c = comment(post, post.moderator, null, `@${owner.name} ${title}，做完说一句结果。`);
       const work = { id: c.id, post: post.id, title, owner: owner.id, helpers: [], after, last: null };
-      const open = { result: null, done_at: null, dropped: false, branch: null };
-      insert("work", { ...work, state: after.length ? "waiting" : "doing", ...open });
+      insert("work", {
+        ...work,
+        state: after.length ? "waiting" : "doing",
+        stopped: false,
+        result: null,
+        done_at: null,
+        dropped: false,
+        branch: null,
+      });
       works.push(rows.work.at(-1));
     };
     const run = (member, work, line) => {
@@ -282,6 +289,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         last: null,
         news: false,
         seen_at: at,
+        retry_at: null,
         working: [],
         work: [],
         created_at: at,
@@ -295,7 +303,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       if (parent !== null && find("comment", parent).post !== id) refuse("invalid", "parent is in another post");
       const said = comment(post, null, parent, text(body), key);
-      touch(post, { state: "doing", error: null, result: null, joined: null });
+      touch(post, { state: "doing", error: null, retry_at: null, result: null, joined: null });
       const question = rows.question.find((q) => q.id === parent && q.state === "open");
       if (question) answered(question, said, null);
       moderate(post, said.id, false);
@@ -326,19 +334,29 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       return said;
     },
     seen: ({ post }) => touch(find("post", post), { news: false, seen_at: Date.now() }),
-    stop({ post: id }) {
+    stop({ post: id, work }) {
       const post = find("post", id);
+      if (work !== null) {
+        for (const s of rows.session.filter((s) => s.post === id && s.work === work)) {
+          touch(s, { state: "halted", work: null });
+          doing(s, null);
+        }
+        touch(find("work", work), { stopped: true });
+        return post;
+      }
       for (const s of rows.session.filter((s) => s.post === id && s.state === "working")) {
         touch(s, { state: "halted", work: null });
         doing(s, null);
       }
-      return touch(post, { state: "halted", working: [] });
+      return touch(post, { state: "halted", retry_at: null, working: [] });
     },
-    resume({ post: id }) {
+    resume({ post: id, work }) {
       const post = find("post", id);
+      for (const w of rows.work.filter((w) => w.post === id && w.stopped && (work === null || w.id === work)))
+        touch(w, { stopped: false });
       for (const s of rows.session.filter((s) => s.post === id && ["halted", "failed"].includes(s.state)))
         touch(s, { state: "resting", error: null });
-      touch(post, { state: "doing", error: null });
+      touch(post, { state: "doing", error: null, retry_at: null });
       moderate(post, null, false);
       return post;
     },

@@ -1,5 +1,6 @@
-// `node kit/scripts/stills.mjs`: draws src/assets/stills-light.png with the lamp of src/shader.ts, one row per
-// state and one 80px column per form, as avatar.tsx reads it. Run it after a change of the daylight shader.
+// `node kit/scripts/stills.mjs`: draws src/assets/stills.webp and stills-light.webp with the lamp of src/shader.ts,
+// one row per state and one column of the lamp's size per form, as avatar.tsx reads them. Run it after a change of
+// the shader. The size matters: smaller stills are visibly soft on a scaled screen.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,21 +15,31 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
   await page.goto(server.resolvedUrls.local[0]);
-  const png = await page.evaluate(async () => {
-    const [{ makeLamp }, { forms }] = await Promise.all([import("/src/shader.ts"), import("/src/avatar.tsx")]);
-    document.documentElement.dataset.theme = "light";
+  const draw = async (theme) => {
+    const [{ lampSize: side, makeLamp }, { forms }] = await Promise.all([
+      import("/src/shader.ts"),
+      import("/src/avatar.tsx"),
+    ]);
+    document.documentElement.dataset.theme = theme;
     const lamp = makeLamp(() => {});
     const canvas = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
-    const sheet = canvas(80 * forms.length, 320);
+    const sheet = canvas(side * forms.length, side * 4);
     for (const [y, light] of ["rest", "done", "ask", "work"].entries())
       for (const [x, form] of forms.entries()) {
-        const one = canvas(80, 80);
+        const one = canvas(side, side);
         lamp.draw(one.getContext("2d"), await lamp.texture(form), form, 0, light);
-        sheet.getContext("2d").drawImage(one, x * 80, y * 80);
+        sheet.getContext("2d").drawImage(one, x * side, y * side);
       }
-    return sheet.toDataURL("image/png").split(",")[1];
-  });
-  fs.writeFileSync(path.join(kit, "src/assets/stills-light.png"), Buffer.from(png, "base64"));
+    // quality 1 is lossless
+    return sheet.toDataURL("image/webp", 1).split(",")[1];
+  };
+  for (const [theme, file] of [
+    ["dark", "stills.webp"],
+    ["light", "stills-light.webp"],
+  ]) {
+    const webp = await page.evaluate(draw, theme);
+    fs.writeFileSync(path.join(kit, "src/assets", file), Buffer.from(webp, "base64"));
+  }
 } finally {
   await browser.close();
   await server.close();

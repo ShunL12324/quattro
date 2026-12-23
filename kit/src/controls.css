@@ -258,8 +258,16 @@ button:enabled:active {
   color: var(--amber);
 }
 
+[data-frame] main [data-post] [role="status"][data-tone="calm"] {
+  color: var(--muted);
+}
+
 [data-post] > article > [role="status"] .button {
   margin-left: var(--u4);
+}
+
+[data-post] > article > [role="status"][data-tone="calm"] .button {
+  color: var(--ink);
 }
 
 [data-frame] main :is([data-home], [data-post] > article) > :is([role="alert"], [role="status"]) {

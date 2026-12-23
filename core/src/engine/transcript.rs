@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::Ran;
+use super::fault::Fault;
 use crate::contract::{Ms, Tokens};
 use crate::model::plain_line;
 
@@ -22,8 +23,8 @@ pub struct Seen {
     /// It said its last: nothing after it is left to do.
     pub ended: bool,
     /// The last API error.
-    pub error: Option<String>,
-    /// The last words of the member, in one line.
+    pub error: Option<Fault>,
+    /// What the member said last on its way, in one line.
     pub says: Option<String>,
     /// Per model response: the transcript writes one as several entries, each with its usage so far.
     used: HashMap<String, Tokens>,
@@ -40,12 +41,13 @@ impl Seen {
                 self.working = true;
                 self.ended = matches!(str_at(v, "/message/stop_reason"), Some("end_turn" | "stop_sequence"));
                 if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
-                    self.error = said(v).map(String::from);
+                    let (kind, status) = (str_at(v, "/error"), v.get("apiErrorStatus").and_then(Value::as_u64));
+                    self.error = Some(Fault::claude(kind.unwrap_or_default(), status, said(v).unwrap_or_default()));
                     return;
                 }
                 self.error = None;
                 self.commands(v);
-                if let Some(text) = said(v) {
+                if let Some(text) = said(v).filter(|_| !self.ended) {
                     self.says = Some(plain_line(text, 200));
                 }
                 if let (Some(id), Some(u)) = (str_at(v, "/message/id"), v.pointer("/message/usage")) {
@@ -175,9 +177,14 @@ mod tests {
         seen.entry(&entry("m2", 5, ""));
         assert_eq!(seen.used(), Tokens { input: 204, cached: 2000, output: 55 });
         assert_eq!(seen.says.as_deref(), Some("Reading the code"));
+        // (its last word is not progress)
+        seen.says = None;
+        let done = json!([{"type":"text","text":"done"}]);
+        seen.entry(&json!({"type":"assistant","message":{"id":"m2","content":done,"stop_reason":"end_turn"}}));
+        assert_eq!(seen.says, None);
         // an error it got over is not how it ended
         seen.entry(&json!({"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"API Error: 529 "}]}}));
-        assert_eq!(seen.error.as_deref(), Some("API Error: 529"));
+        assert_eq!(seen.error.as_ref().map(|e| &*e.why), Some("API Error: 529"));
         seen.entry(&entry("m3", 1, "done"));
         assert_eq!(seen.error, None);
     }

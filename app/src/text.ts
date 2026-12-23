@@ -31,6 +31,7 @@ export interface Text {
   empty: {
     noProjects: string;
     addProject: string;
+    folderPath: string;
     noPosts: string;
     postNotFound: string;
     backToHome: string;
@@ -132,6 +133,8 @@ export interface Text {
     files: (count: number) => string;
     beadsLabel: (stages: readonly WorkState[]) => string;
     replyPlaceholder: string;
+    stopped: string;
+    stoppedNote: string;
   };
   members: {
     title: string;
@@ -168,6 +171,13 @@ export interface Text {
   };
   /** A post that nobody goes on with. */
   stop: { stopped: string; quota: string; because: (why: string) => string; later: string };
+  /** A post in progress waiting to try again by itself (`retry_at`). */
+  retry: {
+    away: (when: string) => string;
+    quota: (when: string) => string;
+    now: string;
+    formatWhen: (ms: Ms, now?: Ms) => string;
+  };
   refusal: Record<Refusal, string>;
   /** It was not refused: it did not come to the core. */
   unreachable: string;
@@ -199,6 +209,8 @@ function detectLocale(): Locale {
   return lang.startsWith("zh") ? "zh" : "en";
 }
 
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlder = false): string {
   const d = new Date(ms);
   const t = new Date(now);
@@ -226,9 +238,34 @@ function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlde
         ? `${m}月${day}日`
         : `${d.getFullYear()}年${m}月${day}日`
       : sameYear
-        ? `${m}/${day}`
-        : `${d.getFullYear()}/${m}/${day}`;
+        ? `${MONTHS_EN[m - 1]} ${day}`
+        : `${MONTHS_EN[m - 1]} ${day}, ${d.getFullYear()}`;
   return withClockOnOlder ? `${date} ${clock}` : date;
+}
+
+function formatRetryWhenFor(locale: Locale, ms: Ms, now = Date.now()): string {
+  const d = new Date(ms);
+  const t = new Date(now);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const clock = `${hh}:${mm}`;
+
+  const sameDay = d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
+  if (sameDay) return locale === "zh" ? clock : `at ${clock}`;
+
+  const tom = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+  const isTomorrow =
+    d.getFullYear() === tom.getFullYear() && d.getMonth() === tom.getMonth() && d.getDate() === tom.getDate();
+  if (isTomorrow) return locale === "zh" ? `明天 ${clock}` : `tomorrow at ${clock}`;
+
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const sameYear = d.getFullYear() === t.getFullYear();
+  if (locale === "zh") {
+    return sameYear ? `${m}月${day}日 ${clock}` : `${d.getFullYear()}年${m}月${day}日 ${clock}`;
+  }
+  const date = sameYear ? `${m}/${day}` : `${d.getFullYear()}/${m}/${day}`;
+  return `on ${date} at ${clock}`;
 }
 
 function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: Record<WorkState, string>): string {
@@ -290,7 +327,7 @@ const WORK_STAGE_EN: Record<WorkState, string> = {
   waiting: "Waiting",
   asking: "Waiting for you",
   doing: "In progress",
-  review: "In review",
+  review: "Ready to merge",
   done: "Done",
 };
 
@@ -302,7 +339,7 @@ const POST_STATE_ZH: Record<PostState, string> = {
 };
 
 const POST_STATE_EN: Record<PostState, string> = {
-  asking: "Waiting",
+  asking: "Waiting for you",
   halted: "Stopped",
   doing: "In progress",
   done: "Solved",
@@ -335,6 +372,7 @@ const ZH: Text = {
   empty: {
     noProjects: "选择一个项目文件夹即可开始。",
     addProject: "选择项目文件夹",
+    folderPath: "项目文件夹路径",
     noPosts: "还没有帖子，在上方写一句话开始吧。",
     postNotFound: "找不到这个帖子。",
     backToHome: "返回首页",
@@ -437,6 +475,8 @@ const ZH: Text = {
     files: (count) => `${count} 个文件`,
     beadsLabel: (stages) => formatBeadsLabel("zh", stages, WORK_STAGE_ZH),
     replyPlaceholder: "回复这件事",
+    stopped: "已停下",
+    stoppedNote: "这件事已停下，点继续或回复即可恢复",
   },
   members: {
     title: "成员",
@@ -477,6 +517,12 @@ const ZH: Text = {
     because: (why) => `已停下 · ${why}`,
     later: "额度恢复后可以继续",
   },
+  retry: {
+    away: (when) => `连不上服务，${when} 再试`,
+    quota: (when) => `额度已用完，${when} 再试`,
+    now: "现在就试",
+    formatWhen: (ms, now) => formatRetryWhenFor("zh", ms, now),
+  },
   refusal: {
     invalid: "内容无效，请检查后重试。",
     unknown: "连接凭证无效，请重新连接。",
@@ -509,7 +555,7 @@ const EN: Text = {
     close: "Close window",
   },
   notice: {
-    connecting: "Connecting to core…",
+    connecting: "Connecting to the background service…",
     reconnecting: "Reconnecting…",
     coreFailed: "Could not start the background service",
     retry: "Retry",
@@ -517,12 +563,13 @@ const EN: Text = {
   empty: {
     noProjects: "Choose a project folder to get started.",
     addProject: "Choose project folder",
-    noPosts: "No posts yet. Ask something above to start.",
+    folderPath: "Project folder path",
+    noPosts: "No posts yet. Write something above to get started.",
     postNotFound: "This post could not be found.",
     backToHome: "Back to home",
   },
   home: {
-    askPlaceholder: "Say a line to start a post — the moderator titles it",
+    askPlaceholder: "Write something to start a post — the moderator will add a title",
     send: "Post",
     asking: "Waiting for you",
     doing: "In progress",
@@ -537,31 +584,31 @@ const EN: Text = {
     back: "Posts",
     reply: "Reply",
     replyPlaceholder: "Reply here",
-    endPlaceholder: "Add a thought, or hand off something new",
+    endPlaceholder: "Add a thought, or ask for something new",
     send: "Send",
     retry: "Retry",
     pending: "Sending…",
     members: "In this post",
     working: "Working",
     queued: "Queued",
-    resting: "Resting",
-    halted: "Paused until you write",
+    resting: "Idle",
+    halted: "Stopped — send a message to continue.",
     failed: "Failed",
     failedWith: (reason) => `Failed: ${reason}`,
     solved: "Solved",
     noComments: "The moderator is reading this post.",
-    waits: "Waits for your answer",
-    moreReplies: (count) => `Show ${count} more replies`,
+    waits: "Waiting for your answer",
+    moreReplies: (count) => `Show ${count} more ${count === 1 ? "reply" : "replies"}`,
     progress: "Progress",
     changes: "Changes",
     state: POST_STATE_EN,
     joined: "Joined",
-    split: "Split off",
+    split: "Split into new post",
     splitPlaceholder: "Add a note (optional)",
     originWhy: "From",
     splitWhy: "Split off",
     joinedWhy: "Joined into",
-    joinedFromWhy: "Joined",
+    joinedFromWhy: "Joined from",
     related: "Related posts",
     best: "Recommended",
     picked: "Chosen",
@@ -573,7 +620,7 @@ const EN: Text = {
     join: "Join into another post",
     joinPlaceholder: "Search a post to join into",
     attachLabel: "Attach files",
-    removeLabel: "Remove attachment",
+    removeLabel: "Remove",
     uploading: "Uploading…",
     uploadFailed: "Upload failed",
     fileTooLarge: "File is larger than 100 MB",
@@ -612,28 +659,32 @@ const EN: Text = {
   work: {
     who: (owner, helpers, done) => {
       const base = done ? `Done by ${owner}` : owner;
-      return helpers.length ? `${base}, ${helpers.join(", ")} ${done ? "helped" : "helping"}` : base;
+      return helpers.length ? `${base} · ${helpers.join(", ")} ${done ? "helped" : "helping"}` : base;
     },
     stage: WORK_STAGE_EN,
     waitingFor: (titles) => (titles.length ? `Waiting on ${titles.join(", ")}` : "Waiting on earlier work"),
     files: (count) => (count === 1 ? "1 file" : `${count} files`),
     beadsLabel: (stages) => formatBeadsLabel("en", stages, WORK_STAGE_EN),
     replyPlaceholder: "Reply to this piece",
+    stopped: "Stopped",
+    stoppedNote: "This piece is stopped. Resume or reply to continue",
   },
   members: {
     title: "Members",
-    empty: "No standing members yet. Moderators find their own helpers; add here who should always be around.",
+    empty:
+      "No standing members yet. Moderators find their own helpers; add anyone who should always stay on the project here.",
     add: "Add member",
     save: "Save",
     cancel: "Cancel",
-    change: (name) => `Change ${name}`,
+    change: (name) => `Edit ${name}`,
     name: "Name",
-    namePlaceholder: "lowercase, like mira",
-    nameRule: "Lowercase letters, digits and -, starting with a letter, not ending in -, up to 24.",
-    nameTaken: "Somebody has this name already.",
-    role: "For",
-    rolePlaceholder: "like desktop app, review",
-    roleNeeded: "Say what they are for: moderators go by it.",
+    namePlaceholder: "Lowercase, e.g. mira",
+    nameRule:
+      "Use lowercase letters, digits, and hyphens (-). Start with a letter, don't end with a hyphen, up to 24 characters.",
+    nameTaken: "This name is already taken.",
+    role: "Role",
+    rolePlaceholder: "e.g. desktop app, review",
+    roleNeeded: "Describe their role — moderators use it to assign work.",
     engine: "Engine",
     engineMissing: (engine, missing) => `${engine}: ${missing}`,
     listSeparator: "; ",
@@ -641,7 +692,7 @@ const EN: Text = {
     defaultModel: (model) => (model ? `Default (${model})` : "Default"),
     leave: "Remove from project",
     leaveTitle: (name) => `Remove ${name} from the project?`,
-    leaveNote: "Their work stops, what they said stays, and nobody can call them any more.",
+    leaveNote: "Their current work will stop, their comments will remain, and they can no longer be mentioned.",
   },
   settings: {
     title: "Settings",
@@ -649,24 +700,30 @@ const EN: Text = {
     theme: "Appearance",
     themes: { system: "System", light: "Light", dark: "Dark" },
     notify: "Notifications",
-    notifyNote: "When a post waits for you, stops or is done",
+    notifyNote: "When a post is waiting for you, stops, or is solved",
     engines: "Engines",
     ready: "Ready",
   },
   stop: {
-    stopped: "Stopped. Write a line to continue",
+    stopped: "Stopped — send a message to continue.",
     quota: "usage limit reached",
     because: (why) => `Stopped · ${why}`,
-    later: "it can go on once the limit resets",
+    later: "you can resume once the limit resets",
+  },
+  retry: {
+    away: (when) => `Cannot reach the service, trying again ${when}`,
+    quota: (when) => `Usage limit reached, trying again ${when}`,
+    now: "Try now",
+    formatWhen: (ms, now) => formatRetryWhenFor("en", ms, now),
   },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",
-    unknown: "Invalid session token. Reconnecting…",
+    unknown: "Invalid session token. Please reconnect.",
     not_allowed: "This action is not allowed.",
     not_found: "The target item could not be found.",
     conflict: "This cannot be done right now.",
   },
-  unreachable: "Not sent: the core could not be reached. Try again.",
+  unreachable: "Not sent: could not reach the background service. Try again.",
   sectionName: (section) => sectionNameFor("en", section),
   formatTime: (ms, now) => formatTimeFor("en", ms, now, false),
   formatDateTime: (ms, now) => formatTimeFor("en", ms, now, true),

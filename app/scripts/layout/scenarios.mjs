@@ -42,15 +42,18 @@ export const SCENARIOS = [
       const homeCheck = await page.evaluate(() => {
         const tones = [...document.querySelectorAll("[data-home] > section")].map((s) => s.getAttribute("data-tone"));
         const askingRows = [...document.querySelectorAll('section[data-tone="asking"] button.post-row')];
+        const doingRows = [...document.querySelectorAll('section[data-tone="doing"] button.post-row')];
         const doneRows = [...document.querySelectorAll('section[data-tone="done"] button.post-row')];
         const row112 = askingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"));
         const row104 = askingRows.find((el) => el.textContent?.includes("安装包再小一些"));
+        const row106 = doingRows.find((el) => el.textContent?.includes("任务完成后，要不要自动清理临时文件"));
         const row110 = doneRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"));
         return {
           tones,
           news112: row112?.getAttribute("data-news"),
           beads112: row112 ? [...row112.querySelectorAll(".beads i")].map((i) => i.getAttribute("data-stage")) : [],
           halted104: row104?.textContent?.includes("已停下") ?? false,
+          retrying106: (row106?.textContent?.includes("连不上服务") && row106?.textContent?.includes("再试")) ?? false,
           beads110: row110 ? row110.querySelectorAll(".beads").length : -1,
         };
       });
@@ -65,6 +68,9 @@ export const SCENARIOS = [
       }
       if (!homeCheck.halted104) {
         out.push({ check: "home halted", detail: "expected halted reason on #104" });
+      }
+      if (!homeCheck.retrying106) {
+        out.push({ check: "home retry_at", detail: "expected retry_at line on #106 in doing group" });
       }
       if (homeCheck.beads110 !== 0) {
         out.push({ check: "home beads", detail: `expected unsplit #110 to have 0 beads, got ${homeCheck.beads110}` });
@@ -185,6 +191,17 @@ export const SCENARIOS = [
       await splitTa.press("Enter");
       await page.locator("#c8 .post-link").first().waitFor({ timeout: 5000 });
 
+      // Stop piece #7 alone, verify stopped status in opened view & row, check layout, then resume it.
+      const work7 = page.locator("section.work").nth(3);
+      await work7.locator(".work-bar > .button").click();
+      await work7.locator('.work-body > [role="status"]').waitFor({ timeout: 5000 });
+      out.push(...(await snap(await checks(page, all("[data-frame]")))));
+      await work7.locator('.work-body > [role="status"] .button').click();
+      await page.waitForFunction(
+        () => document.querySelectorAll("section.work")[3]?.getAttribute("data-stopped") === null,
+        { timeout: 5000 },
+      );
+
       // Jump to folded piece #1 via sidebar Step #1 -> unfolds #1 and lights #c1.
       await page.locator("aside button.step").first().click();
       await page.locator("#c1").waitFor({ timeout: 5000 });
@@ -217,7 +234,21 @@ export const SCENARIOS = [
         out.push({ check: "join link", detail: "expected joined PostLink under #113 text after joining" });
       }
 
-      // 3. Title rule: Post #109 omits <h1> when body begins with title.
+      // 3. Retrying post #106: calm status line above writer with Try now button that clears it.
+      await page.goto(`${base}1/106?url=${encodeURIComponent(fake.url)}&token=${encodeURIComponent(fake.token)}`);
+      await page.locator('[data-post] [role="status"][data-tone="calm"]').waitFor({ timeout: 5000 });
+      await page.addScriptTag({
+        path: new URL("./checks.js", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
+      });
+      await page.waitForTimeout(150);
+      out.push(...(await snap(await checks(page, all("[data-frame]")))));
+      await page
+        .locator('[data-post] [role="status"][data-tone="calm"] button')
+        .filter({ hasText: "现在就试" })
+        .click();
+      await page.locator('[data-post] [role="status"][data-tone="calm"]').waitFor({ state: "detached", timeout: 5000 });
+
+      // 4. Title rule: Post #109 omits <h1> when body begins with title.
       await page.goto(`${base}1/109?url=${encodeURIComponent(fake.url)}&token=${encodeURIComponent(fake.token)}`);
       await page.locator("[data-post]").waitFor({ timeout: 5000 });
       await page.addScriptTag({

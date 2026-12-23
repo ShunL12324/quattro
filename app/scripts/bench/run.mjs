@@ -1,5 +1,5 @@
 // A real task, done by Next or by one Claude session alone, measured. See README.md.
-//   node app/scripts/bench/run.mjs solo|next 1|2|3|4 [--core quattro.exe]
+//   node app/scripts/bench/run.mjs solo|next 1|2|3|4|5 [--core quattro.exe]
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -30,16 +30,20 @@ const ASIDES = {
     { at: 60_000, ...DRAFTS },
     { at: 180_000, ...DAYS, text: DAYS.text.replace("和草稿", "和备份") },
   ],
+  5: [
+    { at: 60_000, ...DRAFTS },
+    { at: 180_000, ...DAYS, text: DAYS.text.replace("和草稿", "和表格") },
+  ],
 };
 
 const [who, task, ...rest] = process.argv.slice(2);
 const core = rest[rest.indexOf("--core") + 1];
 if (
   !["solo", "next"].includes(who) ||
-  !["1", "2", "3", "4"].includes(task) ||
+  !["1", "2", "3", "4", "5"].includes(task) ||
   (who === "next" && !rest.includes("--core"))
 ) {
-  console.error("run.mjs solo|next 1|2|3|4 [--core quattro.exe]");
+  console.error("run.mjs solo|next 1|2|3|4|5 [--core quattro.exe]");
   process.exit(2);
 }
 const here = import.meta.dirname;
@@ -106,7 +110,9 @@ const failed = (tests.testResults ?? []).flatMap((f) =>
 
 // ---- files changed on more than one of the branches that were merged
 const touched = {};
-for (const m of git("log", "--merges", "--format=%H", `${BASE}..HEAD`).split("\n").filter(Boolean))
+const merges = git("log", "--merges", "--format=%H", `${BASE}..HEAD`).split("\n").filter(Boolean);
+// (a merge of merges is a whole post)
+for (const m of merges.filter((m) => !git("log", "--merges", "--format=%H", `${m}^1..${m}^2`)))
   for (const f of git("diff", "--name-only", `${m}^1...${m}^2`).split("\n").filter(Boolean))
     touched[f] = (touched[f] ?? 0) + 1;
 
@@ -203,12 +209,14 @@ async function next() {
   let quiet = null;
   let posts = [];
   let comments = [];
+  let questions = [];
   let going = Promise.resolve();
   const look = async () => {
     await going;
     posts = (await call("/sync")).rows.post;
     const rows = await Promise.all(posts.map(async (p) => (await call(`/sync?post=${p.id}`)).rows));
     comments = rows.flatMap((r) => r.comment);
+    questions = rows.flatMap((r) => r.question ?? []).filter((q) => q.state === "open");
     const works = rows.flatMap((r) => r.session).some((s) => s.state === "working" || s.state === "queued");
     if (works || Date.now() - busy < 2000) quiet = null;
     else quiet ??= Date.now();
@@ -220,7 +228,9 @@ async function next() {
       quiet = null;
       going = going.then(async () => {
         if (first === null) first = (await act({ do: "post", project, body })).id;
-        else await act({ do: "say", post: first, parent: null, body });
+        else if (body === YES && questions.length) {
+          for (const q of questions) await act({ do: "answer", question: q.id, option: null, body });
+        } else await act({ do: "say", post: first, parent: null, body });
       });
     },
     async said() {
