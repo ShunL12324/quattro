@@ -181,6 +181,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     try {
       if (req.method === "OPTIONS") return reply(204);
       if (req.headers.authorization !== `Bearer ${token}`) refuse("unknown", "no such token");
+      if (req.method === "GET" && pathname === "/health") return reply(200);
       if (req.method === "GET" && pathname === "/sync")
         return reply(
           200,

@@ -1,0 +1,504 @@
+// Live connection to the core: WebSocket `/live` for row sync + ephemeral `now` lines, HTTP
+// `POST /do` for writes with UUID `key` idempotency, automatic reconnect with per-post `post_since`,
+// and resending unsent requests after disconnect.
+import {
+  type Did,
+  type Id,
+  type Ms,
+  type Push,
+  type Refusal,
+  type Refused,
+  type Request,
+  type Rev,
+  type Watch,
+} from "@quattro/contract";
+
+import { type Store } from "./store.ts";
+
+export class RefusedError extends Error {
+  readonly code: Refusal;
+  constructor(code: Refusal, message: string) {
+    super(message);
+    this.name = "RefusedError";
+    this.code = code;
+  }
+}
+
+export interface CoreTarget {
+  url: string;
+  token: string;
+}
+
+export interface ConnectionOptions {
+  /** Resolves the core's current URL and token (called at start and on reconnect). */
+  resolveTarget: () => Promise<CoreTarget>;
+  /** Initial reconnect delay in ms (doubles up to 2000ms). Tests pass a small value. */
+  reconnectMs?: number;
+  /** Delay before showing the top "Reconnecting…" notice (default 2000ms). */
+  noticeDelayMs?: number;
+  /** localStorage key for persisting unsent posts/comments across restarts (`null` disables). */
+  storageKey?: string | null;
+  /** Custom Storage implementation (defaults to globalThis.localStorage when available). */
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
+  /** Custom WebSocket constructor (defaults to globalThis.WebSocket). */
+  WebSocket?: typeof WebSocket;
+  /** Custom fetch function (defaults to globalThis.fetch). */
+  fetch?: typeof fetch;
+}
+
+interface OutboxEntry {
+  request: Request;
+  created_at: Ms;
+  inFlight: boolean;
+  failed: boolean;
+  resolvers: Array<(did: Did | null) => void>;
+  rejecters: Array<(err: Error) => void>;
+}
+
+interface PersistedOutboxItem {
+  request: Request;
+  created_at: Ms;
+}
+
+const DEFAULT_OUTBOX_KEY = "quattro.forum.outbox.v1";
+const DEFAULT_FAKE_URL = "http://127.0.0.1:47700";
+const DEFAULT_FAKE_TOKEN = "fake";
+
+export function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/** Resolves the core target: via the Tauri shell when running as a desktop app, else the fake core
+ *  (overridable by `?url=…&token=…` in browser tests). */
+export async function defaultResolveTarget(): Promise<CoreTarget> {
+  if (isTauri()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<CoreTarget>("ensure_core");
+  }
+  if (typeof window !== "undefined") {
+    const q = new URLSearchParams(window.location.search);
+    const url = q.get("url") || DEFAULT_FAKE_URL;
+    const token = q.get("token") || DEFAULT_FAKE_TOKEN;
+    return { url, token };
+  }
+  return { url: DEFAULT_FAKE_URL, token: DEFAULT_FAKE_TOKEN };
+}
+
+/** Opens the native folder picker in Tauri, or prompts in browser dev mode. */
+export async function defaultPickFolder(): Promise<string | null> {
+  if (isTauri()) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const picked = await open({ directory: true, multiple: false });
+    return typeof picked === "string" ? picked : null;
+  }
+  if (typeof window !== "undefined") {
+    const entered = window.prompt("Project folder path");
+    return entered?.trim() || null;
+  }
+  return null;
+}
+
+function wsUrl(httpUrl: string, token: string): string {
+  const base = httpUrl.replace(/^http/i, "ws").replace(/\/+$/, "");
+  return `${base}/live?token=${encodeURIComponent(token)}`;
+}
+
+function makeKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `k-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export class Connection {
+  readonly store: Store;
+  private readonly resolveTarget: () => Promise<CoreTarget>;
+  private readonly baseReconnectMs: number;
+  private readonly noticeDelayMs: number;
+  private readonly storageKey: string | null;
+  private readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
+  private readonly Ws: typeof WebSocket;
+  private readonly httpFetch: typeof fetch;
+
+  private target: CoreTarget | null = null;
+  private socket: WebSocket | null = null;
+  private closed = false;
+  private started = false;
+  private hydrated = false;
+  private reconnectAttempt = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private db: string | null = null;
+  private since: Rev = 0;
+  private watchedPost: Id | null = null;
+  private postSince = new Map<Id, Rev>();
+  private outbox = new Map<string, OutboxEntry>();
+
+  constructor(store: Store, options: ConnectionOptions) {
+    this.store = store;
+    this.resolveTarget = options.resolveTarget;
+    this.baseReconnectMs = options.reconnectMs ?? 200;
+    this.noticeDelayMs = options.noticeDelayMs ?? 2000;
+    this.storageKey = options.storageKey === undefined ? DEFAULT_OUTBOX_KEY : options.storageKey;
+    this.storage =
+      options.storage !== undefined
+        ? options.storage
+        : typeof globalThis !== "undefined" && "localStorage" in globalThis
+          ? globalThis.localStorage
+          : null;
+    this.Ws = options.WebSocket ?? globalThis.WebSocket;
+    this.httpFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+  }
+
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    this.closed = false;
+    if (!this.hydrated) {
+      this.hydrated = true;
+      this.hydrateOutbox();
+    }
+    void this.connect();
+  }
+
+  stop(): void {
+    this.closed = true;
+    this.started = false;
+    this.clearTimers();
+    if (this.socket) {
+      this.socket.onopen = null;
+      this.socket.onmessage = null;
+      this.socket.onclose = null;
+      this.socket.onerror = null;
+      try {
+        this.socket.close();
+      } catch {
+        // ignore close errors
+      }
+      this.socket = null;
+    }
+  }
+
+  /** Retry connecting after a boot failure. */
+  reconnectNow(): void {
+    if (this.closed) return;
+    this.clearTimers();
+    this.reconnectAttempt = 0;
+    this.store.setConnection({ state: "connecting", bootError: null });
+    void this.connect();
+  }
+
+  /** Tell the core which post is open so `/live` streams its comments, sessions and `now` lines. */
+  watchPost(postId: Id | null): void {
+    if (this.watchedPost === postId) return;
+    this.watchedPost = postId;
+    if (this.socket && this.socket.readyState === this.Ws.OPEN) {
+      this.sendWatch(this.socket);
+    }
+  }
+
+  getPostSince(postId: Id): Rev {
+    return this.postSince.get(postId) ?? 0;
+  }
+
+  /** Creates or opens a project folder in the core. Rejects with `RefusedError` if refused. */
+  async createProject(path: string): Promise<Did> {
+    const request: Request = { key: makeKey(), do: "project", path };
+    const did = await this.enqueue(request);
+    if (!did) throw new RefusedError("invalid", "project creation refused");
+    return did;
+  }
+
+  /** Creates a new post optimistically, replacing the pending row when the real row arrives. */
+  createPost(project: Id, body: string): Promise<Did | null> {
+    const key = makeKey();
+    const created_at = Date.now();
+    this.store.addPendingPost({ key, project, body, created_at, error: null });
+    return this.enqueue({ key, do: "post", project, body }, created_at);
+  }
+
+  /** Posts a comment optimistically under a post or parent comment. */
+  say(post: Id, parent: Id | null, body: string): Promise<Did | null> {
+    const key = makeKey();
+    const created_at = Date.now();
+    this.store.addPendingComment({ key, post, parent, body, created_at, error: null });
+    return this.enqueue({ key, do: "say", post, parent, body }, created_at);
+  }
+
+  /** Retries a refused request with the same key. */
+  retry(key: string): void {
+    const entry = this.outbox.get(key);
+    if (!entry) return;
+    entry.failed = false;
+    this.store.setPendingError(key, null);
+    this.persistOutbox();
+    void this.flushEntry(entry);
+  }
+
+  /** Dismisses a refused pending item and removes it from the outbox. */
+  dismissFailed(key: string): void {
+    const entry = this.outbox.get(key);
+    if (entry) {
+      for (const r of entry.resolvers) r(null);
+      this.outbox.delete(key);
+      this.persistOutbox();
+    }
+    this.store.removePending(key);
+  }
+
+  // ---------------------------------------------------------------- persistence
+
+  private hydrateOutbox(): void {
+    if (!this.storageKey || !this.storage) return;
+    let items: PersistedOutboxItem[] = [];
+    try {
+      const raw = this.storage.getItem(this.storageKey);
+      if (raw) items = JSON.parse(raw) as PersistedOutboxItem[];
+    } catch {
+      return;
+    }
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      const req = item?.request;
+      if (!req || typeof req.key !== "string" || this.outbox.has(req.key)) continue;
+      const created_at = typeof item.created_at === "number" ? item.created_at : Date.now();
+      if (req.do === "post") {
+        this.store.addPendingPost({ key: req.key, project: req.project, body: req.body, created_at, error: null });
+      } else if (req.do === "say") {
+        this.store.addPendingComment({
+          key: req.key,
+          post: req.post,
+          parent: req.parent,
+          body: req.body,
+          created_at,
+          error: null,
+        });
+      } else {
+        continue;
+      }
+      this.outbox.set(req.key, {
+        request: req,
+        created_at,
+        inFlight: false,
+        failed: false,
+        resolvers: [],
+        rejecters: [],
+      });
+    }
+  }
+
+  private persistOutbox(): void {
+    if (!this.storageKey || !this.storage) return;
+    const list: PersistedOutboxItem[] = [];
+    for (const entry of this.outbox.values()) {
+      if (entry.request.do === "post" || entry.request.do === "say") {
+        list.push({ request: entry.request, created_at: entry.created_at });
+      }
+    }
+    try {
+      if (list.length) this.storage.setItem(this.storageKey, JSON.stringify(list));
+      else this.storage.removeItem(this.storageKey);
+    } catch {
+      // ignore quota / storage errors
+    }
+  }
+
+  // ---------------------------------------------------------------- internals
+
+  private buildWatch(): Watch {
+    return {
+      db: this.db,
+      since: this.since,
+      post: this.watchedPost,
+      post_since: this.watchedPost !== null ? (this.postSince.get(this.watchedPost) ?? 0) : 0,
+    };
+  }
+
+  private sendWatch(socket: WebSocket): void {
+    socket.send(JSON.stringify(this.buildWatch()));
+  }
+
+  private clearTimers(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.noticeTimer !== null) {
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = null;
+    }
+  }
+
+  private armNoticeTimer(): void {
+    if (this.noticeTimer !== null) return;
+    this.noticeTimer = setTimeout(() => {
+      this.noticeTimer = null;
+      if (!this.closed && this.store.getConnection().state !== "live") {
+        this.store.setConnection({ showReconnecting: true });
+      }
+    }, this.noticeDelayMs);
+  }
+
+  private async connect(): Promise<void> {
+    if (this.closed) return;
+    let target: CoreTarget;
+    try {
+      target = await this.resolveTarget();
+    } catch (err) {
+      if (this.closed) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      this.store.setConnection({ state: "offline", showReconnecting: true, bootError: msg });
+      this.scheduleReconnect();
+      return;
+    }
+    if (this.closed) return;
+    this.target = target;
+
+    const socket = new this.Ws(wsUrl(target.url, target.token));
+    this.socket = socket;
+
+    socket.onopen = () => {
+      if (this.closed || this.socket !== socket) return;
+      this.reconnectAttempt = 0;
+      if (this.noticeTimer !== null) {
+        clearTimeout(this.noticeTimer);
+        this.noticeTimer = null;
+      }
+      this.store.setConnection({ state: "live", showReconnecting: false, bootError: null });
+      // Drop stale ephemeral `now` lines from before disconnect; core pushes live ones right away.
+      this.store.clearNow();
+      this.sendWatch(socket);
+      this.flushOutbox();
+    };
+
+    socket.onmessage = (event) => {
+      if (this.closed || this.socket !== socket) return;
+      const raw = typeof event.data === "string" ? event.data : String(event.data);
+      let push: Push;
+      try {
+        push = JSON.parse(raw) as Push;
+      } catch {
+        return;
+      }
+      if ("sync" in push) {
+        const s = push.sync;
+        if (s.reset) {
+          this.postSince.clear();
+        }
+        this.db = s.db;
+        this.since = s.rev;
+        if (s.post !== null) {
+          this.postSince.set(s.post, s.rev);
+        }
+        this.store.applySync(s);
+        let pruned = false;
+        for (const p of s.rows.post) {
+          if (this.outbox.delete(p.key)) pruned = true;
+        }
+        for (const c of s.rows.comment) {
+          if (this.outbox.delete(c.key)) pruned = true;
+        }
+        if (pruned) this.persistOutbox();
+      } else if ("now" in push) {
+        this.store.applyNow(push.now);
+      }
+    };
+
+    socket.onerror = () => {
+      // `onclose` follows and schedules reconnect.
+    };
+
+    socket.onclose = () => {
+      if (this.closed || this.socket !== socket) return;
+      this.socket = null;
+      this.store.setConnection({ state: "reconnecting" });
+      this.armNoticeTimer();
+      this.scheduleReconnect();
+    };
+  }
+
+  private scheduleReconnect(): void {
+    if (this.closed || this.reconnectTimer !== null) return;
+    const delay = Math.min(2000, this.baseReconnectMs * Math.pow(2, Math.min(this.reconnectAttempt, 4)));
+    this.reconnectAttempt += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.connect();
+    }, delay);
+  }
+
+  private enqueue(request: Request, created_at = Date.now()): Promise<Did | null> {
+    return new Promise<Did | null>((resolve, reject) => {
+      const entry: OutboxEntry = {
+        request,
+        created_at,
+        inFlight: false,
+        failed: false,
+        resolvers: [resolve],
+        rejecters: [reject],
+      };
+      this.outbox.set(request.key, entry);
+      this.persistOutbox();
+      if (this.target && this.store.getConnection().state === "live") {
+        void this.flushEntry(entry);
+      }
+    });
+  }
+
+  private flushOutbox(): void {
+    for (const entry of this.outbox.values()) {
+      if (!entry.inFlight && !entry.failed) {
+        void this.flushEntry(entry);
+      }
+    }
+  }
+
+  private async flushEntry(entry: OutboxEntry): Promise<void> {
+    if (this.closed || entry.inFlight || entry.failed || !this.target) return;
+    const { url, token } = this.target;
+    entry.inFlight = true;
+    try {
+      const res = await this.httpFetch(`${url.replace(/\/+$/, "")}/do`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(entry.request),
+      });
+      if (res.ok) {
+        const did = (await res.json()) as Did;
+        this.outbox.delete(entry.request.key);
+        this.persistOutbox();
+        for (const r of entry.resolvers) r(did);
+        return;
+      }
+      // 4xx Refused: requests without a pending row (e.g. `project`) are dropped from the outbox
+      // and rejected with `RefusedError`; pending posts/comments keep their row with error + retry.
+      let refused: Refused = { code: "invalid", message: `HTTP ${res.status}` };
+      try {
+        refused = (await res.json()) as Refused;
+      } catch {
+        // fallback above
+      }
+      entry.inFlight = false;
+      if (entry.request.do === "project") {
+        this.outbox.delete(entry.request.key);
+        const err = new RefusedError(refused.code, refused.message);
+        for (const reject of entry.rejecters) reject(err);
+        entry.resolvers = [];
+        entry.rejecters = [];
+        return;
+      }
+      entry.failed = true;
+      this.store.setPendingError(entry.request.key, { code: refused.code, message: refused.message });
+      for (const r of entry.resolvers) r(null);
+      entry.resolvers = [];
+      entry.rejecters = [];
+    } catch {
+      // No answer (network/restart): keep pending and resend once connected again.
+      entry.inFlight = false;
+    }
+  }
+}

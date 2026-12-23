@@ -1,0 +1,401 @@
+//! Quattro Next desktop shell (`app.quattro.forum`).
+//!
+//! Runs completely independently from the older Quattro app:
+//! - Own identifier (`app.quattro.forum`), single-instance lock, and data folder (`~/.quattro-forum`
+//!   or `QUATTRO_FORUM_HOME`). Never reads or passes on `QUATTRO_HOME`, `QUATTRO_PORT`,
+//!   `QUATTRO_URL`, or `QUATTRO_TOKEN`.
+//! - Finds a live `quattro core` via `<data folder>/core.json`; if missing or unresponsive, starts
+//!   its own `quattro core` detached so members keep working after the window closes.
+//! - When `core.json` names another version than this app, sends `POST /quit` to the old core and
+//!   starts this version's core once it stops answering.
+
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use quattro_core::contract::Core;
+use serde::Serialize;
+use tauri::Manager;
+
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const START_WAIT: Duration = Duration::from_secs(15);
+const QUIT_WAIT: Duration = Duration::from_secs(5);
+
+/// Connection details returned to the frontend (`app/src/connection.ts`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CoreTarget {
+    pub url: String,
+    pub token: String,
+}
+
+/// Data folder for Quattro Next: `QUATTRO_FORUM_HOME` when set, else `~/.quattro-forum`.
+pub fn data_dir() -> Result<PathBuf, String> {
+    if let Some(v) = std::env::var_os("QUATTRO_FORUM_HOME").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(v));
+    }
+    std::env::home_dir().map(|h| h.join(".quattro-forum")).ok_or_else(|| "no home directory".to_string())
+}
+
+fn read_core(dir: &Path) -> Option<Core> {
+    let text = std::fs::read_to_string(dir.join("core.json")).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn parse_loopback_addr(url: &str) -> Option<SocketAddr> {
+    let rest = url.strip_prefix("http://")?;
+    let host_port = rest.split('/').next()?;
+    let (host, port_str) = host_port.rsplit_once(':')?;
+    let port: u16 = port_str.parse().ok()?;
+    match host {
+        "127.0.0.1" | "localhost" => Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)),
+        _ => None,
+    }
+}
+
+/// Minimal HTTP/1.1 request over loopback to probe `/sync` or request `/quit`.
+fn http_status(addr: SocketAddr, method: &str, path: &str, token: &str) -> Option<u16> {
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        addr.port()
+    )
+    .ok()?;
+    let mut buf = [0u8; 256];
+    let n = stream.read(&mut buf).ok()?;
+    let head = std::str::from_utf8(&buf[..n]).ok()?;
+    let first_line = head.lines().next()?;
+    let mut parts = first_line.split_whitespace();
+    let _http = parts.next()?;
+    parts.next()?.parse().ok()
+}
+
+fn probe(core: &Core) -> bool {
+    let Some(addr) = parse_loopback_addr(&core.url) else {
+        return false;
+    };
+    http_status(addr, "GET", "/health", &core.token) == Some(200)
+}
+
+fn request_quit(core: &Core) {
+    if let Some(addr) = parse_loopback_addr(&core.url) {
+        let _ = http_status(addr, "POST", "/quit", &core.token);
+    }
+}
+
+/// Locates this app's `quattro` core binary (`QUATTRO_FORUM_BIN` override, else beside the app
+/// executable). Never searches system `PATH`, so the older Quattro daemon is never launched.
+fn find_shipped_core() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("QUATTRO_FORUM_BIN").filter(|v| !v.is_empty()) {
+        let p = PathBuf::from(explicit);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let exe = if cfg!(windows) { "quattro.exe" } else { "quattro" };
+    let beside = std::env::current_exe().ok()?.parent()?.join(exe);
+    beside.is_file().then_some(beside)
+}
+
+/// Copies the shipped `quattro` binary into `<dir>/bin/` for release builds so updates can replace
+/// app files while a running core stays alive. On Windows, renames a running copy aside first.
+fn install_core_binary(bin_dir: &Path, shipped: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(bin_dir)?;
+    let name = shipped.file_name().ok_or_else(|| std::io::Error::other("missing core binary filename"))?;
+    let copy = bin_dir.join(name);
+
+    for entry in std::fs::read_dir(bin_dir)?.flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "old") {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    if same_bytes(shipped, &copy) {
+        return Ok(copy);
+    }
+
+    let partial = bin_dir.join("quattro.partial");
+    std::fs::copy(shipped, &partial)?;
+    if cfg!(windows) && copy.exists() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        std::fs::rename(&copy, bin_dir.join(format!("quattro-{nanos}.old")))?;
+    }
+    std::fs::rename(&partial, &copy)?;
+    Ok(copy)
+}
+
+fn same_bytes(a: &Path, b: &Path) -> bool {
+    let len = |p: &Path| p.metadata().map(|m| m.len()).ok();
+    len(a).is_some() && len(a) == len(b) && matches!((std::fs::read(a), std::fs::read(b)), (Ok(x), Ok(y)) if x == y)
+}
+
+fn resolve_core_binary(dir: &Path) -> Result<PathBuf, String> {
+    let shipped = find_shipped_core().ok_or_else(|| {
+        "quattro core binary not found next to quattro-next (set QUATTRO_FORUM_BIN for tests)".to_string()
+    })?;
+    if cfg!(debug_assertions) {
+        return Ok(shipped);
+    }
+    install_core_binary(&dir.join("bin"), &shipped).map_err(|e| format!("installing core binary: {e}"))
+}
+
+/// Whether an environment variable belongs to the older Quattro app (`QUATTRO_*`, excluding
+/// `QUATTRO_FORUM_*`) and must be stripped before spawning the Next core.
+fn is_legacy_quattro_env(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    upper.starts_with("QUATTRO_") && !upper.starts_with("QUATTRO_FORUM_")
+}
+
+fn spawn_core(dir: &Path, bin: &Path) -> Result<Child, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("creating data folder: {e}"))?;
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("core.log"))
+        .map_err(|e| format!("opening core.log: {e}"))?;
+    let log_err = log.try_clone().map_err(|e| format!("cloning core.log handle: {e}"))?;
+
+    let mut cmd = Command::new(bin);
+    cmd.arg("core");
+    for (k, _) in std::env::vars_os() {
+        if k.to_str().is_some_and(is_legacy_quattro_env) {
+            cmd.env_remove(&k);
+        }
+    }
+    cmd.env("QUATTRO_FORUM_HOME", dir).stdin(Stdio::null()).stdout(log).stderr(log_err);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: detached from the app, no console window.
+        cmd.creation_flags(0x0800_0000 | 0x0000_0200);
+    }
+
+    cmd.spawn().map_err(|e| format!("starting quattro core: {e}"))
+}
+
+fn log_tail(path: &Path, lines: usize) -> String {
+    let mut bytes = Vec::new();
+    if let Ok(mut f) = std::fs::File::open(path) {
+        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        let _ = f.seek(SeekFrom::Start(len.saturating_sub(16 * 1024)));
+        let _ = f.read_to_end(&mut bytes);
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let kept: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    kept[kept.len().saturating_sub(lines)..].join("\n")
+}
+
+/// Ensures a live core of `expected_version` is running for `dir` and returns its URL + token.
+pub fn ensure_core_in<F>(dir: &Path, expected_version: &str, spawn: F) -> Result<CoreTarget, String>
+where
+    F: FnOnce(&Path) -> Result<Child, String>,
+{
+    if let Some(existing) = read_core(dir)
+        && probe(&existing)
+    {
+        if existing.version == expected_version {
+            return Ok(CoreTarget { url: existing.url, token: existing.token });
+        }
+        request_quit(&existing);
+        let quit_deadline = Instant::now() + QUIT_WAIT;
+        while Instant::now() < quit_deadline && probe(&existing) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    let mut child = spawn(dir)?;
+    let deadline = Instant::now() + START_WAIT;
+    while Instant::now() < deadline {
+        if let Some(core) = read_core(dir)
+            && core.version == expected_version
+            && probe(&core)
+        {
+            return Ok(CoreTarget { url: core.url, token: core.token });
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            // A second core for the same folder exits 0 and leaves the first running.
+            if status.success()
+                && let Some(core) = read_core(dir)
+                && probe(&core)
+            {
+                return Ok(CoreTarget { url: core.url, token: core.token });
+            }
+            let tail = log_tail(&dir.join("core.log"), 8);
+            return Err(format!("quattro core exited while starting ({status})\n{tail}"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    Err(format!("quattro core did not answer within {}s; see {}", START_WAIT.as_secs(), dir.join("core.log").display()))
+}
+
+#[tauri::command]
+async fn ensure_core() -> Result<CoreTarget, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = data_dir()?;
+        ensure_core_in(&dir, APP_VERSION, |d| {
+            let bin = resolve_core_binary(d)?;
+            spawn_core(d, &bin)
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![ensure_core])
+        .run(tauri::generate_context!())
+        .expect("error while running Quattro Next");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+
+    fn start_mock_core(token: &str) -> (u16, Arc<AtomicBool>, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let quit_called = Arc::new(AtomicBool::new(false));
+        let stop = Arc::clone(&quit_called);
+        let expected_auth = format!("authorization: bearer {token}");
+        let handle = std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+                        let mut buf = [0u8; 1024];
+                        let n = stream.read(&mut buf).unwrap_or(0);
+                        let req = String::from_utf8_lossy(&buf[..n]);
+                        let authorized = req.lines().any(|l| l.trim().eq_ignore_ascii_case(&expected_auth));
+                        let first = req.lines().next().unwrap_or("");
+                        if !authorized {
+                            let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+                        } else if first.starts_with("POST /quit ") {
+                            stop.store(true, Ordering::SeqCst);
+                            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+                        } else if first.starts_with("GET /health ") {
+                            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+                        } else {
+                            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        (port, quit_called, handle)
+    }
+
+    fn write_core_json(dir: &Path, port: u16, token: &str, version: &str) {
+        let core = Core {
+            url: format!("http://127.0.0.1:{port}"),
+            token: token.to_string(),
+            version: version.to_string(),
+            pid: 1,
+        };
+        std::fs::write(dir.join("core.json"), serde_json::to_string(&core).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn reuses_running_core_of_same_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let (port, quit_called, handle) = start_mock_core("tok-1");
+        write_core_json(dir.path(), port, "tok-1", "0.2.0");
+
+        let spawned = AtomicBool::new(false);
+        let target = ensure_core_in(dir.path(), "0.2.0", |_| {
+            spawned.store(true, Ordering::SeqCst);
+            Err("should not spawn".into())
+        })
+        .unwrap();
+
+        assert_eq!(target, CoreTarget { url: format!("http://127.0.0.1:{port}"), token: "tok-1".into() });
+        assert!(!spawned.load(Ordering::SeqCst));
+        assert!(!quit_called.load(Ordering::SeqCst));
+
+        quit_called.store(true, Ordering::SeqCst);
+        let _ = handle.join();
+    }
+
+    #[test]
+    fn quits_old_version_and_starts_new_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old_port, old_quit, old_handle) = start_mock_core("old-tok");
+        write_core_json(dir.path(), old_port, "old-tok", "0.1.99");
+
+        let (new_port, new_quit, new_handle) = start_mock_core("new-tok");
+        let target = ensure_core_in(dir.path(), "0.2.0", |d| {
+            // Simulate the newly spawned core publishing its core.json.
+            write_core_json(d, new_port, "new-tok", "0.2.0");
+            // Return a quick-exiting benign child (exits 0).
+            if cfg!(windows) {
+                Command::new("cmd").args(["/C", "exit", "0"]).spawn().map_err(|e| e.to_string())
+            } else {
+                Command::new("true").spawn().map_err(|e| e.to_string())
+            }
+        })
+        .unwrap();
+
+        assert!(old_quit.load(Ordering::SeqCst), "old core must receive POST /quit");
+        assert_eq!(target, CoreTarget { url: format!("http://127.0.0.1:{new_port}"), token: "new-tok".into() });
+
+        new_quit.store(true, Ordering::SeqCst);
+        let _ = old_handle.join();
+        let _ = new_handle.join();
+    }
+
+    #[test]
+    fn installs_and_replaces_core_binary_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        let v1 = dir.path().join("v1/quattro.exe");
+        let v2 = dir.path().join("v2/quattro.exe");
+        std::fs::create_dir_all(v1.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(v2.parent().unwrap()).unwrap();
+        std::fs::write(&v1, b"core-v1").unwrap();
+        std::fs::write(&v2, b"core-v2").unwrap();
+
+        let copy = install_core_binary(&bin, &v1).unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), b"core-v1");
+
+        let copy2 = install_core_binary(&bin, &v2).unwrap();
+        assert_eq!(copy2, copy);
+        assert_eq!(std::fs::read(&copy2).unwrap(), b"core-v2");
+    }
+
+    #[test]
+    fn strips_all_legacy_quattro_env_vars_except_forum() {
+        assert!(is_legacy_quattro_env("QUATTRO_HOME"));
+        assert!(is_legacy_quattro_env("QUATTRO_GROUP"));
+        assert!(is_legacy_quattro_env("QUATTRO_MEMBER"));
+        assert!(is_legacy_quattro_env("quattro_token"));
+        assert!(!is_legacy_quattro_env("QUATTRO_FORUM_HOME"));
+        assert!(!is_legacy_quattro_env("QUATTRO_FORUM_URL"));
+        assert!(!is_legacy_quattro_env("QUATTRO_FORUM_SESSION"));
+        assert!(!is_legacy_quattro_env("PATH"));
+    }
+}

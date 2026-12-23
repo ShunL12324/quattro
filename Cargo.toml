@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core"]
+members = ["core", "app/src-tauri"]
 # The app before Quattro Next: kept to lift code from, built only on the `stable` branch.
 exclude = ["crates", "apps"]
 
