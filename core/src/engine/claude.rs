@@ -39,6 +39,9 @@ const NO_START: Duration = Duration::from_secs(5 * 60);
 const COMMAND: Duration = Duration::from_secs(3 * 60);
 /// How long a session may take to show up after that.
 const COME_UP: Duration = Duration::from_secs(2 * 60);
+/// Claude Code brings a session whose process died back by itself, and it goes on where it was (seen
+/// after 11 seconds); one not back within this long is lost.
+const COME_BACK: Duration = Duration::from_secs(45);
 /// Longer messages go to a file (Windows limits a command line to 32 K characters).
 const MAX_INLINE: usize = 12_000;
 
@@ -181,31 +184,41 @@ impl Claude {
     }
 
     /// Wakes a session that is not live with a message. One that still has its job is resumed as it is:
-    /// flags given then start a copy of it under a new id. Right after a stop the new process can go down
-    /// with the old one, so a session that does not come up soon is woken once more.
+    /// flags given then start a copy of it under a new id. So does any resume while Claude Code is
+    /// bringing the session back itself: the copy, which knows neither its member nor its rules, is ended
+    /// and the message goes to the session.
     async fn wake(&self, job: &Job, flags: Vec<String>, session: &str, text: &str) -> Result<()> {
-        let message = self.inline(job, text).await?;
+        let (message, short) = (self.inline(job, text).await?, short_id(session));
         for wait in [Duration::from_secs(20), COME_UP] {
             let mut args = vec!["--bg".to_string(), "--resume".into(), session.to_string()];
             // asked each time: a first attempt that did not come up may have made the job
-            if !has_job(session) {
+            if job_state(session).is_none() {
                 args.extend(flags.iter().cloned());
             }
             args.extend(["--".into(), message.clone()]);
-            let out = self.claude(&job.cwd, &args).await?;
+            let started = backgrounded(&self.claude(&job.cwd, &args).await?);
+            let copy = started.filter(|id| *id != short);
+            if let Some(copy) = &copy {
+                log(&format!("session {short}: resuming it made the copy {copy}, which is ended"));
+                self.claude(&job.cwd, &["stop".into(), copy.clone()]).await?;
+                let _ = self.claude(&job.cwd, &["rm".into(), copy.clone()]).await;
+            }
             let deadline = Instant::now() + wait;
             while Instant::now() < deadline {
-                if live(session).is_some() {
-                    return Ok(());
+                if let Some(l) = live(session).filter(|l| !l.socket.is_empty() && alive(l.pid)) {
+                    if copy.is_none() {
+                        return Ok(());
+                    }
+                    if deliver(&l, session, text).await.is_ok() {
+                        return Ok(());
+                    }
                 }
                 tokio::time::sleep(Duration::from_millis(300)).await;
             }
-            // what it started did not become the session: ended, not left behind
-            if let Some(job_id) = backgrounded(&out) {
-                let _ = self.claude(&job.cwd, &["stop".into(), job_id]).await;
-            }
+            // (right after a stop the new process can go down with the old one)
+            let _ = self.claude(&job.cwd, &["stop".into(), short.clone()]).await;
         }
-        bail!("the Claude Code session {} did not come up", short_id(session))
+        bail!("the Claude Code session {short} did not come up")
     }
 
     /// Ends the session's process and waits until it is gone (a wake while it goes down goes down with it).
@@ -285,6 +298,7 @@ impl Claude {
                     run.catch_up(report);
                     let mut now = live(session).filter(|l| dead != Some(l.pid));
                     let settled = idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
+                    let lost = idle_since.is_some_and(|t| t.elapsed() >= COME_BACK);
                     // now and then, and before it counts as over: is the process still there?
                     if let Some(l) = &now
                         && (settled || checked.elapsed() > Duration::from_secs(5))
@@ -301,7 +315,15 @@ impl Claude {
                             idle_since.get_or_insert_with(Instant::now);
                             if settled {
                                 run.catch_up(report);
-                                return over(if now.is_some() { run.seen.error } else { cut_short(&run.seen) });
+                                if now.is_some() {
+                                    return over(run.seen.error);
+                                }
+                                let end = cut_short(&run.seen);
+                                // (its job's state lags behind; only `stopped` says that it is not coming back)
+                                let stopped = job_state(session).is_none_or(|s| s == "stopped");
+                                if end.is_none() || lost || stopped {
+                                    return over(end);
+                                }
                             }
                         }
                         _ => {}
@@ -426,9 +448,11 @@ fn transcript(session: &str) -> Option<PathBuf> {
     files.max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
 }
 
-fn has_job(session: &str) -> bool {
-    read_json(&config::dir().join("jobs").join(short_id(session)).join("state.json"))
-        .is_some_and(|v| str_at(&v, "/sessionId") == Some(session))
+/// What Claude Code thinks of the session's background job (working, done, stopped, ...); `None`: it
+/// has none.
+fn job_state(session: &str) -> Option<String> {
+    let job = read_json(&config::dir().join("jobs").join(short_id(session)).join("state.json"))?;
+    (str_at(&job, "/sessionId") == Some(session)).then(|| str_at(&job, "/state").unwrap_or("").to_string())
 }
 
 /// The id `claude stop | rm | attach` take.
