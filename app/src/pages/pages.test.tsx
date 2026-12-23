@@ -2,12 +2,12 @@
 import type { Comment, Post as PostRow, Request as CoreRequest, Sync } from "@quattro/contract";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import postFixture from "../../../contract/fixtures/post.json";
 import { Connection } from "../connection.ts";
 import { clearDraft, postDraftKey, replyDraftKey, startDraftKey } from "../drafts.ts";
-import { getText, RuntimeProvider, Store } from "../hooks.tsx";
+import { bossFace, getText, RuntimeProvider, Store } from "../hooks.tsx";
 import { Home } from "./Home.tsx";
 import { Post } from "./Post.tsx";
 
@@ -393,11 +393,213 @@ describe("Home and Post pages", () => {
     expect(zh.sectionName("Release")).toBe("Release");
     expect(zh.sectionName("功能")).toBe("功能");
     expect(zh.post.meta(12, "14:02", "Feature")).toContain("功能");
+    expect(zh.post.failedWith("timeout")).toBe("失败：timeout");
+    expect(zh.rail.projects).toBe("本机");
+    expect(zh.home.send).toBe("发帖");
+    expect(zh.post.back).toBe("帖子");
+    expect(zh.post.members).toBe("在这个帖子里");
 
     const en = getText("en");
     expect(en.sectionName("Feature")).toBe("Feature");
     expect(en.sectionName("Issue")).toBe("Issue");
     expect(en.sectionName("Custom")).toBe("Custom");
     expect(en.post.meta(12, "14:02", "Issue")).toContain("Issue");
+    expect(en.post.failedWith("timeout")).toBe("Failed: timeout");
+    expect(bossFace(en).light).toBe("done");
+  });
+
+  it("jumps to #c<id> only once and does not scroll back when new comments arrive", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection } = createMockTransport(store);
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+
+    try {
+      await act(async () => {
+        root.render(
+          <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+            <Post projectId={1} postN={112} commentId={7} />
+          </RuntimeProvider>,
+        );
+      });
+      await waitFor(() => host.querySelector("#c7")?.getAttribute("data-lit") === "true");
+      const callsAfterJump = scrollSpy.mock.calls.length;
+      expect(callsAfterJump).toBeGreaterThan(0);
+
+      // New comment arrives while URL still carries #c7: must NOT re-scroll to #c7
+      await act(async () => {
+        store.applySync({
+          db: "fixture",
+          rev: 99,
+          reset: false,
+          post: 1,
+          rows: {
+            project: [],
+            member: [],
+            post: [],
+            comment: [
+              {
+                id: 11,
+                rev: 99,
+                key: "c11",
+                post: 1,
+                parent: null,
+                author: 7,
+                body: "新来的评论",
+                created_at: 1798013500000,
+              },
+            ],
+            session: [],
+          },
+        });
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      expect(host.querySelector("#c11")).not.toBeNull();
+      expect(scrollSpy.mock.calls.length).toBe(callsAfterJump);
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("keeps deep new replies inside old folded branches visible and never collapses open branches", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    const comments: Comment[] = [];
+    let id = 1;
+    for (let r = 0; r < 60; r++) {
+      const rootId = id++;
+      comments.push({
+        id: rootId,
+        rev: 100 + rootId,
+        key: `old-${rootId}`,
+        post: 1,
+        parent: null,
+        author: 7,
+        body: `旧根 ${r + 1}`,
+        created_at: 1798000000000 + rootId * 1000,
+      });
+      let parent = rootId;
+      for (let d = 0; d < 9; d++) {
+        const cid = id++;
+        comments.push({
+          id: cid,
+          rev: 100 + cid,
+          key: `old-${cid}`,
+          post: 1,
+          parent,
+          author: 4,
+          body: `旧回复 ${cid}`,
+          created_at: 1798000000000 + cid * 1000,
+        });
+        parent = cid;
+      }
+    }
+    // New reply #601 nested deep under #10 (inside oldest root #1)
+    comments.push({
+      id: 601,
+      rev: 701,
+      key: "old-601",
+      post: 1,
+      parent: 10,
+      author: 7,
+      body: "旧分支里的最新答复",
+      created_at: 1798000701000,
+    });
+    sync.rows.comment = comments;
+    sync.rev = 701;
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    // Reopen shows #601 and its ancestor chain #1..#10, plus newest #522..#600, while unrelated old #11 stays folded
+    expect(host.querySelector("#c601")).not.toBeNull();
+    expect(host.querySelector("#c1")).not.toBeNull();
+    expect(host.querySelector("#c10")).not.toBeNull();
+    expect(host.querySelector("#c522")).not.toBeNull();
+    expect(host.querySelector("#c11")).toBeNull();
+
+    // Another new reply #602 arrives in old root #11 (under #20): opens #11..#20..#602 without closing #522
+    await act(async () => {
+      store.applySync({
+        db: "fixture",
+        rev: 702,
+        reset: false,
+        post: 1,
+        rows: {
+          project: [],
+          member: [],
+          post: [],
+          comment: [
+            {
+              id: 602,
+              rev: 702,
+              key: "old-602",
+              post: 1,
+              parent: 20,
+              author: 7,
+              body: "第二条旧分支追问",
+              created_at: 1798000702000,
+            },
+          ],
+          session: [],
+        },
+      });
+    });
+    expect(host.querySelector("#c602")).not.toBeNull();
+    expect(host.querySelector("#c11")).not.toBeNull();
+    expect(host.querySelector("#c522")).not.toBeNull();
+  });
+
+  it("shows a working member's live now line only on their single latest comment", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    // Add two more unanswered comments by working member stella (author 4)
+    sync.rows.comment.push(
+      {
+        id: 11,
+        rev: 50,
+        key: "c11",
+        post: 1,
+        parent: null,
+        author: 4,
+        body: "stella 的第二条末端评论",
+        created_at: 1798013100000,
+      },
+      {
+        id: 12,
+        rev: 51,
+        key: "c12",
+        post: 1,
+        parent: null,
+        author: 4,
+        body: "stella 的最新评论",
+        created_at: 1798013200000,
+      },
+    );
+    sync.rev = 51;
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    await act(async () => {
+      store.applyNow({ session: 2, text: "正在改设置里的提示" });
+    });
+
+    expect(host.querySelector("#c10")?.textContent).not.toContain("正在改设置里的提示");
+    expect(host.querySelector("#c11")?.textContent).not.toContain("正在改设置里的提示");
+    expect(host.querySelector("#c12")?.textContent).toContain("正在改设置里的提示");
   });
 });

@@ -3,7 +3,17 @@
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
 import type { Id, Post as PostRowType } from "@quattro/contract";
 import { Button, Empty, Page, Person, PostHead, PostLayout, Said, SideSection, Tree, Writer } from "@quattro/kit";
-import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  memo,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   bossFace,
@@ -21,7 +31,7 @@ import {
   useNow,
   usePendingComments,
   usePostByNumber,
-  usePostCommentIds,
+  usePostCommentIndex,
   usePostSessionIds,
   useProjectMembers,
   useSession,
@@ -30,41 +40,11 @@ import {
 } from "../hooks.tsx";
 import { personDoing, postMemberLight } from "./format.ts";
 import { Markdown } from "./Markdown.tsx";
-import { FOLD_LIMIT } from "./tree.ts";
+import { expandHidden, initialOpenSet, mergeOpenSet } from "./tree.ts";
 
-const ROOT_VISIBLE_MIN = 8;
-const FLAT_CHILDREN_KEEP = 40;
-const FLAT_CHILDREN_THRESHOLD = 60;
 const LIT_DURATION_MS = 1800;
 
-function moreRepliesText(t: Text, count: number): string {
-  return t.post.moreReplies(count);
-}
-
-/** Walks `comment.parent` upwards via per-row `useComment` subscriptions so `#c<id>` unfolds its ancestors. */
-function ResolveAncestors({
-  id,
-  acc,
-  onResolved,
-}: {
-  id: Id;
-  acc: readonly Id[];
-  onResolved: (chain: readonly Id[]) => void;
-}) {
-  const comment = useComment(id);
-  const nextParent = comment?.parent ?? null;
-  const cycle = nextParent !== null && acc.includes(nextParent);
-  const done = !comment || nextParent === null || cycle || acc.length >= 64;
-
-  useEffect(() => {
-    if (done) onResolved(acc);
-  }, [done, acc, onResolved]);
-
-  if (done || nextParent === null) return null;
-  return <ResolveAncestors id={nextParent} acc={[...acc, nextParent]} onResolved={onResolved} />;
-}
-
-/** Registers `session.member -> session.id` so each comment subscribes only to its own author's session. */
+/** Registers `session.member -> session.id` so the 1-2 working comments read live `now` without re-rendering others. */
 function SessionIndexEntry({
   sessionId,
   onReport,
@@ -191,8 +171,8 @@ function PendingSaid({
 
 const SessionByMemberContext = createContext<ReadonlyMap<Id, Id>>(new Map());
 
-/** Subscribes to `useNow` ONLY for leaf comments authored by a currently working member (1-2 nodes). */
-function WorkingLeafSaid({
+/** Subscribes to `useNow` ONLY for a working member's single latest comment in this post. */
+function WorkingLatestSaid({
   memberId,
   id,
   face,
@@ -239,13 +219,12 @@ interface CommentNodeProps {
   commentId: Id;
   memberNames: ReadonlySet<string>;
   workingSet: ReadonlySet<Id>;
+  latestByAuthor: ReadonlyMap<Id, Id>;
   pendingByParent: ReadonlyMap<Id | null, readonly PendingComment[]>;
-  cutoffId: Id;
-  focusChain: ReadonlySet<Id>;
-  expandedIds: ReadonlySet<Id>;
+  openSet: ReadonlySet<Id>;
   litId: Id | null;
   replyingTo: Id | null;
-  onExpand: (id: Id) => void;
+  onExpandHidden: (hiddenIds: readonly Id[]) => void;
   onToggleReply: (id: Id) => void;
   onCloseReply: () => void;
   onRetry: (key: string) => void;
@@ -257,13 +236,12 @@ const CommentNode = memo(function CommentNode({
   commentId,
   memberNames,
   workingSet,
+  latestByAuthor,
   pendingByParent,
-  cutoffId,
-  focusChain,
-  expandedIds,
+  openSet,
   litId,
   replyingTo,
-  onExpand,
+  onExpandHidden,
   onToggleReply,
   onCloseReply,
   onRetry,
@@ -282,7 +260,7 @@ const CommentNode = memo(function CommentNode({
   const isWorking = comment.author !== null && workingSet.has(comment.author);
   const light =
     comment.author === null
-      ? "rest"
+      ? "done"
       : isWorking
         ? "work"
         : post.state === "done" && comment.author === post.moderator
@@ -290,40 +268,26 @@ const CommentNode = memo(function CommentNode({
           : "rest";
   const face = comment.author === null ? bossFace(t) : memberFace(author, light);
   const tag = comment.author !== null && comment.author === post.moderator ? t.moderator : undefined;
+  const isWorkingLatest = isWorking && comment.author !== null && latestByAuthor.get(comment.author) === comment.id;
 
   const pendingHere = pendingByParent.get(commentId) ?? [];
   const isReplyingHere = replyingTo === commentId;
-  const isExpanded = expandedIds.has(commentId);
-  const pinnedHere = focusChain.has(commentId) || pendingHere.length > 0 || isReplyingHere;
 
-  // Fold older subtrees or giant flat child lists on 600-comment posts until expanded or jumped to.
-  let shownChildIds: readonly Id[] = childIds;
-  let foldedCount = 0;
-  if (cutoffId > 0 && !isExpanded && childIds.length > 0) {
-    const newestChild = childIds[childIds.length - 1];
-    if (newestChild < cutoffId && !pinnedHere) {
-      shownChildIds = [];
-      foldedCount = childIds.length;
-    } else if (childIds.length > FLAT_CHILDREN_THRESHOLD) {
-      const keepStart = childIds.length - FLAT_CHILDREN_KEEP;
-      const picked: Id[] = [];
-      for (let i = 0; i < childIds.length; i++) {
-        const cid = childIds[i];
-        if (i >= keepStart || focusChain.has(cid) || replyingTo === cid) picked.push(cid);
-      }
-      shownChildIds = picked;
-      foldedCount = childIds.length - picked.length;
-    }
+  const shownChildIds: Id[] = [];
+  const hiddenChildIds: Id[] = [];
+  for (const cid of childIds) {
+    if (openSet.has(cid)) shownChildIds.push(cid);
+    else hiddenChildIds.push(cid);
   }
 
-  const hasReplies = foldedCount > 0 || shownChildIds.length > 0 || pendingHere.length > 0 || isReplyingHere;
+  const hasReplies = hiddenChildIds.length > 0 || shownChildIds.length > 0 || pendingHere.length > 0 || isReplyingHere;
   let repliesNode: ReactNode = undefined;
   if (hasReplies) {
     repliesNode = (
       <>
-        {foldedCount > 0 && (
+        {hiddenChildIds.length > 0 && (
           <li>
-            <Button onClick={() => onExpand(commentId)}>{moreRepliesText(t, foldedCount)}</Button>
+            <Button onClick={() => onExpandHidden(hiddenChildIds)}>{t.post.moreReplies(hiddenChildIds.length)}</Button>
           </li>
         )}
         {shownChildIds.map((cid) => (
@@ -333,13 +297,12 @@ const CommentNode = memo(function CommentNode({
             commentId={cid}
             memberNames={memberNames}
             workingSet={workingSet}
+            latestByAuthor={latestByAuthor}
             pendingByParent={pendingByParent}
-            cutoffId={cutoffId}
-            focusChain={focusChain}
-            expandedIds={expandedIds}
+            openSet={openSet}
             litId={litId}
             replyingTo={replyingTo}
-            onExpand={onExpand}
+            onExpandHidden={onExpandHidden}
             onToggleReply={onToggleReply}
             onCloseReply={onCloseReply}
             onRetry={onRetry}
@@ -357,9 +320,9 @@ const CommentNode = memo(function CommentNode({
   const reply = { label: t.post.reply, onClick: handleReplyClick };
   const body = <Markdown body={comment.body} members={memberNames} youLabel={t.boss} />;
 
-  if (isWorking && childIds.length === 0 && comment.author !== null) {
+  if (isWorkingLatest && comment.author !== null) {
     return (
-      <WorkingLeafSaid
+      <WorkingLatestSaid
         memberId={comment.author}
         id={`c${comment.id}`}
         face={face}
@@ -371,7 +334,7 @@ const CommentNode = memo(function CommentNode({
         fallbackNow={t.post.working}
       >
         {body}
-      </WorkingLeafSaid>
+      </WorkingLatestSaid>
     );
   }
 
@@ -403,7 +366,7 @@ function PostContent({
 }) {
   const postId = post.id;
   const members = useProjectMembers(projectId);
-  const allCommentIds = usePostCommentIds(postId);
+  const index = usePostCommentIndex(postId);
   const rootIds = useChildCommentIds(postId, null);
   const pendingComments = usePendingComments(postId);
   const sessionIds = usePostSessionIds(postId);
@@ -411,50 +374,8 @@ function PostContent({
 
   const [endDraft, setEndDraft, clearEndDraft] = useDraft(postDraftKey(postId));
   const [replyingTo, setReplyingTo] = useState<Id | null>(null);
-  const [rootsExpanded, setRootsExpanded] = useState(false);
-  const [expandedIds, setExpandedIds] = useState<ReadonlySet<Id>>(() => new Set());
-  const [focusChain, setFocusChain] = useState<ReadonlySet<Id>>(() => new Set());
   const [litId, setLitId] = useState<Id | null>(null);
   const [sessionByMember, setSessionByMember] = useState<ReadonlyMap<Id, Id>>(() => new Map());
-
-  const handleReportSession = useCallback((memberId: Id, sessionId: Id) => {
-    setSessionByMember((prev) => {
-      if (prev.get(memberId) === sessionId) return prev;
-      const next = new Map(prev);
-      next.set(memberId, sessionId);
-      return next;
-    });
-  }, []);
-
-  const handleResolvedAncestors = useCallback((chain: readonly Id[]) => {
-    setFocusChain((prev) => {
-      if (prev.size === chain.length && chain.every((id) => prev.has(id))) return prev;
-      return new Set(chain);
-    });
-  }, []);
-
-  // Scroll to `#c<commentId>` once its ancestors are expanded, re-align next frame, and briefly light it.
-  useEffect(() => {
-    if (commentId === null) return;
-    let frame = 0;
-    let timer = 0;
-    const el = document.getElementById(`c${commentId}`);
-    if (el) {
-      el.scrollIntoView?.({ block: "center" });
-      frame = requestAnimationFrame(() => {
-        document.getElementById(`c${commentId}`)?.scrollIntoView?.({ block: "center" });
-        setLitId(commentId);
-      });
-      timer = window.setTimeout(() => setLitId((cur) => (cur === commentId ? null : cur)), LIT_DURATION_MS);
-    }
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      if (timer) clearTimeout(timer);
-    };
-  }, [commentId, focusChain, allCommentIds.length]);
-
-  const memberNames = useMemo(() => new Set(members.map((m) => m.name)), [members]);
-  const workingSet = useMemo(() => new Set(post.working), [post.working]);
 
   const pendingByParent = useMemo(() => {
     const map = new Map<Id | null, PendingComment[]>();
@@ -466,14 +387,94 @@ function PostContent({
     return map;
   }, [pendingComments]);
 
-  const handleExpand = useCallback((id: Id) => {
-    setExpandedIds((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
+  const pinnedIds = useMemo(() => {
+    const list: Id[] = [];
+    if (replyingTo !== null) list.push(replyingTo);
+    for (const p of pendingComments) if (p.parent !== null) list.push(p.parent);
+    return list;
+  }, [pendingComments, replyingTo]);
+
+  // Monotonic open set: starts with newest 80 comments + ancestors, adds new comments / focus /
+  // pinned replies / user expansions, and never collapses an already-open branch.
+  const [openState, setOpenState] = useState<{ open: ReadonlySet<Id>; maxId: Id }>(() => ({
+    open: mergeOpenSet(initialOpenSet(index.ids, index.parentOf), {
+      ids: index.ids,
+      prevMaxId: index.ids.at(-1) ?? 0,
+      parentOf: index.parentOf,
+      focusId: commentId,
+      pinnedIds,
+    }),
+    maxId: index.ids.at(-1) ?? 0,
+  }));
+
+  const openSet = mergeOpenSet(openState.open, {
+    ids: index.ids,
+    prevMaxId: openState.maxId,
+    parentOf: index.parentOf,
+    focusId: commentId,
+    pinnedIds,
+  });
+  const currentMaxId = index.ids.at(-1) ?? 0;
+  if (openSet !== openState.open || currentMaxId > openState.maxId) {
+    setOpenState({ open: openSet, maxId: Math.max(openState.maxId, currentMaxId) });
+  }
+
+  const handleReportSession = useCallback((memberId: Id, sessionId: Id) => {
+    setSessionByMember((prev) => {
+      if (prev.get(memberId) === sessionId) return prev;
+      const next = new Map(prev);
+      next.set(memberId, sessionId);
       return next;
     });
   }, []);
+
+  // Scroll to `#c<commentId>` at most once per target commentId; incoming comments never pull the
+  // reader back or cancel the lit-off timer.
+  const jumpedRef = useRef<Id | null>(null);
+  const litTimerRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (commentId === null) {
+      jumpedRef.current = null;
+      return;
+    }
+    if (jumpedRef.current === commentId) return;
+    const el = document.getElementById(`c${commentId}`);
+    if (!el) return;
+    jumpedRef.current = commentId;
+    el.scrollIntoView?.({ block: "center" });
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(`c${commentId}`)?.scrollIntoView?.({ block: "center" });
+      setLitId(commentId);
+    });
+    if (litTimerRef.current) clearTimeout(litTimerRef.current);
+    litTimerRef.current = window.setTimeout(() => {
+      litTimerRef.current = 0;
+      setLitId((cur) => (cur === commentId ? null : cur));
+    }, LIT_DURATION_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [commentId, openSet]);
+
+  useEffect(() => {
+    return () => {
+      if (litTimerRef.current) clearTimeout(litTimerRef.current);
+    };
+  }, []);
+
+  const memberNames = useMemo(() => new Set(members.map((m) => m.name)), [members]);
+  const workingSet = useMemo(() => new Set(post.working), [post.working]);
+
+  const handleExpandHidden = useCallback(
+    (hiddenIds: readonly Id[]) => {
+      setOpenState((prev) => ({
+        ...prev,
+        open: expandHidden(prev.open, hiddenIds, index.childrenByParent),
+      }));
+    },
+    [index.childrenByParent],
+  );
 
   const handleToggleReply = useCallback((id: Id) => {
     setReplyingTo((cur) => (cur === id ? null : id));
@@ -494,21 +495,11 @@ function PostContent({
     openProject(projectId);
   }, [projectId]);
 
-  const cutoffId = allCommentIds.length > FOLD_LIMIT ? allCommentIds[allCommentIds.length - FOLD_LIMIT] : 0;
-
-  let visibleRootIds: readonly Id[] = rootIds;
-  let foldedRootCount = 0;
-  if (cutoffId > 0 && !rootsExpanded && rootIds.length > ROOT_VISIBLE_MIN) {
-    const keepStart = rootIds.length - ROOT_VISIBLE_MIN;
-    const picked: Id[] = [];
-    for (let i = 0; i < rootIds.length; i++) {
-      const rid = rootIds[i];
-      if (i >= keepStart || rid >= cutoffId || focusChain.has(rid) || replyingTo === rid || pendingByParent.has(rid)) {
-        picked.push(rid);
-      }
-    }
-    visibleRootIds = picked;
-    foldedRootCount = rootIds.length - picked.length;
+  const shownRootIds: Id[] = [];
+  const hiddenRootIds: Id[] = [];
+  for (const rid of rootIds) {
+    if (openSet.has(rid)) shownRootIds.push(rid);
+    else hiddenRootIds.push(rid);
   }
 
   const rootPending = pendingByParent.get(null) ?? [];
@@ -517,9 +508,6 @@ function PostContent({
 
   return (
     <Page title={t.post.back} onBack={handleBack}>
-      {commentId !== null && (
-        <ResolveAncestors key={commentId} id={commentId} acc={[commentId]} onResolved={handleResolvedAncestors} />
-      )}
       {sessionIds.map((sid) => (
         <SessionIndexEntry key={sid} sessionId={sid} onReport={handleReportSession} />
       ))}
@@ -548,25 +536,26 @@ function PostContent({
         {hasAnyComments ? (
           <SessionByMemberContext.Provider value={sessionByMember}>
             <Tree>
-              {foldedRootCount > 0 && (
+              {hiddenRootIds.length > 0 && (
                 <li>
-                  <Button onClick={() => setRootsExpanded(true)}>{moreRepliesText(t, foldedRootCount)}</Button>
+                  <Button onClick={() => handleExpandHidden(hiddenRootIds)}>
+                    {t.post.moreReplies(hiddenRootIds.length)}
+                  </Button>
                 </li>
               )}
-              {visibleRootIds.map((cid) => (
+              {shownRootIds.map((cid) => (
                 <CommentNode
                   key={cid}
                   post={post}
                   commentId={cid}
                   memberNames={memberNames}
                   workingSet={workingSet}
+                  latestByAuthor={index.latestByAuthor}
                   pendingByParent={pendingByParent}
-                  cutoffId={cutoffId}
-                  focusChain={focusChain}
-                  expandedIds={expandedIds}
+                  openSet={openSet}
                   litId={litId}
                   replyingTo={replyingTo}
-                  onExpand={handleExpand}
+                  onExpandHidden={handleExpandHidden}
                   onToggleReply={handleToggleReply}
                   onCloseReply={handleCloseReply}
                   onRetry={actions.retry}

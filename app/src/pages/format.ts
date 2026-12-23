@@ -31,12 +31,13 @@ export function personDoing(
     queued: string;
     resting: string;
     failed: string;
+    failedWith: (reason: string) => string;
     solved: string;
   },
 ): string {
   if (session?.state === "working") return nowLine?.trim() || labels.working;
   if (session?.state === "queued") return labels.queued;
-  if (session?.state === "failed") return session.error ? `${labels.failed}：${session.error}` : labels.failed;
+  if (session?.state === "failed") return session.error ? labels.failedWith(session.error) : labels.failed;
   if (post.state === "done" && (!session || session.member === post.moderator)) return labels.solved;
   return labels.resting;
 }

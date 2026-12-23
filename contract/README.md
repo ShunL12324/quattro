@@ -98,5 +98,5 @@ Props are in `kit/src/*.tsx`. The bodies there now are bare HTML, so pages can b
 - Pages set no `style` or `className` and bring no CSS (`pnpm check` refuses it). If a page needs something, it is a
   part or a prop.
 - From row to light: a session `working` → `work`; a post `done` → its moderator `done`; everything else `rest`. In the
-  home list, `doing` with nobody working is `rest`.
+  home list, `doing` with nobody working is `rest`. The boss is always `done`.
 - An address is `/<project id>/<post n>#c<comment id>`; `Said` gets `id="c<comment id>"`.

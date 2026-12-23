@@ -1,71 +1,86 @@
-import type { Comment } from "@quattro/contract";
+import type { Id } from "@quattro/contract";
 import { describe, expect, it } from "vitest";
 
-import { ancestorsOf, buildFoldPlan, buildTree, countSubtree, FOLD_LIMIT } from "./tree.ts";
+import { expandHidden, INITIAL_OPEN_LIMIT, initialOpenSet, mergeOpenSet } from "./tree.ts";
 
-function makeComment(id: number, parent: number | null): Comment {
-  return {
-    id,
-    rev: id,
-    key: `c${id}`,
-    post: 1,
-    parent,
-    author: id % 2 === 0 ? 1 : null,
-    body: `Comment #${id}`,
-    created_at: 1_798_000_000_000 + id * 1000,
+function buildFixture600() {
+  const ids: Id[] = [];
+  const parentOf = new Map<Id, Id | null>();
+  const childrenByParent = new Map<Id | null, Id[]>();
+  const add = (id: Id, parent: Id | null) => {
+    ids.push(id);
+    parentOf.set(id, parent);
+    let list = childrenByParent.get(parent);
+    if (!list) childrenByParent.set(parent, (list = []));
+    list.push(id);
   };
+  let nextId = 1;
+  for (let r = 0; r < 60; r++) {
+    const rootId = nextId++;
+    add(rootId, null);
+    let parent = rootId;
+    for (let d = 0; d < 9; d++) {
+      const cid = nextId++;
+      add(cid, parent);
+      parent = cid;
+    }
+  }
+  return { ids, parentOf, childrenByParent, add };
 }
 
-describe("comment tree", () => {
-  it("groups replies by parent and sorts by id", () => {
-    const comments = [makeComment(3, 1), makeComment(1, null), makeComment(2, 1), makeComment(4, null)];
-    const tree = buildTree(comments);
-    expect(tree.roots.map((c) => c.id)).toEqual([1, 4]);
-    expect(tree.children.get(1)?.map((c) => c.id)).toEqual([2, 3]);
-    expect(ancestorsOf(tree, 3)).toEqual(new Set([3, 1]));
+describe("comment open-set tree helpers", () => {
+  it("opens all comments when total <= INITIAL_OPEN_LIMIT", () => {
+    const ids = [1, 2, 3, 4];
+    const parentOf = new Map<Id, Id | null>([
+      [1, null],
+      [2, 1],
+      [3, 2],
+      [4, null],
+    ]);
+    const open = initialOpenSet(ids, parentOf);
+    expect(open).toEqual(new Set([1, 2, 3, 4]));
   });
 
-  it("never folds a post with <= FOLD_LIMIT comments", () => {
-    const comments = Array.from({ length: FOLD_LIMIT }, (_, i) => makeComment(i + 1, i === 0 ? null : i));
-    const tree = buildTree(comments);
-    const plan = buildFoldPlan(tree);
-    expect(plan.foldedRoots).toBe(0);
-    expect(plan.foldedChildren.size).toBe(0);
+  it("keeps deep new replies inside old branches open on reopen and never closes already-open branches", () => {
+    const { ids, parentOf, add } = buildFixture600();
+    // Simulate a new reply (#601 -> #602) nested deep inside the very oldest branch (#1 -> ... -> #10)
+    add(601, 10);
+    add(602, 601);
+
+    // Reopening the post includes the newest 80 comments + all ancestors of #602 all the way to root #1
+    const reopened = initialOpenSet(ids, parentOf);
+    expect(reopened.has(602)).toBe(true);
+    expect(reopened.has(601)).toBe(true);
+    expect(reopened.has(10)).toBe(true);
+    expect(reopened.has(1)).toBe(true);
+    // Unrelated old branches (e.g. root #11) stay folded
+    expect(reopened.has(11)).toBe(false);
+
+    // Later new comments arriving in another branch only add to the open set, never closing #1..#10 or #521..#600
+    add(603, 20);
+    const updated = mergeOpenSet(reopened, { ids, prevMaxId: 602, parentOf });
+    expect(updated.has(603)).toBe(true);
+    expect(updated.has(11)).toBe(true); // root of #20
+    expect(updated.has(1)).toBe(true);
+    expect(updated.has(523)).toBe(true);
+    expect(updated.size).toBeGreaterThan(reopened.size);
   });
 
-  it("folds a 600-comment post down to <= FOLD_LIMIT while keeping focusId ancestors open", () => {
-    // 60 root threads, each with a 9-reply chain (600 comments total)
-    const comments: Comment[] = [];
-    let nextId = 1;
-    for (let r = 0; r < 60; r++) {
-      const rootId = nextId++;
-      comments.push(makeComment(rootId, null));
-      let parent = rootId;
-      for (let d = 0; d < 9; d++) {
-        const id = nextId++;
-        comments.push(makeComment(id, parent));
-        parent = id;
-      }
-    }
-    const tree = buildTree(comments);
-    expect(tree.byId.size).toBe(600);
+  it("expands focusId ancestors and manually expanded hidden subtrees monotonically", () => {
+    const { ids, parentOf, childrenByParent } = buildFixture600();
+    const initial = initialOpenSet(ids, parentOf);
+    expect(initial.size).toBe(INITIAL_OPEN_LIMIT);
+    expect(initial.has(5)).toBe(false);
 
-    // Default fold keeps <= ~200 comments visible
-    const plan = buildFoldPlan(tree);
-    const visibleDefault = 600 - plan.foldedRootComments - [...plan.foldedChildren.values()].reduce((a, b) => a + b, 0);
-    expect(visibleDefault).toBeLessThanOrEqual(FOLD_LIMIT + 10);
-    expect(plan.foldedRoots).toBeGreaterThan(0);
+    const focused = mergeOpenSet(initial, { ids, prevMaxId: 600, parentOf, focusId: 5 });
+    expect(focused.has(5)).toBe(true);
+    expect(focused.has(4)).toBe(true);
+    expect(focused.has(1)).toBe(true);
+    // Sibling descendants below #5 (#6..#10) stay folded until expanded
+    expect(focused.has(6)).toBe(false);
 
-    // Jumping to an old comment (#5, inside root #1) keeps its entire ancestor chain open
-    const focusPlan = buildFoldPlan(tree, { focusId: 5 });
-    expect(focusPlan.foldedRoots).toBe(0);
-    for (const id of ancestorsOf(tree, 5)) {
-      expect(focusPlan.foldedChildren.has(id)).toBe(false);
-    }
-    // And total visible stays bounded by folding other older branches
-    const visibleFocused =
-      600 - focusPlan.foldedRootComments - [...focusPlan.foldedChildren.values()].reduce((a, b) => a + b, 0);
-    expect(visibleFocused).toBeLessThanOrEqual(FOLD_LIMIT + 20);
-    expect(countSubtree(tree, 1, new Map())).toBe(10);
+    const expanded = expandHidden(focused, [6], childrenByParent);
+    expect(expanded.has(6)).toBe(true);
+    expect(expanded.has(10)).toBe(true);
   });
 });

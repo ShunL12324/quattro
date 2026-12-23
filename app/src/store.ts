@@ -44,6 +44,13 @@ export interface PendingComment {
   error: PendingError | null;
 }
 
+export interface CommentIndex {
+  readonly ids: readonly Id[];
+  readonly parentOf: ReadonlyMap<Id, Id | null>;
+  readonly childrenByParent: ReadonlyMap<Id | null, readonly Id[]>;
+  readonly latestByAuthor: ReadonlyMap<Id, Id>;
+}
+
 export type TableName = "project" | "member" | "post" | "comment" | "session";
 
 type Listener = () => void;
@@ -56,6 +63,12 @@ const EMPTY_POST_GROUPS: Readonly<{ doing: readonly Id[]; done: readonly Id[] }>
 });
 const EMPTY_PENDING_POSTS: readonly PendingPost[] = Object.freeze([]);
 const EMPTY_PENDING_COMMENTS: readonly PendingComment[] = Object.freeze([]);
+const EMPTY_COMMENT_INDEX: CommentIndex = Object.freeze({
+  ids: EMPTY_IDS,
+  parentOf: new Map<Id, Id | null>(),
+  childrenByParent: new Map<Id | null, readonly Id[]>(),
+  latestByAuthor: new Map<Id, Id>(),
+});
 
 function emit(set: Set<Listener> | undefined) {
   if (!set) return;
@@ -101,6 +114,7 @@ export class Store {
   private projectMembersCache = new Map<Id, readonly Member[]>();
   private projectPostIdsCache = new Map<Id, Readonly<{ doing: readonly Id[]; done: readonly Id[] }>>();
   private postCommentIdsCache = new Map<Id, readonly Id[]>();
+  private postCommentIndexCache = new Map<Id, CommentIndex>();
   private postChildrenCache = new Map<Id, Map<Id | null, readonly Id[]>>();
   private postSessionIdsCache = new Map<Id, readonly Id[]>();
   private pendingPostsCache = new Map<Id, readonly PendingPost[]>();
@@ -215,6 +229,30 @@ export class Store {
     return cached;
   }
 
+  getPostCommentIndex(postId: Id | null): CommentIndex {
+    if (postId === null) return EMPTY_COMMENT_INDEX;
+    let cached = this.postCommentIndexCache.get(postId);
+    if (!cached) {
+      const list = [...this.comment.values()].filter((c) => c.post === postId).sort((a, b) => a.id - b.id);
+      if (!list.length) {
+        cached = EMPTY_COMMENT_INDEX;
+      } else {
+        const ids: Id[] = [];
+        const parentOf = new Map<Id, Id | null>();
+        const latestByAuthor = new Map<Id, Id>();
+        const childrenByParent = this.getPostChildrenMap(postId);
+        for (const c of list) {
+          ids.push(c.id);
+          parentOf.set(c.id, c.parent);
+          if (c.author !== null) latestByAuthor.set(c.author, c.id);
+        }
+        cached = { ids, parentOf, childrenByParent, latestByAuthor };
+      }
+      this.postCommentIndexCache.set(postId, cached);
+    }
+    return cached;
+  }
+
   private getPostChildrenMap(postId: Id): Map<Id | null, readonly Id[]> {
     let grouped = this.postChildrenCache.get(postId);
     if (!grouped) {
@@ -322,6 +360,7 @@ export class Store {
       this.projectMembersCache.clear();
       this.projectPostIdsCache.clear();
       this.postCommentIdsCache.clear();
+      this.postCommentIndexCache.clear();
       this.postChildrenCache.clear();
       this.postSessionIdsCache.clear();
 
@@ -379,11 +418,13 @@ export class Store {
         this.comment.set(r.id, r);
         changedRows.push(`comment:${r.id}`);
         this.postCommentIdsCache.delete(r.post);
+        this.postCommentIndexCache.delete(r.post);
         this.postChildrenCache.delete(r.post);
         changedTopics.add(`comments:${r.post}`);
         changedTopics.add(`children:${r.post}:${r.parent ?? "root"}`);
         if (prev && (prev.post !== r.post || prev.parent !== r.parent)) {
           this.postCommentIdsCache.delete(prev.post);
+          this.postCommentIndexCache.delete(prev.post);
           this.postChildrenCache.delete(prev.post);
           changedTopics.add(`comments:${prev.post}`);
           changedTopics.add(`children:${prev.post}:${prev.parent ?? "root"}`);

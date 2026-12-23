@@ -54,6 +54,7 @@ export interface Text {
     queued: string;
     resting: string;
     failed: string;
+    failedWith: (reason: string) => string;
     solved: string;
     noComments: string;
     moreReplies: (count: number) => string;
@@ -126,7 +127,7 @@ const ZH: Text = {
   boss: "你",
   moderator: "版主",
   rail: {
-    projects: "项目",
+    projects: "本机",
     addProject: "添加项目文件夹",
     emptyProjects: "还没有项目",
   },
@@ -150,26 +151,27 @@ const ZH: Text = {
     backToHome: "返回首页",
   },
   home: {
-    askPlaceholder: "问一句或交代一件事…",
-    send: "发布",
+    askPlaceholder: "说一句就能开帖，标题由版主补上",
+    send: "发帖",
     doing: "进行中",
     done: "已解决",
     more: (count) => `还有 ${count} 条`,
     pending: "发送中…",
   },
   post: {
-    back: "返回",
+    back: "帖子",
     reply: "回复",
-    replyPlaceholder: "写下回复…",
-    endPlaceholder: "继续补充或提问…",
+    replyPlaceholder: "回复这件事",
+    endPlaceholder: "补充想法，或者交代一件新的事",
     send: "发送",
     retry: "重试",
     pending: "发送中…",
-    members: "参与成员",
+    members: "在这个帖子里",
     working: "正在工作",
     queued: "排队中",
     resting: "空闲",
     failed: "执行失败",
+    failedWith: (reason) => `失败：${reason}`,
     solved: "已解决",
     noComments: "版主正在看这个帖子",
     moreReplies: (count) => `展开其余 ${count} 条回复`,
@@ -192,7 +194,7 @@ const EN: Text = {
   boss: "You",
   moderator: "Moderator",
   rail: {
-    projects: "Projects",
+    projects: "This computer",
     addProject: "Add project folder",
     emptyProjects: "No projects yet",
   },
@@ -216,7 +218,7 @@ const EN: Text = {
     backToHome: "Back to home",
   },
   home: {
-    askPlaceholder: "Ask a question or start a post…",
+    askPlaceholder: "Say a line to start a post — the moderator titles it",
     send: "Post",
     doing: "In progress",
     done: "Solved",
@@ -224,18 +226,19 @@ const EN: Text = {
     pending: "Sending…",
   },
   post: {
-    back: "Back",
+    back: "Posts",
     reply: "Reply",
-    replyPlaceholder: "Write a reply…",
-    endPlaceholder: "Add a reply to the post…",
+    replyPlaceholder: "Reply here",
+    endPlaceholder: "Add a thought, or hand off something new",
     send: "Send",
     retry: "Retry",
     pending: "Sending…",
-    members: "Members",
+    members: "In this post",
     working: "Working",
     queued: "Queued",
     resting: "Resting",
     failed: "Failed",
+    failedWith: (reason) => `Failed: ${reason}`,
     solved: "Solved",
     noComments: "The moderator is reading this post.",
     moreReplies: (count) => `Show ${count} more replies`,

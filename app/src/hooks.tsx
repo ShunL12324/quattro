@@ -13,7 +13,7 @@ import {
 } from "react";
 
 import { Connection, defaultPickFolder, defaultResolveTarget } from "./connection.ts";
-import { type ConnectionSnapshot, type PendingComment, type PendingPost, Store } from "./store.ts";
+import { type CommentIndex, type ConnectionSnapshot, type PendingComment, type PendingPost, Store } from "./store.ts";
 import { type Text } from "./text.ts";
 
 export { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, useDraft, writeDraft } from "./drafts.ts";
@@ -29,6 +29,7 @@ export {
   useRoute,
 } from "./route.ts";
 export {
+  type CommentIndex,
   type ConnectionSnapshot,
   type ConnectionState,
   type PendingComment,
@@ -174,6 +175,15 @@ export function usePostCommentIds(postId: Id | null): readonly Id[] {
   );
 }
 
+export function usePostCommentIndex(postId: Id | null): CommentIndex {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`comments:${postId}`, cb)), [store, postId]),
+    () => store.getPostCommentIndex(postId),
+    () => store.getPostCommentIndex(postId),
+  );
+}
+
 export function useChildCommentIds(postId: Id | null, parentId: Id | null): readonly Id[] {
   const { store } = useRuntime();
   return useSyncExternalStore(
@@ -277,7 +287,7 @@ export function asForm(form: string | undefined): Form {
   return form && FORM_SET.has(form) ? (form as Form) : "coil";
 }
 
-export function bossFace(t: Text, light: Light = "rest"): Face {
+export function bossFace(t: Text, light: Light = "done"): Face {
   return { name: t.boss, form: "wheel", light };
 }
 
