@@ -1312,21 +1312,22 @@ mod tests {
         assert!(read(a).is_empty());
         assert_eq!(read(b), ["a note in beta"]);
 
-        // one fails: what it had not read itself is pending again, the other's are done
+        // one fails: its task and all it was given or read is pending again, the other's are done
         f.post(BOSS, "@kai even more on alpha", a, None);
         f.end(&tb, true);
         f.end(&ta, false);
-        assert_eq!(f.pending(&f.kai, a), ["@kai even more on alpha"]);
+        let back = ["@kai alpha", "@kai more on alpha", "@kai even more on alpha"];
+        assert_eq!(f.pending(&f.kai, a), back);
         assert!(f.pending(&f.kai, b).is_empty());
         let status = |topic| f.app.db().member_at(Seat::new(f.kai.id, topic)).unwrap().status;
         assert_eq!((status(a).as_str(), status(b).as_str(), status(0).as_str()), ("error", "idle", "idle"));
         // the lead hears of it in that topic
         assert_eq!(f.pending(&f.lead, a).len(), 1);
         assert!(f.pending(&f.lead, 0).is_empty());
-        // tried again: with that message, once
+        // tried again: with each of them, once
         f.app.retry(f.group.id, "kai", Some(a)).unwrap();
         let again = f.start(&f.kai, a).unwrap();
-        assert_eq!(again.prompt.matches("► #").count(), 1, "{}", again.prompt);
+        assert_eq!(again.prompt.matches("► #").count(), back.len(), "{}", again.prompt);
         f.end(&again, true);
         assert!(f.pending(&f.kai, a).is_empty());
     }
@@ -1588,5 +1589,91 @@ mod tests {
         // the lead's own name wakes nobody, as always
         f.post("lead", "@lead hm", 0, Some(3));
         assert!(f.pending(&f.lead, 0).is_empty());
+    }
+
+    /// What a member reads with `quattro read` during a turn belongs to that turn, like the task it
+    /// began with: settled when the turn succeeds, pending again (once) when it fails or is stopped.
+    #[tokio::test]
+    async fn what_a_turn_read_is_settled_with_the_turn() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg = Config {
+            home: home.path().into(),
+            port: 0,
+            max_running: 8,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
+        let app = App::new(cfg, Store::memory());
+        let (g, kai) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &claude).unwrap();
+            (g.id, db.create_member(g.id, "kai", false, &claude).unwrap().id)
+        };
+        let say =
+            |topic: i64, text: &str| app.post(g, BOSS, text, &MessageExtra { topic, ..Default::default() }).unwrap().id;
+        let start = |seat: Seat| {
+            let m = app.db().member_at(seat).unwrap();
+            prepare(&app, &m).unwrap().expect("a turn")
+        };
+        let pending = |seat: Seat| app.db().pending(seat).unwrap().iter().map(|m| m.id).collect::<Vec<_>>();
+        let read = |seat: Seat| app.read_unseen(seat, 50).unwrap().0.iter().map(|m| m.id).collect::<Vec<_>>();
+        let again = |seat: Seat| app.db().set_status(seat, "idle", "").unwrap();
+        // a message that reaches the member while it works, by `quattro read` only: the turn's input is closed
+        let late = |seat: Seat, text: &str| {
+            app.running.lock().unwrap().get_mut(&seat).unwrap().input = None;
+            say(seat.topic, text)
+        };
+        let failed = || Outcome { error: Some("API Error: 500".into()), ..Default::default() };
+        let desk = Seat::desk(kai);
+
+        // the turn fails: the task and what was read come back, once
+        let task = say(0, "@kai a long job");
+        let t = start(desk);
+        let more = late(desk, "@kai and this");
+        assert_eq!(read(desk), [more]);
+        assert_eq!(read(desk), Vec::<i64>::new(), "shown once in a turn");
+        assert!(app.db().members_to_wake().unwrap().iter().all(|m| m.id != kai));
+        settle(&app, &t, failed(), 0);
+        assert_eq!(pending(desk), [task, more]);
+
+        // stopped by the boss: kept for the next time too
+        again(desk);
+        let t = start(desk);
+        assert_eq!(pending(desk), Vec::<i64>::new());
+        read(desk);
+        settle(&app, &t, Outcome { stopped: true, ..Default::default() }, 0);
+        assert_eq!(pending(desk), [task, more]);
+        assert!(app.db().members_to_wake().unwrap().iter().all(|m| m.id != kai), "until it is retried");
+
+        // the turn succeeds: nothing comes back
+        again(desk);
+        let t = start(desk);
+        let last = late(desk, "@kai one more");
+        assert_eq!(read(desk), [last]);
+        settle(&app, &t, Outcome { ok: true, ..Default::default() }, 0);
+        assert_eq!(pending(desk), Vec::<i64>::new());
+        assert!(app.db().members_to_wake().unwrap().iter().all(|m| m.id != kai));
+
+        // read outside a turn: done
+        say(0, "@kai later");
+        read(desk);
+        assert_eq!(pending(desk), Vec::<i64>::new());
+
+        // two posts at once: each read goes with its own turn
+        app.set_topics(g, true).unwrap();
+        let post = |title: &str| {
+            let id = app.create_card(g, "lead", title, "", None, None, &[], 0).unwrap().id;
+            (Seat::new(kai, id), say(id, "@kai do it"))
+        };
+        let ((a, task_a), (b, _)) = (post("a"), post("b"));
+        let (ta, tb) = (start(a), start(b));
+        let (more_a, more_b) = (late(a, "@kai more for a"), late(b, "@kai more for b"));
+        assert_eq!((read(a), read(b)), (vec![more_a], vec![more_b]));
+        settle(&app, &tb, Outcome { ok: true, ..Default::default() }, 0);
+        settle(&app, &ta, failed(), 0);
+        assert_eq!((pending(a), pending(b)), (vec![task_a, more_a], vec![]));
     }
 }

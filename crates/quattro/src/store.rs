@@ -1713,11 +1713,15 @@ impl Store {
         Ok(())
     }
 
-    /// The member read its conversation's messages up to `upto` itself.
-    pub fn ack_upto(&self, seat: Seat, upto: i64) -> Result<()> {
+    /// The member read its conversation's messages up to `upto` itself. Read during a turn, they are
+    /// that turn's, like those it started with: done when it succeeds, pending again when it does
+    /// not. Read outside a turn, they are done. What a turn has claimed already stays as it is.
+    pub fn read_upto(&self, seat: Seat, upto: i64) -> Result<()> {
         self.conn.execute(
             &format!(
-                "UPDATE inbox SET acked = 1 WHERE member_id = ?1 AND message_id <= ?3 AND message_id IN
+                "WITH turn AS (SELECT MAX(id) AS id FROM runs WHERE member_id = ?1 AND topic_id = ?2 AND status = 'running')
+                 UPDATE inbox SET run_id = (SELECT id FROM turn), acked = (SELECT id FROM turn) IS NULL
+                 WHERE member_id = ?1 AND acked = 0 AND run_id IS NULL AND message_id IN
                    (SELECT m.id FROM messages m JOIN groups g ON g.id = m.group_id WHERE {TOPIC} = ?2 AND m.id <= ?3)"
             ),
             [seat.member, seat.topic, upto],
