@@ -8,11 +8,11 @@ use anyhow::{Context, Result};
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, broadcast};
 
-use crate::contract::{Core as CoreFile, Id, Now};
+use crate::contract::{Core as CoreFile, Id, Ms, Now};
 use crate::engine::Engines;
 use crate::pieces::Pieces;
 use crate::run::{self, Runs};
-use crate::store::Store;
+use crate::store::{Store, now};
 use crate::{api, schedule};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -27,7 +27,11 @@ pub struct Core {
     pub runs: Runs,
     pub pieces: Pieces,
     pub now: Lines,
+    pub started_at: Ms,
+    /// Ends the core; its members work on.
     pub quit: Notify,
+    /// Ends the core and what its members do.
+    pub stop: Notify,
 }
 
 /// What members are doing this moment, by session; never stored.
@@ -68,7 +72,7 @@ pub fn home() -> PathBuf {
     }
 }
 
-/// Runs a core on `home` until it is told to quit. `Ok(false)`: there is one already.
+/// Runs a core on `home` until it is told to quit or to stop. `Ok(false)`: there is one already.
 pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
     std::fs::create_dir_all(home).with_context(|| format!("making {}", home.display()))?;
     // (given back by the system when the process ends, however it ends)
@@ -97,7 +101,9 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
         runs: Runs::default(),
         pieces: Pieces::new(home),
         now: Lines::default(),
+        started_at: now(),
         quit: Notify::new(),
+        stop: Notify::new(),
     });
 
     let token = core.store.token.clone();

@@ -294,6 +294,14 @@
   width: auto;
 }
 
+.value {
+  min-width: 0;
+  color: var(--muted);
+  font: var(--label);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 .ready {
   display: inline-flex;
   align-items: center;

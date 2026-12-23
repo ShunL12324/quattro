@@ -51,6 +51,7 @@ fn typescript() -> String {
         Rows,
         Found,
         EngineInfo,
+        About,
         File,
         Now,
         Push,

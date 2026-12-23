@@ -384,6 +384,15 @@ missing: string | null,
 models: Array<string>, };
 
 /**
+ * The answer to `GET /about`: the core itself. Who works is in the rows.
+ */
+export type About = { version: string, 
+/**
+ * The data folder.
+ */
+home: string, started_at: Ms, };
+
+/**
  * The answer to `POST /file`: something the boss or a member put into a text. A text names it as
  * `quattro:file/ID`, in a Markdown image or link.
  */

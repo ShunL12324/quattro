@@ -194,6 +194,23 @@ export interface Text {
     notifyNote: string;
     engines: string;
     ready: string;
+    core: string;
+    version: string;
+    running: string;
+    formatFor: (ms: number) => string;
+    home: string;
+    working: string;
+    people: (n: number) => string;
+    stop: string;
+    stopNote: string;
+    stopTitle: string;
+    stopWorking: (n: number) => string;
+    stopIdle: string;
+    cancel: string;
+    stopping: string;
+    stopped: string;
+    stoppedNote: string;
+    start: string;
   };
   /** A post that nobody goes on with. */
   stop: { stopped: string; quota: string; because: (why: string) => string; later: string };
@@ -294,6 +311,20 @@ function formatRetryWhenFor(locale: Locale, ms: Ms, now = Date.now()): string {
   }
   const date = sameYear ? `${m}/${day}` : `${d.getFullYear()}/${m}/${day}`;
   return `on ${date} at ${clock}`;
+}
+
+/** How long something has been going on, in its two largest units. */
+function formatSpanFor(locale: Locale, ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const [d, h, m] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60];
+  if (locale === "zh") {
+    if (d) return h ? `${d} 天 ${h} 小时` : `${d} 天`;
+    if (h) return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
+    return m ? `${m} 分钟` : "不到 1 分钟";
+  }
+  if (d) return h ? `${d} d ${h} h` : `${d} d`;
+  if (h) return m ? `${h} h ${m} min` : `${h} h`;
+  return m ? `${m} min` : "less than a minute";
 }
 
 function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: Record<WorkState, string>): string {
@@ -562,6 +593,23 @@ const ZH: Text = {
     notifyNote: "帖子等你、停下或做完时提醒",
     engines: "引擎",
     ready: "可用",
+    core: "后台",
+    version: "版本",
+    running: "已运行",
+    formatFor: (ms) => formatSpanFor("zh", ms),
+    home: "数据文件夹",
+    working: "正在干活",
+    people: (n) => (n ? `${n} 人` : "没有人"),
+    stop: "停掉后台",
+    stopNote: "所有成员都会停下；重新启动后接着做",
+    stopTitle: "停掉后台？",
+    stopWorking: (n) => `${n} 人正在干活，会停在手上这一步，重新启动后自动接着做。停着的时候没有通知。`,
+    stopIdle: "现在没有人干活。停着的时候帖子不会有进展，也没有通知。",
+    cancel: "取消",
+    stopping: "正在停…",
+    stopped: "后台已停",
+    stoppedNote: "点启动或重新打开 Quattro，就接着做",
+    start: "启动",
   },
   stop: {
     stopped: "停下了，你说句话就继续",
@@ -780,6 +828,24 @@ const EN: Text = {
     notifyNote: "When a post is waiting for you, stops, or is solved",
     engines: "Engines",
     ready: "Ready",
+    core: "Background service",
+    version: "Version",
+    running: "Running for",
+    formatFor: (ms) => formatSpanFor("en", ms),
+    home: "Data folder",
+    working: "Working now",
+    people: (n) => (n === 0 ? "Nobody" : n === 1 ? "1 member" : `${n} members`),
+    stop: "Stop",
+    stopNote: "All members stop, and go on once it is started again",
+    stopTitle: "Stop the background service?",
+    stopWorking: (n) =>
+      `${n === 1 ? "1 member is" : `${n} members are`} working. They stop where they are and go on by themselves once it is started again. Until then you get no notifications.`,
+    stopIdle: "Nobody is working. While it is stopped, posts do not move on and you get no notifications.",
+    cancel: "Cancel",
+    stopping: "Stopping…",
+    stopped: "The background service is stopped",
+    stoppedNote: "Start it, or open Quattro again, and members go on",
+    start: "Start",
   },
   stop: {
     stopped: "Stopped — send a message to continue.",

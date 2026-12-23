@@ -171,6 +171,11 @@ export function SettingRow(p: { label: string; note?: string; children: ReactNod
   );
 }
 
+/** What a setting is, when it cannot be changed. */
+export function Value(p: { children: ReactNode }) {
+  return <span className="value">{p.children}</span>;
+}
+
 /** Whether something can be used: lit, or dark with what is missing. */
 export function Ready(p: { ok: boolean; children: ReactNode }) {
   return (

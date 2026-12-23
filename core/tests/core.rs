@@ -104,12 +104,16 @@ impl Script {
         }
         if text.contains("wait") || text.contains("hears") || text.contains("takes") {
             loop {
-                if let Some(Incoming::More { wakes, text: more }) = inbox.recv().await {
-                    self.given.lock().unwrap().push(format!("on the way: {more}"));
-                    if !text.contains("hears") {
-                        report(Report::Took(wakes));
+                match inbox.recv().await {
+                    Some(Incoming::More { wakes, text: more }) => {
+                        self.given.lock().unwrap().push(format!("on the way: {more}"));
+                        if !text.contains("hears") {
+                            report(Report::Took(wakes));
+                        }
+                        break;
                     }
-                    break;
+                    Some(Incoming::Stop) => return Ok(()),
+                    _ => {}
                 }
             }
         }
@@ -429,6 +433,35 @@ async fn the_next_core_follows_the_run_on() {
     assert_eq!((&next.core.token, &next.core.url), (&c.core.token, &c.core.url), "members still reach it");
     next.until(post, |s| s.rows.post[0].state == PostState::Done).await;
     assert_eq!(engine.given.lock().unwrap()[..], ["follow talk from 42"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_boss_stops_it_and_the_next_core_tells_the_work_again() {
+    let home = tempfile::tempdir().unwrap();
+    let (_engine, first) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let (status, about) = c.ask("GET", "/about", &c.core.token, None).await;
+    let about: About = serde_json::from_value(about).unwrap();
+    assert_eq!((status, &about.version), (200, &c.core.version));
+    assert_eq!(Path::new(&about.home), std::path::absolute(home.path()).unwrap());
+    assert!(about.started_at.0 > 0);
+    assert_eq!(c.ask("POST", "/stop", "wrong", None).await.0, 401);
+
+    let post = c.post(home.path(), "k", "wait").await;
+    c.until(post, |s| s.rows.session[0].tokens.output == 3).await;
+    assert_eq!(c.ask("POST", "/stop", &c.core.token, None).await.0, 204);
+    assert!(tokio::time::timeout(Duration::from_secs(10), first).await.unwrap().unwrap().unwrap());
+    assert!(!home.path().join("core.json").exists());
+    let db = rusqlite::Connection::open(home.path().join("quattro.db")).unwrap();
+    let open: i64 = db.query_row("select count(*) from turn where ended_at is null", [], |r| r.get(0)).unwrap();
+    assert_eq!(open, 0, "nothing runs any more");
+    drop(db);
+
+    let (engine, _core) = start(home.path());
+    let next = Client::find(home.path()).await;
+    next.until(post, |s| s.rows.session[0].tokens.output == 6).await;
+    let given = engine.given.lock().unwrap().clone();
+    assert!(given.len() == 1 && given[0].contains("Your last turn broke off."), "{given:?}");
 }
 
 /// The first core ends right after it wrote down that the run has the comment, after the engine got it but

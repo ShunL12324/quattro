@@ -410,6 +410,17 @@ pub struct EngineInfo {
     pub models: Vec<String>,
 }
 
+/// The answer to `GET /about`: the core itself. Who works is in the rows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct About {
+    pub version: String,
+    /// The data folder.
+    pub home: String,
+    pub started_at: Ms,
+}
+
 /// The answer to `POST /file`: something the boss or a member put into a text. A text names it as
 /// `quattro:file/ID`, in a Markdown image or link.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

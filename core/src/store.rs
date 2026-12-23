@@ -326,7 +326,7 @@ pub fn random() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn now() -> Ms {
+pub fn now() -> Ms {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     Ms(i64::try_from(since.as_millis()).unwrap_or(0))
 }
@@ -1682,16 +1682,21 @@ impl Tx<'_> {
         self.touch_session(session)
     }
 
+    /// Whether what the run is about is still open, and its member there.
+    pub fn goes_on(&self, turn: i64) -> Sql<bool> {
+        let sql = "select 1 from turn t join session s on s.id = t.session join post on post.id = s.post
+            join member m on m.id = s.member left join work on work.id = t.work
+            where t.id = ?1 and post.closed_at is null and work.closed_at is null and m.left_at is null";
+        Ok(self.one(sql, [turn], |_| Ok(()))?.is_some())
+    }
+
     /// Ended: what it had is done, or with an error waits again, one try less. What its engine did not take, and
     /// what a run had that was stopped, waits as before; for a stopped one not if what it is about is over or the
     /// member is gone. When the service was away it costs no try, but a pause.
     pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<(&str, Again)>) -> Sql<()> {
         let stopped = self.one("select stop from turn where id = ?1", [turn], |r| r.get(0))?.unwrap_or(false);
         let (error, again) = error.filter(|_| !stopped).map_or((None, Again::Once), |(e, again)| (Some(e), again));
-        let goes_on = "select 1 from turn t join session s on s.id = t.session join post on post.id = s.post
-            join member m on m.id = s.member left join work on work.id = t.work
-            where t.id = ?1 and post.closed_at is null and work.closed_at is null and m.left_at is null";
-        let cut = stopped && self.one(goes_on, [turn], |_| Ok(()))?.is_some();
+        let cut = stopped && self.goes_on(turn)?;
         self.run("update turn set ended_at = ?2, error = ?3 where id = ?1", params![turn, self.now, error])?;
         if cut || !stopped {
             self.give_back(turn)?;
