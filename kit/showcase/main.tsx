@@ -119,6 +119,7 @@ function Project({ open, wide }: { open: (id: number) => void; wide: boolean }) 
                   pending.map((v, i) => (
                     <PostRow
                       key={i}
+                      id={`new-${i}`}
                       face={boss}
                       title={v}
                       by="你"
@@ -133,6 +134,7 @@ function Project({ open, wide }: { open: (id: number) => void; wide: boolean }) 
                 {items.map((p) => (
                   <PostRow
                     key={p.id}
+                    id={p.key}
                     tone={tone}
                     face={face(
                       p.moderator,

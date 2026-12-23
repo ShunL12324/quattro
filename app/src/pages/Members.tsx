@@ -51,7 +51,7 @@ function MemberDialog(p: {
       onClose();
     } catch (e) {
       setBusy(false);
-      if (!(e instanceof RefusedError)) setError(t.members.unreachable);
+      if (!(e instanceof RefusedError)) setError(t.unreachable);
       else if (e.code === "conflict" && !leaving) setNameError(t.members.nameTaken);
       else setError(t.refusal[e.code]);
     }

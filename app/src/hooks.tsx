@@ -35,6 +35,7 @@ import {
   defaultPickFolder,
   defaultResolveTarget,
   MAX_UPLOAD_BYTES,
+  RefusedError,
   type SaveMemberInput,
 } from "./connection.ts";
 import { clipboardFiles, isImageName, openComputerFile, pathsText } from "./files.ts";
@@ -281,16 +282,6 @@ export function useProjectPostTitles(projectId: Id | null): ReadonlyMap<number, 
     ),
     () => store.getProjectPostTitles(projectId),
     () => store.getProjectPostTitles(projectId),
-  );
-}
-
-/** First failed session error on `postId`, or `null`. */
-export function usePostError(postId: Id | null): string | null {
-  const { store } = useRuntime();
-  return useSyncExternalStore(
-    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`sessions:${postId}`, cb)), [store, postId]),
-    () => store.getPostError(postId),
-    () => store.getPostError(postId),
   );
 }
 
@@ -776,6 +767,11 @@ export function useActions(): AppActions {
     }),
     [connection, pickFolder],
   );
+}
+
+/** Why something was not done, in words: it was refused, or it never came to the core. */
+export function whyNot(err: unknown, t: Text): string {
+  return err instanceof RefusedError ? t.refusal[err.code] : t.unreachable;
 }
 
 // ---------------------------------------------------------------- face helpers

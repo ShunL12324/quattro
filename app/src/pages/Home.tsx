@@ -17,14 +17,13 @@ import {
   useMember,
   usePendingPosts,
   usePost,
-  usePostError,
   useProject,
   useProjectMembers,
   useProjectPostGroups,
   useText,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
-import { homeModeratorLight, postTone } from "./format.ts";
+import { homeModeratorLight, postTone, toYou } from "./format.ts";
 
 const SOLVED_INITIAL = 10;
 
@@ -77,7 +76,6 @@ const HomePostRow = memo(function HomePostRow({
   const moderator = useMember(post?.moderator ?? null);
   const lastById = post?.last?.by ?? null;
   const lastMember = useMember(lastById);
-  const postError = usePostError(post?.state === "halted" ? postId : null);
   const joinedTarget = usePost(post?.joined ?? null);
 
   const handleOpen = useCallback(() => {
@@ -92,7 +90,7 @@ const HomePostRow = memo(function HomePostRow({
   let line: string;
   let by: string | undefined;
   if (isHalted) {
-    line = postError ?? t.home.halted;
+    line = post.error ?? t.home.halted;
     by = undefined;
   } else if (isDone && post.result) {
     line = post.result;
@@ -101,7 +99,7 @@ const HomePostRow = memo(function HomePostRow({
     line = joinedTarget ? `${t.post.joinedWhy} #${joinedTarget.n} ${joinedTarget.title}` : t.post.joined;
     by = undefined;
   } else {
-    line = post.last?.text ?? "";
+    line = toYou(post.last?.text ?? "", t.boss);
     by = post.last ? (post.last.by === null ? t.boss : lastMember?.name) : undefined;
   }
 
@@ -110,6 +108,7 @@ const HomePostRow = memo(function HomePostRow({
 
   return (
     <PostRow
+      id={post.key}
       face={memberFace(moderator, homeModeratorLight(post))}
       title={post.title}
       by={by}
@@ -149,6 +148,7 @@ function PendingPostRow({ pending, t, onRetry }: { pending: PendingPost; t: Text
   const line = pending.error ? `${t.refusal[pending.error.code]} ${t.post.retry}` : t.home.pending;
   return (
     <PostRow
+      id={pending.key}
       face={bossFace(t)}
       title={title}
       by={t.boss}

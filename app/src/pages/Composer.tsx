@@ -5,7 +5,7 @@
 import { Writer } from "@quattro/kit";
 import { useCallback, useState } from "react";
 
-import { appendFilesToBody, bossFace, RefusedError, type Text, useAttachments, useDraft } from "../hooks.tsx";
+import { appendFilesToBody, bossFace, type Text, useAttachments, useDraft, whyNot } from "../hooks.tsx";
 
 export interface ComposerProps {
   kind: "start" | "reply" | "end";
@@ -86,12 +86,12 @@ export function Composer({
         onSubmitted?.();
       })
       .catch((err) => {
-        setSubmitError(err instanceof RefusedError ? t.refusal[err.code] : t.refusal.invalid);
+        setSubmitError(whyNot(err, t));
       })
       .finally(() => {
         setSending(false);
       });
-  }, [allowEmpty, attach, clearValue, onSubmit, onSubmitted, optimistic, sending, t.refusal, value]);
+  }, [allowEmpty, attach, clearValue, onSubmit, onSubmitted, optimistic, sending, t, value]);
 
   const errorMessage = attach.error ?? submitError;
 

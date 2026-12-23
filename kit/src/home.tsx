@@ -2,15 +2,16 @@ import { type ReactNode } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
 import { type Tone } from "./link.tsx";
+import { Slide } from "./slide.tsx";
 import { Beads, type Stage } from "./work.tsx";
 
 /** The home page's column: the writer, then the groups. */
 export function Home(p: { writer: ReactNode; children: ReactNode }) {
   return (
-    <div data-home>
+    <Slide>
       {p.writer}
       {p.children}
-    </div>
+    </Slide>
   );
 }
 
@@ -29,6 +30,8 @@ export function PostGroup(p: { title: string; count: number; tone: Tone; childre
 
 /** One post in the list. `line` is its newest words, or its result when it is solved. */
 export function PostRow(p: {
+  /** Stays the same from the moment it is written, so that the row can be followed through the groups. */
+  id: string;
   face: Face;
   title: string;
   by?: string;
@@ -49,6 +52,7 @@ export function PostRow(p: {
     <button
       type="button"
       className="post-row"
+      data-id={p.id}
       data-tone={p.tone}
       data-pending={p.pending}
       data-news={p.news}

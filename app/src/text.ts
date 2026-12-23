@@ -65,6 +65,8 @@ export interface Text {
     failedWith: (reason: string) => string;
     solved: string;
     noComments: string;
+    /** The moderator, while a question of its waits. */
+    waits: string;
     moreReplies: (count: number) => string;
     progress: string;
     changes: string;
@@ -128,7 +130,6 @@ export interface Text {
     leave: string;
     leaveTitle: (name: string) => string;
     leaveNote: string;
-    unreachable: string;
   };
   settings: {
     title: string;
@@ -141,6 +142,8 @@ export interface Text {
     ready: string;
   };
   refusal: Record<Refusal, string>;
+  /** It was not refused: it did not come to the core. */
+  unreachable: string;
   /** Localizes default English section names (`Feature`, `Issue`, `Design`, `Discussion`, `Question`). */
   sectionName: (section: string) => string;
   /** Compact clock/date for lists: today `16:02`, yesterday `昨天`, earlier `12月20日`. */
@@ -311,6 +314,7 @@ const ZH: Text = {
     failedWith: (reason) => `失败：${reason}`,
     solved: "已解决",
     noComments: "版主正在看这个帖子",
+    waits: "等你回答",
     moreReplies: (count) => `展开其余 ${count} 条回复`,
     progress: "进度",
     changes: "改动",
@@ -377,7 +381,6 @@ const ZH: Text = {
     leave: "移出项目",
     leaveTitle: (name) => `把 ${name} 移出项目？`,
     leaveNote: "手上的活会停下，说过的话都留着，以后不能再叫。",
-    unreachable: "没连上后台，请再试一次。",
   },
   settings: {
     title: "设置",
@@ -396,6 +399,7 @@ const ZH: Text = {
     not_found: "目标对象不存在或已被移除。",
     conflict: "现在还不能这样做。",
   },
+  unreachable: "没发出去：连不上后台，请再试一次。",
   sectionName: (section) => sectionNameFor("zh", section),
   formatTime: (ms, now) => formatTimeFor("zh", ms, now, false),
   formatDateTime: (ms, now) => formatTimeFor("zh", ms, now, true),
@@ -462,6 +466,7 @@ const EN: Text = {
     failedWith: (reason) => `Failed: ${reason}`,
     solved: "Solved",
     noComments: "The moderator is reading this post.",
+    waits: "Waits for your answer",
     moreReplies: (count) => `Show ${count} more replies`,
     progress: "Progress",
     changes: "Changes",
@@ -528,7 +533,6 @@ const EN: Text = {
     leave: "Remove from project",
     leaveTitle: (name) => `Remove ${name} from the project?`,
     leaveNote: "Their work stops, what they said stays, and nobody can call them any more.",
-    unreachable: "The core could not be reached. Try again.",
   },
   settings: {
     title: "Settings",
@@ -547,6 +551,7 @@ const EN: Text = {
     not_found: "The target item could not be found.",
     conflict: "This cannot be done right now.",
   },
+  unreachable: "Not sent: the core could not be reached. Try again.",
   sectionName: (section) => sectionNameFor("en", section),
   formatTime: (ms, now) => formatTimeFor("en", ms, now, false),
   formatDateTime: (ms, now) => formatTimeFor("en", ms, now, true),

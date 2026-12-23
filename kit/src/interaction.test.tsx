@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { Ask, Hit, Menu, MenuItem, Writer } from "./index.ts";
+import { Ask, Hit, Home, Menu, MenuItem, PostGroup, PostRow, Writer } from "./index.ts";
 
 let host: HTMLElement;
 let root: Root;
@@ -132,4 +132,36 @@ it("forwards even a copied folder with no File objects, leaves plain paste alone
   expect(send.disabled).toBe(true);
   act(() => root.render(<Writer {...props} allowEmpty />));
   expect(send.disabled).toBe(false);
+});
+
+it("keeps the keyboard's focus on a post that moves to another group", () => {
+  const row = (
+    <PostRow
+      id="a"
+      face={{ name: "vic", form: "coil", light: "rest" }}
+      title="Moves"
+      line=""
+      working={[]}
+      time="13:07"
+      tone="doing"
+      onOpen={() => {}}
+    />
+  );
+  const home = (asking: boolean) => (
+    <Home writer={null}>
+      <PostGroup title="Asking" count={1} tone="asking">
+        {asking && row}
+      </PostGroup>
+      <PostGroup title="Doing" count={1} tone="doing">
+        {!asking && row}
+      </PostGroup>
+    </Home>
+  );
+  act(() => root.render(home(false)));
+  const before = host.querySelector<HTMLElement>(".post-row")!;
+  before.focus();
+  act(() => root.render(home(true)));
+  const after = host.querySelector('[data-tone="asking"] .post-row');
+  expect(after).not.toBe(before);
+  expect(document.activeElement).toBe(after);
 });

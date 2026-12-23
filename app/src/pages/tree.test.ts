@@ -238,14 +238,14 @@ describe("format helpers for Step 2", () => {
     const waitFmt = (titles: readonly string[]) => `等 ${titles.join("、")}`;
 
     expect(
-      workLine({ state: "done", result: "已合并", after: [], last: { by: 1, text: "旧消息" } }, map, waitFmt),
+      workLine({ state: "done", result: "已合并", after: [], last: { by: 1, text: "旧消息" } }, map, waitFmt, "你"),
     ).toBe("已合并");
-    expect(workLine({ state: "waiting", result: null, after: [1, 3, 7], last: null }, map, waitFmt)).toBe(
+    expect(workLine({ state: "waiting", result: null, after: [1, 3, 7], last: null }, map, waitFmt, "你")).toBe(
       "等 回复方式、重名处理",
     );
-    expect(workLine({ state: "doing", result: null, after: [], last: { by: 4, text: "正在改" } }, map, waitFmt)).toBe(
-      "正在改",
-    );
+    expect(
+      workLine({ state: "doing", result: null, after: [], last: { by: 4, text: "正在改" } }, map, waitFmt, "你"),
+    ).toBe("正在改");
 
     expect(hasBranchChange(null)).toBe(false);
     expect(

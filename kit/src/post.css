@@ -191,11 +191,6 @@
   color: var(--ink);
 }
 
-.said [role="alert"] {
-  font: var(--label);
-  color: var(--error);
-}
-
 .said [role="alert"] .button {
   margin-left: var(--u2);
   text-decoration: underline;

@@ -3,7 +3,7 @@
 // into a new post (`另开一帖`), related `PostLink`s, `#12` links, post menu (stop / resume / join),
 // fresh marks on new comments & folded pieces, attachments, and `#c<id>` jump/highlight.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
-import type { Found, Id, Member, Ms, Post as PostRowType, Refusal, Work as WorkRowType } from "@quattro/contract";
+import type { Found, Id, Member, Ms, Post as PostRowType, Work as WorkRowType } from "@quattro/contract";
 import {
   Ask,
   Button,
@@ -46,7 +46,6 @@ import {
   openPost,
   type PendingComment,
   postDraftKey,
-  RefusedError,
   replyDraftKey,
   type Text,
   useActions,
@@ -63,7 +62,6 @@ import {
   usePost,
   usePostByNumber,
   usePostCommentIndex,
-  usePostError,
   usePostSessionIds,
   usePostWorkIds,
   useProjectMembers,
@@ -76,6 +74,7 @@ import {
   useText,
   useWatchPost,
   useWork,
+  whyNot,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
 import {
@@ -273,15 +272,13 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
 function PostMenu({
   projectId,
   post,
-  postError,
   t,
   onActionError,
 }: {
   projectId: Id;
   post: PostRowType;
-  postError: string | null;
   t: Text;
-  onActionError: (code: Refusal | null) => void;
+  onActionError: (why: string | null) => void;
 }) {
   const actions = useActions();
   const groups = useProjectPostGroups(projectId);
@@ -314,29 +311,29 @@ function PostMenu({
   const handleStop = useCallback(() => {
     onActionError(null);
     void actions.stop(post.id).catch((err) => {
-      onActionError(err instanceof RefusedError ? err.code : "conflict");
+      onActionError(whyNot(err, t));
     });
-  }, [actions, onActionError, post.id]);
+  }, [actions, onActionError, post.id, t]);
 
   const handleResume = useCallback(() => {
     onActionError(null);
     void actions.resume(post.id).catch((err) => {
-      onActionError(err instanceof RefusedError ? err.code : "conflict");
+      onActionError(whyNot(err, t));
     });
-  }, [actions, onActionError, post.id]);
+  }, [actions, onActionError, post.id, t]);
 
   const handleJoin = useCallback(
     (intoId: Id) => {
       onActionError(null);
       void actions.join(post.id, intoId).catch((err) => {
-        onActionError(err instanceof RefusedError ? err.code : "conflict");
+        onActionError(whyNot(err, t));
       });
     },
-    [actions, onActionError, post.id],
+    [actions, onActionError, post.id, t],
   );
 
   const canStop = post.state === "doing" || post.working.length > 0;
-  const canResume = post.state === "halted" || postError !== null;
+  const canResume = post.state === "halted";
   const canJoin = post.joined === null;
 
   const uniqueHits = useMemo(() => {
@@ -532,7 +529,7 @@ const CommentNode = memo(function CommentNode({
   const childIds = useChildCommentIds(post.id, commentId);
   const question = useQuestion(commentId);
   const splitPostIds = useSplitFromComment(commentId);
-  const [pickError, setPickError] = useState<Refusal | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
 
   const handleReplyClick = useCallback(() => {
     onToggleWriter(commentId, "reply");
@@ -547,10 +544,10 @@ const CommentNode = memo(function CommentNode({
       if (!question) return;
       setPickError(null);
       void actions.answer(question.id, at, null).catch((err) => {
-        setPickError(err instanceof RefusedError ? err.code : "conflict");
+        setPickError(whyNot(err, t));
       });
     },
-    [actions, question],
+    [actions, question, t],
   );
 
   const handleReplySubmit = useCallback(
@@ -699,7 +696,7 @@ const CommentNode = memo(function CommentNode({
             onPick={handlePickOption}
           />
         )}
-        {pickError && <p role="alert">{t.refusal[pickError]}</p>}
+        {pickError && <p role="alert">{pickError}</p>}
         {splitPostIds.map((spId) => (
           <RelatedPostLink key={spId} projectId={projectId} postId={spId} why={t.post.splitWhy} t={t} />
         ))}
@@ -935,7 +932,7 @@ const WorkItem = memo(function WorkItem({
   const face = memberFace(owner, workOwnerLight(work, activeOwnerSession));
   const helperNames = work.helpers.map((id) => memberById.get(id)?.name ?? "?");
   const who = t.work.who(owner?.name ?? "?", helperNames, work.state === "done");
-  const line = workLine(work, workMetaById, t.work.waitingFor);
+  const line = workLine(work, workMetaById, t.work.waitingFor, t.boss);
   const change = hasBranchChange(work.branch) ? (
     <Change files={t.work.files(work.branch.files)} added={work.branch.added} removed={work.branch.removed} />
   ) : undefined;
@@ -997,7 +994,6 @@ function PostContent({
   const workIds = usePostWorkIds(postId);
   const pendingComments = usePendingComments(postId);
   const sessionIds = usePostSessionIds(postId);
-  const postError = usePostError(postId);
   const splitFromPostIds = useSplitFromPost(postId);
   const joinedIntoPostIds = useJoinedIntoPost(postId);
   const openedSeenAt = useOpenedSeenAt(postId);
@@ -1008,7 +1004,7 @@ function PostContent({
 
   const [commentWriter, setCommentWriter] = useState<CommentWriterTarget | null>(null);
   const [litId, setLitId] = useState<Id | null>(null);
-  const [actionError, setActionError] = useState<Refusal | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [sessionByMember, setSessionByMember] = useState<ReadonlyMap<Id, Id>>(() => new Map());
   const [workMetaById, setWorkMetaById] = useState<ReadonlyMap<Id, WorkMeta>>(() => new Map());
 
@@ -1282,7 +1278,7 @@ function PostContent({
     <Page
       title={t.post.back}
       onBack={handleBack}
-      tools={<PostMenu projectId={projectId} post={post} postError={postError} t={t} onActionError={setActionError} />}
+      tools={<PostMenu projectId={projectId} post={post} t={t} onActionError={setActionError} />}
     >
       {sessionIds.map((sid) => (
         <SessionIndexEntry key={sid} sessionId={sid} onReport={handleReportSession} />
@@ -1368,7 +1364,7 @@ function PostContent({
           {post.joined !== null && (
             <RelatedPostLink projectId={projectId} postId={post.joined} why={t.post.joinedWhy} t={t} />
           )}
-          {actionError && <p role="alert">{t.refusal[actionError]}</p>}
+          {actionError && <p role="alert">{actionError}</p>}
         </PostHead>
 
         {hasAnyContent ? (
@@ -1469,9 +1465,11 @@ function PostContent({
             )}
           </SessionByMemberContext.Provider>
         ) : (
-          <Empty>{t.post.noComments}</Empty>
+          post.state === "doing" && <Empty>{t.post.noComments}</Empty>
         )}
 
+        {post.state === "halted" &&
+          (post.error ? <p role="alert">{t.post.failedWith(post.error)}</p> : <p role="status">{t.post.halted}</p>)}
         <Composer
           kind="end"
           draftKey={postDraftKey(postId)}

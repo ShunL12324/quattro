@@ -247,3 +247,17 @@ button:enabled:active {
 [data-pending="true"] {
   opacity: 0.64;
 }
+
+/* Why something did not go through, beside where it was done; or how the post stands, above its writer. */
+[data-frame] main :is([role="alert"], [data-post] [role="status"]:not(.answer)) {
+  font: var(--label);
+  color: var(--error);
+}
+
+[data-frame] main [data-post] [role="status"]:not(.answer) {
+  color: var(--amber);
+}
+
+[data-frame] main :is([data-home], [data-post] > article) > :is([role="alert"], [role="status"]) {
+  margin: var(--u4) var(--u5);
+}

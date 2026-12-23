@@ -61,11 +61,17 @@ export function postHeadTitle(post: Pick<Post, "title" | "body">): string | unde
   return post.title;
 }
 
+/** A plain line, where members call the boss by name. */
+export function toYou(line: string, you: string): string {
+  return line.replace(/@boss\b/g, `@${you}`);
+}
+
 /** One-line summary for a `Work`: `result` if set; for `waiting`, the titles it waits for; else `last`. */
 export function workLine(
   work: Pick<Work, "state" | "result" | "after" | "last">,
   workById: ReadonlyMap<Id, Pick<Work, "title" | "state">>,
   waitingFor: (titles: readonly string[]) => string,
+  you: string,
 ): string | undefined {
   const result = work.result?.trim();
   if (result) return result;
@@ -82,7 +88,7 @@ export function workLine(
     if (titles.length > 0) return waitingFor(titles);
   }
   const lastText = work.last?.text.trim();
-  return lastText || undefined;
+  return lastText ? toYou(lastText, you) : undefined;
 }
 
 /** Whether a branch carries any non-zero change to display. */
@@ -121,6 +127,7 @@ export function personDoing(
     failed: string;
     failedWith: (reason: string) => string;
     solved: string;
+    waits: string;
   },
 ): string {
   if (session?.state === "working") return nowLine?.trim() || labels.working;
@@ -128,5 +135,9 @@ export function personDoing(
   if (session?.state === "halted") return labels.halted;
   if (session?.state === "failed") return session.error ? labels.failedWith(session.error) : labels.failed;
   if (post.state === "done" && (!session || session.member === post.moderator)) return labels.solved;
+  if (session?.member === post.moderator) {
+    if (post.state === "asking") return labels.waits;
+    if (post.state === "halted") return labels.halted;
+  }
   return labels.resting;
 }

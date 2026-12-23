@@ -508,15 +508,6 @@ export class Store {
     return cached;
   }
 
-  /** First failed session error on `postId`, or `null` if none. */
-  getPostError(postId: Id | null): string | null {
-    if (postId === null) return null;
-    for (const s of this.session.values()) {
-      if (s.post === postId && s.state === "failed" && s.error) return s.error;
-    }
-    return null;
-  }
-
   getPostSessionIds(postId: Id | null): readonly Id[] {
     if (postId === null) return EMPTY_IDS;
     let cached = this.postSessionIdsCache.get(postId);

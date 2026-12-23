@@ -366,7 +366,6 @@ describe("Home and Post pages (Step 3)", () => {
       );
     });
 
-    const t = getText();
     const groups = [...host.querySelectorAll("[data-home] > section")];
     expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "doing", "done"]);
 
@@ -391,9 +390,9 @@ describe("Home and Post pages (Step 3)", () => {
       "waiting",
     ]);
 
-    // Halted post #104 shows halted message when no failed session error is present
+    // Halted post #104 shows why
     const row104 = askingRows.find((el) => el.textContent?.includes("安装包再小一些"))!;
-    expect(row104.textContent).toContain(t.home.halted);
+    expect(row104.textContent).toContain("You've hit your usage limit");
 
     // Unsplit done post #110 has news=true and 0 beads; #98 has 4 done beads
     const doneRows = [...doneGroup.querySelectorAll("button.post-row")];

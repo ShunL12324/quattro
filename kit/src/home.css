@@ -35,6 +35,14 @@
   text-align: left;
 }
 
+/* On its way to another group. */
+.post-row[data-lifted] {
+  position: relative;
+  z-index: 1;
+  background: var(--plate);
+  box-shadow: var(--plate-shadow);
+}
+
 .post-summary {
   display: grid;
   gap: var(--u1);
