@@ -1658,7 +1658,7 @@ mod tests {
         for version in 1..=3 {
             old(version);
             drop(Store::open(&file).unwrap());
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(copies(), ["quattro.before-upgrade-from-2.db", "quattro.before-upgrade-from-3.db"]);
 
