@@ -42,7 +42,11 @@ role: string | null,
 /**
  * The one post it is there for (its moderator, or a helper for the time); `null`: a standing member.
  */
-post: Id | null, };
+post: Id | null, 
+/**
+ * It left the project: its words stay, nobody can call it.
+ */
+left: boolean, };
 
 export type Engine = "claude" | "codex" | "agy";
 
@@ -65,15 +69,32 @@ title: string, section: string | null, body: string,
 /**
  * `null`: the boss.
  */
-author: Id | null, moderator: Id, state: PostState, 
+author: Id | null, moderator: Id, 
+/**
+ * Where it was split off.
+ */
+origin: Origin | null, 
+/**
+ * The post it was joined to: that one goes on with it, this one is done.
+ */
+joined: Id | null, state: PostState, 
 /**
  * One line for the boss: how it ended.
  */
 result: string | null, 
 /**
- * The newest comment, in one line of plain text.
+ * What tells the boss most, in one line of plain text: the question that waits for them, else the newest
+ * comment that is neither a piece of work nor below one.
  */
 last: Line | null, 
+/**
+ * Since the boss last looked, it was solved, stopped, or a member spoke to the boss in it.
+ */
+news: boolean, 
+/**
+ * When the boss last looked; `null`: never. What came later is new to them.
+ */
+seen_at: Ms | null, 
 /**
  * Who works on it right now.
  */
@@ -90,7 +111,12 @@ active_at: Ms, };
 /**
  * Worked out by the core, never stored.
  */
-export type PostState = "doing" | "done";
+export type PostState = "asking" | "halted" | "doing" | "done";
+
+/**
+ * Where a post was split off: from a comment, or (`null`) from the post itself.
+ */
+export type Origin = { post: Id, comment: Id | null, };
 
 export type Line = { 
 /**
@@ -153,7 +179,7 @@ branch: Branch | null, };
 /**
  * Worked out by the core, never stored.
  */
-export type WorkState = "waiting" | "doing" | "review" | "done";
+export type WorkState = "waiting" | "asking" | "doing" | "review" | "done";
 
 /**
  * The git branch of a piece of work.
@@ -171,6 +197,38 @@ files: number, added: number, removed: number,
  * The working folder its owner changes files in; `null`: gone, as the piece is done.
  */
 folder: string | null, merged: boolean, };
+
+/**
+ * A question to the boss: a comment of the moderator's, on the post or below a piece of work, that waits for an
+ * answer. Only what hangs on it waits; all else goes on.
+ */
+export type Question = { 
+/**
+ * The id of the comment it is.
+ */
+id: Id, rev: Rev, post: Id, 
+/**
+ * The piece of work it is about; `null`: the post.
+ */
+work: Id | null, 
+/**
+ * What there is to choose from, two to four, a short line each; empty: it wants words.
+ */
+options: Array<string>, 
+/**
+ * The one the moderator would take: its place in `options`.
+ */
+best: number | null, state: QuestionState, 
+/**
+ * The one the boss took.
+ */
+picked: number | null, 
+/**
+ * The boss's comment that answers it.
+ */
+answer: Id | null, };
+
+export type QuestionState = "open" | "answered" | "withdrawn";
 
 /**
  * A member in a post.
@@ -243,7 +301,39 @@ post: Id | null, rows: Rows, };
 /**
  * Each row replaces the one with its id. A table without changes is an empty list.
  */
-export type Rows = { project: Array<Project>, member: Array<Member>, post: Array<Post>, comment: Array<Comment>, work: Array<Work>, session: Array<Session>, };
+export type Rows = { project: Array<Project>, member: Array<Member>, post: Array<Post>, comment: Array<Comment>, work: Array<Work>, question: Array<Question>, session: Array<Session>, };
+
+/**
+ * The answer to `GET /find`: what fits best first, at most 50.
+ */
+export type Found = { post: Id, 
+/**
+ * The comment it was found in; `null`: the post's title, text or result.
+ */
+comment: Id | null, 
+/**
+ * The words around it, in one line of plain text.
+ */
+text: string, };
+
+/**
+ * The answer to `GET /engines`.
+ */
+export type EngineInfo = { engine: Engine, 
+/**
+ * `null`: it can be used; else what is missing, for the boss (not installed, not signed in).
+ */
+missing: string | null, 
+/**
+ * What a member's `model` can be, its own default first.
+ */
+models: Array<string>, };
+
+/**
+ * The answer to `POST /file`: something the boss or a member put into a text. A text names it as
+ * `quattro:file/ID`, in a Markdown image or link.
+ */
+export type File = { id: Id, name: string, size: number, };
 
 /**
  * What a member is doing this moment, in one line. Never stored; sent for the open post, once at the
@@ -263,12 +353,12 @@ export type Push = { "sync": Sync } | { "now": Now };
 /**
  * The body of `POST /do`. A request sent again with the same key does nothing and gets the first answer.
  */
-export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "post", project: Id, body: string, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, });
+export type Request = { key: string, } & ({ "do": "project", path: string, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, });
 
 /**
  * Who asks is told by the token, never by the request.
  */
-export type Act = { "do": "project", path: string, } | { "do": "post", project: Id, body: string, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, };
+export type Act = { "do": "project", path: string, } | { "do": "post", project: Id, body: string, origin: Origin | null, } | { "do": "join", post: Id, into: Id, } | { "do": "seen", post: Id, } | { "do": "stop", post: Id, work: Id | null, } | { "do": "resume", post: Id, } | { "do": "answer", question: Id, option: number | null, body: string | null, } | { "do": "ask", post: Id, work: Id | null, body: string, options: Array<string>, best: number | null, } | { "do": "withdraw", question: Id, } | { "do": "member", project: Id, member: Id | null, name: string, role: string, engine: Engine, model: string | null, } | { "do": "leave", member: Id, } | { "do": "say", post: Id, parent: Id | null, body: string, } | { "do": "title", post: Id, title: string, section: string | null, } | { "do": "solve", post: Id, result: string, title: string | null, section: string | null, body: string | null, } | { "do": "start", post: Id, title: string, body: string, owner: string, helpers: Array<string>, after: Array<Id>, } | { "do": "branch", work: Id, } | { "do": "done", work: Id, result: string, } | { "do": "merge", work: Id, } | { "do": "drop", work: Id, result: string, } | { "do": "hire", post: Id, name: string, role: string, stay: boolean, };
 
 /**
  * The answer to `POST /do`: status 200 with `Did`, any other status with `Refused`.

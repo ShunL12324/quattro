@@ -132,6 +132,7 @@ impl Thread {
                 format!("Owner: {owner}. Waits for piece {}.", first.join(", "))
             }
             WorkState::Doing => format!("Owner: {owner}. Not done yet."),
+            WorkState::Asking => format!("Owner: {owner}. Waits for an answer of the boss's."),
             WorkState::Review => format!("Owner: {owner}. To be merged: {}", w.result.as_deref().unwrap_or_default()),
             WorkState::Done => format!("Owner: {owner}. Done: {}", w.result.as_deref().unwrap_or_default()),
         };
@@ -292,6 +293,7 @@ mod tests {
             engine: Engine::Claude,
             model: None,
             role: role.map(Into::into),
+            left: false,
             post: Some(Id(1)),
         }
     }
@@ -329,6 +331,10 @@ mod tests {
                 body: "How long can it be?".into(),
                 author: None,
                 moderator: Id(7),
+                origin: None,
+                joined: None,
+                news: false,
+                seen_at: None,
                 state: PostState::Doing,
                 result: None,
                 last: None,

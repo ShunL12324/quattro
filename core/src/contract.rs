@@ -52,6 +52,8 @@ pub struct Member {
     pub role: Option<String>,
     /// The one post it is there for (its moderator, or a helper for the time); `null`: a standing member.
     pub post: Option<Id>,
+    /// It left the project: its words stay, nobody can call it.
+    pub left: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,11 +85,20 @@ pub struct Post {
     /// `null`: the boss.
     pub author: Option<Id>,
     pub moderator: Id,
+    /// Where it was split off.
+    pub origin: Option<Origin>,
+    /// The post it was joined to: that one goes on with it, this one is done.
+    pub joined: Option<Id>,
     pub state: PostState,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
-    /// The newest comment, in one line of plain text.
+    /// What tells the boss most, in one line of plain text: the question that waits for them, else the newest
+    /// comment that is neither a piece of work nor below one.
     pub last: Option<Line>,
+    /// Since the boss last looked, it was solved, stopped, or a member spoke to the boss in it.
+    pub news: bool,
+    /// When the boss last looked; `null`: never. What came later is new to them.
+    pub seen_at: Option<Ms>,
     /// Who works on it right now.
     pub working: Vec<Id>,
     /// How its pieces of work stand, in their order; empty: it was not split.
@@ -102,8 +113,22 @@ pub struct Post {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum PostState {
+    /// A question of its moderator's waits for the boss.
+    Asking,
+    /// Nobody goes on until the boss writes in it or lets it go on: the boss stopped it, a member failed twice,
+    /// 40 turns went by without the boss or a piece done, or nobody knew how to go on.
+    Halted,
     Doing,
     Done,
+}
+
+/// Where a post was split off: from a comment, or (`null`) from the post itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Origin {
+    pub post: Id,
+    pub comment: Option<Id>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -166,6 +191,8 @@ pub struct Work {
 pub enum WorkState {
     /// One of `after` is not done.
     Waiting,
+    /// A question about it waits for the boss.
+    Asking,
     Doing,
     /// Its owner is done; its branch waits for the moderator to merge it.
     Review,
@@ -191,6 +218,41 @@ pub struct Branch {
     /// The working folder its owner changes files in; `null`: gone, as the piece is done.
     pub folder: Option<String>,
     pub merged: bool,
+}
+
+/// A question to the boss: a comment of the moderator's, on the post or below a piece of work, that waits for an
+/// answer. Only what hangs on it waits; all else goes on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Question {
+    /// The id of the comment it is.
+    pub id: Id,
+    pub rev: Rev,
+    pub post: Id,
+    /// The piece of work it is about; `null`: the post.
+    pub work: Option<Id>,
+    /// What there is to choose from, two to four, a short line each; empty: it wants words.
+    pub options: Vec<String>,
+    /// The one the moderator would take: its place in `options`.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub best: Option<i64>,
+    pub state: QuestionState,
+    /// The one the boss took.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub picked: Option<i64>,
+    /// The boss's comment that answers it.
+    pub answer: Option<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum QuestionState {
+    Open,
+    Answered,
+    /// No longer asked: settled in another way, or the post was solved.
+    Withdrawn,
 }
 
 /// A member in a post.
@@ -284,7 +346,44 @@ pub struct Rows {
     pub post: Vec<Post>,
     pub comment: Vec<Comment>,
     pub work: Vec<Work>,
+    pub question: Vec<Question>,
     pub session: Vec<Session>,
+}
+
+/// The answer to `GET /find`: what fits best first, at most 50.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Found {
+    pub post: Id,
+    /// The comment it was found in; `null`: the post's title, text or result.
+    pub comment: Option<Id>,
+    /// The words around it, in one line of plain text.
+    pub text: String,
+}
+
+/// The answer to `GET /engines`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct EngineInfo {
+    pub engine: Engine,
+    /// `null`: it can be used; else what is missing, for the boss (not installed, not signed in).
+    pub missing: Option<String>,
+    /// What a member's `model` can be, its own default first.
+    pub models: Vec<String>,
+}
+
+/// The answer to `POST /file`: something the boss or a member put into a text. A text names it as
+/// `quattro:file/ID`, in a Markdown image or link.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct File {
+    pub id: Id,
+    pub name: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub size: i64,
 }
 
 /// What a member is doing this moment, in one line. Never stored; sent for the open post, once at the
@@ -325,8 +424,45 @@ pub struct Request {
 pub enum Act {
     /// Boss: a folder becomes a project (or is one already: its id). The id is the project's.
     Project { path: String },
-    /// Boss: a new post, which gets its own moderator. The id is the post's.
-    Post { project: Id, body: String },
+    /// A new post, which gets its own moderator. `origin`: it is split off there, and with an empty `body` its
+    /// text is that comment's. A moderator splits off only what the boss wrote in its own post. The id is the
+    /// post's.
+    Post { project: Id, body: String, origin: Option<Origin> },
+    /// Boss, or the post's moderator: it is about the same as `into`, which gets its text as a comment and
+    /// goes on with it. The id is that comment's.
+    Join { post: Id, into: Id },
+    /// Boss: looked at the post. The id is the post's.
+    Seen { post: Id },
+    /// Boss: its running turns end, and nobody goes on until the boss writes in it or lets it go on. With
+    /// `work`, only that piece's turn, and its owner is told so. The id is the post's.
+    Stop { post: Id, work: Option<Id> },
+    /// Boss: whoever stopped or failed in the post goes on. The id is the post's.
+    Resume { post: Id },
+    /// Boss: a comment that answers the question, with one of its options, with words, or both. Any answer to
+    /// that comment with `say` is one too. The id is the comment's.
+    Answer {
+        question: Id,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        option: Option<i64>,
+        body: Option<String>,
+    },
+    /// Moderator: a question to the boss. It takes the place of an open one about the same piece. The id is the
+    /// comment's.
+    Ask {
+        post: Id,
+        work: Option<Id>,
+        body: String,
+        options: Vec<String>,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        best: Option<i64>,
+    },
+    /// Moderator: no longer asked. The id is the question's.
+    Withdraw { question: Id },
+    /// Boss: a new standing member (`member` is `null`), or a change of one. The id is the member's.
+    Member { project: Id, member: Option<Id>, name: String, role: String, engine: Engine, model: Option<String> },
+    /// Boss: the member leaves; its running turns end and the moderators of its pieces are told. The id is the
+    /// member's.
+    Leave { member: Id },
     /// A comment. Who it wakes is in `contract/README.md`. The boss's in a solved post opens the post again.
     /// The id is the comment's.
     Say { post: Id, parent: Option<Id>, body: String },

@@ -7,6 +7,7 @@ import {
   type Member,
   type Post,
   type Project,
+  type Question,
   type Session,
   type Work,
 } from "@quattro/contract";
@@ -255,6 +256,16 @@ export function useWork(id: Id): Work | undefined {
     useCallback((cb) => store.subscribeRow("work", id, cb), [store, id]),
     () => store.getWork(id),
     () => store.getWork(id),
+  );
+}
+
+/** The question to the boss that the comment `id` is; `undefined`: an ordinary comment. */
+export function useQuestion(id: Id): Question | undefined {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => store.subscribeRow("question", id, cb), [store, id]),
+    () => store.getQuestion(id),
+    () => store.getQuestion(id),
   );
 }
 

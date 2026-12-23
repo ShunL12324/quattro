@@ -1,5 +1,5 @@
 // A stand-in for the core: the contract over a fixture kept in memory, with a moderator who answers
-// from a script: a text with 「拆」 or "split" is done as three pieces of work. `pnpm fake [home|post|empty] [--port 47700]`; tests import `serve`.
+// from a script: one with 「选」 or "choose" is asked back about, a text with 「拆」 or "split" is done as three pieces of work. `pnpm fake [home|post|empty] [--port 47700]`; tests import `serve`.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -17,6 +17,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   const now = new Map(); // session → what it is doing
   const clients = new Map(); // socket → its Watch
   const timers = new Set();
+  const files = [];
 
   // ---------------------------------------------------------------- rows
   const nextId = (table) => Math.max(0, ...rows[table].map((r) => r.id)) + 1;
@@ -46,6 +47,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         post: after("post", since),
         comment: inside("comment"),
         work: inside("work"),
+        question: inside("question"),
         session: inside("session"),
       },
     };
@@ -87,6 +89,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     });
   function moderate(post, parent, first) {
     const session = sessionOf(post, post.moderator);
+    if (/选|choose/i.test(first ? post.body : "")) return ask(post);
     if (/拆|split/i.test(first ? post.body : rows.comment.at(-1).body)) return split(post);
     later(1, () => {
       touch(session, { state: "working" });
@@ -112,6 +115,24 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     });
   }
 
+  /** Asks the boss, and is solved by the answer. */
+  function ask(post) {
+    later(1, () => {
+      const c = comment(post, post.moderator, null, "两种都行，选一种。我建议第一种，以后好改。");
+      const options = ["先做简单的", "一次做完整"];
+      const open = { state: "open", picked: null, answer: null };
+      insert("question", { id: c.id, post: post.id, work: null, options, best: 0, ...open });
+      touch(sessionOf(post, post.moderator), { state: "resting" });
+      touch(post, { state: "asking", news: true });
+      push();
+    });
+  }
+  function answered(question, said, picked) {
+    touch(question, { state: "answered", picked, answer: said.id });
+    const { work } = question;
+    if (work !== null) touch(find("work", work), { state: "doing" });
+  }
+
   /** Two pieces at the same time, a third after both, then solved. */
   function split(post) {
     const project = find("project", post.project);
@@ -126,6 +147,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         model: null,
         role: ["桌面端", "后台"][n],
         post: post.id,
+        left: false,
       });
     const works = [];
     const stand = () => ({
@@ -206,8 +228,12 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const sections = ["Feature", "Issue", "Design", "Discussion", "Question"];
       return rows.project.find((p) => p.path === path) ?? insert("project", { name, path, sections });
     },
-    post({ project, body, key }) {
+    post({ project, body, key, origin = null }) {
       find("project", project);
+      if (origin) {
+        const from = find("post", origin.post);
+        body = body.trim() || (origin.comment === null ? from.body : find("comment", origin.comment).body);
+      }
       text(body);
       const at = Date.now();
       const id = nextId("post");
@@ -219,6 +245,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         model: null,
         role: null,
         post: id,
+        left: false,
       });
       const post = insert("post", {
         key,
@@ -229,9 +256,13 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         body,
         author: null,
         moderator: moderator.id,
+        origin,
+        joined: null,
         state: "doing",
         result: null,
         last: null,
+        news: false,
+        seen_at: at,
         working: [],
         work: [],
         created_at: at,
@@ -244,12 +275,64 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       if (parent !== null && find("comment", parent).post !== id) refuse("invalid", "parent is in another post");
       const said = comment(post, null, parent, text(body), key);
-      touch(post, { state: "doing", result: null });
+      touch(post, { state: "doing", result: null, joined: null });
+      const question = rows.question.find((q) => q.id === parent && q.state === "open");
+      if (question) answered(question, said, null);
       moderate(post, said.id, false);
       return said;
     },
+    answer({ question: id, option, body, key }) {
+      const question = find("question", id);
+      if (question.state !== "open") refuse("conflict", "it is not asked any more");
+      const picked = option ?? null;
+      if (picked !== null && !question.options[picked]) refuse("invalid", `no option ${picked}`);
+      const said = acts.say({
+        post: question.post,
+        parent: id,
+        body: body?.trim() || (picked === null ? "" : question.options[picked]),
+        key,
+      });
+      touch(question, { picked });
+      return said;
+    },
+    join({ post: id, into }) {
+      const [post, other] = [find("post", id), find("post", into)];
+      if (id === into || other.joined !== null) refuse("invalid", "not into that one");
+      if (post.work.some((w) => w !== "done")) refuse("conflict", "it has pieces of work that are not done");
+      const said = comment(other, null, null, post.body);
+      touch(other, { state: "doing", result: null });
+      touch(post, { state: "done", joined: into, working: [] });
+      moderate(other, said.id, false);
+      return said;
+    },
+    seen: ({ post }) => touch(find("post", post), { news: false, seen_at: Date.now() }),
+    stop({ post: id }) {
+      const post = find("post", id);
+      for (const s of rows.session.filter((s) => s.post === id && s.state === "working")) {
+        touch(s, { state: "halted", work: null });
+        doing(s, null);
+      }
+      return touch(post, { state: "halted", working: [] });
+    },
+    resume({ post: id }) {
+      const post = find("post", id);
+      for (const s of rows.session.filter((s) => s.post === id && ["halted", "failed"].includes(s.state)))
+        touch(s, { state: "resting", error: null });
+      touch(post, { state: "doing" });
+      moderate(post, null, false);
+      return post;
+    },
+    member({ project, member, name, role, engine, model }) {
+      text(name);
+      const same = rows.member.some((m) => m.project === project && m.name === name && m.id !== member && !m.left);
+      if (same) refuse("invalid", `there is a ${name} already`);
+      const now = { name, role, engine, model };
+      if (member !== null) return touch(find("member", member), now);
+      return insert("member", { project, form: "ruffle", ...now, post: null, left: false });
+    },
+    leave: ({ member }) => touch(find("member", member), { left: true }),
   };
-  for (const members of ["title", "solve", "start", "branch", "done", "merge", "drop", "hire"])
+  for (const members of ["title", "solve", "ask", "withdraw", "start", "branch", "done", "merge", "drop", "hire"])
     acts[members] = () => refuse("not_allowed", "only a member of the post does this");
   function act(request) {
     if (!request.key) refuse("invalid", "no key");
@@ -273,6 +356,10 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     const { pathname, searchParams: q } = new URL(req.url, "http://fake");
     try {
       if (req.method === "OPTIONS") return reply(204);
+      if (req.method === "GET" && pathname.startsWith("/file/") && q.get("token") === token) {
+        const file = files[Number(pathname.slice(6)) - 1] ?? refuse("not_found", "no such file");
+        return res.writeHead(200, { ...headers, "content-type": "application/octet-stream" }).end(file.bytes);
+      }
       if (req.headers.authorization !== `Bearer ${token}`) refuse("unknown", "no such token");
       if (req.method === "GET" && pathname === "/health") return reply(200);
       if (req.method === "GET" && pathname === "/sync")
@@ -285,6 +372,33 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
             post_since: Number(q.get("post_since") ?? 0),
           }),
         );
+      if (req.method === "GET" && pathname === "/find") {
+        const [project, words] = [Number(q.get("project")), (q.get("q") ?? "").trim().toLowerCase()];
+        const has = (t) => !!t && t.toLowerCase().includes(words);
+        const posts = rows.post.filter((p) => p.project === project);
+        const found = [
+          ...posts
+            .filter((p) => has(p.title) || has(p.result) || has(p.body) || words === `#${p.n}`)
+            .map((p) => ({ post: p.id, comment: null, text: p.result ?? p.body.split("\n")[0] })),
+          ...rows.comment
+            .filter((c) => has(c.body) && posts.some((p) => p.id === c.post))
+            .map((c) => ({ post: c.post, comment: c.id, text: c.body.split("\n")[0] })),
+        ];
+        return reply(200, words ? found.slice(0, 50) : []);
+      }
+      if (req.method === "GET" && pathname === "/engines")
+        return reply(200, [
+          { engine: "claude", missing: null, models: ["opus", "sonnet", "haiku"] },
+          { engine: "codex", missing: "没有安装", models: [] },
+          { engine: "agy", missing: null, models: ["neon", "carbon"] },
+        ]);
+      if (req.method === "POST" && pathname === "/file") {
+        const parts = [];
+        for await (const part of req) parts.push(part);
+        const file = { id: files.length + 1, name: q.get("name") ?? "file", bytes: Buffer.concat(parts) };
+        files.push(file);
+        return reply(200, { id: file.id, name: file.name, size: file.bytes.length });
+      }
       if (req.method === "POST" && pathname === "/do") {
         let body = "";
         for await (const part of req) body += part;

@@ -366,6 +366,7 @@ fn member(r: &Row) -> rusqlite::Result<Member> {
         engine,
         model: r.get(6)?,
         role: r.get(8)?,
+        left: false,
         post: r.get(7)?,
     })
 }
@@ -423,6 +424,10 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         last: line(r, 14)?,
         working: ids(r.get(17)?),
         work: work.iter().flat_map(|w| w.split(',')).map(work_state).collect(),
+        origin: None,
+        joined: None,
+        news: false,
+        seen_at: None,
         created_at: r.get(12)?,
         active_at: r.get(13)?,
     })

@@ -3,6 +3,7 @@ import { type Stage } from "../src/index.ts";
 
 export const stageText: Record<Stage, string> = {
   waiting: "等待",
+  asking: "等你",
   doing: "进行中",
   review: "待合并",
   done: "已完成",

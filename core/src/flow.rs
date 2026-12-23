@@ -47,7 +47,7 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 only_boss(&me)?;
                 project(tx, path)?
             }
-            Act::Post { project, body } => {
+            Act::Post { project, body, origin: _ } => {
                 only_boss(&me)?;
                 new_post(tx, key, project.0, body)?
             }
@@ -60,6 +60,15 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 moderates(tx, &me, post.0)?;
                 solve(tx, key, me.as_ref(), post.0, (result, title.as_deref(), section.as_deref(), body.as_deref()))?
             }
+            Act::Join { .. }
+            | Act::Seen { .. }
+            | Act::Stop { .. }
+            | Act::Resume { .. }
+            | Act::Answer { .. }
+            | Act::Ask { .. }
+            | Act::Withdraw { .. }
+            | Act::Member { .. }
+            | Act::Leave { .. } => return Err(refuse(Refusal::Invalid, "this comes with step 3")),
             Act::Start { post, title, body, owner, helpers, after } => {
                 moderates(tx, &me, post.0)?;
                 start(tx, key, me.as_ref(), post.0, (title, body), (owner, helpers), after)?
@@ -484,7 +493,9 @@ mod tests {
         }
 
         fn post(&self) -> i64 {
-            self.boss("post", Act::Post { project: Id(self.project), body: "How long?\nmore".into() }).id.0
+            self.boss("post", Act::Post { project: Id(self.project), body: "How long?\nmore".into(), origin: None })
+                .id
+                .0
         }
 
         fn code(&self, who: Who, what: Act) -> Refusal {
@@ -562,7 +573,8 @@ mod tests {
     fn an_act_is_written_whole_or_not_at_all() {
         let b = bench();
         let before = b.see(0).rev;
-        let did = b.boss("post", Act::Post { project: Id(b.project), body: "**How** long?\nmore".into() });
+        let did =
+            b.boss("post", Act::Post { project: Id(b.project), body: "**How** long?\nmore".into(), origin: None });
         assert_eq!(did.rev, Rev(before.0 + 1));
         let all = b.see(did.id.0);
         let post = &all.rows.post[0];
@@ -604,7 +616,7 @@ mod tests {
         let b = bench();
         let post = b.post();
         let mine = Who::Session(b.see(post).rows.session[0].id.0);
-        let second = b.boss("p2", Act::Post { project: Id(b.project), body: "Another".into() }).id;
+        let second = b.boss("p2", Act::Post { project: Id(b.project), body: "Another".into(), origin: None }).id;
         let title = |title: &str, section: Option<&str>| Act::Title {
             post: Id(post),
             title: title.into(),
@@ -614,7 +626,10 @@ mod tests {
         assert_eq!(b.code(Who::Boss, solve(post, "r")), Refusal::NotAllowed);
         assert_eq!(b.code(mine, solve(second.0, "r")), Refusal::NotAllowed);
         assert_eq!(b.code(mine, say(second.0, None, "hi")), Refusal::NotAllowed);
-        assert_eq!(b.code(mine, Act::Post { project: Id(b.project), body: "x".into() }), Refusal::NotAllowed);
+        assert_eq!(
+            b.code(mine, Act::Post { project: Id(b.project), body: "x".into(), origin: None }),
+            Refusal::NotAllowed
+        );
         assert_eq!(b.code(mine, title("t", Some("nowhere"))), Refusal::Invalid);
         assert_eq!(b.code(Who::Boss, say(99, None, "hi")), Refusal::NotFound);
         assert_eq!(b.code(Who::Boss, say(post, Some(99), "hi")), Refusal::NotFound);
@@ -929,7 +944,7 @@ mod tests {
     fn a_standing_member_is_brought_in_by_its_name() {
         let s = split();
         s.rest();
-        let other = s.b.boss("p2", Act::Post { project: Id(s.b.project), body: "Another".into() }).id.0;
+        let other = s.b.boss("p2", Act::Post { project: Id(s.b.project), body: "Another".into(), origin: None }).id.0;
         let named = s.b.boss("s2", say(other, None, "@kai @rex look")).id.0;
         let rows = s.b.see(other).rows;
         // (rex is there for the first post only)

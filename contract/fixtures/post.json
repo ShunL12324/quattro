@@ -1,6 +1,6 @@
 {
   "db": "fixture",
-  "rev": 46,
+  "rev": 49,
   "reset": true,
   "post": 1,
   "rows": {
@@ -29,7 +29,8 @@
         "engine": "claude",
         "model": null,
         "role": "后台",
-        "post": null
+        "post": null,
+        "left": false
       },
       {
         "id": 2,
@@ -40,7 +41,8 @@
         "engine": "claude",
         "model": null,
         "role": "桌面端",
-        "post": null
+        "post": null,
+        "left": false
       },
       {
         "id": 3,
@@ -51,7 +53,8 @@
         "engine": "claude",
         "model": null,
         "role": "界面设计",
-        "post": null
+        "post": null,
+        "left": false
       },
       {
         "id": 4,
@@ -62,7 +65,8 @@
         "engine": "claude",
         "model": null,
         "role": "设计套件",
-        "post": null
+        "post": null,
+        "left": false
       },
       {
         "id": 5,
@@ -73,7 +77,8 @@
         "engine": "claude",
         "model": null,
         "role": "评审",
-        "post": null
+        "post": null,
+        "left": false
       },
       {
         "id": 6,
@@ -84,7 +89,8 @@
         "engine": "claude",
         "model": null,
         "role": "验收",
-        "post": null
+        "post": null,
+        "left": false
       },
       {
         "id": 7,
@@ -95,7 +101,8 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 1
+        "post": 1,
+        "left": false
       },
       {
         "id": 8,
@@ -106,7 +113,8 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 2
+        "post": 2,
+        "left": false
       },
       {
         "id": 9,
@@ -117,7 +125,8 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 3
+        "post": 3,
+        "left": false
       },
       {
         "id": 10,
@@ -128,7 +137,8 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 4
+        "post": 4,
+        "left": false
       },
       {
         "id": 11,
@@ -139,7 +149,8 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 5
+        "post": 5,
+        "left": false
       },
       {
         "id": 12,
@@ -150,7 +161,8 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 6
+        "post": 6,
+        "left": false
       },
       {
         "id": 13,
@@ -161,7 +173,8 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 7
+        "post": 7,
+        "left": false
       },
       {
         "id": 14,
@@ -172,7 +185,20 @@
         "engine": "claude",
         "model": null,
         "role": null,
-        "post": 8
+        "post": 8,
+        "left": false
+      },
+      {
+        "id": 15,
+        "rev": 47,
+        "project": 1,
+        "name": "sage",
+        "form": "petals",
+        "engine": "claude",
+        "model": null,
+        "role": null,
+        "post": 9,
+        "left": false
       }
     ],
     "post": [
@@ -187,12 +213,16 @@
         "body": "在外面常要看 Mac 上的项目进展，现在微信只能收到这台电脑的消息。希望：\n\n- 两台电脑的消息都能收到，看得出是哪台发的\n- 直接在微信里回复，不用先回到电脑前",
         "author": null,
         "moderator": 7,
-        "state": "doing",
+        "origin": null,
+        "joined": null,
+        "state": "asking",
         "result": null,
         "last": {
           "by": 7,
-          "text": "选哪种回复方式：写编号，还是先切换电脑？"
+          "text": "两种都能做，选一种就行。我建议 A，每条都写明发给谁，不会发错。"
         },
+        "news": true,
+        "seen_at": 1798010400000,
         "working": [
           4,
           5
@@ -200,7 +230,7 @@
         "work": [
           "done",
           "done",
-          "doing",
+          "asking",
           "doing",
           "waiting"
         ],
@@ -218,16 +248,20 @@
         "body": "搜索结果点进去，跳到了错误的位置",
         "author": null,
         "moderator": 8,
-        "state": "doing",
+        "origin": null,
+        "joined": null,
+        "state": "asking",
         "result": null,
         "last": {
           "by": 8,
           "text": "当时搜的是哪个词？照描述试了几次，没有遇到"
         },
+        "news": false,
+        "seen_at": 1798010400000,
         "working": [],
         "work": [
           "done",
-          "doing",
+          "asking",
           "waiting"
         ],
         "created_at": 1798006620000,
@@ -244,12 +278,16 @@
         "body": "复杂表格里，代码和长链接会压住旁边的列",
         "author": null,
         "moderator": 9,
+        "origin": null,
+        "joined": null,
         "state": "doing",
         "result": null,
         "last": {
           "by": 2,
           "text": "聊天里修好了，知识文档还在改"
         },
+        "news": false,
+        "seen_at": 1798010400000,
         "working": [
           2,
           3
@@ -274,12 +312,16 @@
         "body": "成员开始工作和空闲时，过渡再平滑一些",
         "author": null,
         "moderator": 10,
+        "origin": null,
+        "joined": null,
         "state": "doing",
         "result": null,
         "last": {
           "by": 3,
           "text": "行高和文字合成了一段动画，正在调时长"
         },
+        "news": false,
+        "seen_at": 1798010400000,
         "working": [
           3
         ],
@@ -302,12 +344,16 @@
         "body": "任务完成后，要不要自动清理临时文件",
         "author": null,
         "moderator": 11,
+        "origin": null,
+        "joined": null,
         "state": "doing",
         "result": null,
         "last": {
           "by": 6,
           "text": "大文件多半是构建产物，截图占得很少"
         },
+        "news": false,
+        "seen_at": 1798010400000,
         "working": [
           6,
           1
@@ -330,15 +376,17 @@
         "body": "安装包再小一些",
         "author": null,
         "moderator": 12,
-        "state": "doing",
+        "origin": null,
+        "joined": null,
+        "state": "halted",
         "result": null,
         "last": {
-          "by": 1,
+          "by": 12,
           "text": "字体占了 38 MB，正在试只带常用字"
         },
-        "working": [
-          1
-        ],
+        "news": false,
+        "seen_at": 1798010400000,
+        "working": [],
         "work": [
           "doing",
           "waiting",
@@ -358,12 +406,16 @@
         "body": "微信一条消息最长能发多少字？",
         "author": null,
         "moderator": 13,
+        "origin": null,
+        "joined": null,
         "state": "done",
         "result": "约 2000 字，更长的会自动分成几条",
         "last": {
           "by": 13,
           "text": "约 2000 字，更长的会自动分成几条"
         },
+        "news": true,
+        "seen_at": 1798010400000,
         "working": [],
         "work": [],
         "created_at": 1798005600000,
@@ -380,12 +432,16 @@
         "body": "提交号和分支名可以直接打开 GitHub",
         "author": null,
         "moderator": 14,
+        "origin": null,
+        "joined": null,
         "state": "done",
         "result": "支持 GitHub 和 GitLab，没推送的分支不加链接",
         "last": {
           "by": 1,
           "text": "支持 GitHub 和 GitLab，没推送的分支不加链接"
         },
+        "news": false,
+        "seen_at": 1798010400000,
         "working": [],
         "work": [
           "done",
@@ -395,6 +451,37 @@
         ],
         "created_at": 1797931800000,
         "active_at": 1797937200000
+      },
+      {
+        "id": 9,
+        "rev": 48,
+        "key": "p9",
+        "project": 1,
+        "n": 113,
+        "title": "发错电脑的消息能不能撤回",
+        "section": "Question",
+        "body": "B 容易忘了切回来，昨天就有 3 条发错了电脑。",
+        "author": null,
+        "moderator": 15,
+        "origin": {
+          "post": 1,
+          "comment": 5
+        },
+        "joined": null,
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 15,
+          "text": "微信允许两分钟内撤回，正在试"
+        },
+        "news": false,
+        "seen_at": null,
+        "working": [
+          15
+        ],
+        "work": [],
+        "created_at": 1798010700000,
+        "active_at": 1798012200000
       }
     ],
     "comment": [
@@ -582,7 +669,7 @@
           1
         ],
         "after": [],
-        "state": "doing",
+        "state": "asking",
         "result": null,
         "last": {
           "by": 7,
@@ -631,6 +718,22 @@
         "result": null,
         "last": null,
         "branch": null
+      }
+    ],
+    "question": [
+      {
+        "id": 6,
+        "rev": 49,
+        "post": 1,
+        "work": 3,
+        "options": [
+          "回复时写编号",
+          "先切换到那台电脑"
+        ],
+        "best": 0,
+        "state": "open",
+        "picked": null,
+        "answer": null
       }
     ],
     "session": [

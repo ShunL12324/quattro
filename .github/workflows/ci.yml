@@ -1,6 +1,7 @@
 # Quattro Next: checks only what a push touches, each job skipped when its files did not change. A newer
 # push to the same branch cancels the run still going. The app before it (crates/, apps/) is checked on
-# the `stable` branch, which has its own copy of this file.
+# the `stable` branch, which has its own copy of this file. A Mac is rarely free: its jobs run only when
+# started by hand (`gh workflow run ci.yml`), before a version goes to anybody.
 name: CI
 
 on:
@@ -8,6 +9,7 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -56,11 +58,11 @@ jobs:
 
   core:
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.core == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-latest"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -75,11 +77,11 @@ jobs:
 
   shell:
     needs: changes
-    if: needs.changes.outputs.shell == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.shell == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-latest"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5

@@ -57,12 +57,18 @@ export function Said(p: {
   pending?: boolean;
   failed?: { why: string; retryLabel: string; onRetry: () => void };
   reply?: { label: string; onClick: () => void };
+  /** The other thing to do with a comment: make it a post of its own. */
+  split?: { label: string; onClick: () => void };
+  /** Came since the boss last looked. */
+  fresh?: boolean;
+  /** Below the text: an `Ask`, `PostLink` parts. */
+  extra?: ReactNode;
   children: ReactNode;
   replies?: ReactNode;
 }) {
   return (
     <li className="said">
-      <article id={p.id} data-lit={p.lit} data-pending={p.pending} data-now={!!p.now}>
+      <article id={p.id} data-lit={p.lit} data-pending={p.pending} data-now={!!p.now} data-fresh={p.fresh}>
         <Avatar face={p.face} size={28} />
         <div>
           <header>
@@ -77,9 +83,11 @@ export function Said(p: {
             <time className="clip" title={p.time}>
               {p.time}
             </time>
+            {p.split && <Button onClick={p.split.onClick}>{p.split.label}</Button>}
             {p.reply && <Button onClick={p.reply.onClick}>{p.reply.label}</Button>}
           </header>
           {p.children}
+          {p.extra}
           {p.now && <footer>{p.now}</footer>}
           {p.failed && (
             <p role="alert">
