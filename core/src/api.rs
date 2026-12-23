@@ -1,4 +1,5 @@
-//! The core over HTTP, as contract/README.md says; `/hook` and `/read` are for its own sessions.
+//! The core over HTTP, as contract/README.md says; `/hook`, `/read` and `/folder` are for its
+//! own sessions.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -30,6 +31,7 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/quit", post(quit))
         .route("/hook", post(hook))
         .route("/read", post(read))
+        .route("/folder", post(folder))
         .fallback(async || refuse(Refusal::NotFound, "nothing here"))
         // any page may ask: the token is what protects it
         .layer(CorsLayer::permissive())
@@ -110,14 +112,37 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     let who = who(&core, bearer(&headers))?;
     let bad = |e: serde_json::Error| refuse(Refusal::Invalid, format!("not a request: {e}"));
     let mut request: serde_json::Value = serde_json::from_slice(&body).map_err(bad)?;
-    // a member's commands leave the post out: its token says which
+    // a member's commands leave out the post, and an owner's its piece: the token and the run say which
     if let (Who::Session(id), Some(fields)) = (who, request.as_object_mut())
         && let Some(session) = core.store.write(|tx| tx.session(id))?
     {
         fields.entry("post").or_insert(session.post.into());
+        let does = fields.get("do").and_then(|d| d.as_str());
+        if matches!(does, Some("branch" | "done")) && !fields.contains_key("work") {
+            fields.insert("work".into(), its_piece(&core, id)?.into());
+        }
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
-    Ok(json(StatusCode::OK, &flow::act(&core.store, who, &request)?))
+    let did = match request.act {
+        Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } => {
+            tokio::task::spawn_blocking(move || core.pieces.act(&core.store, who, &request))
+                .await
+                .map_err(|e| Error::Broken(e.into()))??
+        }
+        _ => flow::act(&core.store, who, &request)?,
+    };
+    Ok(json(StatusCode::OK, &did))
+}
+
+fn its_piece(core: &Core, session: i64) -> Result<i64, Error> {
+    core.store.write(|tx| flow::its_piece(tx, session))
+}
+
+/// Where the owner changes files for the piece its run is about.
+async fn folder(State(core): App, headers: HeaderMap) -> Answer {
+    let work = its_piece(&core, member(&core, &headers)?)?;
+    let folder = core.store.write(|tx| tx.tree(work))?.and_then(|t| t.folder);
+    Ok(folder.ok_or_else(|| refuse(Refusal::NotFound, "the piece has no folder"))?.into_response())
 }
 
 /// The app asks whether the core is there.
@@ -152,7 +177,7 @@ async fn read(State(core): App, headers: HeaderMap) -> Answer {
     let text = core.store.write(|tx| -> anyhow::Result<_> {
         let info = tx.session(session)?.ok_or_else(|| anyhow::anyhow!("this session is over"))?;
         flow::take(tx, session)?;
-        Ok(run::thread(tx, info.post)?.whole())
+        Ok(run::thread(tx, &info, None)?.whole())
     });
     Ok(text.map_err(Error::Broken)?.into_response())
 }

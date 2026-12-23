@@ -63,6 +63,7 @@ const HomePostRow = memo(function HomePostRow({
         : undefined;
 
   const working = post.working.map((id) => memberFace(memberById.get(id), "work"));
+  const work = post.work.length > 0 ? { stages: post.work, label: t.work.beadsLabel(post.work) } : undefined;
 
   return (
     <PostRow
@@ -71,6 +72,7 @@ const HomePostRow = memo(function HomePostRow({
       by={by}
       line={line}
       working={working}
+      work={work}
       section={post.section ? t.sectionName(post.section) : undefined}
       time={t.formatTime(post.active_at)}
       tone={isDone ? "done" : "doing"}

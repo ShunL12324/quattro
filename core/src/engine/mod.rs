@@ -54,6 +54,8 @@ pub enum Incoming {
     More { wakes: Vec<i64>, text: String },
     /// What the engine posted to `/hook`.
     Hook(Value),
+    /// The run is not wanted any more: it ends now, and well.
+    Stop,
 }
 
 #[derive(Clone, Debug, PartialEq)]

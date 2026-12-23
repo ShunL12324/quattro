@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Comment, Post as PostRow, Request as CoreRequest, Sync } from "@quattro/contract";
+import type { Comment, Post as PostRow, Request as CoreRequest, Sync, Work } from "@quattro/contract";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import postFixture from "../../../contract/fixtures/post.json";
 import { Connection } from "../connection.ts";
 import { clearDraft, postDraftKey, replyDraftKey, startDraftKey } from "../drafts.ts";
-import { bossFace, getText, RuntimeProvider, Store } from "../hooks.tsx";
+import { bossFace, getText, openPost, RuntimeProvider, Store } from "../hooks.tsx";
+import { _resetRouteForTests } from "../route.ts";
 import { Home } from "./Home.tsx";
 import { Post } from "./Post.tsx";
 
@@ -59,7 +60,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         project: req.project,
         n,
         title: req.body.trim().split("\n")[0],
-        section: "提问",
+        section: "Question",
         body: req.body,
         author: null,
         moderator: 13,
@@ -148,7 +149,7 @@ describe("Home and Post pages", () => {
     document.body.appendChild(host);
     root = createRoot(host);
     localStorage.clear();
-    window.history.replaceState(null, "", "/1");
+    _resetRouteForTests({ page: "home", project: 1 });
   });
 
   afterEach(async () => {
@@ -158,7 +159,7 @@ describe("Home and Post pages", () => {
     host.remove();
   });
 
-  it("renders Home groups (进行中 / 已解决), moderator lights, working faces, and solved 'more' fold", async () => {
+  it("renders Home groups (进行中 / 已解决), moderator lights, working faces, beads, and solved 'more' fold", async () => {
     const store = new Store();
     const base = structuredClone(postFixture) as Sync;
     for (let i = 0; i < 10; i++) {
@@ -170,7 +171,7 @@ describe("Home and Post pages", () => {
         project: 1,
         n: 200 + i,
         title: `已解决的旧帖 ${i + 1}`,
-        section: "功能",
+        section: "Feature",
         body: `旧帖正文 ${i + 1}`,
         author: null,
         moderator: 13,
@@ -214,6 +215,25 @@ describe("Home and Post pages", () => {
     expect(withWorking.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("work");
     expect(withoutWorking.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("rest");
 
+    // Progress beads appear for split posts (#112 has 5 beads: done, done, doing, doing, waiting) and are omitted for unsplit posts (#110)
+    const post112Row = doingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"))!;
+    const beads112 = [...post112Row.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"));
+    expect(beads112).toEqual(["done", "done", "asking", "doing", "waiting"]);
+    expect(post112Row.querySelector(".beads")?.getAttribute("aria-label")).toBe(
+      getText().work.beadsLabel(["done", "done", "asking", "doing", "waiting"]),
+    );
+
+    const doneRows = [...doneGroup!.querySelectorAll("button[data-tone='done']")];
+    const post110Row = doneRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"))!;
+    const post98Row = doneRows.find((el) => el.textContent?.includes("提交号和分支名可以直接打开 GitHub"))!;
+    expect(post110Row.querySelector(".beads")).toBeNull();
+    expect([...post98Row.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"))).toEqual([
+      "done",
+      "done",
+      "done",
+      "done",
+    ]);
+
     // Clicking "more" reveals all 12 done posts
     const moreBtn = doneGroup!.querySelector('button[data-tone="plain"]') as HTMLButtonElement;
     expect(moreBtn).not.toBeNull();
@@ -242,7 +262,6 @@ describe("Home and Post pages", () => {
       setTextareaValue(ta, "新版帖子测试问题");
     });
 
-    // Shift+Enter and IME composition must NOT send
     await act(async () => {
       ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true }));
       ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
@@ -250,7 +269,6 @@ describe("Home and Post pages", () => {
     expect(sent.length).toBe(0);
     expect(ta.value).toBe("新版帖子测试问题");
 
-    // Plain Enter sends; first call is refused and shows error row in 进行中
     await act(async () => {
       ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
@@ -259,7 +277,6 @@ describe("Home and Post pages", () => {
     const failedRow = host.querySelector('section[data-tone="doing"] button[data-tone="doing"]') as HTMLButtonElement;
     expect(failedRow.textContent).toContain(t.post.retry);
 
-    // Clicking the failed row retries with the same key and succeeds as solved
     await act(async () => {
       failedRow.click();
     });
@@ -268,17 +285,18 @@ describe("Home and Post pages", () => {
     expect(sent[0].key).toBe(sent[1].key);
   });
 
-  it("renders Post tree, @mentions, sidebar, live now line, inline reply (Escape & Enter), and #c<id> jump highlight", async () => {
+  it("renders Post #112 pieces (folded & open), sidebar Steps + Change, piece reply writer, and inline reply", async () => {
     const store = new Store();
     store.applySync(structuredClone(postFixture) as Sync);
     const { connection, sent } = createMockTransport(store);
     clearDraft(postDraftKey(1));
+    clearDraft(replyDraftKey(1, 7));
     clearDraft(replyDraftKey(1, 4));
 
     await act(async () => {
       root.render(
         <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
-          <Post projectId={1} postN={112} commentId={9} />
+          <Post projectId={1} postN={112} commentId={null} />
         </RuntimeProvider>,
       );
     });
@@ -287,50 +305,408 @@ describe("Home and Post pages", () => {
     });
 
     const t = getText();
-    // Header, Markdown @boss -> @<boss>, nested tree #c1..#c12, and live now on stella's leaf comment #c12
     expect(host.querySelector("h1")?.textContent).toBe("微信也能看到远程电脑");
-    expect(host.querySelector("#c6 [data-you='true']")?.textContent).toBe(`@${t.boss}`);
+
+    // 5 pieces in order: only #7 is open initially (boss wrote #9 in it); #1, #2, #3, #13 are folded
+    const workEls = [...host.querySelectorAll("section.work")];
+    expect(workEls.length).toBe(5);
+    expect(workEls.map((el) => el.getAttribute("data-open"))).toEqual(["false", "false", "false", "true", "false"]);
+    expect(workEls.map((el) => el.getAttribute("data-stage"))).toEqual(["done", "done", "asking", "doing", "waiting"]);
+    // Folded pieces render nothing inside
+    expect(host.querySelector("#c1")).toBeNull();
+    expect(host.querySelector("#c3")).toBeNull();
+    expect(host.querySelector("#c6")).toBeNull();
+    // Open piece #7 renders its tree & live now on stella's leaf #12
+    expect(host.querySelector("#c7")).not.toBeNull();
     expect(host.querySelector("#c12")?.textContent).toContain("正在改设置里的提示");
+    // Waiting piece #13 lists the titles it waits for
+    expect(workEls[4].textContent).toContain("回复时怎么指定电脑");
+    expect(workEls[4].textContent).toContain("两台电脑重名怎么办");
+    // Owner lights: done -> done, working on piece -> work, waiting/resting -> rest
+    expect(workEls[0].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("done");
+    expect(workEls[2].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("rest");
+    expect(workEls[3].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("work");
+    expect(workEls[4].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("rest");
 
-    // Next frame highlights #c9
-    await waitFor(() => host.querySelector("#c9")?.getAttribute("data-lit") === "true");
-
-    // Sidebar lists moderator vic + working stella with live now
+    // Sidebar has people, 5 progress Steps, and total Changes (9 files +286 −41)
     const aside = host.querySelector("aside")!;
     expect(aside.textContent).toContain("vic");
     expect(aside.textContent).toContain(t.moderator);
     expect(aside.textContent).toContain("正在改设置里的提示");
+    expect(aside.textContent).toContain(t.post.progress);
+    expect(aside.querySelectorAll("button.step").length).toBe(5);
+    expect(aside.textContent).toContain(t.post.changes);
+    expect(aside.textContent).toContain(t.work.files(9));
+    expect(aside.textContent).toContain("+286");
+    expect(aside.textContent).toContain("−41");
 
-    // Click reply on #c4, press Escape -> closes inline writer
+    // Reply directly to open piece #7 via its reply Writer (answers comment #7)
+    const work7Ta = workEls[3].querySelector('[data-writer="reply"] textarea') as HTMLTextAreaElement;
+    expect(work7Ta).not.toBeNull();
+    await act(async () => {
+      setTextareaValue(work7Ta, "编号规则就按这个定");
+    });
+    await act(async () => {
+      work7Ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await waitFor(() =>
+      store.getChildCommentIds(1, 7).some((id) => store.getComment(id)?.body === "编号规则就按这个定"),
+    );
+    expect(sent[0]).toMatchObject({ do: "say", post: 1, parent: 7, body: "编号规则就按这个定" });
+
+    // Click folded piece #3 to open it, check @boss mention in #c6, then test inline reply on #c4
+    await act(async () => {
+      (workEls[2].querySelector("button") as HTMLButtonElement).click();
+    });
+    expect(workEls[2].getAttribute("data-open")).toBe("true");
+    expect(host.querySelector("#c6 [data-you='true']")?.textContent).toBe(`@${t.boss}`);
+
     const replyBtn = host.querySelector("#c4 button") as HTMLButtonElement;
     await act(async () => {
       replyBtn.click();
     });
-    const replyTa = host.querySelector('[data-writer="reply"] textarea') as HTMLTextAreaElement;
-    expect(replyTa).not.toBeNull();
+    const inlineTa = host.querySelector('#c4 ~ ul [data-writer="reply"] textarea') as HTMLTextAreaElement;
+    expect(inlineTa).not.toBeNull();
     await act(async () => {
-      replyTa.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      inlineTa.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(host.querySelector('[data-writer="reply"]')).toBeNull();
+    expect(host.querySelector('#c4 ~ ul [data-writer="reply"]')).toBeNull();
 
-    // Re-open reply on #c4 and send via Enter
     await act(async () => {
       replyBtn.click();
     });
-    const replyTa2 = host.querySelector('[data-writer="reply"] textarea') as HTMLTextAreaElement;
+    const inlineTa2 = host.querySelector('#c4 ~ ul [data-writer="reply"] textarea') as HTMLTextAreaElement;
     await act(async () => {
-      setTextareaValue(replyTa2, "我支持方案 A");
+      setTextareaValue(inlineTa2, "我支持方案 A");
     });
     await act(async () => {
-      replyTa2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      inlineTa2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
-    expect(host.querySelector('[data-writer="reply"]')).toBeNull();
-
     await waitFor(() => store.getChildCommentIds(1, 4).some((id) => store.getComment(id)?.body === "我支持方案 A"));
-    expect(sent[0]).toMatchObject({ do: "say", post: 1, parent: 4, body: "我支持方案 A" });
+    expect(sent[1]).toMatchObject({ do: "say", post: 1, parent: 4, body: "我支持方案 A" });
   });
 
-  it("folds a 600-comment post initially and unfolds ancestor chain when jumping to an old #c<id>", async () => {
+  it("opens a folded piece on `#c<id>` jump, scrolls and lights once, allows folding again, and re-lights on re-jump", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection } = createMockTransport(store);
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+
+    try {
+      // Jump directly to #c4 inside folded piece #3
+      _resetRouteForTests({ page: "post", project: 1, postN: 112, comment: 4 });
+      await act(async () => {
+        root.render(
+          <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+            <Post projectId={1} postN={112} commentId={4} />
+          </RuntimeProvider>,
+        );
+      });
+
+      const workEls = [...host.querySelectorAll("section.work")];
+      expect(workEls[2].getAttribute("data-open")).toBe("true");
+      expect(host.querySelector("#c4")).not.toBeNull();
+      await waitFor(() => host.querySelector("#c4")?.getAttribute("data-lit") === "true");
+      const callsAfterFirst = scrollSpy.mock.calls.length;
+      expect(callsAfterFirst).toBeGreaterThan(0);
+
+      // Clicking piece #3 header folds it even though URL still has #c4
+      await act(async () => {
+        (workEls[2].querySelector("button") as HTMLButtonElement).click();
+      });
+      expect(workEls[2].getAttribute("data-open")).toBe("false");
+      expect(host.querySelector("#c4")).toBeNull();
+
+      // Re-jumping to the same #c4 unfolds piece #3 again, scrolls, and re-lights #c4
+      await act(async () => {
+        openPost(1, 112, 4);
+      });
+      expect(workEls[2].getAttribute("data-open")).toBe("true");
+      expect(host.querySelector("#c4")).not.toBeNull();
+      await waitFor(() => host.querySelector("#c4")?.getAttribute("data-lit") === "true");
+      expect(scrollSpy.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("interleaves pieces of work and consecutive ordinary comments in id order", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.comment = [
+      { id: 1, rev: 10, key: "o1", post: 1, parent: null, author: 7, body: "普通评论 1", created_at: 1798005800000 },
+      { id: 2, rev: 11, key: "w2", post: 1, parent: null, author: 7, body: "事情 2 说明", created_at: 1798005810000 },
+      { id: 3, rev: 12, key: "o3", post: 1, parent: null, author: null, body: "普通评论 3", created_at: 1798005820000 },
+      { id: 4, rev: 13, key: "o4", post: 1, parent: null, author: 7, body: "普通评论 4", created_at: 1798005830000 },
+      { id: 5, rev: 14, key: "w5", post: 1, parent: null, author: 7, body: "事情 5 说明", created_at: 1798005840000 },
+    ];
+    sync.rows.work = [
+      {
+        id: 2,
+        rev: 15,
+        post: 1,
+        title: "事情二",
+        owner: 1,
+        helpers: [],
+        after: [],
+        state: "done",
+        result: "做完了",
+        last: null,
+        branch: null,
+      },
+      {
+        id: 5,
+        rev: 16,
+        post: 1,
+        title: "事情五",
+        owner: 2,
+        helpers: [],
+        after: [],
+        state: "doing",
+        result: null,
+        last: null,
+        branch: null,
+      },
+    ];
+    sync.rows.post[0].work = ["done", "doing"];
+    sync.rev = 20;
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    // Direct children of article after <header> and before end <Writer>: Tree([#1]), Work(#2), Tree([#3, #4]), Work(#5)
+    const articleChildren = [...host.querySelectorAll("[data-post] > article > :not(header):not([data-writer])")];
+    expect(articleChildren.map((el) => el.tagName)).toEqual(["UL", "SECTION", "UL", "SECTION"]);
+    expect([...articleChildren[0].querySelectorAll(":scope > li > article")].map((el) => el.id)).toEqual(["c1"]);
+    expect(articleChildren[1].getAttribute("data-open")).toBe("false");
+    expect([...articleChildren[2].querySelectorAll(":scope > li > article")].map((el) => el.id)).toEqual(["c3", "c4"]);
+    // Piece #5 is the only not-done piece -> opens automatically
+    expect(articleChildren[3].getAttribute("data-open")).toBe("true");
+    expect(articleChildren[3].querySelector("#c5")).not.toBeNull();
+  });
+
+  it("hides PostHead title while the body begins with it (including … truncation) and shows it once renamed", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    const longBody = "在外面常要看两台电脑的项目进展，希望微信能直接收到并且按编号回复，不用回到电脑前操作。".repeat(4);
+    sync.rows.post[1] = {
+      ...sync.rows.post[1],
+      title: `${longBody.slice(0, 120)}…`,
+      body: longBody,
+    };
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={109} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    expect(host.querySelector("[data-post] h1")).toBeNull();
+    expect(host.querySelector("[data-prose]")?.textContent).toContain(longBody.slice(0, 40));
+
+    // Once the moderator sets a separate title, <h1> renders
+    const post109 = store.getPost(2)!;
+    await act(async () => {
+      store.applySync({
+        db: "fixture",
+        rev: 99,
+        reset: false,
+        post: 2,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...post109, rev: 99, title: "修复搜索跳转偏差" }],
+          comment: [],
+          work: [],
+          session: [],
+          question: [],
+        },
+      });
+    });
+    expect(host.querySelector("[data-post] h1")?.textContent).toBe("修复搜索跳转偏差");
+  });
+
+  it("keeps newly split pieces folded when the post was opened before splitting", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.post[0] = { ...sync.rows.post[0], work: [] };
+    sync.rows.comment = [];
+    sync.rows.work = [];
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    expect(host.querySelectorAll("section.work").length).toBe(0);
+
+    // Moderator splits out the first piece while the post is already open: must stay folded (not auto-open)
+    const post1 = store.getPost(1)!;
+    await act(async () => {
+      store.applySync({
+        db: "fixture",
+        rev: 60,
+        reset: false,
+        post: 1,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...post1, rev: 60, work: ["doing"] }],
+          comment: [
+            {
+              id: 21,
+              rev: 60,
+              key: "split-1",
+              post: 1,
+              parent: null,
+              author: 7,
+              body: "@kai 先做后台",
+              created_at: 1798014000000,
+            },
+          ],
+          work: [
+            {
+              id: 21,
+              rev: 60,
+              post: 1,
+              title: "后台部分",
+              owner: 1,
+              helpers: [],
+              after: [],
+              state: "doing",
+              result: null,
+              last: null,
+              branch: null,
+            },
+          ],
+          session: [],
+          question: [],
+        },
+      });
+    });
+    const works = [...host.querySelectorAll("section.work")];
+    expect(works.length).toBe(1);
+    expect(works[0].getAttribute("data-open")).toBe("false");
+    expect(host.querySelector("#c21")).toBeNull();
+  });
+
+  it("shows halted session status in the sidebar people list", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.session[0] = { ...sync.rows.session[0], state: "halted" };
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    expect(host.querySelector("aside")?.textContent).toContain(getText().post.halted);
+  });
+
+  it("keeps folded pieces out of the open set in a 600-comment 6-piece post and unfolds on jump", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    const comments: Comment[] = [];
+    const works: Work[] = [];
+    let id = 1;
+    // 6 pieces × 100 comments each = 600 comments; piece 1 is the ONLY not-done piece (so only piece 1 opens!)
+    for (let w = 0; w < 6; w++) {
+      const rootId = id++;
+      comments.push({
+        id: rootId,
+        rev: 100 + rootId,
+        key: `w600-${rootId}`,
+        post: 1,
+        parent: null,
+        author: 7,
+        body: `第 ${w + 1} 件事说明`,
+        created_at: 1798000000000 + rootId * 1000,
+      });
+      works.push({
+        id: rootId,
+        rev: 200 + w,
+        post: 1,
+        title: `事情 ${w + 1}`,
+        owner: 1 + (w % 4),
+        helpers: [],
+        after: [],
+        state: w === 0 ? "doing" : "done",
+        result: w === 0 ? null : `完成 ${w + 1}`,
+        last: null,
+        branch: null,
+      });
+      let parent = rootId;
+      for (let k = 1; k < 100; k++) {
+        const cid = id++;
+        comments.push({
+          id: cid,
+          rev: 100 + cid,
+          key: `w600-${cid}`,
+          post: 1,
+          parent,
+          author: k % 2 === 0 ? 4 : 5,
+          body: `事情 ${w + 1} 评论 ${k}`,
+          created_at: 1798000000000 + cid * 1000,
+        });
+        // Build shallow chains of depth 5 under rootId so folding is realistic
+        parent = k % 5 === 0 ? rootId : cid;
+      }
+    }
+    sync.rows.comment = comments;
+    sync.rows.work = works;
+    sync.rows.post[0].work = works.map((w) => w.state);
+    sync.rev = 1000;
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    // Only piece 1 (#1..#100) is open even though folded pieces hold #101..#600!
+    // Piece 1 gets its full 80-comment open budget (not starved by folded pieces #101..#600).
+    const rendered = host.querySelectorAll("article[id^='c']").length;
+    expect(rendered).toBeGreaterThanOrEqual(80);
+    expect(rendered).toBeLessThanOrEqual(100);
+    expect(host.querySelector("#c100")).not.toBeNull();
+    expect(host.querySelector("#c550")).toBeNull();
+
+    // Jumping to #c550 (inside folded piece 6, root #501) opens piece 6 and mounts #c550
+    await act(async () => {
+      openPost(1, 112, 550);
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={112} commentId={550} />
+        </RuntimeProvider>,
+      );
+    });
+    await waitFor(() => host.querySelector("#c550") !== null);
+    expect(host.querySelector("#c501")).not.toBeNull();
+  });
+
+  it("folds a 600-comment single-tree post initially and unfolds ancestor chain when jumping to an old #c<id>", async () => {
     const store = new Store();
     const sync = structuredClone(postFixture) as Sync;
     const comments: Comment[] = [];
@@ -364,6 +740,8 @@ describe("Home and Post pages", () => {
       }
     }
     sync.rows.comment = comments;
+    sync.rows.work = [];
+    sync.rows.post[0].work = [];
     sync.rev = 1000;
     store.applySync(sync);
     const { connection } = createMockTransport(store);
@@ -380,8 +758,8 @@ describe("Home and Post pages", () => {
     expect(initialRendered).toBeLessThanOrEqual(210);
     expect(host.querySelector("#c5")).toBeNull();
 
-    // Jumping to #c5 unfolds its ancestor chain (#c1..#c5)
     await act(async () => {
+      openPost(1, 112, 5);
       root.render(
         <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
           <Post projectId={1} postN={112} commentId={5} />
@@ -425,6 +803,7 @@ describe("Home and Post pages", () => {
     const scrollSpy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
 
     try {
+      _resetRouteForTests({ page: "post", project: 1, postN: 112, comment: 9 });
       await act(async () => {
         root.render(
           <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
@@ -436,7 +815,6 @@ describe("Home and Post pages", () => {
       const callsAfterJump = scrollSpy.mock.calls.length;
       expect(callsAfterJump).toBeGreaterThan(0);
 
-      // New comment arrives while URL still carries #c9: must NOT re-scroll to #c9
       await act(async () => {
         store.applySync({
           db: "fixture",
@@ -506,7 +884,6 @@ describe("Home and Post pages", () => {
         parent = cid;
       }
     }
-    // New reply #601 nested deep under #10 (inside oldest root #1)
     comments.push({
       id: 601,
       rev: 701,
@@ -518,6 +895,8 @@ describe("Home and Post pages", () => {
       created_at: 1798000701000,
     });
     sync.rows.comment = comments;
+    sync.rows.work = [];
+    sync.rows.post[0].work = [];
     sync.rev = 701;
     store.applySync(sync);
     const { connection } = createMockTransport(store);
@@ -530,14 +909,12 @@ describe("Home and Post pages", () => {
       );
     });
 
-    // Reopen shows #601 and its ancestor chain #1..#10, plus newest #522..#600, while unrelated old #11 stays folded
     expect(host.querySelector("#c601")).not.toBeNull();
     expect(host.querySelector("#c1")).not.toBeNull();
     expect(host.querySelector("#c10")).not.toBeNull();
     expect(host.querySelector("#c522")).not.toBeNull();
     expect(host.querySelector("#c14")).toBeNull();
 
-    // Another new reply #602 arrives in old root #11 (under #20): opens #11..#20..#602 without closing #522
     await act(async () => {
       store.applySync({
         db: "fixture",
@@ -574,7 +951,6 @@ describe("Home and Post pages", () => {
   it("shows a working member's live now line only on their single latest comment", async () => {
     const store = new Store();
     const sync = structuredClone(postFixture) as Sync;
-    // Add two more unanswered comments by working member stella (author 4)
     sync.rows.comment.push(
       {
         id: 14,
