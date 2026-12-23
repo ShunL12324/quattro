@@ -22,7 +22,7 @@ pub struct Seen {
     pub ended: bool,
     /// The last API error.
     pub error: Option<String>,
-    /// The last words of the member, in one line.
+    /// What the member said last on its way, in one line.
     pub says: Option<String>,
     /// Per model response: the transcript writes one as several entries, each with its usage so far.
     used: HashMap<String, Tokens>,
@@ -39,7 +39,7 @@ impl Seen {
                     return;
                 }
                 self.error = None;
-                if let Some(text) = said(v) {
+                if let Some(text) = said(v).filter(|_| !self.ended) {
                     self.says = Some(plain_line(text, 200));
                 }
                 if let (Some(id), Some(u)) = (str_at(v, "/message/id"), v.pointer("/message/usage")) {
@@ -127,6 +127,11 @@ mod tests {
         seen.entry(&entry("m2", 5, ""));
         assert_eq!(seen.used(), Tokens { input: 204, cached: 2000, output: 55 });
         assert_eq!(seen.says.as_deref(), Some("Reading the code"));
+        // (its last word is not progress)
+        seen.says = None;
+        let done = json!([{"type":"text","text":"done"}]);
+        seen.entry(&json!({"type":"assistant","message":{"id":"m2","content":done,"stop_reason":"end_turn"}}));
+        assert_eq!(seen.says, None);
         // an error it got over is not how it ended
         seen.entry(&json!({"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"API Error: 529 "}]}}));
         assert_eq!(seen.error.as_deref(), Some("API Error: 529"));

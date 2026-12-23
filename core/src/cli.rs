@@ -143,6 +143,8 @@ pub fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Core => {
             let runtime = tokio::runtime::Runtime::new()?;
+            // (the settings show the engines without a wait)
+            runtime.spawn(crate::engine::info::list());
             let ran = runtime.block_on(core::serve(&core::home(), Engines::real()))?;
             runtime.shutdown_background();
             if !ran {
