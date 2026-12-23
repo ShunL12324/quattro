@@ -10,6 +10,7 @@ use tokio::sync::{Notify, broadcast};
 
 use crate::contract::{Core as CoreFile, Id, Now};
 use crate::engine::Engine;
+use crate::pieces::Pieces;
 use crate::run::{self, Runs};
 use crate::store::Store;
 use crate::{api, schedule};
@@ -24,6 +25,7 @@ pub struct Core {
     pub url: String,
     pub max_running: usize,
     pub runs: Runs,
+    pub pieces: Pieces,
     pub now: Lines,
     pub quit: Notify,
 }
@@ -93,6 +95,7 @@ pub async fn serve(home: &Path, engine: Arc<dyn Engine>) -> Result<bool> {
         url: format!("http://127.0.0.1:{port}"),
         max_running: schedule::max_running(),
         runs: Runs::default(),
+        pieces: Pieces::new(home),
         now: Lines::default(),
         quit: Notify::new(),
     });
