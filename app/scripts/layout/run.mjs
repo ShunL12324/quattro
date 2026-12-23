@@ -153,6 +153,7 @@ async function startBigCore(mode) {
         work: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.work : [],
         question: [],
         session: watch.post === 1 && (reset || watch.post_since < 1000) ? fixture.rows.session : [],
+        question: [],
       };
       ws.send(JSON.stringify({ sync: { db: dbName, rev: 1000, reset, post: watch.post, rows } }));
     });

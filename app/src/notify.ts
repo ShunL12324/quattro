@@ -5,6 +5,7 @@
 import { type Id, type Post, type PostState } from "@quattro/contract";
 
 import { isTauri } from "./connection.ts";
+import { getPrefs } from "./prefs.ts";
 import { openPost } from "./route.ts";
 import { type Store } from "./store.ts";
 import { getText, type Text } from "./text.ts";
@@ -76,7 +77,7 @@ export async function deliverNotification(payload: NotificationPayload): Promise
 /** Subscribes to `store` post syncs and sends one notification per transition into `asking`,
  *  `halted`, or `done` while unfocused. Returns an unsubscribe cleanup function. */
 export function startPostNotifications(store: Store, options: NotifyOptions = {}): () => void {
-  const isEnabled = options.isEnabled ?? (() => true);
+  const isEnabled = options.isEnabled ?? (() => getPrefs().notify);
   const isFocused = options.isFocused ?? defaultIsFocused;
   const textOf = options.getText ?? getText;
   const deliver = options.deliver ?? deliverNotification;

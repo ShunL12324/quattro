@@ -233,4 +233,59 @@ export const SCENARIOS = [
       return out;
     },
   },
+  {
+    name: "members & settings: rows, dialog, keyboard, theme",
+    run: async ({ page, snap, base, fake }) => {
+      const out = [];
+      const open = async (path, ready) => {
+        await page.goto(`${base}${path}?url=${encodeURIComponent(fake.url)}&token=${encodeURIComponent(fake.token)}`);
+        await page.locator(ready).first().waitFor({ timeout: 5000 });
+        await page.addScriptTag({
+          path: new URL("./checks.js", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
+        });
+        await page.waitForTimeout(200);
+      };
+      const expect = (ok, detail) => ok || out.push({ check: "members & settings", detail });
+
+      await open("1/members", ".member-row");
+      const rows = await page.locator(".member-row").count();
+      expect(rows >= 6, `expected the standing members, got ${rows}`);
+      out.push(...(await snap(await checks(page, all("[data-frame]")))));
+
+      // By keyboard: open the first, change what it is for, Enter saves; the focus starts in the first field.
+      await page.locator(".member-who button").first().focus();
+      await page.keyboard.press("Enter");
+      await page.locator(".dialog").waitFor({ timeout: 3000 });
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => document.activeElement?.matches(".dialog .input")), "the dialog has no focus");
+      out.push(...(await snap(await checks(page, all(".dialog")))));
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("保存与恢复、数据迁移、和另一台电脑同步时谁先谁后，以及这些事的自动测试");
+      await page.keyboard.press("Enter");
+      await page.locator(".dialog").waitFor({ state: "detached", timeout: 3000 });
+      await page.locator(".member-who", { hasText: "数据迁移" }).waitFor({ timeout: 3000 });
+      out.push(...(await snap(await checks(page, all("[data-frame]")))));
+
+      // Escape leaves the new one unmade.
+      await page.locator(".page-tools .button").click();
+      await page.locator(".dialog").waitFor({ timeout: 3000 });
+      await page.keyboard.press("Enter");
+      out.push(...(await snap(await checks(page, all(".dialog")))));
+      await page.keyboard.press("Escape");
+      await page.locator(".dialog").waitFor({ state: "detached", timeout: 3000 });
+      expect((await page.locator(".member-row").count()) === rows, "Escape made a member");
+
+      await open("settings", ".ready");
+      out.push(...(await snap(await checks(page, all("[data-frame]")))));
+      const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+      const other = (await theme()) === "dark" ? "light" : "dark";
+      await page.locator(".choice input").first().focus();
+      for (let i = 0; i < 2 && (await theme()) !== other; i++) await page.keyboard.press("ArrowRight");
+      expect((await theme()) === other, `the arrows did not choose ${other}`);
+      await page.reload();
+      await page.locator(".ready").first().waitFor({ timeout: 5000 });
+      expect((await theme()) === other, "the theme did not hold after a reload");
+      return out;
+    },
+  },
 ];

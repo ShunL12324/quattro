@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 
-import { Icon } from "./controls.tsx";
+import { Icon, type IconName } from "./controls.tsx";
 
 const glyphs = {
   minimize: "M2 6.5h8",
@@ -58,7 +58,14 @@ export function RailGroup(p: { title: string; action?: ReactNode; children: Reac
   );
 }
 
-export function RailRow(p: { label: string; selected?: boolean; count?: number; onClick: () => void }) {
+/** A place in the rail: a project by its mark, or with `icon` a page of the app. */
+export function RailRow(p: {
+  label: string;
+  icon?: IconName;
+  selected?: boolean;
+  count?: number;
+  onClick: () => void;
+}) {
   // The rail only receives a label. Keep its mark stable when the list reorders.
   let hash = 2166136261;
   for (const ch of p.label) hash = Math.imul(hash ^ ch.codePointAt(0)!, 16777619);
@@ -71,7 +78,13 @@ export function RailRow(p: { label: string; selected?: boolean; count?: number; 
       aria-current={p.selected ? "page" : undefined}
       onClick={p.onClick}
     >
-      <span className="mark" aria-hidden="true" style={{ backgroundPositionX: -20 * mark }} />
+      {p.icon ? (
+        <span className="rail-icon">
+          <Icon name={p.icon} />
+        </span>
+      ) : (
+        <span className="mark" aria-hidden="true" style={{ backgroundPositionX: -20 * mark }} />
+      )}
       <span className="clip">{p.label}</span>
       {!!p.count && <small>{p.count}</small>}
     </button>
