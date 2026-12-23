@@ -1,7 +1,8 @@
 // The parts of the home and post pages. Names and props are settled; what they look like is the kit's.
 export * from "./ask.tsx";
 export * from "./avatar.tsx";
-export { Button, type IconName, Tool, Writer } from "./controls.tsx";
+export { Button, type IconName, Tool, Writer, type WriterFile } from "./controls.tsx";
+export { ImageView } from "./image-view.tsx";
 export * from "./frame.tsx";
 export * from "./home.tsx";
 export * from "./link.tsx";
