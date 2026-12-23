@@ -51,6 +51,17 @@ test("a comment is answered and the post solved over /live", async () => {
   expect(lines).toEqual(["正在看帖子", "正在写回复", null]);
 });
 
+test("a post is done as pieces of work: two at once, the third after them", async () => {
+  core = await serve({ fixture: "home", pace: 5 });
+  const { id } = (await (await send({ key: "a", do: "post", project: 1, body: "拆成几件做" })).json()) as Did;
+  await expect.poll(async () => (await read()).rows.post.find((p) => p.id === id)?.state).toBe("done");
+  const { rows } = await read(`post=${id}`);
+  expect(rows.work.map((w) => w.state)).toEqual(["done", "done", "done"]);
+  expect(rows.work[2].after).toEqual([rows.work[0].id, rows.work[1].id]);
+  for (const w of rows.work) expect(rows.comment.find((c) => c.id === w.id)?.parent).toBeNull();
+  expect(rows.post.find((p) => p.id === id)?.work).toEqual(["done", "done", "done"]);
+});
+
 test("refuses with a code", async () => {
   core = await serve({ fixture: "empty" });
   const answer = await send({ key: "a", do: "say", post: 9, parent: null, body: "在吗" });

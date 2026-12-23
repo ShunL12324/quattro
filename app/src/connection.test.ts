@@ -236,7 +236,7 @@ test("clears stale now lines on reconnect and when a session stops working", asy
     rev: 999,
     reset: false,
     post: 1,
-    rows: { project: [], member: [], post: [], comment: [], session: [{ ...s2, state: "resting" }] },
+    rows: { project: [], member: [], post: [], comment: [], work: [], session: [{ ...s2, state: "resting" }] },
   });
   expect(store.getNow(2)).toBeNull();
 
@@ -266,7 +266,7 @@ test("groups 600 comments by parent in one pass for O(1) child lookups", () => {
     rev: 600,
     reset: true,
     post: 1,
-    rows: { project: [], member: [], post: [], comment: comments, session: [] },
+    rows: { project: [], member: [], post: [], comment: comments, work: [], session: [] },
   });
 
   expect(store.getChildCommentIds(1, null)).toEqual([1]);

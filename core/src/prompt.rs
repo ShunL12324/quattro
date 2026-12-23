@@ -133,6 +133,7 @@ mod tests {
                 result: None,
                 last: None,
                 working: vec![],
+                work: vec![],
                 created_at: Ms(0),
                 active_at: Ms(0),
             },
@@ -174,6 +175,7 @@ mod tests {
             form: "coil".into(),
             engine: Engine::Claude,
             model: None,
+            role: None,
             post: Some(Id(1)),
         };
         let project = Project { id: Id(1), rev: Rev(1), name: "demo".into(), path: "/demo".into(), sections: vec![] };

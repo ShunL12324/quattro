@@ -64,6 +64,14 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 tx.close_post(post.0, Some(&one_line(result)?))?;
                 post.0
             }
+            Act::Start { .. }
+            | Act::Branch { .. }
+            | Act::Done { .. }
+            | Act::Merge { .. }
+            | Act::Drop { .. }
+            | Act::Hire { .. } => {
+                return Err(refuse(Refusal::Invalid, "pieces of work come with step 2"));
+            }
         };
         let did = Did { rev: tx.rev, id: Id(id) };
         tx.answer(key, did.clone())?;

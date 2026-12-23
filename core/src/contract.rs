@@ -48,7 +48,9 @@ pub struct Member {
     pub engine: Engine,
     /// `null`: the engine's own default.
     pub model: Option<String>,
-    /// The one post it is there for (a post's moderator); `null`: a standing member.
+    /// What it is for, in a few words of the boss's language; `null`: a moderator.
+    pub role: Option<String>,
+    /// The one post it is there for (its moderator, or a helper for the time); `null`: a standing member.
     pub post: Option<Id>,
 }
 
@@ -88,6 +90,8 @@ pub struct Post {
     pub last: Option<Line>,
     /// Who works on it right now.
     pub working: Vec<Id>,
+    /// How its pieces of work stand, in their order; empty: it was not split.
+    pub work: Vec<WorkState>,
     pub created_at: Ms,
     /// When something last happened in it: lists sort by this.
     pub active_at: Ms,
@@ -129,6 +133,66 @@ pub struct Comment {
     pub created_at: Ms,
 }
 
+/// A piece of work: a comment of the moderator's on the post itself that got a title and an owner. The
+/// comment says what to do; what is said about it hangs below that comment.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Work {
+    /// The id of the comment it is.
+    pub id: Id,
+    pub rev: Rev,
+    pub post: Id,
+    pub title: String,
+    /// Who does it: the only one to change files for it.
+    pub owner: Id,
+    /// Who looks on and is asked.
+    pub helpers: Vec<Id>,
+    /// The pieces that must be done first.
+    pub after: Vec<Id>,
+    pub state: WorkState,
+    /// One line for the boss: how it ended; set from `review` on.
+    pub result: Option<String>,
+    /// The newest comment below it, in one line of plain text.
+    pub last: Option<Line>,
+    /// `null`: it changed no files so far.
+    pub branch: Option<Branch>,
+}
+
+/// Worked out by the core, never stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WorkState {
+    /// One of `after` is not done.
+    Waiting,
+    Doing,
+    /// Its owner is done; its branch waits for the moderator to merge it.
+    Review,
+    /// Merged, or done without a branch, or dropped.
+    Done,
+}
+
+/// The git branch of a piece of work.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Branch {
+    pub name: String,
+    /// The branch it came from and is merged into.
+    pub into: String,
+    /// What it changes against that one, as of its owner's last turn (or its merge).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub files: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub added: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub removed: i64,
+    /// The working folder its owner changes files in; `null`: gone, as the piece is done.
+    pub folder: Option<String>,
+    pub merged: bool,
+}
+
 /// A member in a post.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -139,6 +203,8 @@ pub struct Session {
     pub post: Id,
     pub member: Id,
     pub state: SessionState,
+    /// The piece of work its running turn is about; `null`: the post itself, or no turn runs.
+    pub work: Option<Id>,
     /// Why it failed, for the boss; set only then.
     pub error: Option<String>,
     /// What all its turns in this post used.
@@ -156,6 +222,9 @@ pub enum SessionState {
     Resting,
     /// Its last turn failed twice; the next comment that wakes it starts it again.
     Failed,
+    /// Has something to do, but the members of this post ran 40 turns without a word from the boss and
+    /// without a piece of work done: they go on when the boss writes in it.
+    Halted,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,7 +252,7 @@ pub struct Watch {
     pub db: Option<String>,
     /// What it has of projects, members and posts: the `rev` of the last `Sync`; 0: nothing.
     pub since: Rev,
-    /// The post it has open, for its comments and sessions.
+    /// The post it has open, for its comments, pieces of work and sessions.
     pub post: Option<Id>,
     /// What it has of that post: the `rev` of the last `Sync` that covered it; 0: nothing.
     pub post_since: Rev,
@@ -214,6 +283,7 @@ pub struct Rows {
     pub member: Vec<Member>,
     pub post: Vec<Post>,
     pub comment: Vec<Comment>,
+    pub work: Vec<Work>,
     pub session: Vec<Session>,
 }
 
@@ -257,14 +327,28 @@ pub enum Act {
     Project { path: String },
     /// Boss: a new post, which gets its own moderator. The id is the post's.
     Post { project: Id, body: String },
-    /// A comment. The boss's wakes the moderator, or the author of `parent`; in a solved post it opens
-    /// the post again. The id is the comment's.
+    /// A comment. Who it wakes is in `contract/README.md`. The boss's in a solved post opens the post again.
+    /// The id is the comment's.
     Say { post: Id, parent: Option<Id>, body: String },
     /// Moderator: what the post is called and filed under.
     Title { post: Id, title: String, section: Option<String> },
-    /// Moderator: solved, with one line for the boss. A quick answer comes whole: `body` is said first (it
-    /// answers what woke the moderator), `title` and `section` name the post. The id is the post's.
+    /// Moderator: solved, with one line for the boss. Every piece of work must be done. A quick answer comes
+    /// whole: `body` is said first (it answers what woke the moderator), `title` and `section` name the post.
+    /// The id is the post's.
     Solve { post: Id, result: String, title: Option<String>, section: Option<String>, body: Option<String> },
+    /// Moderator: a new piece of work. Members are named, as with `@name`; `body` is the comment that says
+    /// what to do. Its owner is woken, once all of `after` are done. The id is the comment's.
+    Start { post: Id, title: String, body: String, owner: String, helpers: Vec<String>, after: Vec<Id> },
+    /// Owner: the piece's own branch and folder, made the first time. The id is the piece's.
+    Branch { work: Id },
+    /// Owner: the piece is done, with one line for the boss. The id is the piece's.
+    Done { work: Id, result: String },
+    /// Moderator: the piece's branch goes into the one it came from. The id is the piece's.
+    Merge { work: Id },
+    /// Moderator: the piece ends without its owner's word and without its branch. The id is the piece's.
+    Drop { work: Id, result: String },
+    /// Moderator: a new member, for this post, or to `stay` in the project. The id is the member's.
+    Hire { post: Id, name: String, role: String, stay: bool },
 }
 
 /// The answer to `POST /do`: status 200 with `Did`, any other status with `Refused`.
@@ -297,6 +381,8 @@ pub enum Refusal {
     NotAllowed,
     /// 404: no such row.
     NotFound,
+    /// 409: not as things stand (a branch that does not merge, a post with work that is not done).
+    Conflict,
 }
 
 /// `<data folder>/core.json`, there while a core runs. How the app and the command line find it.

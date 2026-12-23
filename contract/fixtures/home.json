@@ -11,11 +11,11 @@
         "name": "Quattro",
         "path": "C:/work/quattro",
         "sections": [
-          "功能",
-          "问题",
-          "设计",
-          "讨论",
-          "提问"
+          "Feature",
+          "Issue",
+          "Design",
+          "Discussion",
+          "Question"
         ]
       }
     ],
@@ -28,6 +28,7 @@
         "form": "band",
         "engine": "claude",
         "model": null,
+        "role": "后台",
         "post": null
       },
       {
@@ -38,6 +39,7 @@
         "form": "chain",
         "engine": "claude",
         "model": null,
+        "role": "桌面端",
         "post": null
       },
       {
@@ -48,6 +50,7 @@
         "form": "frame",
         "engine": "claude",
         "model": null,
+        "role": "界面设计",
         "post": null
       },
       {
@@ -58,6 +61,7 @@
         "form": "petals",
         "engine": "claude",
         "model": null,
+        "role": "设计套件",
         "post": null
       },
       {
@@ -68,6 +72,7 @@
         "form": "ruffle",
         "engine": "claude",
         "model": null,
+        "role": "评审",
         "post": null
       },
       {
@@ -78,6 +83,7 @@
         "form": "propeller",
         "engine": "claude",
         "model": null,
+        "role": "验收",
         "post": null
       },
       {
@@ -88,6 +94,7 @@
         "form": "coil",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 1
       },
       {
@@ -98,6 +105,7 @@
         "form": "twist",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 2
       },
       {
@@ -108,6 +116,7 @@
         "form": "beads",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 3
       },
       {
@@ -118,6 +127,7 @@
         "form": "cross",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 4
       },
       {
@@ -128,6 +138,7 @@
         "form": "drop",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 5
       },
       {
@@ -138,6 +149,7 @@
         "form": "heart",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 6
       },
       {
@@ -148,6 +160,7 @@
         "form": "eight",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 7
       },
       {
@@ -158,6 +171,7 @@
         "form": "drop",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 8
       }
     ],
@@ -169,7 +183,7 @@
         "project": 1,
         "n": 112,
         "title": "微信也能看到远程电脑",
-        "section": "功能",
+        "section": "Feature",
         "body": "在外面常要看 Mac 上的项目进展，现在微信只能收到这台电脑的消息。希望：\n\n- 两台电脑的消息都能收到，看得出是哪台发的\n- 直接在微信里回复，不用先回到电脑前",
         "author": null,
         "moderator": 7,
@@ -183,6 +197,13 @@
           4,
           5
         ],
+        "work": [
+          "done",
+          "done",
+          "doing",
+          "doing",
+          "waiting"
+        ],
         "created_at": 1798005720000,
         "active_at": 1798012920000
       },
@@ -193,7 +214,7 @@
         "project": 1,
         "n": 109,
         "title": "搜索结果点进去，跳到了错误的位置",
-        "section": "问题",
+        "section": "Issue",
         "body": "搜索结果点进去，跳到了错误的位置",
         "author": null,
         "moderator": 8,
@@ -204,6 +225,11 @@
           "text": "当时搜的是哪个词？照描述试了几次，没有遇到"
         },
         "working": [],
+        "work": [
+          "done",
+          "doing",
+          "waiting"
+        ],
         "created_at": 1798006620000,
         "active_at": 1798012020000
       },
@@ -214,7 +240,7 @@
         "project": 1,
         "n": 111,
         "title": "复杂表格里，代码和长链接会压住旁边的列",
-        "section": "问题",
+        "section": "Issue",
         "body": "复杂表格里，代码和长链接会压住旁边的列",
         "author": null,
         "moderator": 9,
@@ -228,6 +254,12 @@
           2,
           3
         ],
+        "work": [
+          "done",
+          "done",
+          "doing",
+          "doing"
+        ],
         "created_at": 1798008120000,
         "active_at": 1798013520000
       },
@@ -238,7 +270,7 @@
         "project": 1,
         "n": 108,
         "title": "成员开始工作和空闲时，过渡再平滑一些",
-        "section": "设计",
+        "section": "Design",
         "body": "成员开始工作和空闲时，过渡再平滑一些",
         "author": null,
         "moderator": 10,
@@ -251,6 +283,11 @@
         "working": [
           3
         ],
+        "work": [
+          "done",
+          "doing",
+          "waiting"
+        ],
         "created_at": 1798006920000,
         "active_at": 1798012320000
       },
@@ -261,7 +298,7 @@
         "project": 1,
         "n": 106,
         "title": "任务完成后，要不要自动清理临时文件",
-        "section": "讨论",
+        "section": "Discussion",
         "body": "任务完成后，要不要自动清理临时文件",
         "author": null,
         "moderator": 11,
@@ -275,6 +312,10 @@
           6,
           1
         ],
+        "work": [
+          "done",
+          "doing"
+        ],
         "created_at": 1798001280000,
         "active_at": 1798006680000
       },
@@ -285,7 +326,7 @@
         "project": 1,
         "n": 104,
         "title": "安装包再小一些",
-        "section": "功能",
+        "section": "Feature",
         "body": "安装包再小一些",
         "author": null,
         "moderator": 12,
@@ -298,6 +339,11 @@
         "working": [
           1
         ],
+        "work": [
+          "doing",
+          "waiting",
+          "waiting"
+        ],
         "created_at": 1797999000000,
         "active_at": 1798004400000
       },
@@ -308,7 +354,7 @@
         "project": 1,
         "n": 110,
         "title": "微信一条消息最长能发多少字？",
-        "section": "提问",
+        "section": "Question",
         "body": "微信一条消息最长能发多少字？",
         "author": null,
         "moderator": 13,
@@ -319,6 +365,7 @@
           "text": "约 2000 字，更长的会自动分成几条"
         },
         "working": [],
+        "work": [],
         "created_at": 1798005600000,
         "active_at": 1798011000000
       },
@@ -329,7 +376,7 @@
         "project": 1,
         "n": 98,
         "title": "提交号和分支名可以直接打开 GitHub",
-        "section": "功能",
+        "section": "Feature",
         "body": "提交号和分支名可以直接打开 GitHub",
         "author": null,
         "moderator": 14,
@@ -340,11 +387,18 @@
           "text": "支持 GitHub 和 GitLab，没推送的分支不加链接"
         },
         "working": [],
+        "work": [
+          "done",
+          "done",
+          "done",
+          "done"
+        ],
         "created_at": 1797931800000,
         "active_at": 1797937200000
       }
     ],
     "comment": [],
+    "work": [],
     "session": []
   }
 }

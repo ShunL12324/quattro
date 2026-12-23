@@ -11,6 +11,7 @@ import {
   type Refusal,
   type Session,
   type Sync,
+  type Work,
 } from "@quattro/contract";
 
 export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline";
@@ -51,7 +52,7 @@ export interface CommentIndex {
   readonly latestByAuthor: ReadonlyMap<Id, Id>;
 }
 
-export type TableName = "project" | "member" | "post" | "comment" | "session";
+export type TableName = "project" | "member" | "post" | "comment" | "work" | "session";
 
 type Listener = () => void;
 
@@ -93,6 +94,7 @@ export class Store {
   readonly member = new Map<Id, Member>();
   readonly post = new Map<Id, Post>();
   readonly comment = new Map<Id, Comment>();
+  readonly work = new Map<Id, Work>();
   readonly session = new Map<Id, Session>();
   readonly now = new Map<Id, string>();
   readonly pendingPosts = new Map<string, PendingPost>();
@@ -116,6 +118,7 @@ export class Store {
   private postCommentIdsCache = new Map<Id, readonly Id[]>();
   private postCommentIndexCache = new Map<Id, CommentIndex>();
   private postChildrenCache = new Map<Id, Map<Id | null, readonly Id[]>>();
+  private postWorkIdsCache = new Map<Id, readonly Id[]>();
   private postSessionIdsCache = new Map<Id, readonly Id[]>();
   private pendingPostsCache = new Map<Id, readonly PendingPost[]>();
   private pendingCommentsCache = new Map<Id, readonly PendingComment[]>();
@@ -163,6 +166,10 @@ export class Store {
 
   getComment(id: Id): Comment | undefined {
     return this.comment.get(id);
+  }
+
+  getWork(id: Id): Work | undefined {
+    return this.work.get(id);
   }
 
   getSession(id: Id): Session | undefined {
@@ -281,6 +288,18 @@ export class Store {
     return this.getPostChildrenMap(postId).get(parentId) ?? EMPTY_IDS;
   }
 
+  /** The post's pieces of work, in their order. */
+  getPostWorkIds(postId: Id | null): readonly Id[] {
+    if (postId === null) return EMPTY_IDS;
+    let cached = this.postWorkIdsCache.get(postId);
+    if (!cached) {
+      const ids = [...this.work.values()].filter((w) => w.post === postId).map((w) => w.id);
+      cached = ids.length ? ids.sort((a, b) => a - b) : EMPTY_IDS;
+      this.postWorkIdsCache.set(postId, cached);
+    }
+    return cached;
+  }
+
   getPostSessionIds(postId: Id | null): readonly Id[] {
     if (postId === null) return EMPTY_IDS;
     let cached = this.postSessionIdsCache.get(postId);
@@ -346,6 +365,7 @@ export class Store {
       for (const id of this.member.keys()) changedRows.push(`member:${id}`);
       for (const id of this.post.keys()) changedRows.push(`post:${id}`);
       for (const id of this.comment.keys()) changedRows.push(`comment:${id}`);
+      for (const id of this.work.keys()) changedRows.push(`work:${id}`);
       for (const id of this.session.keys()) changedRows.push(`session:${id}`);
       for (const id of this.now.keys()) changedNow.add(String(id));
 
@@ -353,6 +373,7 @@ export class Store {
       this.member.clear();
       this.post.clear();
       this.comment.clear();
+      this.work.clear();
       this.session.clear();
       this.now.clear();
 
@@ -362,6 +383,7 @@ export class Store {
       this.postCommentIdsCache.clear();
       this.postCommentIndexCache.clear();
       this.postChildrenCache.clear();
+      this.postWorkIdsCache.clear();
       this.postSessionIdsCache.clear();
 
       for (const topic of this.tableListeners.keys()) changedTopics.add(topic);
@@ -436,6 +458,16 @@ export class Store {
           changedTopics.add(`pendingComments:${pending.post}`);
         }
       }
+    }
+
+    for (const r of rows.work) {
+      // its row changes often, which pieces there are seldom does
+      if (!this.work.has(r.id)) {
+        this.postWorkIdsCache.delete(r.post);
+        changedTopics.add(`works:${r.post}`);
+      }
+      this.work.set(r.id, r);
+      changedRows.push(`work:${r.id}`);
     }
 
     if (rows.session.length) {

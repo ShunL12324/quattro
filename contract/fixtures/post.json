@@ -1,6 +1,6 @@
 {
   "db": "fixture",
-  "rev": 37,
+  "rev": 46,
   "reset": true,
   "post": 1,
   "rows": {
@@ -11,11 +11,11 @@
         "name": "Quattro",
         "path": "C:/work/quattro",
         "sections": [
-          "功能",
-          "问题",
-          "设计",
-          "讨论",
-          "提问"
+          "Feature",
+          "Issue",
+          "Design",
+          "Discussion",
+          "Question"
         ]
       }
     ],
@@ -28,6 +28,7 @@
         "form": "band",
         "engine": "claude",
         "model": null,
+        "role": "后台",
         "post": null
       },
       {
@@ -38,6 +39,7 @@
         "form": "chain",
         "engine": "claude",
         "model": null,
+        "role": "桌面端",
         "post": null
       },
       {
@@ -48,6 +50,7 @@
         "form": "frame",
         "engine": "claude",
         "model": null,
+        "role": "界面设计",
         "post": null
       },
       {
@@ -58,6 +61,7 @@
         "form": "petals",
         "engine": "claude",
         "model": null,
+        "role": "设计套件",
         "post": null
       },
       {
@@ -68,6 +72,7 @@
         "form": "ruffle",
         "engine": "claude",
         "model": null,
+        "role": "评审",
         "post": null
       },
       {
@@ -78,6 +83,7 @@
         "form": "propeller",
         "engine": "claude",
         "model": null,
+        "role": "验收",
         "post": null
       },
       {
@@ -88,6 +94,7 @@
         "form": "coil",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 1
       },
       {
@@ -98,6 +105,7 @@
         "form": "twist",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 2
       },
       {
@@ -108,6 +116,7 @@
         "form": "beads",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 3
       },
       {
@@ -118,6 +127,7 @@
         "form": "cross",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 4
       },
       {
@@ -128,6 +138,7 @@
         "form": "drop",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 5
       },
       {
@@ -138,6 +149,7 @@
         "form": "heart",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 6
       },
       {
@@ -148,6 +160,7 @@
         "form": "eight",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 7
       },
       {
@@ -158,18 +171,19 @@
         "form": "drop",
         "engine": "claude",
         "model": null,
+        "role": null,
         "post": 8
       }
     ],
     "post": [
       {
         "id": 1,
-        "rev": 23,
+        "rev": 46,
         "key": "p1",
         "project": 1,
         "n": 112,
         "title": "微信也能看到远程电脑",
-        "section": "功能",
+        "section": "Feature",
         "body": "在外面常要看 Mac 上的项目进展，现在微信只能收到这台电脑的消息。希望：\n\n- 两台电脑的消息都能收到，看得出是哪台发的\n- 直接在微信里回复，不用先回到电脑前",
         "author": null,
         "moderator": 7,
@@ -183,6 +197,13 @@
           4,
           5
         ],
+        "work": [
+          "done",
+          "done",
+          "doing",
+          "doing",
+          "waiting"
+        ],
         "created_at": 1798005720000,
         "active_at": 1798012920000
       },
@@ -193,7 +214,7 @@
         "project": 1,
         "n": 109,
         "title": "搜索结果点进去，跳到了错误的位置",
-        "section": "问题",
+        "section": "Issue",
         "body": "搜索结果点进去，跳到了错误的位置",
         "author": null,
         "moderator": 8,
@@ -204,6 +225,11 @@
           "text": "当时搜的是哪个词？照描述试了几次，没有遇到"
         },
         "working": [],
+        "work": [
+          "done",
+          "doing",
+          "waiting"
+        ],
         "created_at": 1798006620000,
         "active_at": 1798012020000
       },
@@ -214,7 +240,7 @@
         "project": 1,
         "n": 111,
         "title": "复杂表格里，代码和长链接会压住旁边的列",
-        "section": "问题",
+        "section": "Issue",
         "body": "复杂表格里，代码和长链接会压住旁边的列",
         "author": null,
         "moderator": 9,
@@ -228,6 +254,12 @@
           2,
           3
         ],
+        "work": [
+          "done",
+          "done",
+          "doing",
+          "doing"
+        ],
         "created_at": 1798008120000,
         "active_at": 1798013520000
       },
@@ -238,7 +270,7 @@
         "project": 1,
         "n": 108,
         "title": "成员开始工作和空闲时，过渡再平滑一些",
-        "section": "设计",
+        "section": "Design",
         "body": "成员开始工作和空闲时，过渡再平滑一些",
         "author": null,
         "moderator": 10,
@@ -251,6 +283,11 @@
         "working": [
           3
         ],
+        "work": [
+          "done",
+          "doing",
+          "waiting"
+        ],
         "created_at": 1798006920000,
         "active_at": 1798012320000
       },
@@ -261,7 +298,7 @@
         "project": 1,
         "n": 106,
         "title": "任务完成后，要不要自动清理临时文件",
-        "section": "讨论",
+        "section": "Discussion",
         "body": "任务完成后，要不要自动清理临时文件",
         "author": null,
         "moderator": 11,
@@ -275,6 +312,10 @@
           6,
           1
         ],
+        "work": [
+          "done",
+          "doing"
+        ],
         "created_at": 1798001280000,
         "active_at": 1798006680000
       },
@@ -285,7 +326,7 @@
         "project": 1,
         "n": 104,
         "title": "安装包再小一些",
-        "section": "功能",
+        "section": "Feature",
         "body": "安装包再小一些",
         "author": null,
         "moderator": 12,
@@ -298,6 +339,11 @@
         "working": [
           1
         ],
+        "work": [
+          "doing",
+          "waiting",
+          "waiting"
+        ],
         "created_at": 1797999000000,
         "active_at": 1798004400000
       },
@@ -308,7 +354,7 @@
         "project": 1,
         "n": 110,
         "title": "微信一条消息最长能发多少字？",
-        "section": "提问",
+        "section": "Question",
         "body": "微信一条消息最长能发多少字？",
         "author": null,
         "moderator": 13,
@@ -319,6 +365,7 @@
           "text": "约 2000 字，更长的会自动分成几条"
         },
         "working": [],
+        "work": [],
         "created_at": 1798005600000,
         "active_at": 1798011000000
       },
@@ -329,7 +376,7 @@
         "project": 1,
         "n": 98,
         "title": "提交号和分支名可以直接打开 GitHub",
-        "section": "功能",
+        "section": "Feature",
         "body": "提交号和分支名可以直接打开 GitHub",
         "author": null,
         "moderator": 14,
@@ -340,6 +387,12 @@
           "text": "支持 GitHub 和 GitLab，没推送的分支不加链接"
         },
         "working": [],
+        "work": [
+          "done",
+          "done",
+          "done",
+          "done"
+        ],
         "created_at": 1797931800000,
         "active_at": 1797937200000
       }
@@ -347,8 +400,28 @@
     "comment": [
       {
         "id": 1,
-        "rev": 9,
+        "rev": 38,
         "key": "c1",
+        "post": 1,
+        "parent": null,
+        "author": 7,
+        "body": "@kai 把 Mac 上的消息推到微信，断线和重连都要说得清楚。",
+        "created_at": 1798005840000
+      },
+      {
+        "id": 2,
+        "rev": 39,
+        "key": "c2",
+        "post": 1,
+        "parent": null,
+        "author": 7,
+        "body": "@mira 哪台电脑离线了，要在名字上看得出来。",
+        "created_at": 1798005900000
+      },
+      {
+        "id": 3,
+        "rev": 9,
+        "key": "c3",
         "post": 1,
         "parent": null,
         "author": 7,
@@ -356,39 +429,39 @@
         "created_at": 1798006080000
       },
       {
-        "id": 2,
+        "id": 4,
         "rev": 10,
-        "key": "c2",
+        "key": "c4",
         "post": 1,
-        "parent": 1,
+        "parent": 3,
         "author": 3,
         "body": "两种写法。A 是每条消息带编号，回复时写上；B 是先发 /2 切过去，后面的话都发给那台。",
         "created_at": 1798010040000
       },
       {
-        "id": 3,
+        "id": 5,
         "rev": 11,
-        "key": "c3",
+        "key": "c5",
         "post": 1,
-        "parent": 2,
+        "parent": 4,
         "author": 1,
         "body": "B 容易忘了切回来，昨天就有 3 条发错了电脑。",
         "created_at": 1798010580000
       },
       {
-        "id": 4,
+        "id": 6,
         "rev": 12,
-        "key": "c4",
+        "key": "c6",
         "post": 1,
-        "parent": 1,
+        "parent": 3,
         "author": 7,
         "body": "@boss 两种都能做，选一种就行。我建议 A，每条都写明发给谁，不会发错。",
         "created_at": 1798011360000
       },
       {
-        "id": 5,
+        "id": 7,
         "rev": 13,
-        "key": "c5",
+        "key": "c7",
         "post": 1,
         "parent": null,
         "author": 7,
@@ -396,54 +469,168 @@
         "created_at": 1798006800000
       },
       {
-        "id": 6,
+        "id": 8,
         "rev": 14,
-        "key": "c6",
+        "key": "c8",
         "post": 1,
-        "parent": 5,
+        "parent": 7,
         "author": 4,
         "body": "后连上的那台自动加序号，显示成「MacBook 2」，在设置里可以改名。",
         "created_at": 1798009320000
       },
       {
-        "id": 7,
+        "id": 9,
         "rev": 15,
-        "key": "c7",
+        "key": "c9",
         "post": 1,
-        "parent": 6,
+        "parent": 8,
         "author": null,
         "body": "改名以后，旧消息上的编号还能用吗？",
         "created_at": 1798009800000
       },
       {
-        "id": 8,
+        "id": 10,
         "rev": 16,
-        "key": "c8",
+        "key": "c10",
         "post": 1,
-        "parent": 7,
+        "parent": 9,
         "author": 4,
         "body": "能用，编号跟着电脑走，和名字无关。@rex 帮我看看有没有漏掉的情况。",
         "created_at": 1798010280000
       },
       {
-        "id": 9,
+        "id": 11,
         "rev": 17,
-        "key": "c9",
+        "key": "c11",
         "post": 1,
-        "parent": 8,
+        "parent": 10,
         "author": 5,
         "body": "有一种：移除旧电脑后，新电脑会占用它的编号。用过的编号不再分配就行。",
         "created_at": 1798012320000
       },
       {
-        "id": 10,
+        "id": 12,
         "rev": 18,
-        "key": "c10",
+        "key": "c12",
         "post": 1,
-        "parent": 5,
+        "parent": 7,
         "author": 4,
         "body": "按 rex 说的改了，编号用过就不再分配。",
         "created_at": 1798012920000
+      },
+      {
+        "id": 13,
+        "rev": 40,
+        "key": "c13",
+        "post": 1,
+        "parent": null,
+        "author": 7,
+        "body": "@tess 两台真机上各走一遍：收、回、断线、改名。",
+        "created_at": 1798011420000
+      }
+    ],
+    "work": [
+      {
+        "id": 1,
+        "rev": 41,
+        "post": 1,
+        "title": "Mac 的消息推到微信",
+        "owner": 1,
+        "helpers": [],
+        "after": [],
+        "state": "done",
+        "result": "断线会提示一次，重新连上后不会重复发",
+        "last": null,
+        "branch": {
+          "name": "post-112/push",
+          "into": "master",
+          "files": 4,
+          "added": 168,
+          "removed": 22,
+          "folder": null,
+          "merged": true
+        }
+      },
+      {
+        "id": 2,
+        "rev": 42,
+        "post": 1,
+        "title": "看得出哪台电脑离线",
+        "owner": 2,
+        "helpers": [],
+        "after": [],
+        "state": "done",
+        "result": "名字后面标「离线」，发过去马上提示没送到",
+        "last": null,
+        "branch": {
+          "name": "post-112/offline",
+          "into": "master",
+          "files": 2,
+          "added": 61,
+          "removed": 8,
+          "folder": null,
+          "merged": true
+        }
+      },
+      {
+        "id": 3,
+        "rev": 43,
+        "post": 1,
+        "title": "回复时怎么指定电脑",
+        "owner": 3,
+        "helpers": [
+          1
+        ],
+        "after": [],
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 7,
+          "text": "@boss 两种都能做，选一种就行。我建议 A，每条都写明发给谁，不会发错。"
+        },
+        "branch": null
+      },
+      {
+        "id": 7,
+        "rev": 44,
+        "post": 1,
+        "title": "两台电脑重名怎么办",
+        "owner": 4,
+        "helpers": [
+          5
+        ],
+        "after": [],
+        "state": "doing",
+        "result": null,
+        "last": {
+          "by": 4,
+          "text": "按 rex 说的改了，编号用过就不再分配。"
+        },
+        "branch": {
+          "name": "post-112/same-name",
+          "into": "master",
+          "files": 3,
+          "added": 57,
+          "removed": 11,
+          "folder": "C:/Users/me/.quattro-forum/work/quattro-112-7",
+          "merged": false
+        }
+      },
+      {
+        "id": 13,
+        "rev": 45,
+        "post": 1,
+        "title": "在两台真机上验收",
+        "owner": 6,
+        "helpers": [],
+        "after": [
+          3,
+          7
+        ],
+        "state": "waiting",
+        "result": null,
+        "last": null,
+        "branch": null
       }
     ],
     "session": [
@@ -453,6 +640,7 @@
         "post": 1,
         "member": 7,
         "state": "resting",
+        "work": null,
         "error": null,
         "tokens": {
           "input": 5200,
@@ -466,6 +654,7 @@
         "post": 1,
         "member": 4,
         "state": "working",
+        "work": 7,
         "error": null,
         "tokens": {
           "input": 5200,
@@ -479,6 +668,7 @@
         "post": 1,
         "member": 5,
         "state": "working",
+        "work": 7,
         "error": null,
         "tokens": {
           "input": 5200,
@@ -492,6 +682,7 @@
         "post": 1,
         "member": 3,
         "state": "resting",
+        "work": null,
         "error": null,
         "tokens": {
           "input": 5200,

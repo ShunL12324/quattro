@@ -45,6 +45,7 @@ impl IntoResponse for Error {
                     Refusal::Unknown => StatusCode::UNAUTHORIZED,
                     Refusal::NotAllowed => StatusCode::FORBIDDEN,
                     Refusal::NotFound => StatusCode::NOT_FOUND,
+                    Refusal::Conflict => StatusCode::CONFLICT,
                 };
                 (status, r)
             }

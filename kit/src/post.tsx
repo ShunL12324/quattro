@@ -15,11 +15,11 @@ export function PostLayout(p: { side: ReactNode; children: ReactNode }) {
   );
 }
 
-/** What the boss wrote. `result`: the one line it was solved with. */
-export function PostHead(p: { title: string; meta: string; result?: string; children: ReactNode }) {
+/** What the boss wrote. Without `title` while the text itself is all there is to call it by. `result`: the one line it was solved with. */
+export function PostHead(p: { title?: string; meta: string; result?: string; children: ReactNode }) {
   return (
     <header>
-      <h1>{p.title}</h1>
+      {p.title && <h1>{p.title}</h1>}
       {p.children}
       <small>{p.meta}</small>
       {p.result && <p data-result>{p.result}</p>}

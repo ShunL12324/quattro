@@ -4,3 +4,4 @@ export { Button, type IconName, Tool, Writer } from "./controls.tsx";
 export * from "./frame.tsx";
 export * from "./home.tsx";
 export * from "./post.tsx";
+export * from "./work.tsx";
