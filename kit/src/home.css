@@ -87,7 +87,7 @@
   gap: var(--u2);
 }
 
-[data-home] .button {
+[data-home] section > .button {
   margin-left: 56px;
 }
 
