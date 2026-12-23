@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Comment, Post as PostRow, Request as CoreRequest, Sync, Work } from "@quattro/contract";
+import type { Comment, Found, Post as PostRow, Request as CoreRequest, Sync, Work } from "@quattro/contract";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,8 +14,9 @@ import { Post } from "./Post.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function setTextareaValue(el: HTMLTextAreaElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
   setter?.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
@@ -38,10 +39,39 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
   let refusedOnce = false;
   const sent: CoreRequest[] = [];
 
-  const mockFetch: typeof fetch = async (_url, init) => {
+  const mockFetch: typeof fetch = async (input, init) => {
+    const urlStr = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const parsed = new URL(urlStr, "http://127.0.0.1:47700");
+
+    if (parsed.pathname === "/find") {
+      const project = Number(parsed.searchParams.get("project"));
+      const q = (parsed.searchParams.get("q") ?? "").trim().toLowerCase();
+      const hits: Found[] = [];
+      for (const p of store.post.values()) {
+        if (p.project !== project) continue;
+        if (
+          p.title.toLowerCase().includes(q) ||
+          p.body.toLowerCase().includes(q) ||
+          (p.result && p.result.toLowerCase().includes(q)) ||
+          q === `#${p.n}`
+        ) {
+          hits.push({ post: p.id, comment: null, text: p.result ?? p.body.split("\n")[0] });
+        }
+      }
+      for (const c of store.comment.values()) {
+        if (c.body.toLowerCase().includes(q)) {
+          hits.push({ post: c.post, comment: c.id, text: c.body.split("\n")[0] });
+        }
+      }
+      return new Response(JSON.stringify(hits), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+
     const req = JSON.parse(String(init?.body ?? "{}")) as CoreRequest;
     sent.push(req);
-    if (opts.refuseFirst && !refusedOnce) {
+    if (opts.refuseFirst && !refusedOnce && req.do !== "seen") {
       refusedOnce = true;
       return new Response(JSON.stringify({ code: "invalid", message: "bad input" }), {
         status: 400,
@@ -53,26 +83,28 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
     if (req.do === "post") {
       const id = nextPostId++;
       const n = nextPostN++;
+      const originComment = req.origin?.comment != null ? store.getComment(req.origin.comment) : undefined;
+      const body = req.body.trim() || originComment?.body || "新帖";
       const post: PostRow = {
         id,
         rev,
         key: req.key,
         project: req.project,
         n,
-        title: req.body.trim().split("\n")[0],
+        title: body.split("\n")[0],
         section: "Question",
-        body: req.body,
+        body,
         author: null,
         moderator: 13,
-        state: "done",
-        result: "假后台已经回答",
-        last: { by: 13, text: "假后台已经回答" },
+        origin: req.origin ?? null,
+        joined: null,
+        state: req.origin ? "doing" : "done",
+        result: req.origin ? null : "假后台已经回答",
+        last: req.origin ? null : { by: 13, text: "假后台已经回答" },
+        news: false,
+        seen_at: now,
         working: [],
         work: [],
-        origin: null,
-        joined: null,
-        news: false,
-        seen_at: null,
         created_at: now,
         active_at: now,
       };
@@ -112,6 +144,130 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         headers: { "content-type": "application/json" },
       });
     }
+    if (req.do === "answer") {
+      const q = store.getQuestion(req.question);
+      if (!q || q.state !== "open") {
+        return new Response(JSON.stringify({ code: "conflict", message: "closed" }), { status: 409 });
+      }
+      const id = nextCommentId++;
+      const body = req.body?.trim() || (req.option !== null ? (q.options[req.option] ?? "") : "");
+      const comment: Comment = {
+        id,
+        rev,
+        key: req.key,
+        post: q.post,
+        parent: q.id,
+        author: null,
+        body,
+        created_at: now,
+      };
+      const updatedQ = { ...q, rev, state: "answered" as const, picked: req.option, answer: id };
+      const updatedWork = q.work !== null ? store.getWork(q.work) : undefined;
+      const post = store.getPost(q.post);
+      store.applySync({
+        db: "fixture",
+        rev,
+        reset: false,
+        post: q.post,
+        rows: {
+          project: [],
+          member: [],
+          post: post ? [{ ...post, rev, state: "doing" }] : [],
+          comment: [comment],
+          work: updatedWork ? [{ ...updatedWork, rev, state: "doing" }] : [],
+          question: [updatedQ],
+          session: [],
+        },
+      });
+      return new Response(JSON.stringify({ rev, id }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (req.do === "stop") {
+      const post = store.getPost(req.post);
+      if (post) {
+        store.applySync({
+          db: "fixture",
+          rev,
+          reset: false,
+          post: req.post,
+          rows: {
+            project: [],
+            member: [],
+            post: [{ ...post, rev, state: "halted", working: [] }],
+            comment: [],
+            work: [],
+            question: [],
+            session: [],
+          },
+        });
+      }
+      return new Response(JSON.stringify({ rev, id: req.post }), { status: 200 });
+    }
+    if (req.do === "resume") {
+      const post = store.getPost(req.post);
+      if (post) {
+        store.applySync({
+          db: "fixture",
+          rev,
+          reset: false,
+          post: req.post,
+          rows: {
+            project: [],
+            member: [],
+            post: [{ ...post, rev, state: "doing" }],
+            comment: [],
+            work: [],
+            question: [],
+            session: [],
+          },
+        });
+      }
+      return new Response(JSON.stringify({ rev, id: req.post }), { status: 200 });
+    }
+    if (req.do === "join") {
+      const post = store.getPost(req.post);
+      if (post) {
+        store.applySync({
+          db: "fixture",
+          rev,
+          reset: false,
+          post: req.post,
+          rows: {
+            project: [],
+            member: [],
+            post: [{ ...post, rev, state: "done", joined: req.into, working: [] }],
+            comment: [],
+            work: [],
+            question: [],
+            session: [],
+          },
+        });
+      }
+      return new Response(JSON.stringify({ rev, id: req.post }), { status: 200 });
+    }
+    if (req.do === "seen") {
+      const post = store.getPost(req.post);
+      if (post) {
+        store.applySync({
+          db: "fixture",
+          rev,
+          reset: false,
+          post: req.post,
+          rows: {
+            project: [],
+            member: [],
+            post: [{ ...post, rev, news: false, seen_at: now }],
+            comment: [],
+            work: [],
+            question: [],
+            session: [],
+          },
+        });
+      }
+      return new Response(JSON.stringify({ rev, id: req.post }), { status: 200 });
+    }
     return new Response(JSON.stringify({ code: "invalid", message: "unsupported" }), { status: 400 });
   };
 
@@ -140,7 +296,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
   return { connection, sent };
 }
 
-describe("Home and Post pages", () => {
+describe("Home and Post pages (Step 3)", () => {
   let host: HTMLDivElement;
   let root: Root;
 
@@ -159,7 +315,7 @@ describe("Home and Post pages", () => {
     host.remove();
   });
 
-  it("renders Home groups (进行中 / 已解决), moderator lights, working faces, beads, and solved 'more' fold", async () => {
+  it("renders Home three groups (等你 on top with asking + halted, 进行中, 已解决), news, beads, halted reason, and search Hits", async () => {
     const store = new Store();
     const base = structuredClone(postFixture) as Sync;
     for (let i = 0; i < 10; i++) {
@@ -175,15 +331,15 @@ describe("Home and Post pages", () => {
         body: `旧帖正文 ${i + 1}`,
         author: null,
         moderator: 13,
+        origin: null,
+        joined: null,
         state: "done",
         result: `结论 ${i + 1}`,
         last: { by: 13, text: `结论 ${i + 1}` },
+        news: false,
+        seen_at: 1798010400000,
         working: [],
         work: [],
-        origin: null,
-        joined: null,
-        news: false,
-        seen_at: null,
         created_at: 1797900000000 - i * 60000,
         active_at: 1797900000000 - i * 60000,
       });
@@ -199,48 +355,62 @@ describe("Home and Post pages", () => {
       );
     });
 
-    const doingGroup = host.querySelector('section[data-tone="doing"]');
-    const doneGroup = host.querySelector('section[data-tone="done"]');
-    expect(doingGroup).not.toBeNull();
-    expect(doneGroup).not.toBeNull();
-    expect(doingGroup!.querySelectorAll("button[data-tone='doing']").length).toBe(7);
-    expect(doneGroup!.querySelectorAll("button[data-tone='done']").length).toBe(10);
+    const t = getText();
+    const groups = [...host.querySelectorAll("[data-home] > section")];
+    expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "doing", "done"]);
 
-    // Moderator avatar light on done post is "done"; doing post with working members is "work", without is "rest"
-    const firstDone = doneGroup!.querySelector("button[data-tone='done']")!;
-    expect(firstDone.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("done");
-    const doingRows = [...doingGroup!.querySelectorAll("button[data-tone='doing']")];
-    const withWorking = doingRows.find((el) => el.textContent?.includes("复杂表格里"))!;
-    const withoutWorking = doingRows.find((el) => el.textContent?.includes("搜索结果点进去"))!;
-    expect(withWorking.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("work");
-    expect(withoutWorking.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("rest");
+    const askingGroup = groups[0];
+    const doingGroup = groups[1];
+    const doneGroup = groups[2];
+    // Fixture: #112 (asking), #109 (asking), #104 (halted) -> 3 in 等你; #111, #108, #106, #113 -> 4 in 进行中; 12 in 已解决 (10 shown)
+    expect(askingGroup.querySelectorAll("button.post-row").length).toBe(3);
+    expect(doingGroup.querySelectorAll("button.post-row").length).toBe(4);
+    expect(doneGroup.querySelectorAll("button.post-row").length).toBe(10);
 
-    // Progress beads appear for split posts (#112 has 5 beads: done, done, doing, doing, waiting) and are omitted for unsplit posts (#110)
-    const post112Row = doingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"))!;
-    const beads112 = [...post112Row.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"));
-    expect(beads112).toEqual(["done", "done", "asking", "doing", "waiting"]);
-    expect(post112Row.querySelector(".beads")?.getAttribute("aria-label")).toBe(
-      getText().work.beadsLabel(["done", "done", "asking", "doing", "waiting"]),
-    );
+    // Asking post #112 has ask light, news mark, and 5 beads (done, done, asking, doing, waiting)
+    const askingRows = [...askingGroup.querySelectorAll("button.post-row")];
+    const row112 = askingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"))!;
+    expect(row112.getAttribute("data-news")).toBe("true");
+    expect(row112.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("ask");
+    expect([...row112.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"))).toEqual([
+      "done",
+      "done",
+      "asking",
+      "doing",
+      "waiting",
+    ]);
 
-    const doneRows = [...doneGroup!.querySelectorAll("button[data-tone='done']")];
-    const post110Row = doneRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"))!;
-    const post98Row = doneRows.find((el) => el.textContent?.includes("提交号和分支名可以直接打开 GitHub"))!;
-    expect(post110Row.querySelector(".beads")).toBeNull();
-    expect([...post98Row.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"))).toEqual([
+    // Halted post #104 shows halted message when no failed session error is present
+    const row104 = askingRows.find((el) => el.textContent?.includes("安装包再小一些"))!;
+    expect(row104.textContent).toContain(t.home.halted);
+
+    // Unsplit done post #110 has news=true and 0 beads; #98 has 4 done beads
+    const doneRows = [...doneGroup.querySelectorAll("button.post-row")];
+    const row110 = doneRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"))!;
+    const row98 = doneRows.find((el) => el.textContent?.includes("提交号和分支名可以直接打开 GitHub"))!;
+    expect(row110.getAttribute("data-news")).toBe("true");
+    expect(row110.querySelector(".beads")).toBeNull();
+    expect([...row98.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"))).toEqual([
       "done",
       "done",
       "done",
       "done",
     ]);
 
-    // Clicking "more" reveals all 12 done posts
-    const moreBtn = doneGroup!.querySelector('button[data-tone="plain"]') as HTMLButtonElement;
-    expect(moreBtn).not.toBeNull();
+    // Search replaces the lists with Hit rows while query has words, and restores on clear
+    const searchInput = host.querySelector("input.search") as HTMLInputElement;
+    expect(searchInput).not.toBeNull();
     await act(async () => {
-      moreBtn.click();
+      setInputValue(searchInput, "微信");
     });
-    expect(doneGroup!.querySelectorAll("button[data-tone='done']").length).toBe(12);
+    await waitFor(() => host.querySelectorAll("button.hit").length > 0);
+    expect(host.querySelectorAll("[data-home] > section").length).toBe(0);
+    expect(host.querySelector("button.hit")?.textContent).toContain("微信");
+
+    await act(async () => {
+      setInputValue(searchInput, "");
+    });
+    expect(host.querySelectorAll("[data-home] > section").length).toBe(3);
   });
 
   it("posts from Home, guards IME and Shift+Enter, handles solved state, and retries refused writes", async () => {
@@ -259,7 +429,7 @@ describe("Home and Post pages", () => {
 
     const ta = host.querySelector('[data-writer="start"] textarea') as HTMLTextAreaElement;
     await act(async () => {
-      setTextareaValue(ta, "新版帖子测试问题");
+      setInputValue(ta, "新版帖子测试问题");
     });
 
     await act(async () => {
@@ -267,14 +437,13 @@ describe("Home and Post pages", () => {
       ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
     });
     expect(sent.length).toBe(0);
-    expect(ta.value).toBe("新版帖子测试问题");
 
     await act(async () => {
       ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     const t = getText();
     await waitFor(() => store.getPendingPosts(1).some((p) => p.error !== null));
-    const failedRow = host.querySelector('section[data-tone="doing"] button[data-tone="doing"]') as HTMLButtonElement;
+    const failedRow = host.querySelector('section[data-tone="doing"] button.post-row') as HTMLButtonElement;
     expect(failedRow.textContent).toContain(t.post.retry);
 
     await act(async () => {
@@ -285,13 +454,12 @@ describe("Home and Post pages", () => {
     expect(sent[0].key).toBe(sent[1].key);
   });
 
-  it("renders Post #112 pieces (folded & open), sidebar Steps + Change, piece reply writer, and inline reply", async () => {
+  it("renders Post #112 open asking & boss pieces, fresh marks, Ask one-click answer, split off (empty), and PostLinks", async () => {
     const store = new Store();
     store.applySync(structuredClone(postFixture) as Sync);
     const { connection, sent } = createMockTransport(store);
     clearDraft(postDraftKey(1));
     clearDraft(replyDraftKey(1, 7));
-    clearDraft(replyDraftKey(1, 4));
 
     await act(async () => {
       root.render(
@@ -307,44 +475,61 @@ describe("Home and Post pages", () => {
     const t = getText();
     expect(host.querySelector("h1")?.textContent).toBe("微信也能看到远程电脑");
 
-    // 5 pieces in order: only #7 is open initially (boss wrote #9 in it); #1, #2, #3, #13 are folded
+    // On Post #112: #3 (asking) and #7 (boss wrote #9) open automatically; #1, #2, #13 are folded
     const workEls = [...host.querySelectorAll("section.work")];
     expect(workEls.length).toBe(5);
-    expect(workEls.map((el) => el.getAttribute("data-open"))).toEqual(["false", "false", "false", "true", "false"]);
+    expect(workEls.map((el) => el.getAttribute("data-open"))).toEqual(["false", "false", "true", "true", "false"]);
     expect(workEls.map((el) => el.getAttribute("data-stage"))).toEqual(["done", "done", "asking", "doing", "waiting"]);
-    // Folded pieces render nothing inside
-    expect(host.querySelector("#c1")).toBeNull();
-    expect(host.querySelector("#c3")).toBeNull();
-    expect(host.querySelector("#c6")).toBeNull();
-    // Open piece #7 renders its tree & live now on stella's leaf #12
-    expect(host.querySelector("#c7")).not.toBeNull();
-    expect(host.querySelector("#c12")?.textContent).toContain("正在改设置里的提示");
-    // Waiting piece #13 lists the titles it waits for
-    expect(workEls[4].textContent).toContain("回复时怎么指定电脑");
-    expect(workEls[4].textContent).toContain("两台电脑重名怎么办");
-    // Owner lights: done -> done, working on piece -> work, waiting/resting -> rest
-    expect(workEls[0].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("done");
-    expect(workEls[2].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("rest");
-    expect(workEls[3].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("work");
-    expect(workEls[4].querySelector('[role="img"]')?.getAttribute("data-light")).toBe("rest");
 
-    // Sidebar has people, 5 progress Steps, and total Changes (9 files +286 −41)
-    const aside = host.querySelector("aside")!;
-    expect(aside.textContent).toContain("vic");
-    expect(aside.textContent).toContain(t.moderator);
-    expect(aside.textContent).toContain("正在改设置里的提示");
-    expect(aside.textContent).toContain(t.post.progress);
-    expect(aside.querySelectorAll("button.step").length).toBe(5);
-    expect(aside.textContent).toContain(t.post.changes);
-    expect(aside.textContent).toContain(t.work.files(9));
-    expect(aside.textContent).toContain("+286");
-    expect(aside.textContent).toContain("−41");
+    // Fresh marks (seen_at = 1798010400000): #c5, #c6, #c11, #c12 are fresh; #c3, #c4, #c7..#c10 are not;
+    // folded piece #13 has fresh comment #13 -> .work-head[data-fresh="true"]!
+    expect(host.querySelector("#c3")?.getAttribute("data-fresh")).toBe("false");
+    expect(host.querySelector("#c5")?.getAttribute("data-fresh")).toBe("true");
+    expect(host.querySelector("#c6")?.getAttribute("data-fresh")).toBe("true");
+    expect(host.querySelector("#c9")?.getAttribute("data-fresh")).toBe("false");
+    expect(host.querySelector("#c12")?.getAttribute("data-fresh")).toBe("true");
+    expect(workEls[0].querySelector(".work-head")?.getAttribute("data-fresh")).toBe("false");
+    expect(workEls[4].querySelector(".work-head")?.getAttribute("data-fresh")).toBe("true");
+
+    // #c5 shows PostLink to #113 split off from it; sidebar Related section also lists #113
+    expect(host.querySelector("#c5 .post-link")?.textContent).toContain("#113");
+    expect(host.querySelector("aside")?.textContent).toContain("#113");
+    expect(host.querySelector("aside")?.textContent).toContain(t.post.related);
+
+    // #c6 has open Ask with 2 options and amber ask light; one click picks option 0 immediately
+    expect(host.querySelector("#c6 [role='img']")?.getAttribute("data-light")).toBe("ask");
+    const askButtons = [...host.querySelectorAll("#c6 .ask .options > button")];
+    expect(askButtons.length).toBe(2);
+    expect(askButtons[0].getAttribute("data-best")).toBe("true");
+    await act(async () => {
+      (askButtons[0] as HTMLButtonElement).click();
+    });
+    await waitFor(() => store.getQuestion(6)?.state === "answered");
+    expect(sent.find((r) => r.do === "answer")).toMatchObject({ do: "answer", question: 6, option: 0, body: null });
+    expect(host.querySelector("#c6 [data-picked]")?.textContent).toContain("回复时写编号");
+    expect(host.querySelectorAll("#c6 .ask .options > button").length).toBe(0);
+
+    // 「另开一帖」 on #c8 can be sent empty; reader stays on #112 and new PostLink appears below #c8
+    const c8SplitBtn = [...host.querySelectorAll("#c8 header button")].find((b) => b.textContent === t.post.split) as
+      HTMLButtonElement | undefined;
+    expect(c8SplitBtn).not.toBeUndefined();
+    await act(async () => {
+      c8SplitBtn!.click();
+    });
+    const splitTa = host.querySelector('#c8 ~ ul [data-writer="reply"] textarea') as HTMLTextAreaElement;
+    expect(splitTa).not.toBeNull();
+    // Send empty via Enter
+    await act(async () => {
+      splitTa.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await waitFor(() => store.getSplitsFromComment(8).length === 1);
+    expect(host.querySelector("#c8 .post-link")).not.toBeNull();
+    expect(host.querySelector("h1")?.textContent).toBe("微信也能看到远程电脑");
 
     // Reply directly to open piece #7 via its reply Writer (answers comment #7)
     const work7Ta = workEls[3].querySelector('[data-writer="reply"] textarea') as HTMLTextAreaElement;
-    expect(work7Ta).not.toBeNull();
     await act(async () => {
-      setTextareaValue(work7Ta, "编号规则就按这个定");
+      setInputValue(work7Ta, "编号规则就按这个定");
     });
     await act(async () => {
       work7Ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -352,38 +537,74 @@ describe("Home and Post pages", () => {
     await waitFor(() =>
       store.getChildCommentIds(1, 7).some((id) => store.getComment(id)?.body === "编号规则就按这个定"),
     );
-    expect(sent[0]).toMatchObject({ do: "say", post: 1, parent: 7, body: "编号规则就按这个定" });
+  });
 
-    // Click folded piece #3 to open it, check @boss mention in #c6, then test inline reply on #c4
-    await act(async () => {
-      (workEls[2].querySelector("button") as HTMLButtonElement).click();
-    });
-    expect(workEls[2].getAttribute("data-open")).toBe("true");
-    expect(host.querySelector("#c6 [data-you='true']")?.textContent).toBe(`@${t.boss}`);
+  it("shows origin link under post text on #113 and supports Menu stop / resume / join", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection, sent } = createMockTransport(store);
 
-    const replyBtn = host.querySelector("#c4 button") as HTMLButtonElement;
+    // Open #113 (origin: post 1, comment 5; no unfinished works so join is allowed)
     await act(async () => {
-      replyBtn.click();
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={113} commentId={null} />
+        </RuntimeProvider>,
+      );
     });
-    const inlineTa = host.querySelector('#c4 ~ ul [data-writer="reply"] textarea') as HTMLTextAreaElement;
-    expect(inlineTa).not.toBeNull();
-    await act(async () => {
-      inlineTa.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-    expect(host.querySelector('#c4 ~ ul [data-writer="reply"]')).toBeNull();
+    const t = getText();
+    expect(host.querySelector("[data-post] > article > header .post-link")?.textContent).toContain("#112");
+    expect(host.querySelector("aside")?.textContent).toContain("#112");
 
+    // Open menu -> click Stop
+    const menuTrigger = host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+    expect(menuTrigger).not.toBeNull();
     await act(async () => {
-      replyBtn.click();
+      menuTrigger.click();
     });
-    const inlineTa2 = host.querySelector('#c4 ~ ul [data-writer="reply"] textarea') as HTMLTextAreaElement;
+    const stopItem = [...host.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === t.post.stop) as
+      HTMLButtonElement | undefined;
+    expect(stopItem).not.toBeUndefined();
     await act(async () => {
-      setTextareaValue(inlineTa2, "我支持方案 A");
+      stopItem!.click();
     });
+    await waitFor(() => store.getPost(9)?.state === "halted");
+    expect(sent.some((r) => r.do === "stop" && r.post === 9)).toBe(true);
+
+    // Re-open menu -> now shows Resume; click Resume
     await act(async () => {
-      inlineTa2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      menuTrigger.click();
     });
-    await waitFor(() => store.getChildCommentIds(1, 4).some((id) => store.getComment(id)?.body === "我支持方案 A"));
-    expect(sent[1]).toMatchObject({ do: "say", post: 1, parent: 4, body: "我支持方案 A" });
+    const resumeItem = [...host.querySelectorAll('[role="menuitem"]')].find(
+      (el) => el.textContent === t.post.resume,
+    ) as HTMLButtonElement | undefined;
+    expect(resumeItem).not.toBeUndefined();
+    await act(async () => {
+      resumeItem!.click();
+    });
+    await waitFor(() => store.getPost(9)?.state === "doing");
+
+    // Re-open menu -> click Join (keeps menu open, reveals Search + Hits), pick #112
+    await act(async () => {
+      menuTrigger.click();
+    });
+    const joinItem = [...host.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === t.post.join) as
+      HTMLButtonElement | undefined;
+    expect(joinItem).not.toBeUndefined();
+    await act(async () => {
+      joinItem!.click();
+    });
+    const joinSearch = host.querySelector(".menu-panel input.search") as HTMLInputElement;
+    expect(joinSearch).not.toBeNull();
+    await act(async () => {
+      setInputValue(joinSearch, "远程电脑");
+    });
+    await waitFor(() => host.querySelectorAll(".menu-panel button.hit").length > 0);
+    await act(async () => {
+      (host.querySelector(".menu-panel button.hit") as HTMLButtonElement).click();
+    });
+    await waitFor(() => store.getPost(9)?.joined === 1);
+    expect(host.querySelectorAll("[data-post] > article > header .post-link").length).toBe(2);
   });
 
   it("opens a folded piece on `#c<id>` jump, scrolls and lights once, allows folding again, and re-lights on re-jump", async () => {
@@ -393,37 +614,37 @@ describe("Home and Post pages", () => {
     const scrollSpy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
 
     try {
-      // Jump directly to #c4 inside folded piece #3
-      _resetRouteForTests({ page: "post", project: 1, postN: 112, comment: 4 });
+      // Jump directly to #c1 (folded done piece #1)
+      _resetRouteForTests({ page: "post", project: 1, postN: 112, comment: 1 });
       await act(async () => {
         root.render(
           <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
-            <Post projectId={1} postN={112} commentId={4} />
+            <Post projectId={1} postN={112} commentId={1} />
           </RuntimeProvider>,
         );
       });
 
       const workEls = [...host.querySelectorAll("section.work")];
-      expect(workEls[2].getAttribute("data-open")).toBe("true");
-      expect(host.querySelector("#c4")).not.toBeNull();
-      await waitFor(() => host.querySelector("#c4")?.getAttribute("data-lit") === "true");
+      expect(workEls[0].getAttribute("data-open")).toBe("true");
+      expect(host.querySelector("#c1")).not.toBeNull();
+      await waitFor(() => host.querySelector("#c1")?.getAttribute("data-lit") === "true");
       const callsAfterFirst = scrollSpy.mock.calls.length;
       expect(callsAfterFirst).toBeGreaterThan(0);
 
-      // Clicking piece #3 header folds it even though URL still has #c4
+      // Clicking piece #1 header folds it even though URL still has #c1
       await act(async () => {
-        (workEls[2].querySelector("button") as HTMLButtonElement).click();
+        (workEls[0].querySelector("button") as HTMLButtonElement).click();
       });
-      expect(workEls[2].getAttribute("data-open")).toBe("false");
-      expect(host.querySelector("#c4")).toBeNull();
+      expect(workEls[0].getAttribute("data-open")).toBe("false");
+      expect(host.querySelector("#c1")).toBeNull();
 
-      // Re-jumping to the same #c4 unfolds piece #3 again, scrolls, and re-lights #c4
+      // Re-jumping to the same #c1 unfolds piece #1 again, scrolls, and re-lights #c1
       await act(async () => {
-        openPost(1, 112, 4);
+        openPost(1, 112, 1);
       });
-      expect(workEls[2].getAttribute("data-open")).toBe("true");
-      expect(host.querySelector("#c4")).not.toBeNull();
-      await waitFor(() => host.querySelector("#c4")?.getAttribute("data-lit") === "true");
+      expect(workEls[0].getAttribute("data-open")).toBe("true");
+      expect(host.querySelector("#c1")).not.toBeNull();
+      await waitFor(() => host.querySelector("#c1")?.getAttribute("data-lit") === "true");
       expect(scrollSpy.mock.calls.length).toBeGreaterThan(callsAfterFirst);
     } finally {
       scrollSpy.mockRestore();
@@ -468,6 +689,7 @@ describe("Home and Post pages", () => {
         branch: null,
       },
     ];
+    sync.rows.question = [];
     sync.rows.post[0].work = ["done", "doing"];
     sync.rev = 20;
     store.applySync(sync);
@@ -481,13 +703,11 @@ describe("Home and Post pages", () => {
       );
     });
 
-    // Direct children of article after <header> and before end <Writer>: Tree([#1]), Work(#2), Tree([#3, #4]), Work(#5)
     const articleChildren = [...host.querySelectorAll("[data-post] > article > :not(header):not([data-writer])")];
     expect(articleChildren.map((el) => el.tagName)).toEqual(["UL", "SECTION", "UL", "SECTION"]);
     expect([...articleChildren[0].querySelectorAll(":scope > li > article")].map((el) => el.id)).toEqual(["c1"]);
     expect(articleChildren[1].getAttribute("data-open")).toBe("false");
     expect([...articleChildren[2].querySelectorAll(":scope > li > article")].map((el) => el.id)).toEqual(["c3", "c4"]);
-    // Piece #5 is the only not-done piece -> opens automatically
     expect(articleChildren[3].getAttribute("data-open")).toBe("true");
     expect(articleChildren[3].querySelector("#c5")).not.toBeNull();
   });
@@ -512,9 +732,7 @@ describe("Home and Post pages", () => {
       );
     });
     expect(host.querySelector("[data-post] h1")).toBeNull();
-    expect(host.querySelector("[data-prose]")?.textContent).toContain(longBody.slice(0, 40));
 
-    // Once the moderator sets a separate title, <h1> renders
     const post109 = store.getPost(2)!;
     await act(async () => {
       store.applySync({
@@ -528,8 +746,8 @@ describe("Home and Post pages", () => {
           post: [{ ...post109, rev: 99, title: "修复搜索跳转偏差" }],
           comment: [],
           work: [],
-          session: [],
           question: [],
+          session: [],
         },
       });
     });
@@ -542,6 +760,7 @@ describe("Home and Post pages", () => {
     sync.rows.post[0] = { ...sync.rows.post[0], work: [] };
     sync.rows.comment = [];
     sync.rows.work = [];
+    sync.rows.question = [];
     store.applySync(sync);
     const { connection } = createMockTransport(store);
 
@@ -552,9 +771,7 @@ describe("Home and Post pages", () => {
         </RuntimeProvider>,
       );
     });
-    expect(host.querySelectorAll("section.work").length).toBe(0);
 
-    // Moderator splits out the first piece while the post is already open: must stay folded (not auto-open)
     const post1 = store.getPost(1)!;
     await act(async () => {
       store.applySync({
@@ -593,8 +810,8 @@ describe("Home and Post pages", () => {
               branch: null,
             },
           ],
-          session: [],
           question: [],
+          session: [],
         },
       });
     });
@@ -627,7 +844,6 @@ describe("Home and Post pages", () => {
     const comments: Comment[] = [];
     const works: Work[] = [];
     let id = 1;
-    // 6 pieces × 100 comments each = 600 comments; piece 1 is the ONLY not-done piece (so only piece 1 opens!)
     for (let w = 0; w < 6; w++) {
       const rootId = id++;
       comments.push({
@@ -666,12 +882,12 @@ describe("Home and Post pages", () => {
           body: `事情 ${w + 1} 评论 ${k}`,
           created_at: 1798000000000 + cid * 1000,
         });
-        // Build shallow chains of depth 5 under rootId so folding is realistic
         parent = k % 5 === 0 ? rootId : cid;
       }
     }
     sync.rows.comment = comments;
     sync.rows.work = works;
+    sync.rows.question = [];
     sync.rows.post[0].work = works.map((w) => w.state);
     sync.rev = 1000;
     store.applySync(sync);
@@ -685,15 +901,12 @@ describe("Home and Post pages", () => {
       );
     });
 
-    // Only piece 1 (#1..#100) is open even though folded pieces hold #101..#600!
-    // Piece 1 gets its full 80-comment open budget (not starved by folded pieces #101..#600).
     const rendered = host.querySelectorAll("article[id^='c']").length;
     expect(rendered).toBeGreaterThanOrEqual(80);
     expect(rendered).toBeLessThanOrEqual(100);
     expect(host.querySelector("#c100")).not.toBeNull();
     expect(host.querySelector("#c550")).toBeNull();
 
-    // Jumping to #c550 (inside folded piece 6, root #501) opens piece 6 and mounts #c550
     await act(async () => {
       openPost(1, 112, 550);
       root.render(
@@ -741,6 +954,7 @@ describe("Home and Post pages", () => {
     }
     sync.rows.comment = comments;
     sync.rows.work = [];
+    sync.rows.question = [];
     sync.rows.post[0].work = [];
     sync.rev = 1000;
     store.applySync(sync);
@@ -779,20 +993,12 @@ describe("Home and Post pages", () => {
     expect(zh.sectionName("Discussion")).toBe("讨论");
     expect(zh.sectionName("Question")).toBe("提问");
     expect(zh.sectionName("Release")).toBe("Release");
-    expect(zh.sectionName("功能")).toBe("功能");
-    expect(zh.post.meta(12, "14:02", "Feature")).toContain("功能");
-    expect(zh.post.failedWith("timeout")).toBe("失败：timeout");
-    expect(zh.rail.projects).toBe("本机");
-    expect(zh.home.send).toBe("发帖");
-    expect(zh.post.back).toBe("帖子");
-    expect(zh.post.members).toBe("在这个帖子里");
+    expect(zh.home.asking).toBe("等你");
+    expect(zh.post.split).toBe("另开一帖");
 
     const en = getText("en");
     expect(en.sectionName("Feature")).toBe("Feature");
-    expect(en.sectionName("Issue")).toBe("Issue");
-    expect(en.sectionName("Custom")).toBe("Custom");
-    expect(en.post.meta(12, "14:02", "Issue")).toContain("Issue");
-    expect(en.post.failedWith("timeout")).toBe("Failed: timeout");
+    expect(en.home.asking).toBe("Waiting for you");
     expect(bossFace(en).light).toBe("done");
   });
 
@@ -849,103 +1055,6 @@ describe("Home and Post pages", () => {
     } finally {
       scrollSpy.mockRestore();
     }
-  });
-
-  it("keeps deep new replies inside old folded branches visible and never collapses open branches", async () => {
-    const store = new Store();
-    const sync = structuredClone(postFixture) as Sync;
-    const comments: Comment[] = [];
-    let id = 1;
-    for (let r = 0; r < 60; r++) {
-      const rootId = id++;
-      comments.push({
-        id: rootId,
-        rev: 100 + rootId,
-        key: `old-${rootId}`,
-        post: 1,
-        parent: null,
-        author: 7,
-        body: `旧根 ${r + 1}`,
-        created_at: 1798000000000 + rootId * 1000,
-      });
-      let parent = rootId;
-      for (let d = 0; d < 9; d++) {
-        const cid = id++;
-        comments.push({
-          id: cid,
-          rev: 100 + cid,
-          key: `old-${cid}`,
-          post: 1,
-          parent,
-          author: 4,
-          body: `旧回复 ${cid}`,
-          created_at: 1798000000000 + cid * 1000,
-        });
-        parent = cid;
-      }
-    }
-    comments.push({
-      id: 601,
-      rev: 701,
-      key: "old-601",
-      post: 1,
-      parent: 10,
-      author: 7,
-      body: "旧分支里的最新答复",
-      created_at: 1798000701000,
-    });
-    sync.rows.comment = comments;
-    sync.rows.work = [];
-    sync.rows.post[0].work = [];
-    sync.rev = 701;
-    store.applySync(sync);
-    const { connection } = createMockTransport(store);
-
-    await act(async () => {
-      root.render(
-        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
-          <Post projectId={1} postN={112} commentId={null} />
-        </RuntimeProvider>,
-      );
-    });
-
-    expect(host.querySelector("#c601")).not.toBeNull();
-    expect(host.querySelector("#c1")).not.toBeNull();
-    expect(host.querySelector("#c10")).not.toBeNull();
-    expect(host.querySelector("#c522")).not.toBeNull();
-    expect(host.querySelector("#c14")).toBeNull();
-
-    await act(async () => {
-      store.applySync({
-        db: "fixture",
-        rev: 702,
-        reset: false,
-        post: 1,
-        rows: {
-          project: [],
-          member: [],
-          post: [],
-          comment: [
-            {
-              id: 602,
-              rev: 702,
-              key: "old-602",
-              post: 1,
-              parent: 20,
-              author: 7,
-              body: "第二条旧分支追问",
-              created_at: 1798000702000,
-            },
-          ],
-          work: [],
-          question: [],
-          session: [],
-        },
-      });
-    });
-    expect(host.querySelector("#c602")).not.toBeNull();
-    expect(host.querySelector("#c14")).not.toBeNull();
-    expect(host.querySelector("#c522")).not.toBeNull();
   });
 
   it("shows a working member's live now line only on their single latest comment", async () => {

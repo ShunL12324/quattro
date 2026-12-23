@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { Markdown } from "./Markdown.tsx";
 
 const members = new Set(["kai", "iris", "stella", "rex"]);
-const html = (body: string, youLabel = "你") =>
-  renderToStaticMarkup(createElement(Markdown, { body, members, youLabel }));
+const html = (body: string, extra: Partial<Parameters<typeof Markdown>[0]> = {}) =>
+  renderToStaticMarkup(createElement(Markdown, { body, members, youLabel: "你", ...extra }));
 
 describe("Markdown", () => {
   it("wraps content in kit Prose and renders @mentions via kit Mention", () => {
@@ -14,6 +14,23 @@ describe("Markdown", () => {
     expect(out).toContain("data-prose");
     expect(out).toContain("@iris</span>");
     expect(out).toContain('<span data-you="true">@你</span>');
+  });
+
+  it("renders #12 post references as links with the post title as tooltip", () => {
+    const titles = new Map([[112, "微信也能看到远程电脑"]]);
+    const out = html("详情看 #112，另外 `#112` 不变。", { projectId: 1, postTitles: titles });
+    expect(out).toContain('href="/1/112"');
+    expect(out).toContain('title="#112 微信也能看到远程电脑"');
+    expect(out).toContain("<code>#112</code>");
+  });
+
+  it("renders quattro:file/ID images and file links via fileUrl", () => {
+    const out = html("![截图](quattro:file/7) 和 [日志.txt](quattro:file/8)", {
+      fileUrl: (id) => `http://127.0.0.1:47700/file/${id}?token=t`,
+    });
+    expect(out).toContain('src="http://127.0.0.1:47700/file/7?token=t"');
+    expect(out).toContain('alt="截图"');
+    expect(out).toContain('href="http://127.0.0.1:47700/file/8?token=t"');
   });
 
   it("renders lists, inline code, tables, and autolinks without className or style", () => {

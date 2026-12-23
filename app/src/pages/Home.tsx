@@ -1,10 +1,12 @@
-// Home page (Step 1): start a post, read posts grouped into 进行中 and 已解决, open any post.
+// Home page (Step 3): start a post (with attachments), search posts & comments in the bar,
+// read posts grouped into 等你 / 进行中 / 已解决 with news marks and progress beads, and open any post.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
-import type { Id, Member } from "@quattro/contract";
-import { Button, Empty, Home as HomeColumn, Page, PostGroup, PostRow, Writer } from "@quattro/kit";
-import { memo, useCallback, useMemo, useState } from "react";
+import type { Found, Id, Member } from "@quattro/contract";
+import { Button, Empty, Hit, Home as HomeColumn, Page, PostGroup, PostRow, Search, Writer } from "@quattro/kit";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import {
+  appendFilesToBody,
   bossFace,
   memberFace,
   openPost,
@@ -12,16 +14,18 @@ import {
   startDraftKey,
   type Text,
   useActions,
+  useAttachments,
   useDraft,
   useMember,
   usePendingPosts,
   usePost,
+  usePostError,
   useProject,
   useProjectMembers,
-  useProjectPostIds,
+  useProjectPostGroups,
   useText,
 } from "../hooks.tsx";
-import { homeModeratorLight } from "./format.ts";
+import { homeModeratorLight, postTone } from "./format.ts";
 
 const SOLVED_INITIAL = 10;
 
@@ -40,6 +44,8 @@ const HomePostRow = memo(function HomePostRow({
   const moderator = useMember(post?.moderator ?? null);
   const lastById = post?.last?.by ?? null;
   const lastMember = useMember(lastById);
+  const postError = usePostError(post?.state === "halted" ? postId : null);
+  const joinedTarget = usePost(post?.joined ?? null);
 
   const handleOpen = useCallback(() => {
     if (post) openPost(projectId, post.n);
@@ -48,19 +54,23 @@ const HomePostRow = memo(function HomePostRow({
   if (!post) return null;
 
   const isDone = post.state === "done";
-  const line = isDone && post.result ? post.result : (post.last?.text ?? "");
-  const by =
-    isDone && post.result
-      ? post.last
-        ? post.last.by === null
-          ? t.boss
-          : (lastMember?.name ?? moderator?.name)
-        : moderator?.name
-      : post.last
-        ? post.last.by === null
-          ? t.boss
-          : lastMember?.name
-        : undefined;
+  const isHalted = post.state === "halted";
+
+  let line: string;
+  let by: string | undefined;
+  if (isHalted) {
+    line = postError ?? t.home.halted;
+    by = undefined;
+  } else if (isDone && post.result) {
+    line = post.result;
+    by = post.last ? (post.last.by === null ? t.boss : (lastMember?.name ?? moderator?.name)) : moderator?.name;
+  } else if (isDone && post.joined !== null) {
+    line = joinedTarget ? `${t.post.joinedWhy} #${joinedTarget.n} ${joinedTarget.title}` : t.post.joined;
+    by = undefined;
+  } else {
+    line = post.last?.text ?? "";
+    by = post.last ? (post.last.by === null ? t.boss : lastMember?.name) : undefined;
+  }
 
   const working = post.working.map((id) => memberFace(memberById.get(id), "work"));
   const work = post.work.length > 0 ? { stages: post.work, label: t.work.beadsLabel(post.work) } : undefined;
@@ -75,7 +85,27 @@ const HomePostRow = memo(function HomePostRow({
       work={work}
       section={post.section ? t.sectionName(post.section) : undefined}
       time={t.formatTime(post.active_at)}
-      tone={isDone ? "done" : "doing"}
+      tone={postTone(post.state)}
+      news={post.news}
+      onOpen={handleOpen}
+    />
+  );
+});
+
+const SearchHitRow = memo(function SearchHitRow({ projectId, hit, t }: { projectId: Id; hit: Found; t: Text }) {
+  const post = usePost(hit.post);
+  const handleOpen = useCallback(() => {
+    if (post) openPost(projectId, post.n, hit.comment);
+  }, [hit.comment, post, projectId]);
+
+  if (!post) return null;
+  return (
+    <Hit
+      n={post.n}
+      title={post.title}
+      text={hit.text}
+      time={t.formatTime(post.active_at)}
+      tone={postTone(post.state)}
       onOpen={handleOpen}
     />
   );
@@ -105,11 +135,37 @@ export function Home({ projectId }: { projectId: Id }) {
   const t = useText();
   const project = useProject(projectId);
   const members = useProjectMembers(projectId);
-  const { doing, done } = useProjectPostIds(projectId);
+  const { asking, doing, done } = useProjectPostGroups(projectId);
   const pendingPosts = usePendingPosts(projectId);
   const actions = useActions();
   const [draft, setDraft, clearDraft] = useDraft(startDraftKey(projectId));
   const [showAllDone, setShowAllDone] = useState(false);
+  const [query, setQuery] = useState("");
+  const [searchResult, setSearchResult] = useState<{ query: string; hits: Found[] } | null>(null);
+
+  const handleInsertPaths = useCallback(
+    (paths: string) => {
+      setDraft(draft ? `${draft} ${paths}` : paths);
+    },
+    [draft, setDraft],
+  );
+  const attach = useAttachments(handleInsertPaths);
+
+  const trimmedQuery = query.trim();
+
+  useEffect(() => {
+    if (!trimmedQuery) return;
+    const controller = new AbortController();
+    void actions
+      .find(projectId, trimmedQuery, controller.signal)
+      .then((hits) => {
+        if (!controller.signal.aborted) setSearchResult({ query: trimmedQuery, hits });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSearchResult({ query: trimmedQuery, hits: [] });
+      });
+    return () => controller.abort();
+  }, [actions, projectId, trimmedQuery]);
 
   const memberById = useMemo(() => {
     const map = new Map<Id, Member>();
@@ -118,19 +174,27 @@ export function Home({ projectId }: { projectId: Id }) {
   }, [members]);
 
   const handleSend = useCallback(() => {
-    const body = draft.trim();
+    if (attach.uploading) return;
+    const uploaded = attach.takeUploaded();
+    const body = appendFilesToBody(draft, uploaded);
     if (!body) return;
     clearDraft();
     void actions.createPost(projectId, body);
-  }, [actions, clearDraft, draft, projectId]);
+  }, [actions, attach, clearDraft, draft, projectId]);
+
+  const isSearching = trimmedQuery.length > 0 && searchResult?.query !== trimmedQuery;
+  const searchHits = trimmedQuery.length > 0 && searchResult?.query === trimmedQuery ? searchResult.hits : [];
 
   const doingCount = pendingPosts.length + doing.length;
   const visibleDone = showAllDone ? done : done.slice(0, SOLVED_INITIAL);
   const hiddenDone = done.length - visibleDone.length;
-  const isEmpty = doingCount === 0 && done.length === 0;
+  const isEmpty = asking.length === 0 && doingCount === 0 && done.length === 0;
 
   return (
-    <Page title={project?.name ?? t.appName}>
+    <Page
+      title={project?.name ?? t.appName}
+      tools={<Search value={query} placeholder={t.home.searchPlaceholder} onChange={setQuery} />}
+    >
       <HomeColumn
         writer={
           <Writer
@@ -139,37 +203,66 @@ export function Home({ projectId }: { projectId: Id }) {
             value={draft}
             placeholder={t.home.askPlaceholder}
             sendLabel={t.home.send}
+            files={attach.files}
+            attachLabel={t.post.attachLabel}
+            onFiles={attach.onFiles}
             onChange={setDraft}
             onSend={handleSend}
           />
         }
       >
-        {isEmpty && <Empty>{t.empty.noPosts}</Empty>}
+        {attach.error && <p role="alert">{attach.error}</p>}
 
-        {doingCount > 0 && (
-          <PostGroup title={t.home.doing} count={doingCount} tone="doing">
-            {pendingPosts.map((p) => (
-              <PendingPostRow key={p.key} pending={p} t={t} onRetry={actions.retry} />
-            ))}
-            {doing.map((id) => (
-              <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
-            ))}
-          </PostGroup>
-        )}
+        {trimmedQuery ? (
+          isSearching ? (
+            <Empty>{t.home.searching}</Empty>
+          ) : searchHits.length === 0 ? (
+            <Empty>{t.home.noHits}</Empty>
+          ) : (
+            searchHits.map((hit) => (
+              <SearchHitRow key={`${hit.post}:${hit.comment ?? "p"}`} projectId={projectId} hit={hit} t={t} />
+            ))
+          )
+        ) : (
+          <>
+            {isEmpty && <Empty>{t.empty.noPosts}</Empty>}
 
-        {done.length > 0 && (
-          <PostGroup
-            title={t.home.done}
-            count={done.length}
-            tone="done"
-            more={
-              hiddenDone > 0 ? <Button onClick={() => setShowAllDone(true)}>{t.home.more(hiddenDone)}</Button> : null
-            }
-          >
-            {visibleDone.map((id) => (
-              <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
-            ))}
-          </PostGroup>
+            {asking.length > 0 && (
+              <PostGroup title={t.home.asking} count={asking.length} tone="asking">
+                {asking.map((id) => (
+                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                ))}
+              </PostGroup>
+            )}
+
+            {doingCount > 0 && (
+              <PostGroup title={t.home.doing} count={doingCount} tone="doing">
+                {pendingPosts.map((p) => (
+                  <PendingPostRow key={p.key} pending={p} t={t} onRetry={actions.retry} />
+                ))}
+                {doing.map((id) => (
+                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                ))}
+              </PostGroup>
+            )}
+
+            {done.length > 0 && (
+              <PostGroup
+                title={t.home.done}
+                count={done.length}
+                tone="done"
+                more={
+                  hiddenDone > 0 ? (
+                    <Button onClick={() => setShowAllDone(true)}>{t.home.more(hiddenDone)}</Button>
+                  ) : null
+                }
+              >
+                {visibleDone.map((id) => (
+                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                ))}
+              </PostGroup>
+            )}
+          </>
         )}
       </HomeColumn>
     </Page>
