@@ -148,6 +148,7 @@ What makes one project's threads fork without end is that something else comes u
 - `#12` in a text is a link to that post.
 - `GET /find?project=1&q=words`: `Found` lines. All words must be there, in any order; a title counts more than a
   result, a result more than a text or a comment, newer more than older. `#12` finds that post.
+  `@gem words` finds only what the member gem wrote, `@gem` alone all of it; without a member of that name it is a word.
 
 ## Questions, stops, and coming back
 

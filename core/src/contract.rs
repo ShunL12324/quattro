@@ -365,6 +365,8 @@ pub struct Found {
     pub post: Id,
     /// The comment it was found in; `null`: the post's title, text or result.
     pub comment: Option<Id>,
+    /// The name of the member who wrote that comment or post; `null`: the boss.
+    pub by: Option<String>,
     /// The words around it, in one line of plain text.
     pub text: String,
 }
