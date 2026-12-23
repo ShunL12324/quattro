@@ -438,7 +438,8 @@ function isWindowActive(): boolean {
  * Sends `seen` when `postId` is on screen and the window has focus — once on opening, again when
  * something new comes there, when focus returns, and on leaving, for what came while the boss watched.
  * Returns the `seen_at` the post had when opened
- * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left.
+ * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left, or
+ * the window is shown again after something new came while it was hidden: that is opening the post anew.
  */
 export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   const { connection, store } = useRuntime();
@@ -501,12 +502,17 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
       }
     };
 
+    const onVisibility = () => {
+      if (isNew && document.visibilityState === "visible") setLatched({ postId: post.id, seenAt: post.seen_at });
+      sendIfNeeded();
+    };
+
     sendIfNeeded();
     window.addEventListener("focus", sendIfNeeded);
-    document.addEventListener("visibilitychange", sendIfNeeded);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("focus", sendIfNeeded);
-      document.removeEventListener("visibilitychange", sendIfNeeded);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [connection, connState, post, postId]);
 
@@ -519,10 +525,10 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
  */
 export function useAway(postId: Id | null, openedSeenAt: Ms | null | undefined): { from: Ms | null; to: Ms | null } {
   const seenAt = usePost(postId)?.seen_at ?? null;
-  const [back, setBack] = useState<{ postId: Id; at: Ms } | null>(null);
-  const at = back !== null && back.postId === postId ? back.at : null;
+  const [back, setBack] = useState<{ postId: Id; from: Ms | null; at: Ms } | null>(null);
+  const at = back !== null && back.postId === postId && back.from === openedSeenAt ? back.at : null;
   if (at === null && postId !== null && openedSeenAt !== undefined && seenAt !== null && seenAt !== openedSeenAt) {
-    setBack({ postId, at: seenAt });
+    setBack({ postId, from: openedSeenAt, at: seenAt });
   }
   const from = openedSeenAt ?? null;
   return useMemo(() => ({ from, to: at }), [from, at]);
