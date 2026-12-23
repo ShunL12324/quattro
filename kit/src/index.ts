@@ -2,9 +2,9 @@
 export * from "./ask.tsx";
 export * from "./avatar.tsx";
 export { Button, type IconName, Tool, Writer, type WriterFile } from "./controls.tsx";
-export { ImageView } from "./image-view.tsx";
 export * from "./frame.tsx";
 export * from "./home.tsx";
+export { ImageView } from "./image-view.tsx";
 export * from "./link.tsx";
 export * from "./post.tsx";
 export { setTheme, type Theme } from "./theme.ts";
