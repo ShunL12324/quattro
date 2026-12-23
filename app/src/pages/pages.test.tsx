@@ -69,6 +69,10 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         last: { by: 13, text: "假后台已经回答" },
         working: [],
         work: [],
+        origin: null,
+        joined: null,
+        news: false,
+        seen_at: null,
         created_at: now,
         active_at: now,
       };
@@ -77,7 +81,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         rev,
         reset: false,
         post: null,
-        rows: { project: [], member: [], post: [post], comment: [], work: [], session: [] },
+        rows: { project: [], member: [], post: [post], comment: [], work: [], question: [], session: [] },
       });
       return new Response(JSON.stringify({ rev, id }), {
         status: 200,
@@ -101,7 +105,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         rev,
         reset: false,
         post: req.post,
-        rows: { project: [], member: [], post: [], comment: [comment], work: [], session: [] },
+        rows: { project: [], member: [], post: [], comment: [comment], work: [], question: [], session: [] },
       });
       return new Response(JSON.stringify({ rev, id }), {
         status: 200,
@@ -176,6 +180,10 @@ describe("Home and Post pages", () => {
         last: { by: 13, text: `结论 ${i + 1}` },
         working: [],
         work: [],
+        origin: null,
+        joined: null,
+        news: false,
+        seen_at: null,
         created_at: 1797900000000 - i * 60000,
         active_at: 1797900000000 - i * 60000,
       });
@@ -195,7 +203,7 @@ describe("Home and Post pages", () => {
     const doneGroup = host.querySelector('section[data-tone="done"]');
     expect(doingGroup).not.toBeNull();
     expect(doneGroup).not.toBeNull();
-    expect(doingGroup!.querySelectorAll("button[data-tone='doing']").length).toBe(6);
+    expect(doingGroup!.querySelectorAll("button[data-tone='doing']").length).toBe(7);
     expect(doneGroup!.querySelectorAll("button[data-tone='done']").length).toBe(10);
 
     // Moderator avatar light on done post is "done"; doing post with working members is "work", without is "rest"
@@ -828,6 +836,7 @@ describe("Home and Post pages", () => {
               },
             ],
             work: [],
+            question: [],
             session: [],
           },
         });
@@ -927,6 +936,7 @@ describe("Home and Post pages", () => {
             },
           ],
           work: [],
+          question: [],
           session: [],
         },
       });

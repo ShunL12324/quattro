@@ -134,12 +134,12 @@ function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlde
 
 function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: Record<WorkState, string>): string {
   if (stages.length === 0) return locale === "zh" ? "暂无进度" : "No work yet";
-  const counts: Record<WorkState, number> = { waiting: 0, doing: 0, review: 0, done: 0 };
+  const counts: Record<WorkState, number> = { waiting: 0, asking: 0, doing: 0, review: 0, done: 0 };
   for (const s of stages) counts[s] += 1;
   if (counts.done === stages.length) {
     return locale === "zh" ? `${stages.length} 件事，全部已完成` : `${stages.length} of ${stages.length} done`;
   }
-  const order: readonly WorkState[] = ["done", "review", "doing", "waiting"];
+  const order: readonly WorkState[] = ["asking", "done", "review", "doing", "waiting"];
   const parts: string[] = [];
   for (const s of order) {
     if (counts[s] > 0) {
@@ -153,6 +153,7 @@ function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: 
 
 const WORK_STAGE_ZH: Record<WorkState, string> = {
   waiting: "等待",
+  asking: "等你",
   doing: "进行中",
   review: "待合并",
   done: "已完成",
@@ -160,6 +161,7 @@ const WORK_STAGE_ZH: Record<WorkState, string> = {
 
 const WORK_STAGE_EN: Record<WorkState, string> = {
   waiting: "Waiting",
+  asking: "Waiting for you",
   doing: "In progress",
   review: "In review",
   done: "Done",

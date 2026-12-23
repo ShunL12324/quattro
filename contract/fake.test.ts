@@ -26,7 +26,7 @@ test("reads everything once, then only what changed", async () => {
 test("a repeated key does nothing", async () => {
   core = await serve({ fixture: "empty" });
   const project = (await (await send({ key: "a", do: "project", path: "C:/work/demo" })).json()) as Did;
-  const asked: Request = { key: "b", do: "post", project: project.id, body: "能发多少字？" };
+  const asked: Request = { key: "b", do: "post", project: project.id, body: "能发多少字？", origin: null };
   const first = await (await send(asked)).json();
   expect(await (await send(asked)).json()).toEqual(first);
   expect((await read()).rows.post).toHaveLength(1);
@@ -53,13 +53,39 @@ test("a comment is answered and the post solved over /live", async () => {
 
 test("a post is done as pieces of work: two at once, the third after them", async () => {
   core = await serve({ fixture: "home", pace: 5 });
-  const { id } = (await (await send({ key: "a", do: "post", project: 1, body: "拆成几件做" })).json()) as Did;
+  const { id } = (await (
+    await send({ key: "a", do: "post", project: 1, body: "拆成几件做", origin: null })
+  ).json()) as Did;
   await expect.poll(async () => (await read()).rows.post.find((p) => p.id === id)?.state).toBe("done");
   const { rows } = await read(`post=${id}`);
   expect(rows.work.map((w) => w.state)).toEqual(["done", "done", "done"]);
   expect(rows.work[2].after).toEqual([rows.work[0].id, rows.work[1].id]);
   for (const w of rows.work) expect(rows.comment.find((c) => c.id === w.id)?.parent).toBeNull();
   expect(rows.post.find((p) => p.id === id)?.work).toEqual(["done", "done", "done"]);
+});
+
+test("asks the boss, and an option answers it", async () => {
+  core = await serve({ fixture: "home", pace: 5 });
+  const { id } = (await (await send({ key: "a", do: "post", project: 1, body: "你来选", origin: null })).json()) as Did;
+  const state = async () => (await read()).rows.post.find((p) => p.id === id)?.state;
+  await expect.poll(state).toBe("asking");
+  const [question] = (await read(`post=${id}`)).rows.question;
+  await send({ key: "b", do: "answer", question: question.id, option: 1, body: null });
+  await expect.poll(state).toBe("done");
+  const { rows } = await read(`post=${id}`);
+  expect(rows.question[0]).toMatchObject({ state: "answered", picked: 1 });
+  expect(rows.comment.find((c) => c.id === rows.question[0].answer)?.parent).toBe(question.id);
+});
+
+test("a comment becomes its own post, and a post joins another", async () => {
+  core = await serve({ fixture: "post", pace: 5 });
+  const origin = { post: 1, comment: 5 };
+  const { id } = (await (await send({ key: "a", do: "post", project: 1, body: "", origin })).json()) as Did;
+  const post = async () => (await read()).rows.post.find((p) => p.id === id);
+  expect(await post()).toMatchObject({ origin, body: expect.stringContaining("切回来") });
+  await expect.poll(async () => (await post())?.state).toBe("done");
+  await send({ key: "b", do: "join", post: id, into: 7 });
+  expect(await post()).toMatchObject({ state: "done", joined: 7 });
 });
 
 test("refuses with a code", async () => {

@@ -217,7 +217,7 @@ export class Connection {
     const key = makeKey();
     const created_at = Date.now();
     this.store.addPendingPost({ key, project, body, created_at, error: null });
-    return this.enqueue({ key, do: "post", project, body }, created_at);
+    return this.enqueue({ key, do: "post", project, body, origin: null }, created_at);
   }
 
   /** Posts a comment optimistically under a post or parent comment. */

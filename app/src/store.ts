@@ -8,6 +8,7 @@ import {
   type Now,
   type Post,
   type Project,
+  type Question,
   type Refusal,
   type Session,
   type Sync,
@@ -54,7 +55,7 @@ export interface CommentIndex {
   readonly bossCommentIds: readonly Id[];
 }
 
-export type TableName = "project" | "member" | "post" | "comment" | "work" | "session";
+export type TableName = "project" | "member" | "post" | "comment" | "work" | "question" | "session";
 
 type Listener = () => void;
 
@@ -98,6 +99,7 @@ export class Store {
   readonly post = new Map<Id, Post>();
   readonly comment = new Map<Id, Comment>();
   readonly work = new Map<Id, Work>();
+  readonly question = new Map<Id, Question>();
   readonly session = new Map<Id, Session>();
   readonly now = new Map<Id, string>();
   readonly pendingPosts = new Map<string, PendingPost>();
@@ -173,6 +175,10 @@ export class Store {
 
   getWork(id: Id): Work | undefined {
     return this.work.get(id);
+  }
+
+  getQuestion(id: Id): Question | undefined {
+    return this.question.get(id);
   }
 
   getSession(id: Id): Session | undefined {
@@ -377,6 +383,7 @@ export class Store {
       for (const id of this.post.keys()) changedRows.push(`post:${id}`);
       for (const id of this.comment.keys()) changedRows.push(`comment:${id}`);
       for (const id of this.work.keys()) changedRows.push(`work:${id}`);
+      for (const id of this.question.keys()) changedRows.push(`question:${id}`);
       for (const id of this.session.keys()) changedRows.push(`session:${id}`);
       for (const id of this.now.keys()) changedNow.add(String(id));
 
@@ -385,6 +392,7 @@ export class Store {
       this.post.clear();
       this.comment.clear();
       this.work.clear();
+      this.question.clear();
       this.session.clear();
       this.now.clear();
 
@@ -479,6 +487,11 @@ export class Store {
       }
       this.work.set(r.id, r);
       changedRows.push(`work:${r.id}`);
+    }
+
+    for (const r of rows.question) {
+      this.question.set(r.id, r);
+      changedRows.push(`question:${r.id}`);
     }
 
     if (rows.session.length) {
