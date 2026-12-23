@@ -31,6 +31,8 @@ const states: Record<Theme, Record<Light, { angle: number; level: number; tint: 
   },
 };
 const turn = 5200;
+/** Side of the normal maps, and so of everything drawn from them: any smaller blurs on a scaled screen. */
+export const lampSize = 192;
 
 const vertex = `
   attribute vec2 p;
@@ -75,7 +77,7 @@ const fragment = `
 
 export function makeLamp(onLost: () => void) {
   const lamp = document.createElement("canvas");
-  lamp.width = lamp.height = 192;
+  lamp.width = lamp.height = lampSize;
   const gl = lamp.getContext("webgl", {
     premultipliedAlpha: false,
     preserveDrawingBuffer: true,
