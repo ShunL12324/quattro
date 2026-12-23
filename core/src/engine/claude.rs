@@ -205,7 +205,7 @@ impl Claude {
             }
             let deadline = Instant::now() + wait;
             while Instant::now() < deadline {
-                if let Some(l) = live(session).filter(|l| !l.socket.is_empty() && alive(l.pid)) {
+                if let Some(l) = live(session).filter(|l| !l.socket.is_empty() && l.alive()) {
                     if copy.is_none() {
                         return Ok(());
                     }
@@ -313,7 +313,7 @@ impl Claude {
                         && (settled || checked.elapsed() > Duration::from_secs(5))
                     {
                         checked = Instant::now();
-                        if !alive(l.pid) {
+                        if !l.alive() {
                             dead = Some(l.pid);
                             now = None;
                         }
@@ -430,8 +430,22 @@ fn flags(job: &Job, settings: &Path, rules: &Path) -> Vec<String> {
 /// A live session, from its file in `sessions/`.
 struct Live {
     pid: u32,
+    /// When its process started, by its own clock; milliseconds.
+    started: Option<u64>,
     status: String,
     socket: String,
+}
+
+impl Live {
+    fn alive(&self) -> bool {
+        started_at(self.pid).is_some_and(|at| same_process(at, self.started))
+    }
+}
+
+/// Whether a process that started at `at` (seconds) is the one that wrote `started`. The file outlives
+/// its process, and after a restart of the computer another one may have its number.
+fn same_process(at: u64, started: Option<u64>) -> bool {
+    started.is_none_or(|ms| at <= ms / 1000 + 2)
 }
 
 /// The files of all live sessions, `<pid>.json`.
@@ -450,6 +464,7 @@ fn live(session: &str) -> Option<Live> {
     // (a file can outlive a session that crashed: delivery then fails, and the run checks)
     Some(Live {
         pid: u32::try_from(owner.get("pid")?.as_u64()?).ok()?,
+        started: owner.get("startedAt").and_then(Value::as_u64),
         status: str_at(&owner, "/status").unwrap_or("").to_string(),
         socket: str_at(&owner, "/messagingSocketPath").unwrap_or("").to_string(),
     })
@@ -461,10 +476,15 @@ fn full_id(short: &str) -> Option<String> {
 }
 
 fn alive(pid: u32) -> bool {
+    started_at(pid).is_some()
+}
+
+/// When the process started, in seconds; `None`: there is none.
+fn started_at(pid: u32) -> Option<u64> {
     let pid = sysinfo::Pid::from_u32(pid);
     let mut system = sysinfo::System::new();
     system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-    system.process(pid).is_some()
+    system.process(pid).map(sysinfo::Process::start_time)
 }
 
 fn transcript(session: &str) -> Option<PathBuf> {
@@ -613,6 +633,14 @@ mod tests {
         seen.entry(&json!({"type":"assistant","message":{"id":"n","content":[],"stop_reason":"end_turn"}}));
         assert_eq!(ending(&seen, SETTLE, true, true), Some(None));
         assert_eq!(ending(&seen, Duration::ZERO, true, true), None);
+    }
+
+    #[test]
+    fn a_process_that_got_the_number_later_is_another_one() {
+        assert!(same_process(100, Some(100_300)) && same_process(100, None));
+        assert!(!same_process(500, Some(100_300)));
+        let me = |started| Live { pid: std::process::id(), started, status: String::new(), socket: String::new() };
+        assert!(me(None).alive() && !me(Some(1000)).alive());
     }
 
     #[test]

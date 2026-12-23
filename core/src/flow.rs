@@ -486,6 +486,33 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_session_knows_only_what_its_conversation_was_told() {
+        let b = bench();
+        let post = b.post();
+        let run = b.start().remove(0);
+        let id = run.session.id;
+        let seen = |work| b.store.write(|tx| tx.seen(id, work)).unwrap();
+        let tell = |comment| b.store.write(|tx| tx.set_seen(id, None, comment)).unwrap();
+        // the engine never had it
+        tell(0);
+        end(&b.store, id, run.turn, &[], Some("no engine")).unwrap();
+        assert_eq!(seen(None), None);
+
+        let run = b.start().remove(0);
+        tell(0);
+        b.store.write(|tx| tx.handed_over((id, run.turn), "one", 0, "")).unwrap();
+        b.store.write(|tx| tx.set_seen(id, Some(7), 9)).unwrap();
+        b.store.write(|tx| tx.handed_over((id, run.turn), "one", 5, "")).unwrap();
+        assert_eq!((seen(None), seen(Some(7))), (Some(0), Some(9)));
+        // its conversation was gone: another one, told only of the post itself
+        b.store.write(|tx| tx.handed_over((id, run.turn), "two", 0, "")).unwrap();
+        assert_eq!((seen(None), seen(Some(7))), (Some(0), None));
+        end(&b.store, id, run.turn, &[], Some("it broke")).unwrap();
+        assert_eq!(seen(None), Some(0), "told, whatever came of it");
+        assert_eq!(b.see(post).rows.session.len(), 1);
+    }
+
     fn solve(post: i64, result: &str) -> Act {
         Act::Solve { post: Id(post), result: result.into(), title: None, section: None, body: None }
     }

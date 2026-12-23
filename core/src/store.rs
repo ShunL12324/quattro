@@ -937,14 +937,15 @@ impl Tx<'_> {
         self.run(sql, [session, work.unwrap_or(0), comment]).map(drop)
     }
 
-    /// Its conversation starts anew: it knows nothing.
-    pub fn unsee(&self, session: i64) -> Sql<()> {
-        self.run("delete from seen where session = ?1", [session]).map(drop)
-    }
-
     /// The engine has the run: its conversation, where the run starts there, and the rules it was told.
     pub fn handed_over(&self, open: (i64, i64), engine_ref: &str, origin: i64, told: &str) -> Sql<()> {
         let (session, turn) = open;
+        // in a conversation that is not the one before, it knows only what this run is about
+        self.run(
+            "delete from seen where session = ?1 and work <> (select ifnull(work, 0) from turn where id = ?2)
+                and (select engine_ref from session where id = ?1) is not ?3",
+            params![session, turn, engine_ref],
+        )?;
         self.run("update session set engine_ref = ?2, told = ?3 where id = ?1", params![session, engine_ref, told])?;
         self.run("update turn set origin = ?2 where id = ?1", [turn, origin]).map(drop)
     }
@@ -959,6 +960,12 @@ impl Tx<'_> {
     /// Ended: what it had is done, or with an error waits again, one try less.
     pub fn end_turn(&self, session: &SessionInfo, turn: i64, error: Option<&str>) -> Sql<()> {
         self.run("update turn set ended_at = ?2, error = ?3 where id = ?1", params![turn, self.now, error])?;
+        // what never reached the engine is not known
+        self.run(
+            "delete from seen where exists (select 1 from turn where id = ?1 and origin is null
+                and session = seen.session and ifnull(work, 0) = seen.work)",
+            [turn],
+        )?;
         self.run(
             if error.is_none() {
                 "update wake set done = 1 where turn = ?1"
