@@ -243,7 +243,7 @@ describe("useAttachments", () => {
     vi.restoreAllMocks();
   });
 
-  it("uploads dropped files via POST /file and returns Markdown references on takeUploaded", async () => {
+  it("uploads dropped files via POST /file, keeps uploaded intact until clear()", async () => {
     const store = new Store();
     const conn = new Connection(store, {
       resolveTarget: async () => ({ url: "http://127.0.0.1:1", token: "t" }),
@@ -281,12 +281,15 @@ describe("useAttachments", () => {
     expect(uploadSpy).toHaveBeenCalledTimes(1);
     expect(api.files).toHaveLength(1);
     expect(api.hasFiles).toBe(true);
+    expect(api.uploaded).toEqual([{ id: 9, name: "shot.png" }]);
 
-    let taken: Array<{ id: Id; name: string }> = [];
+    // Reading `uploaded` does not clear staged attachments (so a refused send keeps them intact).
+    expect(api.files).toHaveLength(1);
+
     act(() => {
-      taken = api.takeUploaded();
+      api.clear();
     });
-    expect(taken).toEqual([{ id: 9, name: "shot.png" }]);
+    expect(api.uploaded).toEqual([]);
     expect(api.files).toHaveLength(0);
     expect(inserted).toEqual([]);
   });

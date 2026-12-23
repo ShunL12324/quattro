@@ -128,6 +128,19 @@ function Shell() {
   const routeComment = route.page === "post" ? route.comment : null;
   const openImg = useOpenImage();
 
+  // Prevent dropping files outside a Writer from navigating the webview away to that file.
+  useEffect(() => {
+    const preventFileNav = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", preventFileNav);
+    window.addEventListener("drop", preventFileNav);
+    return () => {
+      window.removeEventListener("dragover", preventFileNav);
+      window.removeEventListener("drop", preventFileNav);
+    };
+  }, []);
+
   // Record the current `[data-scroll]` scroll offset for the active history entry as the user reads.
   useEffect(() => {
     const onScroll = (e: Event) => {
