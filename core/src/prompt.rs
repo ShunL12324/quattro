@@ -231,8 +231,8 @@ impl Thread {
         if let Some((branch, into, folder)) = self.whole.as_ref().filter(|_| self.moderates()) {
             let _ = write!(
                 out,
-                "\nWhat is done of the pieces is together on {branch}, in the folder `{folder}`. `quattro solve` brings \
-                 it into {into}.\n"
+                "\nWhat this post changes is together on {branch}, in the folder `{folder}`. `quattro solve` brings it into \
+                 {into}.\n"
             );
         }
     }
@@ -313,7 +313,7 @@ impl Thread {
             self.comment(&mut out, c, true);
         }
         self.events(&mut out, wakes);
-        if self.moderates() && (self.work.is_some() || wakes.iter().any(|w| w.why == Why::Idle)) {
+        if self.moderates() && (self.work.is_some() || wakes.iter().any(|w| matches!(w.why, Why::Idle | Why::Free))) {
             self.others(&mut out);
         }
         self.elsewhere(&mut out);
@@ -358,6 +358,9 @@ impl Thread {
     fn events(&self, out: &mut String, wakes: &[Wake]) {
         if wakes.iter().any(|w| w.why == Why::Idle) {
             self.idle(out);
+        }
+        if wakes.iter().any(|w| w.why == Why::Free) {
+            out.push_str("\nThe post that was in the way in the project's folder has made room. Solve this one now.\n");
         }
         let Some(w) = self.piece() else { return };
         let (id, owner, has) = (w.id.0, self.name(w.owner), |why: Why| wakes.iter().any(|w| w.why == why));

@@ -48,6 +48,8 @@ pub struct Stands {
     /// The boss stopped it.
     pub stopped: bool,
     pub running: bool,
+    /// Its work goes in once another post is through with the project's folder.
+    pub waits: bool,
     /// Of the wake-ups that wait and may start; `None`: nothing waits.
     pub fewest_tries: Option<i64>,
     /// See [`MOST_TURNS`].
@@ -56,7 +58,7 @@ pub struct Stands {
 
 /// An open post is `Doing` only while somebody is at it or will be by themselves.
 pub fn post_state(s: Stands) -> PostState {
-    let goes_on = s.running || s.fewest_tries.is_some_and(|n| n < TRIES) && s.turns < MOST_TURNS;
+    let goes_on = s.running || s.waits || s.fewest_tries.is_some_and(|n| n < TRIES) && s.turns < MOST_TURNS;
     match s {
         _ if s.asking => PostState::Asking,
         _ if s.closed => PostState::Done,

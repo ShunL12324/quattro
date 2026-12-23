@@ -121,6 +121,10 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
   does not change. The merge is worked out beside that folder, which then moves forward to it: what the boss has not
   committed there stays, and if the merge would touch the same files, or the branch is no longer checked out there, it
   is refused with `conflict` and the post stays open.
+- A moderator that changes files itself says `place` first. One post at a time gets the project's own folder; while it
+  is not solved, others get their post's branch and folder, as if they had pieces. When the work of a post would touch
+  files that the one in the project's folder is changing, `solve` is refused, the post stays `doing`, and its moderator
+  is woken once the other is solved, or stands still.
 - One merge at a time in a project. After it the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
   in the folder to the branch, and removes the folder only: nothing written is lost.
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
@@ -206,6 +210,7 @@ The session token says who and in which post; the running turn says about which 
 | `quattro join '#N'`                                                | `join` (moderator): this post into that one                                      |
 | `quattro find WORDS`                                               | `GET /find` as text                                                              |
 | `quattro branch`                                                   | `branch` (owner), for the piece the turn is about; prints the folder             |
+| `quattro branch`                                                   | `place` (moderator); prints the folder                                           |
 | `quattro done "…"`                                                 | `done` (owner), for the piece the turn is about                                  |
 
 ## Kit parts

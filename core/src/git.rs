@@ -12,6 +12,8 @@ pub enum Trouble {
     No(String),
     /// Two branches change the same lines; which files, in words too.
     Clash(String),
+    /// It would touch files with changes in the folder that are not committed; in words too.
+    InTheWay(String),
     Broken(anyhow::Error),
 }
 
@@ -221,7 +223,8 @@ pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
     let out = output(dir, &["merge", "--ff-only", "--no-autostash", "-q", &made])?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
-        return no(format!("the folder of {into} could not move forward to the merge: {}", why.trim()));
+        let why = format!("the folder of {into} could not move forward to the merge: {}", why.trim());
+        return Err(Trouble::InTheWay(why));
     }
     Ok(())
 }

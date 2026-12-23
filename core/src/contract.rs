@@ -511,6 +511,9 @@ pub enum Act {
     Start { post: Id, title: String, body: String, owner: String, helpers: Vec<String>, after: Vec<Id> },
     /// Owner: the piece's own branch and folder, made the first time. The id is the piece's.
     Branch { work: Id },
+    /// Moderator: a folder to change files in without a piece of work: the project's own, or one of this post's
+    /// while another post works there. The id is the post's.
+    Place { post: Id },
     /// Owner: the piece is done, with one line for the boss. The id is the piece's.
     Done { work: Id, result: String },
     /// Moderator: the piece's branch goes into the one it came from. The id is the piece's.

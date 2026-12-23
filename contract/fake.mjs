@@ -415,7 +415,19 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     },
     leave: ({ member }) => touch(find("member", member), { left: true }),
   };
-  for (const members of ["title", "solve", "ask", "withdraw", "start", "branch", "done", "merge", "drop", "hire"])
+  for (const members of [
+    "title",
+    "solve",
+    "ask",
+    "withdraw",
+    "start",
+    "branch",
+    "place",
+    "done",
+    "merge",
+    "drop",
+    "hire",
+  ])
     acts[members] = () => refuse("not_allowed", "only a member of the post does this");
   function act(request) {
     if (!request.key) refuse("invalid", "no key");

@@ -39,7 +39,7 @@ impl Left {
 impl From<Trouble> for Error {
     fn from(t: Trouble) -> Self {
         match t {
-            Trouble::No(why) | Trouble::Clash(why) => refuse(Refusal::Conflict, why),
+            Trouble::No(why) | Trouble::Clash(why) | Trouble::InTheWay(why) => refuse(Refusal::Conflict, why),
             Trouble::Broken(e) => Self::Broken(e),
         }
     }
@@ -64,6 +64,12 @@ fn merge_message(piece: &Work, tree: &Tree) -> String {
     format!("Merge {}: {}", tree.branch, piece.title)
 }
 
+/// A project's name as folders of its work begin.
+fn word(project: &str) -> String {
+    let word: String = project.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(24).collect();
+    if word.is_empty() { "project".into() } else { word }
+}
+
 /// The first ones, for a message.
 fn few(mut files: Vec<String>) -> Vec<String> {
     let more = files.len().saturating_sub(10);
@@ -83,7 +89,7 @@ impl Pieces {
         lock(&self.projects).entry(path.into()).or_default().clone()
     }
 
-    /// `Branch`, `Done`, `Merge` and `Solve`. Waits for git.
+    /// `Branch`, `Place`, `Done`, `Merge` and `Solve`. Waits for git.
     pub fn act(&self, store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
         if let Act::Solve { post, .. } = &request.act {
             self.bring_in(store, who, post.0, request.key.trim())?;
@@ -92,6 +98,9 @@ impl Pieces {
         let key = request.key.trim();
         if key.is_empty() {
             return Err(refuse(Refusal::Invalid, "no key"));
+        }
+        if let Act::Place { post } = &request.act {
+            return self.place(store, who, post.0, key);
         }
         let (Act::Branch { work } | Act::Done { work, .. } | Act::Merge { work }) = &request.act else {
             return Err(refuse(Refusal::Invalid, "not about a branch"));
@@ -193,7 +202,7 @@ impl Pieces {
         let Some(there) = whole.and_then(|w| self.top(w.folder.as_deref())) else { return Ok(Went::NotYet) };
         match git::merge(&there, &tree.branch, &tree.into, &merge_message(piece, tree)) {
             Ok(()) => Ok(Went::In),
-            Err(Trouble::No(_)) => Ok(Went::NotYet),
+            Err(Trouble::No(_) | Trouble::InTheWay(_)) => Ok(Went::NotYet),
             Err(Trouble::Clash(why)) => {
                 let what = format!(
                     "{why}. Take {} into your branch, solve them, check, commit, and say `quattro done` again",
@@ -240,18 +249,80 @@ impl Pieces {
             return Ok(());
         }
         let (branch, into) = (&whole.branch, &whole.into);
-        git::merge(dir, branch, into, &format!("Merge {branch}: {title}")).map_err(|e| match e {
+        let merged = git::merge(dir, branch, into, &format!("Merge {branch}: {title}"));
+        if let Err(Trouble::InTheWay(_)) = &merged
+            && let Some(other) = store.write(|tx| self.wait(tx, post))?
+        {
+            let what = format!(
+                "the post is not solved yet: #{} ({}) is changing the same files in the project's folder. End your \
+                 turn; you are woken when it is through, and then solve the post again. There is nothing to ask the \
+                 boss for, and leave those files as they are",
+                other.n, other.title
+            );
+            return Err(refuse(Refusal::Conflict, what));
+        }
+        merged.map_err(|e| match e {
             Trouble::Clash(why) => {
                 let what =
                     format!("{why}. In {folder}, take {into} in, solve them, check, commit, and solve the post again");
                 refuse(Refusal::Conflict, what)
             }
-            Trouble::No(why) => refuse(Refusal::Conflict, format!("the post is not solved, its work is not in: {why}")),
+            Trouble::No(why) | Trouble::InTheWay(why) => {
+                refuse(Refusal::Conflict, format!("the post is not solved, its work is not in: {why}"))
+            }
             e => e.into(),
         })
     }
 
-    /// The post's branch and folder, made when its first piece needs them.
+    /// The post's work goes in when the other post is through that works in the project's folder; which one.
+    fn wait(&self, tx: &Tx, post: i64) -> Result<Option<Post>, Error> {
+        let Some(this) = tx.post(post)? else { return Ok(None) };
+        let other = tx.works_there(this.project.0)?.filter(|id| *id != post);
+        if other.is_some() {
+            tx.set_waits(post, true)?;
+        }
+        Ok(other.map_or(Ok(None), |id| tx.post(id))?)
+    }
+
+    /// Where a moderator changes files itself: in the project's folder, one post at a time, or in the post's own.
+    fn place(&self, store: &Store, who: Who, post: i64, key: &str) -> Result<Did, Error> {
+        let did = |tx: &Tx| {
+            let did = Did { rev: tx.rev, id: Id(post) };
+            tx.answer(key, did.clone())?;
+            Ok::<_, Error>(did)
+        };
+        let (there, project) = store.write(|tx| {
+            flow::moderates(tx, &flow::asking(tx, who)?, post)?;
+            let there = tx.post(post)?.ok_or_else(|| refuse(Refusal::NotFound, "the post is gone"))?;
+            let project = tx.project(there.project.0)?.ok_or_else(|| refuse(Refusal::NotFound, "no project"))?;
+            Ok::<_, Error>((there, project))
+        })?;
+        let lane = self.project(&project.path);
+        let _only = lock(&lane);
+        let dir = Path::new(&project.path);
+        let own = store.write(|tx| {
+            if let Some(did) = tx.answered(key)? {
+                return Ok(Some(did));
+            }
+            let has_own = tx.whole(post)?.is_some_and(|w| w.folder.is_some());
+            let free = !has_own && tx.works_there(project.id.0)?.is_none_or(|p| p == post);
+            // (without a branch checked out there is no other place)
+            if !free && git::checked_out(dir).is_ok() {
+                return Ok(None);
+            }
+            if free {
+                tx.set_works_there(post, true)?;
+            }
+            did(tx).map(Some)
+        })?;
+        if let Some(did) = own {
+            return Ok(did);
+        }
+        self.whole(store, dir, &there, &word(&project.name))?;
+        store.write(did)
+    }
+
+    /// The post's branch and folder, made when they are first needed.
     fn whole(&self, store: &Store, dir: &Path, post: &Post, word: &str) -> Result<Whole, Error> {
         let known = store.write(|tx| tx.whole(post.id.0))?;
         if let Some(whole) = known.as_ref().filter(|w| w.folder.is_some()) {
@@ -288,9 +359,8 @@ impl Pieces {
             let project = tx.project(post.project.0)?.map(|p| p.name).unwrap_or_default();
             Ok((post, project))
         })?;
-        let word: String = project.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(24).collect();
-        let word = if word.is_empty() { "project" } else { &word };
-        let (n, into) = (post.n, self.whole(store, dir, &post, word)?.branch);
+        let word = word(&project);
+        let (n, into) = (post.n, self.whole(store, dir, &post, &word)?.branch);
         for more in 1.. {
             let tail = if more == 1 { String::new() } else { format!("-{more}") };
             let branch = format!("post-{n}/{}{tail}", piece.id.0);
@@ -343,15 +413,23 @@ impl Pieces {
         Ok(store.write(|tx| tx.set_changes(tree.work, &changes))?)
     }
 
-    /// The session ran a command that may have committed in the project's folder. Others commit there too, the
+    /// The session ran a command that may have committed in the project's folder, or in its post's. Others commit there too, the
     /// boss among them: a commit is the session's if it was made meanwhile and the command names it.
     pub fn committed(&self, store: &Store, session: i64, ran: &Ran) -> anyhow::Result<()> {
-        let project = store.write(|tx| -> anyhow::Result<_> {
+        let (project, whole) = store.write(|tx| -> anyhow::Result<_> {
             let post = tx.session(session)?.map_or(Ok(None), |s| tx.post(s.post))?;
-            Ok(post.map_or(Ok(None), |p| tx.project(p.project.0))?)
+            let whole = post.as_ref().map_or(Ok(None), |p| tx.whole(p.id.0))?;
+            Ok((post.map_or(Ok(None), |p| tx.project(p.project.0))?, whole))
         })?;
         let Some(project) = project else { return Ok(()) };
-        let dir = Path::new(&project.path);
+        let own = whole.and_then(|w| self.top(w.folder.as_deref())).filter(|t| t.exists());
+        for dir in [Some(Path::new(&project.path)), own.as_deref()].into_iter().flatten() {
+            Self::committed_in(dir, store, session, ran)?;
+        }
+        Ok(())
+    }
+
+    fn committed_in(dir: &Path, store: &Store, session: i64, ran: &Ran) -> anyhow::Result<()> {
         if git::checked_out(dir).is_err() {
             return Ok(());
         }
@@ -498,6 +576,8 @@ mod tests {
         if inside.is_some() {
             sh(&top, &["init", "-q", "-b", "main"]);
             sh(&top, &["config", "core.autocrlf", "false"]);
+            sh(&top, &["config", "user.name", "t"]);
+            sh(&top, &["config", "user.email", "t@example.invalid"]);
             commit(&dir, "a.txt", "one\ntwo\nthree\n");
         }
         let store = Store::memory();
@@ -516,7 +596,7 @@ mod tests {
         fn does(&self, who: Who, act: Act) -> Result<Id, Refused> {
             let request = Request { key: random(), act };
             let did = match request.act {
-                Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
+                Act::Branch { .. } | Act::Place { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
                     self.pieces.act(&self.store, who, &request)
                 }
                 _ => flow::act(&self.store, who, &request),
@@ -806,6 +886,66 @@ mod tests {
         let plain = bench(None);
         let Who::Session(vic) = plain.moderator else { panic!() };
         plain.pieces.committed(&plain.store, vic, &ran("git commit -m x", "")).unwrap();
+    }
+
+    #[test]
+    fn posts_at_work_at_once_do_not_get_into_each_others_way() {
+        let b = bench(Some(""));
+        let project = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let others = b.does(Who::Boss, Act::Post { project, body: "And this".into(), origin: None }).unwrap();
+        let given = schedule::start(&b.store, 9).unwrap();
+        let two = &given.iter().find(|g| g.session.post == others.0).unwrap();
+        let (session, turn, two) = (two.session.id, two.turn, Who::Session(two.session.id));
+        let row = |post: Id| b.store.write(|tx| tx.post(post.0)).unwrap().unwrap();
+        let own = || b.store.write(|tx| tx.whole(others.0)).unwrap().and_then(|w| w.folder).map(PathBuf::from);
+        let solve =
+            |who, post| b.does(who, Act::Solve { post, result: "Done".into(), title: None, section: None, body: None });
+
+        // the first has the project's folder, also when it asks again; the second gets one of its own
+        for _ in 0..2 {
+            b.does(b.moderator, Act::Place { post: b.post }).unwrap();
+            assert!(b.store.write(|tx| tx.whole(b.post.0)).unwrap().is_none());
+            b.does(two, Act::Place { post: others }).unwrap();
+        }
+        assert_eq!(b.does(two, Act::Place { post: b.post }).unwrap_err().code, Refusal::NotAllowed);
+        std::fs::write(b.dir.join("a.txt"), "half").unwrap();
+        commit(&own().unwrap(), "a.txt", "one\ntwo\nthree\nfour\n");
+
+        // the same file: the second waits, and nobody asks the boss
+        let refused = solve(two, others).unwrap_err();
+        assert!(refused.code == Refusal::Conflict && refused.message.contains("#1"), "{}", refused.message);
+        flow::end(&b.store, session, turn, None).unwrap();
+        assert_eq!(row(others).state, PostState::Doing);
+        assert!(schedule::start(&b.store, 9).unwrap().is_empty());
+
+        // once the first is through, it is woken and its work goes in
+        std::fs::write(b.dir.join("a.txt"), "zero\none\ntwo\nthree\n").unwrap();
+        sh(&b.dir, &["commit", "-qam", "first"]);
+        solve(b.moderator, b.post).unwrap();
+        let given = schedule::start(&b.store, 9).unwrap();
+        assert_eq!((given.len(), given[0].session.id, given[0].wakes[0].why), (1, session, crate::store::Why::Free));
+        solve(two, others).unwrap();
+        assert_eq!(std::fs::read_to_string(b.dir.join("a.txt")).unwrap(), "zero\none\ntwo\nthree\nfour\n");
+        flow::end(&b.store, session, given[0].turn, None).unwrap();
+        b.pieces.tidy(&b.store, &b.pieces.untidy(&b.store).unwrap());
+        assert!(own().is_none());
+
+        // solved is solved: the folder is free for the next
+        b.does(Who::Boss, Act::Say { post: others, parent: None, body: "More".into() }).unwrap();
+        b.does(two, Act::Place { post: others }).unwrap();
+        assert!(own().is_none());
+    }
+
+    #[test]
+    fn what_is_in_the_way_and_is_nobodys_comes_to_the_moderator() {
+        let b = bench(Some(""));
+        let (work, kai) = b.piece("kai");
+        b.does(kai, Act::Branch { work }).unwrap();
+        commit(&b.folder(work), "a.txt", "one\n");
+        b.done(work, kai).unwrap();
+        std::fs::write(b.dir.join("a.txt"), "the boss's").unwrap();
+        assert_eq!(b.solve().unwrap_err().code, Refusal::Conflict);
+        assert!(!b.store.write(|tx| tx.waiting_posts(1)).unwrap().iter().any(|p| p.id == b.post));
     }
 
     #[test]

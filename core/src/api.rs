@@ -198,7 +198,9 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     {
         fields.entry("post").or_insert(session.post.into());
         let does = fields.get("do").and_then(|d| d.as_str());
-        if matches!(does, Some("branch" | "done")) && !fields.contains_key("work") {
+        if does == Some("branch") && session.moderates {
+            fields.insert("do".into(), "place".into());
+        } else if matches!(does, Some("branch" | "done")) && !fields.contains_key("work") {
             fields.insert("work".into(), its_piece(&core, id)?.into());
         }
         let does = fields.get("do").and_then(|d| d.as_str());
@@ -216,7 +218,7 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
     let did = match request.act {
-        Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
+        Act::Branch { .. } | Act::Place { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
             tokio::task::spawn_blocking(move || core.pieces.act(&core.store, who, &request))
                 .await
                 .map_err(|e| Error::Broken(e.into()))??
@@ -232,7 +234,17 @@ fn its_piece(core: &Core, session: i64) -> Result<i64, Error> {
 
 /// Where the owner changes files for the piece its run is about.
 async fn folder(State(core): App, headers: HeaderMap) -> Answer {
-    let work = its_piece(&core, member(&core, &headers)?)?;
+    let me = member(&core, &headers)?;
+    let own = core.store.write(|tx| tx.session(me))?.filter(|s| s.moderates);
+    if let Some(session) = own {
+        let folder = core.store.write(|tx| {
+            let post = tx.post(session.post)?;
+            let project = post.map_or(Ok(None), |p| tx.project(p.project.0))?.map(|p| p.path);
+            Ok::<_, rusqlite::Error>(tx.whole(session.post)?.and_then(|w| w.folder).or(project))
+        })?;
+        return Ok(folder.ok_or_else(|| refuse(Refusal::NotFound, "the project is gone"))?.into_response());
+    }
+    let work = its_piece(&core, me)?;
     let folder = core.store.write(|tx| tx.tree(work))?.and_then(|t| t.folder);
     Ok(folder.ok_or_else(|| refuse(Refusal::NotFound, "the piece has no folder"))?.into_response())
 }

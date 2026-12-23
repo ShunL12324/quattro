@@ -146,12 +146,29 @@ create table made (session integer not null references session, hash text not nu
     files text not null, primary key (session, hash)) without rowid;
 ";
 
+/// Version 9: posts share the project's folder.
+const POSTS_MAKE_WAY: &str = "
+-- `works_there`: its moderator changes files right in the project's folder, which one post does at a time;
+-- `waits`: its work goes in once that one is through
+alter table post add column works_there integer not null default 0;
+alter table post add column waits integer not null default 0;
+";
+
 /// So many names of files are kept for a branch or a commit, and told of a session.
 const MOST_FILES: usize = 200;
 
 /// Each brings the data from the version before (its place in the list) to the next.
-const VERSIONS: [&str; 8] =
-    [SCHEMA, WORK_COMES, FILES_COME, POSTS_FORK, ENGINES_TAKE, SERVICES_GO_AWAY, PIECES_MEET, FILES_HAVE_NAMES];
+const VERSIONS: [&str; 9] = [
+    SCHEMA,
+    WORK_COMES,
+    FILES_COME,
+    POSTS_FORK,
+    ENGINES_TAKE,
+    SERVICES_GO_AWAY,
+    PIECES_MEET,
+    FILES_HAVE_NAMES,
+    POSTS_MAKE_WAY,
+];
 
 macro_rules! numbers {
     ($($t:ty),*) => {$(
@@ -229,10 +246,18 @@ pub enum Why {
     Stuck,
     /// The post is not done and nobody is on it.
     Idle,
+    /// The post's work was refused because another post worked in the project's folder, which is through.
+    Free,
 }
 
-const WHYS: [(Why, &str); 5] =
-    [(Why::Said, "said"), (Why::Starts, "starts"), (Why::Done, "done"), (Why::Stuck, "stuck"), (Why::Idle, "idle")];
+const WHYS: [(Why, &str); 6] = [
+    (Why::Said, "said"),
+    (Why::Starts, "starts"),
+    (Why::Done, "done"),
+    (Why::Stuck, "stuck"),
+    (Why::Idle, "idle"),
+    (Why::Free, "free"),
+];
 
 impl ToSql for Why {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
@@ -577,7 +602,8 @@ const POST: &str = concat!(
     (select t.error from session s join turn t on t.session = s.id
         where s.post = p.id and t.error is not null and exists (select 1 from wake k where k.session = s.id
             and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1),
-    (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1))
+    (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1)),
+    p.waits
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -591,6 +617,7 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         asking: r.get(24)?,
         stopped: r.get(25)?,
         running: !working.is_empty(),
+        waits: r.get(32)?,
         fewest_tries: r.get(26)?,
         turns: r.get(27)?,
     };
@@ -1011,6 +1038,25 @@ impl Tx<'_> {
     /// Posts that were split off from this one.
     pub fn split_off(&self, from: i64) -> Sql<Vec<Post>> {
         all(&self.tx, &format!("{POST} where p.origin_post = ?1 order by p.id"), [from], post)
+    }
+
+    /// The post whose moderator changes files in the project's own folder.
+    pub fn works_there(&self, project: i64) -> Sql<Option<i64>> {
+        self.one("select id from post where project = ?1 and works_there", [project], |r| r.get(0))
+    }
+
+    pub fn set_works_there(&self, post: i64, there: bool) -> Sql<()> {
+        self.run("update post set works_there = ?2 where id = ?1", params![post, there]).map(drop)
+    }
+
+    /// Its work goes in later.
+    pub fn set_waits(&self, post: i64, waits: bool) -> Sql<()> {
+        self.run("update post set waits = ?2 where id = ?1", params![post, waits])?;
+        self.touch_post(post)
+    }
+
+    pub fn waiting_posts(&self, project: i64) -> Sql<Vec<Post>> {
+        all(&self.tx, &format!("{POST} where p.project = ?1 and p.waits order by p.id"), [project], post)
     }
 
     /// `result`: solved with it; `None`: open again.

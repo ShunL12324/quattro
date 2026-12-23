@@ -115,7 +115,7 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 finish(tx, &piece, &one_line(result)?, (false, true))?;
                 work.0
             }
-            Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } => {
+            Act::Branch { .. } | Act::Place { .. } | Act::Done { .. } | Act::Merge { .. } => {
                 return Err(refuse(Refusal::Invalid, "this needs the project's folder"));
             }
         };
@@ -274,6 +274,7 @@ fn join(tx: &Tx, key: &str, me: Option<&SessionInfo>, post: i64, into: i64) -> R
     all_done(tx, post)?;
     tx.forget_post(post, me.map(|m| m.id))?;
     tx.join_post(post, into)?;
+    make_way(tx, post, true)?;
     let body = format!("#{}\n\n{}", from.n, from.body);
     let id = tx.add_comment(key, into, None, (from.author.map(|a| a.0), None), &body)?;
     if to.state == PostState::Done {
@@ -325,12 +326,34 @@ fn resume(tx: &Tx, post: i64, work: Option<i64>) -> Result<i64, Error> {
     open_piece(tx, post, work)?;
     tx.go_on(post, work)?;
     tx.try_again(post)?;
+    tx.set_waits(post, false)?;
     let there = the_post(tx, post)?;
     if there.state == PostState::Halted {
         let session = tx.session_in(post, there.moderator.0)?;
         tx.add_wake(session, None, Why::Idle, true)?;
     }
     Ok(post)
+}
+
+/// Whoever waits because the post worked in the project's folder tries again: it is through (`over`), or for
+/// now nobody goes on with it.
+fn make_way(tx: &Tx, post: i64, over: bool) -> Result<(), Error> {
+    if over {
+        tx.set_waits(post, false)?;
+    }
+    let project = the_post(tx, post)?.project.0;
+    if tx.works_there(project)? != Some(post) {
+        return Ok(());
+    }
+    if over {
+        tx.set_works_there(post, false)?;
+    }
+    for next in tx.waiting_posts(project)? {
+        tx.set_waits(next.id.0, false)?;
+        let session = tx.session_in(next.id.0, next.moderator.0)?;
+        tx.add_wake(session, None, Why::Free, false)?;
+    }
+    Ok(())
 }
 
 /// No open post is left lying: when nobody is at it, nobody will be and nothing is asked, its moderator is
@@ -553,6 +576,7 @@ fn solve(
         name_post(tx, post, &title, section)?;
     }
     tx.close_post(post, Some(&one_line(result)?))?;
+    make_way(tx, post, true)?;
     tx.news(post)?;
     Ok(post)
 }
@@ -820,7 +844,11 @@ pub fn over(store: &Store, session: i64, turn: i64, error: Option<(&str, Again)>
             let moderator = the_post(tx, session.post)?.moderator;
             wake(tx, session.post, moderator.0, work.id.0, Why::Stuck, false)?;
         }
-        settle(tx, session.post)
+        settle(tx, session.post)?;
+        if session.moderates && the_post(tx, session.post)?.state != PostState::Doing {
+            make_way(tx, session.post, false)?;
+        }
+        Ok(())
     })
 }
 
