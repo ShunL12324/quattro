@@ -5,6 +5,7 @@
 import { Writer } from "@quattro/kit";
 import { useCallback, useState } from "react";
 
+import { isMac, isTauri } from "../connection.ts";
 import { appendFilesToBody, bossFace, type Text, useAttachments, useDraft, whyNot } from "../hooks.tsx";
 
 export interface ComposerProps {
@@ -110,7 +111,13 @@ export function Composer({
         onFiles={attach.onFiles}
         onChange={setValue}
         onSend={handleSend}
-        onEscape={onEscape}
+        onEscape={
+          onEscape &&
+          ((event) => {
+            if (isTauri() && isMac()) event.preventDefault();
+            onEscape();
+          })
+        }
       />
       {errorMessage && <p role="alert">{errorMessage}</p>}
     </>

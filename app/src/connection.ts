@@ -81,6 +81,10 @@ const DEFAULT_OUTBOX_KEY = "quattro.forum.outbox.v1";
 const DEFAULT_FAKE_URL = "http://127.0.0.1:47700";
 const DEFAULT_FAKE_TOKEN = "fake";
 
+export function isMac(): boolean {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
