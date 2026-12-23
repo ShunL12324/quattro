@@ -370,6 +370,10 @@ fn is_executable_attachment(path: &Path) -> bool {
             | "terminal"
             | "tool"
             | "osx"
+            | "webloc"
+            | "fileloc"
+            | "inetloc"
+            | "mobileconfig"
             | "sh"
             | "bash"
             | "zsh"
@@ -457,6 +461,8 @@ pub fn run() {
             ensure_core,
             clipboard::clipboard_files,
             notify::send_notification,
+            notify::take_clicked_post,
+            notify::allow_notifications,
             open_file,
         ])
         .build(context)
@@ -716,6 +722,10 @@ mod tests {
             "start.command",
             "install.pkg",
             "disk.dmg",
+            "site.webloc",
+            "place.fileloc",
+            "server.inetloc",
+            "Wi-Fi.MOBILECONFIG",
             "deploy.sh",
             "tool.py",
         ] {

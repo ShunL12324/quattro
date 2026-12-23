@@ -192,6 +192,7 @@ export interface Text {
     themes: Record<"system" | "light" | "dark", string>;
     notify: string;
     notifyNote: string;
+    notifyBlocked: string;
     engines: string;
     ready: string;
     core: string;
@@ -591,6 +592,7 @@ const ZH: Text = {
     themes: { system: "跟随系统", light: "浅色", dark: "深色" },
     notify: "通知",
     notifyNote: "帖子等你、停下或做完时提醒",
+    notifyBlocked: "Mac 没有允许 Quattro Next 发通知。请到“系统设置”的“通知”里允许",
     engines: "引擎",
     ready: "可用",
     core: "后台",
@@ -826,6 +828,8 @@ const EN: Text = {
     themes: { system: "System", light: "Light", dark: "Dark" },
     notify: "Notifications",
     notifyNote: "When a post is waiting for you, stops, or is solved",
+    notifyBlocked:
+      "Your Mac does not allow Quattro Next to notify you. Allow it in System Settings, under Notifications",
     engines: "Engines",
     ready: "Ready",
     core: "Background service",
