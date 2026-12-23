@@ -792,17 +792,24 @@ async fn wake(ctx: &TurnCtx<'_>, session: &str, text: &str) -> Result<()> {
 /// with after its `Stop`.
 ///
 /// A process that dies mid-turn is brought back by Claude Code, and the session goes on where it was:
-/// that is waited for ([`ending`]), and messages that arrive meanwhile are held for it.
+/// that is waited for ([`ending`]), and messages that arrive meanwhile are held for it, with those
+/// the process had not taken yet (its inbox is gone with it).
 async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: bool, left: Option<&Value>) -> Outcome {
     let mut out = Outcome::default();
     let started = Instant::now();
     let left = |key: &str| left.and_then(|a| a.get(key));
-    let mut seen = Seen { working, ended: left("ended").and_then(Value::as_bool) == Some(true), ..Seen::default() };
+    let texts = |key: &str| -> Vec<String> {
+        let all = left(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        all.iter().filter_map(Value::as_str).map(String::from).collect()
+    };
+    let mut seen = Seen {
+        working,
+        ended: left("ended").and_then(Value::as_bool) == Some(true),
+        on_the_way: texts("on_the_way"),
+        ..Seen::default()
+    };
     // messages that found no process to take them
-    let mut held: Vec<String> = left("held")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
-        .unwrap_or_default();
+    let mut held = texts("held");
     // the session's process, and whether it went away during the turn
     let mut process = left("pid").and_then(Value::as_u64).or_else(|| live(session).map(|l| l.pid));
     let mut broke = left("broke").and_then(Value::as_bool) == Some(true);
@@ -814,7 +821,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
     let mut report = |offset: u64, seen: &Seen, pid: Option<u64>, broke: bool, held: &[String]| {
         let state = json!({
             "session": session, "offset": offset, "working": seen.working, "ended": seen.ended,
-            "pid": pid, "broke": broke, "held": held,
+            "pid": pid, "broke": broke, "held": held, "on_the_way": seen.on_the_way,
         });
         if last_handoff.as_ref() != Some(&state) {
             last_handoff = Some(state.clone());
@@ -852,11 +859,13 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
             Some(text) = incoming => {
                 log(ctx.log, &format!("--- live input ---\n{text}"));
                 // the message belongs to this run now: the session gets it, once it is there again
-                if !hand_over(session, &text).await {
+                if hand_over(session, &text).await {
+                    seen.on_the_way.push(text);
+                } else {
                     log(ctx.log, "--- the session's process is gone: the message waits for it ---");
                     held.push(text);
-                    report(offset, &seen, process, broke, &held);
                 }
+                report(offset, &seen, process, broke, &held);
                 idle_since = None;
                 progress.saw();
             }
@@ -892,7 +901,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                 };
                 catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
                 if failure.is_none() {
-                    let more = take_late(ctx, session, &mut live_rx, &mut held).await;
+                    let more = take_late(ctx, session, &mut live_rx, &mut held, &mut seen).await;
                     match give_held(ctx, session, &mut held, &mut seen).await {
                         Ok(gave) if more || gave => {
                             idle_since = None;
@@ -934,6 +943,12 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                     if let Some(old) = process {
                         broke = true;
                         log(ctx.log, &format!("--- the session's process {old} is gone ---"));
+                        // what it had not taken is given again (its last lines may just have come)
+                        catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
+                        if !seen.on_the_way.is_empty() {
+                            log(ctx.log, "--- it had not taken every message: they wait for the session ---");
+                            held.splice(0..0, seen.on_the_way.drain(..));
+                        }
                     }
                     (process, idle_since) = (pid, None);
                 }
@@ -950,7 +965,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                             if !hand_over(session, text).await {
                                 break;
                             }
-                            held.remove(0);
+                            seen.on_the_way.push(held.remove(0));
                         }
                     }
                     Some("idle") | None if seen.working => {
@@ -965,7 +980,7 @@ async fn follow(ctx: &mut TurnCtx<'_>, session: &str, mut offset: u64, working: 
                             None => {}
                             Some(None) => {
                                 // over, unless messages arrived just now: then it goes on with them
-                                let more = take_late(ctx, session, &mut live_rx, &mut held).await;
+                                let more = take_late(ctx, session, &mut live_rx, &mut held, &mut seen).await;
                                 match give_held(ctx, session, &mut held, &mut seen).await {
                                     Ok(gave) if more || gave => {
                                         idle_since = None;
@@ -1033,6 +1048,8 @@ struct Seen {
     working: bool,
     /// It said its last: nothing after it is left to do.
     ended: bool,
+    /// Messages written to its inbox that its conversation does not show yet.
+    on_the_way: Vec<String>,
     /// The last API error the transcript showed.
     error: Option<String>,
     /// Tokens counted so far per model response (the transcript writes one response as several
@@ -1130,6 +1147,9 @@ fn catch_up(ctx: &TurnCtx<'_>, path: &Option<PathBuf>, offset: &mut u64, out: &m
         if let Some(v) = parse_json(line) {
             track_tools(&mut seen.open_tools, &v);
             seen.ended = ends(&v, seen.ended);
+            if let Some(message) = message_of(&v) {
+                seen.on_the_way.retain(|text| !holds(&message, text));
+            }
             for (name, input) in tool_calls(&v) {
                 (ctx.step)(edited_files(name, input));
             }
@@ -1167,10 +1187,12 @@ async fn give_held(ctx: &TurnCtx<'_>, session: &str, held: &mut Vec<String>, see
         return Ok(false);
     }
     let text = held.join("\n\n");
-    if !hand_over(session, &text).await {
+    if hand_over(session, &text).await {
+        seen.on_the_way.append(held);
+    } else {
         wake(ctx, session, &text).await?;
+        held.clear();
     }
-    held.clear();
     seen.ended = false;
     Ok(true)
 }
@@ -1182,6 +1204,7 @@ async fn take_late(
     session: &str,
     live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<String>>,
     held: &mut Vec<String>,
+    seen: &mut Seen,
 ) -> bool {
     let Some(rx) = live_rx.as_mut() else { return false };
     rx.close();
@@ -1189,6 +1212,7 @@ async fn take_late(
     while let Ok(text) = rx.try_recv() {
         log(ctx.log, &format!("--- live input ---\n{text}"));
         if hand_over(session, &text).await {
+            seen.on_the_way.push(text);
             more = true;
         } else {
             held.push(text);
@@ -1280,6 +1304,23 @@ fn thinks(v: &Value) -> bool {
             .is_some_and(|b| str_at(b, "/type") == Some("thinking")),
         _ => false,
     }
+}
+
+/// The message an entry gives the model: a turn's prompt, or one it took on the way. (One waiting in
+/// the session's queue is an entry of its own, `queue-operation`: not taken yet.)
+fn message_of(v: &Value) -> Option<String> {
+    match str_at(v, "/type")? {
+        "user" => text_of(v),
+        "attachment" if str_at(v, "/attachment/type") == Some("queued_command") => {
+            str_at(v, "/attachment/prompt").map(String::from)
+        }
+        _ => None,
+    }
+}
+
+/// Whether a message the conversation shows holds this text (it may be wrapped, or several in one).
+fn holds(message: &str, text: &str) -> bool {
+    message.replace('\r', "").contains(text.replace('\r', "").trim())
 }
 
 fn text_of(v: &Value) -> Option<String> {
@@ -1463,6 +1504,21 @@ mod tests {
         assert_eq!(ending(&done, Duration::ZERO, true, gone), None);
         let more = after(&[said("end_turn"), json!({"type":"user","message":{"content":"and?"}})]);
         assert!(cut(ending(&more, SETTLE, true, gone)), "told more after its last word");
+    }
+
+    /// A message in the inbox of a process that dies is lost with it: it counts as taken only once the
+    /// conversation shows it.
+    #[test]
+    fn a_message_is_taken_once_the_conversation_has_it() {
+        let text = "[quattro] New messages\r\n#3 boss: \"one\"\n";
+        let taken = |v: Value| message_of(&v).is_some_and(|m| holds(&m, text));
+        let shown = "[quattro] New messages\n#3 boss: \"one\"";
+        assert!(!taken(json!({"type":"queue-operation","operation":"enqueue","content":shown})));
+        assert!(!taken(json!({"type":"user","message":{"content":"another"}})));
+        assert!(!taken(json!({"type":"assistant","message":{"content":[{"type":"text","text":shown}]}})));
+        let wrapped = format!("Another session sent a message:\n{shown}\n\nand more");
+        assert!(taken(json!({"type":"user","message":{"content":wrapped}})));
+        assert!(taken(json!({"type":"attachment","attachment":{"type":"queued_command","prompt":wrapped}})));
     }
 
     /// A failed command's telling line comes first (shown in the chat), the whole output after it.
