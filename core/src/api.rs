@@ -11,10 +11,11 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use tokio::sync::Notify;
 use tower_http::cors::CorsLayer;
 
 use crate::contract::*;
-use crate::core::Core;
+use crate::core::{Core, VERSION};
 use crate::flow::{self, Error, refuse};
 use crate::model::Who;
 use crate::store::SessionInfo;
@@ -33,7 +34,9 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/file", post(upload))
         .route("/file/{id}", get(download))
         .route("/health", get(health))
+        .route("/about", get(about))
         .route("/quit", post(quit))
+        .route("/stop", post(stop))
         .route("/hook", post(hook))
         .route("/read", post(read))
         .route("/folder", post(folder))
@@ -275,14 +278,31 @@ async fn health(State(core): App, headers: HeaderMap) -> Answer {
     Ok(StatusCode::OK.into_response())
 }
 
+async fn about(State(core): App, headers: HeaderMap) -> Answer {
+    boss(&core, bearer(&headers))?;
+    let home = core.home.to_string_lossy().into_owned();
+    Ok(json(StatusCode::OK, &About { version: VERSION.into(), home, started_at: core.started_at }))
+}
+
+/// Another core takes over: members work on meanwhile.
 async fn quit(State(core): App, headers: HeaderMap) -> Answer {
     boss(&core, bearer(&headers))?;
-    // (after this answer has gone out)
+    Ok(soon(core, |core| &core.quit))
+}
+
+/// The boss wants nothing to run any more.
+async fn stop(State(core): App, headers: HeaderMap) -> Answer {
+    boss(&core, bearer(&headers))?;
+    Ok(soon(core, |core| &core.stop))
+}
+
+/// Tells it after this answer has gone out.
+fn soon(core: Arc<Core>, what: fn(&Core) -> &Notify) -> Response {
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        core.quit.notify_one();
+        what(&core).notify_one();
     });
-    Ok(StatusCode::NO_CONTENT.into_response())
+    StatusCode::NO_CONTENT.into_response()
 }
 
 /// What an engine tells about a session's run.

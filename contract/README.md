@@ -44,7 +44,11 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - The app starts it, detached, when `core.json` is missing or nobody answers there. It never stops with the app.
 - `POST /quit` (boss) ends it. The app does this when `core.json` names another version than its own, then starts
   its own core.
-- Members' processes outlive it. Claude Code sees to that itself; an `agy` is held by a `quattro hold`, a second
+- `POST /stop` (boss) ends it and what its members do: runs are cut short, resting processes put away, in 25
+  seconds at most. The next core tells the runs again by itself. The settings do this; the app then starts no core
+  before the boss asks for it or opens the app again.
+- `GET /about` (boss) answers an `About`: version, data folder, since when it runs.
+- After `/quit`, members' processes outlive it. Claude Code sees to that itself; an `agy` is held by a `quattro hold`, a second
   process of the program in `<data folder>/bin`, one for each session that is not at rest.
 - `GET /health` (with `Authorization: Bearer <token>`) returns `200` with an empty body without touching the
   database; the shell uses it to check whether a core is alive.

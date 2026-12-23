@@ -15,7 +15,8 @@ import {
   type Work,
 } from "@quattro/contract";
 
-export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline";
+/** `stopping`, `stopped`: the boss ended the core; only the boss, or opening the app again, starts one. */
+export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline" | "stopping" | "stopped";
 
 export interface ConnectionSnapshot {
   state: ConnectionState;
@@ -362,6 +363,13 @@ export class Store {
     return result;
   }
 
+  /** How many members work now, in all projects. */
+  getWorkingCount(): number {
+    const ids = new Set<Id>();
+    for (const p of this.post.values()) for (const id of p.working) ids.add(id);
+    return ids.size;
+  }
+
   /** Posts split off from `commentId`, in id order. */
   getSplitsFromComment(commentId: Id | null): readonly Id[] {
     if (commentId === null) return EMPTY_IDS;
@@ -634,6 +642,7 @@ export class Store {
     const postChanges: Array<{ prev: Post | undefined; next: Post }> = [];
 
     if (sync.reset) {
+      changedTopics.add("working");
       for (const id of this.project.keys()) changedRows.push(`project:${id}`);
       for (const id of this.member.keys()) changedRows.push(`member:${id}`);
       for (const id of this.post.keys()) changedRows.push(`post:${id}`);
@@ -775,6 +784,7 @@ export class Store {
         this.workingPostsCache.delete(projectId);
         changedTopics.add(`workingPosts:${projectId}`);
       }
+      if (workingChangedProjects.size) changedTopics.add("working");
     }
 
     if (rows.comment.length) {

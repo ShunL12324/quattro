@@ -2,6 +2,7 @@
 // `POST /do` for writes with UUID `key` idempotency, automatic reconnect with per-post `post_since`,
 // and resending unsent requests after disconnect.
 import {
+  type About,
   type Did,
   type Engine,
   type EngineInfo,
@@ -351,6 +352,36 @@ export class Connection {
     return (await res.json()) as EngineInfo[];
   }
 
+  /** The core itself: version, data folder, since when it runs (`GET /about`). */
+  async getAbout(signal?: AbortSignal): Promise<About | null> {
+    if (!this.target) return null;
+    const res = await this.httpFetch(`${this.target.url.replace(/\/+$/, "")}/about`, {
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      signal,
+    });
+    return res.ok ? ((await res.json()) as About) : null;
+  }
+
+  /** Ends the core and what its members do (`POST /stop`). It is not started again before `reconnectNow`;
+   *  what is sent meanwhile waits for that. */
+  async stopCore(): Promise<void> {
+    if (!this.target || this.store.getConnection().state !== "live") throw new Error("not connected to core");
+    this.store.setConnection({ state: "stopping" });
+    try {
+      const res = await this.httpFetch(`${this.target.url.replace(/\/+$/, "")}/stop`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.target.token}` },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      // (it may be gone before its answer is here)
+      if (this.store.getConnection().state !== "stopping") return;
+      this.store.setConnection({ state: "live" });
+      this.flushOutbox();
+      throw err;
+    }
+  }
+
   /** Uploads a file or pasted image (`POST /file?name=…`, up to 100 MB). */
   async uploadFile(file: Blob, name: string): Promise<ContractFile> {
     if (file.size > MAX_UPLOAD_BYTES) {
@@ -591,6 +622,11 @@ export class Connection {
     socket.onclose = () => {
       if (this.closed || this.socket !== socket) return;
       this.socket = null;
+      if (this.store.getConnection().state === "stopping") {
+        this.store.clearNow();
+        this.store.setConnection({ state: "stopped" });
+        return;
+      }
       this.store.setConnection({ state: "reconnecting" });
       this.armNoticeTimer();
       this.scheduleReconnect();

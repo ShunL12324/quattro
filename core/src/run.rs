@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -31,6 +32,8 @@ pub struct Runs {
     running: Mutex<HashMap<i64, UnboundedSender<Incoming>>>,
     /// Held while a session's process is started, used or put away.
     gates: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+    /// The core stops: a run that ends now was cut short.
+    stopping: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -53,7 +56,10 @@ impl Runs {
 /// At most this long until it is looked again who waits for the service: the computer may have slept.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 
-/// Until the core ends: after every write, starts what may start and passes on what came; also when a pause
+/// At most this long until a stopping core ends. A run that is still not over then is followed by the next core.
+const STOPPED: Duration = Duration::from_secs(25);
+
+/// Until the core stops: after every write, starts what may start and passes on what came; also when a pause
 /// is over.
 pub async fn work(core: Arc<Core>) {
     let mut changed = core.store.changed();
@@ -78,8 +84,31 @@ pub async fn work(core: Arc<Core>) {
         tokio::select! {
             on = changed.changed() => if on.is_err() { return },
             () = paused => {}
+            () = core.stop.notified() => {
+                if tokio::time::timeout(STOPPED, stop(&core)).await.is_err() {
+                    log("stopping: not everything had ended in time");
+                }
+                return;
+            }
         }
     }
+}
+
+/// Ends every run, to be told again by the next core, and frees what resting sessions hold.
+async fn stop(core: &Arc<Core>) {
+    core.runs.stopping.store(true, Ordering::SeqCst);
+    for inbox in lock(&core.runs.running).values() {
+        let _ = inbox.send(Incoming::Stop);
+    }
+    while core.store.open_turns().is_ok_and(|open| !open.is_empty()) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let mut parked = tokio::task::JoinSet::new();
+    for session in core.store.conversations().unwrap_or_default() {
+        let core = core.clone();
+        parked.spawn(async move { put_away(&core, session).await });
+    }
+    while parked.join_next().await.is_some() {}
 }
 
 /// Runs the last core left: their engines worked on without it.
@@ -302,6 +331,10 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         }
         // nothing more comes for this run
         lock(&core.runs.running).remove(&id);
+        let cut = core.runs.stopping.load(Ordering::SeqCst)
+            && core.store.write(|tx| tx.goes_on(turn)).unwrap_or(true)
+            && over.as_ref().err().is_none_or(|e| !e.downcast_ref::<Fault>().is_some_and(|f| f.again != Again::Once));
+        let over = if cut { Err(Fault::away("Quattro was stopped").into()) } else { over };
         let error = over.err().map(|e| {
             log(&format!("session {id}, turn {turn}: {e:#}"));
             (first_line(&format!("{e:#}"), 300), e.downcast_ref::<Fault>().map_or(Again::Once, |f| f.again))
@@ -390,10 +423,14 @@ fn put_away_later(core: &Arc<Core>, session: i64) {
         if core.store.last_turn(session).ok() != before {
             return;
         }
-        if let Ok(Some(SessionInfo { engine_ref: Some(r), engine, .. })) = core.store.write(|tx| tx.session(session))
-            && let Ok(its) = core.engines.of(engine)
-        {
-            its.park(&dir(&core, session), &r).await;
-        }
+        put_away(&core, session).await;
     });
+}
+
+async fn put_away(core: &Core, session: i64) {
+    if let Ok(Some(SessionInfo { engine_ref: Some(r), engine, .. })) = core.store.write(|tx| tx.session(session))
+        && let Ok(its) = core.engines.of(engine)
+    {
+        its.park(&dir(core, session), &r).await;
+    }
 }

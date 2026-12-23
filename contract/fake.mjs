@@ -446,6 +446,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     "access-control-allow-headers": "authorization, content-type",
     "content-type": "application/json",
   };
+  const startedAt = Date.now() - (3 * 60 + 12) * 60_000;
   const server = http.createServer(async (req, res) => {
     const reply = (status, body) => res.writeHead(status, headers).end(body && JSON.stringify(body));
     const { pathname, searchParams: q } = new URL(req.url, "http://fake");
@@ -457,6 +458,13 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       }
       if (req.headers.authorization !== `Bearer ${token}`) refuse("unknown", "no such token");
       if (req.method === "GET" && pathname === "/health") return reply(200);
+      if (req.method === "GET" && pathname === "/about")
+        return reply(200, { version: "0.0.0", home: "C:\\Users\\boss\\.quattro-forum", started_at: startedAt });
+      // (it answers again at once, as one started anew)
+      if (req.method === "POST" && pathname === "/stop") {
+        setTimeout(() => sockets.clients.forEach((s) => s.terminate()), pace);
+        return reply(204);
+      }
       if (req.method === "GET" && pathname === "/sync")
         return reply(
           200,

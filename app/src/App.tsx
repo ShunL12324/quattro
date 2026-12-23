@@ -223,18 +223,28 @@ function Shell() {
     </>
   );
 
-  const notice = connection.bootError ? (
-    <>
-      {t.notice.coreFailed}: {connection.bootError}{" "}
-      <Button tone="plain" onClick={actions.reconnect}>
-        {t.notice.retry}
-      </Button>
-    </>
-  ) : connection.showReconnecting ? (
-    t.notice.reconnecting
-  ) : actionRefusal ? (
-    t.refusal[actionRefusal]
-  ) : undefined;
+  const notice =
+    connection.state === "stopping" ? (
+      t.settings.stopping
+    ) : connection.state === "stopped" ? (
+      <>
+        {t.settings.stopped}{" "}
+        <Button tone="plain" onClick={actions.reconnect}>
+          {t.settings.start}
+        </Button>
+      </>
+    ) : connection.bootError ? (
+      <>
+        {t.notice.coreFailed}: {connection.bootError}{" "}
+        <Button tone="plain" onClick={actions.reconnect}>
+          {t.notice.retry}
+        </Button>
+      </>
+    ) : connection.showReconnecting ? (
+      t.notice.reconnecting
+    ) : actionRefusal ? (
+      t.refusal[actionRefusal]
+    ) : undefined;
 
   let content;
   if (route.page === "post") {

@@ -1,6 +1,7 @@
 // Data hooks and actions for pages (`app/src/pages/`). Pages subscribe per row and never touch
 // WebSocket, fetch, or storage directly.
 import {
+  type About,
   type Comment,
   type Did,
   type EngineInfo,
@@ -126,6 +127,7 @@ export interface AppActions {
   retry: (key: string) => void;
   dismissFailed: (key: string) => void;
   reconnect: () => void;
+  stopCore: () => Promise<void>;
   pickFolder: () => Promise<string | null>;
 }
 
@@ -245,6 +247,37 @@ export function useEngines(): readonly EngineInfo[] | null {
   }, [connection, connState]);
 
   return engines;
+}
+
+/** How many members work now, in all projects. */
+export function useWorkingCount(): number {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => store.subscribeTable("working", cb), [store]),
+    () => store.getWorkingCount(),
+    () => store.getWorkingCount(),
+  );
+}
+
+/** The core itself (`GET /about`), asked again with every new connection. */
+export function useAbout(): About | null {
+  const { connection } = useRuntime();
+  const connState = useConnection().state;
+  const [about, setAbout] = useState<About | null>(null);
+
+  useEffect(() => {
+    if (connState !== "live") return;
+    const controller = new AbortController();
+    void connection
+      .getAbout(controller.signal)
+      .then(setAbout)
+      .catch(() => {
+        // aborted or transient network error
+      });
+    return () => controller.abort();
+  }, [connection, connState]);
+
+  return about;
 }
 
 // ---------------------------------------------------------------- posts, splits & joins
@@ -838,6 +871,7 @@ export function useActions(): AppActions {
       retry: (key) => connection.retry(key),
       dismissFailed: (key) => connection.dismissFailed(key),
       reconnect: () => connection.reconnectNow(),
+      stopCore: () => connection.stopCore(),
       pickFolder,
     }),
     [connection, pickFolder],
