@@ -3,8 +3,13 @@
 // and resending unsent requests after disconnect.
 import {
   type Did,
+  type Engine,
+  type EngineInfo,
+  type File as ContractFile,
+  type Found,
   type Id,
   type Ms,
+  type Origin,
   type Push,
   type Refusal,
   type Refused,
@@ -14,6 +19,17 @@ import {
 } from "@quattro/contract";
 
 import { type Store } from "./store.ts";
+
+export interface SaveMemberInput {
+  project: Id;
+  member: Id | null;
+  name: string;
+  role: string;
+  engine: Engine;
+  model: string | null;
+}
+
+export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 export class RefusedError extends Error {
   readonly code: Refusal;
@@ -121,6 +137,7 @@ export class Connection {
   private readonly httpFetch: typeof fetch;
 
   private target: CoreTarget | null = null;
+  private targetListeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private closed = false;
   private started = false;
@@ -204,20 +221,163 @@ export class Connection {
     return this.postSince.get(postId) ?? 0;
   }
 
+  getTarget(): CoreTarget | null {
+    return this.target;
+  }
+
+  subscribeTarget(fn: () => void): () => void {
+    this.targetListeners.add(fn);
+    return () => this.targetListeners.delete(fn);
+  }
+
+  private setTarget(next: CoreTarget | null): void {
+    if (this.target?.url === next?.url && this.target?.token === next?.token) return;
+    this.target = next;
+    for (const fn of [...this.targetListeners]) fn();
+  }
+
+  /** Builds a browser-loadable URL for `quattro:file/<id>`, or `null` before connected. */
+  getFileUrl(fileId: Id): string | null {
+    if (!this.target) return null;
+    return `${this.target.url.replace(/\/+$/, "")}/file/${fileId}?token=${encodeURIComponent(this.target.token)}`;
+  }
+
   /** Creates or opens a project folder in the core. Rejects with `RefusedError` if refused. */
   async createProject(path: string): Promise<Did> {
-    const request: Request = { key: makeKey(), do: "project", path };
-    const did = await this.enqueue(request);
-    if (!did) throw new RefusedError("invalid", "project creation refused");
-    return did;
+    return await this.sendImmediate({ key: makeKey(), do: "project", path });
   }
 
   /** Creates a new post optimistically, replacing the pending row when the real row arrives. */
-  createPost(project: Id, body: string): Promise<Did | null> {
+  createPost(project: Id, body: string, origin: Origin | null = null): Promise<Did | null> {
     const key = makeKey();
     const created_at = Date.now();
-    this.store.addPendingPost({ key, project, body, created_at, error: null });
-    return this.enqueue({ key, do: "post", project, body, origin: null }, created_at);
+    if (origin === null) {
+      this.store.addPendingPost({ key, project, body, created_at, error: null });
+    }
+    return this.enqueue({ key, do: "post", project, body, origin }, created_at);
+  }
+
+  /** Splits a comment (or post) off into a new post of its own. Rejects with `RefusedError` if refused. */
+  async split(project: Id, body: string, origin: Origin): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "post", project, body, origin });
+  }
+
+  /** Joins `post` into `into`. Rejects with `RefusedError` if refused (e.g. `conflict`). */
+  async join(post: Id, into: Id): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "join", post, into });
+  }
+
+  /** Answers an open question (by picking an option index, writing words, or both). */
+  async answer(question: Id, option: number | null, body: string | null = null): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "answer", question, option, body });
+  }
+
+  /** Stops running turns in `post` (or a single `work` piece). */
+  async stopPost(post: Id, work: Id | null = null): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "stop", post, work });
+  }
+
+  /** Resumes a halted or failed post. */
+  async resume(post: Id): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "resume", post });
+  }
+
+  /** Marks `post` as seen by the boss right now. Best-effort when connected. */
+  async seen(post: Id): Promise<void> {
+    if (!this.target || this.closed) return;
+    try {
+      await this.httpFetch(`${this.target.url.replace(/\/+$/, "")}/do`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.target.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ key: makeKey(), do: "seen", post } satisfies Request),
+      });
+    } catch {
+      // ignore transient network errors; next focus or news sync will resend
+    }
+  }
+
+  /** Adds or edits a standing member. Rejects with `RefusedError` if refused; never enters outbox. */
+  async saveMember(input: SaveMemberInput): Promise<Did> {
+    return await this.sendImmediate({
+      key: makeKey(),
+      do: "member",
+      project: input.project,
+      member: input.member,
+      name: input.name,
+      role: input.role,
+      engine: input.engine,
+      model: input.model,
+    });
+  }
+
+  /** Lets a standing member leave the project. Rejects with `RefusedError` if refused. */
+  async leaveMember(member: Id): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "leave", member });
+  }
+
+  /** Searches posts and comments in `project` (`GET /find`). */
+  async find(project: Id, query: string, signal?: AbortSignal): Promise<Found[]> {
+    const trimmed = query.trim();
+    if (!trimmed || !this.target) return [];
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(
+      `${base}/find?project=${encodeURIComponent(String(project))}&q=${encodeURIComponent(trimmed)}`,
+      {
+        headers: { Authorization: `Bearer ${this.target.token}` },
+        signal,
+      },
+    );
+    if (!res.ok) return [];
+    return (await res.json()) as Found[];
+  }
+
+  /** Lists available engines and their models (`GET /engines`). */
+  async getEngines(signal?: AbortSignal): Promise<EngineInfo[]> {
+    if (!this.target) return [];
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(`${base}/engines`, {
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      signal,
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as EngineInfo[];
+  }
+
+  /** Uploads a file or pasted image (`POST /file?name=…`, up to 100 MB). */
+  async uploadFile(file: Blob, name: string): Promise<ContractFile> {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      throw new RefusedError("invalid", "file exceeds 100 MB");
+    }
+    if (!this.target) {
+      throw new Error("not connected to core");
+    }
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(`${base}/file?name=${encodeURIComponent(name || "file")}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      body: file,
+    });
+    if (!res.ok) {
+      let refused: Refused = { code: "invalid", message: `HTTP ${res.status}` };
+      try {
+        refused = (await res.json()) as Refused;
+      } catch {
+        // fallback above
+      }
+      throw new RefusedError(refused.code, refused.message);
+    }
+    return (await res.json()) as ContractFile;
+  }
+
+  /** Sends an interactive act that is NOT persisted to localStorage and rejects with `RefusedError`
+   *  on 4xx refusal (while still retrying across a transient disconnect via the in-memory outbox). */
+  private async sendImmediate(request: Request): Promise<Did> {
+    const did = await this.enqueue(request);
+    if (!did) throw new RefusedError("invalid", `${request.do} refused`);
+    return did;
   }
 
   /** Posts a comment optimistically under a post or parent comment. */
@@ -294,7 +454,7 @@ export class Connection {
     if (!this.storageKey || !this.storage) return;
     const list: PersistedOutboxItem[] = [];
     for (const entry of this.outbox.values()) {
-      if (entry.request.do === "post" || entry.request.do === "say") {
+      if ((entry.request.do === "post" && entry.request.origin === null) || entry.request.do === "say") {
         list.push({ request: entry.request, created_at: entry.created_at });
       }
     }
@@ -366,7 +526,7 @@ export class Connection {
       return;
     }
     if (this.closed) return;
-    this.target = target;
+    this.setTarget(target);
 
     const socket = new this.Ws(wsUrl(target.url, target.token));
     this.socket = socket;
@@ -491,7 +651,7 @@ export class Connection {
       if (res.status === 401) {
         // Token changed (e.g. core restarted or replaced by another version): keep pending and reconnect.
         entry.inFlight = false;
-        this.target = null;
+        this.setTarget(null);
         if (this.socket) {
           try {
             this.socket.close();
@@ -503,8 +663,8 @@ export class Connection {
         }
         return;
       }
-      // 4xx Refused: requests without a pending row (e.g. `project`) are dropped from the outbox
-      // and rejected with `RefusedError`; pending posts/comments keep their row with error + retry.
+      // 4xx Refused: requests with a pending row (plain new post / comment) keep their row with error + retry;
+      // interactive requests (project, split, join, answer, stop, resume, member, leave) drop from outbox and reject.
       let refused: Refused = { code: "invalid", message: `HTTP ${res.status}` };
       try {
         refused = (await res.json()) as Refused;
@@ -512,7 +672,9 @@ export class Connection {
         // fallback above
       }
       entry.inFlight = false;
-      if (entry.request.do === "project") {
+      const hasPendingRow =
+        entry.request.do === "say" || (entry.request.do === "post" && entry.request.origin === null);
+      if (!hasPendingRow) {
         this.outbox.delete(entry.request.key);
         const err = new RefusedError(refused.code, refused.message);
         for (const reject of entry.rejecters) reject(err);
