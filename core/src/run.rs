@@ -2,14 +2,15 @@
 //! down how it ended.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
-use crate::contract::{Engine, Id, Now};
+use crate::contract::{Id, Now};
 use crate::core::Core;
-use crate::engine::{Incoming, Job, Report, Start};
+use crate::engine::{Engine, Incoming, Job, Report, Start};
 use crate::flow::{self, Given};
 use crate::model::first_line;
 use crate::pieces::Pieces;
@@ -162,7 +163,7 @@ pub fn thread(tx: &Tx, session: &SessionInfo, work: Option<i64>) -> anyhow::Resu
 
 /// Runs the turn on its own task, reachable through `core.runs` from now on.
 fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>), start: Start) -> anyhow::Result<()> {
-    let (job, told) = match job(core, &session, start) {
+    let (engine, job, told) = match job(core, &session, start) {
         Ok(j) => j,
         Err(e) => return flow::end(&core.store, session.id, turn, &[], Some(&format!("{e:#}"))).map_err(broken),
     };
@@ -190,7 +191,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
             }
         };
         let over = match git(&core, work, Pieces::before).await {
-            Ok(()) => core.engine.run(&job, &mut inbox, &report).await,
+            Ok(()) => engine.run(&job, &mut inbox, &report).await,
             Err(e) => Err(e.context("the piece's folder")),
         };
         if let Err(e) = git(&core, work, Pieces::after).await {
@@ -229,8 +230,13 @@ async fn git(
     tokio::task::spawn_blocking(move || what(&core.pieces, &core.store, work)).await?
 }
 
-/// The job, and the version of the rules it tells.
-fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job, String)> {
+/// The session's own folder.
+fn dir(core: &Core, session: i64) -> PathBuf {
+    core.home.join("sessions").join(session.to_string())
+}
+
+/// The engine and its job, and the version of the rules it tells.
+fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Arc<dyn Engine>, Job, String)> {
     let (member, project, n, moderator) = core.store.write(|tx| -> anyhow::Result<_> {
         let gone = || anyhow::anyhow!("the member or its project is gone");
         let member = tx.member(session.member)?.ok_or_else(gone)?;
@@ -239,7 +245,7 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
         let moderator = tx.member(post.moderator.0)?.ok_or_else(gone)?.name;
         Ok((member, project, post.n, moderator))
     })?;
-    anyhow::ensure!(member.engine == Engine::Claude, "this engine comes later");
+    let engine = core.engines.of(member.engine)?.clone();
     let rules = if session.moderates {
         prompt::moderator_rules(&member, &project)
     } else {
@@ -253,7 +259,7 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
         other => other,
     };
     let job = Job {
-        dir: core.home.join("sessions").join(session.id.to_string()),
+        dir: dir(core, session.id),
         cwd: project.path.clone().into(),
         name: format!("quattro next · {} #{n} · {}", project.name, member.name),
         model: member.model,
@@ -266,7 +272,7 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
     // (followed on, it still knows the rules it was told, whatever this core's are)
     let told =
         if matches!(job.start, Start::Follow { .. }) { session.told.clone().unwrap_or_default() } else { version };
-    Ok((job, told))
+    Ok((engine, job, told))
 }
 
 /// Puts the session's process away once it has rested, unless it ran again by then.
@@ -280,8 +286,14 @@ fn put_away_later(core: &Arc<Core>, session: i64) {
         if core.store.last_turn(session).ok() != before {
             return;
         }
-        if let Ok(Some(SessionInfo { engine_ref: Some(r), .. })) = core.store.write(|tx| tx.session(session)) {
-            core.engine.park(&r).await;
+        let resting = core.store.write(|tx| -> anyhow::Result<_> {
+            let Some(SessionInfo { engine_ref: Some(r), member, .. }) = tx.session(session)? else { return Ok(None) };
+            Ok(tx.member(member)?.map(|m| (m.engine, r)))
+        });
+        if let Ok(Some((kind, engine_ref))) = resting
+            && let Ok(engine) = core.engines.of(kind)
+        {
+            engine.park(&dir(&core, session), &engine_ref).await;
         }
     });
 }

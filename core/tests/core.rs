@@ -9,7 +9,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::*;
 use quattro_core::core::serve;
-use quattro_core::engine::{Boxed, Engine, Incoming, Job, Report, Start};
+use quattro_core::engine::{Boxed, Engine, Engines, Incoming, Job, Report, Start};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -153,7 +153,7 @@ impl Engine for Script {
         Box::pin(self.play(job, inbox, report))
     }
 
-    fn park<'a>(&'a self, _: &'a str) -> Boxed<'a, ()> {
+    fn park<'a>(&'a self, _: &'a Path, _: &'a str) -> Boxed<'a, ()> {
         Box::pin(async {})
     }
 }
@@ -227,7 +227,7 @@ impl Client {
 fn start(home: &Path) -> (Arc<Script>, tokio::task::JoinHandle<anyhow::Result<bool>>) {
     let engine = Arc::new(Script::default());
     let (home, e) = (home.to_path_buf(), engine.clone());
-    (engine, tokio::spawn(async move { serve(&home, e).await }))
+    (engine, tokio::spawn(async move { serve(&home, Engines { claude: e.clone(), agy: e }).await }))
 }
 
 #[tokio::test(flavor = "multi_thread")]
