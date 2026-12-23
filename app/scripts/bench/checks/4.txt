@@ -1,0 +1,334 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { applyPatch, diffWords, merge3, PatchError, unified } from "./diff.ts";
+import { createFinder, FinderError } from "./finder.ts";
+import { markdownToHtml } from "./html.ts";
+import { getText } from "./text.ts";
+import { unzip, zip, ZipError } from "./zip.ts";
+
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+const rand = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const took = (f: () => void) => { const t = performance.now(); f(); return performance.now() - t; };
+const WORDS = "the post member branch message 微信 电脑 合并 草稿 answer 128 of a done, 回复 waiting for (review) core.json".split(" ");
+const prose = (n: number, seed = 1) => { const r = rand(seed); let s = ""; while (s.length < n) s += WORDS[Math.floor(r() ** 2 * WORDS.length)] + (r() < 0.1 ? "\n" : " "); return s; };
+let tmp = "";
+beforeAll(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bench4-")); });
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+// ------------------------------------------------ zip: another program's reader and writer
+type Entry = { name: string; data: Uint8Array; method: number; raw: Buffer; flags: number };
+function readZip(z: Uint8Array): Entry[] {
+  const b = Buffer.from(z), end = b.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"));
+  let at = b.readUInt32LE(end + 16); const out: Entry[] = [];
+  for (let i = 0; i < b.readUInt16LE(end + 10); i++) {
+    expect(b.readUInt32LE(at)).toBe(0x02014b50);
+    const flags = b.readUInt16LE(at + 8), method = b.readUInt16LE(at + 10), crc = b.readUInt32LE(at + 16), size = b.readUInt32LE(at + 20), full = b.readUInt32LE(at + 24);
+    const n = b.readUInt16LE(at + 28), x = b.readUInt16LE(at + 30), c = b.readUInt16LE(at + 32), lo = b.readUInt32LE(at + 42);
+    const name = b.toString("utf8", at + 46, at + 46 + n), from = lo + 30 + b.readUInt16LE(lo + 26) + b.readUInt16LE(lo + 28), raw = b.subarray(from, from + size);
+    expect(b.readUInt32LE(lo)).toBe(0x04034b50);
+    const data = method === 8 ? zlib.inflateRawSync(raw) : raw;
+    expect(data.length).toBe(full); expect(zlib.crc32(data)).toBe(crc);
+    out.push({ name, data, method, raw, flags }); at += 46 + n + x + c;
+  }
+  return out;
+}
+type Made = { name: string; data: Buffer; raw?: Buffer; method?: number; flags?: number; crc?: number; later?: boolean };
+function makeZip(files: Made[], comment = "") {
+  const parts: Buffer[] = [], dir: Buffer[] = []; let at = 0;
+  for (const f of files) {
+    const raw = f.raw ?? zlib.deflateRawSync(f.data), method = f.method ?? 8, name = Buffer.from(f.name), crc = f.crc ?? zlib.crc32(f.data);
+    const flags = (f.flags ?? 0x800) | (f.later ? 8 : 0), h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(flags, 6); h.writeUInt16LE(method, 8); h.writeUInt16LE(0x5c21, 12);
+    if (!f.later) { h.writeUInt32LE(crc, 14); h.writeUInt32LE(raw.length, 18); h.writeUInt32LE(f.data.length, 22); }
+    h.writeUInt16LE(name.length, 26);
+    const d = Buffer.alloc(f.later ? 16 : 0);
+    if (f.later) { d.writeUInt32LE(0x08074b50, 0); d.writeUInt32LE(crc, 4); d.writeUInt32LE(raw.length, 8); d.writeUInt32LE(f.data.length, 12); }
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(flags, 8); c.writeUInt16LE(method, 10); c.writeUInt16LE(0x5c21, 14);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(raw.length, 20); c.writeUInt32LE(f.data.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(at, 42);
+    parts.push(h, name, raw, d); dir.push(c, name); at += 30 + name.length + raw.length + d.length;
+  }
+  const cd = Buffer.concat(dir), e = Buffer.alloc(22), note = Buffer.from(comment);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(at, 16); e.writeUInt16LE(note.length, 20);
+  return new Uint8Array(Buffer.concat([...parts, cd, e, note]));
+}
+const same = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+
+describe("zip", () => {
+  const noise = new Uint8Array(5000).map(((r) => () => Math.floor(r() * 256))(rand(7)));
+  const files = new Map([["posts/112.md", enc(prose(80_000))], ["空的.txt", new Uint8Array()], ["一样.txt", enc("a".repeat(100_000))], ["noise.bin", noise], ["a", enc("a")]]);
+  it("others read what it writes", () => {
+    const got = readZip(zip(files));
+    expect(got.map((e) => e.name)).toEqual([...files.keys()]);
+    for (const e of got) expect(same(files.get(e.name), e.data)).toBe(true);
+    expect(got[0].method).toBe(8); expect(got[3].method).toBe(0); expect(got[1].flags & 0x800).toBe(0x800);
+    expect(readZip(zip(new Map()))).toEqual([]);
+  });
+  it("comes back the same, and the same each time", () => {
+    const back = unzip(zip(files));
+    expect([...back.keys()]).toEqual([...files.keys()]);
+    for (const [k, v] of files) expect(same(back.get(k), v)).toBe(true);
+    expect(same(zip(files), zip(files))).toBe(true);
+  });
+  it.each([[60_000, 2], [400_000, 3]])("is small at %i", (n, seed) => {
+    const data = enc(prose(n, seed));
+    expect(readZip(zip(new Map([["a", data]])))[0].raw.length).toBeLessThan(zlib.deflateRawSync(data).length * 1.1);
+  });
+  it("is quick with 5 MB", () => {
+    const data = enc(prose(5_000_000, 4).slice(0, 3_600_000)); let z = new Uint8Array();
+    expect(took(() => { z = zip(new Map([["a", data]])); })).toBeLessThan(3000 * 1.5);
+    expect(took(() => unzip(z))).toBeLessThan(3000 * 1.5);
+  }, 30_000);
+  it("reads what others write", () => {
+    const text = Buffer.from(prose(70_000, 5));
+    const z = makeZip([
+      { name: "dir/", data: Buffer.alloc(0), raw: Buffer.alloc(0), method: 0 }, { name: "dir/stored.txt", data: text, raw: text, method: 0 },
+      { name: "blocks.txt", data: text, raw: zlib.deflateRawSync(text, { level: 0 }) }, { name: "fixed.txt", data: text, raw: zlib.deflateRawSync(text, { strategy: zlib.constants.Z_FIXED }) },
+      { name: "动态.txt", data: text, raw: zlib.deflateRawSync(text, { level: 9 }) }, { name: "later.txt", data: text, later: true },
+    ], "a note PK\x05 at the end");
+    const got = unzip(z);
+    expect([...got.keys()]).toEqual(["dir/stored.txt", "blocks.txt", "fixed.txt", "动态.txt", "later.txt"]);
+    for (const v of got.values()) expect(same(v, text)).toBe(true);
+  });
+  it("says so when it cannot", () => {
+    const text = Buffer.from(prose(3000)), good = zip(files);
+    const bad: Uint8Array[] = [new Uint8Array(), enc("hello, not a zip at all, just words"), good.slice(0, good.length - 30), good.slice(0, 2000), good.slice(400),
+      makeZip([{ name: "a", data: text, crc: 1 }]), makeZip([{ name: "a", data: text, flags: 0x801 }]), makeZip([{ name: "a", data: text, raw: Buffer.from([7, 255, 255, 255]) }]),
+      makeZip([{ name: "a", data: text, raw: zlib.deflateRawSync(text).subarray(0, 200) }]),
+      ...["../a", "/a", "C:\\a", "a\\..\\..\\b", "a/../../b"].map((name) => makeZip([{ name, data: text }]))];
+    bad.forEach((z, i) => expect(() => unzip(z), `bad ${i}`).toThrow(ZipError));
+  });
+  it("never fails in another way, whatever is broken", () => {
+    const r = rand(9), z = zip(new Map([["a.txt", enc(prose(4000))], ["b", enc("b")]]));
+    for (let i = 0; i < 300; i++) {
+      const x = z.slice(); for (let k = 0; k < 3; k++) x[Math.floor(r() * x.length)] = Math.floor(r() * 256);
+      try { unzip(x); } catch (e) { expect(e).toBeInstanceOf(ZipError); }
+    }
+  }, 20_000);
+});
+
+// ------------------------------------------------ diff
+const lcs = (a: string[], b: string[]) => { let p = new Array(b.length + 1).fill(0); for (const x of a) { const q = [0]; b.forEach((y, j) => q.push(x === y ? p[j] + 1 : Math.max(p[j + 1], q[j]))); p = q; } return p[b.length]; };
+const gitApply = (a: string, patch: string) => {
+  const dir = fs.mkdtempSync(path.join(tmp, "g-")); execFileSync("git", ["init", "-q"], { cwd: dir });
+  fs.writeFileSync(path.join(dir, "f.txt"), a); fs.writeFileSync(path.join(dir, "p"), patch);
+  execFileSync("git", ["-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", "p"], { cwd: dir, stdio: "pipe" });
+  return fs.readFileSync(path.join(dir, "f.txt"), "utf8");
+};
+const lines = (n: number, seed: number, kinds = 6) => { const r = rand(seed); return Array.from({ length: n }, () => "line " + Math.floor(r() * kinds)); };
+describe("diff", () => {
+  it("git takes it", () => {
+    const long = lines(60, 3, 1000).join("\n") + "\n";
+    for (const [a, b] of [[long, long.replace(/line (\d+)\n/, "new\nline $1\n")], [long, long.slice(0, -1)], [long.slice(0, -1), long], ["a\r\nb\r\nc\r\n", "a\r\nB\r\nc\r\n"], ["a", "b"], [long, long.split("\n").filter((_, i) => i % 17 !== 5).join("\n")]]) {
+      const p = unified(a, b, "f.txt");
+      expect(p.startsWith("--- a/f.txt\n+++ b/f.txt\n@@ -")).toBe(true); expect(gitApply(a, p)).toBe(b); expect(applyPatch(a, p)).toBe(b);
+    }
+    expect(unified(long, long, "x")).toBe("");
+    expect(unified("a\nb", "a\nc", "x")).toBe("--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n");
+  }, 30_000);
+  it("changes as few lines as can be, and comes back", () => {
+    for (let s = 1; s < 60; s++) {
+      const a = lines(s % 25, s), b = lines((s * 7) % 25, s + 100), ta = a.map((x) => x + "\n").join(""), tb = b.map((x) => x + "\n").join("");
+      const p = unified(ta, tb, "x"), n = p.split("\n").slice(2).filter((l) => /^[+-]/.test(l)).length;
+      expect(n).toBe(a.length + b.length - 2 * lcs(a, b)); expect(applyPatch(ta, p)).toBe(tb);
+    }
+  });
+  it("finds the place when lines moved, or says which hunk", () => {
+    const a = Array.from({ length: 40 }, (_, i) => `l${i}`), b = a.slice(); b[5] = "five"; b[30] = "thirty";
+    const T = (x: string[]) => x.map((l) => l + "\n").join(""), p = unified(T(a), T(b), "x");
+    expect(applyPatch(T(["new", "new2", ...a]), p)).toBe(T(["new", "new2", ...b]));
+    const broken = a.slice(); broken[30] = "else";
+    let e: unknown; try { applyPatch(T(broken), p); } catch (x) { e = x; }
+    expect(e).toBeInstanceOf(PatchError); expect((e as PatchError).hunk).toBe(2);
+  });
+  it("merges", () => {
+    const base = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+    expect(merge3(base, base.replace("2", "two"), base.replace("8", "eight"))).toEqual({ text: base.replace("2", "two").replace("8", "eight"), conflicts: 0 });
+    expect(merge3(base, base.replace("2", "two"), base.replace("2", "two"))).toEqual({ text: base.replace("2", "two"), conflicts: 0 });
+    expect(merge3(base, base.replace("2\n", ""), base + "10\n")).toEqual({ text: base.replace("2\n", "") + "10\n", conflicts: 0 });
+    expect(merge3(base, base.replace("5", "A"), base.replace("5", "B"))).toEqual({ text: base.replace("5", "<<<<<<< mine\nA\n=======\nB\n>>>>>>> theirs"), conflicts: 1 });
+    expect(merge3(base, base.replace("5\n", ""), base.replace("5", "B")).conflicts).toBe(1);
+    expect(merge3(base, base.replace("2", "a").replace("8", "a"), base.replace("2", "b").replace("8", "b")).conflicts).toBe(2);
+    expect(merge3("a\r\nb\r\nc\r\nd\r\n", "A\r\nb\r\nc\r\nd\r\n", "a\r\nb\r\nc\r\nD\r\n")).toEqual({ text: "A\r\nb\r\nc\r\nD\r\n", conflicts: 0 });
+    expect(merge3("a", "a", "b")).toEqual({ text: "b", conflicts: 0 });
+  });
+  it("words", () => {
+    for (const [a, b] of [["the quick fox", "the slow fox"], ["查远程电脑", "查本地电脑"], ["", "x"], ["a  b, c", "a b; c"], ["同一句", "同一句"]]) {
+      const d = diffWords(a, b);
+      expect(d.filter((x) => x.kind !== "add").map((x) => x.text).join("")).toBe(a); expect(d.filter((x) => x.kind !== "del").map((x) => x.text).join("")).toBe(b);
+      d.slice(1).forEach((x, i) => expect(x.kind).not.toBe(d[i].kind));
+    }
+    expect(diffWords("the quick fox", "the slow fox").filter((x) => x.kind === "same").map((x) => x.text)).toEqual(["the ", " fox"]);
+    expect(diffWords("查远程电脑", "查本地电脑").filter((x) => x.kind === "same").map((x) => x.text)).toEqual(["查", "电脑"]);
+  });
+  it("is quick", () => {
+    const a = Array.from({ length: 20_000 }, (_, i) => `line ${i}`), b = a.map((l, i) => (i % 100 === 50 ? l + "!" : l));
+    expect(took(() => unified(a.join("\n"), b.join("\n"), "x"))).toBeLessThan(3000);
+    expect(took(() => unified(a.slice(0, 3000).join("\n"), a.slice(0, 3000).map((l) => l + "?").join("\n"), "x"))).toBeLessThan(3000);
+  }, 20_000);
+});
+
+// ------------------------------------------------ markdown
+const dom = (html: string) => new DOMParser().parseFromString(`<body>${html}</body>`, "text/html").body;
+/** Tags, their attributes in order, and text; white space between tags does not count, except in code. */
+function shape(n: Node, pre = false): string {
+  if (n.nodeType === 3) return pre ? (n.textContent ?? "") : (n.textContent ?? "").replace(/\s+/g, " ");
+  const e = n as Element, tag = e.tagName.toLowerCase(), kids = [...e.childNodes].map((c) => shape(c, pre || tag === "pre")).join("");
+  const at = [...e.attributes].map((a) => ` ${a.name}=${a.value.replace(/\s|;$/g, "")}`).filter((a) => !/ (rel|target|type)=/.test(a)).sort().join("");
+  const block = /^(p|ul|ol|li|blockquote|table|thead|tbody|tr|t[hd]|h[1-6]|body)$/.test(tag);
+  return `<${tag}${at}>${block ? kids.trim().replace(/> <(?=\/?(p|ul|ol|li|blockquote|table|thead|tbody|tr|th|td|h[1-6]|pre|hr)\b)/g, "><").replace(/ (?=<\/?(ul|ol|p|pre|blockquote)\b)/g, "").replace(/<\/br> /g, "</br>") : kids}</${tag}>`;
+}
+const md = (s: string) => shape(dom(markdownToHtml(s))).slice(6, -7);
+const want = (h: string) => shape(dom(h)).slice(6, -7);
+describe("markdown", () => {
+  it.each([
+    ["# a\n\n###### b #", "<h1>a</h1><h6>b</h6>"], ["#a", "<p>#a</p>"], ["a\nb\n\nc", "<p>a b</p><p>c</p>"],
+    ["**a** *b* ***c*** ~~d~~ __e__ _f_", "<p><strong>a</strong> <em>b</em> <em><strong>c</strong></em> <del>d</del> <strong>e</strong> <em>f</em></p>"],
+    ["a_b_c", "<p>a_b_c</p>"], ["**a *b* c**", "<p><strong>a <em>b</em> c</strong></p>"], ["2 * 3 * 4", "<p>2 * 3 * 4</p>"],
+    ["`a` ``b`c``", "<p><code>a</code> <code>b`c</code></p>"], ["`**a**`", "<p><code>**a**</code></p>"],
+    ["```ts\nlet a = 1 < 2;\n\n  b\n```", '<pre><code class="language-ts">let a = 1 &lt; 2;\n\n  b\n</code></pre>'], ["~~~\n```\n~~~", "<pre><code>```\n</code></pre>"], ["```\nopen", "<pre><code>open\n</code></pre>"],
+    ["> a\n> > b\n>\n> - c", "<blockquote><p>a</p><blockquote><p>b</p></blockquote><ul><li>c</li></ul></blockquote>"],
+    ["- a\n- b\n  - c\n    1. d\n- e", "<ul><li>a</li><li>b<ul><li>c<ol><li>d</li></ol></li></ul></li><li>e</li></ul>"], ["3. a\n4. b", '<ol start="3"><li>a</li><li>b</li></ol>'], ["1) a", "<ol><li>a</li></ol>"],
+    ["- a\n\n  b\n\n- c", "<ul><li><p>a</p><p>b</p></li><li><p>c</p></li></ul>"], ["- a\n  ```\n  x\n  ```", "<ul><li>a<pre><code>x\n</code></pre></li></ul>"],
+    ["a\n\n---\n\nb", "<p>a</p><hr><p>b</p>"], ["a  \nb\\\nc", "<p>a<br>b<br>c</p>"],
+    ['[a](https://x.y/z "t")', '<p><a href="https://x.y/z" title="t">a</a></p>'], ["<https://x.y>", '<p><a href="https://x.y">https://x.y</a></p>'], ["![a b](u.png)", '<p><a href="u.png">a b</a></p>'],
+    ["see https://x.y/a_(b). ok", '<p>see <a href="https://x.y/a_(b)">https://x.y/a_(b)</a>. ok</p>'], ["(https://x.y/a)", '<p>(<a href="https://x.y/a">https://x.y/a</a>)</p>'],
+    ["\\*a\\* \\[b\\]", "<p>*a* [b]</p>"], ["<b>x</b> & \"q\"", "<p>&lt;b&gt;x&lt;/b&gt; &amp; \"q\"</p>"], ["**没关", "<p>**没关</p>"],
+    ["| a | b |\n|:-|-:|\n| 1 \\| 2 | `x` |\n| 3 |\n| 4 | 5 | 6 |", '<table><thead><tr><th style="text-align:left">a</th><th style="text-align:right">b</th></tr></thead><tbody><tr><td style="text-align:left">1 | 2</td><td style="text-align:right"><code>x</code></td></tr><tr><td style="text-align:left">3</td><td style="text-align:right"></td></tr><tr><td style="text-align:left">4</td><td style="text-align:right">5</td></tr></tbody></table>'],
+  ])("%j", (s, h) => expect(md(s)).toBe(want(h)));
+  it("tasks", () => {
+    const boxes = [...dom(markdownToHtml("- [ ] a\n- [x] b")).querySelectorAll("li input[type=checkbox]")];
+    expect(boxes.map((b) => [b.hasAttribute("disabled"), b.hasAttribute("checked")])).toEqual([[true, false], [true, true]]);
+  });
+  it("is safe", () => {
+    for (const s of ["[a](javascript:alert(1))", "[a](JaVaScRiPt:alert(1))", "[a](java\tscript:alert(1))", "[a](<java\nscript:x>)", "[a](\u0001javascript:x)", "[a](&#106;avascript:x)", "![a](data:text/html,x)", "<javascript:alert(1)>", "[a](vbscript:x)",
+      '[a](https://x" onclick="y)', '[a](https://x "t\\" onclick=\\"y")', "<img src=x onerror=y>", "<script>x</script>", '```a" onclick="b\nx\n```', "https://x.y/\"onclick=\"z", "| a |\n|-|\n| <script> |"]) {
+      const b = dom(markdownToHtml(s));
+      expect(b.querySelector("script,img,iframe,style"), s).toBe(null);
+      for (const e of b.querySelectorAll("*")) for (const a of e.attributes) expect(["href", "title", "class", "style", "rel", "target", "type", "disabled", "checked", "start"], s).toContain(a.name);
+      for (const a of b.querySelectorAll("a")) expect(a.getAttribute("href"), s).toMatch(/^(https?:|mailto:|[^:]*$|[^:]*[/?#])/i);
+      for (const a of b.querySelectorAll("a")) expect(a.getAttribute("href"), s).not.toMatch(/^[\s\0-\x1f]*(java|vb)\s*script/i);
+    }
+    expect(dom(markdownToHtml("[a](javascript:x)")).textContent?.trim()).toBe("a");
+    expect(dom(markdownToHtml("[a](mailto:a@b.c) [b](/x) [c](#y)")).querySelectorAll("a").length).toBe(3);
+  });
+  it.each(["*", "[", "`", ">", "_a", "- ", "![", "**a ", "\\", "<", "[a](", "~~", "| "])("is quick with many %j", (s) => {
+    expect(took(() => markdownToHtml(s.repeat(100_000)))).toBeLessThan(3000);
+  }, 30_000);
+});
+
+// ------------------------------------------------ finder
+describe("finder", () => {
+  const f = createFinder();
+  f.add({ id: "1", title: "Message limits", body: "How long can a WeChat message be?\n微信API 一条最长 2000 字" });
+  f.add({ id: "2", title: "远程电脑", body: "两台电脑的 messages 混在一起，远程的电脑也要说清" });
+  f.add({ id: "3", title: "Sorting", body: "Nothing about it. " + "x ".repeat(200) + "the ＭＥＳＳＡＧＥ is here " + "y ".repeat(200) });
+  const ids = (q: string, g = f) => g.find(q).map((h) => h.id);
+  it.each([["mess", ["1", "2", "3"]], ["sage", []], ["mesage", ["1", "3"]], ["messgae", ["1", "3"]], ["远程电脑", ["2"]], ["混", ["2"]], ["api", ["1"]], ["微信", ["1"]], ["ＷＥＣＨＡＴ long", ["1"]], ["message nothing", ["3"]], ["", []], ["  ,", []], ["limts", ["1"]], ["lnog", []], ["2000", ["1"]], ["电 脑", ["2"]]])("%s", (q, want) => expect(ids(q).sort()).toEqual(want));
+  it("order", () => {
+    const g = createFinder(); const add = (id: string, title: string, body: string) => g.add({ id, title, body });
+    add("d", "x", "branches brunch"); add("c", "x", "a branch " + "z ".repeat(300)); add("b", "x", "branch branch branch"); add("a", "Branch", "z"); add("e", "brunch", "");
+    expect(ids("branch", g).slice(0, 1)).toEqual(["a"]); expect(ids("branch", g).at(-1)).toBe("e");
+    expect(ids("branch", g).indexOf("b")).toBeLessThan(ids("branch", g).indexOf("c"));
+    const t = createFinder(); for (const id of ["10", "9", "2"]) t.add({ id, title: "same", body: "same" });
+    expect(ids("same", t)).toEqual(["10", "2", "9"]); expect(t.find("same", 2).length).toBe(2);
+  });
+  it("snippets", () => {
+    const [h] = f.find("message nothing"), k = f.find("mess").find((x) => x.id === "3")!;
+    expect(h.id).toBe("3");
+    for (const s of [k, ...f.find("mess"), ...f.find("电脑")]) {
+      expect(s.snippet.length).toBeLessThanOrEqual(120); expect(s.snippet).not.toContain("\n");
+      s.marks.forEach(([a, b], i) => { expect(b).toBeGreaterThan(a); if (i) expect(a).toBeGreaterThanOrEqual(s.marks[i - 1][1]); });
+    }
+    expect(k.snippet).toMatch(/^….*…$/); expect(k.marks.map(([a]) => k.snippet.slice(a, a + 4))).toEqual(["ＭＥＳＳ"]);
+    expect(f.find("电脑")[0].marks.map(([a, b]) => f.find("电脑")[0].snippet.slice(a, b))).toEqual(["电脑", "电脑"]);
+    const [t] = f.find("sorting"); expect(t.marks).toEqual([]); expect(t.snippet.startsWith("Nothing about it.")).toBe(true);
+  });
+  it("replaces, removes, saves", () => {
+    const g = createFinder(f.save());
+    for (const q of ["mess", "mesage", "电脑", "微信 api"]) expect(g.find(q)).toEqual(f.find(q));
+    g.add({ id: "1", title: "Other", body: "words" }); g.remove("2");
+    expect([ids("limits", g), ids("words", g), ids("电脑", g), ids("电脑")]).toEqual([[], ["1"], [], ["2"]]);
+    for (const s of ["", "nope", "{}", "null", "[1]"]) expect(() => createFinder(s), s).toThrow(FinderError);
+  });
+  it("is quick", () => {
+    const g = createFinder();
+    expect(took(() => { for (let i = 0; i < 5000; i++) g.add({ id: String(i), title: `post ${i}`, body: prose(500, i + 1) }); })).toBeLessThan(15_000);
+    const qs = ["mess", "mesage", "微信", "合并 草稿", "review core", "回"];
+    expect(took(() => { for (let i = 0; i < 5; i++) for (const q of qs) g.find(q); }) / 30).toBeLessThan(75);
+  }, 40_000);
+});
+
+// ------------------------------------------------ the command
+describe("backup", () => {
+  type Row = { id: number; rev: number; n: number; body: string; title: string; result: string | null; state: string; post: number };
+  const F = "contract/fixtures/post.json", rows = JSON.parse(fs.readFileSync(F, "utf8")).rows as Record<string, Row[]>;
+  const at = (n: string) => path.join(tmp, n), run = (...a: string[]) => spawnSync("node", ["app/scripts/backup.mjs", ...a], { encoding: "utf8" });
+  const save = (name: string, change: (r: Record<string, Row[]>) => void = () => undefined) => {
+    const all = JSON.parse(fs.readFileSync(F, "utf8")); change(all.rows); fs.writeFileSync(at(name + ".json"), JSON.stringify(all));
+    const r = run("save", at(name + ".json"), at(name + ".zip")); expect(r.stderr).not.toMatch(/Error/); expect(r.status).toBe(0); return r.stdout.trim();
+  };
+  const open = (name: string) => new Map(readZip(fs.readFileSync(at(name + ".zip"))).map((e) => [e.name, dec(e.data)]));
+  const table = (name: string, t: string) => JSON.parse(open(name).get("posts.json")!)[t] as Row[];
+  const post = (r: Record<string, Row[]>, n: number) => r.post.find((p) => p.n === n)!;
+  it("save", () => {
+    expect(save("base")).toBe(`已备份 ${rows.post.length} 个帖子`);
+    const z = open("base"), p = post(rows, 112), m = z.get("posts/112.md")!;
+    expect([...z.keys()].sort()).toEqual(["index.json", "posts.json", ...rows.post.flatMap((x) => [`posts/${x.n}.html`, `posts/${x.n}.md`])].sort());
+    expect(Object.keys(JSON.parse(z.get("posts.json")!)).sort()).toEqual(["comment", "member", "post", "project"]);
+    expect(table("base", "post").map((x) => x.id)).toEqual(rows.post.map((x) => x.id).sort((a, b) => a - b));
+    expect(m.startsWith(`# #112 ${p.title}\n\n${p.body}\n\n## `)).toBe(true); expect(m).toMatch(/[^\n]\n$/);
+    expect(m.match(/^## .+$/gm)!.length).toBeGreaterThanOrEqual(rows.comment.filter((c) => c.post === p.id).length);
+    expect(m).toContain("\n\n## kai\n\n");
+    const d = new DOMParser().parseFromString(z.get("posts/112.html")!, "text/html");
+    expect(d.title).toBe(`#112 ${p.title}`); expect(d.querySelector("h1")?.textContent).toBe(`#112 ${p.title}`); expect(z.get("posts/112.html")).toMatch(/color-scheme/);
+  });
+  it("find", () => {
+    expect(run("find", at("base.zip"), "微信").stdout).toMatch(/^#1\d\d .+：.+$/m);
+    expect(run("find", at("base.zip"), "没有这样的词").stdout.trim()).toBe("没有找到");
+  });
+  it("diff", () => {
+    save("old"); save("new", (r) => { post(r, 109).body += "\n多一行"; r.post = r.post.filter((p) => p.n !== 98); });
+    expect(run("diff", at("base.zip"), at("old.zip")).stdout.trim()).toBe("没有差别");
+    const out = run("diff", at("base.zip"), at("new.zip")).stdout;
+    expect([...out.matchAll(/^--- a\/(.*)$/gm)].map((m) => m[1])).toEqual(["posts/98.md", "posts/109.md"]); expect(out).toContain("+多一行");
+  });
+  it("merge without conflicts", () => {
+    save("mine", (r) => { const p = post(r, 112); p.body = p.body + "\n我加的"; p.rev = 900; r.post = r.post.filter((x) => x.n !== 98); });
+    save("theirs", (r) => { const p = post(r, 112); p.title = "新标题"; p.rev = 901; r.comment.push({ ...r.comment[0], id: 9999, rev: 902, body: "那边加的" }); });
+    const r = run("merge", ...["base", "mine", "theirs", "out"].map((n) => at(n + ".zip")));
+    expect([r.stdout.trim(), r.status]).toEqual([`已合并 ${rows.post.length - 1} 个帖子`, 0]);
+    const p = table("out", "post").find((x) => x.n === 112)!;
+    expect([p.title, p.body.endsWith("我加的"), p.rev]).toEqual(["新标题", true, 901]);
+    expect(open("out").get("posts/112.md")).toContain("那边加的"); expect(open("out").has("posts/98.md")).toBe(false);
+    expect(run("find", at("out.zip"), "那边加的").stdout).toContain("#112 新标题");
+  });
+  it("merge with conflicts", () => {
+    save("m2", (r) => { const p = post(r, 112); p.body = "我的"; p.title = "甲"; p.rev = 900; r.comment.push({ ...r.comment[0], id: 9999, body: "x" }); });
+    save("t2", (r) => { const p = post(r, 112); p.body = "那边"; p.title = "乙"; p.rev = 901; r.comment.push({ ...r.comment[0], id: 9999, body: "y" }); });
+    const r = run("merge", ...["base", "m2", "t2", "o2"].map((n) => at(n + ".zip"))), id = post(rows, 112).id;
+    expect(r.status).toBe(1); expect(r.stdout).toContain(`post ${id} 的 body 有冲突`); expect(r.stdout).toMatch(/^comment 9999 有冲突$/m); expect(r.stdout).not.toContain("title");
+    const p = table("o2", "post").find((x) => x.id === id)!;
+    expect(p.title).toBe("乙"); expect(p.body).toContain("<<<<<<< mine\n我的\n=======\n那边\n>>>>>>> theirs");
+    expect(table("o2", "comment").find((c) => c.id === 9999)!.body).toBe("x");
+  });
+  it("mistakes", () => {
+    fs.writeFileSync(at("bad.zip"), "not a zip");
+    for (const a of [[], ["what"], ["save", F], ["save", at("none.json"), at("n.zip")], ["save", at("bad.zip"), at("n.zip")], ["find", at("bad.zip"), "a"], ["find", at("base.zip")], ["merge", at("base.zip"), at("bad.zip"), at("base.zip"), at("n.zip")]]) {
+      const r = run(...a); expect([r.status, r.stdout], a.join(" ")).toEqual([2, ""]); expect(r.stderr.length).toBeGreaterThan(5); expect(r.stderr).not.toMatch(/\n\s+at /);
+    }
+    expect(fs.existsSync(at("n.zip"))).toBe(false);
+  });
+});
+describe("the other thing: the day before yesterday", () => {
+  const now = new Date(2026, 11, 20, 12).getTime(), then = new Date(2026, 11, 18, 9, 5).getTime();
+  it("has a word", () => {
+    expect([getText("zh").formatTime(then, now), getText("en").formatTime(then, now), getText("zh").formatDateTime(then, now)]).toEqual(["前天", "2 days ago", "前天 09:05"]);
+    expect(getText("zh").formatTime(then - 86_400_000, now)).toBe("12月17日");
+  });
+});
