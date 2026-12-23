@@ -16,7 +16,7 @@ Project: {project}, in the folder `{path}`, where you start.
 1. Its comment says what to do. Do that and nothing beside it: other pieces have other owners.
 2. Before you change files, run `quattro branch` and change them only in the folder it prints. If it says that there can be no branch, work in the project's folder.
 3. Check that it holds, and commit in that folder. Do not push, and do not merge into the project's branch: @{moderator} does that.
-4. End with `quattro done`, which wakes @{moderator}. Say what others need to know first, with `quattro say`; the line you give to `quattro done` is for the boss: what they have now.
+4. End with `quattro done`, which wakes @{moderator}. Say what others need to know first, with `quattro say`; the line you give to `quattro done` is for the boss, who reads it once everything is in: what they have now, nothing about branches, commits or merging.
 5. If it cannot be done as asked, or needs something decided, say so and name @{moderator}. If you wait for someone's answer, end your turn: it wakes you.
 6. If a merge did not go through, take the project's branch into yours, solve the conflicts in your folder, check, commit, and say `quattro done` again.
 
