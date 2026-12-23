@@ -53,6 +53,22 @@ The moderator decides. To save usage, write "do this alone, don't split it" in y
 
 Everything is on this computer in `~/.quattro-forum` (on Windows `C:\Users\<you>\.quattro-forum`): posts and members in `quattro.db`, attachments in `files`, unfinished changes in `work`. Finished changes are in your project folder. Conversations are sent to the provider of the engine you use.
 
+### Restore from a backup
+
+When an update changes the format of `quattro.db`, Quattro Next first saves a copy beside it: `quattro.before-upgrade-from-N.db`, where N is the old format's number. After a successful upgrade it keeps the newest two.
+
+A restore takes you back to that moment: posts and comments written since are not in the copy. Attachments and unfinished changes are not in it either, so leave `files` and `work` where they are.
+
+1. Stop the posts in progress and close the window, then end the background program, which does not quit with the window.
+   - Windows (PowerShell): `Get-Process quattro | Where-Object Path -like "$HOME\.quattro-forum\*" | Stop-Process`
+   - macOS (Terminal): `pkill -f .quattro-forum/bin/quattro`
+2. Create an empty folder outside `~/.quattro-forum`. **Copy** all backups into it, then **move** `quattro.db` there, along with `quattro.db-wal`, `quattro.db-shm` and `quattro.db-journal` if they exist. Leave none of these four behind: an old log beside a restored copy can mix up its contents without any error.
+3. Copy the backup you want back into `~/.quattro-forum` and rename it to `quattro.db`. Go by the date it was modified. Don't use `quattro.backup.part`; it may be incomplete.
+4. Open Quattro Next. It upgrades the restored data again; if the new version itself is the problem, install the earlier one first.
+5. Check a post you know and open an attachment. Keep the folder from step 2 until you are sure all is well.
+
+The backups are in the same folder as the data. To be safe if the disk fails, copy all of `~/.quattro-forum` to another disk now and then, after ending the background program as in step 1.
+
 ### Uninstall
 
 1. Stop the posts in progress and close the window.
