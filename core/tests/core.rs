@@ -94,10 +94,13 @@ impl Script {
             quattro(job, &["read"], "").await;
             anyhow::bail!("the engine broke\nwith details");
         }
-        if text.contains("wait") {
+        if text.contains("wait") || text.contains("hears") || text.contains("takes") {
             loop {
-                if let Some(Incoming::More { text, .. }) = inbox.recv().await {
-                    self.given.lock().unwrap().push(format!("on the way: {text}"));
+                if let Some(Incoming::More { wakes, text: more }) = inbox.recv().await {
+                    self.given.lock().unwrap().push(format!("on the way: {more}"));
+                    if !text.contains("hears") {
+                        report(Report::Took(wakes));
+                    }
                     break;
                 }
             }
@@ -381,6 +384,51 @@ async fn the_next_core_follows_the_run_on() {
     assert_eq!((&next.core.token, &next.core.url), (&c.core.token, &c.core.url), "members still reach it");
     next.until(post, |s| s.rows.post[0].state == PostState::Done).await;
     assert_eq!(engine.given.lock().unwrap()[..], ["follow talk from 42"]);
+}
+
+/// The first core ends right after it wrote down that the run has the comment, after the engine got it but
+/// did not say so, and after it said so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_comment_on_the_way_is_not_lost_with_the_core() {
+    for (body, before, after) in [("hang", 0, 1), ("hang, it hears", 1, 1), ("hang, it takes", 1, 0)] {
+        let home = tempfile::tempdir().unwrap();
+        let (one, first) = start(home.path());
+        let c = Client::find(home.path()).await;
+        let post = c.post(home.path(), "k", body).await;
+        c.until(post, |s| s.rows.session[0].tokens.output == 3).await;
+        c.did(json!({ "key": "more", "do": "say", "post": post, "parent": null, "body": "in bytes?" })).await;
+        // (the comment's wake-up is the second)
+        let is = |what: &str| {
+            let db = rusqlite::Connection::open(home.path().join("quattro.db")).unwrap();
+            db.busy_timeout(Duration::from_secs(5)).unwrap();
+            db.query_row(&format!("select {what} from wake where id = 2"), [], |r| r.get::<_, bool>(0)).unwrap()
+        };
+        let until = async |what: &str| {
+            for _ in 0..200 {
+                if is(what) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("{body}: never {what}");
+        };
+        let given = |e: &Script| e.given.lock().unwrap().iter().filter(|g| g.contains("in bytes?")).count();
+        until(if after == 0 { "turn is not null and before is null" } else { "before is not null" }).await;
+        while given(&one) < before {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+        first.await.unwrap().unwrap();
+        assert_eq!(given(&one), before, "{body}");
+
+        // the next follows the run, which ends without a look at its inbox
+        let (two, _core) = start(home.path());
+        let next = Client::find(home.path()).await;
+        until("done").await;
+        next.until(post, |s| s.rows.post[0].working.is_empty()).await;
+        assert_eq!(given(&two), after, "{body}: {:?}", two.given.lock().unwrap());
+        assert_eq!(two.given.lock().unwrap().len(), 1 + after);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

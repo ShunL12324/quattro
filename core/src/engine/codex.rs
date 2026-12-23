@@ -317,6 +317,8 @@ async fn follow(
     let (mut said, mut used) = (String::new(), Tokens::default());
     let mut sent_id = None; // a pipe write is observed in the log a moment later
     let mut sent_at = Instant::now();
+    // the wake-ups in the last steer, or in the start that made up for it, until one of them is accepted
+    let mut on_the_way = Vec::new();
     let mut stopped = None;
     let mut tick = tokio::time::interval(TICK);
     loop {
@@ -336,6 +338,12 @@ async fn follow(
             report(Report::Used(used));
         }
         let ready = sent_id.is_none() && turn.steer.is_none();
+        if on_the_way.is_empty() {
+            // (refused when an earlier core sent it: this one is given it anew)
+            turn.late = None;
+        } else if ready && turn.late.is_none() && turn.id.is_some() {
+            report(Report::Took(std::mem::take(&mut on_the_way)));
+        }
         if ready
             && turn.late.is_none()
             && let Some(end) = turn.ended.take()
@@ -368,10 +376,11 @@ async fn follow(
                 let id = turn.next;
                 let turn_id = turn.id.as_deref().unwrap_or_default();
                 match msg {
-                    Incoming::More {text,..} => {
+                    Incoming::More { wakes, text } => {
                         let mut p = input(thread,&text);
                         p["expectedTurnId"] = turn_id.into();
                         give(h,id,"turn/steer",p).await?;
+                        on_the_way = wakes;
                     }
                     Incoming::Stop => give(h,id,"turn/interrupt",json!({"threadId":thread,"turnId":turn_id})).await?,
                     Incoming::Hook(_) => continue,

@@ -152,6 +152,7 @@ async fn the_same_turn_is_steered_adopted_and_stopped() {
     next.inbox.send(Incoming::Stop).unwrap();
     let reports = next.finish().await;
     assert!(reports.contains(&Report::Used(Tokens { input: 20, cached: 100, output: 2 })));
+    assert!(reports.contains(&Report::Took(vec![1])));
     assert!(Held::find(&home.join("session")).await.is_none());
 
     // A core that missed the last response can read it even after the holder is gone.
@@ -164,6 +165,7 @@ async fn the_same_turn_is_steered_adopted_and_stopped() {
     next.news("raced");
     let reports = next.finish().await;
     assert!(reports.contains(&Report::Used(Tokens { input: 40, cached: 200, output: 4 })));
+    assert_eq!(reports.iter().filter(|r| **r == Report::Took(vec![1])).count(), 1, "by the start instead");
     let calls = std::fs::read_to_string(home.join("project/calls")).unwrap();
     assert_eq!(
         calls.lines().collect::<Vec<_>>(),

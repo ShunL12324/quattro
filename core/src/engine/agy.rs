@@ -211,6 +211,9 @@ async fn follow(
         let there = held.is_some();
         talk.catch_up();
         told.tell(&talk.run, report);
+        while talk.on_the_way.first().is_some_and(|(id, _)| *id <= talk.held) {
+            report(Report::Took(talk.on_the_way.remove(0).1));
+        }
         if let Some(end) = &talk.run.end {
             return if stopped.is_some() { Ok(()) } else { ended(end) };
         }
@@ -235,7 +238,10 @@ async fn follow(
         talk.answer(h).await?;
         tokio::select! {
             Some(incoming) = inbox.recv() => match incoming {
-                Incoming::More { text, .. } if stopped.is_none() => talk.prompt(h, &text).await?,
+                Incoming::More { wakes, text } if stopped.is_none() => {
+                    let id = talk.prompt(h, &text).await?;
+                    talk.on_the_way.push((id, wakes));
+                }
                 Incoming::Stop if stopped.is_none() => {
                     stopped = Some(Instant::now());
                     let which = json!({ "sessionId": talk.session });
@@ -323,6 +329,10 @@ struct Talk {
     answers: HashMap<i64, Result<Value, String>>,
     /// What Antigravity asks and nobody answered.
     asks: Vec<Value>,
+    /// The newest prompt the holder has: it gives it to Antigravity, with or without a core.
+    held: i64,
+    /// Prompts given during the run that it may not have yet, with their wake-ups.
+    on_the_way: Vec<(i64, Vec<i64>)>,
     run: Run,
 }
 
@@ -391,7 +401,7 @@ impl Talk {
             (">", Some(id), Some(method)) => {
                 self.last = self.last.max(id);
                 match method {
-                    "session/prompt" => (self.run.prompt, self.run.end) = (Some(id), None),
+                    "session/prompt" => (self.held, self.run.prompt, self.run.end) = (id, Some(id), None),
                     "session/new" | "session/load" => {
                         self.opening.insert(id, str_at(&v, "/params/sessionId").map(String::from));
                     }
@@ -452,12 +462,12 @@ impl Talk {
         Ok(self.last)
     }
 
-    async fn prompt(&mut self, held: &mut Held, text: &str) -> Result<()> {
+    async fn prompt(&mut self, held: &mut Held, text: &str) -> Result<i64> {
         let prompt = json!({ "sessionId": self.session, "prompt": [{ "type": "text", "text": text }] });
         let id = self.request(held, "session/prompt", prompt).await?;
         // (the transcript says so a moment later)
         (self.run.prompt, self.run.end) = (Some(id), None);
-        Ok(())
+        Ok(id)
     }
 
     /// Asks and waits for the answer; the inner error is Antigravity's own.

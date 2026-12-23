@@ -60,7 +60,7 @@ mod tests {
         assert!(start(&store, 1).unwrap().is_empty());
         // a session runs once at a time, also when more comes for it
         act("s", Act::Say { post: posts[0], parent: None, body: "more".into() });
-        flow::end(&store, first[1].session.id, first[1].turn, &[], None).unwrap();
+        flow::end(&store, first[1].session.id, first[1].turn, None).unwrap();
         let next = start(&store, 1).unwrap();
         assert_eq!(next.iter().map(|g| Id(g.session.post)).collect::<Vec<_>>(), [posts[3]]);
     }

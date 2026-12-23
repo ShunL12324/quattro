@@ -768,12 +768,11 @@ pub fn take(tx: &Tx, session: i64) -> rusqlite::Result<Option<Given>> {
     Ok(Some(Given { turn, session: info, work, wakes }))
 }
 
-/// The run is over. `unread`: wake-ups it had taken but could not pass on.
-pub fn end(store: &Store, session: i64, turn: i64, unread: &[i64], error: Option<&str>) -> Result<(), Error> {
+/// The run is over.
+pub fn end(store: &Store, session: i64, turn: i64, error: Option<&str>) -> Result<(), Error> {
     store.write(|tx| {
         let Some(session) = tx.session(session)? else { return Ok(()) };
         let work = tx.open_turn(session.id)?.and_then(|t| t.1);
-        tx.give_back(unread)?;
         tx.end_turn(&session, turn, error)?;
         // a piece that nobody goes on with is the moderator's to look at, and so is the post
         if let Some(work) = work.map_or(Ok(None), |w| tx.work(w))?
@@ -847,7 +846,7 @@ mod tests {
         let tell = |comment| b.store.write(|tx| tx.set_seen(id, None, comment)).unwrap();
         // the engine never had it
         tell(0);
-        end(&b.store, id, run.turn, &[], Some("no engine")).unwrap();
+        end(&b.store, id, run.turn, Some("no engine")).unwrap();
         assert_eq!(seen(None), None);
 
         let run = b.start().remove(0);
@@ -859,7 +858,7 @@ mod tests {
         // its conversation was gone: another one, told only of the post itself
         b.store.write(|tx| tx.handed_over((id, run.turn), (Engine::Claude, "two"), 0, "")).unwrap();
         assert_eq!((seen(None), seen(Some(7))), (Some(0), None));
-        end(&b.store, id, run.turn, &[], Some("it broke")).unwrap();
+        end(&b.store, id, run.turn, Some("it broke")).unwrap();
         assert_eq!(seen(None), Some(0), "told, whatever came of it");
         assert_eq!(b.see(post).rows.session.len(), 1);
     }
@@ -973,7 +972,7 @@ mod tests {
         assert_eq!((row.session[0].state, row.post[0].working.len()), (SessionState::Working, 1));
         let first = act(&b.store, me, &ask("a", say(post, None, "8000"))).unwrap().id;
         act(&b.store, me, &ask("b", solve(post, "8000"))).unwrap();
-        end(&b.store, given.session.id, given.turn, &[], None).unwrap();
+        end(&b.store, given.session.id, given.turn, None).unwrap();
         let row = b.see(post).rows;
         assert_eq!((row.post[0].state, row.post[0].working.len()), (PostState::Done, 0));
         assert_eq!(row.session[0].state, SessionState::Resting);
@@ -1013,7 +1012,7 @@ mod tests {
         let said: Vec<_> = rows.comment.iter().map(|c| (c.key.as_str(), c.body.as_str(), c.rev)).collect();
         assert_eq!(said, [("w", "8000 characters", did.rev)]);
         // asked on: the answer goes under the question, the name stays
-        end(&b.store, given.session.id, given.turn, &[], None).unwrap();
+        end(&b.store, given.session.id, given.turn, None).unwrap();
         let more = b.boss("more", say(post, None, "And a title?")).id;
         b.start();
         let next = Act::Solve {
@@ -1043,11 +1042,11 @@ mod tests {
         b.boss("s", say(post, None, "and this"));
         let more = b.store.write(|tx| take(tx, first.session.id)).unwrap().unwrap();
         assert_eq!(more.wakes.len(), 1);
-        end(&b.store, first.session.id, first.turn, &[], Some("broke")).unwrap();
+        end(&b.store, first.session.id, first.turn, Some("broke")).unwrap();
         assert_eq!(state(), (SessionState::Queued, None));
         let second = b.start().remove(0);
         assert_eq!(second.wakes.iter().map(|w| w.tries).collect::<Vec<_>>(), [1, 1], "nothing read is lost");
-        end(&b.store, second.session.id, second.turn, &[], Some("broke again")).unwrap();
+        end(&b.store, second.session.id, second.turn, Some("broke again")).unwrap();
         assert_eq!(state(), (SessionState::Failed, Some("broke again".into())));
         assert!(b.start().is_empty());
         // the next comment starts it again, with all of it
@@ -1057,15 +1056,34 @@ mod tests {
     }
 
     #[test]
-    fn what_a_run_could_not_pass_on_waits_for_the_next() {
+    fn what_its_engine_did_not_take_waits_for_the_next_run() {
         let b = bench();
         let post = b.post();
         let run = b.start().remove(0);
-        b.boss("s", say(post, None, "too late for this one"));
-        let more = b.store.write(|tx| take(tx, run.session.id)).unwrap().unwrap();
-        end(&b.store, run.session.id, run.turn, &[more.wakes[0].id], None).unwrap();
+        let (id, turn) = (run.session.id, run.turn);
+        b.store.write(|tx| tx.handed_over((id, turn), (Engine::Claude, "talk"), 0, "")).unwrap();
+        b.store.write(|tx| tx.set_seen(id, None, 0)).unwrap();
+        // two on the way, one after the other; each time the session is told all there is
+        let said = |key: &str| {
+            let comment = b.boss(key, say(post, None, key));
+            let given = b.store.write(|tx| -> rusqlite::Result<_> {
+                let given = take(tx, id)?.unwrap();
+                tx.on_the_way(id, None, &given.wakes)?;
+                tx.set_seen(id, None, comment.id.0)?;
+                Ok(given.wakes[0].id)
+            });
+            (comment, given.unwrap())
+        };
+        let ((first, taken), (_, lost)) = (said("one"), said("two"));
+        b.store.write(|tx| tx.taken(turn, &[taken])).unwrap();
+        end(&b.store, id, turn, None).unwrap();
+        assert_eq!(b.store.write(|tx| tx.seen(id, None)).unwrap(), Some(first.id.0), "it does not know the second");
         let next = b.start().remove(0);
-        assert_eq!((next.wakes.len(), next.wakes[0].tries), (1, 0));
+        assert_eq!(next.wakes.iter().map(|w| (w.id, w.tries)).collect::<Vec<_>>(), [(lost, 0)]);
+        // (told late: that run is over)
+        b.store.write(|tx| tx.taken(turn, &[lost])).unwrap();
+        end(&b.store, id, next.turn, None).unwrap();
+        assert!(b.start().iter().flat_map(|g| &g.wakes).all(|w| w.why == Why::Idle), "nothing is told again");
     }
 
     #[test]
@@ -1076,7 +1094,7 @@ mod tests {
             let run = b.start().remove(0);
             let used = Tokens { input: 1, cached: 100, output };
             b.store.write(|tx| tx.set_tokens((run.session.id, run.turn), used)).unwrap();
-            end(&b.store, run.session.id, run.turn, &[], None).unwrap();
+            end(&b.store, run.session.id, run.turn, None).unwrap();
             b.boss(key, say(post, None, "next"));
         }
         assert_eq!(b.see(post).rows.session[0].tokens, Tokens { input: 2, cached: 200, output: 12 });
@@ -1125,7 +1143,7 @@ mod tests {
         /// The moderator's run ends, so that its wake-ups show.
         fn rest(&self) {
             let Who::Session(id) = self.moderator else { return };
-            end(&self.b.store, id, self.turn, &[], None).unwrap();
+            end(&self.b.store, id, self.turn, None).unwrap();
         }
 
         /// Who has something waiting: name, why, about which piece.
@@ -1159,7 +1177,7 @@ mod tests {
         }
 
         fn end(&self, given: &Given, error: Option<&str>) {
-            end(&self.b.store, given.session.id, given.turn, &[], error).unwrap();
+            end(&self.b.store, given.session.id, given.turn, error).unwrap();
         }
 
         fn session(&self) -> SessionInfo {
@@ -1514,13 +1532,13 @@ mod tests {
         let runs = b.start();
         let who = |n: usize| Who::Session(runs[n].session.id);
         act(&b.store, who(0), &ask("s", solve(old.0, "Done"))).unwrap();
-        end(&b.store, runs[0].session.id, runs[0].turn, &[], None).unwrap();
+        end(&b.store, runs[0].session.id, runs[0].turn, None).unwrap();
         // its moderator finds that it is the same: the old one opens and has it
         let join = |post: Id, into: Id| Act::Join { post, into };
         assert_eq!(b.code(who(0), join(new, old)), Refusal::NotAllowed);
         assert_eq!(b.code(who(1), join(new, new)), Refusal::Invalid);
         let said = act(&b.store, who(1), &ask("j", join(new, old))).unwrap().id;
-        end(&b.store, runs[1].session.id, runs[1].turn, &[], None).unwrap();
+        end(&b.store, runs[1].session.id, runs[1].turn, None).unwrap();
         let state = |id: Id| b.see(id.0).rows.post.into_iter().find(|p| p.id == id).unwrap();
         assert_eq!((state(new).state, state(new).joined), (PostState::Done, Some(old)));
         assert_eq!((state(old).state, state(old).last.unwrap().by), (PostState::Doing, None));
@@ -1652,7 +1670,7 @@ mod tests {
         let run = |error: Option<&str>| {
             let run = b.start().remove(0);
             let why = run.wakes.last().unwrap().why;
-            end(&b.store, run.session.id, run.turn, &[], error).unwrap();
+            end(&b.store, run.session.id, run.turn, error).unwrap();
             why
         };
         assert_eq!((run(None), row().state, row().news), (Why::Said, PostState::Doing, false));
@@ -1814,7 +1832,7 @@ mod tests {
                     break;
                 }
                 for t in open {
-                    end(&self.b.store, t.session, t.turn, &[], None).unwrap();
+                    end(&self.b.store, t.session, t.turn, None).unwrap();
                     self.check();
                 }
             }
@@ -1878,11 +1896,11 @@ mod tests {
                 }
             };
             match self.roll(16) {
-                0..4 => end(&self.b.store, me.id, t.turn, &[], None).unwrap(),
-                4 => end(&self.b.store, me.id, t.turn, &[], Some("broke")).unwrap(),
+                0..4 => end(&self.b.store, me.id, t.turn, None).unwrap(),
+                4 => end(&self.b.store, me.id, t.turn, Some("broke")).unwrap(),
                 5 => {
                     for t in &open {
-                        end(&self.b.store, t.session, t.turn, &[], Some("never reached its engine")).unwrap();
+                        end(&self.b.store, t.session, t.turn, Some("never reached its engine")).unwrap();
                     }
                 }
                 6 => self.act(who, say(post.0, None, "@kai @rex what now?")),

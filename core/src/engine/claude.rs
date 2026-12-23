@@ -21,7 +21,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::claude_config::{self as config, read_json};
-use super::transcript::{Seen, read_new, str_at};
+use super::transcript::{self, Seen, read_new, str_at};
 use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
 use crate::contract::Tokens;
 use crate::log;
@@ -231,7 +231,7 @@ impl Claude {
         inbox: &mut UnboundedReceiver<Incoming>,
         report: &(dyn Fn(Report) + Send + Sync),
     ) -> Result<()> {
-        let mut run = Followed { session, file: None, offset: origin, seen: Seen::default(), used: Tokens::default() };
+        let mut run = Followed { session, offset: origin, ..Followed::default() };
         let started = Instant::now();
         let mut idle_since: Option<Instant> = None;
         let mut delivered: Option<Instant> = None;
@@ -245,15 +245,18 @@ impl Claude {
         loop {
             tokio::select! {
                 Some(incoming) = inbox.recv() => match incoming {
-                    Incoming::More { text, .. } => {
+                    Incoming::More { wakes, text } => {
                         let there = live(session).filter(|l| !l.socket.is_empty());
                         let done = match &there {
                             Some(l) => deliver(l, session, &text).await.is_ok(),
                             None => false,
                         };
-                        if !done {
+                        if done {
+                            run.on_the_way.push((wakes, text));
+                        } else {
                             let flags = flags(job, &job.dir.join("claude-settings.json"), &job.dir.join("rules.md"));
                             self.wake(job, flags, session, &text).await?;
+                            report(Report::Took(wakes));
                         }
                         (idle_since, delivered) = (None, Some(Instant::now()));
                     }
@@ -267,6 +270,7 @@ impl Claude {
                             // background: the status file tells
                             "Stop"
                                 if delivered.is_none_or(|t| t.elapsed() > 2 * SETTLE)
+                                    && run.on_the_way.is_empty()
                                     && nothing_running(event.get("background_tasks")) =>
                             {
                                 None
@@ -372,6 +376,7 @@ fn over(error: Option<String>) -> Result<()> {
 }
 
 /// A run as its transcript shows it.
+#[derive(Default)]
 struct Followed<'a> {
     session: &'a str,
     /// (it appears once the session has written something)
@@ -379,6 +384,8 @@ struct Followed<'a> {
     offset: u64,
     seen: Seen,
     used: Tokens,
+    /// Written to the inbox, not in the conversation yet. (A process that ends takes its inbox with it.)
+    on_the_way: Vec<(Vec<i64>, String)>,
 }
 
 impl Followed<'_> {
@@ -390,6 +397,10 @@ impl Followed<'_> {
         for line in read_new(file, &mut self.offset) {
             if let Ok(entry) = serde_json::from_str::<Value>(&line) {
                 self.seen.entry(&entry);
+                let message = transcript::message(&entry).unwrap_or_default();
+                while let Some(i) = self.on_the_way.iter().position(|(_, text)| message.contains(text.trim())) {
+                    report(Report::Took(self.on_the_way.remove(i).0));
+                }
             }
         }
         if let Some(says) = self.seen.says.take() {
@@ -610,6 +621,30 @@ mod tests {
         assert!(ends(&[said("tool_use", "tool_use"), answer, said("text", "end_turn")]).is_ok());
         // told more after its last word
         assert!(ends(&[said("text", "end_turn"), json!({"type":"user","message":{"content":"and?"}})]).is_err());
+    }
+
+    #[test]
+    fn a_message_is_taken_once_the_conversation_has_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("t.jsonl");
+        let on_the_way = [(1, "New in post #1:\n\none\n"), (2, "New in post #1:\n\n\"two\"\n"), (3, "three\n")];
+        let on_the_way = on_the_way.map(|(wake, text)| (vec![wake], text.to_string())).to_vec();
+        let mut run = Followed { file: Some(file.clone()), on_the_way, ..Followed::default() };
+        let mut took = |entries: &[Value]| {
+            use std::io::Write;
+            let mut f = std::fs::File::options().create(true).append(true).open(&file).unwrap();
+            entries.iter().for_each(|e| writeln!(f, "{e}").unwrap());
+            let reports = std::sync::Mutex::new(vec![]);
+            run.catch_up(&|r| reports.lock().unwrap().push(r));
+            reports.into_inner().unwrap()
+        };
+        // (waiting in its queue is not having it)
+        let queued = json!({"type":"queue-operation","operation":"enqueue","content":"New in post #1:\n\none\n"});
+        assert_eq!(took(&[queued, json!({"type":"user","message":{"content":"another"}})]), []);
+        let meanwhile = json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"New in post #1:\n\n\"two\"\n\nthree\n"}});
+        assert_eq!(took(&[meanwhile]), [Report::Took(vec![2]), Report::Took(vec![3])], "two in one");
+        let turn = "Another Claude session sent a message:\nNew in post #1:\n\none\n\n\nThis came from another";
+        assert_eq!(took(&[json!({"type":"user","message":{"content":turn}})]), [Report::Took(vec![1])]);
     }
 
     #[test]
