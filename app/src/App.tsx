@@ -1,6 +1,6 @@
 // Root application frame: left project rail, top connection/boot notice, non-Mac window controls,
 // and the page the address names.
-import { type Id, type Refusal } from "@quattro/contract";
+import { type Id, type Refusal, type Rev } from "@quattro/contract";
 import { Button, Empty, Frame, ImageView, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -10,6 +10,7 @@ import {
   getDefaultRuntime,
   getNavKind,
   getSavedScroll,
+  moveWhyNot,
   openMembers,
   openPost,
   openProject,
@@ -118,9 +119,12 @@ function Shell() {
   const connection = useConnection();
   const actions = useActions();
   const [actionRefusal, setActionRefusal] = useState<Refusal | null>(null);
+  const [movingProject, setMovingProject] = useState(false);
+  const [moveError, setMoveError] = useState<{ project: Id; rev: Rev; message: string } | null>(null);
   const restoringScrollRef = useRef(false);
 
   const activeProject = route.page === "empty" || route.page === "settings" ? null : route.project;
+  const project = useProject(activeProject);
   const routeComment = route.page === "post" ? route.comment : null;
   const openImg = useOpenImage();
 
@@ -197,6 +201,29 @@ function Shell() {
     }
   }, [actions]);
 
+  const handleMoveProject = useCallback(
+    async (projectId: Id, projectRev: Rev) => {
+      if (movingProject) return;
+      setMovingProject(true);
+      try {
+        const folder = await actions.pickFolder();
+        if (!folder) return;
+        setMoveError(null);
+        try {
+          await actions.moveProject(projectId, folder);
+        } catch (err) {
+          setMoveError({ project: projectId, rev: projectRev, message: moveWhyNot(err, t) });
+        }
+      } finally {
+        setMovingProject(false);
+      }
+    },
+    [actions, movingProject, t],
+  );
+
+  const activeMoveError =
+    project?.missing && moveError?.project === project.id && moveError.rev === project.rev ? moveError.message : null;
+
   const rail = (
     <>
       <RailGroup
@@ -242,6 +269,14 @@ function Shell() {
       </>
     ) : connection.showReconnecting ? (
       t.notice.reconnecting
+    ) : project?.missing ? (
+      <>
+        {t.folder.missingAt(project.path)}
+        {activeMoveError ? ` · ${activeMoveError}` : ""}{" "}
+        <Button tone="primary" disabled={movingProject} onClick={() => void handleMoveProject(project.id, project.rev)}>
+          {t.folder.choose}
+        </Button>
+      </>
     ) : actionRefusal ? (
       t.refusal[actionRefusal]
     ) : undefined;

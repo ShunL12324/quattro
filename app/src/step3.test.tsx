@@ -42,14 +42,14 @@ function makePost(overrides: Partial<Post> & { id: Id; n: number; state: PostSta
   };
 }
 
-function syncPosts(store: Store, posts: Post[], reset = false, rev = 1) {
+function syncPosts(store: Store, posts: Post[], reset = false, rev = 1, projectMissing = false) {
   store.applySync({
     db: "db1",
     rev,
     reset,
     post: null,
     rows: {
-      project: reset ? [{ id: 1, rev: 1, name: "Quattro", path: "C:/q", sections: [] }] : [],
+      project: reset ? [{ id: 1, rev: 1, name: "Quattro", path: "C:/q", missing: projectMissing, sections: [] }] : [],
       member: [],
       post: posts,
       comment: [],
@@ -145,6 +145,26 @@ describe("desktop notifications", () => {
     enabled = false;
     syncPosts(store, [makePost({ id: 5, n: 14, rev: 8, state: "asking" })], false, 8);
     expect(delivered).toHaveLength(3);
+
+    // Halting while project folder is missing says so directly.
+    enabled = true;
+    store.applySync({
+      db: "db1",
+      rev: 9,
+      reset: false,
+      post: null,
+      rows: {
+        project: [{ id: 1, rev: 9, name: "Quattro", path: "C:/q", missing: true, sections: [] }],
+        member: [],
+        post: [makePost({ id: 6, n: 15, rev: 9, state: "halted" })],
+        comment: [],
+        work: [],
+        question: [],
+        session: [],
+      },
+    });
+    expect(delivered).toHaveLength(4);
+    expect(delivered[3].body).toBe("文件夹不见了");
 
     stop();
   });

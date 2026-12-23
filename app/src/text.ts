@@ -212,8 +212,14 @@ export interface Text {
     stoppedNote: string;
     start: string;
   };
+  /** A project whose folder cannot be found (`Project.missing`). */
+  folder: {
+    missing: string;
+    missingAt: (path: string) => string;
+    choose: string;
+  };
   /** A post that nobody goes on with. */
-  stop: { stopped: string; quota: string; because: (why: string) => string; later: string };
+  stop: { stopped: string; quota: string; missing: string; because: (why: string) => string; later: string };
   /** A post in progress waiting to try again by itself (`retry_at`). */
   retry: {
     away: (when: string) => string;
@@ -611,9 +617,15 @@ const ZH: Text = {
     stoppedNote: "点启动或重新打开 Quattro，就接着做",
     start: "启动",
   },
+  folder: {
+    missing: "文件夹不见了",
+    missingAt: (path) => `文件夹不见了：${path}`,
+    choose: "重新选文件夹",
+  },
   stop: {
     stopped: "停下了，你说句话就继续",
     quota: "额度已用完",
+    missing: "文件夹不见了",
     because: (why) => `已停下 · ${why}`,
     later: "额度恢复后可以继续",
   },
@@ -847,9 +859,15 @@ const EN: Text = {
     stoppedNote: "Start it, or open Quattro again, and members go on",
     start: "Start",
   },
+  folder: {
+    missing: "Folder is missing",
+    missingAt: (path) => `Folder is missing: ${path}`,
+    choose: "Choose folder",
+  },
   stop: {
     stopped: "Stopped — send a message to continue.",
     quota: "usage limit reached",
+    missing: "folder is missing",
     because: (why) => `Stopped · ${why}`,
     later: "you can resume once the limit resets",
   },

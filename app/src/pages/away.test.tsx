@@ -237,7 +237,7 @@ describe("the page after a day away", () => {
       ...{ role: null, post: of, left: false },
     });
     sync({
-      project: [{ id: 1, rev: 1, name: "q", path: "/q", sections: [] }],
+      project: [{ id: 1, rev: 1, name: "q", path: "/q", missing: false, sections: [] }],
       member: [member(1, "vic", 1), member(2, "kai", null)],
       post: [row],
       ...rows,
@@ -317,5 +317,15 @@ describe("the page after a day away", () => {
     const fresh = open(post({ seen_at: null }), { comment: [comment(1, 1, 50)] });
     await fresh.show(true);
     expect(panel()?.textContent).toContain(t.away.said(1));
+  });
+
+  it("says the folder is missing on a stopped fact when the project folder cannot be found", async () => {
+    const missing = open(post({ seen_at: null, state: "halted", error: "spawn ENOENT" }), {
+      project: [{ id: 1, rev: 1, name: "q", path: "/q", missing: true, sections: [] }],
+      comment: [comment(1, 1, 50)],
+    });
+    await missing.show(true);
+    expect(panel()?.textContent).toContain(t.stop.because(t.stop.missing));
+    expect(panel()?.textContent).not.toContain("spawn ENOENT");
   });
 });

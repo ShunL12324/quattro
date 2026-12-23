@@ -42,6 +42,7 @@ import {
   type CommentIndex,
   leavePost,
   memberFace,
+  moveWhyNot,
   openImage,
   openPost,
   type PendingComment,
@@ -64,6 +65,7 @@ import {
   usePostCommentIndex,
   usePostSessionIds,
   usePostWorkIds,
+  useProject,
   useProjectMembers,
   useProjectPostGroups,
   useProjectPostTitles,
@@ -273,22 +275,49 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
 });
 
 /** Above the writer of a stopped post: why, and how it goes on. */
-function Stopped({ post, t }: { post: PostRowType; t: Text }) {
+function Stopped({ post, projectMissing, t }: { post: PostRowType; projectMissing: boolean; t: Text }) {
   const actions = useActions();
-  const [failed, setFailed] = useState<string | null>(null);
-  const { line, quota } = stoppedWhy(post.error, t.stop);
+  const [failed, setFailed] = useState<{ missing: boolean; message: string } | null>(null);
+  const [moving, setMoving] = useState(false);
+  const { line, quota } = stoppedWhy(post.error, t.stop, projectMissing);
+  const activeFailed = failed?.missing === projectMissing ? failed.message : null;
+
   const handleResume = useCallback(() => {
     setFailed(null);
-    void actions.resume(post.id).catch((err) => setFailed(whyNot(err, t)));
+    void actions.resume(post.id).catch((err) => setFailed({ missing: false, message: whyNot(err, t) }));
   }, [actions, post.id, t]);
+
+  const handleChooseFolder = useCallback(async () => {
+    if (moving) return;
+    setMoving(true);
+    try {
+      const folder = await actions.pickFolder();
+      if (!folder) return;
+      setFailed(null);
+      try {
+        await actions.moveProject(post.project, folder);
+      } catch (err) {
+        setFailed({ missing: true, message: moveWhyNot(err, t) });
+      }
+    } finally {
+      setMoving(false);
+    }
+  }, [actions, moving, post.project, t]);
 
   return (
     <>
       <p role="status" id={STOPPED_ID}>
         {line}
-        {quota && ` · ${t.stop.later}`} <Button onClick={handleResume}>{t.post.resume}</Button>
+        {quota && ` · ${t.stop.later}`}{" "}
+        {projectMissing ? (
+          <Button disabled={moving} onClick={() => void handleChooseFolder()}>
+            {t.folder.choose}
+          </Button>
+        ) : (
+          <Button onClick={handleResume}>{t.post.resume}</Button>
+        )}
       </p>
-      {failed && <p role="alert">{failed}</p>}
+      {activeFailed && <p role="alert">{activeFailed}</p>}
     </>
   );
 }
@@ -329,11 +358,13 @@ function WaitingFor({ projectId, postId, t }: { projectId: Id; postId: Id; t: Te
 /** Post actions menu in the top bar: stop or resume, and join into another post via inline search. */
 function PostMenu({
   projectId,
+  projectMissing,
   post,
   t,
   onActionError,
 }: {
   projectId: Id;
+  projectMissing: boolean;
   post: PostRowType;
   t: Text;
   onActionError: (why: string | null) => void;
@@ -391,7 +422,7 @@ function PostMenu({
   );
 
   const canStop = post.state === "doing" || post.working.length > 0;
-  const canResume = post.state === "halted";
+  const canResume = post.state === "halted" && !projectMissing;
   const canJoin = post.joined === null;
 
   const uniqueHits = useMemo(() => {
@@ -1082,6 +1113,8 @@ function PostContent({
   t: Text;
 }) {
   const postId = post.id;
+  const project = useProject(projectId);
+  const projectMissing = project?.missing ?? false;
   const members = useProjectMembers(projectId);
   const postTitles = useProjectPostTitles(projectId);
   const index = usePostCommentIndex(postId);
@@ -1373,7 +1406,15 @@ function PostContent({
     <Page
       title={t.post.back}
       onBack={handleBack}
-      tools={<PostMenu projectId={projectId} post={post} t={t} onActionError={setActionError} />}
+      tools={
+        <PostMenu
+          projectId={projectId}
+          projectMissing={projectMissing}
+          post={post}
+          t={t}
+          onActionError={setActionError}
+        />
+      }
     >
       {sessionIds.map((sid) => (
         <SessionIndexEntry key={sid} sessionId={sid} onReport={handleReportSession} />
@@ -1568,7 +1609,7 @@ function PostContent({
           post.waits_for === null && <Empty>{t.post.noComments}</Empty>
         )}
 
-        {post.state === "halted" && <Stopped post={post} t={t} />}
+        {post.state === "halted" && <Stopped post={post} projectMissing={projectMissing} t={t} />}
         {post.state === "doing" && post.retry_at !== null && <Retrying post={post} t={t} />}
         {post.waits_for !== null && <WaitingFor projectId={projectId} postId={post.waits_for} t={t} />}
         <Composer
