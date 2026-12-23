@@ -31,6 +31,8 @@ export interface NotifyOptions {
 const NOTIFY_STATES: ReadonlySet<PostState> = new Set(["asking", "halted", "done"]);
 
 export function defaultIsFocused(): boolean {
+  // A hidden WebView2 can still report focus. The desktop command checks the native window.
+  if (isTauri()) return false;
   if (typeof document === "undefined") return false;
   return document.visibilityState === "visible" && document.hasFocus();
 }

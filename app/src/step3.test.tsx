@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connection } from "./connection.ts";
 import { type Runtime, RuntimeProvider, useAttachments, useOpenedSeenAt } from "./hooks.tsx";
-import { type NotificationPayload, startPostNotifications } from "./notify.ts";
+import { defaultIsFocused, type NotificationPayload, startPostNotifications } from "./notify.ts";
 import { Store } from "./store.ts";
 import { getText } from "./text.ts";
 
@@ -60,6 +60,18 @@ function syncPosts(store: Store, posts: Post[], reset = false, rev = 1) {
 }
 
 describe("desktop notifications", () => {
+  it("lets the native window decide focus when a hidden webview still reports focus", () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      expect(defaultIsFocused()).toBe(false);
+      expect(focus).not.toHaveBeenCalled();
+    } finally {
+      focus.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("never notifies for pre-existing states, fires once per transition when unfocused, and respects focus + toggle", () => {
     const store = new Store();
     let focused = false;

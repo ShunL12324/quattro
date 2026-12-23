@@ -27,7 +27,7 @@ export async function installMacMenu() {
             text: m.about,
           },
           { item: "Separator" },
-          { text: t.settings.title + "…", accelerator: "Cmd+Comma", action: () => openSettings() },
+          { id: "settings", text: t.settings.title + "…", accelerator: "Cmd+Comma", action: () => openSettings() },
           { item: "Separator" },
           { item: "Services", text: m.services },
           { item: "Separator" },
@@ -40,7 +40,7 @@ export async function installMacMenu() {
       {
         text: m.file,
         items: [
-          { text: m.newPost, accelerator: "Cmd+N", action: newPost },
+          { id: "new-post", text: m.newPost, accelerator: "Cmd+N", action: newPost },
           { item: "CloseWindow", text: m.closeWindow },
         ],
       },
