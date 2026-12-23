@@ -39,13 +39,18 @@ a post; **it split none of the four.**
 | 1, alone            |     0.7 |    46,571 |   104,632 |   2,244 |   109,586 | 3/3           |          |             |
 | 1, with Next 0.2.0  |     1.4 |    38,707 |   345,913 |   4,806 |   118,724 | 3/3           |          |             |
 | 1, with Next 0.3.0  |     0.7 |    33,981 |   188,759 |   2,860 |    91,690 | 3/3           |          |             |
+| 1, with Next 0.4.1  |     0.7 |    23,645 |   167,781 |   2,507 |    68,204 | 3/3           |          |             |
 | 2, alone            |     4.6 |    93,220 |   465,010 |  25,511 |   337,228 | 44/44         |          |             |
 | 2, with Next 0.3.0  |     3.7 |    69,039 |   475,155 |  24,972 |   286,681 | 44/44         |          |             |
+| 2, with Next 0.4.1  |     3.1 |    55,308 |   290,422 |  20,796 |   229,106 | 44/44         |          |             |
 | 3, alone            |     2.6 |    37,428 |   272,514 |   9,871 |   137,819 | 5/5           | 1/2      | never, 64   |
 | 3, with Next 0.3.0  |     2.9 |    53,457 |   470,393 |  12,190 |   191,367 | 5/5           | 2/2      | 66, 78      |
+| 3, with Next 0.4.1  |     2.9 |    72,846 |   773,176 |  13,617 |   252,401 | 5/5           | 2/2      | 36, 13      |
 | 4, alone            |    18.2 |   163,180 | 1,543,479 | 116,496 |   985,982 | 85/85         | 1/2      | never, 329  |
 | 4, with Next 0.3.0* |    17.6 |   169,066 | 1,376,003 | 117,551 |   994,665 | 85/85         | 2/2      | 580, 876    |
 | 4, with Next 0.4.0† |    36.9 |   576,088 | 9,016,972 | 281,691 | 3,011,251 | 85/85         | 2/2      | 10, 5       |
+| 4, with Next 0.4.1  |    10.0 |   342,262 | 3,383,480 | 148,257 | 1,594,853 | 85/85         | 2/2      | 10, 5       |
+| 4, 0.4.1 again      |    11.7 |   330,162 | 2,872,403 | 150,764 | 1,557,646 | 85/85         | 2/2      | 11, 5       |
 | 5, alone            |    10.6 |   110,077 |   703,834 |  73,673 |   623,689 | 20/20         | 1/2      | never, 456  |
 | 5, alone again‡     |    22.8 |   126,933 | 1,379,624 |  75,578 |   700,701 | 20/20         | 1/2      | never, 1187 |
 | 5, with Next 0.4.1  |     7.4 |   279,067 | 2,655,252 |  92,681 | 1,154,183 | 20/20         | 2/2      | 10, 5       |
@@ -69,4 +74,12 @@ In 0.4.1 the pieces come together by themselves on a branch of the post, an owne
 over, and the moderator tries the whole once. Task 5 took 70% of the time of one session, for 1.85 times the price
 (1.65 times that of the other run alone); a tenth of that is the unrelated thing, which gets a post of its own. What a
 split adds hardly depends on the task: five more sessions that each read their way in, some 450,000 to 530,000 here. So
-it should come to about 1.5 times for a task of the size of 4, and to less for larger ones. That is not measured yet.
+it should come to about 1.5 times for a task of the size of 4, and to less for larger ones.
+
+Measured on task 4 afterwards, twice, nothing else running next to it (another compile during the first minute or two of
+the first): 10.0 and 11.7 minutes, 55% and 64% of one session's time, for 1.62 and 1.58 times the price. Both were split
+into five pieces. Tasks 1 to 3 were not split. Task 3 costs 1.8 times as much as alone and is no faster: the unrelated
+thing gets a post and a session of its own, and one session alone never answered the question.
+
+Since 0.4.1 the moderator's look at the whole belongs to the last piece, so `phases` counts it as `work` (about a minute
+in task 4) and `merge` and `wrap` stay near 0.
