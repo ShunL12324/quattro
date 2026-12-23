@@ -128,12 +128,16 @@ impl Place {
     }
 
     fn run(&self, start: Start) -> Going {
+        self.run_on(engine(), "neon", start)
+    }
+
+    fn run_on(&self, engine: Agy, model: &str, start: Start) -> Going {
         let at = |d: &str| self.home.path().join(d);
         let job = Job {
             dir: at("session"),
             cwd: at("project"),
             name: "test".into(),
-            model: Some("neon".into()),
+            model: Some(model.into()),
             rules: "Be brief.".into(),
             url: "http://127.0.0.1:1".into(),
             token: "t".into(),
@@ -145,7 +149,7 @@ impl Place {
         let seen = reports.clone();
         let over = tokio::spawn(async move {
             let report = |r: Report| seen.lock().unwrap().push(r);
-            engine().run(&job, &mut inbox, &report).await
+            engine.run(&job, &mut inbox, &report).await
         });
         Going { over, inbox: tx, reports }
     }
@@ -295,4 +299,36 @@ async fn a_run_is_stopped_or_breaks_off() {
     assert_eq!(place.run(tell(Some("s1"), "still there?")).end().await.0, Ok(()));
     assert_eq!(place.lines("told").last().unwrap(), "s1: everything, still there?");
     place.park().await;
+}
+
+/// Takes half a minute and a little of the quota: after a change to the engine, and before a release.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "real Antigravity"]
+async fn the_real_one_is_stopped_and_goes_on() {
+    let info = Agy::default().info().await;
+    assert!(info.missing.is_none() && info.models.iter().any(|m| m == "gemini-4-neon-low"), "{info:?}");
+    let place = Place::new();
+    let run = |start: Start| place.run_on(Agy::default(), "gemini-4-neon-low", start);
+    let node =
+        "const fs=require('fs');fs.writeFileSync('started','');setTimeout(()=>fs.writeFileSync('ended',''),20000)";
+    std::fs::write(place.home.path().join("project/slow.js"), node).unwrap();
+    let there = |file: &str| place.home.path().join("project").join(file).exists();
+
+    let first = run(tell(None, "The word is KIWI. Run `node slow.js` and wait until it ends."));
+    until("it runs the command", || there("started")).await;
+    first.inbox.send(Incoming::Stop).unwrap();
+    let engine_ref =
+        |r: &Report| if let Report::HandedOver { engine_ref, .. } = r { Some(engine_ref.clone()) } else { None };
+    let (over, reports) = first.end().await;
+    assert_eq!(over, Ok(()));
+    let session = reports.iter().find_map(engine_ref).unwrap();
+
+    place.park().await;
+    let (over, reports) = run(tell(Some(&session), "Run nothing. Which word did I tell you?")).end().await;
+    assert_eq!(over, Ok(()));
+    assert!(reports.iter().any(|r| matches!(r, Report::Says(t) if t.contains("KIWI"))), "{reports:?}");
+    assert!(reports.iter().any(|r| matches!(r, Report::Used(t) if t.output > 0)));
+    place.park().await;
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert!(!there("ended"), "the command it was stopped in went on");
 }
