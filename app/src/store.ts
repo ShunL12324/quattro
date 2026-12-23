@@ -59,6 +59,9 @@ export interface CommentIndex {
 
 export type PostGroups = Readonly<{ asking: readonly Id[]; doing: readonly Id[]; done: readonly Id[] }>;
 
+/** Home's groups: each post is in one of them. `news`: something new came in it, whatever its state. */
+export type HomeGroups = PostGroups & Readonly<{ news: readonly Id[] }>;
+
 export interface PostSyncEvent {
   readonly reset: boolean;
   readonly changes: ReadonlyArray<{ readonly prev: Post | undefined; readonly next: Post }>;
@@ -83,6 +86,7 @@ const EMPTY_POST_GROUPS: PostGroups = Object.freeze({
   doing: EMPTY_IDS,
   done: EMPTY_IDS,
 });
+const EMPTY_HOME_GROUPS: HomeGroups = Object.freeze({ ...EMPTY_POST_GROUPS, news: EMPTY_IDS });
 const EMPTY_WORKING_POSTS: ReadonlyMap<Id, readonly Post[]> = new Map();
 const EMPTY_POST_TITLES: ReadonlyMap<number, string> = new Map();
 const EMPTY_PENDING_POSTS: readonly PendingPost[] = Object.freeze([]);
@@ -143,6 +147,7 @@ export class Store {
   private projectMembersCache = new Map<Id, readonly Member[]>();
   private projectPostIdsCache = new Map<Id, Readonly<{ doing: readonly Id[]; done: readonly Id[] }>>();
   private projectPostGroupsCache = new Map<Id, PostGroups>();
+  private homeGroupsCache = new Map<Id, HomeGroups>();
   private projectPostTitlesCache = new Map<Id, ReadonlyMap<number, string>>();
   private workingPostsCache = new Map<Id, ReadonlyMap<Id, readonly Post[]>>();
   private splitsFromCommentCache = new Map<Id, readonly Id[]>();
@@ -287,6 +292,28 @@ export class Store {
       }
       cached = asking.length || doing.length || done.length ? { asking, doing, done } : EMPTY_POST_GROUPS;
       this.projectPostGroupsCache.set(projectId, cached);
+    }
+    return cached;
+  }
+
+  /** The same without what is new; that is a group of its own, below what waits for the boss. */
+  getHomeGroups(projectId: Id | null): HomeGroups {
+    if (projectId === null) return EMPTY_HOME_GROUPS;
+    let cached = this.homeGroupsCache.get(projectId);
+    if (!cached) {
+      const { asking, doing, done } = this.getProjectPostGroups(projectId);
+      const isNew = (id: Id) => {
+        const post = this.post.get(id)!;
+        return post.news || post.fresh > 0;
+      };
+      const newest = (a: Id, b: Id) => this.post.get(b)!.active_at - this.post.get(a)!.active_at || b - a;
+      cached = {
+        asking,
+        news: [...doing, ...done].filter(isNew).sort(newest),
+        doing: doing.filter((id) => !isNew(id)),
+        done: done.filter((id) => !isNew(id)),
+      };
+      this.homeGroupsCache.set(projectId, cached);
     }
     return cached;
   }
@@ -629,6 +656,7 @@ export class Store {
       this.projectMembersCache.clear();
       this.projectPostIdsCache.clear();
       this.projectPostGroupsCache.clear();
+      this.homeGroupsCache.clear();
       this.projectPostTitlesCache.clear();
       this.workingPostsCache.clear();
       this.splitsFromCommentCache.clear();
@@ -682,6 +710,7 @@ export class Store {
         changedRows.push(`post:${r.id}`);
         this.projectPostIdsCache.delete(r.project);
         this.projectPostGroupsCache.delete(r.project);
+        this.homeGroupsCache.delete(r.project);
         changedTopics.add(`posts:${r.project}`);
 
         const titleChanged = !prev || prev.project !== r.project || prev.n !== r.n || prev.title !== r.title;
@@ -708,6 +737,7 @@ export class Store {
         if (prev && prev.project !== r.project) {
           this.projectPostIdsCache.delete(prev.project);
           this.projectPostGroupsCache.delete(prev.project);
+          this.homeGroupsCache.delete(prev.project);
           changedTopics.add(`posts:${prev.project}`);
         }
         if (r.origin) {

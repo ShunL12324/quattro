@@ -1,6 +1,6 @@
 // Home page (Step 3): start a post (with attachments), search posts & comments in the bar
 // (remembering the search query per project while the window lives), read posts grouped into
-// 等你 / 进行中 / 已解决 with news marks and progress beads, and open any post.
+// 等你 / 有新的 / 进行中 / 已解决 with counts of new comments and progress beads, and open any post.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
 import type { Found, Id, Member } from "@quattro/contract";
 import { Button, Empty, Hit, Home as HomeColumn, Page, PostGroup, PostRow, Search } from "@quattro/kit";
@@ -14,12 +14,12 @@ import {
   startDraftKey,
   type Text,
   useActions,
+  useHomeGroups,
   useMember,
   usePendingPosts,
   usePost,
   useProject,
   useProjectMembers,
-  useProjectPostGroups,
   useText,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
@@ -122,7 +122,8 @@ const HomePostRow = memo(function HomePostRow({
       section={post.section ? t.sectionName(post.section) : undefined}
       time={t.formatTime(post.active_at)}
       tone={postTone(post.state)}
-      news={post.news}
+      news={post.news || post.fresh > 0}
+      fresh={post.fresh > 0 ? t.home.fresh(post.fresh) : undefined}
       onOpen={handleOpen}
     />
   );
@@ -173,7 +174,7 @@ export function Home({ projectId }: { projectId: Id }) {
   const t = useText();
   const project = useProject(projectId);
   const members = useProjectMembers(projectId);
-  const { asking, doing, done } = useProjectPostGroups(projectId);
+  const { asking, news, doing, done } = useHomeGroups(projectId);
   const pendingPosts = usePendingPosts(projectId);
   const actions = useActions();
   const [showAllDone, setShowAllDone] = useState(false);
@@ -210,7 +211,7 @@ export function Home({ projectId }: { projectId: Id }) {
   const doingCount = pendingPosts.length + doing.length;
   const visibleDone = showAllDone ? done : done.slice(0, SOLVED_INITIAL);
   const hiddenDone = done.length - visibleDone.length;
-  const isEmpty = asking.length === 0 && doingCount === 0 && done.length === 0;
+  const isEmpty = asking.length === 0 && news.length === 0 && doingCount === 0 && done.length === 0;
 
   return (
     <Page
@@ -247,6 +248,14 @@ export function Home({ projectId }: { projectId: Id }) {
             {asking.length > 0 && (
               <PostGroup title={t.home.asking} count={asking.length} tone="asking">
                 {asking.map((id) => (
+                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                ))}
+              </PostGroup>
+            )}
+
+            {news.length > 0 && (
+              <PostGroup title={t.home.news} count={news.length} tone="news">
+                {news.map((id) => (
                   <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
                 ))}
               </PostGroup>

@@ -1,5 +1,5 @@
 // A stand-in for the core: the contract over a fixture kept in memory, with a moderator who answers
-// from a script: one with 「选」 or "choose" is asked back about, a text with 「拆」 or "split" is done as three pieces of work. `pnpm fake [home|post|empty] [--port 47700]`; tests import `serve`.
+// from a script: one with 「选」 or "choose" is asked back about, a text with 「拆」 or "split" is done as three pieces of work. `pnpm fake [home|post|empty|many] [--port 47700]`; tests import `serve`.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -11,9 +11,52 @@ import { WebSocketServer } from "ws";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REFUSED = { invalid: 400, unknown: 401, not_allowed: 403, not_found: 404, conflict: 409 };
 
+const read = (fixture) => JSON.parse(fs.readFileSync(path.join(here, `fixtures/${fixture}.json`), "utf8"));
+
+/** `home` after a year: 500 solved posts more, 20 comments in each. 5 of them have something new. */
+export function many() {
+  const sync = read("home");
+  const { member, post, comment } = sync.rows;
+  const like = post.find((p) => p.state === "done");
+  const parts = [
+    "搜索现在会在标题、结果、正文和评论里找，所有词都要出现，顺序不限。",
+    "The test failed on Windows only: the folder was still held by a process that had not ended yet.",
+    "- 窄窗口下标题会截断，悬停能看到全文\n- 深色和浅色都看过，对比度够",
+    "改了 `app/src/pages/Home.tsx` 和 `core/src/store.rs`，没有动别的地方。",
+  ];
+  const text = (seed, count) => Array.from({ length: count }, (_, i) => parts[(seed + i) % 4]).join("\n\n");
+  for (let i = 0; i < 500; i++) {
+    const at = like.created_at - (i + 1) * 3_600_000;
+    const fresh = i % 100 === 99 ? 4 : 0;
+    const id = 1000 + i;
+    // (each has a moderator of its own, as real ones do)
+    const moderator = { ...member.find((m) => m.id === like.moderator), id, post: id, rev: ++sync.rev };
+    member.push(moderator);
+    const title = `第 ${500 - i} 件事：${["窄窗口下列表看不全", "Search finds words in any order", "升级后旧数据照常打开"][i % 3]}`;
+    const result = ["改好了，测试通过", "Done: both parts are checked", "不用改，本来就是对的"][i % 3];
+    const times = {
+      created_at: at,
+      active_at: at + 20_000,
+      done_at: at + 20_000,
+      seen_at: at + (fresh ? 15_500 : 30_000),
+    };
+    const row = { id, key: `many-${id}`, n: -i, title, body: text(i, 2), moderator: id, result, ...times };
+    post.push({ ...like, ...row, fresh, news: false, last: { by: id, text: result }, rev: ++sync.rev });
+    for (let k = 1; k <= 20; k++) {
+      const author = k === 5 || k === 10 ? null : id;
+      const said = { id: i * 20 + k, key: `many-${id}-${k}`, post: id, parent: null, author };
+      const body = author === null ? "好，就这样改" : text(i + k, 2 + (k % 5));
+      comment.push({ ...said, body, created_at: at + k * 1000, rev: ++sync.rev });
+    }
+  }
+  // numbers from 1 on, the oldest first
+  [...post].sort((a, b) => a.created_at - b.created_at).forEach((p, i) => (p.n = i + 1));
+  return sync;
+}
+
 /** @param {{ fixture?: string, port?: number, token?: string, pace?: number }} options `pace`: ms per step of the moderator */
 export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900 } = {}) {
-  const { db, rows, ...start } = JSON.parse(fs.readFileSync(path.join(here, `fixtures/${fixture}.json`), "utf8"));
+  const { db, rows, ...start } = fixture === "many" ? many() : read(fixture);
   let rev = start.rev;
   const answers = new Map(); // key → the first answer
   const now = new Map(); // session → what it is doing
@@ -80,7 +123,8 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   };
   function comment(post, author, parent, body, key = randomUUID()) {
     const c = insert("comment", { key, post: post.id, parent, author, body, created_at: Date.now() });
-    touch(post, { last: { by: author, text: body.split("\n")[0] }, active_at: c.created_at });
+    const fresh = post.fresh + (author === null ? 0 : 1);
+    touch(post, { last: { by: author, text: body.split("\n")[0] }, fresh, active_at: c.created_at });
     return c;
   }
   const sessionOf = (post, member) =>
@@ -288,6 +332,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         result: null,
         last: null,
         news: false,
+        fresh: 0,
         seen_at: at,
         retry_at: null,
         working: [],
@@ -333,7 +378,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       moderate(other, said.id, false);
       return said;
     },
-    seen: ({ post }) => touch(find("post", post), { news: false, seen_at: Date.now() }),
+    seen: ({ post }) => touch(find("post", post), { news: false, fresh: 0, seen_at: Date.now() }),
     stop({ post: id, work }) {
       const post = find("post", id);
       if (work !== null) {

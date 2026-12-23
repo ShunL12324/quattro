@@ -23,7 +23,7 @@ of a kit part goes through opus.
 
 ```
 pnpm install
-pnpm fake                 # a core from fixtures/post.json on 127.0.0.1:47700, token "fake"; also: home, empty
+pnpm fake                 # a core from fixtures/post.json on 127.0.0.1:47700, token "fake"; also: home, empty, many
 pnpm app                  # the app in a browser on :1430; without the shell it connects to the fake core
 pnpm kit                  # the kit's showcase on :1431
 pnpm check                # app, kit, contract
@@ -163,8 +163,9 @@ What makes one project's threads fork without end is that something else comes u
   comment. `resume` is also the way to try again after a failure. Both can take one piece alone; it is `stopped`
   meanwhile.
 - `news` and `seen_at` are for coming back. The app sends `seen` when a post is on the screen and the window has the
-  focus, once on opening, again when `news` turns true there, and on leaving if something came meanwhile. It keeps the
-  `seen_at` it found on opening: members' comments after it are `fresh` until the post is left.
+  focus, once on opening, again when something new comes there, and on leaving if something came meanwhile. It keeps the
+  `seen_at` it found on opening: members' comments after it are `fresh` until the post is left. `Post.fresh` counts the
+  same comments for the home page, from the `seen_at` of now: `seen` makes it 0.
 - `done_at` of a post and of a piece, `Branch.paths` and `Session.changed` are for telling what happened meanwhile. Data
   from before version 8 has no names of files: `paths` is empty there while `files` is not, and nothing is guessed.
 - `Session.changed` holds what a member committed right in the project's folder. The boss and other posts commit there
@@ -252,8 +253,9 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 
 ### The pages with questions and other posts
 
-- Home: 等你 (`asking`, `halted`), 进行中, 已解决. `news` marks a row. A `halted` row says why: its
-  `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
+- Home: 等你 (`asking`, `halted`), 有新的 (any other post with `news` or `fresh` above 0, solved ones too), 进行中, 已解决.
+  A post is in the first one that fits. `news` or `fresh` marks a row, and `fresh` is on it in words when it is not 0.
+  A `halted` row says why: its `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
   that the service cannot be reached (`error`) and when the next try is; so does the post, with a button that tries now.
 - The rail counts, for each project, what waits for the boss; no number when nothing does. Posts at work are not counted.
 - Searching replaces the lists by `Hit` lines while there are words in the field.

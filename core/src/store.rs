@@ -17,6 +17,9 @@ use crate::model::{self, Again};
 
 #[path = "find.rs"]
 pub(crate) mod find;
+#[cfg(test)]
+#[path = "speed.rs"]
+mod speed;
 
 const SCHEMA: &str = "
 create table meta (id integer primary key check (id = 1), db text not null, token text not null,
@@ -573,7 +576,8 @@ const POST: &str = concat!(
         where s.post = p.id),
     (select t.error from session s join turn t on t.session = s.id
         where s.post = p.id and t.error is not null and exists (select 1 from wake k where k.session = s.id
-            and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1)
+            and k.work is t.work and k.done = 0 and k.turn is null and k.until is not null) order by t.id desc limit 1),
+    (select count(*) from comment where post = p.id and author is not null and created_at > ifnull(p.seen_at, -1))
     from post p left join comment c on c.id = coalesce(
         (select max(id) from question where post = p.id and state = 'open'),
         (select max(id) from comment where post = p.id and work is null))"
@@ -623,6 +627,7 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         origin,
         joined: r.get(21)?,
         news: r.get(23)?,
+        fresh: r.get(31)?,
         seen_at: r.get(22)?,
         created_at: r.get(12)?,
         active_at: r.get(13)?,
@@ -1047,9 +1052,10 @@ impl Tx<'_> {
         self.run("update post set rev = ?2, news = 1 where id = ?1", params![post, self.rev]).map(drop)
     }
 
-    /// The boss looked at it.
+    /// The boss looked at it: nothing there is new, also when the clock was set back since.
     pub fn looked(&self, post: i64) -> Sql<()> {
-        let sql = "update post set rev = ?2, news = 0, seen_at = ?3 where id = ?1";
+        let sql = "update post set rev = ?2, news = 0,
+            seen_at = max(?3, (select ifnull(max(created_at), 0) from comment where post = ?1)) where id = ?1";
         self.run(sql, params![post, self.rev, self.now]).map(drop)
     }
 
@@ -1670,6 +1676,35 @@ impl Tx<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn members_comments_are_new_until_the_boss_looks() {
+        let store = Store::memory();
+        let comment = |post: i64, author: Option<i64>, at: i64| {
+            let sql = "insert into comment (rev, key, post, author, body, created_at) values (1, '', ?1, ?2, 'x', ?3)";
+            store.conn().execute(sql, params![post, author, at]).unwrap();
+        };
+        store
+            .conn()
+            .execute_batch(
+                "insert into project values (1, 1, 'p', '/p', '');
+                insert into member (id, rev, project, name, form, engine) values (1, 1, 1, 'vic', 'coil', 'claude');
+                insert into post (id, rev, key, project, n, title, body, moderator, created_at, active_at, seen_at)
+                    values (1, 1, 'a', 1, 1, 'Seen', '', 1, 0, 0, 100), (2, 1, 'b', 1, 2, 'Never', '', 1, 0, 0, null);",
+            )
+            .unwrap();
+        let fresh = || store.sync(&Watch::default()).unwrap().rows.post.iter().map(|p| p.fresh).collect::<Vec<_>>();
+        assert_eq!(fresh(), [0, 0]);
+        for (author, at) in [(Some(1), 99), (Some(1), 100), (Some(1), 101), (None, 102), (Some(1), 103)] {
+            comment(1, author, at);
+            comment(2, author, at);
+        }
+        assert_eq!(fresh(), [2, 4], "not the boss's own; all but those where they never looked");
+        // also when the clock was ahead
+        comment(1, Some(1), i64::MAX / 2);
+        store.write(|tx| tx.looked(1)).unwrap();
+        assert_eq!(fresh(), [0, 4]);
+    }
 
     #[test]
     fn data_of_the_first_version_goes_on() {
