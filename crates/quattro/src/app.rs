@@ -441,7 +441,7 @@ impl App {
             // Replying to a message wakes its author, as if they had been mentioned.
             if let Some(id) = extra.reply_to {
                 let author = db.message(group_id, id)?.sender;
-                if (author != sender || from != Some(extra.topic))
+                if (author != sender || from != extra.topic)
                     && members.iter().any(|m| m.name == author)
                     && !mentions.contains(&author)
                 {
@@ -511,7 +511,7 @@ impl App {
             let mut woken = vec![];
             let mut routed = vec![];
             let agent = sender != BOSS && sender != SYSTEM;
-            let mut targets = route(sender, &mentions, &members, agent && from != Some(extra.topic));
+            let mut targets = route(sender, &mentions, &members, agent && from != extra.topic);
             // from an IM the boss talks to the lead: a member it names gets it too, the lead always
             if sender == BOSS
                 && extra.meta.as_ref().is_some_and(|m| m.get("via").is_some())
@@ -560,7 +560,9 @@ impl App {
         if let Some(id) = extra.reply_to {
             let to = db.message(group_id, id)?;
             let here = to.topic.unwrap_or(0);
-            extra.topic = match to.from_topic {
+            // the conversation a member wrote it from (the desk's is stored as none)
+            let theirs = (to.sender != BOSS && to.sender != SYSTEM).then(|| to.from_topic.unwrap_or(0));
+            extra.topic = match theirs {
                 Some(theirs) if agent && theirs != here && extra.from_topic.unwrap_or(0) == here => theirs,
                 _ => here,
             };

@@ -233,7 +233,8 @@ pub fn recap(messages: &[Message]) -> String {
     if messages.is_empty() {
         return String::new();
     }
-    let mut s = String::from("## Before this (your earlier conversation here is gone; oldest first, already handled)\n");
+    let mut s =
+        String::from("## Before this (your earlier conversation here is gone; oldest first, already handled)\n");
     for m in messages {
         s.push_str(&format_message(m, false));
         s.push('\n');

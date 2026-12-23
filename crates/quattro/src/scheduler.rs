@@ -1206,4 +1206,273 @@ mod tests {
         assert_eq!(member_turns(&app), app.cfg.max_running, "the lead's turn does not count");
         let _ = std::fs::remove_dir_all(&home);
     }
+
+    // ------------------------------------------------------------ forum mode (#card-942)
+
+    struct Forum {
+        app: Arc<App>,
+        group: Group,
+        lead: Member,
+        kai: Member,
+        home: PathBuf,
+    }
+
+    impl Drop for Forum {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.home);
+        }
+    }
+
+    impl Forum {
+        fn new(tag: &str) -> Self {
+            let home = std::env::temp_dir().join(format!("quattro-forum-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&home);
+            std::fs::create_dir_all(&home).unwrap();
+            let cfg = Config {
+                home: home.clone(),
+                port: 0,
+                max_running: 8,
+                topics_per_member: 2,
+                bin: PathBuf::new(),
+                token: String::new(),
+            };
+            let app = App::new(cfg, Store::open(&home.join("quattro.db")).unwrap());
+            let (group, lead, kai) = {
+                let db = app.db();
+                let g = db.create_group("demo", &home.to_string_lossy()).unwrap();
+                let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+                let lead = db.create_member(g.id, "lead", true, &claude).unwrap();
+                let kai = db.create_member(g.id, "kai", false, &claude).unwrap();
+                (g, lead, kai)
+            };
+            Self { app, group, lead, kai, home }
+        }
+
+        fn on(tag: &str) -> Self {
+            let f = Self::new(tag);
+            f.app.set_topics(f.group.id, true).unwrap();
+            f
+        }
+
+        /// A topic whose post names kai.
+        fn topic(&self, title: &str) -> i64 {
+            let c = self.app.open_topic(self.group.id, title, &format!("@kai {title}"), &MessageExtra::default());
+            c.unwrap().id
+        }
+
+        fn post(&self, sender: &str, text: &str, topic: i64, from: Option<i64>) -> Message {
+            let extra = MessageExtra { topic, from_topic: from, ..Default::default() };
+            self.app.post(self.group.id, sender, text, &extra).unwrap()
+        }
+
+        fn start(&self, m: &Member, topic: i64) -> Option<Turn> {
+            let m = self.app.db().member_at(Seat::new(m.id, topic)).unwrap();
+            prepare(&self.app, &m).unwrap()
+        }
+
+        fn pending(&self, m: &Member, topic: i64) -> Vec<String> {
+            self.app.db().pending(Seat::new(m.id, topic)).unwrap().into_iter().map(|m| m.text).collect()
+        }
+
+        fn waiting(&self) -> Vec<Seat> {
+            self.app.db().members_to_wake().unwrap().iter().map(Member::seat).collect()
+        }
+
+        fn end(&self, t: &Turn, ok: bool) {
+            settle(&self.app, t, Outcome { ok, stopped: false, ..Default::default() }, 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn one_member_works_in_two_topics_and_nothing_crosses() {
+        let f = Forum::on("two");
+        let (a, b) = (f.topic("alpha"), f.topic("beta"));
+        assert_eq!(f.waiting(), [Seat::new(f.kai.id, a), Seat::new(f.kai.id, b)]);
+        let (mut ta, mut tb) = (f.start(&f.kai, a).unwrap(), f.start(&f.kai, b).unwrap());
+        assert!(ta.prompt.contains("@kai alpha") && !ta.prompt.contains("@kai beta"), "{}", ta.prompt);
+        assert!(tb.prompt.contains("@kai beta") && !tb.prompt.contains("@kai alpha"), "{}", tb.prompt);
+        assert_ne!(ta.member.seat().dir(&f.home), tb.member.seat().dir(&f.home));
+        // a third topic waits: two at once is this daemon's limit
+        let c = f.topic("gamma");
+        assert!(!has_room(&f.app, &f.app.db().member_at(Seat::new(f.kai.id, c)).unwrap()));
+
+        // mid-turn: only to the turn of the topic it was said in
+        f.post(BOSS, "@kai more on alpha", a, None);
+        assert!(ta.live.as_mut().unwrap().try_recv().unwrap().contains("more on alpha"));
+        assert!(tb.live.as_mut().unwrap().try_recv().is_err());
+
+        // `read` in one topic shows and marks that topic only
+        f.post("lead", "a note in alpha", a, Some(a));
+        f.post("lead", "a note in beta", b, Some(b));
+        let read = |topic| -> Vec<String> {
+            let (m, _) = f.app.read_unseen(Seat::new(f.kai.id, topic), 50).unwrap();
+            m.into_iter().map(|m| m.text).collect()
+        };
+        assert_eq!(read(a).last().unwrap(), "a note in alpha");
+        assert!(read(a).is_empty());
+        assert_eq!(read(b), ["a note in beta"]);
+
+        // one fails: what it had not read itself is pending again, the other's are done
+        f.post(BOSS, "@kai even more on alpha", a, None);
+        f.end(&tb, true);
+        f.end(&ta, false);
+        assert_eq!(f.pending(&f.kai, a), ["@kai even more on alpha"]);
+        assert!(f.pending(&f.kai, b).is_empty());
+        let status = |topic| f.app.db().member_at(Seat::new(f.kai.id, topic)).unwrap().status;
+        assert_eq!((status(a).as_str(), status(b).as_str(), status(0).as_str()), ("error", "idle", "idle"));
+        // the lead hears of it in that topic
+        assert_eq!(f.pending(&f.lead, a).len(), 1);
+        assert!(f.pending(&f.lead, 0).is_empty());
+        // tried again: with that message, once
+        f.app.retry(f.group.id, "kai", Some(a)).unwrap();
+        let again = f.start(&f.kai, a).unwrap();
+        assert_eq!(again.prompt.matches("► #").count(), 1, "{}", again.prompt);
+        f.end(&again, true);
+        assert!(f.pending(&f.kai, a).is_empty());
+    }
+
+    #[tokio::test]
+    async fn stopping_one_topic_leaves_the_other_running() {
+        let f = Forum::on("stop");
+        let (a, b) = (f.topic("alpha"), f.topic("beta"));
+        let (ta, tb) = (f.start(&f.kai, a).unwrap(), f.start(&f.kai, b).unwrap());
+        assert!(f.app.stop(f.kai.id, Some(a)));
+        let stopped = |t: &Turn| {
+            let stop = t.stop.clone();
+            async move { tokio::time::timeout(Duration::from_millis(50), stop.notified()).await.is_ok() }
+        };
+        assert!(stopped(&ta).await);
+        assert!(!stopped(&tb).await);
+        // an app that knows no topics stops all of them
+        assert!(f.app.stop(f.kai.id, None));
+        assert!(stopped(&ta).await && stopped(&tb).await);
+    }
+
+    /// A daemon handing over leaves one topic's turn to its successor; the other was cut off.
+    #[tokio::test]
+    async fn a_restart_keeps_each_topic_s_turn_apart() {
+        let f = Forum::on("restart");
+        let (a, b) = (f.topic("alpha"), f.topic("beta"));
+        let (ta, _tb) = (f.start(&f.kai, a).unwrap(), f.start(&f.kai, b).unwrap());
+        let db = f.app.db();
+        db.set_handoff(ta.run.id, &serde_json::json!({ "engine": { "session": "s" }, "read_upto": 0 })).unwrap();
+        db.recover_interrupted().unwrap();
+        let status = |topic| db.member_at(Seat::new(f.kai.id, topic)).unwrap().status;
+        assert_eq!((status(a).as_str(), status(b).as_str()), ("working", "error"));
+        let pending = |topic| db.pending(Seat::new(f.kai.id, topic)).unwrap().len();
+        assert_eq!((pending(a), pending(b)), (0, 1), "one goes on, the other is to be done again");
+        let left = db.take_handoffs().unwrap();
+        assert_eq!(left.iter().map(|(r, _)| r.seat()).collect::<Vec<_>>(), [Seat::new(f.kai.id, a)]);
+    }
+
+    /// The desk's lead and a topic's are two conversations of one member: each wakes the other,
+    /// and neither itself.
+    #[tokio::test]
+    async fn the_desk_and_a_topic_wake_each_other() {
+        let f = Forum::on("cross");
+        let a = f.topic("alpha");
+        let m = f.post("lead", "@lead please summarise", a, Some(0));
+        assert_eq!(f.pending(&f.lead, a), ["@lead please summarise"]);
+        assert!(f.pending(&f.lead, 0).is_empty());
+        // the answer goes back to the conversation that asked
+        let extra = MessageExtra { topic: a, from_topic: Some(a), reply_to: Some(m.id), ..Default::default() };
+        f.app.post(f.group.id, "lead", "here it is", &extra).unwrap();
+        assert_eq!(f.pending(&f.lead, 0), ["here it is"]);
+        assert_eq!(f.pending(&f.lead, a).len(), 1);
+        // talking in its own conversation wakes nobody
+        f.post("lead", "@lead to myself", a, Some(a));
+        assert_eq!(f.pending(&f.lead, a).len(), 1);
+    }
+
+    /// Filed while the desk's turn on it runs, and that turn fails: handled in the topic, once.
+    #[tokio::test]
+    async fn a_message_filed_by_a_turn_that_fails_is_handled_once() {
+        let f = Forum::on("file");
+        let a = f.topic("alpha");
+        let m = f.post(BOSS, "also do this for alpha", 0, None);
+        let desk = f.start(&f.lead, 0).unwrap();
+        f.app.forward(f.group.id, "lead", m.id, a).unwrap();
+        f.end(&desk, false);
+        assert!(f.pending(&f.lead, 0).is_empty(), "done at the desk though its turn failed");
+        assert_eq!(f.pending(&f.lead, a), ["also do this for alpha"]);
+        assert!(f.app.forward(f.group.id, "lead", m.id, a).is_err(), "filed there once");
+        assert!(f.app.forward(f.group.id, "kai", m.id, a).is_err(), "only the lead files");
+    }
+
+    #[tokio::test]
+    async fn decisions_stay_open_until_answered_and_through_the_switch() {
+        let f = Forum::new("asks");
+        let g = f.group.id;
+        let ask = |text: &str, topic: i64| {
+            let extra = MessageExtra { ask: true, topic, from_topic: Some(topic), ..Default::default() };
+            f.app.post(g, "lead", text, &extra).unwrap().id
+        };
+        let open = || -> Vec<String> { f.app.db().open_asks(g).unwrap().into_iter().map(|a| a.text).collect() };
+        let answered = ask("Old, answered?", 0);
+        let reply = |to: i64| MessageExtra { reply_to: Some(to), ..Default::default() };
+        f.app.post(g, BOSS, "yes", &reply(answered)).unwrap();
+        ask("Old, open?", 0);
+        assert_eq!(open(), ["Old, open?"]);
+
+        f.app.set_topics(g, true).unwrap();
+        assert_eq!(open(), ["Old, open?"], "asked again at the desk, not twice");
+        let a = f.topic("alpha");
+        let one = ask("Which one?", a);
+        ask("Which two?", a);
+        // said in the topic, about something else: nothing is answered by it
+        f.post(BOSS, "by the way, nice work", a, None);
+        assert_eq!(open().len(), 3);
+        f.app.post(g, BOSS, "the first", &reply(one)).unwrap();
+        assert_eq!(open(), ["Old, open?", "Which two?"]);
+        // answered in plain words: the lead closes it with what the boss said
+        let said = f.post(BOSS, "take B for the second", a, None);
+        let two = f.app.db().open_asks(g).unwrap()[1].id;
+        assert!(f.app.close_ask(g, "kai", two, said.id).is_err());
+        f.app.close_ask(g, "lead", two, said.id).unwrap();
+        assert_eq!(open(), ["Old, open?"]);
+
+        ask("Third?", a);
+        let before = open();
+        f.app.set_topics(g, false).unwrap();
+        assert_eq!(open(), before, "off");
+        f.app.set_topics(g, true).unwrap();
+        assert_eq!(open(), before, "on again");
+        f.app.set_topics(g, false).unwrap();
+        assert_eq!(open(), before, "off again");
+    }
+
+    /// Turned off while a topic still has something for a member: its own conversation gets it.
+    #[tokio::test]
+    async fn turning_it_off_hands_over_what_is_pending() {
+        let f = Forum::on("off");
+        let a = f.topic("alpha");
+        let t = f.start(&f.kai, a).unwrap();
+        assert!(f.app.set_topics(f.group.id, false).is_err(), "not while a turn runs");
+        f.end(&t, true);
+        f.post(BOSS, "@kai one more", a, None);
+        f.app.set_topics(f.group.id, false).unwrap();
+        assert_eq!(f.waiting(), [Seat::desk(f.kai.id)]);
+        assert_eq!(f.pending(&f.kai, 0), ["@kai one more"]);
+        let t = f.start(&f.kai, 0).unwrap();
+        assert!(!t.prompt.contains("This topic") && !t.prompt.contains("The desk"), "{}", t.prompt);
+    }
+
+    /// A group that never had forum mode: every conversation is the member's one, on its old row.
+    #[tokio::test]
+    async fn without_forum_mode_topics_do_not_exist() {
+        let f = Forum::new("none");
+        let g = f.group.id;
+        assert!(f.app.open_topic(g, "x", "y", &MessageExtra::default()).is_err());
+        let m = f.post(BOSS, "@kai hello", 7, None);
+        assert_eq!((m.topic, m.from_topic), (None, None));
+        assert_eq!(f.waiting(), [Seat::desk(f.kai.id)]);
+        let t = f.start(&f.kai, 0).unwrap();
+        assert!(t.recap.is_none() && !t.prompt.contains("The desk"));
+        assert_eq!(t.member.seat().dir(&f.home), f.home.join("members").join(f.kai.id.to_string()));
+        let own = f.app.db().seats(f.kai.id).unwrap();
+        assert_eq!(own.len(), 1);
+        // the lead's own name wakes nobody, as always
+        f.post("lead", "@lead hm", 0, Some(3));
+        assert!(f.pending(&f.lead, 0).is_empty());
+    }
 }
