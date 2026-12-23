@@ -5,12 +5,15 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
 #[cfg(not(windows))]
 use std::{
     io::{BufRead, BufReader},
     process::{Command, Stdio},
-    time::Duration,
 };
+use tokio::sync::Mutex;
+use tokio::time::Instant;
 
 #[cfg(not(windows))]
 use anyhow::{Context, Result, bail};
@@ -22,10 +25,28 @@ const SHELL_TIMEOUT: Duration = Duration::from_secs(8);
 #[cfg(not(windows))]
 const MARK: &str = "__QUATTRO_ENV__";
 
-/// Found out once.
-pub async fn user() -> &'static OsString {
-    static PATH: tokio::sync::OnceCell<OsString> = tokio::sync::OnceCell::const_new();
-    PATH.get_or_init(|| async { tokio::task::spawn_blocking(compute).await.unwrap_or_default() }).await
+/// A short grace period lets simultaneous engine checks share one shell or registry read.
+const FRESH: Duration = Duration::from_secs(10);
+
+pub async fn user(program: &str) -> OsString {
+    static PATH: Mutex<Option<(Instant, OsString)>> = Mutex::const_new(None);
+    user_path(&PATH, program, || async { tokio::task::spawn_blocking(compute).await.unwrap_or_default() }).await
+}
+
+async fn user_path(
+    cache: &Mutex<Option<(Instant, OsString)>>,
+    program: &str,
+    compute: impl AsyncFnOnce() -> OsString,
+) -> OsString {
+    let mut cached = cache.lock().await;
+    if let Some((at, path)) = &*cached
+        && (at.elapsed() < FRESH || find(program, path).is_some())
+    {
+        return path.clone();
+    }
+    let path = compute().await;
+    *cached = Some((Instant::now(), path.clone()));
+    path
 }
 
 /// Can take seconds: not on the async runtime.
@@ -34,8 +55,7 @@ fn compute() -> OsString {
     let home = dirs::home_dir();
     #[cfg(windows)]
     {
-        let extra: Vec<PathBuf> = home.iter().flat_map(|h| [h.join(".local").join("bin"), h.join("bin")]).collect();
-        merge(registry::path().as_deref(), current.as_deref(), &extra)
+        merge(registry::path().as_deref(), current.as_deref(), &windows_install_dirs(home.as_deref()))
     }
     #[cfg(not(windows))]
     {
@@ -73,20 +93,111 @@ fn merge(shell: Option<&OsStr>, current: Option<&OsStr>, extra: &[PathBuf]) -> O
 }
 
 /// Where CLIs are commonly installed on macOS and Linux, for when the login shell does not tell.
-#[cfg(not(windows))]
+#[cfg(any(not(windows), test))]
 fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> =
-        ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"]
-            .into_iter()
-            .map(PathBuf::from)
-            .collect();
+    let mut dirs: Vec<PathBuf> = [
+        "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
+        "/usr/local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+        "/opt/local/bin",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
     if let Some(home) = home {
         // ~/.local/bin: the codex, agy and claude installers; then npm, bun, volta, cargo
-        for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin", ".cargo/bin", "bin"] {
+        for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin", ".cargo/bin", "bin", ".claude/local"] {
+            dirs.push(home.join(d));
+        }
+        let env_dir = |key| std::env::var_os(key).map(PathBuf::from).filter(|dir| dir.is_absolute());
+        let data = env_dir("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
+        for root in env_dir("PNPM_HOME").into_iter().chain([home.join("Library/pnpm"), data.join("pnpm")]) {
+            dirs.extend([root.join("bin"), root]);
+        }
+        for root in env_dir("NVM_DIR")
+            .into_iter()
+            .chain(env_dir("XDG_CONFIG_HOME").map(|dir| dir.join("nvm")))
+            .chain([home.join(".nvm")])
+        {
+            version_bins(&mut dirs, &root.join("versions/node"), "bin");
+        }
+        for root in env_dir("FNM_DIR").into_iter().chain([
+            data.join("fnm"),
+            home.join(".fnm"),
+            home.join("Library/Application Support/fnm"),
+        ]) {
+            dirs.push(root.join("aliases/default/bin"));
+            version_bins(&mut dirs, &root.join("node-versions"), "installation/bin");
+        }
+        // Tool managers that put a launcher for every program in one folder
+        dirs.push(env_dir("MISE_DATA_DIR").unwrap_or_else(|| data.join("mise")).join("shims"));
+        dirs.push(env_dir("ASDF_DATA_DIR").unwrap_or_else(|| home.join(".asdf")).join("shims"));
+        dirs.push(env_dir("NODENV_ROOT").unwrap_or_else(|| home.join(".nodenv")).join("shims"));
+        dirs.push(env_dir("N_PREFIX").unwrap_or_else(|| home.join("n")).join("bin"));
+        for d in [
+            ".yarn/bin",
+            ".config/yarn/global/node_modules/.bin",
+            ".proto/shims",
+            ".proto/bin",
+            ".claude/local/node_modules/.bin",
+            ".nix-profile/bin",
+        ] {
             dirs.push(home.join(d));
         }
     }
+    dirs.extend(["/run/current-system/sw/bin", "/nix/var/nix/profiles/default/bin"].map(PathBuf::from));
     dirs
+}
+
+/// Where CLIs are commonly installed on Windows. Some managers only change the PowerShell profile, so
+/// the registry does not know their folders.
+#[cfg(windows)]
+fn windows_install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+    let env_dir = |key| std::env::var_os(key).map(PathBuf::from).filter(|dir| dir.is_absolute());
+    let mut dirs = Vec::new();
+    if let Some(home) = home {
+        let (local, roaming) = (home.join(r"AppData\Local"), home.join(r"AppData\Roaming"));
+        for d in [r".local\bin", "bin", r".bun\bin", r".cargo\bin", r".yarn\bin", r".proto\shims", r".proto\bin"] {
+            dirs.push(home.join(d));
+        }
+        dirs.push(home.join(r".claude\local"));
+        dirs.push(home.join(r".claude\local\node_modules\.bin"));
+        dirs.push(roaming.join("npm"));
+        dirs.push(local.join(r"Programs\OpenAI\Codex\bin"));
+        dirs.push(local.join(r"Microsoft\WinGet\Links"));
+        dirs.push(local.join(r"Yarn\bin"));
+        for root in env_dir("PNPM_HOME").into_iter().chain([local.join("pnpm")]) {
+            dirs.extend([root.join("bin"), root]);
+        }
+        dirs.push(env_dir("VOLTA_HOME").unwrap_or_else(|| local.join("Volta")).join("bin"));
+        dirs.push(env_dir("MISE_DATA_DIR").unwrap_or_else(|| local.join("mise")).join("shims"));
+        dirs.push(env_dir("SCOOP").unwrap_or_else(|| home.join("scoop")).join("shims"));
+        // No `bin` below a Node version on Windows
+        let fnm = env_dir("FNM_DIR").unwrap_or_else(|| roaming.join("fnm"));
+        dirs.push(fnm.join(r"aliases\default"));
+        version_bins(&mut dirs, &fnm.join("node-versions"), "installation");
+    }
+    dirs.extend(env_dir("NVM_SYMLINK"));
+    let programs = env_dir("ProgramFiles").unwrap_or_else(|| r"C:\Program Files".into());
+    dirs.extend([PathBuf::from(r"C:\nvm4w\nodejs"), programs.join("nodejs"), programs.join(r"WinGet\Links")]);
+    dirs.push(env_dir("ChocolateyInstall").unwrap_or_else(|| r"C:\ProgramData\chocolatey".into()).join("bin"));
+    dirs
+}
+
+/// Only inspect the version directories immediately below a manager's root, the newest version first.
+fn version_bins(dirs: &mut Vec<PathBuf>, versions: &Path, suffix: &str) {
+    let Ok(entries) = std::fs::read_dir(versions) else { return };
+    let version = |name: &OsStr| -> Vec<u32> {
+        name.to_string_lossy().trim_start_matches('v').split('.').map_while(|n| n.parse().ok()).collect()
+    };
+    let mut bins: Vec<_> = entries
+        .flatten()
+        .map(|entry| (version(&entry.file_name()), entry.path().join(suffix)))
+        .filter(|(_, bin)| bin.is_dir())
+        .collect();
+    bins.sort_by(|a, b| b.cmp(a));
+    dirs.extend(bins.into_iter().map(|(_, bin)| bin));
 }
 
 /// PATH as the user's interactive login shell sets it (`.zprofile`, `.zshrc`, `.bash_profile`, ...).
@@ -232,6 +343,84 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         assert_eq!(find("tool", dir.path().as_os_str()), Some(file));
         assert_eq!(find("other", dir.path().as_os_str()), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_missing_program_is_found_after_installation_in_a_new_path() {
+        let home = tempfile::tempdir().unwrap();
+        let original = home.path().join("old");
+        let installed = home.path().join("new");
+        let cache = Mutex::new(None);
+        let path = user_path(&cache, "codex", async || original.into_os_string()).await;
+        assert!(find("codex", &path).is_none());
+
+        std::fs::create_dir(&installed).unwrap();
+        let exe = installed.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
+        std::fs::write(&exe, "").unwrap();
+        tokio::time::advance(FRESH).await;
+        let path = user_path(&cache, "codex", async || installed.into_os_string()).await;
+        assert_eq!(find("codex", &path), Some(exe));
+        tokio::time::advance(FRESH).await;
+        assert_eq!(user_path(&cache, "codex", async || panic!("already on PATH")).await, path);
+    }
+
+    #[test]
+    fn unix_installs_are_found_without_a_shell_path() {
+        let home = tempfile::tempdir().unwrap();
+        for folder in [
+            ".nvm/versions/node/v22.1.0/bin",
+            "Library/Application Support/fnm/node-versions/v22.1.0/installation/bin",
+            "Library/pnpm",
+            "Library/pnpm/bin",
+            ".claude/local",
+            ".local/share/mise/shims",
+            ".asdf/shims",
+            ".yarn/bin",
+        ] {
+            let dir = home.path().join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            let tool = "quattro-install-path-test";
+            let exe = dir.join(tool).with_extension(if cfg!(windows) { "cmd" } else { "" });
+            std::fs::write(&exe, "").unwrap();
+            let path = merge(None, None, &install_dirs(Some(home.path())));
+            assert_eq!(find(tool, &path), Some(exe.clone()), "{folder}");
+            std::fs::remove_file(exe).unwrap();
+        }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_installs_are_found_without_the_registry() {
+        let home = tempfile::tempdir().unwrap();
+        for folder in [
+            "AppData/Roaming/npm",
+            "AppData/Roaming/fnm/aliases/default",
+            "AppData/Roaming/fnm/node-versions/v22.1.0/installation",
+            "AppData/Local/Programs/OpenAI/Codex/bin",
+            "AppData/Local/Microsoft/WinGet/Links",
+            "AppData/Local/pnpm",
+            "AppData/Local/pnpm/bin",
+            ".bun/bin",
+        ] {
+            let dir = home.path().join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            let exe = dir.join("quattro-install-path-test.cmd");
+            std::fs::write(&exe, "").unwrap();
+            let path = merge(None, None, &windows_install_dirs(Some(home.path())));
+            assert!(find("quattro-install-path-test", &path).is_some(), "{folder}");
+            std::fs::remove_file(exe).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_newest_node_version_comes_first() {
+        let root = tempfile::tempdir().unwrap();
+        for v in ["v9.11.2", "v22.1.0", "v22.10.0"] {
+            std::fs::create_dir_all(root.path().join(v).join("bin")).unwrap();
+        }
+        let mut dirs = Vec::new();
+        version_bins(&mut dirs, root.path(), "bin");
+        assert_eq!(dirs, ["v22.10.0", "v22.1.0", "v9.11.2"].map(|v| root.path().join(v).join("bin")));
     }
 
     /// Whatever rc files print around it is left out.
