@@ -520,8 +520,8 @@ test("core replacement with another token while working keeps rows, avoids bootE
   conn.watchPost(did!.id);
   await waitFor(() => store.getPostWorkIds(did!.id).length === 3);
 
-  // Swap from coreV1 to coreV2 (different port + token) with transient ensure_core failures in between.
-  transientFailures = 2;
+  // Swap from coreV1 to coreV2 (different port + token) with one transient ensure_core failure in between.
+  transientFailures = 1;
   activeCore = coreV2;
   coreV1.drop();
 
@@ -576,4 +576,62 @@ test("core replacement with another token while working keeps rows, avoids bootE
   expect(said).not.toBeNull();
   await waitFor(() => store2.getPendingComments(1).length === 0);
   expect([...store2.comment.values()].filter((c) => c.key === key)).toHaveLength(1);
+});
+
+test("exposes bootError on second consecutive resolveTarget failure after sync while keeping rows, then clears on recovery", async () => {
+  const core = await serve({ fixture: "home", pace: 40 });
+  cleanup.push(() => core.close());
+
+  let failCount = 0;
+  let attemptsAfterDrop = 0;
+  let dropStarted = false;
+  const seenStates: Array<{ state: string; bootError: string | null }> = [];
+
+  const store = new Store();
+  const unsub = store.subscribeStatus(() => {
+    const snap = store.getConnection();
+    seenStates.push({ state: snap.state, bootError: snap.bootError });
+  });
+  cleanup.push(unsub);
+
+  const conn = new Connection(store, {
+    resolveTarget: async () => {
+      if (dropStarted) {
+        attemptsAfterDrop += 1;
+        if (attemptsAfterDrop <= failCount) {
+          throw new Error(`core failed to start (#${attemptsAfterDrop})`);
+        }
+      }
+      return { url: core.url, token: core.token };
+    },
+    reconnectMs: 25,
+    noticeDelayMs: 500,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getProjectIds().length === 1);
+
+  const did = await conn.createPost(1, "拆成几件事来测换版本失败");
+  expect(did).not.toBeNull();
+  conn.watchPost(did!.id);
+  await waitFor(() => store.getPostWorkIds(did!.id).length === 3);
+
+  // Fail twice in a row after drop, then allow recovery on attempt 3.
+  failCount = 2;
+  dropStarted = true;
+  core.drop();
+
+  // First failure stays quiet; second failure exposes bootError while keeping rows and pieces on screen.
+  await waitFor(() => store.getConnection().bootError !== null);
+  expect(store.getConnection().state).toBe("offline");
+  expect(store.getConnection().bootError).toContain("#2");
+  expect(store.getPost(did!.id)).toBeDefined();
+  expect(store.getPostWorkIds(did!.id)).toHaveLength(3);
+  expect(seenStates.some((s) => s.state === "reconnecting" && s.bootError === null)).toBe(true);
+
+  // Once the core recovers on attempt 3, bootError clears and state returns to live.
+  await waitFor(() => store.getConnection().state === "live" && store.getConnection().bootError === null);
+  expect(store.getPostWorkIds(did!.id)).toHaveLength(3);
 });

@@ -126,6 +126,7 @@ export class Connection {
   private started = false;
   private hydrated = false;
   private reconnectAttempt = 0;
+  private targetFailures = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -185,6 +186,7 @@ export class Connection {
     if (this.closed) return;
     this.clearTimers();
     this.reconnectAttempt = 0;
+    this.targetFailures = 0;
     this.store.setConnection({ state: "connecting", bootError: null });
     void this.connect();
   }
@@ -345,14 +347,18 @@ export class Connection {
     let target: CoreTarget;
     try {
       target = await this.resolveTarget();
+      this.targetFailures = 0;
     } catch (err) {
       if (this.closed) return;
-      if (this.db !== null) {
-        // Already synced with rows on screen (e.g. core restarting or changing version): keep rows
-        // intact and show at most the single quiet reconnecting notice instead of a boot failure.
+      this.targetFailures += 1;
+      if (this.db !== null && this.targetFailures === 1) {
+        // First failure after already syncing (e.g. core restarting or changing version): keep rows
+        // intact and show at most the single quiet reconnecting notice.
         this.store.setConnection({ state: "reconnecting", bootError: null });
         this.armNoticeTimer();
       } else {
+        // Cold boot failure, or second consecutive failure when a replacement core won't start:
+        // expose the reason and Retry while keeping existing rows and pieces on screen.
         const msg = err instanceof Error ? err.message : String(err);
         this.store.setConnection({ state: "offline", showReconnecting: true, bootError: msg });
       }
@@ -368,6 +374,7 @@ export class Connection {
     socket.onopen = () => {
       if (this.closed || this.socket !== socket) return;
       this.reconnectAttempt = 0;
+      this.targetFailures = 0;
       if (this.noticeTimer !== null) {
         clearTimeout(this.noticeTimer);
         this.noticeTimer = null;

@@ -1,5 +1,5 @@
 import { type WorkState } from "@quattro/contract";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, writeDraft } from "./drafts.ts";
 import {
@@ -11,6 +11,7 @@ import {
   getOpenWorks,
   getRoute,
   getSavedScroll,
+  leavePost,
   openPost,
   openProject,
   parseRoute,
@@ -134,6 +135,58 @@ describe("route, jumps, and history state", () => {
 
     openPost(1, 6);
     expect(getSavedScroll(key1)).toBe(360);
+  });
+
+  it("leavePost uses history.back() when coming from that project's Home, else opens Home", () => {
+    const backSpy = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    try {
+      // Came from Home of project 1 -> leavePost(1) goes back so Home keeps its scroll.
+      openProject(1);
+      saveCurrentScroll(280);
+      openPost(1, 7);
+      const post7Key = getEntryKey();
+      const post7State = window.history.state as { qKey: string; prevHome?: number };
+      expect(post7State.prevHome).toBe(1);
+
+      leavePost(1);
+      expect(backSpy).toHaveBeenCalledTimes(1);
+
+      // Jumping to `#c12` inside the post pushes a non-Home predecessor; leavePost(1) pushes Home.
+      openPost(1, 7, 12);
+      leavePost(1);
+      expect(backSpy).toHaveBeenCalledTimes(1);
+      expect(getRoute()).toEqual({ page: "home", project: 1 });
+
+      // Returning via Back to post 7 still remembers prevHome=1 in its state.
+      window.history.replaceState(post7State, "", "/1/7");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: post7State }));
+      expect(getEntryKey()).toBe(post7Key);
+      leavePost(1);
+      expect(backSpy).toHaveBeenCalledTimes(2);
+
+      // Coming from another project's Home or direct entry opens project 1's Home instead of back().
+      openProject(2);
+      openPost(1, 8);
+      leavePost(1);
+      expect(backSpy).toHaveBeenCalledTimes(2);
+      expect(getRoute()).toEqual({ page: "home", project: 1 });
+
+      _resetRouteForTests({ page: "post", project: 1, postN: 9, comment: null });
+      leavePost(1);
+      expect(backSpy).toHaveBeenCalledTimes(2);
+      expect(getRoute()).toEqual({ page: "home", project: 1 });
+    } finally {
+      backSpy.mockRestore();
+    }
+  });
+
+  it("uses unique UUID history keys so reload never collides with pre-reload entries", () => {
+    const keyA = getEntryKey();
+    _resetRouteForTests({ page: "empty" });
+    const keyB = getEntryKey();
+    expect(keyA).not.toBe(keyB);
+    expect(keyA).not.toBe("e1");
+    expect(keyB).not.toBe("e1");
   });
 });
 

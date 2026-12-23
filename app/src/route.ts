@@ -13,6 +13,8 @@ export type OpenWorksUpdater = ReadonlySet<Id> | ((prev: ReadonlySet<Id> | undef
 
 interface HistoryEntryState {
   qKey: string;
+  /** Project id of the immediately preceding history entry when it was that project's Home page. */
+  prevHome?: Id;
 }
 
 const positiveInt = (s: string | undefined): number | null => {
@@ -60,16 +62,31 @@ function readStateKey(state: unknown): string | null {
   return null;
 }
 
+function readStatePrevHome(state: unknown): Id | undefined {
+  if (typeof state === "object" && state !== null && "prevHome" in state) {
+    const p = (state as Partial<HistoryEntryState>).prevHome;
+    if (typeof p === "number" && Number.isSafeInteger(p) && p > 0) return p;
+  }
+  return undefined;
+}
+
+function makeState(qKey: string, prevHome?: Id): HistoryEntryState {
+  return prevHome !== undefined ? { qKey, prevHome } : { qKey };
+}
+
 function readScrollerTop(): number | null {
   if (typeof document === "undefined") return null;
   const el = document.querySelector<HTMLElement>("[data-scroll]");
   return el ? el.scrollTop : null;
 }
 
-let nextKeySeq = 1;
-const allocKey = () => `e${nextKeySeq++}`;
+const allocKey = (): string =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `e-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const seenEntries = new Set<string>();
+const prevHomeByEntry = new Map<string, Id>();
 const scrollByEntry = new Map<string, number>();
 const openWorksByEntry = new Map<string, Map<Id, ReadonlySet<Id>>>();
 
@@ -83,14 +100,16 @@ let current: Route =
 let currentEntryKey: string = (() => {
   if (typeof window !== "undefined") {
     const existing = readStateKey(window.history.state);
+    const existingPrevHome = readStatePrevHome(window.history.state);
     if (existing) {
       seenEntries.add(existing);
+      if (existingPrevHome !== undefined) prevHomeByEntry.set(existing, existingPrevHome);
       return existing;
     }
     const key = allocKey();
     seenEntries.add(key);
     try {
-      window.history.replaceState({ qKey: key } satisfies HistoryEntryState, "", formatRoute(current));
+      window.history.replaceState(makeState(key), "", formatRoute(current));
     } catch {
       // ignore restricted history environments (e.g. opaque origins)
     }
@@ -127,18 +146,21 @@ function syncFromLocation() {
   if (typeof window === "undefined") return;
   const next = parseRoute(window.location.pathname, window.location.hash);
   const stateKey = readStateKey(window.history.state);
+  const statePrevHome = readStatePrevHome(window.history.state);
   const isKnown = stateKey !== null && seenEntries.has(stateKey);
 
   let nextEntryKey: string;
   let nextNavKind: NavKind;
   if (isKnown) {
     nextEntryKey = stateKey;
+    if (statePrevHome !== undefined) prevHomeByEntry.set(nextEntryKey, statePrevHome);
     nextNavKind = "pop";
   } else {
     nextEntryKey = stateKey ?? allocKey();
     seenEntries.add(nextEntryKey);
+    if (statePrevHome !== undefined) prevHomeByEntry.set(nextEntryKey, statePrevHome);
     try {
-      window.history.replaceState({ qKey: nextEntryKey } satisfies HistoryEntryState, "", formatRoute(next));
+      window.history.replaceState(makeState(nextEntryKey, statePrevHome), "", formatRoute(next));
     } catch {
       // ignore
     }
@@ -267,15 +289,17 @@ export function navigate(route: Route, options?: { replace?: boolean }): void {
     navKind = "replace";
     if (typeof window !== "undefined") {
       try {
-        window.history.replaceState({ qKey: currentEntryKey } satisfies HistoryEntryState, "", url);
+        window.history.replaceState(makeState(currentEntryKey, prevHomeByEntry.get(currentEntryKey)), "", url);
       } catch {
         // ignore
       }
     }
   } else {
     const prevKey = currentEntryKey;
+    const prevHome = current.page === "home" ? current.project : undefined;
     const nextKey = allocKey();
     seenEntries.add(nextKey);
+    if (prevHome !== undefined) prevHomeByEntry.set(nextKey, prevHome);
     // Jumping within the same post starts from what is currently open, while the old entry keeps its own snapshot.
     if (samePost(current, route)) {
       const prevOpen = openWorksByEntry.get(prevKey);
@@ -290,7 +314,7 @@ export function navigate(route: Route, options?: { replace?: boolean }): void {
     entryChanged = true;
     if (typeof window !== "undefined") {
       try {
-        window.history.pushState({ qKey: nextKey } satisfies HistoryEntryState, "", url);
+        window.history.pushState(makeState(nextKey, prevHome), "", url);
       } catch {
         // ignore
       }
@@ -321,6 +345,19 @@ export function openProject(project: Id, options?: { replace?: boolean }): void 
 
 export function openPost(project: Id, postN: number, comment: Id | null = null, options?: { replace?: boolean }): void {
   navigate({ page: "post", project, postN, comment }, options);
+}
+
+/** Leaves a post for its project's Home: uses `history.back()` when the previous entry is already
+ *  that project's Home (so Home keeps its scroll position), otherwise pushes Home. */
+export function leavePost(project: Id): void {
+  const prevHome =
+    prevHomeByEntry.get(currentEntryKey) ??
+    (typeof window !== "undefined" ? readStatePrevHome(window.history.state) : undefined);
+  if (prevHome === project && typeof window !== "undefined") {
+    goBack();
+    return;
+  }
+  openProject(project);
 }
 
 export function goBack(): void {
@@ -366,9 +403,9 @@ export function useOpenWorks(
 /** Resets in-memory route state for unit tests. */
 export function _resetRouteForTests(route: Route = { page: "empty" }): void {
   seenEntries.clear();
+  prevHomeByEntry.clear();
   scrollByEntry.clear();
   openWorksByEntry.clear();
-  nextKeySeq = 1;
   current = route;
   currentEntryKey = allocKey();
   seenEntries.add(currentEntryKey);
@@ -377,7 +414,7 @@ export function _resetRouteForTests(route: Route = { page: "empty" }): void {
   activeJumpSeq = jumpCounter;
   if (typeof window !== "undefined") {
     try {
-      window.history.replaceState({ qKey: currentEntryKey } satisfies HistoryEntryState, "", formatRoute(route));
+      window.history.replaceState(makeState(currentEntryKey), "", formatRoute(route));
     } catch {
       // ignore
     }
