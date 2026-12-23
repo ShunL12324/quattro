@@ -124,6 +124,7 @@ impl Pieces {
                 let tree = tree.filter(|_| piece.state == WorkState::Review).ok_or_else(|| {
                     let message = match piece.state {
                         WorkState::Done => "is done already",
+                        WorkState::Asking => "has a question open; wait for the answer, or withdraw it",
                         _ => "is not done: its owner has not said so yet",
                     };
                     refuse(Refusal::Conflict, format!("piece {} {message}", work.0))

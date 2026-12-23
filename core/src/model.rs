@@ -4,7 +4,7 @@ use std::path::Path;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
-use crate::contract::{Ms, PostState, SessionState};
+use crate::contract::{PostState, SessionState};
 
 /// How often a wake-up is tried before its session counts as failed.
 pub const TRIES: i64 = 2;
@@ -20,16 +20,39 @@ pub enum Who {
     Session(i64),
 }
 
-pub fn post_state(closed_at: Option<Ms>) -> PostState {
-    if closed_at.is_some() { PostState::Done } else { PostState::Doing }
+/// What a post's state comes from.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stands {
+    pub closed: bool,
+    /// A question waits for the boss.
+    pub asking: bool,
+    /// The boss stopped it.
+    pub stopped: bool,
+    pub running: bool,
+    /// Of the wake-ups that wait and may start; `None`: nothing waits.
+    pub fewest_tries: Option<i64>,
+    /// See [`MOST_TURNS`].
+    pub turns: i64,
 }
 
-/// `fewest_tries`: of the wake-ups that wait; `None`: nothing waits. `turns`: the post's, see [`MOST_TURNS`].
-pub fn session_state(running: bool, fewest_tries: Option<i64>, turns: i64) -> SessionState {
+/// An open post is `Doing` only while somebody is at it or will be by themselves.
+pub fn post_state(s: Stands) -> PostState {
+    let goes_on = s.running || s.fewest_tries.is_some_and(|n| n < TRIES) && s.turns < MOST_TURNS;
+    match s {
+        _ if s.asking => PostState::Asking,
+        _ if s.closed => PostState::Done,
+        _ if s.stopped || !goes_on => PostState::Halted,
+        _ => PostState::Doing,
+    }
+}
+
+/// `fewest_tries`: of the wake-ups that wait; `None`: nothing waits. `held`: the boss stopped what they are
+/// about. `turns`: the post's, see [`MOST_TURNS`].
+pub fn session_state(running: bool, fewest_tries: Option<i64>, held: bool, turns: i64) -> SessionState {
     match fewest_tries {
         _ if running => SessionState::Working,
         None => SessionState::Resting,
-        Some(n) if n < TRIES && turns >= MOST_TURNS => SessionState::Halted,
+        Some(n) if n < TRIES && (held || turns >= MOST_TURNS) => SessionState::Halted,
         Some(n) if n < TRIES => SessionState::Queued,
         Some(_) => SessionState::Failed,
     }
@@ -154,12 +177,25 @@ mod tests {
 
     #[test]
     fn states() {
-        assert_eq!(session_state(true, Some(0), 40), SessionState::Working);
-        assert_eq!(session_state(false, None, 40), SessionState::Resting);
-        assert_eq!(session_state(false, Some(1), 39), SessionState::Queued);
-        assert_eq!(session_state(false, Some(1), 40), SessionState::Halted);
-        assert_eq!(session_state(false, Some(2), 40), SessionState::Failed);
-        assert_eq!(post_state(Some(Ms(1))), PostState::Done);
+        assert_eq!(session_state(true, Some(0), true, 40), SessionState::Working);
+        assert_eq!(session_state(false, None, true, 40), SessionState::Resting);
+        assert_eq!(session_state(false, Some(1), false, 39), SessionState::Queued);
+        assert_eq!(session_state(false, Some(1), false, 40), SessionState::Halted);
+        assert_eq!(session_state(false, Some(1), true, 0), SessionState::Halted);
+        assert_eq!(session_state(false, Some(2), false, 40), SessionState::Failed);
+        let queued = Stands { fewest_tries: Some(1), turns: 39, ..Stands::default() };
+        for (stands, state) in [
+            (Stands::default(), PostState::Halted),
+            (queued, PostState::Doing),
+            (Stands { turns: 40, ..queued }, PostState::Halted),
+            (Stands { turns: 40, running: true, ..queued }, PostState::Doing),
+            (Stands { fewest_tries: Some(2), ..queued }, PostState::Halted),
+            (Stands { stopped: true, running: true, ..queued }, PostState::Halted),
+            (Stands { asking: true, stopped: true, ..queued }, PostState::Asking),
+            (Stands { closed: true, ..queued }, PostState::Done),
+        ] {
+            assert_eq!(post_state(stands), state, "{stands:?}");
+        }
     }
 
     #[test]

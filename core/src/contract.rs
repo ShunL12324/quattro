@@ -90,6 +90,8 @@ pub struct Post {
     /// The post it was joined to: that one goes on with it, this one is done.
     pub joined: Option<Id>,
     pub state: PostState,
+    /// Why its last turn failed, when it is `halted` over that; for the boss.
+    pub error: Option<String>,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
     /// What tells the boss most, in one line of plain text: the question that waits for them, else the newest

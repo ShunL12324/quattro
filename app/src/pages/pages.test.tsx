@@ -73,6 +73,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         joined: null,
         news: false,
         seen_at: null,
+        error: null,
         created_at: now,
         active_at: now,
       };
@@ -184,6 +185,7 @@ describe("Home and Post pages", () => {
         joined: null,
         news: false,
         seen_at: null,
+        error: null,
         created_at: 1797900000000 - i * 60000,
         active_at: 1797900000000 - i * 60000,
       });

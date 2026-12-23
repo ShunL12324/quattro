@@ -1,4 +1,4 @@
-//! The core over HTTP, as contract/README.md says; `/hook`, `/read` and `/folder` are for its
+//! The core over HTTP, as contract/README.md says; `/hook`, `/read`, `/folder` and `/number` are for its
 //! own sessions.
 
 use std::collections::HashMap;
@@ -17,6 +17,7 @@ use crate::contract::*;
 use crate::core::Core;
 use crate::flow::{self, Error, refuse};
 use crate::model::Who;
+use crate::store::SessionInfo;
 use crate::{file, log, run};
 
 type App = State<Arc<Core>>;
@@ -35,6 +36,7 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/hook", post(hook))
         .route("/read", post(read))
         .route("/folder", post(folder))
+        .route("/number", post(number))
         .fallback(async || refuse(Refusal::NotFound, "nothing here"))
         // any page may ask: the token is what protects it
         .layer(CorsLayer::permissive())
@@ -193,6 +195,18 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
         if matches!(does, Some("branch" | "done")) && !fields.contains_key("work") {
             fields.insert("work".into(), its_piece(&core, id)?.into());
         }
+        let does = fields.get("do").and_then(|d| d.as_str());
+        if does == Some("post") {
+            let project = core.store.write(|tx| tx.post(session.post))?.map(|p| p.project);
+            fields.insert("project".into(), serde_json::to_value(project).map_err(bad)?);
+            let from = serde_json::json!({ "post": session.post, "comment": fields.remove("from") });
+            fields.entry("origin").or_insert(from);
+        }
+        // (members call a post by its number)
+        if let Some(n) = fields.get("into").and_then(|n| n.as_str()) {
+            let into = called(&core, &session, n)?.id;
+            fields.insert("into".into(), into.0.into());
+        }
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
     let did = match request.act {
@@ -215,6 +229,26 @@ async fn folder(State(core): App, headers: HeaderMap) -> Answer {
     let work = its_piece(&core, member(&core, &headers)?)?;
     let folder = core.store.write(|tx| tx.tree(work))?.and_then(|t| t.folder);
     Ok(folder.ok_or_else(|| refuse(Refusal::NotFound, "the piece has no folder"))?.into_response())
+}
+
+/// The project's post that a member calls `#N`.
+fn called(core: &Core, session: &SessionInfo, name: &str) -> Result<Post, Error> {
+    let nothing = || refuse(Refusal::NotFound, format!("no post {name} in this project"));
+    let n = name.trim().trim_start_matches('#').parse().map_err(|_| nothing())?;
+    core.store
+        .write(|tx| match tx.post(session.post)? {
+            Some(mine) => tx.post_called(mine.project.0, n),
+            None => Ok(None),
+        })?
+        .ok_or_else(nothing)
+}
+
+/// How people call the post with an id.
+async fn number(State(core): App, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Answer {
+    member(&core, &headers)?;
+    let id = q.get("post").and_then(|p| p.parse().ok()).unwrap_or(0);
+    let post = core.store.write(|tx| tx.post(id))?.ok_or_else(|| refuse(Refusal::NotFound, format!("no post {id}")))?;
+    Ok(format!("#{}", post.n).into_response())
 }
 
 /// The app asks whether the core is there.
@@ -243,13 +277,20 @@ async fn hook(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
 }
 
 /// `quattro read`: the post as text; what waited for the session is its run's from now on, and done
-/// only when that run ends well.
-async fn read(State(core): App, headers: HeaderMap) -> Answer {
+/// only when that run ends well. `post`: another one, by its number.
+async fn read(State(core): App, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Answer {
     let session = member(&core, &headers)?;
+    let other = match (q.get("post"), core.store.write(|tx| tx.session(session))?) {
+        (Some(n), Some(info)) => Some(called(&core, &info, n)?.id.0).filter(|id| *id != info.post),
+        _ => None,
+    };
     let text = core.store.write(|tx| -> anyhow::Result<_> {
         let info = tx.session(session)?.ok_or_else(|| anyhow::anyhow!("this session is over"))?;
-        flow::take(tx, session)?;
-        Ok(file::tell(tx, &core.home, run::thread(tx, &info, None)?.whole())?)
+        if other.is_none() {
+            flow::take(tx, session)?;
+        }
+        let text = run::thread(tx, other.unwrap_or(info.post), &info, None)?.whole();
+        Ok(file::tell(tx, &core.home, text)?)
     });
     Ok(text.map_err(Error::Broken)?.into_response())
 }

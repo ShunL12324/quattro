@@ -231,8 +231,8 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 
 ### The pages with questions and other posts
 
-- Home: 等你 (`asking`, `halted`), 进行中, 已解决. `news` marks a row. A `halted` row says why: the failed session's error
-  if there is one, else that it stopped and goes on when the boss writes.
+- Home: 等你 (`asking`, `halted`), 进行中, 已解决. `news` marks a row. A `halted` row says why: its
+  `error` if there is one, else that it stopped and goes on when the boss writes.
 - The rail counts, for each project, what waits for the boss; no number when nothing does. Posts at work are not counted.
 - Searching replaces the lists by `Hit` lines while there are words in the field.
 - Below a comment that is an open question: `Ask`. Its writer answers it; an option is one click, without a second one.
