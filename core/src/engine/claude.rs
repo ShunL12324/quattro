@@ -497,6 +497,9 @@ impl Followed<'_> {
         if let Some(says) = self.seen.says.take() {
             report(Report::Says(says));
         }
+        for ran in self.seen.ran.drain(..) {
+            report(Report::Ran(ran));
+        }
         let used = self.seen.used();
         if used != self.used {
             self.used = used;

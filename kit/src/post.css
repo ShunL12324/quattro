@@ -98,6 +98,58 @@
   color: var(--amber);
 }
 
+.usage-total {
+  display: grid;
+  gap: var(--u2);
+  margin-bottom: var(--u4);
+}
+
+.usage-total b {
+  font: var(--byline);
+  color: var(--ink);
+}
+
+.usage-total small {
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.usage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--u1) var(--u4);
+  padding-block: var(--u2);
+  font: var(--label);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage meter {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  border: 0;
+  border-radius: var(--r1);
+  background: var(--edge);
+}
+
+.usage meter::-webkit-meter-inner-element {
+  display: block;
+}
+
+.usage meter::-webkit-meter-bar {
+  height: 2px;
+  border: 0;
+  border-radius: var(--r1);
+  background: var(--edge);
+}
+
+.usage meter::-webkit-meter-optimum-value {
+  border-radius: var(--r1);
+  background: var(--wire);
+}
+
 /* The plate bevel is a one-pixel mask, independent of the reply tree's depth. */
 .tree,
 .replies {

@@ -486,6 +486,7 @@ mod tests {
                 work: vec![],
                 created_at: Ms(0),
                 active_at: Ms(0),
+                done_at: None,
             },
             comments: vec![comment(3, None, Some(7), "8000", None), comment(4, Some(3), None, "And a title?", None)],
             works: vec![],
@@ -522,6 +523,8 @@ mod tests {
             state,
             stopped: false,
             result: None,
+            done_at: None,
+            dropped: false,
             last: None,
             branch: None,
         };

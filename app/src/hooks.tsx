@@ -368,11 +368,11 @@ function isWindowActive(): boolean {
 
 /**
  * Sends `seen` when `postId` is on screen and the window has focus — once on opening, again when
- * `news` turns true there, and when focus returns. Returns the `seen_at` the post had when opened
+ * `news` turns true there, when focus returns, and on leaving, for what came while the boss watched. Returns the `seen_at` the post had when opened
  * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left.
  */
 export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
-  const { connection } = useRuntime();
+  const { connection, store } = useRuntime();
   const post = usePost(postId);
   const connState = useConnection().state;
 
@@ -395,10 +395,22 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   const sentOpenForRef = useRef<Id | null>(null);
   const sentNewsRevRef = useRef<number>(-1);
 
+  // The post's row as it was when the boss was last known to look at it.
+  const seenAt = post?.seen_at;
+  const lookedRevRef = useRef<number>(-1);
+  useEffect(() => {
+    lookedRevRef.current = store.getPost(postId)?.rev ?? -1;
+  }, [postId, seenAt, store]);
+
   useEffect(() => {
     sentOpenForRef.current = null;
     sentNewsRevRef.current = -1;
-  }, [postId]);
+    return () => {
+      const left = store.getPost(postId);
+      if (!left || sentOpenForRef.current !== left.id || left.rev === lookedRevRef.current) return;
+      if (isWindowActive()) void connection.seen(left.id);
+    };
+  }, [connection, postId, store]);
 
   useEffect(() => {
     if (postId === null || !post || connState !== "live") return;
@@ -407,12 +419,14 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
       if (!isWindowActive()) return;
       if (sentOpenForRef.current !== post.id) {
         sentOpenForRef.current = post.id;
+        lookedRevRef.current = post.rev;
         if (post.news) sentNewsRevRef.current = post.rev;
         void connection.seen(post.id);
         return;
       }
       if (post.news && sentNewsRevRef.current !== post.rev) {
         sentNewsRevRef.current = post.rev;
+        lookedRevRef.current = post.rev;
         void connection.seen(post.id);
       }
     };
@@ -427,6 +441,21 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   }, [connection, connState, post, postId]);
 
   return openedSeenAt;
+}
+
+/**
+ * The time the boss was away from the post when they opened it: after `from` (`null`: never here before), up to
+ * `to`, when the core heard that they looked (`null`: it has not yet). By the core's clock both, as the rows are.
+ */
+export function useAway(postId: Id | null, openedSeenAt: Ms | null | undefined): { from: Ms | null; to: Ms | null } {
+  const seenAt = usePost(postId)?.seen_at ?? null;
+  const [back, setBack] = useState<{ postId: Id; at: Ms } | null>(null);
+  const at = back !== null && back.postId === postId ? back.at : null;
+  if (at === null && postId !== null && openedSeenAt !== undefined && seenAt !== null && seenAt !== openedSeenAt) {
+    setBack({ postId, at: seenAt });
+  }
+  const from = openedSeenAt ?? null;
+  return useMemo(() => ({ from, to: at }), [from, at]);
 }
 
 // ---------------------------------------------------------------- comments, pieces of work, questions & sessions
@@ -550,6 +579,36 @@ export function useSession(id: Id): Session | undefined {
     useCallback((cb) => store.subscribeRow("session", id, cb), [store, id]),
     () => store.getSession(id),
     () => store.getSession(id),
+  );
+}
+
+/** The post's comments, whole; for one, use `useComment`. */
+export function usePostComments(postId: Id | null): readonly Comment[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`comments:${postId}`, cb)), [store, postId]),
+    () => store.getPostComments(postId),
+    () => store.getPostComments(postId),
+  );
+}
+
+/** The post's pieces of work as they stand; for one, use `useWork`. */
+export function usePostWorks(postId: Id | null): readonly Work[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`workRows:${postId}`, cb)), [store, postId]),
+    () => store.getPostWorks(postId),
+    () => store.getPostWorks(postId),
+  );
+}
+
+/** The post's sessions as they stand; for one, use `useSession`. */
+export function usePostSessions(postId: Id | null): readonly Session[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`sessions:${postId}`, cb)), [store, postId]),
+    () => store.getPostSessions(postId),
+    () => store.getPostSessions(postId),
   );
 }
 

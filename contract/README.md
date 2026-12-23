@@ -163,8 +163,14 @@ What makes one project's threads fork without end is that something else comes u
   comment. `resume` is also the way to try again after a failure. Both can take one piece alone; it is `stopped`
   meanwhile.
 - `news` and `seen_at` are for coming back. The app sends `seen` when a post is on the screen and the window has the
-  focus, once on opening and again when `news` turns true there. It keeps the `seen_at` it found on opening: members'
-  comments after it are `fresh` until the post is left.
+  focus, once on opening, again when `news` turns true there, and on leaving if something came meanwhile. It keeps the
+  `seen_at` it found on opening: members' comments after it are `fresh` until the post is left.
+- `done_at` of a post and of a piece, `Branch.paths` and `Session.changed` are for telling what happened meanwhile. Data
+  from before version 8 has no names of files: `paths` is empty there while `files` is not, and nothing is guessed.
+- `Session.changed` holds what a member committed right in the project's folder. The boss and other posts commit there
+  too, so a commit counts only if the folder's reflog has it from while the member ran a command, and that command or
+  its answer names it (its message or its hash). A commit that cannot be told apart is left out. Read from Claude
+  Code's transcript, the engine of every moderator; the other engines tell nothing.
 
 ## Files
 
@@ -205,14 +211,15 @@ The session token says who and in which post; the running turn says about which 
 
 Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be built on it the same day.
 
-| File           | Parts                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `avatar.tsx`   | `Avatar`, `Face`, `Light`, `forms`                                                    |
-| `controls.tsx` | `Button`, `Tool`, `Writer`                                                            |
-| `frame.tsx`    | `Frame`, `RailGroup`, `RailRow`, `Page`, `Empty`                                      |
-| `home.tsx`     | `Home`, `PostGroup`, `PostRow`                                                        |
-| `work.tsx`     | `Work`, `Beads`, `Step`, `Change`, `Stage`                                            |
-| `post.tsx`     | `PostLayout`, `PostHead`, `Prose`, `Mention`, `Tree`, `Said`, `SideSection`, `Person` |
+| File           | Parts                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `avatar.tsx`   | `Avatar`, `Face`, `Light`, `forms`                                                                           |
+| `controls.tsx` | `Button`, `Tool`, `Writer`                                                                                   |
+| `frame.tsx`    | `Frame`, `RailGroup`, `RailRow`, `Page`, `Empty`                                                             |
+| `home.tsx`     | `Home`, `PostGroup`, `PostRow`                                                                               |
+| `work.tsx`     | `Work`, `Beads`, `Step`, `Change`, `Stage`                                                                   |
+| `away.tsx`     | `Away`, `AwayItem`                                                                                           |
+| `post.tsx`     | `PostLayout`, `PostHead`, `Prose`, `Mention`, `Tree`, `Said`, `SideSection`, `Usage`, `UsageTotal`, `Person` |
 
 - Parts hold no text of their own: every word is a prop, from `app/src/text.ts`.
 - Pages set no `style` or `className` and bring no CSS (`pnpm check` refuses it). If a page needs something, it is a
@@ -233,8 +240,14 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - When a post is opened, a piece is folded, unless the address points into it, or it is the only one not done, or it is
   not done and the boss wrote in it. After that only a click or a jump changes it; nothing folds by itself.
 - `line`: the `result` if there is one; for `waiting`, the titles it waits for; else `last`.
-- Beside the post: the people, then a `Step` for each piece, then one `Change` with the sum over all branches. The
-  last two are left out when there is nothing to show.
+- Beside the post: the people, then a `Step` for each piece, one `Change` with the sum over all branches, and what it
+  used. The last three are left out when there is nothing to show.
+- Above the post, `Away`: what came between the `seen_at` found on opening and the one the core then set (what comes
+  later, the boss sees come). It is there only when something is new, by the rule for `fresh`. First what waits for the
+  boss, also from before; then what was done, with the names of the files (in the project once the post is
+  solved); then how many replies. Folding it is the boss's; left and opened again, the post does not show it again.
+- Beside the post, `Usage`: `input` and `output` together, for the post and for each member. `cached` is the most by
+  far and the cheapest, so it is told apart from the sum. No share of a plan: nothing here knows it.
 - `PostHead` gets no `title` while the text begins with it (the core calls a new post by its first line).
 
 ### The pages with questions and other posts

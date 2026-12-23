@@ -24,7 +24,11 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   // ---------------------------------------------------------------- rows
   const nextId = (table) => Math.max(0, ...rows[table].map((r) => r.id)) + 1;
   const find = (table, id) => rows[table].find((r) => r.id === id) ?? refuse("not_found", `no ${table} ${id}`);
-  const touch = (row, change = {}) => Object.assign(row, change, { rev: ++rev });
+  const touch = (row, change = {}) => {
+    const done = rows.post.includes(row) && change.state === "done";
+    if (rows.post.includes(row) && "state" in change) row.done_at = done ? (row.done_at ?? Date.now()) : null;
+    return Object.assign(row, change, { rev: ++rev });
+  };
   const insert = (table, row) => {
     rows[table].push(touch({ id: nextId(table), rev: 0, ...row }));
     return rows[table].at(-1);
@@ -88,6 +92,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       work: null,
       error: null,
       tokens: { input: 0, cached: 0, output: 0 },
+      changed: [],
     });
   function moderate(post, parent, first) {
     const session = sessionOf(post, post.moderator);
@@ -164,6 +169,8 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         state: after.length ? "waiting" : "doing",
         stopped: false,
         result: null,
+        done_at: null,
+        dropped: false,
         branch: null,
       });
       works.push(rows.work.at(-1));
@@ -177,7 +184,9 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
     };
     const report = (work, body, n) => {
       comment(post, work.owner, work.id, body);
-      const branch = { name: `post-${post.n}/${work.id}`, into: "master", files: n, added: 40 * n, removed: 7 * n };
+      const paths = Array.from({ length: n }, (_, i) => `src/part-${work.id}/file-${i + 1}.ts`);
+      const lines = { files: n, added: 40 * n, removed: 7 * n };
+      const branch = { name: `post-${post.n}/${work.id}`, into: "master", ...lines, paths };
       touch(work, {
         last: { by: work.owner, text: body },
         branch: { ...branch, folder: `C:/work/${work.id}`, merged: false },
@@ -200,17 +209,25 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         4,
         () => (
           report(works[0], "后台改好了，测试通过。", 3),
-          touch(works[0], { state: "review", result: "后台改好了" })
+          touch(works[0], { state: "review", result: "后台改好了", done_at: Date.now() })
         ),
       ],
       [4, () => run(works[0].owner, null, null)],
       [5, () => (report(works[1], "界面还差一处对齐。", 2), run(works[1].owner, works[1], "正在对齐"))],
-      [6, () => touch(works[0], { state: "done", branch: { ...works[0].branch, folder: null, merged: true } })],
+      [
+        6,
+        () =>
+          touch(works[0], {
+            state: "done",
+            done_at: Date.now(),
+            branch: { ...works[0].branch, folder: null, merged: true },
+          }),
+      ],
       [
         7,
         () => {
           const branch = { ...works[1].branch, folder: null, merged: true };
-          touch(works[1], { state: "done", result: "界面改好了", branch });
+          touch(works[1], { state: "done", result: "界面改好了", done_at: Date.now(), branch });
           touch(works[2], { state: "doing" });
           run(works[1].owner, null, null);
           run(works[2].owner, works[2], "正在从头走一遍");
@@ -220,7 +237,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         9,
         () => {
           comment(post, works[2].owner, works[2].id, "走了一遍，没有问题。");
-          touch(works[2], { state: "done", result: "走了一遍，没有问题" });
+          touch(works[2], { state: "done", result: "走了一遍，没有问题", done_at: Date.now() });
           run(works[2].owner, null, null);
           touch(post, { ...stand(), state: "done", result: "两部分都做完并验收了" });
         },
@@ -277,6 +294,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         work: [],
         created_at: at,
         active_at: at,
+        done_at: null,
       });
       moderate(post, null, true);
       return post;

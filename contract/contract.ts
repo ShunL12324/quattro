@@ -115,7 +115,11 @@ work: Array<WorkState>, created_at: Ms,
 /**
  * When something last happened in it: lists sort by this.
  */
-active_at: Ms, };
+active_at: Ms, 
+/**
+ * When it was solved or joined to another; `null`: it is open.
+ */
+done_at: Ms | null, };
 
 /**
  * Worked out by the core, never stored.
@@ -181,6 +185,14 @@ stopped: boolean,
  */
 result: string | null, 
 /**
+ * When it ended; in `review`, when its owner said that it is done. `null`: neither yet.
+ */
+done_at: Ms | null, 
+/**
+ * It ended without its owner's word: nothing of it came in.
+ */
+dropped: boolean, 
+/**
  * The newest comment below it, in one line of plain text.
  */
 last: Line | null, 
@@ -206,6 +218,11 @@ into: string,
  * What it changes against that one, as of its owner's last turn (or its merge).
  */
 files: number, added: number, removed: number, 
+/**
+ * The names of those files, from the top of the repository; the first 200. Empty while `files` is not:
+ * measured before names were kept.
+ */
+paths: Array<string>, 
 /**
  * The working folder its owner changes files in; `null`: gone, as the piece is done.
  */
@@ -258,7 +275,18 @@ error: string | null,
 /**
  * What all its turns in this post used.
  */
-tokens: Tokens, };
+tokens: Tokens, 
+/**
+ * Files it committed right in the project's folder (a moderator does small things without a piece of
+ * work), each with its last commit, in the order of those; the last 200. Only what is known to be its own.
+ */
+changed: Array<Changed>, };
+
+export type Changed = { 
+/**
+ * From the top of the repository.
+ */
+path: string, at: Ms, };
 
 /**
  * Worked out by the core, never stored.

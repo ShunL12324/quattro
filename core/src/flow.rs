@@ -1299,6 +1299,7 @@ mod tests {
         s.done(first, true);
         let w = s.work(first);
         assert_eq!((w.state, w.result.as_deref()), (WorkState::Review, Some("It works")));
+        assert!(w.done_at.is_some());
         s.end(&kai, None);
         assert_eq!(s.waiting(), [is("vic", Why::Done, Some(first))]);
         // not while a piece is open

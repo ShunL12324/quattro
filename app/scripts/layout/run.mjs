@@ -80,6 +80,8 @@ async function startBigCore(mode) {
         after: [],
         state: w === 0 ? "doing" : "done",
         result: w === 0 ? null : `第 ${w + 1} 件事已完成`,
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       });
