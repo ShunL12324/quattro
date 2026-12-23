@@ -9,6 +9,7 @@ import { Connection } from "../connection.ts";
 import { clearDraft, postDraftKey, replyDraftKey, startDraftKey } from "../drafts.ts";
 import { bossFace, getText, openPost, RuntimeProvider, Store } from "../hooks.tsx";
 import { _resetRouteForTests } from "../route.ts";
+import { Composer } from "./Composer.tsx";
 import { retryWhy } from "./format.ts";
 import { _resetHomeSearchForTests, Home } from "./Home.tsx";
 import { Post } from "./Post.tsx";
@@ -387,6 +388,40 @@ describe("Home and Post pages (Step 3)", () => {
     });
     host.remove();
   });
+
+  it.each([
+    ["MacIntel", true],
+    ["Win32", false],
+  ] as const)(
+    "closes the reply on Escape on %s and consumes the Mac fullscreen shortcut",
+    async (platform, consumesEscape) => {
+      const os = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      vi.stubGlobal("__TAURI_INTERNALS__", {});
+      try {
+        const close = vi.fn();
+        await act(async () => {
+          root.render(
+            <Composer
+              kind="reply"
+              draftKey={null}
+              placeholder="Reply"
+              sendLabel="Send"
+              onSubmit={async () => {}}
+              onEscape={close}
+              t={getText()}
+            />,
+          );
+        });
+        const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+        host.querySelector("textarea")!.dispatchEvent(key);
+        expect(close).toHaveBeenCalledOnce();
+        expect(key.defaultPrevented).toBe(consumesEscape);
+      } finally {
+        os.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it("renders Home four groups (等你 on top with asking + halted, 有新的, 进行中, 已解决), counts of new comments, beads, halted reason, and search Hits", async () => {
     const store = new Store();

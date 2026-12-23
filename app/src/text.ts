@@ -16,6 +16,28 @@ export interface Text {
     members: string;
     settings: string;
   };
+  menu: {
+    file: string;
+    edit: string;
+    view: string;
+    window: string;
+    help: string;
+    about: string;
+    services: string;
+    hide: string;
+    hideOthers: string;
+    quit: string;
+    newPost: string;
+    back: string;
+    undo: string;
+    redo: string;
+    cut: string;
+    copy: string;
+    paste: string;
+    selectAll: string;
+    fullscreen: string;
+    closeWindow: string;
+  };
   window: {
     minimize: string;
     maximize: string;
@@ -361,6 +383,28 @@ const ZH: Text = {
     members: "成员",
     settings: "设置",
   },
+  menu: {
+    file: "文件",
+    edit: "编辑",
+    view: "显示",
+    window: "窗口",
+    help: "帮助",
+    about: "关于 Quattro Next",
+    services: "服务",
+    hide: "隐藏 Quattro Next",
+    hideOthers: "隐藏其他应用",
+    quit: "退出 Quattro Next",
+    newPost: "发帖",
+    back: "返回",
+    undo: "撤销",
+    redo: "重做",
+    cut: "剪切",
+    copy: "复制",
+    paste: "粘贴",
+    selectAll: "全选",
+    fullscreen: "切换全屏",
+    closeWindow: "关闭窗口",
+  },
   window: {
     minimize: "最小化",
     maximize: "最大化",
@@ -553,6 +597,28 @@ const EN: Text = {
     emptyProjects: "No projects yet",
     members: "Members",
     settings: "Settings",
+  },
+  menu: {
+    file: "File",
+    edit: "Edit",
+    view: "View",
+    window: "Window",
+    help: "Help",
+    about: "About Quattro Next",
+    services: "Services",
+    hide: "Hide Quattro Next",
+    hideOthers: "Hide Others",
+    quit: "Quit Quattro Next",
+    newPost: "New Post",
+    back: "Back",
+    undo: "Undo",
+    redo: "Redo",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    selectAll: "Select All",
+    fullscreen: "Toggle Full Screen",
+    closeWindow: "Close Window",
   },
   window: {
     minimize: "Minimize",
