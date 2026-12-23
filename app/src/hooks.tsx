@@ -616,7 +616,10 @@ let nextAttachmentSeq = 1;
  * - Otherwise uploads each file with `POST /file` (up to 100 MB) and exposes `files` matching
  *   `Writer`'s `files` prop plus `takeUploaded()` for composing the sent Markdown body.
  */
-export function useAttachments(onInsertPaths: (text: string) => void) {
+export function useAttachments(
+  onInsertPaths: (text: string) => void,
+  readClipboardFiles: () => Promise<string[]> = clipboardFiles,
+) {
   const { connection } = useRuntime();
   const t = useText();
   const [items, setItems] = useState<StagedAttachment[]>([]);
@@ -680,7 +683,7 @@ export function useAttachments(onInsertPaths: (text: string) => void) {
   const onFiles = useCallback(
     (incoming: File[], from: FileSource) => {
       if (from === "paste") {
-        void clipboardFiles().then((paths) => {
+        void readClipboardFiles().then((paths) => {
           if (paths.length > 0) {
             insertRef.current(pathsText(paths));
             return;
@@ -691,7 +694,7 @@ export function useAttachments(onInsertPaths: (text: string) => void) {
       }
       if (incoming.length > 0) void uploadBatch(incoming);
     },
-    [uploadBatch],
+    [readClipboardFiles, uploadBatch],
   );
 
   const takeUploaded = useCallback((): Array<{ id: Id; name: string }> => {
