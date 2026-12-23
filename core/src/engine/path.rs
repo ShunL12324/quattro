@@ -1,17 +1,16 @@
 //! Where the engines' programs are. An app started from Finder or the Dock has a minimal PATH, not the
 //! one the user's terminal has, so on Unix the user's login shell is asked for its PATH; on Windows the
 //! registry is read (the core's own PATH may be older than an install). Then come the core's own
-//! entries and the folders installers use.
+//! entries and the folders installers use. On macOS the same query supplies engine credentials and proxies.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[cfg(any(not(windows), test))]
+use std::{io::BufRead, process::Command};
 #[cfg(not(windows))]
-use std::{
-    io::{BufRead, BufReader},
-    process::{Command, Stdio},
-};
+use std::{io::BufReader, process::Stdio};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
@@ -22,45 +21,83 @@ use anyhow::{Context, Result, bail};
 #[cfg(not(windows))]
 const SHELL_TIMEOUT: Duration = Duration::from_secs(8);
 /// Brackets the shell's output we read, so whatever its rc files print is skipped.
-#[cfg(not(windows))]
+#[cfg(any(not(windows), test))]
 const MARK: &str = "__QUATTRO_ENV__";
 
 /// A short grace period lets simultaneous engine checks share one shell or registry read.
 const FRESH: Duration = Duration::from_secs(10);
 
-pub async fn user(program: &str) -> OsString {
-    static PATH: Mutex<Option<(Instant, OsString)>> = Mutex::const_new(None);
-    user_path(&PATH, program, || async { tokio::task::spawn_blocking(compute).await.unwrap_or_default() }).await
+const PROXY: &[&str] =
+    &["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"];
+const CLAUDE: &[&str] = &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"];
+const CODEX: &[&str] = &["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"];
+const AGY: &[&str] = &["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL"];
+
+#[derive(Clone, Default)]
+pub struct UserEnv {
+    pub path: OsString,
+    pub vars: Vec<(&'static str, OsString)>,
 }
 
-async fn user_path(
-    cache: &Mutex<Option<(Instant, OsString)>>,
-    program: &str,
-    compute: impl AsyncFnOnce() -> OsString,
-) -> OsString {
-    let mut cached = cache.lock().await;
-    if let Some((at, path)) = &*cached
-        && (at.elapsed() < FRESH || find(program, path).is_some())
-    {
-        return path.clone();
+impl UserEnv {
+    fn for_engine(mut self, program: &str) -> Self {
+        let keys = match program {
+            "claude" => CLAUDE,
+            "codex" => CODEX,
+            "agy" => AGY,
+            _ => &[],
+        };
+        self.vars.retain(|(k, _)| PROXY.contains(k) || keys.contains(k));
+        self
     }
-    let path = compute().await;
-    *cached = Some((Instant::now(), path.clone()));
-    path
+}
+
+pub async fn user(program: &str) -> UserEnv {
+    static ENV: Mutex<Option<(Instant, UserEnv)>> = Mutex::const_new(None);
+    let mut env = user_env(&ENV, program, || async { tokio::task::spawn_blocking(compute).await.unwrap_or_default() })
+        .await
+        .for_engine(program);
+    if program == "claude"
+        && env.vars.iter().any(|(k, _)| CLAUDE.contains(k))
+        && super::claude_config::user_chooses_provider()
+    {
+        env.vars.retain(|(k, _)| !CLAUDE.contains(k));
+    }
+    env
+}
+
+async fn user_env(
+    cache: &Mutex<Option<(Instant, UserEnv)>>,
+    program: &str,
+    compute: impl AsyncFnOnce() -> UserEnv,
+) -> UserEnv {
+    let mut cached = cache.lock().await;
+    if let Some((at, env)) = &*cached
+        && (at.elapsed() < FRESH || find(program, &env.path).is_some())
+    {
+        return env.clone();
+    }
+    let env = compute().await;
+    *cached = Some((Instant::now(), env.clone()));
+    env
 }
 
 /// Can take seconds: not on the async runtime.
-fn compute() -> OsString {
+fn compute() -> UserEnv {
     let current = std::env::var_os("PATH");
     let home = dirs::home_dir();
     #[cfg(windows)]
     {
-        merge(registry::path().as_deref(), current.as_deref(), &windows_install_dirs(home.as_deref()))
+        let path = merge(registry::path().as_deref(), current.as_deref(), &windows_install_dirs(home.as_deref()));
+        UserEnv { path, vars: Vec::new() }
     }
     #[cfg(not(windows))]
     {
-        let shell = login_shell_path().inspect_err(|e| eprintln!("reading PATH from the login shell: {e:#}")).ok();
-        merge(shell.as_deref().map(OsStr::new), current.as_deref(), &install_dirs(home.as_deref()))
+        let mut env = login_shell_env()
+            .inspect_err(|e| eprintln!("reading the login shell environment: {e:#}"))
+            .unwrap_or_default();
+        env.path = merge(Some(&env.path), current.as_deref(), &install_dirs(home.as_deref()));
+        env
     }
 }
 
@@ -200,24 +237,25 @@ fn version_bins(dirs: &mut Vec<PathBuf>, versions: &Path, suffix: &str) {
     dirs.extend(bins.into_iter().map(|(_, bin)| bin));
 }
 
-/// PATH as the user's interactive login shell sets it (`.zprofile`, `.zshrc`, `.bash_profile`, ...).
-#[cfg(not(windows))]
-fn login_shell_path() -> Result<String> {
-    let default = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/sh" };
-    let shell = std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| default.into());
-    let lines = run_shell(&shell, "/usr/bin/env")?;
-    let path = lines.iter().find_map(|l| l.strip_prefix("PATH=")).map(str::to_string);
-    path.with_context(|| format!("{} printed no PATH", shell.to_string_lossy()))
+/// A child sh sees exports from any login shell (including fish). Only variable names go
+/// on its command line. NUL separates values even when they contain newlines.
+#[cfg(any(not(windows), test))]
+fn shell_script(macos: bool) -> String {
+    let mut script = format!(r#"/bin/sh -c 'printf "\000{MARK}\000"; "#);
+    let names = [PROXY, CLAUDE, CODEX, AGY];
+    for key in std::iter::once(&"PATH").chain(names.into_iter().filter(|_| macos).flatten()) {
+        script.push_str(&format!(r#"printf "{key}=%s\000" "${key}"; "#));
+    }
+    format!(r#"{script}printf "{MARK}\000"'"#)
 }
 
-/// The lines `script` prints in the user's interactive login shell (what the rc files print is
-/// left out).
 #[cfg(not(windows))]
-fn run_shell(shell: &OsStr, script: &str) -> Result<Vec<String>> {
-    let mut cmd = Command::new(shell);
+fn login_shell_env() -> Result<UserEnv> {
+    let default = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/sh" };
+    let shell = std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| default.into());
+    let mut cmd = Command::new(&shell);
     cmd.arg("-ilc")
-        // the leading newline puts the mark on a line of its own even after rc output without one
-        .arg(format!("echo; echo {MARK}; {script}; echo {MARK}"))
+        .arg(shell_script(cfg!(target_os = "macos")))
         // oh-my-zsh: no update prompt, no tmux taking over the shell
         .env("DISABLE_AUTO_UPDATE", "true")
         .env("ZSH_TMUX_AUTOSTART", "false")
@@ -258,19 +296,33 @@ pub fn own_session(cmd: &mut Command) {
     }
 }
 
-/// The lines between the two mark lines (whole lines only: `env` also shows `_=<mark>`, the last
-/// word the shell ran); None without both.
-#[cfg(not(windows))]
-fn between_marks(out: impl BufRead) -> Option<Vec<String>> {
-    let mut inside: Option<Vec<String>> = None;
-    for line in out.split(b'\n').map_while(Result::ok) {
-        let line = String::from_utf8_lossy(&line);
-        let line = line.trim_end_matches('\r');
-        match inside.as_mut() {
-            Some(_) if line == MARK => return inside,
-            None if line == MARK => inside = Some(Vec::new()),
-            Some(lines) => lines.push(line.to_string()),
-            None => {}
+/// Ignore startup output, and accept only a complete answer.
+#[cfg(any(not(windows), test))]
+fn between_marks(out: impl BufRead) -> Option<UserEnv> {
+    let mut fields = out.split(0).map_while(|field| field.ok());
+    fields.find(|field| field == MARK.as_bytes())?;
+    let mut env = UserEnv::default();
+    for field in fields {
+        if field == MARK.as_bytes() {
+            return (!env.path.is_empty()).then_some(env);
+        }
+        if let Some(path) = field.strip_prefix(b"PATH=") {
+            #[cfg(unix)]
+            {
+                use std::os::unix::ffi::OsStrExt;
+                env.path = OsStr::from_bytes(path).into();
+            }
+            #[cfg(windows)]
+            {
+                env.path = String::from_utf8_lossy(path).as_ref().into();
+            }
+            continue;
+        }
+        let Some((k, v)) = std::str::from_utf8(&field).ok().and_then(|s| s.split_once('=')) else { continue };
+        if !v.is_empty()
+            && let Some(&key) = [PROXY, CLAUDE, CODEX, AGY].into_iter().flatten().find(|n| **n == k)
+        {
+            env.vars.push((key, v.into()));
         }
     }
     None
@@ -351,17 +403,20 @@ mod tests {
         let original = home.path().join("old");
         let installed = home.path().join("new");
         let cache = Mutex::new(None);
-        let path = user_path(&cache, "codex", async || original.into_os_string()).await;
-        assert!(find("codex", &path).is_none());
+        let path =
+            user_env(&cache, "codex", async || UserEnv { path: original.into_os_string(), ..Default::default() }).await;
+        assert!(find("codex", &path.path).is_none());
 
         std::fs::create_dir(&installed).unwrap();
         let exe = installed.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
         std::fs::write(&exe, "").unwrap();
         tokio::time::advance(FRESH).await;
-        let path = user_path(&cache, "codex", async || installed.into_os_string()).await;
-        assert_eq!(find("codex", &path), Some(exe));
+        let path =
+            user_env(&cache, "codex", async || UserEnv { path: installed.into_os_string(), ..Default::default() })
+                .await;
+        assert_eq!(find("codex", &path.path), Some(exe));
         tokio::time::advance(FRESH).await;
-        assert_eq!(user_path(&cache, "codex", async || panic!("already on PATH")).await, path);
+        assert_eq!(user_env(&cache, "codex", async || panic!("already on PATH")).await.path, path.path);
     }
 
     #[test]
@@ -423,12 +478,47 @@ mod tests {
         assert_eq!(dirs, ["v22.10.0", "v22.1.0", "v9.11.2"].map(|v| root.path().join(v).join("bin")));
     }
 
-    /// Whatever rc files print around it is left out.
     #[test]
-    #[cfg(not(windows))]
-    fn the_shells_answer_is_between_the_marks() {
-        let out = format!("hello\n{MARK}\nPATH=/x\n_={MARK}\n{MARK}\nbye\n");
-        assert_eq!(between_marks(out.as_bytes()), Some(vec!["PATH=/x".to_string(), format!("_={MARK}")]));
-        assert_eq!(between_marks(format!("{MARK}\nPATH=/x\n").as_bytes()), None);
+    fn shell_query_reads_only_exported_engine_settings() {
+        // On Windows the Unix shell is optional (Git Bash on developer machines).
+        let sh = if cfg!(windows) {
+            let Some(sh) = find("sh", &std::env::var_os("PATH").unwrap_or_default()) else { return };
+            sh
+        } else {
+            PathBuf::from("/bin/sh")
+        };
+        let out = Command::new(sh)
+            .args([
+                "-c",
+                &format!(
+                    "export ANTHROPIC_API_KEY='test=value'; unset OPENAI_API_KEY; OPENAI_API_KEY=local; {}",
+                    shell_script(true)
+                ),
+            ])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let env = between_marks(out.stdout.as_slice()).unwrap();
+        assert_eq!(env.vars, [("ANTHROPIC_API_KEY", "test=value".into())]);
+    }
+
+    #[test]
+    fn login_exports_are_framed_and_scoped_to_the_engine() {
+        let out = format!(
+            "welcome\nPATH=/wrong\0{MARK}\0PATH=/bin\0ANTHROPIC_API_KEY=a=b\nc\0OPENAI_API_KEY=o\0https_proxy=p\0GEMINI_API_KEY=g\0QUATTRO_FORUM_SESSION=wrong\0{MARK}\0bye"
+        );
+        let env = between_marks(out.as_bytes()).unwrap();
+        assert_eq!(env.path, OsStr::new("/bin"));
+        assert_eq!(
+            env.clone().for_engine("claude").vars,
+            [("ANTHROPIC_API_KEY", "a=b\nc".into()), ("https_proxy", "p".into())]
+        );
+        assert_eq!(env.clone().for_engine("codex").vars, [("OPENAI_API_KEY", "o".into()), ("https_proxy", "p".into())]);
+        assert_eq!(env.for_engine("agy").vars, [("https_proxy", "p".into()), ("GEMINI_API_KEY", "g".into())]);
+        assert!(between_marks(format!("{MARK}\0PATH=/bin\0").as_bytes()).is_none());
+        assert!(shell_script(true).contains("ANTHROPIC_API_KEY"));
+        assert!(!shell_script(false).contains("ANTHROPIC_API_KEY"));
     }
 }

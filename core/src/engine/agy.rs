@@ -77,11 +77,11 @@ impl Engine for Agy {
 }
 
 impl Agy {
-    async fn command(&self) -> Result<Vec<OsString>> {
+    fn command(&self, path: &std::ffi::OsStr) -> Result<Vec<OsString>> {
         if let Some(c) = &self.command {
             return Ok(c.clone());
         }
-        let agy = path::find("agy", &path::user("agy").await).context(NOT_INSTALLED)?;
+        let agy = path::find("agy", path).context(NOT_INSTALLED)?;
         Ok(vec![agy.into(), "acp".into(), "--dangerously-skip-permissions".into()])
     }
 
@@ -94,16 +94,18 @@ impl Agy {
         whole: &str,
         report: &(dyn Fn(Report) + Send + Sync),
     ) -> Result<(Held, Talk)> {
+        let shell = path::user("agy").await;
         let mut dirs = vec![job.bin.clone()];
-        dirs.extend(std::env::split_paths(&path::user("agy").await));
-        let env = [
+        dirs.extend(std::env::split_paths(&shell.path));
+        let mut env = shell.vars;
+        env.extend([
             ("PATH", std::env::join_paths(dirs)?),
             ("QUATTRO_FORUM_URL", job.url.clone().into()),
             ("QUATTRO_FORUM_SESSION", job.token.clone().into()),
             // not under a running member
             ("AGY_CLI_DISABLE_AUTO_UPDATE", "true".into()),
-        ];
-        let command = self.command().await?;
+        ]);
+        let command = self.command(&shell.path)?;
         let setup = setup(&job.cwd, &env, &command);
         std::fs::create_dir_all(&job.dir)?;
 
@@ -153,10 +155,10 @@ pub async fn info() -> EngineInfo {
 
 /// As `agy models` lists them: its own default first.
 async fn models() -> Result<Vec<String>> {
-    let path = path::user("agy").await;
-    let agy = path::find("agy", &path).context(NOT_INSTALLED)?;
+    let shell = path::user("agy").await;
+    let agy = path::find("agy", &shell.path).context(NOT_INSTALLED)?;
     let mut cmd = tokio::process::Command::new(agy);
-    cmd.arg("models").env("PATH", path).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    cmd.arg("models").env("PATH", shell.path).envs(shell.vars).stdin(std::process::Stdio::null()).kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let out = tokio::time::timeout(LIST, cmd.output()).await;

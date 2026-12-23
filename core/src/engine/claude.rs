@@ -98,9 +98,11 @@ impl Claude {
         // (off the runtime: it may wait for the file)
         let cwd = job.cwd.clone();
         tokio::task::spawn_blocking(move || config::trust(&cwd)).await??;
+        let shell = path::user("claude").await;
         let mut path = vec![job.bin.clone()];
-        path.extend(std::env::split_paths(&path::user("claude").await));
-        let (settings, changed) = config::write_settings(job, &std::env::join_paths(path)?.to_string_lossy())?;
+        path.extend(std::env::split_paths(&shell.path));
+        let (settings, changed) =
+            config::write_settings(job, &std::env::join_paths(path)?.to_string_lossy(), &shell.vars)?;
         let rules = job.dir.join("rules.md");
         std::fs::write(&rules, &job.rules)?;
         let flags = flags(job, &settings, &rules);
@@ -128,9 +130,9 @@ impl Claude {
     }
 
     async fn claude(&self, cwd: &Path, args: &[String]) -> Result<String> {
-        let path = path::user("claude").await;
-        let mut cmd = tokio::process::Command::new(Self::program(&path)?);
-        cmd.args(args).current_dir(cwd).env("PATH", path);
+        let shell = path::user("claude").await;
+        let mut cmd = tokio::process::Command::new(Self::program(&shell.path)?);
+        cmd.args(args).current_dir(cwd).env("PATH", shell.path).envs(shell.vars);
         // Claude Code's own background process may start with this: nothing of a Quattro may stick to it
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("QUATTRO_")) {
             cmd.env_remove(k);
@@ -155,7 +157,7 @@ impl Claude {
     /// The message as given on the command line; a long one, or one with line breaks for a batch file
     /// (cmd.exe takes none in an argument), is read from a file instead.
     async fn inline(&self, job: &Job, text: &str) -> Result<String> {
-        let batch = Self::program(&path::user("claude").await)?.extension().is_some_and(|e| {
+        let batch = Self::program(&path::user("claude").await.path)?.extension().is_some_and(|e| {
             let e = e.to_ascii_lowercase();
             e == "cmd" || e == "bat"
         });
