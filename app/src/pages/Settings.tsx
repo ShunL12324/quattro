@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from "react";
 
 import { useAbout, useActions, useConnection, useEngines, useText, useWorkingCount, whyNot } from "../hooks.tsx";
+import { notificationsAllowed } from "../notify.ts";
 import { type Prefs, setPrefs, usePrefs } from "../prefs.ts";
 import { ENGINE_NAMES, engineInfo, ENGINES } from "./members.ts";
 
@@ -27,6 +28,26 @@ function useNow(): number {
     return () => clearInterval(timer);
   }, []);
   return now;
+}
+
+/** Whether notifications are on here but refused by the computer; looked at again when the boss comes back. */
+function useNotifyBlocked(on: boolean): boolean {
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    let active = true;
+    const look = () =>
+      void notificationsAllowed().then((ok) => {
+        if (active) setBlocked(!ok);
+      });
+    look();
+    window.addEventListener("focus", look);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", look);
+    };
+  }, [on]);
+  return on && blocked;
 }
 
 function StopDialog({ onClose }: { onClose: () => void }) {
@@ -114,6 +135,7 @@ export function Settings() {
   const t = useText();
   const prefs = usePrefs();
   const engines = useEngines();
+  const blocked = useNotifyBlocked(prefs.notify);
 
   const light = (theme: Prefs["theme"]) => {
     setPrefs({ theme });
@@ -132,8 +154,12 @@ export function Settings() {
               onChange={light}
             />
           </SettingRow>
-          <SettingRow label={t.settings.notify} note={t.settings.notifyNote}>
-            <Switch label={t.settings.notify} checked={prefs.notify} onChange={(notify) => setPrefs({ notify })} />
+          <SettingRow label={t.settings.notify} note={blocked ? t.settings.notifyBlocked : t.settings.notifyNote}>
+            <Switch
+              label={t.settings.notify}
+              checked={prefs.notify && !blocked}
+              onChange={(notify) => setPrefs({ notify })}
+            />
           </SettingRow>
         </SettingGroup>
         <SettingGroup title={t.settings.engines}>
