@@ -23,7 +23,7 @@ import {
   useText,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
-import { homeModeratorLight, postTone, toYou } from "./format.ts";
+import { homeModeratorLight, postTone, stoppedWhy, toYou } from "./format.ts";
 
 const SOLVED_INITIAL = 10;
 
@@ -90,7 +90,7 @@ const HomePostRow = memo(function HomePostRow({
   let line: string;
   let by: string | undefined;
   if (isHalted) {
-    line = post.error ?? t.home.halted;
+    line = stoppedWhy(post.error, t.stop).line;
     by = undefined;
   } else if (isDone && post.result) {
     line = post.result;

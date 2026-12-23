@@ -61,6 +61,16 @@ export function postHeadTitle(post: Pick<Post, "title" | "body">): string | unde
   return post.title;
 }
 
+/** Why a stopped post stopped, in one line. An engine's own words stay, but for the one reason that passes by itself. */
+export function stoppedWhy(
+  error: string | null,
+  labels: { stopped: string; quota: string; because: (why: string) => string },
+): { line: string; quota: boolean } {
+  if (error === null) return { line: labels.stopped, quota: false };
+  const quota = /\b(usage|rate|session|weekly) limit|hit your limit|quota/i.test(error);
+  return { line: labels.because(quota ? labels.quota : error), quota };
+}
+
 /** A plain line, where members call the boss by name. */
 export function toYou(line: string, you: string): string {
   return line.replace(/@boss\b/g, `@${you}`);

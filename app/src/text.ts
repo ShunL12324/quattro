@@ -46,7 +46,6 @@ export interface Text {
     searchPlaceholder: string;
     searching: string;
     noHits: string;
-    halted: string;
   };
   post: {
     back: string;
@@ -82,6 +81,7 @@ export interface Text {
     best: string;
     picked: string;
     answerPlaceholder: string;
+    answerSend: string;
     more: string;
     stop: string;
     resume: string;
@@ -141,6 +141,8 @@ export interface Text {
     engines: string;
     ready: string;
   };
+  /** A post that nobody goes on with. */
+  stop: { stopped: string; quota: string; because: (why: string) => string; later: string };
   refusal: Record<Refusal, string>;
   /** It was not refused: it did not come to the core. */
   unreachable: string;
@@ -295,7 +297,6 @@ const ZH: Text = {
     searchPlaceholder: "搜索帖子和评论",
     searching: "搜索中…",
     noHits: "没有找到相关内容",
-    halted: "停下了，你说句话就继续",
   },
   post: {
     back: "帖子",
@@ -329,7 +330,8 @@ const ZH: Text = {
     related: "相关帖子",
     best: "推荐",
     picked: "已选",
-    answerPlaceholder: "或者写下你的想法",
+    answerPlaceholder: "写下你的答案",
+    answerSend: "提交答案",
     more: "更多操作",
     stop: "停止",
     resume: "继续",
@@ -392,6 +394,12 @@ const ZH: Text = {
     engines: "引擎",
     ready: "可用",
   },
+  stop: {
+    stopped: "停下了，你说句话就继续",
+    quota: "额度已用完",
+    because: (why) => `已停下 · ${why}`,
+    later: "额度恢复后可以继续",
+  },
   refusal: {
     invalid: "内容无效，请检查后重试。",
     unknown: "连接凭证无效，请重新连接。",
@@ -447,7 +455,6 @@ const EN: Text = {
     searchPlaceholder: "Search posts and comments",
     searching: "Searching…",
     noHits: "Nothing found",
-    halted: "Stopped — write a line to continue",
   },
   post: {
     back: "Posts",
@@ -481,7 +488,8 @@ const EN: Text = {
     related: "Related posts",
     best: "Recommended",
     picked: "Chosen",
-    answerPlaceholder: "Or write your own answer",
+    answerPlaceholder: "Write your answer",
+    answerSend: "Submit answer",
     more: "More actions",
     stop: "Stop",
     resume: "Resume",
@@ -543,6 +551,12 @@ const EN: Text = {
     notifyNote: "When a post waits for you, stops or is done",
     engines: "Engines",
     ready: "Ready",
+  },
+  stop: {
+    stopped: "Stopped. Write a line to continue",
+    quota: "usage limit reached",
+    because: (why) => `Stopped · ${why}`,
+    later: "it can go on once the limit resets",
   },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",

@@ -392,7 +392,7 @@ describe("Home and Post pages (Step 3)", () => {
 
     // Halted post #104 shows why
     const row104 = askingRows.find((el) => el.textContent?.includes("安装包再小一些"))!;
-    expect(row104.textContent).toContain("You've hit your usage limit");
+    expect(row104.textContent).toContain(getText().stop.quota);
 
     // Unsplit done post #110 has news=true and 0 beads; #98 has 4 done beads
     const doneRows = [...doneGroup.querySelectorAll("button.post-row")];

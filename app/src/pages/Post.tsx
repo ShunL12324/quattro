@@ -84,6 +84,7 @@ import {
   postHeadTitle,
   postMemberLight,
   postTone,
+  stoppedWhy,
   sumBranches,
   workHasFresh,
   workLine,
@@ -267,6 +268,27 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
     />
   );
 });
+
+/** Above the writer of a stopped post: why, and how it goes on. */
+function Stopped({ post, t }: { post: PostRowType; t: Text }) {
+  const actions = useActions();
+  const [failed, setFailed] = useState<string | null>(null);
+  const { line, quota } = stoppedWhy(post.error, t.stop);
+  const handleResume = useCallback(() => {
+    setFailed(null);
+    void actions.resume(post.id).catch((err) => setFailed(whyNot(err, t)));
+  }, [actions, post.id, t]);
+
+  return (
+    <>
+      <p role="status">
+        {line}
+        {quota && ` · ${t.stop.later}`} <Button onClick={handleResume}>{t.post.resume}</Button>
+      </p>
+      {failed && <p role="alert">{failed}</p>}
+    </>
+  );
+}
 
 /** Post actions menu in the top bar: stop or resume, and join into another post via inline search. */
 function PostMenu({
@@ -687,7 +709,7 @@ const CommentNode = memo(function CommentNode({
                   kind="reply"
                   draftKey={replyDraftKey(post.id, question.id)}
                   placeholder={t.post.answerPlaceholder}
-                  sendLabel={t.post.send}
+                  sendLabel={t.post.answerSend}
                   onSubmit={handleAnswerTextSubmit}
                   t={t}
                 />
@@ -864,7 +886,7 @@ function WorkBody({
         kind="reply"
         draftKey={replyDraftKey(post.id, workId)}
         placeholder={t.work.replyPlaceholder}
-        sendLabel={t.post.send}
+        sendLabel={t.post.reply}
         optimistic
         onSubmit={handleWorkReplySubmit}
         t={t}
@@ -932,7 +954,8 @@ const WorkItem = memo(function WorkItem({
   const face = memberFace(owner, workOwnerLight(work, activeOwnerSession));
   const helperNames = work.helpers.map((id) => memberById.get(id)?.name ?? "?");
   const who = t.work.who(owner?.name ?? "?", helperNames, work.state === "done");
-  const line = workLine(work, workMetaById, t.work.waitingFor, t.boss);
+  // (open, the question itself is right below)
+  const line = open && work.state === "asking" ? t.post.waits : workLine(work, workMetaById, t.work.waitingFor, t.boss);
   const change = hasBranchChange(work.branch) ? (
     <Change files={t.work.files(work.branch.files)} added={work.branch.added} removed={work.branch.removed} />
   ) : undefined;
@@ -1468,8 +1491,7 @@ function PostContent({
           post.state === "doing" && <Empty>{t.post.noComments}</Empty>
         )}
 
-        {post.state === "halted" &&
-          (post.error ? <p role="alert">{t.post.failedWith(post.error)}</p> : <p role="status">{t.post.halted}</p>)}
+        {post.state === "halted" && <Stopped post={post} t={t} />}
         <Composer
           kind="end"
           draftKey={postDraftKey(postId)}

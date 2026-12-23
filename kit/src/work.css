@@ -54,7 +54,7 @@
 }
 
 .step[data-stage="asking"],
-.work[data-stage="asking"] .work-line {
+.work[data-stage="asking"][data-open="false"] .work-line {
   color: var(--amber);
 }
 

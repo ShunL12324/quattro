@@ -258,6 +258,10 @@ button:enabled:active {
   color: var(--amber);
 }
 
+[data-post] > article > [role="status"] .button {
+  margin-left: var(--u4);
+}
+
 [data-frame] main :is([data-home], [data-post] > article) > :is([role="alert"], [role="status"]) {
   margin: var(--u4) var(--u5);
 }

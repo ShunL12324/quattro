@@ -15,7 +15,7 @@ interface Before {
 
 /**
  * The home page's column, whose rows glide to their new places, also from one group to another, where React builds them anew.
- * The keyboard's focus goes with its row.
+ * The keyboard's focus goes with its row and stays in sight.
  */
 export class Slide extends Component<{ children: ReactNode }> {
   private box = createRef<HTMLDivElement>();
@@ -25,13 +25,20 @@ export class Slide extends Component<{ children: ReactNode }> {
     return Array.from(this.box.current?.querySelectorAll<HTMLElement>(moving) ?? []);
   }
 
+  private inView(el: HTMLElement) {
+    const page = el.closest("[data-scroll]")?.getBoundingClientRect();
+    const { top, bottom } = el.getBoundingClientRect();
+    return !page || (top >= page.top && bottom <= page.bottom);
+  }
+
   // where they are seen now, also in the middle of a move
   override getSnapshotBeforeUpdate(): Before {
-    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.id : undefined;
+    const at = document.activeElement;
+    const focused = at instanceof HTMLElement && at.matches(":focus-visible") && this.inView(at) ? at : undefined;
     return {
       tops: new Map(this.parts().map((el) => [idOf(el), el.getBoundingClientRect().top])),
       groups: this.groups,
-      focused,
+      focused: focused?.dataset.id,
     };
   }
 
@@ -42,8 +49,11 @@ export class Slide extends Component<{ children: ReactNode }> {
   override componentDidUpdate(_p: unknown, _s: unknown, { tops, groups, focused }: Before) {
     const parts = this.parts();
     this.groups = new Map(parts.map((el) => [idOf(el), el.closest("section")]));
-    if (focused && document.activeElement === document.body) {
-      parts.find((el) => el.dataset.id === focused)?.focus({ preventScroll: true });
+    const holds = focused && parts.find((el) => el.dataset.id === focused);
+    if (holds) {
+      if (document.activeElement === document.body) holds.focus({ preventScroll: true });
+      // Enter must not open a post that went out of sight
+      if (!this.inView(holds)) holds.scrollIntoView({ block: "nearest" });
     }
     const rows = parts.filter((el) => el.dataset.id);
     // another project, or back from a search: a new list, not a changed one
@@ -62,11 +72,13 @@ export class Slide extends Component<{ children: ReactNode }> {
       if (Math.abs(from - top) < 1 || !(seen(from) || seen(top))) continue;
       const move = el.animate({ translate: [`0 ${from - top}px`, "0 0"] }, how);
       // it passes over the others
-      if (el.dataset.id && groups.get(id) !== el.closest("section")) {
-        el.dataset.lifted = "";
-        const down = () => delete el.dataset.lifted;
-        move.finished.then(down, down);
-      }
+      if (el.dataset.id && groups.get(id) !== el.closest("section")) el.dataset.lifted = "";
+      if (el.dataset.lifted === undefined) continue;
+      // (a move that takes this one over keeps it up)
+      const down = () => {
+        if (!el.getAnimations().some((a) => a.id === "slide")) delete el.dataset.lifted;
+      };
+      move.finished.then(down, down);
     }
   }
 
