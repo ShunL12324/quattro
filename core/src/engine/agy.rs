@@ -1,0 +1,519 @@
+//! Antigravity: `agy acp` (the Agent Client Protocol, JSON-RPC over stdio), one process for each session,
+//! which `quattro hold` keeps running without a core. A run is a `session/prompt`, over when it is
+//! answered; what comes meanwhile is another prompt, which takes the running one over: the first is
+//! answered at once and the new one goes on with both (observed with 1.6.1). Quattro never touches
+//! Antigravity's own sign-in.
+//!
+//! All that is known of a run comes from the holder's transcript, so a core that starts later knows as
+//! much as the one before.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use super::hold::{self, Held};
+use super::transcript::{read_new, str_at};
+use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
+use crate::contract::{self, EngineInfo, Tokens};
+use crate::model::plain_line;
+
+/// How often the transcript is read while a run goes on, and while an answer is waited for.
+const LOOK: Duration = Duration::from_millis(250);
+const LOOK_SOON: Duration = Duration::from_millis(40);
+/// How long opening a session may take.
+const ANSWER: Duration = Duration::from_secs(90);
+/// Text that is being written is told at most this often.
+const SAY: Duration = Duration::from_secs(2);
+/// How long a stopped run may take to end before its process is ended.
+const STOP: Duration = Duration::from_secs(10);
+/// How long `agy models` may take.
+const LIST: Duration = Duration::from_secs(30);
+const NOT_INSTALLED: &str = "Antigravity is not installed (no `agy` on PATH)";
+/// A message the last core gave shows up within this long, or it never gave it.
+const GIVEN: Duration = Duration::from_secs(5);
+
+#[derive(Default)]
+pub struct Agy {
+    /// Instead of the installed `agy acp`, for tests.
+    pub command: Option<Vec<OsString>>,
+}
+
+impl Engine for Agy {
+    fn run<'a>(
+        &'a self,
+        job: &'a Job,
+        inbox: &'a mut UnboundedReceiver<Incoming>,
+        report: &'a (dyn Fn(Report) + Send + Sync),
+    ) -> Boxed<'a, Result<()>> {
+        Box::pin(async move {
+            let (held, talk) = match &job.start {
+                Start::Follow { origin, .. } => (Held::find(&job.dir).await, Talk::from(&job.dir, *origin)),
+                Start::Tell { engine_ref, news, whole } => {
+                    let (held, talk) = self.tell(job, engine_ref.as_deref(), news, whole, report).await?;
+                    (Some(held), talk)
+                }
+            };
+            follow(job, held, talk, inbox, report).await
+        })
+    }
+
+    fn park<'a>(&'a self, dir: &'a Path, _engine_ref: &'a str) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            if let Some(held) = Held::find(dir).await {
+                held.end(dir).await;
+            }
+        })
+    }
+}
+
+impl Agy {
+    async fn command(&self) -> Result<Vec<OsString>> {
+        if let Some(c) = &self.command {
+            return Ok(c.clone());
+        }
+        let agy = path::find("agy", path::user().await).context(NOT_INSTALLED)?;
+        Ok(vec![agy.into(), "acp".into(), "--dangerously-skip-permissions".into()])
+    }
+
+    /// Gives the message to the conversation, or starts one with everything.
+    async fn tell(
+        &self,
+        job: &Job,
+        engine_ref: Option<&str>,
+        news: &str,
+        whole: &str,
+        report: &(dyn Fn(Report) + Send + Sync),
+    ) -> Result<(Held, Talk)> {
+        let mut dirs = vec![job.bin.clone()];
+        dirs.extend(std::env::split_paths(path::user().await));
+        let env = [
+            ("PATH", std::env::join_paths(dirs)?),
+            ("QUATTRO_FORUM_URL", job.url.clone().into()),
+            ("QUATTRO_FORUM_SESSION", job.token.clone().into()),
+            // not under a running member
+            ("AGY_CLI_DISABLE_AUTO_UPDATE", "true".into()),
+        ];
+        let command = self.command().await?;
+        let setup = setup(&job.cwd, &env, &command);
+        std::fs::create_dir_all(&job.dir)?;
+
+        let mut there = None;
+        if let Some(held) = Held::find(&job.dir).await {
+            let talk = Talk::from(&job.dir, 0);
+            // (one that still works has nobody who follows it)
+            let same = engine_ref.is_some() && talk.session.as_deref() == engine_ref && talk.setup == setup;
+            if same && !talk.working() {
+                there = Some((held, talk));
+            } else {
+                held.end(&job.dir).await;
+            }
+        }
+        let (mut held, mut talk, session, text) = match (there, engine_ref) {
+            (Some((held, talk)), Some(session)) => (held, talk, session.to_string(), news),
+            _ => {
+                let held = Held::start(&job.bin, &job.dir, &job.cwd, &env, &setup, &command).await;
+                let mut held = held.context("starting Antigravity")?;
+                let mut talk = Talk::from(&job.dir, 0);
+                let (session, text) = open(&mut held, &mut talk, job, engine_ref, news, whole).await?;
+                (held, talk, session, text)
+            }
+        };
+        if let Some(model) = job.model.as_deref().filter(|m| talk.model.as_deref() != Some(*m)) {
+            let choose = json!({ "sessionId": session, "modelId": model });
+            let chosen = talk.call(&mut held, "session/set_model", choose).await?;
+            chosen.map_err(|e| anyhow!("Antigravity does not take the model {model}: {e}"))?;
+        }
+        talk.catch_up();
+        talk.run = Run::default();
+        report(Report::HandedOver { engine_ref: session.clone(), origin: talk.offset });
+        talk.session = Some(session);
+        talk.prompt(&mut held, text).await?;
+        Ok((held, talk))
+    }
+}
+
+/// Whether it can be used here, and the models it offers.
+pub async fn info() -> EngineInfo {
+    let found = models().await;
+    let missing = found.as_ref().err().map(|e| format!("{e:#}"));
+    EngineInfo { engine: contract::Engine::Agy, missing, models: found.unwrap_or_default() }
+}
+
+/// As `agy models` lists them: its own default first.
+async fn models() -> Result<Vec<String>> {
+    let agy = path::find("agy", path::user().await).context(NOT_INSTALLED)?;
+    let mut cmd = tokio::process::Command::new(agy);
+    cmd.arg("models").env("PATH", path::user().await).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let out = tokio::time::timeout(LIST, cmd.output()).await;
+    let out = out.map_err(|_| anyhow!("Antigravity did not list its models within {} seconds", LIST.as_secs()))??;
+    let models = listed(&String::from_utf8_lossy(&out.stdout));
+    if models.is_empty() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        let why = why.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("is it signed in? (agy login)");
+        bail!("Antigravity offers no models: {}", plain_line(why, 200));
+    }
+    Ok(models)
+}
+
+/// One line for each: its id, a tab, its name.
+fn listed(out: &str) -> Vec<String> {
+    out.lines().filter_map(|l| l.split_once('\t')).map(|(id, _)| id.trim().to_string()).collect()
+}
+
+/// Opens the conversation in a new process, or a new one when there is none or it is lost. Returns its id
+/// and what to tell it.
+async fn open<'a>(
+    held: &mut Held,
+    talk: &mut Talk,
+    job: &Job,
+    engine_ref: Option<&str>,
+    news: &'a str,
+    whole: &'a str,
+) -> Result<(String, &'a str)> {
+    let hello = json!({ "protocolVersion": 1, "clientCapabilities": {} });
+    talk.call(held, "initialize", hello).await?.map_err(|e| anyhow!("Antigravity: {e}"))?;
+    let meta = json!({ "antigravity": { "systemPrompt": { "append": job.rules } } });
+    let mut session = json!({ "cwd": job.cwd, "mcpServers": [], "_meta": meta });
+    if let Some(id) = engine_ref {
+        session["sessionId"] = id.into();
+        match talk.call(held, "session/load", session.clone()).await? {
+            Ok(_) => return Ok((id.to_string(), news)),
+            Err(e) => crate::log(&format!("Antigravity session {id} is lost: {e}")),
+        }
+        session.as_object_mut().map(|s| s.remove("sessionId"));
+    }
+    let new = talk.call(held, "session/new", session).await?.map_err(|e| anyhow!("Antigravity: {e}"))?;
+    Ok((str_at(&new, "/sessionId").context("Antigravity started no session")?.to_string(), whole))
+}
+
+/// Until the run is over.
+async fn follow(
+    job: &Job,
+    mut held: Option<Held>,
+    mut talk: Talk,
+    inbox: &mut UnboundedReceiver<Incoming>,
+    report: &(dyn Fn(Report) + Send + Sync),
+) -> Result<()> {
+    let started = Instant::now();
+    let mut stopped: Option<Instant> = None;
+    let mut told = Told::default();
+    let mut tick = tokio::time::interval(LOOK);
+    loop {
+        // (first, so that all it said is read once it is gone)
+        let there = held.is_some();
+        talk.catch_up();
+        told.tell(&talk.run, report);
+        if let Some(end) = &talk.run.end {
+            return if stopped.is_some() { Ok(()) } else { ended(end) };
+        }
+        let Some(h) = held.as_mut().filter(|_| there) else {
+            if stopped.is_some() {
+                return Ok(());
+            }
+            match hold::complaint(&job.dir) {
+                Some(why) => bail!("Antigravity ended before it was done: {}", plain_line(&why, 200)),
+                None => bail!("Antigravity ended before it was done"),
+            }
+        };
+        if talk.run.prompt.is_none() && started.elapsed() > GIVEN {
+            bail!("Quattro stopped before it gave the message");
+        }
+        if stopped.is_some_and(|t| t.elapsed() > STOP) {
+            if let Some(h) = held.take() {
+                h.end(&job.dir).await;
+            }
+            return Ok(());
+        }
+        talk.answer(h).await?;
+        tokio::select! {
+            Some(incoming) = inbox.recv() => match incoming {
+                Incoming::More { text, .. } if stopped.is_none() => talk.prompt(h, &text).await?,
+                Incoming::Stop if stopped.is_none() => {
+                    stopped = Some(Instant::now());
+                    let which = json!({ "sessionId": talk.session });
+                    // (one that is gone shows below)
+                    let _ = h.give(&message(None, "session/cancel", which)).await;
+                }
+                _ => {}
+            },
+            () = h.gone() => held = None,
+            _ = tick.tick() => {}
+        }
+    }
+}
+
+/// How the run's last prompt was answered.
+fn ended(end: &Result<Value, String>) -> Result<()> {
+    match end {
+        Ok(v) => match str_at(v, "/stopReason") {
+            Some("end_turn") => Ok(()),
+            Some("max_tokens") => bail!("Antigravity's answer was longer than it may be"),
+            Some("refusal") => bail!("Antigravity refused to go on"),
+            other => bail!("Antigravity stopped: {}", other.unwrap_or("it did not say why")),
+        },
+        Err(e) => bail!("Antigravity: {e}"),
+    }
+}
+
+/// What the report has already.
+#[derive(Default)]
+struct Told {
+    says: Option<(Instant, String)>,
+    used: Tokens,
+}
+
+impl Told {
+    fn tell(&mut self, run: &Run, report: &(dyn Fn(Report) + Send + Sync)) {
+        let line = plain_line(&run.says, 200);
+        let whole = run.end.is_some() || !run.saying;
+        let due = |(at, before): &(Instant, String)| *before != line && (whole || at.elapsed() >= SAY);
+        if !line.is_empty() && self.says.as_ref().is_none_or(due) {
+            report(Report::Says(line.clone()));
+            self.says = Some((Instant::now(), line));
+        }
+        let used = run.used();
+        if used != self.used {
+            self.used = used;
+            report(Report::Used(used));
+        }
+    }
+}
+
+/// What the process was started with, as far as it matters: with another one it starts again.
+fn setup(cwd: &Path, env: &[(&str, OsString)], command: &[OsString]) -> String {
+    let mut hash = Sha256::new();
+    let env = env.iter().map(|(_, v)| v);
+    for part in std::iter::once(&cwd.as_os_str().to_owned()).chain(env).chain(command) {
+        hash.update(part.as_encoded_bytes());
+        hash.update([0]);
+    }
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn message(id: Option<i64>, method: &str, params: Value) -> String {
+    let mut m = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+    if let Some(id) = id {
+        m["id"] = id.into();
+    }
+    m.to_string()
+}
+
+/// What a process and its cores said to each other, from the transcript.
+#[derive(Default)]
+struct Talk {
+    file: PathBuf,
+    offset: u64,
+    setup: String,
+    /// The highest number a request had.
+    last: i64,
+    /// Requests to open a session that are not answered yet, with the session if it was named.
+    opening: HashMap<i64, Option<String>>,
+    /// The session that is open.
+    session: Option<String>,
+    /// The model it was given.
+    model: Option<String>,
+    answers: HashMap<i64, Result<Value, String>>,
+    /// What Antigravity asks and nobody answered.
+    asks: Vec<Value>,
+    run: Run,
+}
+
+/// The part of it a run is.
+#[derive(Default)]
+struct Run {
+    /// The newest prompt: the run is over when it is answered.
+    prompt: Option<i64>,
+    end: Option<Result<Value, String>>,
+    /// The last text, and whether more of it may come.
+    says: String,
+    saying: bool,
+    /// Used by prompts that were answered, and by the one that is not.
+    done: Tokens,
+    now: Tokens,
+}
+
+impl Run {
+    fn used(&self) -> Tokens {
+        sum(self.done, self.now)
+    }
+}
+
+fn sum(a: Tokens, b: Tokens) -> Tokens {
+    Tokens { input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output }
+}
+
+fn tokens(v: &Value) -> Tokens {
+    let n = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+    let input = n("inputTokens") + n("cachedWriteTokens");
+    Tokens { input, cached: n("cachedReadTokens"), output: n("outputTokens") }
+}
+
+impl Talk {
+    /// Everything so far; the run is what comes after `origin`.
+    fn from(dir: &Path, origin: u64) -> Self {
+        let mut talk = Self { file: hold::transcript(dir), offset: origin, ..Self::default() };
+        let before = std::fs::read(&talk.file).unwrap_or_default();
+        let before = &before[..before.len().min(usize::try_from(origin).unwrap_or(0))];
+        String::from_utf8_lossy(before).lines().for_each(|l| talk.line(l));
+        talk.run = Run::default();
+        talk.catch_up();
+        talk
+    }
+
+    fn catch_up(&mut self) {
+        for line in read_new(&self.file, &mut self.offset) {
+            self.line(&line);
+        }
+    }
+
+    /// A prompt is not answered yet.
+    fn working(&self) -> bool {
+        self.run.prompt.is_some() && self.run.end.is_none()
+    }
+
+    fn line(&mut self, line: &str) {
+        let Some((mark, rest)) = line.split_once(' ') else { return };
+        if mark == "#" {
+            self.setup = rest.to_string();
+            return;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(rest) else { return };
+        let (id, method) = (v.get("id").and_then(Value::as_i64), str_at(&v, "/method"));
+        match (mark, id, method) {
+            (">", Some(id), Some(method)) => {
+                self.last = self.last.max(id);
+                match method {
+                    "session/prompt" => (self.run.prompt, self.run.end) = (Some(id), None),
+                    "session/new" | "session/load" => {
+                        self.opening.insert(id, str_at(&v, "/params/sessionId").map(String::from));
+                    }
+                    "session/set_model" => self.model = str_at(&v, "/params/modelId").map(String::from),
+                    _ => {}
+                }
+            }
+            (">", _, None) => self.asks.retain(|a| a.get("id") != v.get("id")),
+            ("<", _, Some(_)) if v.get("id").is_some() => self.asks.push(v),
+            ("<", Some(id), None) => {
+                let answer = match v.get("error") {
+                    Some(e) => Err(str_at(e, "/message").unwrap_or("it failed without saying why").to_string()),
+                    None => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
+                };
+                if let (Some(named), Ok(v)) = (self.opening.remove(&id), &answer) {
+                    self.session = named.or_else(|| str_at(v, "/sessionId").map(String::from));
+                }
+                if self.run.prompt.is_some_and(|p| id <= p) {
+                    // (one that another took over is answered too, with what it used)
+                    let used = answer.as_ref().ok().and_then(|v| v.get("usage")).map_or(self.run.now, tokens);
+                    (self.run.done, self.run.now) = (sum(self.run.done, used), Tokens::default());
+                }
+                if self.run.prompt == Some(id) {
+                    self.run.end = Some(answer);
+                } else {
+                    self.answers.insert(id, answer);
+                }
+            }
+            ("<", None, Some("session/update")) => self.update(&v["params"]["update"]),
+            _ => {}
+        }
+    }
+
+    fn update(&mut self, u: &Value) {
+        let run = &mut self.run;
+        match str_at(u, "/sessionUpdate") {
+            Some("agent_message_chunk") => {
+                if !run.saying {
+                    run.says.clear();
+                    run.saying = true;
+                }
+                run.says.push_str(str_at(u, "/content/text").unwrap_or_default());
+            }
+            // what comes after it is another text
+            Some("tool_call" | "agent_thought_chunk") => run.saying = false,
+            Some("usage_update") => {
+                if let Some(used) = u.pointer("/_meta/antigravity/turnUsage") {
+                    run.now = tokens(used);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    async fn request(&mut self, held: &mut Held, method: &str, params: Value) -> Result<i64> {
+        self.last += 1;
+        held.give(&message(Some(self.last), method, params)).await.context("Antigravity is gone")?;
+        Ok(self.last)
+    }
+
+    async fn prompt(&mut self, held: &mut Held, text: &str) -> Result<()> {
+        let prompt = json!({ "sessionId": self.session, "prompt": [{ "type": "text", "text": text }] });
+        let id = self.request(held, "session/prompt", prompt).await?;
+        // (the transcript says so a moment later)
+        (self.run.prompt, self.run.end) = (Some(id), None);
+        Ok(())
+    }
+
+    /// Asks and waits for the answer; the inner error is Antigravity's own.
+    async fn call(&mut self, held: &mut Held, method: &str, params: Value) -> Result<Result<Value, String>> {
+        let id = self.request(held, method, params).await?;
+        let deadline = Instant::now() + ANSWER;
+        let mut there = true;
+        loop {
+            self.catch_up();
+            if let Some(answer) = self.answers.remove(&id) {
+                return Ok(answer);
+            }
+            if !there {
+                let why = self.file.parent().and_then(hold::complaint);
+                bail!("Antigravity ended at once: {}", why.unwrap_or_else(|| "it did not say why".into()));
+            }
+            if Instant::now() > deadline {
+                bail!("Antigravity did not answer within {} seconds ({method})", ANSWER.as_secs());
+            }
+            tokio::select! {
+                () = held.gone() => there = false,
+                () = tokio::time::sleep(LOOK_SOON) => {}
+            }
+        }
+    }
+
+    /// Lets it use its tools: members may do everything. Nothing else is offered to it.
+    async fn answer(&mut self, held: &mut Held) -> Result<()> {
+        for ask in std::mem::take(&mut self.asks) {
+            let answer = if str_at(&ask, "/method") == Some("session/request_permission") {
+                let options = ask.pointer("/params/options").and_then(Value::as_array);
+                let allows = |o: &&Value| str_at(o, "/kind").is_some_and(|k| k.starts_with("allow"));
+                let option = options.and_then(|o| o.iter().find(allows)).and_then(|o| str_at(o, "/optionId"));
+                let outcome = match option {
+                    Some(o) => json!({ "outcome": "selected", "optionId": o }),
+                    None => json!({ "outcome": "cancelled" }),
+                };
+                json!({ "jsonrpc": "2.0", "id": ask["id"], "result": { "outcome": outcome } })
+            } else {
+                let error = json!({ "code": -32601, "message": "Quattro does not do this" });
+                json!({ "jsonrpc": "2.0", "id": ask["id"], "error": error })
+            };
+            held.give(&answer.to_string()).await.context("Antigravity is gone")?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_are_listed_by_their_ids() {
+        let out = "Fetching available models...\r\ngemini-4-neon-high\tGemini Neon (High)\r\ngemini-4-neon-low\tLow\n";
+        assert_eq!(listed(out), ["gemini-4-neon-high", "gemini-4-neon-low"]);
+        assert!(listed("Fetching available models...\n").is_empty());
+    }
+}

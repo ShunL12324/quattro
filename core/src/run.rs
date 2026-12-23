@@ -2,6 +2,7 @@
 //! down how it ended.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -214,9 +215,9 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         // (a member whose engine was changed leaves its old conversation behind)
         if session.engine != engine
             && let Some(old) = &session.engine_ref
-            && let Ok(its) = engine_of(&core, session.engine)
+            && let Ok(its) = core.engines.of(session.engine)
         {
-            its.park(old).await;
+            its.park(&dir(&core, id), old).await;
         }
         let report = |r: Report| {
             let done = match r {
@@ -236,7 +237,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
             }
         };
         let over = match git(&core, work, Pieces::before).await {
-            Ok(()) => match engine_of(&core, engine) {
+            Ok(()) => match core.engines.of(engine) {
                 Ok(its) => its.run(&job, &mut inbox, &report).await,
                 Err(e) => Err(e),
             },
@@ -272,9 +273,9 @@ async fn git(
     tokio::task::spawn_blocking(move || what(&core.pieces, &core.store, work)).await?
 }
 
-fn engine_of(core: &Core, kind: Engine) -> anyhow::Result<&dyn crate::engine::Engine> {
-    anyhow::ensure!(kind == Engine::Claude, "this engine comes later");
-    Ok(&*core.engine)
+/// The session's own folder.
+fn dir(core: &Core, session: i64) -> PathBuf {
+    core.home.join("sessions").join(session.to_string())
 }
 
 /// The job, the engine it is for, and the version of the rules it tells.
@@ -308,7 +309,7 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
         other => other,
     };
     let job = Job {
-        dir: core.home.join("sessions").join(session.id.to_string()),
+        dir: dir(core, session.id),
         cwd: project.path.clone().into(),
         name: format!("quattro next · {} #{n} · {}", project.name, member.name),
         model: member.model,
@@ -336,9 +337,9 @@ fn put_away_later(core: &Arc<Core>, session: i64) {
             return;
         }
         if let Ok(Some(SessionInfo { engine_ref: Some(r), engine, .. })) = core.store.write(|tx| tx.session(session))
-            && let Ok(its) = engine_of(&core, engine)
+            && let Ok(its) = core.engines.of(engine)
         {
-            its.park(&r).await;
+            its.park(&dir(&core, session), &r).await;
         }
     });
 }

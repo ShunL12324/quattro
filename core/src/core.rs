@@ -9,7 +9,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Notify, broadcast};
 
 use crate::contract::{Core as CoreFile, Id, Now};
-use crate::engine::Engine;
+use crate::engine::Engines;
 use crate::pieces::Pieces;
 use crate::run::{self, Runs};
 use crate::store::Store;
@@ -19,7 +19,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub struct Core {
     pub store: Store,
-    pub engine: Arc<dyn Engine>,
+    pub engines: Engines,
     pub home: PathBuf,
     /// `http://127.0.0.1:PORT`
     pub url: String,
@@ -69,7 +69,7 @@ pub fn home() -> PathBuf {
 }
 
 /// Runs a core on `home` until it is told to quit. `Ok(false)`: there is one already.
-pub async fn serve(home: &Path, engine: Arc<dyn Engine>) -> Result<bool> {
+pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
     std::fs::create_dir_all(home).with_context(|| format!("making {}", home.display()))?;
     // (given back by the system when the process ends, however it ends)
     let only = std::fs::File::options().create(true).truncate(false).write(true).open(home.join("core.lock"))?;
@@ -90,7 +90,7 @@ pub async fn serve(home: &Path, engine: Arc<dyn Engine>) -> Result<bool> {
     store.set_port(port)?;
     let core = Arc::new(Core {
         store,
-        engine,
+        engines,
         home: std::path::absolute(home)?,
         url: format!("http://127.0.0.1:{port}"),
         max_running: schedule::max_running(),
@@ -137,9 +137,13 @@ fn put_command(home: &Path) -> Result<()> {
     }
     let new = bin.join("quattro.new");
     std::fs::copy(&me, &new)?;
-    // Windows replaces no program that runs, but lets it be moved aside
-    let old = bin.join("quattro.old");
-    let _ = std::fs::remove_file(&old);
+    // Windows replaces no program that runs, but lets it be moved aside. Several may still run: each
+    // holds a member's process (`engine/hold.rs`) for as long as that is needed.
+    let aside = |name: &str| name.starts_with("quattro.old");
+    for old in std::fs::read_dir(&bin)?.flatten().filter(|f| f.file_name().to_str().is_some_and(aside)) {
+        let _ = std::fs::remove_file(old.path());
+    }
+    let old = bin.join(format!("quattro.old-{}", crate::store::random()));
     if there.exists() {
         std::fs::rename(&there, &old)?;
     }

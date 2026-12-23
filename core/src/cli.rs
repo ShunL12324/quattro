@@ -1,8 +1,8 @@
 //! The command line: the core itself, and what members say and do from inside their sessions.
 
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -10,7 +10,7 @@ use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 
 use crate::contract::{Id, Refused};
-use crate::engine::claude::Claude;
+use crate::engine::{Engines, hold};
 use crate::{core, file, store};
 
 #[derive(Parser)]
@@ -25,6 +25,15 @@ enum Command {
     /// Run the background process in the foreground
     #[command(hide = true)]
     Core,
+    /// Keep an engine's process running without the core
+    #[command(hide = true)]
+    Hold {
+        #[arg(long)]
+        setup: String,
+        dir: PathBuf,
+        #[arg(last = true, required = true)]
+        command: Vec<OsString>,
+    },
     /// Say something in the post; without --to it answers what woke you
     Say {
         /// The comment to answer
@@ -134,12 +143,18 @@ pub fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Core => {
             let runtime = tokio::runtime::Runtime::new()?;
-            let ran = runtime.block_on(core::serve(&core::home(), Arc::new(Claude::default())))?;
+            let ran = runtime.block_on(core::serve(&core::home(), Engines::real()))?;
             runtime.shutdown_background();
             if !ran {
                 println!("a core runs already");
             }
             Ok(())
+        }
+        Command::Hold { setup, dir, command } => {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            let held = runtime.block_on(hold::hold(&dir, &setup, &command));
+            runtime.shutdown_background();
+            held
         }
         Command::Say { to, text, attach } => {
             let mut body = text.map(given).transpose()?.unwrap_or_default();

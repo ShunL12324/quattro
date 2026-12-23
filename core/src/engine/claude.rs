@@ -11,7 +11,6 @@
 //! - `<config>/projects/<dir>/<sessionId>.jsonl`: the transcript;
 //! - `<config>/jobs/<short id>/state.json`: a background session, live or stopped.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -45,10 +44,7 @@ const COME_BACK: Duration = Duration::from_secs(45);
 /// Longer messages go to a file (Windows limits a command line to 32 K characters).
 const MAX_INLINE: usize = 12_000;
 
-#[derive(Default)]
-pub struct Claude {
-    path: tokio::sync::OnceCell<OsString>,
-}
+pub struct Claude;
 
 impl Engine for Claude {
     fn run<'a>(
@@ -68,7 +64,7 @@ impl Engine for Claude {
         })
     }
 
-    fn park<'a>(&'a self, engine_ref: &'a str) -> Boxed<'a, ()> {
+    fn park<'a>(&'a self, _dir: &'a Path, engine_ref: &'a str) -> Boxed<'a, ()> {
         Box::pin(async move {
             if let Some(l) = live(engine_ref).filter(|l| l.status == "idle") {
                 let home = dirs::home_dir().unwrap_or_default();
@@ -79,13 +75,8 @@ impl Engine for Claude {
 }
 
 impl Claude {
-    async fn path(&self) -> &OsString {
-        let compute = || async { tokio::task::spawn_blocking(path::compute).await.unwrap_or_default() };
-        self.path.get_or_init(compute).await
-    }
-
     async fn program(&self) -> Result<PathBuf> {
-        path::find("claude", self.path().await).context("Claude Code is not installed (no `claude` on PATH)")
+        path::find("claude", path::user().await).context("Claude Code is not installed (no `claude` on PATH)")
     }
 
     /// Gives the message to the conversation, or starts one with everything. Returns its id and where
@@ -102,7 +93,7 @@ impl Claude {
         let cwd = job.cwd.clone();
         tokio::task::spawn_blocking(move || config::trust(&cwd)).await??;
         let mut path = vec![job.bin.clone()];
-        path.extend(std::env::split_paths(self.path().await));
+        path.extend(std::env::split_paths(path::user().await));
         let (settings, changed) = config::write_settings(job, &std::env::join_paths(path)?.to_string_lossy())?;
         let rules = job.dir.join("rules.md");
         std::fs::write(&rules, &job.rules)?;
@@ -129,7 +120,7 @@ impl Claude {
 
     async fn claude(&self, cwd: &Path, args: &[String]) -> Result<String> {
         let mut cmd = tokio::process::Command::new(self.program().await?);
-        cmd.args(args).current_dir(cwd).env("PATH", self.path().await);
+        cmd.args(args).current_dir(cwd).env("PATH", path::user().await);
         // Claude Code's own background process may start with this: nothing of a Quattro may stick to it
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("QUATTRO_")) {
             cmd.env_remove(k);

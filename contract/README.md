@@ -44,6 +44,8 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - The app starts it, detached, when `core.json` is missing or nobody answers there. It never stops with the app.
 - `POST /quit` (boss) ends it. The app does this when `core.json` names another version than its own, then starts
   its own core.
+- Members' processes outlive it. Claude Code sees to that itself; an `agy` is held by a `quattro hold`, a second
+  process of the program in `<data folder>/bin`, one for each session that is not at rest.
 - `GET /health` (with `Authorization: Bearer <token>`) returns `200` with an empty body without touching the
   database; the shell uses it to check whether a core is alive.
 - Members find the core through `QUATTRO_FORUM_URL` and `QUATTRO_FORUM_SESSION` (their token), set for their

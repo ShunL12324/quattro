@@ -1,0 +1,334 @@
+//! Antigravity members with a stand-in for `agy acp`, held by the real `quattro hold`. A core that is
+//! killed is a run that is dropped here: nothing of it is left but the session's folder.
+
+use std::io::{BufRead, Write};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use quattro_core::contract::Tokens;
+use quattro_core::engine::agy::{self, Agy};
+use quattro_core::engine::{Engine, Incoming, Job, Report, Start};
+use serde_json::{Value, json};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::task::JoinHandle;
+
+/// Not a test: this program run again as `agy acp`. In its folder it keeps the sessions it knows, what it
+/// was told and its process number. A prompt with "wait" is answered once there is a file `go`.
+#[test]
+#[ignore = "the stand-in, started by the other tests"]
+fn stand_in() {
+    let add = |file: &str, line: &str| {
+        let mut f = std::fs::File::options().create(true).append(true).open(file).unwrap();
+        writeln!(f, "{line}").unwrap();
+    };
+    let send = |v: Value| writeln!(std::io::stdout(), "{v}").unwrap();
+    let update = |u: Value| send(json!({ "method": "session/update", "params": { "sessionId": "s", "update": u } }));
+    let says = |text: &str| update(json!({ "sessionUpdate": "agent_message_chunk", "content": { "text": text } }));
+    let done = |id: &Value, why: &str| {
+        let usage = json!({ "inputTokens": 10, "cachedReadTokens": 100, "outputTokens": 1 });
+        send(json!({ "id": id, "result": { "stopReason": why, "usage": usage } }));
+    };
+    add("pids", &std::process::id().to_string());
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            tell.send(line).unwrap();
+        }
+    });
+    let mut waiting: Option<Value> = None;
+    loop {
+        if Path::new("go").exists()
+            && let Some(id) = waiting.take()
+        {
+            says("All done");
+            done(&id, "end_turn");
+        }
+        let line = match told.recv_timeout(Duration::from_millis(20)) {
+            Ok(l) => l,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => return,
+        };
+        let v: Value = serde_json::from_str(&line).unwrap();
+        let known = std::fs::read_to_string("sessions").unwrap_or_default();
+        match v["method"].as_str() {
+            Some("initialize" | "session/set_model") => send(json!({ "id": v["id"], "result": {} })),
+            Some("session/new") => {
+                let id = format!("s{}", known.lines().count() + 1);
+                add("sessions", &id);
+                send(json!({ "id": v["id"], "result": { "sessionId": id } }));
+            }
+            Some("session/load") if known.lines().any(|l| v["params"]["sessionId"] == l) => {
+                says("what was said long ago");
+                send(json!({ "id": v["id"], "result": {} }));
+            }
+            Some("session/load") => send(json!({ "id": v["id"], "error": { "message": "Session not found" } })),
+            Some("session/prompt") => {
+                let text = v["params"]["prompt"][0]["text"].as_str().unwrap();
+                add("told", &format!("{}: {text}", v["params"]["sessionId"].as_str().unwrap()));
+                if let Some(id) = waiting.take() {
+                    done(&id, "end_turn");
+                }
+                match text {
+                    t if t.contains("wait") => {
+                        says("Working");
+                        says(" on it");
+                        update(json!({ "sessionUpdate": "tool_call", "toolCallId": "t" }));
+                        waiting = Some(v["id"].clone());
+                    }
+                    t if t.contains("may I") => {
+                        let options = json!([{ "kind": "reject_once", "optionId": "no" }, { "kind": "allow_once", "optionId": "yes" }]);
+                        let ask = json!({ "id": 1, "method": "session/request_permission", "params": { "options": options } });
+                        send(ask);
+                        waiting = Some(v["id"].clone());
+                    }
+                    t if t.contains("fail") => send(json!({ "id": v["id"], "error": { "message": "no quota left" } })),
+                    _ => done(&v["id"], "end_turn"),
+                }
+            }
+            Some("session/cancel") => {
+                if let Some(id) = waiting.take() {
+                    done(&id, "cancelled");
+                }
+            }
+            _ => add("answered", &v["result"]["outcome"]["optionId"].to_string()),
+        }
+    }
+}
+
+struct Place {
+    home: tempfile::TempDir,
+}
+
+struct Going {
+    over: JoinHandle<anyhow::Result<()>>,
+    inbox: UnboundedSender<Incoming>,
+    reports: Arc<Mutex<Vec<Report>>>,
+}
+
+fn engine() -> Agy {
+    let me = std::env::current_exe().unwrap();
+    let args = ["--ignored", "--exact", "stand_in", "--nocapture"];
+    Agy { command: Some(std::iter::once(me.into()).chain(args.map(Into::into)).collect()) }
+}
+
+fn tell(engine_ref: Option<&str>, text: &str) -> Start {
+    Start::Tell { engine_ref: engine_ref.map(Into::into), news: text.into(), whole: format!("everything, {text}") }
+}
+
+impl Place {
+    fn new() -> Self {
+        let home = tempfile::tempdir().unwrap();
+        for d in ["bin", "session", "project"] {
+            std::fs::create_dir(home.path().join(d)).unwrap();
+        }
+        let quattro = Path::new(env!("CARGO_BIN_EXE_quattro"));
+        std::fs::copy(quattro, home.path().join("bin").join(quattro.file_name().unwrap())).unwrap();
+        Self { home }
+    }
+
+    fn run(&self, start: Start) -> Going {
+        self.run_on(engine(), "neon", start)
+    }
+
+    fn run_on(&self, engine: Agy, model: &str, start: Start) -> Going {
+        let at = |d: &str| self.home.path().join(d);
+        let job = Job {
+            dir: at("session"),
+            cwd: at("project"),
+            name: "test".into(),
+            model: Some(model.into()),
+            rules: "Be brief.".into(),
+            url: "http://127.0.0.1:1".into(),
+            token: "t".into(),
+            bin: at("bin"),
+            start,
+        };
+        let (tx, mut inbox) = unbounded_channel();
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let seen = reports.clone();
+        let over = tokio::spawn(async move {
+            let report = |r: Report| seen.lock().unwrap().push(r);
+            engine.run(&job, &mut inbox, &report).await
+        });
+        Going { over, inbox: tx, reports }
+    }
+
+    fn lines(&self, file: &str) -> Vec<String> {
+        let text = std::fs::read_to_string(self.home.path().join("project").join(file)).unwrap_or_default();
+        text.lines().map(String::from).collect()
+    }
+
+    fn go(&self) {
+        std::fs::write(self.home.path().join("project/go"), "").unwrap();
+    }
+
+    async fn park(&self) {
+        engine().park(&self.home.path().join("session"), "").await;
+    }
+
+    /// The stand-ins that still run.
+    fn running(&self) -> usize {
+        let pids = self.lines("pids").iter().map(|p| sysinfo::Pid::from_u32(p.parse().unwrap())).collect::<Vec<_>>();
+        let mut system = sysinfo::System::new();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&pids), true);
+        system.processes().len()
+    }
+}
+
+impl Going {
+    async fn until(&self, what: &str, f: impl Fn(&Report) -> bool) {
+        until(what, || self.reports.lock().unwrap().iter().any(&f)).await;
+    }
+
+    async fn working(&self) {
+        self.until("it works", |r| *r == Report::Says("Working on it".into())).await;
+    }
+
+    fn origin(&self) -> u64 {
+        let reports = self.reports.lock().unwrap();
+        let origin = |r: &Report| if let Report::HandedOver { origin, .. } = r { Some(*origin) } else { None };
+        reports.iter().find_map(origin).unwrap()
+    }
+
+    async fn end(self) -> (Result<(), String>, Vec<Report>) {
+        let over = tokio::time::timeout(Duration::from_secs(20), self.over).await.expect("the run ends").unwrap();
+        (over.map_err(|e| format!("{e:#}")), std::mem::take(&mut self.reports.lock().unwrap()))
+    }
+}
+
+async fn until(what: &str, f: impl Fn() -> bool) {
+    for _ in 0..1000 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("never: {what}");
+}
+
+fn used(prompts: i64) -> Report {
+    Report::Used(Tokens { input: 10 * prompts, cached: 100 * prompts, output: prompts })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_conversation_goes_on_in_one_process() {
+    let place = Place::new();
+    let first = place.run(tell(None, "wait"));
+    first.working().await;
+    first.inbox.send(Incoming::More { wakes: vec![1], text: "wait, and this".into() }).unwrap();
+    until("it was told", || place.lines("told").len() == 2).await;
+    assert!(!first.over.is_finished(), "the first prompt's answer is not the end");
+    place.go();
+    let (over, reports) = first.end().await;
+    assert_eq!(over, Ok(()));
+    assert!(matches!(&reports[0], Report::HandedOver { engine_ref, .. } if engine_ref == "s1"));
+    assert!(reports.contains(&Report::Says("All done".into())));
+    assert_eq!(reports.last(), Some(&used(2)));
+
+    let (over, reports) = place.run(tell(Some("s1"), "may I")).end().await;
+    assert_eq!((over, reports.last()), (Ok(()), Some(&used(1))));
+    assert_eq!(place.run(tell(Some("s1"), "fail")).end().await.0, Err("Antigravity: no quota left".into()));
+    assert_eq!(place.lines("told"), ["s1: everything, wait", "s1: wait, and this", "s1: may I", "s1: fail"]);
+    assert_eq!(place.lines("answered"), ["\"yes\""]);
+    assert_eq!((place.lines("pids").len(), place.running()), (1, 1));
+
+    // at rest nothing runs, and the conversation is still there
+    place.park().await;
+    until("nothing runs", || place.running() == 0).await;
+    let (over, reports) = place.run(tell(Some("s1"), "hello again")).end().await;
+    assert_eq!(over, Ok(()));
+    assert!(!reports.iter().any(|r| matches!(r, Report::Says(_))), "what it shows again is not said: {reports:?}");
+    assert_eq!(place.lines("told").last().unwrap(), "s1: hello again");
+    place.park().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_core_goes_on_with_a_run() {
+    let place = Place::new();
+    let first = place.run(tell(None, "wait"));
+    first.working().await;
+    let origin = first.origin();
+    first.over.abort();
+    let follow = || place.run(Start::Follow { engine_ref: "s1".into(), origin });
+
+    let second = follow();
+    second.working().await;
+    second.inbox.send(Incoming::More { wakes: vec![1], text: "wait, and this".into() }).unwrap();
+    until("it was told", || place.lines("told").len() == 2).await;
+    second.over.abort();
+    // it ends while nobody looks
+    place.go();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (over, reports) = follow().end().await;
+    assert_eq!((over, reports.last()), (Ok(()), Some(&used(2))));
+    // and is known to have ended well when its process is gone too
+    place.park().await;
+    assert_eq!(follow().end().await.0, Ok(()));
+    assert_eq!(place.lines("told").len(), 2, "nothing was done twice");
+    assert_eq!(place.lines("pids").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_is_stopped_or_breaks_off() {
+    let place = Place::new();
+    let first = place.run(tell(None, "wait"));
+    first.working().await;
+    first.inbox.send(Incoming::Stop).unwrap();
+    assert_eq!(first.end().await.0, Ok(()));
+
+    // its process goes away
+    let second = place.run(tell(Some("s1"), "wait"));
+    second.working().await;
+    let origin = second.origin();
+    place.park().await;
+    assert!(second.end().await.0.unwrap_err().starts_with("Antigravity ended before it was done"));
+    let gone = place.run(Start::Follow { engine_ref: "s1".into(), origin });
+    assert!(gone.end().await.0.is_err());
+
+    // a run nobody followed to its end does not mix with the next one
+    let third = place.run(tell(Some("s1"), "wait"));
+    third.working().await;
+    third.over.abort();
+    assert_eq!(place.run(tell(Some("s1"), "go on")).end().await.0, Ok(()));
+    assert_eq!(place.running(), 1);
+
+    // a lost conversation is told everything
+    place.park().await;
+    std::fs::remove_file(place.home.path().join("project/sessions")).unwrap();
+    assert_eq!(place.run(tell(Some("s1"), "still there?")).end().await.0, Ok(()));
+    assert_eq!(place.lines("told").last().unwrap(), "s1: everything, still there?");
+    place.park().await;
+}
+
+/// Takes half a minute and a little of the quota: after a change to the engine, and before a release.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "real Antigravity"]
+async fn the_real_one_is_stopped_and_goes_on() {
+    let info = agy::info().await;
+    assert!(info.missing.is_none() && info.models.iter().any(|m| m == "gemini-4-neon-low"), "{info:?}");
+    let place = Place::new();
+    let run = |start: Start| place.run_on(Agy::default(), "gemini-4-neon-low", start);
+    let node =
+        "const fs=require('fs');fs.writeFileSync('started','');setTimeout(()=>fs.writeFileSync('ended',''),20000)";
+    std::fs::write(place.home.path().join("project/slow.js"), node).unwrap();
+    let there = |file: &str| place.home.path().join("project").join(file).exists();
+
+    let first = run(tell(None, "The word is KIWI. Run `node slow.js` and wait until it ends."));
+    until("it runs the command", || there("started")).await;
+    first.inbox.send(Incoming::Stop).unwrap();
+    let engine_ref =
+        |r: &Report| if let Report::HandedOver { engine_ref, .. } = r { Some(engine_ref.clone()) } else { None };
+    let (over, reports) = first.end().await;
+    assert_eq!(over, Ok(()));
+    let session = reports.iter().find_map(engine_ref).unwrap();
+
+    place.park().await;
+    let (over, reports) = run(tell(Some(&session), "Run nothing. Which word did I tell you?")).end().await;
+    assert_eq!(over, Ok(()));
+    assert!(reports.iter().any(|r| matches!(r, Report::Says(t) if t.contains("KIWI"))), "{reports:?}");
+    assert!(reports.iter().any(|r| matches!(r, Report::Used(t) if t.output > 0)));
+    place.park().await;
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert!(!there("ended"), "the command it was stopped in went on");
+}
