@@ -209,6 +209,13 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         let id = session.id;
         let gate = core.runs.gate(id);
         let held = gate.lock().await;
+        // (a member whose engine was changed leaves its old conversation behind)
+        if session.engine != engine
+            && let Some(old) = &session.engine_ref
+            && let Ok(its) = engine_of(&core, session.engine)
+        {
+            its.park(old).await;
+        }
         let report = |r: Report| {
             let done = match r {
                 Report::HandedOver { engine_ref, origin } => {
@@ -226,7 +233,10 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
             }
         };
         let over = match git(&core, work, Pieces::before).await {
-            Ok(()) => core.engine.run(&job, &mut inbox, &report).await,
+            Ok(()) => match engine_of(&core, engine) {
+                Ok(its) => its.run(&job, &mut inbox, &report).await,
+                Err(e) => Err(e),
+            },
             Err(e) => Err(e.context("the piece's folder")),
         };
         if let Err(e) = git(&core, work, Pieces::after).await {
@@ -265,6 +275,11 @@ async fn git(
     tokio::task::spawn_blocking(move || what(&core.pieces, &core.store, work)).await?
 }
 
+fn engine_of(core: &Core, kind: Engine) -> anyhow::Result<&dyn crate::engine::Engine> {
+    anyhow::ensure!(kind == Engine::Claude, "this engine comes later");
+    Ok(&*core.engine)
+}
+
 /// The job, the engine it is for, and the version of the rules it tells.
 fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job, Engine, String)> {
     let (member, project, n, moderator) = core.store.write(|tx| -> anyhow::Result<_> {
@@ -275,7 +290,14 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
         let moderator = tx.member(post.moderator.0)?.ok_or_else(gone)?.name;
         Ok((member, project, post.n, moderator))
     })?;
-    anyhow::ensure!(member.engine == Engine::Claude, "this engine comes later");
+    // a run is followed where it is; a new one is on the member's engine, and goes on with a conversation there
+    let (engine, start) = match start {
+        Start::Follow { .. } => (session.engine, start),
+        Start::Tell { news, whole, .. } => {
+            let engine_ref = session.talk_on(member.engine).map(String::from);
+            (member.engine, Start::Tell { engine_ref, news, whole })
+        }
+    };
     let rules = if session.moderates {
         prompt::moderator_rules(&member, &project)
     } else {
@@ -302,7 +324,7 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
     // (followed on, it still knows the rules it was told, whatever this core's are)
     let told =
         if matches!(job.start, Start::Follow { .. }) { session.told.clone().unwrap_or_default() } else { version };
-    Ok((job, member.engine, told))
+    Ok((job, engine, told))
 }
 
 /// Puts the session's process away once it has rested, unless it ran again by then.
@@ -316,8 +338,10 @@ fn put_away_later(core: &Arc<Core>, session: i64) {
         if core.store.last_turn(session).ok() != before {
             return;
         }
-        if let Ok(Some(SessionInfo { engine_ref: Some(r), .. })) = core.store.write(|tx| tx.session(session)) {
-            core.engine.park(&r).await;
+        if let Ok(Some(SessionInfo { engine_ref: Some(r), engine, .. })) = core.store.write(|tx| tx.session(session))
+            && let Ok(its) = engine_of(&core, engine)
+        {
+            its.park(&r).await;
         }
     });
 }
