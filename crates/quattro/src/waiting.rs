@@ -314,6 +314,7 @@ fn ended(watched: &[(i64, u32, u64)]) -> HashSet<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Seat;
 
     fn member(id: i64, name: &str) -> Member {
         Member {
@@ -334,6 +335,7 @@ mod tests {
             created_at: String::new(),
             waiting: None,
             tokens_total: None,
+            topic: 0,
         }
     }
 
@@ -344,6 +346,7 @@ mod tests {
             member_id,
             member: String::new(),
             note: note.into(),
+            topic: 0,
             due_at: due.map(String::from),
             cmd: due.is_none().then(|| vec!["gh".into(), "run".into()]),
             cwd: None,
@@ -375,6 +378,11 @@ mod tests {
             waiting_on: waiting_on.to_vec(),
             unblocks: vec![],
             usage: None,
+            section: None,
+            pinned: false,
+            conclusion: String::new(),
+            result_message: None,
+            merged_into: None,
         }
     }
 
@@ -420,6 +428,11 @@ mod tests {
             run_id: None,
             ask: None,
             answer: None,
+            topic: None,
+            card: None,
+            from_topic: None,
+            answered_by: None,
+            forwarded_from: None,
         }
     }
 
@@ -573,7 +586,14 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-waiting-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 4, topics_per_member: 4, bin: Default::default(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 4,
+            topics_per_member: 4,
+            bin: Default::default(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();
@@ -585,8 +605,8 @@ mod tests {
             g
         };
         let mut events = app.subscribe();
-        let first = app.create_card(g.id, "lead", "Daemon", "", Some("kai"), None, &[]).unwrap();
-        app.create_card(g.id, "lead", "App", "", Some("mira"), None, &[first.id]).unwrap();
+        let first = app.create_card(g.id, "lead", "Daemon", "", Some("kai"), None, &[], 0).unwrap();
+        app.create_card(g.id, "lead", "App", "", Some("mira"), None, &[first.id], 0).unwrap();
         let mira = app.member(g.id, "mira").unwrap();
         let w = mira.waiting.clone().expect("mira waits on the daemon card");
         assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("card", Some(first.id), "Daemon"));
@@ -597,10 +617,14 @@ mod tests {
         assert_eq!(app.member(g.id, "kai").unwrap().waiting, None);
 
         // working: no waiting; back to idle with the card still waiting: waiting again (since this stretch)
-        let working = app.db().set_status(mira.id, "working", "x").unwrap();
+        let working = app.db().set_status(Seat::desk(mira.id), "working", "x").unwrap();
         assert_eq!(working.waiting, None);
-        assert_eq!(app.db().set_waiting(mira.id, Some(&w)).unwrap().map(|m| m.waiting), None, "not while working");
-        app.db().set_status(mira.id, "idle", "").unwrap();
+        assert_eq!(
+            app.db().set_waiting(Seat::desk(mira.id), Some(&w)).unwrap().map(|m| m.waiting),
+            None,
+            "not while working"
+        );
+        app.db().set_status(Seat::desk(mira.id), "idle", "").unwrap();
         refresh(&app, g.id);
         let again = app.member(g.id, "mira").unwrap().waiting.unwrap();
         assert!(again.same(&w) && again.since >= w.since, "{again:?}");

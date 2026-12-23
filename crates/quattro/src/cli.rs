@@ -35,6 +35,10 @@ pub enum Cmd {
         /// turns never count and never wait
         #[arg(long, default_value_t = 32)]
         max_running: usize,
+        /// Turns one member may have running at once, each in another topic (forum mode); a lead's
+        /// turn at the desk does not count
+        #[arg(long, default_value_t = 1)]
+        topics_per_member: usize,
     },
     /// Post a message; `@name` wakes that member. The text: `--file PATH` (UTF-8), else the words given,
     /// else (none or `-`) stdin.
@@ -52,6 +56,12 @@ pub enum Cmd {
         /// computer; see `quattro groups`); repeatable or comma-separated. A copy stays here
         #[arg(long = "to", value_delimiter = ',')]
         to: Vec<String>,
+        /// Forum mode: the topic it goes to (0: the desk). Default: the topic you work in
+        #[arg(long, value_parser = card_id)]
+        topic: Option<i64>,
+        /// The message it answers: goes to the conversation that wrote it
+        #[arg(long)]
+        reply: Option<i64>,
         text: Vec<String>,
     },
     /// The groups a lead can write to with `quattro say --to` (here and on paired computers)
@@ -102,7 +112,26 @@ pub enum Cmd {
         /// The letter of the option you recommend
         #[arg(long)]
         recommend: Option<String>,
+        /// Forum mode: the topic it goes to (0: the desk). Default: the topic you work in
+        #[arg(long, value_parser = card_id)]
+        topic: Option<i64>,
         text: Vec<String>,
+    },
+    /// Close a decision the boss answered in plain words (lead only)
+    AskClose {
+        /// The decision's message id
+        decision: i64,
+        /// The boss's message that answers it
+        #[arg(long)]
+        by: i64,
+    },
+    /// Forum mode: file messages in topics, merge topics, write what one came to
+    #[command(subcommand)]
+    Topic(TopicCmd),
+    /// Turn forum mode of this group on or off (boss)
+    Forum {
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
     },
     /// Show messages you have not seen yet
     Read {
@@ -111,6 +140,9 @@ pub enum Cmd {
         before: Option<i64>,
         #[arg(long, default_value_t = 50)]
         limit: i64,
+        /// Forum mode: look at this topic (0: the desk) instead (does not mark anything read)
+        #[arg(long, value_parser = card_id)]
+        topic: Option<i64>,
     },
     /// List team members and what they are doing
     Team {
@@ -195,13 +227,61 @@ pub enum Cmd {
         cfg: MemberArgs,
     },
     /// Stop a member's running turn (boss)
-    Stop { name: String },
+    Stop {
+        name: String,
+        /// Only its turn in this topic (0: the desk)
+        #[arg(long, value_parser = card_id)]
+        topic: Option<i64>,
+    },
     /// Run a failed or stopped member's pending messages again (boss)
-    Retry { name: String },
+    Retry {
+        name: String,
+        /// Only its messages in this topic (0: the desk)
+        #[arg(long, value_parser = card_id)]
+        topic: Option<i64>,
+    },
     /// Reload your engine's MCP servers and skills (new ones you set up): after this turn you are
     /// woken again with them, conversation kept. The lead may name a member: it reloads at its next
     /// turn
     Reload { name: Option<String> },
+}
+
+#[derive(Subcommand)]
+pub enum TopicCmd {
+    /// Open a topic with a post (boss)
+    Open {
+        #[arg(long, default_value = "")]
+        title: String,
+        #[arg(long)]
+        file: Option<PathBuf>,
+        #[arg(long = "attach")]
+        attach: Vec<PathBuf>,
+        text: Vec<String>,
+    },
+    /// File a message of the desk in a topic (lead only): it is handled there, and done here
+    File {
+        message: i64,
+        #[arg(long = "in", value_parser = card_id)]
+        topic: i64,
+    },
+    /// Move a topic's posts into another topic and close it (lead only)
+    Merge {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        #[arg(long, value_parser = card_id)]
+        into: i64,
+    },
+    /// Write what a topic has come to so far
+    Conclude {
+        #[arg(value_parser = card_id)]
+        id: i64,
+        /// Close the topic with it
+        #[arg(long)]
+        close: bool,
+        #[arg(long)]
+        file: Option<PathBuf>,
+        text: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -671,6 +751,8 @@ struct Ctx {
     client: Client,
     me: String,
     group: String,
+    /// The topic the calling conversation is in (0: the desk, or no forum mode).
+    topic: i64,
 }
 
 impl Ctx {
@@ -688,7 +770,8 @@ impl Ctx {
                 }
             }
         };
-        Ok(Self { client, me, group })
+        let topic = std::env::var("QUATTRO_TOPIC").ok().and_then(|t| t.parse().ok()).unwrap_or(0);
+        Ok(Self { client, me, group, topic })
     }
 
     fn path(&self, rest: &str) -> String {
@@ -751,7 +834,7 @@ pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx::new(cli.group)?;
     let c = &ctx.client;
     match cli.cmd {
-        Cmd::Say { file, attach, im, to, text } if !to.is_empty() => {
+        Cmd::Say { file, attach, im, to, text, .. } if !to.is_empty() => {
             if im {
                 bail!("--im and --to go in separate messages");
             }
@@ -768,16 +851,19 @@ pub fn run(cli: Cli) -> Result<()> {
                 println!("  → {}: {state}{why}", t["address"].as_str().unwrap_or("?"));
             }
         }
-        Cmd::Say { file, attach, im, to: _, text } => {
+        Cmd::Say { file, attach, im, to: _, topic, reply, text } => {
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
                 &ctx.path("/messages"),
-                Some(json!({ "sender": ctx.me, "text": text, "attachments": attachments, "im": im })),
+                Some(json!({
+                    "sender": ctx.me, "text": text, "attachments": attachments, "im": im, "reply_to": reply,
+                    "topic": topic.unwrap_or(ctx.topic), "from_topic": ctx.topic,
+                })),
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
-        Cmd::Ask { file, attach, im, options, recommend, text } => {
+        Cmd::Ask { file, attach, im, options, recommend, topic, text } => {
             let (text, attachments) = message_parts(&ctx, file, text, &attach)?;
             let v: Value = c.json(
                 "POST",
@@ -785,22 +871,48 @@ pub fn run(cli: Cli) -> Result<()> {
                 Some(json!({
                     "sender": ctx.me, "text": text, "attachments": attachments, "ask": true, "im": im,
                     "options": options, "recommend": recommend,
+                    "topic": topic.unwrap_or(ctx.topic), "from_topic": ctx.topic,
                 })),
             )?;
             println!("posted #{}{}", v["id"], pushed_note(&v));
         }
-        Cmd::Read { before: Some(before), limit } => {
-            let msgs: Vec<Message> =
-                c.json("GET", &ctx.path(&format!("/messages?before={before}&limit={limit}")), None)?;
+        Cmd::AskClose { decision, by } => {
+            let body = json!({ "by": ctx.me, "answer": by });
+            c.send("POST", &ctx.path(&format!("/asks/{decision}/close")), Some(body))?;
+            println!("decision #{decision} is closed, answered by #{by}");
+        }
+        Cmd::Topic(cmd) => topic(&ctx, cmd)?,
+        Cmd::Forum { state } => {
+            if ctx.me != BOSS {
+                bail!("only the boss turns forum mode on or off");
+            }
+            c.send("POST", &ctx.path("/forum"), Some(json!({ "on": state == "on" })))?;
+            println!("forum mode is {state}");
+        }
+        Cmd::Read { before, limit, topic } if before.is_some() || topic.is_some() => {
+            // (history from a topic's conversation is that topic's)
+            let topic = topic.or(Some(ctx.topic).filter(|t| *t != 0));
+            let mut query = format!("limit={limit}");
+            if let Some(b) = before {
+                query.push_str(&format!("&before={b}"));
+            }
+            if let Some(t) = topic {
+                query.push_str(&format!("&topic={t}"));
+            }
+            let msgs: Vec<Message> = c.json("GET", &ctx.path(&format!("/messages?{query}")), None)?;
             print_messages(&msgs, &ctx.me);
         }
-        Cmd::Read { before: None, limit } => {
+        Cmd::Read { limit, .. } => {
             if ctx.me == BOSS {
                 let msgs: Vec<Message> = c.json("GET", &ctx.path(&format!("/messages?limit={limit}")), None)?;
                 print_messages(&msgs, &ctx.me);
                 return Ok(());
             }
-            let v: Value = c.json("POST", &ctx.path("/read"), Some(json!({ "member": ctx.me, "limit": limit })))?;
+            let v: Value = c.json(
+                "POST",
+                &ctx.path("/read"),
+                Some(json!({ "member": ctx.me, "limit": limit, "topic": ctx.topic })),
+            )?;
             let msgs: Vec<Message> = serde_json::from_value(v["messages"].clone())?;
             if msgs.is_empty() {
                 println!("no new messages");
@@ -939,7 +1051,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 }
                 return Ok(());
             };
-            let mut body = json!({ "member": ctx.me, "note": note, "card": card });
+            let mut body = json!({ "member": ctx.me, "note": note, "card": card, "topic": ctx.topic });
             match (after, at, when) {
                 (Some(d), None, false) => {
                     let secs = duration(&d)?;
@@ -985,16 +1097,16 @@ pub fn run(cli: Cli) -> Result<()> {
             let m: Member = c.json("PATCH", &ctx.path(&format!("/members/{name}")), Some(cfg.json()))?;
             println!("{}: {} {} — {}", m.name, m.engine, m.model.unwrap_or_default(), m.role);
         }
-        Cmd::Stop { name } => {
-            c.send("POST", &ctx.path(&format!("/members/{name}/stop")), None)?;
+        Cmd::Stop { name, topic } => {
+            c.send("POST", &ctx.path(&format!("/members/{name}/stop{}", topic_query(topic))), None)?;
             println!("asked {name} to stop");
         }
-        Cmd::Retry { name } => {
-            c.send("POST", &ctx.path(&format!("/members/{name}/retry")), None)?;
+        Cmd::Retry { name, topic } => {
+            c.send("POST", &ctx.path(&format!("/members/{name}/retry{}", topic_query(topic))), None)?;
             println!("{name} will run its pending messages again");
         }
         Cmd::Reload { name } => {
-            let body = json!({ "by": ctx.me, "member": name });
+            let body = json!({ "by": ctx.me, "member": name, "topic": ctx.topic });
             let m: Value = serde_json::from_str(&c.send("POST", &ctx.path("/reload"), Some(body))?)?;
             let who = m["name"].as_str().unwrap_or_default();
             if who == ctx.me {
@@ -1006,6 +1118,45 @@ pub fn run(cli: Cli) -> Result<()> {
             }
         }
         Cmd::Daemon { .. } | Cmd::Group(_) => unreachable!(),
+    }
+    Ok(())
+}
+
+/// `?topic=N` when one is named.
+fn topic_query(topic: Option<i64>) -> String {
+    topic.map(|t| format!("?topic={t}")).unwrap_or_default()
+}
+
+fn topic(ctx: &Ctx, cmd: TopicCmd) -> Result<()> {
+    let c = &ctx.client;
+    match cmd {
+        TopicCmd::Open { title, file, attach, text } => {
+            if ctx.me != BOSS {
+                bail!("`topic open` posts as the boss; a member adds a topic with `quattro card add`");
+            }
+            let (text, attachments) = message_parts(ctx, file, text, &attach)?;
+            let body = json!({ "title": title, "text": text, "attachments": attachments });
+            let card: Card = c.json("POST", &ctx.path("/topics"), Some(body))?;
+            println!("opened topic #{}", card.id);
+        }
+        TopicCmd::File { message, topic } => {
+            let body = json!({ "by": ctx.me, "topic": topic });
+            let m: Message = c.json("POST", &ctx.path(&format!("/messages/{message}/forward")), Some(body))?;
+            println!("filed #{message} in topic #{topic} (there: #{})", m.id);
+        }
+        TopicCmd::Merge { id, into } => {
+            let body = json!({ "by": ctx.me, "into": into });
+            let moved: Vec<Message> = c.json("POST", &ctx.path(&format!("/topics/{id}/merge")), Some(body))?;
+            println!("merged topic #{id} into #{into} ({} messages)", moved.len());
+        }
+        TopicCmd::Conclude { id, close, file, text } => {
+            let mut body = json!({ "by": ctx.me, "conclusion": text_arg(file, text)? });
+            if close {
+                body["status"] = json!("done");
+            }
+            c.send("PATCH", &ctx.path(&format!("/cards/{id}")), Some(body))?;
+            println!("topic #{id}: conclusion written{}", if close { ", closed" } else { "" });
+        }
     }
     Ok(())
 }
@@ -1022,7 +1173,7 @@ fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             "POST",
             &ctx.path("/cards"),
             Some(
-                json!({ "by": ctx.me, "title": title, "body": body, "assignee": to, "parent": parent, "after": after }),
+                json!({ "by": ctx.me, "title": title, "body": body, "assignee": to, "parent": parent, "after": after, "from_topic": ctx.topic }),
             ),
         )?,
         CardCmd::Show { id } => {
@@ -1132,10 +1283,13 @@ fn leftover(ctx: &Ctx, cmd: Option<LeftoverCmd>, member: Option<String>) -> Resu
 fn lib(ctx: &Ctx, cmd: Option<LibCmd>) -> Result<()> {
     let c = &ctx.client;
     let by = urlencode(&ctx.me);
-    let doc_path = |name: &str, rest: &str| ctx.path(&format!("/library/doc?name={}&by={by}{rest}", urlencode(name)));
+    let doc_path = |name: &str, rest: &str| {
+        ctx.path(&format!("/library/doc?name={}&by={by}&topic={}{rest}", urlencode(name), ctx.topic))
+    };
     match cmd {
         None => {
-            let docs: Vec<crate::library::Doc> = c.json("GET", &ctx.path(&format!("/library?by={by}")), None)?;
+            let docs: Vec<crate::library::Doc> =
+                c.json("GET", &ctx.path(&format!("/library?by={by}&topic={}", ctx.topic)), None)?;
             if docs.is_empty() {
                 println!(
                     "the group knowledge base is empty (`quattro lib add NAME --summary \"…\"` creates the first document)"

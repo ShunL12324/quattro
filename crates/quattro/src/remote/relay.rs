@@ -563,6 +563,7 @@ async fn receive_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Seat;
 
     /// Two groups on this computer: the message lands in the other group from `lead@<group>`,
     /// wakes only its lead, carries its files; the copy here lists where it went.
@@ -574,7 +575,14 @@ mod tests {
         let (a_dir, b_dir) = (home.join("a"), home.join("b"));
         std::fs::create_dir_all(&a_dir).unwrap();
         std::fs::create_dir_all(&b_dir).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 1,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (a, b, b_lead, b_kai) = {
             let db = app.db();
@@ -604,18 +612,18 @@ mod tests {
 
         {
             let db = app.db();
-            let got = db.pending(b_lead.id).unwrap();
+            let got = db.pending(Seat::desk(b_lead.id)).unwrap();
             assert_eq!(got.len(), 1);
             assert_eq!(got[0].sender, "lead@app");
             assert_eq!(got[0].meta.as_ref().unwrap()["from"]["group"], "app");
             assert!(Path::new(&got[0].attachments[0]).starts_with(crate::attachments::dir(&b_dir)));
             // the other group's members are not woken, even when named
-            assert!(db.pending(b_kai.id).unwrap().is_empty());
+            assert!(db.pending(Seat::desk(b_kai.id)).unwrap().is_empty());
             // the copy here: where it went, and it routes its own mentions as usual
             let copy = db.message(a.id, v["id"].as_i64().unwrap()).unwrap();
             assert_eq!(copy.meta.as_ref().unwrap()["to"][0]["address"], "web");
             let a_kai = db.members(a.id).unwrap().into_iter().find(|m| m.name == "kai").unwrap();
-            assert_eq!(db.pending(a_kai.id).unwrap().len(), 1);
+            assert_eq!(db.pending(Seat::desk(a_kai.id)).unwrap().len(), 1);
         }
         // only the lead writes to other groups
         let member = Out { by: "kai".into(), text: "hi".into(), attachments: vec![], to: vec!["web".into()] };

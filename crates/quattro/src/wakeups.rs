@@ -497,6 +497,7 @@ pub fn cancel(app: &App, group: &Group, id: i64, by: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Seat;
 
     #[tokio::test]
     async fn repeated_short_timers_are_refused_until_the_streak_breaks() {
@@ -504,8 +505,14 @@ mod tests {
         use crate::store::{MemberConfig, Store};
 
         let home = tempfile::tempdir().unwrap();
-        let cfg =
-            Config { home: home.path().into(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
+        let cfg = Config {
+            home: home.path().into(),
+            port: 0,
+            max_running: 1,
+            topics_per_member: 4,
+            bin: Default::default(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let group = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
         let config = MemberConfig { engine: Some("claude".into()), ..Default::default() };
@@ -514,6 +521,7 @@ mod tests {
         let timer = |member: &str, minutes| Create {
             member: member.into(),
             note: "check the build".into(),
+            topic: 0,
             due_at: Some((Local::now() + chrono::Duration::minutes(minutes)).to_rfc3339()),
             cmd: vec![],
             cwd: None,
@@ -565,7 +573,14 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-wake-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 1,
+            topics_per_member: 4,
+            bin: Default::default(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, otto, kai) = {
             let db = app.db();
@@ -580,6 +595,7 @@ mod tests {
         let new = |member: &str, due: String| Create {
             member: member.into(),
             note: "check the CI".into(),
+            topic: 0,
             due_at: Some(due),
             cmd: vec![],
             cwd: None,
@@ -592,11 +608,11 @@ mod tests {
         assert!(create(&app, &g, new("boss", at(10))).await.is_err());
         tick(&app).unwrap();
         tick(&app).unwrap();
-        let got = app.db().pending(otto.id).unwrap();
+        let got = app.db().pending(Seat::desk(otto.id)).unwrap();
         assert_eq!(got.len(), 1, "fired once");
         assert!(got[0].text.starts_with("@otto wake-up #1: check the CI"), "{}", got[0].text);
         assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_time");
-        assert!(app.db().pending(kai.id).unwrap().is_empty());
+        assert!(app.db().pending(Seat::desk(kai.id)).unwrap().is_empty());
         assert_eq!(app.db().wakeups(Some(g.id)).unwrap().len(), 2);
         // cancel: not someone else's, unless the lead
         assert!(cancel(&app, &g, 3, "otto").is_err());
@@ -629,7 +645,14 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-wake-stopped-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 1,
+            topics_per_member: 4,
+            bin: Default::default(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, otto) = {
             let db = app.db();
@@ -646,6 +669,7 @@ mod tests {
                 member_id: otto.id,
                 member: "otto".into(),
                 note: "the build".into(),
+                topic: 0,
                 due_at: None,
                 cmd: Some(cmd.clone()),
                 cwd: Some(home.to_string_lossy().into_owned()),
@@ -659,10 +683,13 @@ mod tests {
         for _ in 1..MAX_STOPPED {
             settle(&app, &w, &cmd, stopped());
         }
-        assert!(app.db().pending(otto.id).unwrap().is_empty(), "the count started again after a check that ended");
+        assert!(
+            app.db().pending(Seat::desk(otto.id)).unwrap().is_empty(),
+            "the count started again after a check that ended"
+        );
         assert_eq!(app.db().wakeup(w.id).unwrap().checks, i64::from(MAX_STOPPED) + 1);
         settle(&app, &w, &cmd, stopped());
-        let got = app.db().pending(otto.id).unwrap();
+        let got = app.db().pending(Seat::desk(otto.id)).unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_failed");
         assert!(got[0].text.contains("stopped 3 times in a row"), "{}", got[0].text);
@@ -678,7 +705,14 @@ mod tests {
         use crate::store::{MemberConfig, Store};
         let home = std::env::temp_dir().join(format!("quattro-wake-failing-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 1,
+            topics_per_member: 4,
+            bin: Default::default(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, otto) = {
             let db = app.db();
@@ -695,6 +729,7 @@ mod tests {
                 member_id: otto.id,
                 member: "otto".into(),
                 note: "the build".into(),
+                topic: 0,
                 due_at: None,
                 cmd: Some(cmd.clone()),
                 cwd: Some(home.to_string_lossy().into_owned()),
@@ -713,11 +748,11 @@ mod tests {
         for _ in 1..FAILING_TELL {
             settle(&app, &w, &cmd, broken());
         }
-        assert!(app.db().pending(otto.id).unwrap().is_empty());
+        assert!(app.db().pending(Seat::desk(otto.id)).unwrap().is_empty());
         for _ in 0..FAILING_TELL + 2 {
             settle(&app, &w, &cmd, broken());
         }
-        let got = app.db().pending(otto.id).unwrap();
+        let got = app.db().pending(Seat::desk(otto.id)).unwrap();
         assert_eq!(got.len(), 1, "told once");
         assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_check_failing");
         assert!(got[0].text.contains("No such file or directory"), "{}", got[0].text);

@@ -10,7 +10,9 @@ use serde_json::json;
 
 use crate::coded::coded;
 
-use crate::model::{Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Seat, Usage, now};
+use crate::model::{
+    Answer, Ask, Card, CardUsage, ContextUse, FormerMember, Group, Member, Message, Run, Seat, Usage, now,
+};
 
 mod topics;
 pub use topics::GROUP_BUDGET;
@@ -1124,10 +1126,8 @@ impl Store {
 
     pub fn set_library_seen(&self, seat: Seat, ms: i64) -> Result<()> {
         let (table, row) = self.seat_row(seat)?;
-        self.conn.execute(
-            &format!("UPDATE {table} SET library_seen = ?3 WHERE {row}"),
-            [seat.member, seat.topic, ms],
-        )?;
+        self.conn
+            .execute(&format!("UPDATE {table} SET library_seen = ?3 WHERE {row}"), [seat.member, seat.topic, ms])?;
         Ok(())
     }
 
@@ -1227,11 +1227,11 @@ impl Store {
         const LEFT: &str = "SELECT id FROM runs WHERE status = 'running' AND handoff IS NOT NULL";
         let cut: Vec<Seat> = {
             let sql = format!(
-                "SELECT member, topic FROM (
+                "SELECT c.member, c.topic FROM (
                    SELECT id AS member, 0 AS topic FROM members WHERE status = 'working' AND removed = 0
                    UNION ALL SELECT s.member_id, s.topic_id FROM sessions s JOIN members m ON m.id = s.member_id
-                     WHERE s.status = 'working' AND m.removed = 0)
-                 WHERE NOT EXISTS (SELECT 1 FROM runs r WHERE r.id IN ({LEFT}) AND r.member_id = member AND r.topic_id = topic)"
+                     WHERE s.status = 'working' AND m.removed = 0) c
+                 WHERE NOT EXISTS (SELECT 1 FROM runs r WHERE r.id IN ({LEFT}) AND r.member_id = c.member AND r.topic_id = c.topic)"
             );
             let mut st = self.conn.prepare(&sql)?;
             st.query_map([], |r| Ok(Seat::new(r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
@@ -2119,18 +2119,21 @@ mod tests {
     #[test]
     fn unseen_pages_skip_own_messages_and_stay_within_bytes() {
         let (s, g, _) = setup();
+        let kai = s
+            .create_member(g.id, "kai", false, &MemberConfig { engine: Some("agy".into()), ..Default::default() })
+            .unwrap();
         let x = MessageExtra::default();
         let other = s.insert_message(g.id, "otto", "for you", &[], "chat", &x).unwrap();
         for i in 0..50 {
             s.insert_message(g.id, "kai", &format!("mine {i}"), &[], "chat", &x).unwrap();
         }
-        let got = s.unseen(g.id, 0, "kai", 50, usize::MAX).unwrap();
+        let got = s.unseen(&kai, 50, usize::MAX).unwrap();
         assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), [other.id]);
         let big = "x".repeat(1000);
         let ids: Vec<i64> = (0..5).map(|_| s.insert_message(g.id, "otto", &big, &[], "chat", &x).unwrap().id).collect();
-        let got = s.unseen(g.id, 0, "kai", 50, 2500).unwrap();
+        let got = s.unseen(&kai, 50, 2500).unwrap();
         assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), ids[3..], "newest first, within the bytes");
-        assert_eq!(s.unseen(g.id, 0, "kai", 50, 10).unwrap().len(), 1, "the newest even when larger");
+        assert_eq!(s.unseen(&kai, 50, 10).unwrap().len(), 1, "the newest even when larger");
     }
 
     #[test]
@@ -2167,6 +2170,7 @@ mod tests {
         conn.execute("INSERT INTO messages (group_id, sender, text, created_at) VALUES (1, 'boss', 'hi', '')", [])
             .unwrap();
         migrate(&conn).unwrap();
+        topics::migrate(&conn).unwrap();
         let s = Store { conn };
         let m = s.message(1, 1).unwrap();
         assert_eq!((m.text.as_str(), m.run_id, m.ask, m.answer), ("hi", None, None, None));
@@ -2178,8 +2182,8 @@ mod tests {
         let steps = [crate::model::Action::new("run", "cargo test")];
         assert_eq!(s.set_run_recent(run.id, &steps).unwrap().recent, steps);
         let act = crate::model::Action::new("edit", "src/a.rs");
-        assert_eq!(s.set_activity(kai.id, "Edit: src/a.rs", Some(&act)).unwrap().action, Some(act));
-        assert_eq!(s.set_status(kai.id, "idle", "").unwrap().action, None, "a new status clears it");
+        assert_eq!(s.set_activity(Seat::desk(kai.id), "Edit: src/a.rs", Some(&act)).unwrap().action, Some(act));
+        assert_eq!(s.set_status(Seat::desk(kai.id), "idle", "").unwrap().action, None, "a new status clears it");
     }
 
     #[test]
@@ -2289,15 +2293,15 @@ mod tests {
     #[test]
     fn a_reload_is_taken_by_the_next_turn_only() {
         let (s, _, lead) = setup();
-        assert!(!s.take_reload(lead.id).unwrap());
-        s.request_reload(lead.id, true).unwrap();
-        s.request_reload(lead.id, false).unwrap();
-        assert!(s.take_reload_wake(lead.id).unwrap(), "asked for itself: woken");
-        assert!(!s.take_reload_wake(lead.id).unwrap(), "woken once");
-        assert!(s.take_reload(lead.id).unwrap(), "the next turn reloads");
-        assert!(!s.take_reload(lead.id).unwrap(), "once");
-        s.request_reload(lead.id, false).unwrap();
-        assert!(!s.take_reload_wake(lead.id).unwrap(), "reloaded by someone else: not woken");
+        assert!(!s.take_reload(Seat::desk(lead.id)).unwrap());
+        s.request_reload(Seat::desk(lead.id), true).unwrap();
+        s.request_reload(Seat::desk(lead.id), false).unwrap();
+        assert!(s.take_reload_wake(Seat::desk(lead.id)).unwrap(), "asked for itself: woken");
+        assert!(!s.take_reload_wake(Seat::desk(lead.id)).unwrap(), "woken once");
+        assert!(s.take_reload(Seat::desk(lead.id)).unwrap(), "the next turn reloads");
+        assert!(!s.take_reload(Seat::desk(lead.id)).unwrap(), "once");
+        s.request_reload(Seat::desk(lead.id), false).unwrap();
+        assert!(!s.take_reload_wake(Seat::desk(lead.id)).unwrap(), "reloaded by someone else: not woken");
     }
 
     #[test]
@@ -2308,16 +2312,16 @@ mod tests {
         assert_eq!(s.members_to_wake().unwrap().len(), 1);
 
         let run = s.create_run(&lead, "").unwrap();
-        s.claim(lead.id, run.id).unwrap();
+        s.claim_ids(lead.id, run.id, &[msg.id]).unwrap();
         assert!(s.members_to_wake().unwrap().is_empty());
 
         s.release_run(run.id).unwrap();
-        assert_eq!(s.pending(lead.id).unwrap().len(), 1);
+        assert_eq!(s.pending(Seat::desk(lead.id)).unwrap().len(), 1);
 
         let run = s.create_run(&lead, "").unwrap();
-        s.claim(lead.id, run.id).unwrap();
+        s.claim_ids(lead.id, run.id, &[msg.id]).unwrap();
         s.ack_run(run.id).unwrap();
-        assert!(s.pending(lead.id).unwrap().is_empty());
+        assert!(s.pending(Seat::desk(lead.id)).unwrap().is_empty());
     }
 
     #[test]
@@ -2330,8 +2334,8 @@ mod tests {
             let msg = s.insert_message(g.id, "boss", "go", &[], "chat", &MessageExtra::default()).unwrap();
             s.route(m.id, msg.id).unwrap();
             let run = s.create_run(m, "").unwrap();
-            s.claim(m.id, run.id).unwrap();
-            s.set_status(m.id, "working", "").unwrap();
+            s.claim_ids(m.id, run.id, &[msg.id]).unwrap();
+            s.set_status(Seat::desk(m.id), "working", "").unwrap();
             runs.push(run);
         }
         // the old daemon left the lead's turn to its successor; kai's was cut off
@@ -2340,10 +2344,13 @@ mod tests {
         s.recover_interrupted().unwrap();
         assert_eq!(s.run(runs[0].id).unwrap().status, "running");
         assert_eq!(s.member(lead.id).unwrap().status, "working");
-        assert!(s.pending(lead.id).unwrap().is_empty(), "the lead's message stays with its run: no second wake");
+        assert!(
+            s.pending(Seat::desk(lead.id)).unwrap().is_empty(),
+            "the lead's message stays with its run: no second wake"
+        );
         assert_eq!(s.run(runs[1].id).unwrap().status, "failed");
         assert_eq!(s.member(kai.id).unwrap().status, "error");
-        assert_eq!(s.pending(kai.id).unwrap().len(), 1);
+        assert_eq!(s.pending(Seat::desk(kai.id)).unwrap().len(), 1);
         assert!(s.members_to_wake().unwrap().is_empty());
 
         let taken = s.take_handoffs().unwrap();
@@ -2355,7 +2362,7 @@ mod tests {
         // a later crash: the run (no longer handed over) is interrupted like any other
         s.recover_interrupted().unwrap();
         assert_eq!(s.run(runs[0].id).unwrap().status, "failed");
-        assert_eq!(s.pending(lead.id).unwrap().len(), 1);
+        assert_eq!(s.pending(Seat::desk(lead.id)).unwrap().len(), 1);
     }
 
     #[test]
@@ -2425,7 +2432,7 @@ mod tests {
         s.conn
             .execute_batch("CREATE TRIGGER fail_route BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'test'); END;")
             .unwrap();
-        assert!(s.create_card(g.id, "t", "", Some("lead"), "boss", None, &[]).is_err());
+        assert!(s.create_card(g.id, "t", "", Some("lead"), "boss", None, &[], 0).is_err());
         assert!(s.cards(g.id).unwrap().is_empty());
         assert_eq!(s.max_message_id(g.id).unwrap(), 0);
     }
@@ -2433,7 +2440,7 @@ mod tests {
     #[test]
     fn card_patch() {
         let (s, g, _) = setup();
-        let (c, _) = s.create_card(g.id, "t", "", Some("lead"), "lead", None, &[]).unwrap();
+        let (c, _) = s.create_card(g.id, "t", "", Some("lead"), "lead", None, &[], 0).unwrap();
         let c = s
             .update_card(
                 g.id,
@@ -2471,9 +2478,9 @@ mod tests {
     #[test]
     fn a_parent_follows_its_subtasks() {
         let (s, g, _) = setup();
-        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
-        let (b, _) = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[], 0).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[], 0).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", Some(p.id), &[], 0).unwrap();
         let card = |id| s.card(g.id, id).unwrap();
         assert_eq!(card(p.id).children, [a.id, b.id]);
         assert_eq!(card(a.id).parent, Some(p.id));
@@ -2498,22 +2505,22 @@ mod tests {
     #[test]
     fn subtasks_go_one_level_deep() {
         let (s, g, _) = setup();
-        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[]).unwrap();
-        assert!(s.create_card(g.id, "a1", "", None, "lead", Some(a.id), &[]).is_err());
-        let (other, _) = s.create_card(g.id, "other", "", None, "lead", None, &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[], 0).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", Some(p.id), &[], 0).unwrap();
+        assert!(s.create_card(g.id, "a1", "", None, "lead", Some(a.id), &[], 0).is_err());
+        let (other, _) = s.create_card(g.id, "other", "", None, "lead", None, &[], 0).unwrap();
         let under = CardPatch { parent: Some(other.id), ..Default::default() };
         assert!(s.update_card(g.id, p.id, &under).is_err(), "a parent cannot become a subtask");
-        assert!(s.create_card(g.id, "x", "", None, "lead", Some(999), &[]).is_err());
+        assert!(s.create_card(g.id, "x", "", None, "lead", Some(999), &[], 0).is_err());
         assert_eq!(s.cards(g.id).unwrap().len(), 3, "a refused card is not half made");
     }
 
     #[test]
     fn dependencies_cannot_loop() {
         let (s, g, _) = setup();
-        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
-        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
-        let (c, _) = s.create_card(g.id, "c", "", None, "lead", None, &[b.id]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[], 0).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id], 0).unwrap();
+        let (c, _) = s.create_card(g.id, "c", "", None, "lead", None, &[b.id], 0).unwrap();
         let link =
             |id: i64, to: i64| s.update_card(g.id, id, &CardPatch { link: Some(vec![to]), ..Default::default() });
         assert!(link(a.id, c.id).is_err(), "a → c → b → a");
@@ -2522,8 +2529,8 @@ mod tests {
         assert_eq!(s.card(g.id, c.id).unwrap().after, [a.id, b.id]);
         assert_eq!(s.card(g.id, a.id).unwrap().unblocks, [b.id, c.id]);
         // a subtask waiting on its own parent would wait forever
-        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[]).unwrap();
-        let (k, _) = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[]).unwrap();
+        let (p, _) = s.create_card(g.id, "goal", "", None, "lead", None, &[], 0).unwrap();
+        let (k, _) = s.create_card(g.id, "k", "", None, "lead", Some(p.id), &[], 0).unwrap();
         assert!(link(k.id, p.id).is_err());
         let unlink = CardPatch { unlink: Some(vec![a.id]), ..Default::default() };
         assert_eq!(s.update_card(g.id, c.id, &unlink).unwrap().after, [b.id]);
@@ -2532,8 +2539,8 @@ mod tests {
     #[test]
     fn a_waiting_card_cannot_start() {
         let (s, g, _) = setup();
-        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[]).unwrap();
-        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id]).unwrap();
+        let (a, _) = s.create_card(g.id, "a", "", None, "lead", None, &[], 0).unwrap();
+        let (b, _) = s.create_card(g.id, "b", "", None, "lead", None, &[a.id], 0).unwrap();
         assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
         let e = mv(&s, &g, b.id, "doing").unwrap_err();
         assert_eq!(code(e), Some("card_waiting"));
@@ -2553,7 +2560,7 @@ mod tests {
             instructions: Some("be brief".into()),
         };
         let kai = s.create_member(g.id, "kai", false, &cfg).unwrap();
-        s.set_session(kai.id, Some("thread-1")).unwrap();
+        s.set_session(Seat::desk(kai.id), Some("thread-1")).unwrap();
         let run = s.create_run(&kai, "").unwrap();
         s.remove_member(kai.id, "lead").unwrap();
         assert!(s.member_by_name(g.id, "kai").is_err());

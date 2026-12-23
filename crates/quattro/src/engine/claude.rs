@@ -296,6 +296,50 @@ fn setup_of(ctx: &TurnCtx) -> String {
     hex(&h.finalize())
 }
 
+/// The part of the setup that is the member's own (its name, role, instructions, model, effort):
+/// what is left of [`setup_of`] is Quattro's rules.
+fn own_setup(m: &crate::model::Member) -> String {
+    let lead = if m.is_lead { "lead" } else { "" };
+    let (model, effort) = (m.model.as_deref().unwrap_or(""), m.effort.as_deref().unwrap_or(""));
+    let mut h = Sha256::new();
+    for part in [m.name.as_str(), &m.role, &m.instructions, lead, model, effort] {
+        h.update(part.as_bytes());
+        h.update([0]);
+    }
+    hex(&h.finalize())
+}
+
+/// How a turn goes on from the member's saved state.
+#[derive(Debug, PartialEq)]
+enum Resume<'a> {
+    /// The session as it is.
+    Same(&'a str),
+    /// The session, told Quattro's rules again: they changed since it was told.
+    NewRules(&'a str),
+    /// A new session; the old one, if any, is over.
+    New(Option<&'a str>),
+}
+
+/// `kept`: forum mode, where a conversation outlives a change of Quattro's rules, and one whose
+/// transcript is gone starts anew instead of failing at each turn.
+fn resume<'a>(
+    session: Option<&'a str>,
+    saved: Option<&Value>,
+    (setup, own): (&str, &str),
+    kept: bool,
+    has_transcript: impl Fn(&str) -> bool,
+) -> Resume<'a> {
+    let Some(s) = session else { return Resume::New(None) };
+    let Some(saved) = saved.filter(|v| str_at(v, "/session") == Some(s)) else { return Resume::New(Some(s)) };
+    if kept && !has_transcript(s) {
+        return Resume::New(Some(s));
+    }
+    if str_at(saved, "/setup") == Some(setup) {
+        return Resume::Same(s);
+    }
+    if kept && str_at(saved, "/own") == Some(own) { Resume::NewRules(s) } else { Resume::New(Some(s)) }
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -451,7 +495,10 @@ fn flags(
 ) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "--name".into(),
-        format!("quattro · {group_name} · {}", member.name),
+        match member.topic {
+            0 => format!("quattro · {group_name} · {}", member.name),
+            topic => format!("quattro · {group_name} · {} · #{topic}", member.name),
+        },
         "--permission-mode".into(),
         "bypassPermissions".into(),
     ];
@@ -497,10 +544,10 @@ pub fn preview(launch: &super::launch::Launch, env: &[(String, String)]) -> supe
     }
 }
 
-async fn launch(ctx: &TurnCtx<'_>) -> Result<String> {
+async fn launch(ctx: &TurnCtx<'_>, prompt: &str) -> Result<String> {
     let mut args: Vec<String> = vec!["--bg".into()];
     args.extend(session_flags(ctx)?);
-    args.extend(["--".into(), inline(ctx, ctx.prompt).await?]);
+    args.extend(["--".into(), inline(ctx, prompt).await?]);
     log(ctx.log, "--- claude --bg (a new session) ---");
     let out = claude(ctx.cwd, &args).await.inspect_err(|e| log(ctx.log, &format!("{e:#}")))?;
     let Some(short) = backgrounded(&out) else {
@@ -609,17 +656,31 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     }
     read_shell_vars().await;
     trust(ctx.cwd)?;
-    let setup = setup_of(&ctx);
+    let (setup, own) = (setup_of(&ctx), own_setup(ctx.member));
     let state = state_file(&ctx);
     let saved = std::fs::read_to_string(&state).ok().and_then(|t| parse_json(&t));
     // continue the session only if it was started here with the same setup
-    let session = ctx.session.filter(|s| {
-        saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s) && str_at(v, "/setup") == Some(&setup))
-    });
-    if let (Some(old), None) = (ctx.session, session) {
-        log(ctx.log, "--- the member's setup changed (or its session is from before): a new session ---");
-        forget(old).await;
-    }
+    let (session, prompt) =
+        match resume(ctx.session, saved.as_ref(), (&setup, &own), ctx.recap.is_some(), has_transcript) {
+            Resume::Same(s) => (Some(s), ctx.prompt.to_string()),
+            Resume::NewRules(s) => {
+                log(ctx.log, "--- Quattro's rules changed: told with this message ---");
+                std::fs::write(system_file(ctx.home, ctx.member), ctx.system)?;
+                (Some(s), format!("{}\n{}", crate::prompts::new_rules(ctx.system), ctx.prompt))
+            }
+            Resume::New(old) => {
+                let mut prompt = ctx.prompt.to_string();
+                if let Some(old) = old {
+                    log(ctx.log, "--- the member's setup changed (or its session is gone): a new session ---");
+                    forget(old).await;
+                    if let Some(recap) = ctx.recap.filter(|r| !r.is_empty()) {
+                        prompt = format!("{recap}\n{prompt}");
+                    }
+                }
+                (None, prompt)
+            }
+        };
+    let prompt = prompt.as_str();
 
     let (session, offset) = match session {
         Some(s) => {
@@ -643,18 +704,18 @@ pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
                 }
             }
             match running {
-                Some(l) if !renewed && deliver(&l, s, ctx.prompt).await.is_ok() => {
+                Some(l) if !renewed && deliver(&l, s, prompt).await.is_ok() => {
                     log(ctx.log, "--- into the session's inbox ---");
                 }
-                _ => wake(&ctx, s, ctx.prompt).await?,
+                _ => wake(&ctx, s, prompt).await?,
             }
             (s.to_string(), offset)
         }
-        None => (launch(&ctx).await?, 0),
+        None => (launch(&ctx, prompt).await?, 0),
     };
     std::fs::create_dir_all(state.parent().unwrap_or(ctx.home))?;
-    std::fs::write(&state, json!({ "session": session, "setup": setup }).to_string())?;
-    std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
+    std::fs::write(&state, json!({ "session": session, "setup": setup, "own": own }).to_string())?;
+    std::fs::write(ctx.run_dir.join("prompt.md"), prompt)?;
 
     let mut out = follow(&mut ctx, &session, offset, false).await;
     out.session = Some(session);
@@ -1174,6 +1235,24 @@ mod tests {
 
     /// A tool call is open from its `tool_use` until the `tool_result` that answers it: a quiet
     /// turn waiting on one may still be going.
+    #[test]
+    fn a_conversation_goes_on_unless_the_member_itself_changed() {
+        let saved = json!({ "session": "s1", "setup": "rules1+own1", "own": "own1" });
+        let go = |setup: &str, own: &str, kept: bool, there: bool| {
+            format!("{:?}", resume(Some("s1"), Some(&saved), (setup, own), kept, |_| there))
+        };
+        // without forum mode: as it always was
+        assert_eq!(go("rules1+own1", "own1", false, false), r#"Same("s1")"#);
+        assert_eq!(go("rules2+own1", "own1", false, true), r#"New(Some("s1"))"#);
+        // in forum mode: new rules are told, a changed member starts anew, so does a lost transcript
+        assert_eq!(go("rules1+own1", "own1", true, true), r#"Same("s1")"#);
+        assert_eq!(go("rules2+own1", "own1", true, true), r#"NewRules("s1")"#);
+        assert_eq!(go("rules1+own2", "own2", true, true), r#"New(Some("s1"))"#);
+        assert_eq!(go("rules1+own1", "own1", true, false), r#"New(Some("s1"))"#);
+        assert_eq!(resume(Some("s2"), Some(&saved), ("rules1+own1", "own1"), true, |_| true), Resume::New(Some("s2")));
+        assert_eq!(resume(None, Some(&saved), ("rules1+own1", "own1"), true, |_| true), Resume::New(None));
+    }
+
     #[test]
     fn open_tool_calls() {
         let mut open = std::collections::HashSet::new();

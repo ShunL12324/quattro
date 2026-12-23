@@ -143,11 +143,19 @@ fn engine_out(engine: &str, until: Option<&str>, members: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Seat;
     use crate::store::{MemberConfig, Store};
 
     fn setup() -> (std::sync::Arc<App>, Member, Member) {
         let home = std::env::temp_dir().join(format!("quattro-alerts-unit-{}", std::process::id()));
-        let cfg = crate::app::Config { home, port: 0, max_running: 1, topics_per_member: 4, bin: Default::default(), token: String::new() };
+        let cfg = crate::app::Config {
+            home,
+            port: 0,
+            max_running: 1,
+            topics_per_member: 4,
+            bin: Default::default(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (lead, kai) = {
             let db = app.db();
@@ -162,7 +170,13 @@ mod tests {
     }
 
     fn notes(app: &App, lead: &Member) -> Vec<String> {
-        app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").map(|m| m.text).collect()
+        app.db()
+            .pending(Seat::desk(lead.id))
+            .unwrap()
+            .into_iter()
+            .filter(|m| m.kind == "note")
+            .map(|m| m.text)
+            .collect()
     }
 
     #[test]

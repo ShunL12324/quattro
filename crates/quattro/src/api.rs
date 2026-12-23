@@ -18,7 +18,7 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 
 use crate::app::App;
-use crate::model::{BOSS, Event, Group, Member};
+use crate::model::{BOSS, Event, Group, Member, Seat};
 use crate::prompts::{self, Vars};
 use crate::store::{CardPatch, MemberConfig, MessageExtra};
 
@@ -367,6 +367,8 @@ struct Page {
     q: Option<String>,
     /// A search: only chat messages sent by exactly this name (with `q`, both must hold).
     sender: Option<String>,
+    /// Only this topic's messages (0: the desk's).
+    topic: Option<i64>,
 }
 
 async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): Query<Page>) -> ApiResult {
@@ -376,6 +378,9 @@ async fn list_messages(State(app): AppState, Path(key): Path<String>, Query(q): 
     let sender = q.sender.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if words.is_some() || sender.is_some() {
         return ok(app.db().messages_matching(g.id, words, sender, q.before, limit)?);
+    }
+    if let Some(topic) = q.topic {
+        return ok(app.db().topic_messages(g.id, topic, q.after, q.before, limit)?);
     }
     match q.card {
         Some(card) => ok(app.db().messages_naming(g.id, card, q.before, limit)?),
@@ -528,6 +533,9 @@ struct LibraryQuery {
     /// A search: the words
     #[serde(default)]
     q: String,
+    /// The conversation asking (its topic).
+    #[serde(default)]
+    topic: i64,
 }
 
 fn yes(v: &Option<String>) -> bool {
@@ -1008,7 +1016,11 @@ struct TopicQuery {
     topic: Option<i64>,
 }
 
-async fn member_action(State(app): AppState, Path((key, name, action)): Path<(String, String, String)>, Query(q): Query<TopicQuery>) -> ApiResult {
+async fn member_action(
+    State(app): AppState,
+    Path((key, name, action)): Path<(String, String, String)>,
+    Query(q): Query<TopicQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let m: Member = match action.as_str() {
         "stop" => {
@@ -1116,11 +1128,7 @@ struct CloseAsk {
     answer: i64,
 }
 
-async fn close_ask(
-    State(app): AppState,
-    Path((key, id)): Path<(String, i64)>,
-    Json(b): Json<CloseAsk>,
-) -> ApiResult {
+async fn close_ask(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<CloseAsk>) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.close_ask(g.id, b.by.as_deref().unwrap_or(BOSS), id, b.answer)?)
 }
@@ -1313,7 +1321,7 @@ async fn guide(
         None => app.db().lead(g.id)?,
     };
     let topics: Vec<&str> = prompts::GUIDES.iter().map(|(t, _)| *t).collect();
-    let scratch = app.scratch_dir(member.id).to_string_lossy().replace('\\', "/");
+    let scratch = app.scratch_dir(Seat::desk(member.id)).to_string_lossy().replace('\\', "/");
     prompts::guide(&Vars { member: &member, group: &g, scratch: &scratch }, &topic)
         .ok_or_else(|| anyhow::anyhow!("no guide {topic:?}; topics: {}", topics.join(", ")).into())
 }

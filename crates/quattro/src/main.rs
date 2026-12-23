@@ -79,7 +79,8 @@ async fn daemon(port: u16, max_running: usize, topics_per_member: usize) -> Resu
     let listener = address::listen(port, address::published(&home)).await?;
     let port = listener.local_addr()?.port();
     address::publish(&home, port)?;
-    let app = app::App::new(app::Config { home: home.clone(), port, max_running, topics_per_member, bin, token }, store);
+    let app =
+        app::App::new(app::Config { home: home.clone(), port, max_running, topics_per_member, bin, token }, store);
     eprintln!("quattro daemon on http://127.0.0.1:{port}, data in {}", home.display());
     // turns the daemon before went down in: their leads hear of it
     for m in interrupted {

@@ -19,6 +19,8 @@ use crate::engine::{self, Outcome};
 use crate::model::{BOSS, Event, Group, Member, Message, Run, SYSTEM, Seat};
 use crate::prompts::{self, Vars, Wake};
 
+/// Messages given to a conversation started anew in place of an earlier one (forum mode).
+const RECAP: i64 = 20;
 /// Unrouted chat shown as context in a wake prompt.
 const AMBIENT_LIMIT: i64 = 30;
 
@@ -203,6 +205,8 @@ struct Turn {
     run: Run,
     system: String,
     prompt: String,
+    /// engine::TurnCtx::recap
+    recap: Option<String>,
     stop: Arc<Notify>,
     /// Messages that arrive while the turn runs, for engines that take them mid-turn.
     live: Option<mpsc::UnboundedReceiver<String>>,
@@ -308,16 +312,25 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
 
     let team = db.members(m.group_id)?;
     let cards = db.cards(m.group_id)?;
-    let my_cards: Vec<_> =
-        cards.iter().filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done")
+    let my_cards: Vec<_> = cards
+        .iter()
+        .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != "done")
         // in a topic: what there is to do here; at the desk: everything
         .filter(|c| m.topic == 0 || c.parent.unwrap_or(c.id) == m.topic)
-        .cloned().collect();
+        .cloned()
+        .collect();
     // the turn works on the member's one card in progress, if it has exactly one (not a parent)
     if let [one] = my_cards.iter().filter(|c| c.status == "doing" && c.children.is_empty()).collect::<Vec<_>>()[..] {
         db.set_run_card(run.id, Some(one.id))?;
     }
-    let topic = if group.topics_on { Some(topic_view(&db, m, &cards)?) } else { None };
+    let (topic, recap) = if group.topics_on {
+        // what the member's conversation had, but for what this prompt shows
+        let mut before = db.topic_messages(group.id, m.topic, 0, None, RECAP)?;
+        before.retain(|x| !messages.iter().any(|(y, _)| y.id == x.id));
+        (Some(topic_view(&db, m, &cards)?), Some(prompts::recap(&before)))
+    } else {
+        (None, None)
+    };
     drop(db);
 
     let scratch_dir = app.scratch_dir(seat);
@@ -343,6 +356,7 @@ fn prepare(app: &Arc<App>, m: &Member) -> Result<Option<Turn>> {
     });
     let mut turn = begin(app, member, group, run, system, prompt, None, 0);
     turn.reload = reload;
+    turn.recap = recap;
     Ok(Some(turn))
 }
 
@@ -403,6 +417,7 @@ fn begin(
         run,
         system,
         prompt,
+        recap: None,
         stop: Arc::new(Notify::new()),
         live,
         hooks,
@@ -522,6 +537,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             system: &t.system,
             prompt: &t.prompt,
             session: t.member.session_id.as_deref(),
+            recap: t.recap.as_deref(),
             run_dir: &run_dir,
             log: &log_path,
             env: &env,
@@ -596,7 +612,12 @@ fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             // it asked to reload: woken to go on (its next turn reloads); a turn that did not end
             // well reloads next time without a wake
             if app.db().take_reload_wake(t.member.seat()).unwrap_or(false) && out.ok {
-                app.notify_in(t.group.id, t.member.topic, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
+                app.notify_in(
+                    t.group.id,
+                    t.member.topic,
+                    crate::coded::Notice::reloaded(&t.member.name),
+                    &[&t.member.name],
+                );
             }
             if !out.ok && !out.stopped {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
@@ -695,33 +716,45 @@ mod tests {
         ids
     }
 
+    /// The member as if it had read nothing.
+    fn unread(db: &Store, group_id: i64, name: &str) -> Member {
+        Member { cursor: 0, ..db.member_by_name(group_id, name).unwrap() }
+    }
+
+    fn desks<const N: usize>(idle: [(i64, Idle); N]) -> HashMap<Seat, Idle> {
+        idle.map(|(id, i)| (Seat::desk(id), i)).into()
+    }
+
+    fn parked(idle: &HashMap<Seat, Idle>, busy: impl Fn(i64) -> bool, now: Instant) -> Vec<i64> {
+        sorted(due_to_park(idle, |s| busy(s.member), now).into_iter().map(|s| s.member).collect())
+    }
+
     #[test]
     fn each_engine_is_put_away_after_its_own_idle_time() {
         let now = Instant::now();
-        let idle: HashMap<i64, Idle> = [
+        let idle = desks([
             (1, idle_for(now, "agy", 1)),
             (2, idle_for(now, "agy", 2)),
             (3, idle_for(now, "claude", 2)),
             (4, idle_for(now, "claude", 3)),
             (5, idle_for(now, "codex", 9)),
             (6, idle_for(now, "other", 10)),
-        ]
-        .into();
-        assert_eq!(sorted(due_to_park(&idle, |_| false, now)), vec![2, 4, 6]);
+        ]);
+        assert_eq!(parked(&idle, |_| false, now), vec![2, 4, 6]);
         // a member working again is not put away
-        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, now)), vec![2, 6]);
+        assert_eq!(parked(&idle, |id| id == 4, now), vec![2, 6]);
     }
 
     #[test]
     fn a_shared_process_waits_for_its_most_recently_idle_member() {
         let now = Instant::now();
         // codex member 1 idle for long, member 2 finished a minute ago: the app-server stays
-        let mut idle: HashMap<i64, Idle> =
-            [(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))].into();
-        assert_eq!(due_to_park(&idle, |_| false, now), vec![3]);
+        let mut idle =
+            desks([(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))]);
+        assert_eq!(parked(&idle, |_| false, now), vec![3]);
         // all of them idle long enough: put away together
-        idle.insert(2, idle_for(now, "codex", 10));
-        assert_eq!(sorted(due_to_park(&idle, |_| false, now)), vec![1, 2, 3]);
+        idle.insert(Seat::desk(2), idle_for(now, "codex", 10));
+        assert_eq!(parked(&idle, |_| false, now), vec![1, 2, 3]);
     }
 
     #[test]
@@ -740,7 +773,14 @@ mod tests {
     async fn a_turn_works_on_the_one_card_in_progress() {
         let home = std::env::temp_dir().join(format!("quattro-turn-card-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 32,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let g = {
             let db = app.db();
@@ -751,7 +791,7 @@ mod tests {
             g
         };
         let doing = |title: &str| {
-            let c = app.create_card(g.id, "lead", title, "", Some("kai"), None, &[]).unwrap();
+            let c = app.create_card(g.id, "lead", title, "", Some("kai"), None, &[], 0).unwrap();
             app.update_card(g.id, BOSS, c.id, CardPatch { status: Some("doing".into()), ..Default::default() })
                 .unwrap();
             c.id
@@ -775,7 +815,14 @@ mod tests {
     async fn a_wake_counts_and_points_at_what_it_leaves_out() {
         let home = std::env::temp_dir().join(format!("quattro-wake-window-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 32,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, kai) = {
             let db = app.db();
@@ -806,7 +853,14 @@ mod tests {
     fn dismissed_mid_turn(rejoin: bool) {
         let home = std::env::temp_dir().join(format!("quattro-dismiss-{rejoin}-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 4, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 4,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, kai) = {
             let db = app.db();
@@ -847,7 +901,7 @@ mod tests {
         // no "turn failed" notice for a turn ended by the dismissal
         let notices: Vec<String> = app.db().messages(g.id, 0, None, 50).unwrap().into_iter().map(|m| m.text).collect();
         assert!(!notices.iter().any(|t| t.contains("turn failed")), "{notices:?}");
-        assert!(app.running.lock().unwrap().get(&kai.id).is_none());
+        assert!(app.running.lock().unwrap().get(&Seat::desk(kai.id)).is_none());
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -866,7 +920,14 @@ mod tests {
     async fn a_failed_turn_is_told_to_the_lead_only_and_once() {
         let home = std::env::temp_dir().join(format!("quattro-alerts-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 4, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 4,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -885,7 +946,7 @@ mod tests {
         };
         let failed = |e: &str| Outcome { error: Some(e.into()), ..Default::default() };
         let notes = |app: &Arc<App>| -> Vec<Message> {
-            app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").collect()
+            app.db().pending(Seat::desk(lead.id)).unwrap().into_iter().filter(|m| m.kind == "note").collect()
         };
         let mut events = app.subscribe();
         run(&app, &kai, failed("API Error: 500 token refresh failed"));
@@ -910,8 +971,8 @@ mod tests {
             );
             assert!(!db.unread_ids(g.id, 100).unwrap().contains(&note));
             assert!(db.last_shown_message_id(g.id).unwrap() < note);
-            assert!(db.unseen(g.id, 0, "mira", 100, usize::MAX).unwrap().iter().all(|m| m.id != note));
-            assert!(db.unseen(g.id, 0, "lead", 100, usize::MAX).unwrap().iter().any(|m| m.id == note));
+            assert!(db.unseen(&unread(&db, g.id, "mira"), 100, usize::MAX).unwrap().iter().all(|m| m.id != note));
+            assert!(db.unseen(&unread(&db, g.id, "lead"), 100, usize::MAX).unwrap().iter().any(|m| m.id == note));
             // the visible notice in the chat stays as it was
             assert!(chat.iter().any(|m| m.kind == "system" && m.text.starts_with("kai's turn failed")));
         }
@@ -933,7 +994,10 @@ mod tests {
 
         // the lead's own failure: nobody to tell
         run(&app, &lead, failed("boom"));
-        let all = app.db().unseen(g.id, 0, "lead", 1000, usize::MAX).unwrap();
+        let all = {
+            let db = app.db();
+            db.unseen(&unread(&db, g.id, "lead"), 1000, usize::MAX).unwrap()
+        };
         assert!(!all.iter().any(|m| m.kind == "note" && m.text.contains("lead's turn")));
         let _ = std::fs::remove_dir_all(&home);
     }
@@ -943,7 +1007,14 @@ mod tests {
     async fn the_relay_budget_counts_members_waking_members() {
         let home = std::env::temp_dir().join(format!("quattro-relay-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 8, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 8,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -964,7 +1035,7 @@ mod tests {
         // the system waking members: a notice, a note for the lead, another group's lead
         app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
         assert!(start(&kai).is_some());
-        app.note_to_lead(g.id, "kai's turn failed: x");
+        app.note_to_lead(g.id, 0, "kai's turn failed: x");
         assert!(start(&lead).is_some());
         let from = serde_json::json!({ "group": "other", "lead": "lead", "computer": null });
         app.relay_in(g.id, from, "hello from the other group", vec![], None).unwrap();
@@ -1012,7 +1083,14 @@ mod tests {
     async fn what_quattro_injects_is_english() {
         let home = std::env::temp_dir().join(format!("quattro-english-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 8, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 8,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, lead, kai) = {
             let db = app.db();
@@ -1035,10 +1113,10 @@ mod tests {
             assert!(prepare(&app, &member).unwrap().is_some());
         }
         // cards: a parent, a dependency, an assignment
-        let parent = app.create_card(g.id, "lead", "Search", "the feature", None, None, &[]).unwrap();
+        let parent = app.create_card(g.id, "lead", "Search", "the feature", None, None, &[], 0).unwrap();
         let first =
-            app.create_card(g.id, "lead", "Backend filter", "do it", Some("kai"), Some(parent.id), &[]).unwrap();
-        app.create_card(g.id, "lead", "App search", "then this", Some("kai"), Some(parent.id), &[first.id]).unwrap();
+            app.create_card(g.id, "lead", "Backend filter", "do it", Some("kai"), Some(parent.id), &[], 0).unwrap();
+        app.create_card(g.id, "lead", "App search", "then this", Some("kai"), Some(parent.id), &[first.id], 0).unwrap();
         // a decision with a recommended option (no answer: a boss message resets the relay budget)
         let ask = MessageExtra {
             ask: true,
@@ -1050,7 +1128,7 @@ mod tests {
         // notices the system writes, a note for the lead, another group's lead
         app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
         app.notify(g.id, crate::coded::Notice::wake_failed("kai", 3, "check build", "no such command"), &["kai"]);
-        app.note_to_lead(g.id, "kai's turn failed: boom");
+        app.note_to_lead(g.id, 0, "kai's turn failed: boom");
         let from = serde_json::json!({ "group": "other", "lead": "lead", "computer": "Mac" });
         app.relay_in(g.id, from, "hello from the other group", vec![], None).unwrap();
         let waiting = crate::model::Waiting {
@@ -1062,7 +1140,7 @@ mod tests {
             card: Some(first.id),
             pid: None,
         };
-        app.db().set_waiting(kai.id, Some(&waiting)).unwrap();
+        app.db().set_waiting(Seat::desk(kai.id), Some(&waiting)).unwrap();
 
         for who in [&lead, &kai] {
             let member = app.db().member(who.id).unwrap();
@@ -1085,7 +1163,14 @@ mod tests {
     async fn a_lead_starts_while_member_turns_fill_the_cap() {
         let home = std::env::temp_dir().join(format!("quattro-lead-cap-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 32, topics_per_member: 4, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 32,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
         let (g, kai, lead) = {
             let db = app.db();
@@ -1108,16 +1193,16 @@ mod tests {
                 handoff: Arc::default(),
                 dismissed: Arc::default(),
             };
-            app.running.lock().unwrap().insert(10_000 + id, h);
+            app.running.lock().unwrap().insert(Seat::desk(10_000 + id), h);
         }
         app.post(g.id, BOSS, "@kai @lead both of you", &MessageExtra::default()).unwrap();
 
         tick(&app).unwrap();
 
         assert_eq!(app.db().member(lead.id).unwrap().status, "working", "the lead starts over the cap");
-        assert!(app.running.lock().unwrap()[&lead.id].lead);
+        assert!(app.running.lock().unwrap()[&Seat::desk(lead.id)].lead);
         assert_eq!(app.db().member(kai.id).unwrap().status, "idle", "a member waits for room");
-        assert_eq!(app.db().pending(kai.id).unwrap().len(), 1);
+        assert_eq!(app.db().pending(Seat::desk(kai.id)).unwrap().len(), 1);
         assert_eq!(member_turns(&app), app.cfg.max_running, "the lead's turn does not count");
         let _ = std::fs::remove_dir_all(&home);
     }

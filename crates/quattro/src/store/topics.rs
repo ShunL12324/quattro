@@ -224,10 +224,7 @@ impl Store {
             bail!("a section needs a name");
         }
         let tx = self.conn.unchecked_transaction()?;
-        tx.execute(
-            "UPDATE groups SET sections = ? WHERE id = ?",
-            params![serde_json::to_string(sections)?, group_id],
-        )?;
+        tx.execute("UPDATE groups SET sections = ? WHERE id = ?", params![serde_json::to_string(sections)?, group_id])?;
         // topics of a section that is gone have none
         tx.execute(
             "UPDATE cards SET section = NULL WHERE group_id = ?1 AND section IS NOT NULL AND section NOT IN
@@ -291,10 +288,8 @@ impl Store {
         if !self.group(group_id)?.topics_on {
             return Ok(vec![]);
         }
-        let busy = self
-            .conn
-            .prepare("SELECT 1 FROM runs WHERE group_id = ? AND status = 'running'")?
-            .exists([group_id])?;
+        let busy =
+            self.conn.prepare("SELECT 1 FROM runs WHERE group_id = ? AND status = 'running'")?.exists([group_id])?;
         if busy {
             bail!("members are still working in this group: wait for their turns to end, or stop them");
         }
@@ -350,7 +345,10 @@ impl Store {
         let conclusion = p.conclusion.as_deref().unwrap_or(&card.conclusion).trim();
         let closes = p.status.as_deref() == Some("done") && card.status != "done";
         if closes && card.parent.is_none() && conclusion.is_empty() && card.merged_into.is_none() {
-            bail!("topic #{} closes with its result: give it a conclusion (what came of it, five sentences at most)", card.id);
+            bail!(
+                "topic #{} closes with its result: give it a conclusion (what came of it, five sentences at most)",
+                card.id
+            );
         }
         match p.parent {
             Some(0) if card.parent.is_some() && card.status != "todo" => {
@@ -447,9 +445,9 @@ impl Store {
 
     /// The copies of a message filed in topics (in `topic` only, when given).
     pub fn forwarded(&self, id: i64, topic: Option<i64>) -> Result<Vec<i64>> {
-        let mut st = self
-            .conn
-            .prepare("SELECT id FROM messages WHERE forwarded_from = ?1 AND (?2 IS NULL OR topic_id = ?2) ORDER BY id")?;
+        let mut st = self.conn.prepare(
+            "SELECT id FROM messages WHERE forwarded_from = ?1 AND (?2 IS NULL OR topic_id = ?2) ORDER BY id",
+        )?;
         Ok(st.query_map(params![id, topic], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -461,9 +459,9 @@ impl Store {
             bail!("#{from} has subtasks: it cannot be merged into another topic");
         }
         let ids: Vec<i64> = {
-            let mut st = self
-                .conn
-                .prepare("SELECT id FROM messages WHERE topic_id = ? AND sender = 'boss' AND kind = 'chat' ORDER BY id")?;
+            let mut st = self.conn.prepare(
+                "SELECT id FROM messages WHERE topic_id = ? AND sender = 'boss' AND kind = 'chat' ORDER BY id",
+            )?;
             st.query_map([from], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
         };
         if ids.is_empty() {
@@ -479,13 +477,22 @@ impl Store {
         Ok(copies)
     }
 
-    /// A topic's messages after `after`, oldest first.
-    pub fn topic_messages(&self, group_id: i64, topic: i64, after: i64, limit: i64) -> Result<Vec<Message>> {
+    /// A topic's newest `limit` messages after `after` (and before `before`), oldest first.
+    pub fn topic_messages(
+        &self,
+        group_id: i64,
+        topic: i64,
+        after: i64,
+        before: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT * FROM (SELECT m.* FROM messages m JOIN groups g ON g.id = m.group_id
-               WHERE m.group_id = ?1 AND {TOPIC} = ?2 AND m.id > ?3 AND m.kind != 'note' ORDER BY m.id DESC LIMIT ?4)
+               WHERE m.group_id = ?1 AND {TOPIC} = ?2 AND m.id > ?3 AND m.id < ?5 AND m.kind != 'note' ORDER BY m.id DESC LIMIT ?4)
              ORDER BY id"
         ))?;
-        Ok(st.query_map([group_id, topic, after, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
+        Ok(st
+            .query_map([group_id, topic, after, limit, before.unwrap_or(i64::MAX)], message_row)?
+            .collect::<rusqlite::Result<_>>()?)
     }
 }

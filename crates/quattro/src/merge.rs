@@ -353,11 +353,18 @@ mod tests {
             let dir = root.join("project");
             std::fs::create_dir_all(&dir).unwrap();
             let app = App::new(
-                Config { home: root.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: PathBuf::new(), token: String::new() },
+                Config {
+                    home: root.clone(),
+                    port: 0,
+                    max_running: 1,
+                    topics_per_member: 4,
+                    bin: PathBuf::new(),
+                    token: String::new(),
+                },
                 Store::memory(),
             );
             let group = app.create_group("demo", dir.to_str().unwrap(), Default::default()).unwrap();
-            let card = app.create_card(group.id, "lead", "reviewed work", "", None, None, &[]).unwrap().id;
+            let card = app.create_card(group.id, "lead", "reviewed work", "", None, None, &[], 0).unwrap().id;
             Self { root, app, group, card }
         }
 
@@ -424,7 +431,7 @@ mod tests {
         assert!(repo.find_branch(&format!("q/{}-reviewed-work", p.card), BranchType::Local).is_err());
         assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "two");
         // someone outside the group may not
-        let other = p.app.create_card(p.group.id, "lead", "next", "", None, None, &[]).unwrap().id;
+        let other = p.app.create_card(p.group.id, "lead", "next", "", None, None, &[], 0).unwrap().id;
         assert!(make_worktree(&p.app, &p.group, other, "stranger", None).is_err());
         let _ = std::fs::remove_dir_all(p.root.join("project.worktrees"));
     }

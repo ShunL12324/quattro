@@ -220,6 +220,27 @@ pub struct Wake<'a> {
     pub topic: Option<&'a str>,
 }
 
+/// Quattro's rules again, for a conversation that goes on after they changed.
+pub fn new_rules(system: &str) -> String {
+    format!(
+        "## Rules, new version\nThese replace the standing rules you were given before; the conversation goes on.\n\n\
+         {system}\n"
+    )
+}
+
+/// The latest messages of a conversation started anew in place of an earlier one.
+pub fn recap(messages: &[Message]) -> String {
+    if messages.is_empty() {
+        return String::new();
+    }
+    let mut s = String::from("## Before this (your earlier conversation here is gone; oldest first, already handled)\n");
+    for m in messages {
+        s.push_str(&format_message(m, false));
+        s.push('\n');
+    }
+    s
+}
+
 /// The most other open topics a wake-up lists, and characters of a topic's text it shows.
 const OTHER_TOPICS: usize = 15;
 const TOPIC_TEXT: usize = 4000;
@@ -245,7 +266,9 @@ pub fn topic(me: &Member, topic: Option<&Card>, cards: &[Card], asks: &[&Message
                 s.push_str(&format!("- {}\n", format_card(c, cards)));
             }
         }
-        None => s.push_str("## The desk\nThis conversation belongs to no topic. Each topic has a conversation of its own.\n"),
+        None => s.push_str(
+            "## The desk\nThis conversation belongs to no topic. Each topic has a conversation of its own.\n",
+        ),
     }
     if me.is_lead && !asks.is_empty() {
         s.push_str("\nDecisions still open here (once the boss has answered one in plain words: `quattro ask-close DECISION --by MESSAGE`)\n");
@@ -255,7 +278,9 @@ pub fn topic(me: &Member, topic: Option<&Card>, cards: &[Card], asks: &[&Message
         }
     }
     if !others.is_empty() {
-        s.push_str("\nOther open topics (write there with `quattro say --topic N`, look with `quattro read --topic N`)\n");
+        s.push_str(
+            "\nOther open topics (write there with `quattro say --topic N`, look with `quattro read --topic N`)\n",
+        );
         for c in others.iter().take(OTHER_TOPICS) {
             s.push_str(&format!("- #{} [{}] {}\n", c.id, c.status, c.title));
         }
@@ -414,6 +439,7 @@ mod tests {
             created_at: String::new(),
             waiting: None,
             tokens_total: None,
+            topic: 0,
         }
     }
 
@@ -427,6 +453,9 @@ mod tests {
             paused: false,
             im_channel: None,
             created_at: String::new(),
+            topics_on: false,
+            topics_from: None,
+            sections: vec![],
         }
     }
 
@@ -506,6 +535,7 @@ mod tests {
                 boss_on,
                 library: None,
                 relay: None,
+                topic: None,
             })
         };
         let s = woken(Some("PC-1".into()));

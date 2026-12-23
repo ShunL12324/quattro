@@ -40,6 +40,11 @@ pub struct TurnCtx<'a> {
     pub prompt: &'a str,
     /// The member's conversation so far; `None` starts a new one.
     pub session: Option<&'a str>,
+    /// In forum mode, the conversation's latest messages this prompt leaves out: given to one
+    /// started anew in place of an earlier one. There a conversation is also kept when only
+    /// Quattro's own rules changed (the new ones come with the prompt); without forum mode a
+    /// change of either starts a new one. Engines: claude.
+    pub recap: Option<&'a str>,
     /// A per-run directory the engine may write files into.
     pub run_dir: &'a Path,
     /// The run's log (what the run-log view shows).

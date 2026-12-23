@@ -180,7 +180,14 @@ mod tests {
         let home = std::env::temp_dir().join(format!("quattro-auth-api-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         let token = "t0k3n".to_string();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, topics_per_member: 4, bin: PathBuf::new(), token: token.clone() };
+        let cfg = Config {
+            home: home.clone(),
+            port: 0,
+            max_running: 1,
+            topics_per_member: 4,
+            bin: PathBuf::new(),
+            token: token.clone(),
+        };
         let app = App::new(cfg, crate::store::Store::memory());
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
