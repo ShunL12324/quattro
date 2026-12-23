@@ -55,8 +55,7 @@ fn compute() -> OsString {
     let home = dirs::home_dir();
     #[cfg(windows)]
     {
-        let extra: Vec<PathBuf> = home.iter().flat_map(|h| [h.join(".local").join("bin"), h.join("bin")]).collect();
-        merge(registry::path().as_deref(), current.as_deref(), &extra)
+        merge(registry::path().as_deref(), current.as_deref(), &windows_install_dirs(home.as_deref()))
     }
     #[cfg(not(windows))]
     {
@@ -96,11 +95,16 @@ fn merge(shell: Option<&OsStr>, current: Option<&OsStr>, extra: &[PathBuf]) -> O
 /// Where CLIs are commonly installed on macOS and Linux, for when the login shell does not tell.
 #[cfg(any(not(windows), test))]
 fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> =
-        ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"]
-            .into_iter()
-            .map(PathBuf::from)
-            .collect();
+    let mut dirs: Vec<PathBuf> = [
+        "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
+        "/usr/local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+        "/opt/local/bin",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
     if let Some(home) = home {
         // ~/.local/bin: the codex, agy and claude installers; then npm, bun, volta, cargo
         for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin", ".cargo/bin", "bin", ".claude/local"] {
@@ -123,20 +127,77 @@ fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
             home.join(".fnm"),
             home.join("Library/Application Support/fnm"),
         ]) {
+            dirs.push(root.join("aliases/default/bin"));
             version_bins(&mut dirs, &root.join("node-versions"), "installation/bin");
         }
+        // Tool managers that put a launcher for every program in one folder
+        dirs.push(env_dir("MISE_DATA_DIR").unwrap_or_else(|| data.join("mise")).join("shims"));
+        dirs.push(env_dir("ASDF_DATA_DIR").unwrap_or_else(|| home.join(".asdf")).join("shims"));
+        dirs.push(env_dir("NODENV_ROOT").unwrap_or_else(|| home.join(".nodenv")).join("shims"));
+        dirs.push(env_dir("N_PREFIX").unwrap_or_else(|| home.join("n")).join("bin"));
+        for d in [
+            ".yarn/bin",
+            ".config/yarn/global/node_modules/.bin",
+            ".proto/shims",
+            ".proto/bin",
+            ".claude/local/node_modules/.bin",
+            ".nix-profile/bin",
+        ] {
+            dirs.push(home.join(d));
+        }
     }
+    dirs.extend(["/run/current-system/sw/bin", "/nix/var/nix/profiles/default/bin"].map(PathBuf::from));
     dirs
 }
 
-/// Only inspect the version directories immediately below a manager's root.
-#[cfg(any(not(windows), test))]
+/// Where CLIs are commonly installed on Windows. Some managers only change the PowerShell profile, so
+/// the registry does not know their folders.
+#[cfg(windows)]
+fn windows_install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+    let env_dir = |key| std::env::var_os(key).map(PathBuf::from).filter(|dir| dir.is_absolute());
+    let mut dirs = Vec::new();
+    if let Some(home) = home {
+        let (local, roaming) = (home.join(r"AppData\Local"), home.join(r"AppData\Roaming"));
+        for d in [r".local\bin", "bin", r".bun\bin", r".cargo\bin", r".yarn\bin", r".proto\shims", r".proto\bin"] {
+            dirs.push(home.join(d));
+        }
+        dirs.push(home.join(r".claude\local"));
+        dirs.push(home.join(r".claude\local\node_modules\.bin"));
+        dirs.push(roaming.join("npm"));
+        dirs.push(local.join(r"Programs\OpenAI\Codex\bin"));
+        dirs.push(local.join(r"Microsoft\WinGet\Links"));
+        dirs.push(local.join(r"Yarn\bin"));
+        for root in env_dir("PNPM_HOME").into_iter().chain([local.join("pnpm")]) {
+            dirs.extend([root.join("bin"), root]);
+        }
+        dirs.push(env_dir("VOLTA_HOME").unwrap_or_else(|| local.join("Volta")).join("bin"));
+        dirs.push(env_dir("MISE_DATA_DIR").unwrap_or_else(|| local.join("mise")).join("shims"));
+        dirs.push(env_dir("SCOOP").unwrap_or_else(|| home.join("scoop")).join("shims"));
+        // No `bin` below a Node version on Windows
+        let fnm = env_dir("FNM_DIR").unwrap_or_else(|| roaming.join("fnm"));
+        dirs.push(fnm.join(r"aliases\default"));
+        version_bins(&mut dirs, &fnm.join("node-versions"), "installation");
+    }
+    dirs.extend(env_dir("NVM_SYMLINK"));
+    let programs = env_dir("ProgramFiles").unwrap_or_else(|| r"C:\Program Files".into());
+    dirs.extend([PathBuf::from(r"C:\nvm4w\nodejs"), programs.join("nodejs"), programs.join(r"WinGet\Links")]);
+    dirs.push(env_dir("ChocolateyInstall").unwrap_or_else(|| r"C:\ProgramData\chocolatey".into()).join("bin"));
+    dirs
+}
+
+/// Only inspect the version directories immediately below a manager's root, the newest version first.
 fn version_bins(dirs: &mut Vec<PathBuf>, versions: &Path, suffix: &str) {
     let Ok(entries) = std::fs::read_dir(versions) else { return };
-    let mut bins: Vec<_> =
-        entries.flatten().map(|entry| entry.path().join(suffix)).filter(|bin| bin.is_dir()).collect();
-    bins.sort();
-    dirs.extend(bins);
+    let version = |name: &OsStr| -> Vec<u32> {
+        name.to_string_lossy().trim_start_matches('v').split('.').map_while(|n| n.parse().ok()).collect()
+    };
+    let mut bins: Vec<_> = entries
+        .flatten()
+        .map(|entry| (version(&entry.file_name()), entry.path().join(suffix)))
+        .filter(|(_, bin)| bin.is_dir())
+        .collect();
+    bins.sort_by(|a, b| b.cmp(a));
+    dirs.extend(bins.into_iter().map(|(_, bin)| bin));
 }
 
 /// PATH as the user's interactive login shell sets it (`.zprofile`, `.zshrc`, `.bash_profile`, ...).
@@ -312,6 +373,9 @@ mod tests {
             "Library/pnpm",
             "Library/pnpm/bin",
             ".claude/local",
+            ".local/share/mise/shims",
+            ".asdf/shims",
+            ".yarn/bin",
         ] {
             let dir = home.path().join(folder);
             std::fs::create_dir_all(&dir).unwrap();
@@ -322,6 +386,41 @@ mod tests {
             assert_eq!(find(tool, &path), Some(exe.clone()), "{folder}");
             std::fs::remove_file(exe).unwrap();
         }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_installs_are_found_without_the_registry() {
+        let home = tempfile::tempdir().unwrap();
+        for folder in [
+            "AppData/Roaming/npm",
+            "AppData/Roaming/fnm/aliases/default",
+            "AppData/Roaming/fnm/node-versions/v22.1.0/installation",
+            "AppData/Local/Programs/OpenAI/Codex/bin",
+            "AppData/Local/Microsoft/WinGet/Links",
+            "AppData/Local/pnpm",
+            "AppData/Local/pnpm/bin",
+            ".bun/bin",
+        ] {
+            let dir = home.path().join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            let exe = dir.join("quattro-install-path-test.cmd");
+            std::fs::write(&exe, "").unwrap();
+            let path = merge(None, None, &windows_install_dirs(Some(home.path())));
+            assert!(find("quattro-install-path-test", &path).is_some(), "{folder}");
+            std::fs::remove_file(exe).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_newest_node_version_comes_first() {
+        let root = tempfile::tempdir().unwrap();
+        for v in ["v9.11.2", "v22.1.0", "v22.10.0"] {
+            std::fs::create_dir_all(root.path().join(v).join("bin")).unwrap();
+        }
+        let mut dirs = Vec::new();
+        version_bins(&mut dirs, root.path(), "bin");
+        assert_eq!(dirs, ["v22.10.0", "v22.1.0", "v9.11.2"].map(|v| root.path().join(v).join("bin")));
     }
 
     /// Whatever rc files print around it is left out.
