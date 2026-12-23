@@ -66,6 +66,7 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - `POST /do` with a `Request`. The client makes the `key` (a UUID), and sends the same request again until it is
   answered. The app shows a pending row at once and drops it when a row with that `key` arrives.
 - No answer: keep it and send again when connected. `Refused`: show why, keep the text, offer to send again.
+- Only a `Did` is remembered for its key. A refused request sent again is carried out anew.
 - A boss's comment in a solved post opens it again.
 
 ## Members' commands in step 1
