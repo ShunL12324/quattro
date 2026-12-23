@@ -13,7 +13,9 @@ use crate::contract::{self, Tokens};
 pub mod agy;
 pub mod claude;
 mod claude_config;
+pub mod codex;
 pub mod hold;
+pub(crate) mod info;
 mod path;
 mod transcript;
 
@@ -92,19 +94,24 @@ pub trait Engine: Send + Sync {
 /// The engine of each kind of member.
 pub struct Engines {
     pub claude: Arc<dyn Engine>,
+    pub codex: Arc<dyn Engine>,
     pub agy: Arc<dyn Engine>,
 }
 
 impl Engines {
     pub fn real() -> Self {
-        Self { claude: Arc::new(claude::Claude), agy: Arc::new(agy::Agy::default()) }
+        Self {
+            claude: Arc::new(claude::Claude),
+            codex: Arc::new(codex::Codex::default()),
+            agy: Arc::new(agy::Agy::default()),
+        }
     }
 
     pub fn of(&self, kind: contract::Engine) -> anyhow::Result<&Arc<dyn Engine>> {
         match kind {
             contract::Engine::Claude => Ok(&self.claude),
             contract::Engine::Agy => Ok(&self.agy),
-            contract::Engine::Codex => anyhow::bail!("this engine comes later"),
+            contract::Engine::Codex => Ok(&self.codex),
         }
     }
 }

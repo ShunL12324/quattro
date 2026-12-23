@@ -155,7 +155,7 @@ fn tell(
     wakes: &[Wake],
     begins: bool,
 ) -> anyhow::Result<(String, String)> {
-    let mut thread = thread(tx, session.post, session, work)?;
+    let mut thread = thread(tx, home, session.post, session, work)?;
     if begins && session.moderates {
         thread.split_off = tx.split_off(session.post)?;
         if tx.first_run(session.id)? {
@@ -163,24 +163,54 @@ fn tell(
         }
     }
     tx.set_seen(session.id, work, thread.newest())?;
-    Ok((crate::file::tell(tx, home, thread.news(wakes))?, crate::file::tell(tx, home, thread.all(wakes))?))
+    Ok((thread.news(wakes), thread.all(wakes)))
 }
 
 /// The post as the session reads it.
-pub fn thread(tx: &Tx, post: i64, session: &SessionInfo, work: Option<i64>) -> anyhow::Result<Thread> {
+pub fn thread(
+    tx: &Tx,
+    home: &std::path::Path,
+    post: i64,
+    session: &SessionInfo,
+    work: Option<i64>,
+) -> anyhow::Result<Thread> {
     let gone = || anyhow::anyhow!("the post is gone");
-    let there = tx.post(post)?.ok_or_else(gone)?;
+    let show = |text: &mut String| -> rusqlite::Result<()> {
+        *text = crate::file::tell(tx, home, std::mem::take(text))?;
+        Ok(())
+    };
+    let read_post = |id| -> anyhow::Result<_> {
+        let mut row = tx.post(id)?.ok_or_else(gone)?;
+        show(&mut row.body)?;
+        if let Some(result) = &mut row.result {
+            show(result)?;
+        }
+        Ok(row)
+    };
+    let there = read_post(post)?;
+    let mut comments = tx.comments(post)?;
+    for (comment, _) in &mut comments {
+        show(&mut comment.body)?;
+    }
+    let mut works = tx.works(post)?;
+    for work in &mut works {
+        if let Some(result) = &mut work.result {
+            show(result)?;
+        }
+    }
     let origin = match &there.origin {
-        Some(o) => Some(Beginning {
-            post: tx.post(o.post.0)?.ok_or_else(gone)?,
-            branch: o.comment.map_or(Ok(vec![]), |c| tx.branch_to(c.0))?,
-            members: tx.people(o.post.0)?,
-        }),
+        Some(o) => {
+            let mut branch = o.comment.map_or(Ok(vec![]), |c| tx.branch_to(c.0))?;
+            for comment in &mut branch {
+                show(&mut comment.body)?;
+            }
+            Some(Beginning { post: read_post(o.post.0)?, branch, members: tx.people(o.post.0)? })
+        }
         None => None,
     };
     Ok(Thread {
-        comments: tx.comments(post)?,
-        works: tx.works(post)?,
+        comments,
+        works,
         questions: tx.questions(post)?,
         members: tx.people(post)?,
         me: session.member,

@@ -1,0 +1,173 @@
+//! A stdio app-server behind the real holder. Dropping the engine task leaves only the
+//! persisted handoff and transcript for the next task.
+
+use std::io::{BufRead, Write};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use quattro_core::contract::Tokens;
+use quattro_core::engine::{Engine, Incoming, Job, Report, Start, codex::Codex, hold::Held};
+use serde_json::{Value, json};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+
+#[test]
+#[ignore = "subprocess of the protocol test"]
+fn stand_in() {
+    let send = |v: Value| writeln!(std::io::stdout(), "{v}").unwrap();
+    let note = |method: &str, params: Value| send(json!({"method":method,"params":params}));
+    let mut turn = 0;
+    let end =
+        |id: String, status: &str| note("turn/completed", json!({"threadId":"s","turn":{"id":id,"status":status}}));
+    let mut calls = std::fs::OpenOptions::new().create(true).append(true).open("calls").unwrap();
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        let v: Value = serde_json::from_str(&line).unwrap();
+        if v.get("method").is_none() {
+            assert_eq!(v["error"]["code"], -32601);
+            note("item/completed", json!({"threadId":"s","item":{"type":"agentMessage","text":"Got the news"}}));
+            continue;
+        }
+        let method = v["method"].as_str().unwrap();
+        let p = &v["params"];
+        let ok = |result: Value| send(json!({"id":v["id"],"result":result}));
+        match method {
+            "initialize" => ok(json!({})),
+            "initialized" => {}
+            "thread/start" | "thread/resume" => {
+                assert_eq!(p["developerInstructions"], "session rules");
+                assert_eq!(p["model"], "test-model");
+                assert_eq!(std::env::var("QUATTRO_FORUM_SESSION").unwrap(), "test-session");
+                assert!(std::env::split_paths(&std::env::var_os("PATH").unwrap()).next().unwrap().ends_with("bin"));
+                if method == "thread/resume" {
+                    assert_eq!(p["threadId"], "s");
+                }
+                writeln!(calls, "{method}").unwrap();
+                ok(json!({"thread":{"id":"s"}}));
+            }
+            "thread/name/set" => ok(json!({})),
+            "turn/start" => {
+                turn += 1;
+                let id = format!("t{turn}");
+                let text = p["input"][0]["text"].as_str().unwrap();
+                writeln!(calls, "start {text}").unwrap();
+                ok(json!({"turn":{"id":id}}));
+                note("turn/started", json!({"threadId":"s","turn":{"id":id}}));
+                note("item/agentMessage/delta", json!({"threadId":"s","turnId":id,"itemId":id,"delta":"Working"}));
+                let total =
+                    json!({"inputTokens":1000+120*turn,"cachedInputTokens":500+100*turn,"outputTokens":50+2*turn});
+                let last = json!({"inputTokens":120,"cachedInputTokens":100,"outputTokens":2});
+                note("thread/tokenUsage/updated", json!({"threadId":"s","tokenUsage":{"total":total,"last":last}}));
+                if !text.contains("wait") {
+                    end(id, "completed");
+                }
+            }
+            "turn/steer" => {
+                assert_eq!(p["expectedTurnId"], format!("t{turn}"));
+                let text = p["input"][0]["text"].as_str().unwrap();
+                writeln!(calls, "steer {text}").unwrap();
+                if text == "raced" {
+                    end(format!("t{turn}"), "completed");
+                    send(json!({"id":v["id"],"error":{"code":-32600,"message":"no active turn to steer"}}));
+                } else {
+                    ok(json!({}));
+                    // Request and response ids belong to separate directions.
+                    send(json!({"id":10,"method":"item/tool/requestUserInput","params":{}}));
+                }
+            }
+            "turn/interrupt" => {
+                ok(json!({}));
+                end(format!("t{turn}"), "interrupted");
+            }
+            _ => panic!("{method}"),
+        }
+    }
+}
+
+struct Going {
+    inbox: UnboundedSender<Incoming>,
+    task: tokio::task::JoinHandle<anyhow::Result<()>>,
+    reports: Arc<Mutex<Vec<Report>>>,
+}
+
+fn run(home: &Path, start: Start) -> Going {
+    let args = ["--ignored", "--exact", "stand_in", "--nocapture"];
+    let command = std::iter::once(std::env::current_exe().unwrap().into()).chain(args.map(Into::into)).collect();
+    let engine = Codex { command: Some(command) };
+    let job = Job {
+        dir: home.join("session"),
+        cwd: home.join("project"),
+        bin: home.join("bin"),
+        name: "test".into(),
+        model: Some("test-model".into()),
+        rules: "session rules".into(),
+        url: "http://127.0.0.1:1".into(),
+        token: "test-session".into(),
+        start,
+    };
+    let (inbox, mut incoming) = unbounded_channel();
+    let reports = Arc::new(Mutex::new(Vec::new()));
+    let seen = reports.clone();
+    let task = tokio::spawn(async move { engine.run(&job, &mut incoming, &|r| seen.lock().unwrap().push(r)).await });
+    Going { inbox, task, reports }
+}
+
+impl Going {
+    async fn hear(&self, expected: Report) {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while !self.reports.lock().unwrap().contains(&expected) {
+                assert!(!self.task.is_finished(), "engine ended early");
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+    fn news(&self, text: &str) {
+        self.inbox.send(Incoming::More { wakes: vec![1], text: text.into() }).unwrap();
+    }
+    async fn finish(self) -> Vec<Report> {
+        tokio::time::timeout(Duration::from_secs(20), self.task).await.unwrap().unwrap().unwrap();
+        self.reports.lock().unwrap().clone()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_turn_is_steered_adopted_and_stopped() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    for dir in ["bin", "project", "session"] {
+        std::fs::create_dir(home.join(dir)).unwrap();
+    }
+    let exe = Path::new(env!("CARGO_BIN_EXE_quattro"));
+    std::fs::copy(exe, home.join("bin").join(exe.file_name().unwrap())).unwrap();
+    let first = run(home, Start::Tell { engine_ref: None, news: "new".into(), whole: "wait".into() });
+    first.hear(Report::Says("Working".into())).await;
+    let reports = first.reports.lock().unwrap().clone();
+    let Report::HandedOver { engine_ref, origin } = &reports[0] else { panic!("no handoff") };
+    first.task.abort();
+    let follow = || Start::Follow { engine_ref: engine_ref.clone(), origin: *origin };
+    let next = run(home, follow());
+    next.news("more");
+    next.hear(Report::Says("Got the news".into())).await;
+    next.inbox.send(Incoming::Stop).unwrap();
+    let reports = next.finish().await;
+    assert!(reports.contains(&Report::Used(Tokens { input: 20, cached: 100, output: 2 })));
+    assert!(Held::find(&home.join("session")).await.is_none());
+
+    // A core that missed the last response can read it even after the holder is gone.
+    run(home, follow()).finish().await;
+    let next = run(
+        home,
+        Start::Tell { engine_ref: Some(engine_ref.clone()), news: "wait again".into(), whole: "wrong".into() },
+    );
+    next.hear(Report::Says("Working".into())).await;
+    next.news("raced");
+    let reports = next.finish().await;
+    assert!(reports.contains(&Report::Used(Tokens { input: 40, cached: 200, output: 4 })));
+    let calls = std::fs::read_to_string(home.join("project/calls")).unwrap();
+    assert_eq!(
+        calls.lines().collect::<Vec<_>>(),
+        ["thread/start", "start wait", "steer more", "thread/resume", "start wait again", "steer raced", "start raced"]
+    );
+    assert!(Held::find(&home.join("session")).await.is_none());
+}
