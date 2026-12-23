@@ -50,7 +50,7 @@ export const SCENARIOS = [
           tones,
           news112: row112?.getAttribute("data-news"),
           beads112: row112 ? [...row112.querySelectorAll(".beads i")].map((i) => i.getAttribute("data-stage")) : [],
-          halted104: row104?.textContent?.includes("停下了") ?? false,
+          halted104: row104?.textContent?.includes("已停下") ?? false,
           beads110: row110 ? row110.querySelectorAll(".beads").length : -1,
         };
       });
