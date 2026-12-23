@@ -136,6 +136,7 @@ export interface Text {
     dropped: (title: string) => string;
     committed: string;
     moreFiles: (count: number) => string;
+    more: (count: number) => string;
     said: (count: number) => string;
     names: (names: readonly string[]) => string;
   };
@@ -449,6 +450,7 @@ const POST_STATE_EN: Record<PostState, string> = {
 
 const FOLDER_REFUSED_ZH: [begins: string, zh: string][] = [
   ["there is no folder", "找不到这个文件夹"],
+  ["the project was moved while choosing a folder", "项目刚刚换过文件夹，请再看一眼"],
   ["another project already uses this folder", "另一个项目已经在用这个文件夹"],
   ["the original project folder is still present", "原来的文件夹还在"],
   ["choose the original project folder", "这不是原来的项目，请选它挪过去的位置"],
@@ -583,6 +585,7 @@ const ZH: Text = {
     dropped: (title) => `「${title}」不做了`,
     committed: "直接改了文件",
     moreFiles: (count) => `还有 ${count} 个文件`,
+    more: (count) => `还有 ${count} 件`,
     said: (count) => `${count} 条新回复`,
     names: (names) => names.join("、"),
   },
@@ -859,6 +862,7 @@ const EN: Text = {
     dropped: (title) => `“${title}” was dropped`,
     committed: "changed files directly",
     moreFiles: (count) => (count === 1 ? "1 more file" : `${count} more files`),
+    more: (count) => `${count} more`,
     said: (count) => (count === 1 ? "1 new reply" : `${count} new replies`),
     names: (names) => names.join(", "),
   },

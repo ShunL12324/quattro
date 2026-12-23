@@ -434,11 +434,15 @@ function isWindowActive(): boolean {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
+/** So long without the window, the boss was away: what came meanwhile is told as if they opened the post again. */
+const AWAY_MS = 10 * 60_000;
+
 /**
  * Sends `seen` when `postId` is on screen and the window has focus — once on opening, again when
  * something new comes there, when focus returns, and on leaving, for what came while the boss watched.
  * Returns the `seen_at` the post had when opened
- * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left.
+ * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left, or the boss
+ * comes back to it after `AWAY_MS` and something new is there.
  */
 export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   const { connection, store } = useRuntime();
@@ -464,6 +468,20 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   const sentOpenForRef = useRef<Id | null>(null);
   const sentNewsRevRef = useRef<number>(-1);
 
+  const leftWindowRef = useRef<number | null>(null);
+  useEffect(() => {
+    const look = () => {
+      if (!isWindowActive()) leftWindowRef.current ??= Date.now();
+    };
+    look();
+    window.addEventListener("blur", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.removeEventListener("blur", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
+
   // The post's row as it was when the boss was last known to look at it.
   const seenAt = post?.seen_at;
   const lookedRevRef = useRef<number>(-1);
@@ -487,6 +505,8 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
     const isNew = post.news || post.fresh > 0;
     const sendIfNeeded = () => {
       if (!isWindowActive()) return;
+      const left = leftWindowRef.current;
+      leftWindowRef.current = null;
       if (sentOpenForRef.current !== post.id) {
         sentOpenForRef.current = post.id;
         lookedRevRef.current = post.rev;
@@ -497,6 +517,7 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
       if (isNew && sentNewsRevRef.current !== post.rev) {
         sentNewsRevRef.current = post.rev;
         lookedRevRef.current = post.rev;
+        if (left !== null && Date.now() - left >= AWAY_MS) setLatched({ postId: post.id, seenAt: post.seen_at });
         void connection.seen(post.id);
       }
     };
