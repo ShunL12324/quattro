@@ -357,6 +357,9 @@ async fn follow(
         if stopped.is_some_and(|t: Instant| t.elapsed() > Duration::from_secs(10)) {
             return Ok(());
         }
+        if turn.start == 0 && sent_at.elapsed() > Duration::from_secs(5) {
+            bail!("Quattro stopped before sending the Codex turn");
+        }
         if (turn.id.is_none() || sent_id.is_some() || turn.steer.is_some()) && sent_at.elapsed() > ANSWER {
             bail!("Codex did not acknowledge the turn request");
         }

@@ -431,3 +431,88 @@ async fn members_attach_find_and_read_through_the_cli() {
     assert_eq!(status, 200);
     assert_eq!(found[0]["post"], post);
 }
+
+/// Records which engine owned each side of a switch. A fresh Claude turn stays in progress
+/// until the test replaces its core.
+struct SwitchEngine {
+    name: &'static str,
+    events: Arc<Mutex<Vec<String>>>,
+}
+
+impl Engine for SwitchEngine {
+    fn run<'a>(
+        &'a self,
+        job: &'a Job,
+        _: &'a mut UnboundedReceiver<Incoming>,
+        report: &'a (dyn Fn(Report) + Send + std::marker::Sync),
+    ) -> Boxed<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            if !job.name.ends_with("· tester") {
+                quattro(job, &["solve", "ready"], "").await;
+                return Ok(());
+            }
+            let event = match &job.start {
+                Start::Tell { engine_ref, .. } => format!("{} new {engine_ref:?}", self.name),
+                Start::Follow { engine_ref, origin } => format!("{} follow {engine_ref} {origin}", self.name),
+            };
+            self.events.lock().unwrap().push(event);
+            if matches!(job.start, Start::Tell { .. }) {
+                report(Report::HandedOver { engine_ref: format!("{}-thread", self.name), origin: 42 });
+                report(Report::Used(Tokens { input: 1, cached: 0, output: 1 }));
+                if self.name == "claude" {
+                    std::future::pending::<()>().await;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn park<'a>(&'a self, _: &'a Path, engine_ref: &'a str) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            self.events.lock().unwrap().push(format!("{} park {engine_ref}", self.name));
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn switching_engines_follows_and_parks_the_old_conversation() {
+    let home = tempfile::tempdir().unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let start = || {
+        let engine = |name| Arc::new(SwitchEngine { name, events: events.clone() });
+        let engines = Engines { claude: engine("claude"), codex: engine("codex"), agy: engine("agy") };
+        let path = home.path().to_path_buf();
+        // Ending this core drops its run tasks as a process exit would.
+        tokio::task::spawn_blocking(move || {
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(serve(&path, engines))
+        })
+    };
+    let first = start();
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "switch", "Prepare the project").await;
+    let sync = c.until(post, |s| s.rows.post[0].state == PostState::Done).await;
+    let project = sync.rows.post[0].project;
+    let member = |id: Option<i64>, kind: &str| {
+        json!({"do":"member","project":project,"member":id,
+        "key":kind,"name":"tester","role":"test the engine switch","engine":kind,"model":null})
+    };
+    let tester = c.did(member(None, "claude")).await;
+    let say = |key: &str| json!({"key":key,"do":"say","post":post,"parent":null,"body":"@tester go"});
+    c.did(say("first")).await;
+    c.until(post, |s| s.rows.session.iter().any(|s| s.member == Id(tester) && s.tokens.output == 1)).await;
+    c.did(member(Some(tester), "codex")).await;
+    assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+    first.await.unwrap().unwrap();
+
+    let second = start();
+    let c = Client::find(home.path()).await;
+    c.until(post, |s| s.rows.session.iter().any(|s| s.member == Id(tester) && s.state == SessionState::Resting)).await;
+    c.did(say("second")).await;
+    c.until(post, |s| s.rows.session.iter().any(|s| s.member == Id(tester) && s.tokens.output == 2)).await;
+    assert_eq!(
+        *events.lock().unwrap(),
+        ["claude new None", "claude follow claude-thread 42", "claude park claude-thread", "codex new None"]
+    );
+    assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+    second.await.unwrap().unwrap();
+}

@@ -84,7 +84,7 @@ async fn save_limited(store: &Store, home: &Path, name: String, body: Body, limi
 
 pub(crate) fn link(file: &File) -> String {
     let image = if image_type(&file.name).is_some() { "!" } else { "" };
-    let label = file.name.replace('\\', "\\\\").replace('[', "\\[").replace(']', "\\]");
+    let label = file.name.replace('\\', "").replace('[', "(").replace(']', ")");
     format!("{image}[{label}](quattro:file/{})", file.id.0)
 }
 
@@ -143,7 +143,7 @@ mod tests {
         drop(store);
         let store = Store::open(&db).unwrap();
         let link = link(&meta);
-        assert!(link.starts_with(r"[\[ok\].txt]"));
+        assert!(link.starts_with("[(ok).txt]"));
         let read = |s| store.write(|tx| tell(tx, home, s)).unwrap();
         let code = format!("`{link}`");
         assert_eq!(read(code.clone()), code);
