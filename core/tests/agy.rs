@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use quattro_core::contract::Tokens;
-use quattro_core::engine::agy::Agy;
+use quattro_core::engine::agy::{self, Agy};
 use quattro_core::engine::{Engine, Incoming, Job, Report, Start};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -305,7 +305,7 @@ async fn a_run_is_stopped_or_breaks_off() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "real Antigravity"]
 async fn the_real_one_is_stopped_and_goes_on() {
-    let info = Agy::default().info().await;
+    let info = agy::info().await;
     assert!(info.missing.is_none() && info.models.iter().any(|m| m == "gemini-4-neon-low"), "{info:?}");
     let place = Place::new();
     let run = |start: Start| place.run_on(Agy::default(), "gemini-4-neon-low", start);
