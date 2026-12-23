@@ -23,7 +23,7 @@ import {
   useText,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
-import { homeModeratorLight, postTone, stoppedWhy, toYou } from "./format.ts";
+import { homeModeratorLight, postTone, retryWhy, stoppedWhy, toYou } from "./format.ts";
 
 const SOLVED_INITIAL = 10;
 
@@ -86,11 +86,15 @@ const HomePostRow = memo(function HomePostRow({
 
   const isDone = post.state === "done";
   const isHalted = post.state === "halted";
+  const isRetrying = post.state === "doing" && post.retry_at !== null;
 
   let line: string;
   let by: string | undefined;
   if (isHalted) {
     line = stoppedWhy(post.error, t.stop).line;
+    by = undefined;
+  } else if (isRetrying && post.retry_at !== null) {
+    line = retryWhy(post.error, post.retry_at, t.retry).line;
     by = undefined;
   } else if (isDone && post.result) {
     line = post.result;

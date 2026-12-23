@@ -79,9 +79,14 @@ origin: Origin | null,
  */
 joined: Id | null, state: PostState, 
 /**
- * Why its last turn failed, when it is `halted` over that; for the boss.
+ * Why its last turn failed, when it is `halted` over that, or has a `retry_at`; for the boss.
  */
 error: string | null, 
+/**
+ * The service cannot be reached, or its quota is used up: when the next try is, by itself. `resume` or a
+ * comment of the boss's tries at once. Only while it is `doing`; others in it may be at work meanwhile.
+ */
+retry_at: Ms | null, 
 /**
  * One line for the boss: how it ended.
  */

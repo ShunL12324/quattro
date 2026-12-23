@@ -272,6 +272,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         last: null,
         news: false,
         seen_at: at,
+        retry_at: null,
         working: [],
         work: [],
         created_at: at,
@@ -284,7 +285,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
       const post = find("post", id);
       if (parent !== null && find("comment", parent).post !== id) refuse("invalid", "parent is in another post");
       const said = comment(post, null, parent, text(body), key);
-      touch(post, { state: "doing", error: null, result: null, joined: null });
+      touch(post, { state: "doing", error: null, retry_at: null, result: null, joined: null });
       const question = rows.question.find((q) => q.id === parent && q.state === "open");
       if (question) answered(question, said, null);
       moderate(post, said.id, false);
@@ -329,7 +330,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         touch(s, { state: "halted", work: null });
         doing(s, null);
       }
-      return touch(post, { state: "halted", working: [] });
+      return touch(post, { state: "halted", retry_at: null, working: [] });
     },
     resume({ post: id, work }) {
       const post = find("post", id);
@@ -337,7 +338,7 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
         touch(w, { stopped: false });
       for (const s of rows.session.filter((s) => s.post === id && ["halted", "failed"].includes(s.state)))
         touch(s, { state: "resting", error: null });
-      touch(post, { state: "doing", error: null });
+      touch(post, { state: "doing", error: null, retry_at: null });
       moderate(post, null, false);
       return post;
     },

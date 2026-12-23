@@ -10,6 +10,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use super::fault::{Fault, USED_UP};
 use super::hold::{self, Held};
 use super::transcript::{read_new, str_at};
 use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
@@ -136,7 +137,7 @@ impl Log {
             }
         })
         .await
-        .with_context(|| format!("Codex did not answer {method}"))?
+        .map_err(|_| Fault::away(format!("Codex did not answer {method}")))?
     }
 }
 
@@ -196,7 +197,8 @@ struct Turn {
     steer: Option<(i64, Value)>,
     late: Option<Value>,
     stopped: bool,
-    ended: Option<Result<(), String>>,
+    /// With an error's kind, as Codex calls it.
+    ended: Option<Result<(), (String, Value)>>,
     /// The last text and its item, and whether it is known not to be the turn's last.
     said: String,
     item: String,
@@ -250,7 +252,7 @@ impl Turn {
         if let Some(id) = v["id"].as_i64() {
             if id == self.start {
                 if let Some(e) = v.get("error") {
-                    self.ended = Some(Err(error(e)));
+                    self.ended = Some(Err((error(e), Value::Null)));
                 }
                 if let Some(turn) = str_at(v, "/result/turn/id") {
                     self.id = Some(turn.to_string());
@@ -275,8 +277,16 @@ impl Turn {
                 self.ended = Some(match str_at(p, "/turn/status") {
                     Some("completed") => Ok(()),
                     Some("interrupted") if self.stopped => Ok(()),
-                    _ => Err(str_at(p, "/turn/error/message").unwrap_or("Codex did not complete the turn").to_string()),
+                    _ => {
+                        let why = str_at(p, "/turn/error/message").unwrap_or("Codex did not complete the turn");
+                        Err((why.to_string(), p["turn"]["error"]["codexErrorInfo"].clone()))
+                    }
                 });
+            }
+            // (it waits for the network by itself)
+            "error" if p["willRetry"] == true => {
+                self.said = str_at(p, "/error/message").unwrap_or_default().into();
+                (self.item, self.on_the_way) = (String::new(), true);
             }
             // (what follows a text tells it too: Codex may leave the phase out)
             "item/started" if !matches!(p["item"]["type"].as_str(), Some("agentMessage" | "userMessage")) => {
@@ -363,7 +373,14 @@ async fn follow(
             && turn.late.is_none()
             && let Some(end) = turn.ended.take()
         {
-            return end.map_err(|e| anyhow!(e));
+            let Err((why, kind)) = end else { return Ok(()) };
+            let limits = match held.as_mut().filter(|_| kind == USED_UP) {
+                Some(h) => {
+                    log.call(h, turn.next, "account/rateLimits/read", Value::Null).await.ok().and_then(Result::ok)
+                }
+                None => None,
+            };
+            return Err(Fault::codex(&kind, &why, limits.as_ref()).into());
         }
         let h = held.as_mut().context("Codex ended before the turn completed")?;
         for (_, answer) in std::mem::take(&mut turn.requests) {
@@ -384,7 +401,7 @@ async fn follow(
             bail!("Quattro stopped before sending the Codex turn");
         }
         if (turn.id.is_none() || sent_id.is_some() || turn.steer.is_some()) && sent_at.elapsed() > ANSWER {
-            bail!("Codex did not acknowledge the turn request");
+            return Err(Fault::away("Codex did not acknowledge the turn request").into());
         }
         tokio::select! {
             Some(msg) = inbox.recv(), if ready && sent_id.is_none() && !turn.stopped && turn.id.is_some() => {

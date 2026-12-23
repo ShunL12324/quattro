@@ -9,6 +9,7 @@ import { Connection } from "../connection.ts";
 import { clearDraft, postDraftKey, replyDraftKey, startDraftKey } from "../drafts.ts";
 import { bossFace, getText, openPost, RuntimeProvider, Store } from "../hooks.tsx";
 import { _resetRouteForTests } from "../route.ts";
+import { retryWhy } from "./format.ts";
 import { _resetHomeSearchForTests, Home } from "./Home.tsx";
 import { Post } from "./Post.tsx";
 
@@ -111,6 +112,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         last: req.origin ? null : { by: 13, text: "假后台已经回答" },
         news: false,
         seen_at: now,
+        retry_at: null,
         working: [],
         work: [],
         error: null,
@@ -141,12 +143,21 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         body: req.body,
         created_at: now,
       };
+      const post = store.getPost(req.post);
       store.applySync({
         db: "fixture",
         rev,
         reset: false,
         post: req.post,
-        rows: { project: [], member: [], post: [], comment: [comment], work: [], question: [], session: [] },
+        rows: {
+          project: [],
+          member: [],
+          post: post ? [{ ...post, rev, state: "doing", error: null, retry_at: null }] : [],
+          comment: [comment],
+          work: [],
+          question: [],
+          session: [],
+        },
       });
       return new Response(JSON.stringify({ rev, id }), {
         status: 200,
@@ -274,7 +285,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
             rows: {
               project: [],
               member: [],
-              post: [{ ...post, rev, state: "doing" }],
+              post: [{ ...post, rev, state: "doing", error: null, retry_at: null }],
               comment: [],
               work: resumedWorks,
               question: [],
@@ -398,6 +409,7 @@ describe("Home and Post pages (Step 3)", () => {
         last: { by: 13, text: `结论 ${i + 1}` },
         news: false,
         seen_at: 1798010400000,
+        retry_at: null,
         working: [],
         work: [],
         error: null,
@@ -1327,5 +1339,189 @@ describe("Home and Post pages (Step 3)", () => {
     expect(host.querySelector("#c12")?.textContent).not.toContain("正在改设置里的提示");
     expect(host.querySelector("#c14")?.textContent).not.toContain("正在改设置里的提示");
     expect(host.querySelector("#c15")?.textContent).toContain("正在改设置里的提示");
+  });
+
+  it("formats retry_at lines for both service outages and used-up quotas, including non-today dates, in zh and en", () => {
+    const zh = getText("zh");
+    const en = getText("en");
+    const now = new Date(2026, 11, 24, 5, 0, 0).getTime();
+    const today0512 = new Date(2026, 11, 24, 5, 12, 0).getTime();
+    const tomorrow0900 = new Date(2026, 11, 25, 9, 0, 0).getTime();
+    const laterDec26 = new Date(2026, 11, 26, 9, 30, 0).getTime();
+    const nextYear = new Date(2027, 0, 2, 12, 0, 0).getTime();
+
+    expect(retryWhy("API Error: 503 Service Unavailable", today0512, zh.retry, now)).toEqual({
+      line: "连不上服务，05:12 再试",
+      quota: false,
+    });
+    expect(retryWhy("API Error: 503 Service Unavailable", today0512, en.retry, now)).toEqual({
+      line: "Cannot reach the service, trying again at 05:12",
+      quota: false,
+    });
+
+    expect(retryWhy("You've hit your session limit · resets 5:12am", today0512, zh.retry, now)).toEqual({
+      line: "额度已用完，05:12 再试",
+      quota: true,
+    });
+    expect(retryWhy("You've hit your session limit · resets 5:12am", today0512, en.retry, now)).toEqual({
+      line: "Usage limit reached, trying again at 05:12",
+      quota: true,
+    });
+
+    expect(retryWhy("Your quota will reset after 28h.", tomorrow0900, zh.retry, now).line).toBe(
+      "额度已用完，明天 09:00 再试",
+    );
+    expect(retryWhy("Your quota will reset after 28h.", tomorrow0900, en.retry, now).line).toBe(
+      "Usage limit reached, trying again tomorrow at 09:00",
+    );
+
+    expect(retryWhy("usageLimitExceeded", laterDec26, zh.retry, now).line).toBe("额度已用完，12月26日 09:30 再试");
+    expect(retryWhy("usageLimitExceeded", laterDec26, en.retry, now).line).toBe(
+      "Usage limit reached, trying again on 12/26 at 09:30",
+    );
+
+    expect(retryWhy("rate limit", nextYear, zh.retry, now).line).toBe("额度已用完，2027年1月2日 12:00 再试");
+    expect(retryWhy("rate limit", nextYear, en.retry, now).line).toBe(
+      "Usage limit reached, trying again on 2027/1/2 at 12:00",
+    );
+  });
+
+  it("shows calm retry_at lines on Home for outage and quota without buttons, and clears them when running again", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    const now = new Date();
+    const todayLater = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 45, 0).getTime();
+    const twoDaysLater = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, 9, 15, 0).getTime();
+    const p5 = sync.rows.post.find((p) => p.n === 106)!;
+    p5.error = "API Error: 503 Service Unavailable";
+    p5.retry_at = todayLater;
+    const p4 = sync.rows.post.find((p) => p.n === 108)!;
+    p4.error = "You've hit your weekly limit";
+    p4.retry_at = twoDaysLater;
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const t = getText();
+    const doingSection = host.querySelector('section[data-tone="doing"]')!;
+    const doingRows = [...doingSection.querySelectorAll("button.post-row")];
+    const row106 = doingRows.find((el) => el.textContent?.includes("任务完成后，要不要自动清理临时文件"))!;
+    const row108 = doingRows.find((el) => el.textContent?.includes("成员开始工作和空闲时，过渡再平滑一些"))!;
+    expect(row106).toBeTruthy();
+    expect(row108).toBeTruthy();
+    const expectedAway = retryWhy(p5.error, todayLater, t.retry).line;
+    expect(row106.textContent).toContain(expectedAway);
+    expect(row106.textContent).toContain("23:45");
+    expect(row106.textContent).not.toContain(t.retry.now);
+
+    const expectedQuota = retryWhy(p4.error, twoDaysLater, t.retry).line;
+    expect(row108.textContent).toContain(expectedQuota);
+    expect(row108.textContent).toContain("09:15");
+    expect(row108.textContent).not.toContain(t.retry.now);
+
+    // When the post runs again (retry_at clears to null), the Home row returns to its normal last line.
+    await act(async () => {
+      store.applySync({
+        db: "fixture",
+        rev: 200,
+        reset: false,
+        post: null,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...p5, rev: 200, error: null, retry_at: null }],
+          comment: [],
+          work: [],
+          question: [],
+          session: [],
+        },
+      });
+    });
+
+    const updated106 = [...host.querySelectorAll('section[data-tone="doing"] button.post-row')].find((el) =>
+      el.textContent?.includes("任务完成后，要不要自动清理临时文件"),
+    )!;
+    expect(updated106.textContent).not.toContain(expectedAway);
+    expect(updated106.textContent).toContain("大文件多半是构建产物");
+  });
+
+  it("shows calm retry_at line with Try now button on Post for outage and quota, and removes it when resumed or running again", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    const now = new Date();
+    const todayLater = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 45, 0).getTime();
+    const twoDaysLater = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, 9, 15, 0).getTime();
+    const p5 = sync.rows.post.find((p) => p.n === 106)!;
+    p5.error = "API Error: 503 Service Unavailable";
+    p5.retry_at = todayLater;
+    const p4 = sync.rows.post.find((p) => p.n === 108)!;
+    p4.error = "You've hit your usage limit";
+    p4.retry_at = twoDaysLater;
+    store.applySync(sync);
+    const { connection, sent } = createMockTransport(store);
+    const t = getText();
+
+    // 1. Outage post (#106): calm status above writer, Try now calls resume and clears it.
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={106} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const status = host.querySelector('[data-post] [role="status"][data-tone="calm"]')!;
+    expect(status).not.toBeNull();
+    expect(status.textContent).toContain(retryWhy(p5.error, todayLater, t.retry).line);
+    expect(host.textContent).not.toContain(t.post.noComments);
+
+    const tryNowBtn = [...status.querySelectorAll("button")].find((b) => b.textContent === t.retry.now)!;
+    expect(tryNowBtn).toBeTruthy();
+
+    await act(async () => {
+      tryNowBtn.click();
+    });
+    await waitFor(() => sent.some((r) => r.do === "resume" && r.post === p5.id && r.work === null));
+    await waitFor(() => host.querySelector('[data-post] [role="status"][data-tone="calm"]') === null);
+
+    // 2. Quota post (#108): shows quota + non-today date + time, and goes away by itself when retry_at clears.
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={108} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const quotaStatus = host.querySelector('[data-post] [role="status"][data-tone="calm"]')!;
+    expect(quotaStatus).not.toBeNull();
+    expect(quotaStatus.textContent).toContain(retryWhy(p4.error, twoDaysLater, t.retry).line);
+    expect(quotaStatus.textContent).toContain(t.retry.now);
+
+    await act(async () => {
+      store.applySync({
+        db: "fixture",
+        rev: 201,
+        reset: false,
+        post: p4.id,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...p4, rev: 201, error: null, retry_at: null }],
+          comment: [],
+          work: [],
+          question: [],
+          session: [],
+        },
+      });
+    });
+    expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
   });
 });

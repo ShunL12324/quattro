@@ -479,6 +479,7 @@ mod tests {
                 seen_at: None,
                 state: PostState::Doing,
                 error: None,
+                retry_at: None,
                 result: None,
                 last: None,
                 working: vec![],

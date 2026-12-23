@@ -90,8 +90,11 @@ pub struct Post {
     /// The post it was joined to: that one goes on with it, this one is done.
     pub joined: Option<Id>,
     pub state: PostState,
-    /// Why its last turn failed, when it is `halted` over that; for the boss.
+    /// Why its last turn failed, when it is `halted` over that, or has a `retry_at`; for the boss.
     pub error: Option<String>,
+    /// The service cannot be reached, or its quota is used up: when the next try is, by itself. `resume` or a
+    /// comment of the boss's tries at once. Only while it is `doing`; others in it may be at work meanwhile.
+    pub retry_at: Option<Ms>,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
     /// What tells the boss most, in one line of plain text: the question that waits for them, else the newest

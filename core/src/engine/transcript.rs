@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::fault::Fault;
 use crate::contract::Tokens;
 use crate::model::plain_line;
 
@@ -21,7 +22,7 @@ pub struct Seen {
     /// It said its last: nothing after it is left to do.
     pub ended: bool,
     /// The last API error.
-    pub error: Option<String>,
+    pub error: Option<Fault>,
     /// What the member said last on its way, in one line.
     pub says: Option<String>,
     /// Per model response: the transcript writes one as several entries, each with its usage so far.
@@ -35,7 +36,8 @@ impl Seen {
                 self.working = true;
                 self.ended = matches!(str_at(v, "/message/stop_reason"), Some("end_turn" | "stop_sequence"));
                 if v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
-                    self.error = said(v).map(String::from);
+                    let (kind, status) = (str_at(v, "/error"), v.get("apiErrorStatus").and_then(Value::as_u64));
+                    self.error = Some(Fault::claude(kind.unwrap_or_default(), status, said(v).unwrap_or_default()));
                     return;
                 }
                 self.error = None;
@@ -134,7 +136,7 @@ mod tests {
         assert_eq!(seen.says, None);
         // an error it got over is not how it ended
         seen.entry(&json!({"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"API Error: 529 "}]}}));
-        assert_eq!(seen.error.as_deref(), Some("API Error: 529"));
+        assert_eq!(seen.error.as_ref().map(|e| &*e.why), Some("API Error: 529"));
         seen.entry(&entry("m3", 1, "done"));
         assert_eq!(seen.error, None);
     }

@@ -9,6 +9,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::*;
 use quattro_core::core::serve;
+use quattro_core::engine::fault::Fault;
 use quattro_core::engine::{Boxed, Engine, Engines, Incoming, Job, Report, Start};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
@@ -89,6 +90,13 @@ impl Script {
         }
         if text.contains("fork") {
             return self.fork(job, &text).await;
+        }
+        if text.contains("service") {
+            if !job.cwd.join("there").exists() {
+                return Err(anyhow::Error::from(Fault::away("API Error: Connection refused")).context("asking"));
+            }
+            assert_eq!(quattro(job, &["solve", "It is back"], "").await, "solved\n");
+            return Ok(());
         }
         if text.contains("break") {
             quattro(job, &["read"], "").await;
@@ -361,6 +369,35 @@ async fn a_run_that_breaks_twice_says_so_and_loses_nothing() {
     assert!(given[1].contains("Your last turn broke off."), "{given:?}");
     // what it had read before it broke is given again, with the new comment
     assert!(given[2].contains("break") && given[2].contains("again"), "{given:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn while_the_service_is_away_it_is_tried_again_also_by_the_next_core() {
+    let home = tempfile::tempdir().unwrap();
+    let (engine, first) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(home.path(), "k", "ask the service").await;
+    let waits = |s: &Sync| s.rows.post[0].retry_at.is_some();
+    let all = c.until(post, waits).await;
+    let row = &all.rows.post[0];
+    assert_eq!((row.state, row.error.as_deref()), (PostState::Doing, Some("asking: API Error: Connection refused")));
+    assert_eq!(all.rows.session[0].state, SessionState::Queued);
+    // the boss does not want to wait, twice; that is more than an error of the work gets
+    for key in ["now", "and now"] {
+        let before = engine.given.lock().unwrap().len();
+        c.did(json!({ "key": key, "do": "resume", "post": post, "work": null })).await;
+        c.until(post, |s| waits(s) && engine.given.lock().unwrap().len() == before + 1).await;
+    }
+    assert_eq!(c.ask("POST", "/quit", &c.core.token, None).await.0, 204);
+    first.await.unwrap().unwrap();
+
+    std::fs::write(home.path().join("there"), "").unwrap();
+    let (engine, _core) = start(home.path());
+    let next = Client::find(home.path()).await;
+    let all = next.until(post, |s| s.rows.post[0].state == PostState::Done).await;
+    assert_eq!((all.rows.post[0].retry_at, all.rows.post[0].error.as_deref()), (None, None));
+    let given = engine.given.lock().unwrap().clone();
+    assert!(given.len() == 1 && given[0].contains("Your last turn broke off."), "{given:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

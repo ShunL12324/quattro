@@ -84,6 +84,7 @@ import {
   postHeadTitle,
   postMemberLight,
   postTone,
+  retryWhy,
   stoppedWhy,
   sumBranches,
   workHasFresh,
@@ -285,6 +286,28 @@ function Stopped({ post, t }: { post: PostRowType; t: Text }) {
       <p role="status">
         {line}
         {quota && ` · ${t.stop.later}`} <Button onClick={handleResume}>{t.post.resume}</Button>
+      </p>
+      {failed && <p role="alert">{failed}</p>}
+    </>
+  );
+}
+
+/** Above the writer of a `doing` post waiting to try again by itself: when, and a button to try now. */
+function Retrying({ post, t }: { post: PostRowType; t: Text }) {
+  const actions = useActions();
+  const [failed, setFailed] = useState<string | null>(null);
+  const handleTryNow = useCallback(() => {
+    setFailed(null);
+    void actions.resume(post.id).catch((err) => setFailed(whyNot(err, t)));
+  }, [actions, post.id, t]);
+
+  if (post.retry_at === null) return null;
+  const { line } = retryWhy(post.error, post.retry_at, t.retry);
+
+  return (
+    <>
+      <p role="status" data-tone="calm">
+        {line} <Button onClick={handleTryNow}>{t.retry.now}</Button>
       </p>
       {failed && <p role="alert">{failed}</p>}
     </>
@@ -1525,10 +1548,11 @@ function PostContent({
             )}
           </SessionByMemberContext.Provider>
         ) : (
-          post.state === "doing" && <Empty>{t.post.noComments}</Empty>
+          post.state === "doing" && post.retry_at === null && <Empty>{t.post.noComments}</Empty>
         )}
 
         {post.state === "halted" && <Stopped post={post} t={t} />}
+        {post.state === "doing" && post.retry_at !== null && <Retrying post={post} t={t} />}
         <Composer
           kind="end"
           draftKey={postDraftKey(postId)}

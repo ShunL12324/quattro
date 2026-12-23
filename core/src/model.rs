@@ -1,16 +1,35 @@
 //! What rows mean, worked out from what is stored. No IO.
 
 use std::path::Path;
+use std::time::Duration;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
-use crate::contract::{PostState, SessionState};
+use crate::contract::{Ms, PostState, SessionState};
 
 /// How often a wake-up is tried before its session counts as failed.
 pub const TRIES: i64 = 2;
 
 /// So many runs in a post without a word from the boss or a piece done, and no more start there.
 pub const MOST_TURNS: i64 = 40;
+
+/// What a failed run waits for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Again {
+    /// Nothing: it is tried once more, then the boss has to look at it.
+    Once,
+    /// The network, or the service.
+    Away,
+    /// The quota, which is there again at this time.
+    Quota(Ms),
+}
+
+/// How long to wait after the service was away so many times in a row.
+pub fn pause(times: i64) -> Duration {
+    const PAUSES: [u64; 6] = [5, 20, 60, 120, 300, 600];
+    let n = usize::try_from(times.max(1) - 1).unwrap_or(0);
+    Duration::from_secs(PAUSES[n.min(PAUSES.len() - 1)])
+}
 
 /// Who asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,6 +193,11 @@ pub fn moderator_look(n: i64) -> (&'static str, &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pauses_grow_to_ten_minutes() {
+        assert_eq!([0, 1, 2, 6, 99].map(|n| pause(n).as_secs()), [5, 5, 20, 600, 600]);
+    }
 
     #[test]
     fn states() {

@@ -14,6 +14,7 @@ pub mod agy;
 pub mod claude;
 mod claude_config;
 pub mod codex;
+pub mod fault;
 pub mod hold;
 pub(crate) mod info;
 mod path;

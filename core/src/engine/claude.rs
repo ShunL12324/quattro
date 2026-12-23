@@ -21,10 +21,12 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::claude_config::{self as config, read_json};
+use super::fault::Fault;
 use super::transcript::{self, Seen, read_new, str_at};
 use super::{Boxed, Engine, Incoming, Job, Report, Start, path};
 use crate::contract::Tokens;
 use crate::log;
+use crate::model::Again;
 
 /// How often the transcript and the session's status are read while a run goes on. (Claude Code tells
 /// through hooks when a run is over, not what it says on the way or that its process died.)
@@ -137,7 +139,7 @@ impl Claude {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         let out = tokio::time::timeout(COMMAND, cmd.output())
             .await
-            .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?
+            .map_err(|_| Fault::away(format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60)))?
             .context("starting claude")?;
         // stderr last: a failure's telling line is looked for from the end
         let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -178,7 +180,9 @@ impl Claude {
             }
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
-        bail!("the new Claude Code session {short} did not appear within {} minutes", COME_UP.as_secs() / 60)
+        let why =
+            format!("the new Claude Code session {short} did not appear within {} minutes", COME_UP.as_secs() / 60);
+        Err(Fault::away(why).into())
     }
 
     /// Wakes a session that is not live with a message.
@@ -251,8 +255,9 @@ impl Claude {
                                 None
                             }
                             "StopFailure" => {
-                                let why = str_at(&event, "/last_assistant_message").or(str_at(&event, "/error"));
-                                Some(why.unwrap_or_default().trim().to_string())
+                                let kind = str_at(&event, "/error").unwrap_or_default();
+                                let why = str_at(&event, "/last_assistant_message").unwrap_or(kind);
+                                Some(Fault::claude(kind, None, why.trim()))
                             }
                             "SessionEnd" if run.seen.working => {
                                 run.catch_up(report);
@@ -263,7 +268,8 @@ impl Claude {
                         // (its last lines reach the transcript a moment later)
                         tokio::time::sleep(Duration::from_millis(300)).await;
                         run.catch_up(report);
-                        return over(failure.or(run.seen.error));
+                        // (the transcript has the status too)
+                        return over(run.seen.error.or(failure));
                     }
                     Incoming::Hook(_) => {}
                     Incoming::Stop => {
@@ -374,7 +380,8 @@ async fn bring_up(session: &impl Wakes) -> Result<()> {
             if Instant::now() >= until {
                 // so it does not take the message later with nobody following
                 session.stop().await;
-                bail!("the Claude Code session did not come up within {} minutes", COME_UP.as_secs() / 60);
+                let why = format!("the Claude Code session did not come up within {} minutes", COME_UP.as_secs() / 60);
+                return Err(Fault::away(why).into());
             }
             match session.look() {
                 There::Up if has_it || session.give().await => return Ok(()),
@@ -438,7 +445,7 @@ impl Wakes for Resumed<'_> {
 /// Whether a session quiet for this long is done with its run, and how. One whose process never went away
 /// is, once it settled. After a break it is only when it had said its last; else it may still go on
 /// (`there`: it runs, or is coming back) and is given time for that.
-fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Option<String>> {
+fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Option<Fault>> {
     if quiet < SETTLE {
         return None;
     }
@@ -450,17 +457,13 @@ fn ending(seen: &Seen, quiet: Duration, broke: bool, there: bool) -> Option<Opti
 }
 
 /// How a run ended whose process is gone: well only if it had said its last.
-fn cut_short(seen: &Seen) -> Option<String> {
-    let cut = || (!seen.ended).then(|| "the Claude Code session ended before it was done".to_string());
-    seen.error.clone().or_else(cut)
+fn cut_short(seen: &Seen) -> Option<Fault> {
+    let cut = || Fault { why: "the Claude Code session ended before it was done".into(), again: Again::Once };
+    seen.error.clone().or_else(|| (!seen.ended).then(cut))
 }
 
-fn over(error: Option<String>) -> Result<()> {
-    match error {
-        None => Ok(()),
-        Some(e) if e.is_empty() => bail!("Claude Code failed without saying why"),
-        Some(e) => bail!("{e}"),
-    }
+fn over(error: Option<Fault>) -> Result<()> {
+    error.map_or(Ok(()), |e| Err(e.into()))
 }
 
 /// A run as its transcript shows it.
@@ -739,7 +742,7 @@ mod tests {
     fn a_session_that_came_back_is_not_done_because_it_is_idle() {
         let mut seen = Seen::default();
         seen.entry(&json!({"type":"assistant","message":{"id":"m","content":[],"stop_reason":"tool_use"}}));
-        let cut = |end: Option<Option<String>>| matches!(end, Some(Some(_)));
+        let cut = |end: Option<Option<Fault>>| matches!(end, Some(Some(_)));
         assert_eq!(ending(&seen, SETTLE, false, true), Some(None), "it never went away: idle is done");
         assert_eq!(ending(&seen, SETTLE, true, true), None, "back or coming back: it may go on");
         assert!(cut(ending(&seen, COME_BACK, true, true)), "it did not go on");
