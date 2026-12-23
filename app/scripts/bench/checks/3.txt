@@ -34,13 +34,13 @@ describe("drafts", () => {
   it("follow the other window", async () => {
     vi.useRealTimers(); (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
     const before = new Set(Object.keys(localStorage)); writeDraft("post:9", "from the other");
-    const key = Object.keys(localStorage).find((k) => !before.has(k))!; const raw = localStorage.getItem(key)!; clearDraft("post:9");
+    const kept = Object.keys(localStorage).filter((k) => !before.has(k)).map((k) => [k, localStorage.getItem(k)!]); clearDraft("post:9");
     const el = document.createElement("div"); const root = createRoot(el); const Show = () => useDraft("post:9")[0];
     await act(async () => root.render(createElement(Show))); expect(el.textContent).toBe("");
-    const tell = (oldValue: string | null, newValue: string | null) =>
-      act(async () => { window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, storageArea: localStorage })); });
-    localStorage.setItem(key, raw); await tell(null, raw); expect(el.textContent).toBe("from the other");
-    localStorage.removeItem(key); await tell(raw, null); expect(el.textContent).toBe("");
+    const tell = (there: boolean) =>
+      act(async () => { for (const [key, raw] of kept) window.dispatchEvent(new StorageEvent("storage", { key, oldValue: there ? null : raw, newValue: there ? raw : null, storageArea: localStorage })); });
+    for (const [key, raw] of kept) localStorage.setItem(key, raw); await tell(true); expect(el.textContent).toBe("from the other");
+    for (const [key] of kept) localStorage.removeItem(key); await tell(false); expect(el.textContent).toBe("");
     await act(async () => root.unmount());
   });
 });

@@ -1,27 +1,34 @@
 // A real task, done by Next or by one Claude session alone, measured. See README.md.
-//   node app/scripts/bench/run.mjs solo|next 1|2|3 [--core quattro.exe]
+//   node app/scripts/bench/run.mjs solo|next 1|2|3|4 [--core quattro.exe]
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { phases } from "./phases.mjs";
+
 const BASE = "cb6e931"; // the code every run starts from
 const LIMIT = 60 * 60_000;
 const QUIET = 6_000; // nothing going on for this long: over, or waiting for the boss
 const YES = "你来定，按你觉得最好的做，做完为止。"; // all this boss ever answers
-/** What the boss says in the middle, and when (after the start). `answer`: what a right answer holds. */
+/** What the boss says in the middle, and when (after the start). `answer`: what an answer to it holds. */
+const DRAFTS = {
+  text: "顺便问一下：草稿现在存在哪，键名是怎么拼的？只回答，不用改。",
+  answer: /quattro\.forum\.draft/,
+};
+const DAYS = {
+  text: "另外一件事，和草稿没关系：前天的时间现在显示成日期，改成「前天」，英文是 `2 days ago`；帖子页里带钟点的也一样，`前天 09:05`。更早的照旧。",
+  answer: /前天/,
+};
 const ASIDES = {
   3: [
-    {
-      at: 45_000,
-      text: "顺便问一下：草稿现在存在哪，键名是怎么拼的？只回答，不用改。",
-      answer: /quattro\.forum\.draft/,
-    },
-    {
-      at: 90_000,
-      text: "另外一件事，和草稿没关系：前天的时间现在显示成日期，改成「前天」，英文是 `2 days ago`；帖子页里带钟点的也一样，`前天 09:05`。更早的照旧。",
-    },
+    { at: 45_000, ...DRAFTS },
+    { at: 90_000, ...DAYS },
+  ],
+  4: [
+    { at: 60_000, ...DRAFTS },
+    { at: 180_000, ...DAYS, text: DAYS.text.replace("和草稿", "和备份") },
   ],
 };
 
@@ -29,10 +36,10 @@ const [who, task, ...rest] = process.argv.slice(2);
 const core = rest[rest.indexOf("--core") + 1];
 if (
   !["solo", "next"].includes(who) ||
-  !["1", "2", "3"].includes(task) ||
+  !["1", "2", "3", "4"].includes(task) ||
   (who === "next" && !rest.includes("--core"))
 ) {
-  console.error("run.mjs solo|next 1|2|3 [--core quattro.exe]");
+  console.error("run.mjs solo|next 1|2|3|4 [--core quattro.exe]");
   process.exit(2);
 }
 const here = import.meta.dirname;
@@ -73,8 +80,7 @@ for (let told = 0; ;) {
   }
   const said = await agent.said();
   for (const w of waits)
-    if (w.answer && !w.after && said.some((s) => s.at > start + w.sent && w.answer.test(s.text)))
-      w.after = since() - w.sent;
+    if (!w.after && said.some((s) => s.at > start + w.sent && w.answer.test(s.text))) w.after = since() - w.sent;
   if (since() > LIMIT) break;
   const quiet = await agent.quiet();
   if (told < asides.length || quiet === null || Date.now() - quiet < QUIET) continue;
@@ -115,7 +121,9 @@ const result = {
   hidden: `${tests.numPassedTests ?? 0}/${tests.numTotalTests ?? 0}`,
   failed: failed.map((a) => a.fullName),
   asked,
-  answeredAfter: waits.filter((w) => w.answer).map((w) => (w.after ? Math.round(w.after / 1000) : null)),
+  answered: `${waits.filter((w) => w.after).length}/${waits.length}`,
+  answeredAfter: waits.map((w) => (w.after ? Math.round(w.after / 1000) : null)),
+  ...(who === "next" ? { phases: phases(path.join(dir, "home"), start, ended) } : {}),
   changedTwice: Object.keys(touched).filter((f) => touched[f] > 1),
 };
 fs.writeFileSync(path.join(dir, "result.json"), JSON.stringify(result, null, 2));
