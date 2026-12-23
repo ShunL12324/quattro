@@ -51,8 +51,9 @@ mod tests {
         let (store, dir) = (Store::memory(), tempfile::tempdir().unwrap());
         let act = |key: &str, act: Act| flow::act(&store, Who::Boss, &Request { key: key.into(), act }).unwrap().id;
         let project = act("p", Act::Project { path: dir.path().to_string_lossy().into_owned() });
-        let posts: Vec<Id> =
-            (0..5).map(|i| act(&format!("{i}"), Act::Post { project, body: format!("post {i}") })).collect();
+        let posts: Vec<Id> = (0..5)
+            .map(|i| act(&format!("{i}"), Act::Post { project, body: format!("post {i}"), origin: None }))
+            .collect();
         // (the boss caused them: two more than fit)
         let first = start(&store, 1).unwrap();
         assert_eq!(first.iter().map(|g| Id(g.session.post)).collect::<Vec<_>>(), posts[..3]);

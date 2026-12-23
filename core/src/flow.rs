@@ -47,7 +47,7 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 only_boss(&me)?;
                 project(tx, path)?
             }
-            Act::Post { project, body } => {
+            Act::Post { project, body, origin: _ } => {
                 only_boss(&me)?;
                 new_post(tx, key, project.0, body)?
             }
@@ -60,6 +60,15 @@ pub fn act(store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
                 moderates(tx, &me, post.0)?;
                 solve(tx, key, me.as_ref(), post.0, (result, title.as_deref(), section.as_deref(), body.as_deref()))?
             }
+            Act::Join { .. }
+            | Act::Seen { .. }
+            | Act::Stop { .. }
+            | Act::Resume { .. }
+            | Act::Answer { .. }
+            | Act::Ask { .. }
+            | Act::Withdraw { .. }
+            | Act::Member { .. }
+            | Act::Leave { .. } => return Err(refuse(Refusal::Invalid, "this comes with step 3")),
             Act::Start { post, title, body, owner, helpers, after } => {
                 moderates(tx, &me, post.0)?;
                 start(tx, key, me.as_ref(), post.0, (title, body), (owner, helpers), after)?
@@ -353,6 +362,23 @@ fn hire(tx: &Tx, post: i64, name: &str, role: &str, stay: bool) -> Result<i64, E
     Ok(tx.add_member(project, (!stay).then_some(post), (name, form), &role)?)
 }
 
+/// The piece the session's run is about. Named under the post itself, a member means its only open one.
+pub fn its_piece(tx: &Tx, session: i64) -> Result<i64, Error> {
+    let none = "this turn is about the post itself, not about a piece of work; ask the moderator which piece it is";
+    let none = || refuse(Refusal::Invalid, none);
+    let (_, work) = tx.open_turn(session)?.ok_or_else(none)?;
+    if let Some(work) = work {
+        return Ok(work);
+    }
+    let me = tx.session(session)?.ok_or_else(none)?;
+    let works = tx.works(me.post)?;
+    let mut mine = works.iter().filter(|w| w.owner.0 == me.member && w.state != WorkState::Done);
+    match (mine.next(), mine.next()) {
+        (Some(only), None) => Ok(only.id.0),
+        _ => Err(none()),
+    }
+}
+
 /// The piece ends, and those that waited only for it start. `how`: merged, dropped.
 fn finish(tx: &Tx, work: &Work, result: &str, how: (bool, bool)) -> Result<(), Error> {
     for next in tx.close_work(work, result, how)? {
@@ -467,7 +493,9 @@ mod tests {
         }
 
         fn post(&self) -> i64 {
-            self.boss("post", Act::Post { project: Id(self.project), body: "How long?\nmore".into() }).id.0
+            self.boss("post", Act::Post { project: Id(self.project), body: "How long?\nmore".into(), origin: None })
+                .id
+                .0
         }
 
         fn code(&self, who: Who, what: Act) -> Refusal {
@@ -545,7 +573,8 @@ mod tests {
     fn an_act_is_written_whole_or_not_at_all() {
         let b = bench();
         let before = b.see(0).rev;
-        let did = b.boss("post", Act::Post { project: Id(b.project), body: "**How** long?\nmore".into() });
+        let did =
+            b.boss("post", Act::Post { project: Id(b.project), body: "**How** long?\nmore".into(), origin: None });
         assert_eq!(did.rev, Rev(before.0 + 1));
         let all = b.see(did.id.0);
         let post = &all.rows.post[0];
@@ -587,7 +616,7 @@ mod tests {
         let b = bench();
         let post = b.post();
         let mine = Who::Session(b.see(post).rows.session[0].id.0);
-        let second = b.boss("p2", Act::Post { project: Id(b.project), body: "Another".into() }).id;
+        let second = b.boss("p2", Act::Post { project: Id(b.project), body: "Another".into(), origin: None }).id;
         let title = |title: &str, section: Option<&str>| Act::Title {
             post: Id(post),
             title: title.into(),
@@ -597,7 +626,10 @@ mod tests {
         assert_eq!(b.code(Who::Boss, solve(post, "r")), Refusal::NotAllowed);
         assert_eq!(b.code(mine, solve(second.0, "r")), Refusal::NotAllowed);
         assert_eq!(b.code(mine, say(second.0, None, "hi")), Refusal::NotAllowed);
-        assert_eq!(b.code(mine, Act::Post { project: Id(b.project), body: "x".into() }), Refusal::NotAllowed);
+        assert_eq!(
+            b.code(mine, Act::Post { project: Id(b.project), body: "x".into(), origin: None }),
+            Refusal::NotAllowed
+        );
         assert_eq!(b.code(mine, title("t", Some("nowhere"))), Refusal::Invalid);
         assert_eq!(b.code(Who::Boss, say(99, None, "hi")), Refusal::NotFound);
         assert_eq!(b.code(Who::Boss, say(post, Some(99), "hi")), Refusal::NotFound);
@@ -912,7 +944,7 @@ mod tests {
     fn a_standing_member_is_brought_in_by_its_name() {
         let s = split();
         s.rest();
-        let other = s.b.boss("p2", Act::Post { project: Id(s.b.project), body: "Another".into() }).id.0;
+        let other = s.b.boss("p2", Act::Post { project: Id(s.b.project), body: "Another".into(), origin: None }).id.0;
         let named = s.b.boss("s2", say(other, None, "@kai @rex look")).id.0;
         let rows = s.b.see(other).rows;
         // (rex is there for the first post only)
@@ -998,6 +1030,38 @@ mod tests {
         let w = s.work(first);
         assert_eq!((w.state, w.result.as_deref()), (WorkState::Done, Some("Not needed")));
         assert_eq!(s.b.code(s.moderator, Act::Drop { work: first, result: "r".into() }), Refusal::Conflict);
+    }
+
+    #[test]
+    fn who_is_asked_about_a_dropped_piece_may_answer() {
+        let s = split();
+        let piece = s.piece("Store", "kai", &[]);
+        let kai = s.run("kai");
+        s.ask(Act::Drop { work: piece, result: "Not needed".into() });
+        s.end(&kai, None);
+        // (times are in milliseconds)
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        s.b.boss("why", say(s.post, Some(piece.0), "@kai why not?"));
+        assert_eq!(s.run("kai").work, Some(piece.0));
+        assert!(s.b.store.write(|tx| tx.to_stop()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_owner_named_under_the_post_goes_on_with_its_only_open_piece() {
+        let s = split();
+        let first = s.piece("Store", "kai", &[]);
+        let run = s.run("kai");
+        let its = || s.b.store.write(|tx| its_piece(tx, run.session.id)).ok();
+        assert_eq!(its(), Some(first.0));
+        s.end(&run, None);
+        assert_eq!(its(), None, "it does not run");
+        s.b.boss("also", say(s.post, None, "@kai this as well"));
+        assert_eq!(s.run("kai").work, None);
+        assert_eq!(its(), Some(first.0));
+        let second = s.piece("Tests", "kai", &[]);
+        assert_eq!(its(), None, "which of the two?");
+        s.done(first, false);
+        assert_eq!(its(), Some(second.0));
     }
 
     #[test]

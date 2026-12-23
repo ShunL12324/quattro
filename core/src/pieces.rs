@@ -320,7 +320,7 @@ mod tests {
         let store = Store::memory();
         let path = dir.to_string_lossy().into_owned();
         let boss = |act: Act| flow::act(&store, Who::Boss, &Request { key: random(), act }).unwrap().id;
-        let post = boss(Act::Post { project: boss(Act::Project { path }), body: "Do it".into() });
+        let post = boss(Act::Post { project: boss(Act::Project { path }), body: "Do it".into(), origin: None });
         let moderator = Who::Session(schedule::start(&store, 3).unwrap()[0].session.id);
         let b = Bench { pieces: Pieces::new(&temp.path().join("home")), store, dir, post, moderator, _temp: temp };
         for name in ["kai", "rex"] {

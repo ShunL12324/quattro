@@ -2,16 +2,20 @@
 // and the page the address names.
 import { type Id, type Refusal } from "@quattro/contract";
 import { Button, Empty, Frame, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { isTauri, RefusedError } from "./connection.ts";
 import {
   getDefaultRuntime,
+  getNavKind,
+  getSavedScroll,
   openProject,
   type Runtime,
   RuntimeProvider,
+  saveCurrentScroll,
   useActions,
   useConnection,
+  useEntryKey,
   useProject,
   useProjectIds,
   useProjectPostIds,
@@ -88,12 +92,56 @@ function ProjectRailRow({ id, selected }: { id: Id; selected: boolean }) {
 function Shell() {
   const t = useText();
   const route = useRoute();
+  const entryKey = useEntryKey();
   const projectIds = useProjectIds();
   const connection = useConnection();
   const actions = useActions();
   const [actionRefusal, setActionRefusal] = useState<Refusal | null>(null);
+  const restoringScrollRef = useRef(false);
 
   const activeProject = route.page === "empty" ? null : route.project;
+  const routeComment = route.page === "post" ? route.comment : null;
+
+  // Record the current `[data-scroll]` scroll offset for the active history entry as the user reads.
+  useEffect(() => {
+    const onScroll = (e: Event) => {
+      if (restoringScrollRef.current) return;
+      const target = e.target;
+      if (target instanceof HTMLElement && target.hasAttribute("data-scroll")) {
+        saveCurrentScroll(target.scrollTop);
+      }
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
+
+  // Restore saved scroll position on Back/Forward, or reset to top on fresh page push without a hash.
+  useLayoutEffect(() => {
+    const kind = getNavKind();
+    const scroller = document.querySelector<HTMLElement>("[data-scroll]");
+    if (!scroller) return;
+
+    if (kind === "pop") {
+      const saved = getSavedScroll(entryKey);
+      if (saved === undefined) return;
+      restoringScrollRef.current = true;
+      scroller.scrollTop = saved;
+      const frame = requestAnimationFrame(() => {
+        const currentScroller = document.querySelector<HTMLElement>("[data-scroll]");
+        if (currentScroller) currentScroller.scrollTop = saved;
+        restoringScrollRef.current = false;
+      });
+      return () => {
+        cancelAnimationFrame(frame);
+        restoringScrollRef.current = false;
+      };
+    }
+
+    if (kind === "push" && (route.page !== "post" || routeComment === null)) {
+      scroller.scrollTop = 0;
+    }
+    return undefined;
+  }, [entryKey, route.page, routeComment]);
 
   // When on `/` and projects arrive, open the first project automatically.
   useEffect(() => {

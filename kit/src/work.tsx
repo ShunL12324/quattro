@@ -1,17 +1,21 @@
+import "./work.css";
+
 import { type ReactNode } from "react";
 
 import { Avatar, type Face } from "./avatar.tsx";
 
 /** How a piece of work stands. Its shape tells it as well as its light. */
-export type Stage = "waiting" | "doing" | "review" | "done";
+export type Stage = "waiting" | "asking" | "doing" | "review" | "done";
 
 /** One bead for each piece of work, in their order. `label` says it in words. */
 export function Beads(p: { stages: Stage[]; label: string }) {
+  const shown = p.stages.length > 12 ? p.stages.slice(0, 8) : p.stages;
   return (
     <span className="beads" role="img" aria-label={p.label} title={p.label}>
-      {p.stages.map((stage, i) => (
-        <i key={i} data-stage={stage} />
+      {shown.map((stage, i) => (
+        <i className="bead" key={i} data-stage={stage} />
       ))}
+      {shown.length < p.stages.length && <small className="clip">+{p.stages.length - shown.length}</small>}
     </span>
   );
 }
@@ -19,8 +23,11 @@ export function Beads(p: { stages: Stage[]; label: string }) {
 /** What was changed: `files` in words ("3 files"), then lines. */
 export function Change(p: { files: string; added: number; removed: number }) {
   return (
-    <span className="change">
-      {p.files} <ins>+{p.added}</ins> <del>−{p.removed}</del>
+    <span className="change" title={`${p.files} +${p.added} −${p.removed}`}>
+      <span>{p.files}</span>
+      <span>
+        <ins>+{p.added}</ins> <del>−{p.removed}</del>
+      </span>
     </span>
   );
 }
@@ -42,9 +49,9 @@ export function Work(p: {
 }) {
   return (
     <section className="work" data-stage={p.stage} data-open={p.open}>
-      <button type="button" aria-expanded={p.open} onClick={p.onToggle}>
+      <button type="button" className="work-head" aria-expanded={p.open} onClick={p.onToggle}>
         <Avatar face={p.face} size={p.open ? 36 : 28} />
-        <span>
+        <span className="work-name">
           <b className="clip" title={p.title}>
             {p.title}
           </b>
@@ -52,23 +59,28 @@ export function Work(p: {
             {p.who}
           </small>
         </span>
-        <span className="clip" title={p.line}>
-          {p.line}
-        </span>
+        {p.line && (
+          <span className="work-line clip" title={p.line}>
+            {p.line}
+          </span>
+        )}
         {p.change}
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <path d="M6 3 11 8 6 13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
-      {p.open && p.children}
+      {p.open && <div className="work-body">{p.children}</div>}
     </section>
   );
 }
 
 /** A piece of work beside the post; a click goes to it. `label`: its stage in words. */
 export function Step(p: { title: string; stage: Stage; label: string; onOpen: () => void }) {
+  const label = `${p.title} · ${p.label}`;
   return (
-    <button type="button" className="step" data-stage={p.stage} title={`${p.title} · ${p.label}`} onClick={p.onOpen}>
-      <i />
+    <button type="button" className="step" data-stage={p.stage} title={label} aria-label={label} onClick={p.onOpen}>
+      <i className="bead" aria-hidden="true" data-stage={p.stage} />
       <span className="clip">{p.title}</span>
-      <small>{p.label}</small>
     </button>
   );
 }

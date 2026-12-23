@@ -23,7 +23,7 @@ Leave nothing running when you end your turn, and never wait or poll for the bos
 
 ## Splitting a post
 
-- Name the post first. Then give each part to one owner with `quattro start`. Its text must be enough to work from alone: what there should be in the end, where it is, how to check it, and what it shares with other pieces. Parts that change the same files are one piece, or come one after the other with `--after`.
+- Name the post first. Then give each part to one owner with `quattro start`. Its text must be enough to work from alone: what there should be in the end, where it is, how to check it, and what it shares with other pieces. Parts that change the same files are one piece, or come one after the other with `--after`. In a project that is not a git repository there are no branches: all pieces that change files come one after the other.
 - Owners work on branches of their own and are woken when their piece can start. From then on you change no files yourself. End your turn: you are woken when an owner is done, when a piece stands still, and when someone names you.
 - Take members who are there when their role fits, else hire a helper for this post. `--with` lets someone look on; they are woken only when they are named. Hire with `--stay` only when the boss asked for a lasting member.
 - When an owner is done, look at what changed in the piece's folder against what you asked for. If it holds, `quattro merge`. If not, say what is missing and name the owner. If the merge is refused over a conflict, tell the owner which files. If it is refused over the boss's own changes in the project's folder, leave those alone and tell the boss.

@@ -8,6 +8,7 @@ import {
   type Now,
   type Post,
   type Project,
+  type Question,
   type Refusal,
   type Session,
   type Sync,
@@ -50,9 +51,11 @@ export interface CommentIndex {
   readonly parentOf: ReadonlyMap<Id, Id | null>;
   readonly childrenByParent: ReadonlyMap<Id | null, readonly Id[]>;
   readonly latestByAuthor: ReadonlyMap<Id, Id>;
+  /** Comments written by the boss (`author === null`), in id order. */
+  readonly bossCommentIds: readonly Id[];
 }
 
-export type TableName = "project" | "member" | "post" | "comment" | "work" | "session";
+export type TableName = "project" | "member" | "post" | "comment" | "work" | "question" | "session";
 
 type Listener = () => void;
 
@@ -69,6 +72,7 @@ const EMPTY_COMMENT_INDEX: CommentIndex = Object.freeze({
   parentOf: new Map<Id, Id | null>(),
   childrenByParent: new Map<Id | null, readonly Id[]>(),
   latestByAuthor: new Map<Id, Id>(),
+  bossCommentIds: EMPTY_IDS,
 });
 
 function emit(set: Set<Listener> | undefined) {
@@ -95,6 +99,7 @@ export class Store {
   readonly post = new Map<Id, Post>();
   readonly comment = new Map<Id, Comment>();
   readonly work = new Map<Id, Work>();
+  readonly question = new Map<Id, Question>();
   readonly session = new Map<Id, Session>();
   readonly now = new Map<Id, string>();
   readonly pendingPosts = new Map<string, PendingPost>();
@@ -172,6 +177,10 @@ export class Store {
     return this.work.get(id);
   }
 
+  getQuestion(id: Id): Question | undefined {
+    return this.question.get(id);
+  }
+
   getSession(id: Id): Session | undefined {
     return this.session.get(id);
   }
@@ -247,13 +256,21 @@ export class Store {
         const ids: Id[] = [];
         const parentOf = new Map<Id, Id | null>();
         const latestByAuthor = new Map<Id, Id>();
+        const bossCommentIds: Id[] = [];
         const childrenByParent = this.getPostChildrenMap(postId);
         for (const c of list) {
           ids.push(c.id);
           parentOf.set(c.id, c.parent);
           if (c.author !== null) latestByAuthor.set(c.author, c.id);
+          else bossCommentIds.push(c.id);
         }
-        cached = { ids, parentOf, childrenByParent, latestByAuthor };
+        cached = {
+          ids,
+          parentOf,
+          childrenByParent,
+          latestByAuthor,
+          bossCommentIds: bossCommentIds.length ? bossCommentIds : EMPTY_IDS,
+        };
       }
       this.postCommentIndexCache.set(postId, cached);
     }
@@ -366,6 +383,7 @@ export class Store {
       for (const id of this.post.keys()) changedRows.push(`post:${id}`);
       for (const id of this.comment.keys()) changedRows.push(`comment:${id}`);
       for (const id of this.work.keys()) changedRows.push(`work:${id}`);
+      for (const id of this.question.keys()) changedRows.push(`question:${id}`);
       for (const id of this.session.keys()) changedRows.push(`session:${id}`);
       for (const id of this.now.keys()) changedNow.add(String(id));
 
@@ -374,6 +392,7 @@ export class Store {
       this.post.clear();
       this.comment.clear();
       this.work.clear();
+      this.question.clear();
       this.session.clear();
       this.now.clear();
 
@@ -468,6 +487,11 @@ export class Store {
       }
       this.work.set(r.id, r);
       changedRows.push(`work:${r.id}`);
+    }
+
+    for (const r of rows.question) {
+      this.question.set(r.id, r);
+      changedRows.push(`question:${r.id}`);
     }
 
     if (rows.session.length) {

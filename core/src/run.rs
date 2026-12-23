@@ -90,7 +90,9 @@ fn pick_up(core: &Arc<Core>) -> anyhow::Result<()> {
 fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
     // (held across both: a run that ends takes its inbox away first, so nothing goes to a dead one)
     let running = lock(&core.runs.running);
-    for (session, inbox) in running.iter() {
+    let stopping = core.store.write(|tx| tx.to_stop())?;
+    // (what comes for a run that is being stopped waits for the next)
+    for (session, inbox) in running.iter().filter(|(s, _)| !stopping.contains(s)) {
         let more = core.store.write(|tx| -> anyhow::Result<_> {
             let Some(given) = flow::take(tx, *session)? else { return Ok(None) };
             let text = tell(tx, &given.session, given.work, &given.wakes)?.0;
@@ -100,7 +102,7 @@ fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
             let _ = inbox.send(more);
         }
     }
-    for session in core.store.write(|tx| tx.to_stop())? {
+    for session in stopping {
         if let Some(inbox) = running.get(&session) {
             let _ = inbox.send(Incoming::Stop);
         }

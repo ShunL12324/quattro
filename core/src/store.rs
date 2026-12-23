@@ -366,6 +366,7 @@ fn member(r: &Row) -> rusqlite::Result<Member> {
         engine,
         model: r.get(6)?,
         role: r.get(8)?,
+        left: false,
         post: r.get(7)?,
     })
 }
@@ -423,6 +424,10 @@ fn post(r: &Row) -> rusqlite::Result<Post> {
         last: line(r, 14)?,
         working: ids(r.get(17)?),
         work: work.iter().flat_map(|w| w.split(',')).map(work_state).collect(),
+        origin: None,
+        joined: None,
+        news: false,
+        seen_at: None,
         created_at: r.get(12)?,
         active_at: r.get(13)?,
     })
@@ -815,10 +820,12 @@ impl Tx<'_> {
         Ok(())
     }
 
-    /// Sessions at a piece that was dropped, but for the moderator's.
+    /// Sessions at a piece that was dropped meanwhile, but for the moderator's. (Who is asked about it later
+    /// may answer.)
     pub fn to_stop(&self) -> Sql<Vec<i64>> {
         let sql = "select s.id from turn t join session s on s.id = t.session join post on post.id = s.post
-            join work w on w.id = t.work where t.ended_at is null and w.dropped = 1 and s.member <> post.moderator";
+            join work w on w.id = t.work where t.ended_at is null and w.dropped = 1 and t.started_at <= w.closed_at
+                and s.member <> post.moderator";
         all(&self.tx, sql, [], |r| r.get(0))
     }
 

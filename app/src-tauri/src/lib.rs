@@ -196,6 +196,19 @@ pub fn ensure_core_in<F>(dir: &Path, expected_version: &str, spawn: F) -> Result
 where
     F: FnOnce(&Path) -> Result<Child, String>,
 {
+    ensure_core_with_timeouts(dir, expected_version, QUIT_WAIT, START_WAIT, spawn)
+}
+
+fn ensure_core_with_timeouts<F>(
+    dir: &Path,
+    expected_version: &str,
+    quit_wait: Duration,
+    start_wait: Duration,
+    spawn: F,
+) -> Result<CoreTarget, String>
+where
+    F: FnOnce(&Path) -> Result<Child, String>,
+{
     if let Some(existing) = read_core(dir)
         && probe(&existing)
     {
@@ -203,14 +216,21 @@ where
             return Ok(CoreTarget { url: existing.url, token: existing.token });
         }
         request_quit(&existing);
-        let quit_deadline = Instant::now() + QUIT_WAIT;
+        let quit_deadline = Instant::now() + quit_wait;
         while Instant::now() < quit_deadline && probe(&existing) {
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        if probe(&existing) {
+            return Err(format!(
+                "previous quattro core ({}) did not exit within {}s",
+                existing.version,
+                quit_wait.as_secs()
+            ));
         }
     }
 
     let mut child = spawn(dir)?;
-    let deadline = Instant::now() + START_WAIT;
+    let deadline = Instant::now() + start_wait;
     while Instant::now() < deadline {
         if let Some(core) = read_core(dir)
             && core.version == expected_version
@@ -219,9 +239,10 @@ where
             return Ok(CoreTarget { url: core.url, token: core.token });
         }
         if let Ok(Some(status)) = child.try_wait() {
-            // A second core for the same folder exits 0 and leaves the first running.
+            // A second core of the same version for the same folder exits 0 and leaves the first running.
             if status.success()
                 && let Some(core) = read_core(dir)
+                && core.version == expected_version
                 && probe(&core)
             {
                 return Ok(CoreTarget { url: core.url, token: core.token });
@@ -232,7 +253,7 @@ where
         std::thread::sleep(Duration::from_millis(100));
     }
 
-    Err(format!("quattro core did not answer within {}s; see {}", START_WAIT.as_secs(), dir.join("core.log").display()))
+    Err(format!("quattro core did not answer within {}s; see {}", start_wait.as_secs(), dir.join("core.log").display()))
 }
 
 #[tauri::command]
@@ -399,5 +420,67 @@ mod tests {
         assert!(!is_legacy_quattro_env("QUATTRO_FORUM_URL"));
         assert!(!is_legacy_quattro_env("QUATTRO_FORUM_SESSION"));
         assert!(!is_legacy_quattro_env("PATH"));
+    }
+
+    #[test]
+    fn errors_when_old_version_does_not_quit_in_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = Arc::clone(&stop);
+        // Stubborn old core: answers /health with 200 even after /quit.
+        let handle = std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !stop_flag.load(Ordering::SeqCst) && Instant::now() < deadline {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+                        let mut buf = [0u8; 512];
+                        let _ = stream.read(&mut buf);
+                        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        write_core_json(dir.path(), port, "stuck-tok", "0.1.99");
+
+        let spawned = AtomicBool::new(false);
+        let res =
+            ensure_core_with_timeouts(dir.path(), "0.2.0", Duration::from_millis(150), Duration::from_secs(1), |_| {
+                spawned.store(true, Ordering::SeqCst);
+                Err("should not spawn while old core is still alive".into())
+            });
+        assert!(res.is_err());
+        assert!(!spawned.load(Ordering::SeqCst));
+
+        stop.store(true, Ordering::SeqCst);
+        let _ = handle.join();
+    }
+
+    #[test]
+    fn refuses_old_version_when_spawned_child_exits_zero() {
+        let dir = tempfile::tempdir().unwrap();
+        let (stale_port, stale_stop, stale_handle) = start_mock_core("stale-tok");
+
+        let res =
+            ensure_core_with_timeouts(dir.path(), "0.2.0", Duration::from_millis(200), Duration::from_secs(2), |d| {
+                // Simulate a stale old-version core.json still present when child exits 0.
+                write_core_json(d, stale_port, "stale-tok", "0.1.99");
+                if cfg!(windows) {
+                    Command::new("cmd").args(["/C", "exit", "0"]).spawn().map_err(|e| e.to_string())
+                } else {
+                    Command::new("true").spawn().map_err(|e| e.to_string())
+                }
+            });
+        assert!(res.is_err(), "must never silently return a core of another version");
+
+        stale_stop.store(true, Ordering::SeqCst);
+        let _ = stale_handle.join();
     }
 }
