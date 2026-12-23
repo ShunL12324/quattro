@@ -689,7 +689,14 @@ mod tests {
     #[test]
     fn quattros_own_words_are_ascii() {
         let member = member(7, "vic", Some("backend"));
-        let project = Project { id: Id(1), rev: Rev(1), name: "demo".into(), path: "/demo".into(), sections: vec![] };
+        let project = Project {
+            id: Id(1),
+            rev: Rev(1),
+            name: "demo".into(),
+            path: "/demo".into(),
+            missing: false,
+            sections: vec![],
+        };
         let rules = moderator_rules(&member, &project);
         assert!(rules.is_ascii() && new_rules(&rules).is_ascii());
         assert!(rules.contains("**vic**") && !rules.contains(['{', '}']));

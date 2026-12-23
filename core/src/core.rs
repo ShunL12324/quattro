@@ -85,6 +85,7 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
     let _ = crate::LOG.set(home.join("core.log"));
     put_command(home).context("putting the members' command in place")?;
     let store = Store::open(&home.join("quattro.db"))?;
+    store.write(|tx| tx.refresh_folders())?;
     let listener = match TcpListener::bind(("127.0.0.1", store.port()?)).await {
         Ok(l) => l,
         // another program has it now
@@ -116,10 +117,21 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
     tokio::select! {
         done = server => done?,
         () = run::work(core.clone()) => {}
+        () = watch_folders(&core.store) => {}
         () = core.quit.notified() => {}
     }
     let _ = std::fs::remove_file(&file);
     Ok(true)
+}
+
+/// Folder availability can change while every client and worker is idle.
+async fn watch_folders(store: &Store) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        if let Err(e) = store.write(|tx| tx.refresh_folders()) {
+            crate::log(&format!("checking project folders: {e}"));
+        }
+    }
 }
 
 /// Readable by this user only (on Windows the home folder is already).

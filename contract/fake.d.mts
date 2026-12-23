@@ -5,7 +5,7 @@ export function many(): Sync;
 
 /** `pace`: milliseconds per step of the scripted moderator. */
 export function serve(options?: {
-  fixture?: "home" | "post" | "empty" | "many";
+  fixture?: "home" | "post" | "empty" | "many" | "missing";
   port?: number;
   token?: string;
   pace?: number;

@@ -35,7 +35,7 @@ fn many(folder: &std::path::Path) -> Store {
     let tx = conn.transaction().unwrap();
     tx.execute_batch(
         "update meta set rev = 1;
-        insert into project values (1, 1, 'Quattro', '/quattro', 'Feature');
+        insert into project (id,rev,name,path,sections) values (1, 1, 'Quattro', '/quattro', 'Feature');
         insert into member (id, rev, project, name, form, engine) values
             (1, 1, 1, 'kai', 'band', 'claude'), (2, 1, 1, 'mira', 'chain', 'claude'), (3, 1, 1, 'vic', 'coil', 'claude');",
     )
