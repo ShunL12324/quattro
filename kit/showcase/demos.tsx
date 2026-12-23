@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { type Post, type Rows } from "../../contract/contract.ts";
 import sample from "../../contract/fixtures/post.json";
-import stills from "../src/assets/stills.png";
+import stills from "../src/assets/stills/dark-120.webp";
 import {
   Ask,
   Button,
@@ -128,7 +128,7 @@ export function Examples() {
   const [value, set] = useState("");
   const [answer, sent] = useState("");
   const { fields, clear } = useFiles([
-    { id: 1, name: "银头像.png", src: stills },
+    { id: 1, name: "银头像.webp", src: stills },
     { id: 2, name: "QuattroNextDesktop_InternationalPreview_2026_12_23.pdf" },
   ]);
   return (

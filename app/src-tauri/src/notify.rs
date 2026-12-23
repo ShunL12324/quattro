@@ -1,25 +1,42 @@
 //! Native desktop notifications with click-to-focus and navigation on Windows and macOS.
 //!
-//! When the boss clicks a notification, the main window is unminimized and focused, and a
-//! `"notify-open"` event `{ project, postN }` is emitted so the frontend opens that post.
+//! When the boss clicks a notification, the main window is unminimized and focused, the post is kept
+//! for the frontend, and `"notify-open"` tells it to take that post. A click that starts the app comes
+//! before the page listens, so the page also takes once on its own when it is ready.
+
+use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct NotifyOpen {
+pub struct NotifyOpen {
     project: i64,
     post_n: i64,
 }
 
-fn activate_post(app: &AppHandle, project: i64, post_n: i64) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-    let _ = app.emit("notify-open", NotifyOpen { project, post_n });
+/// The post of the last clicked notification, until the frontend takes it.
+static CLICKED: Mutex<Option<NotifyOpen>> = Mutex::new(None);
+
+pub(super) fn activate_post(app: &AppHandle, project: i64, post_n: i64) {
+    super::show_main(app);
+    *CLICKED.lock().unwrap() = Some(NotifyOpen { project, post_n });
+    let _ = app.emit("notify-open", ());
+}
+
+#[tauri::command]
+pub fn take_clicked_post() -> Option<NotifyOpen> {
+    CLICKED.lock().unwrap().take()
+}
+
+/// Whether the computer lets the app notify. macOS asks the boss the first time, and this waits for the answer.
+#[tauri::command]
+pub async fn allow_notifications() -> bool {
+    #[cfg(target_os = "macos")]
+    return platform::allowed().await;
+    #[cfg(not(target_os = "macos"))]
+    true
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -58,12 +75,23 @@ fn escape_xml(s: &str) -> String {
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-fn toast_xml(title: &str, body: &str) -> String {
+fn toast_xml(title: &str, body: &str, destination: Option<(i64, i64)>) -> String {
     let title = escape_xml(title);
     let body = escape_xml(body);
+    let activation = destination.map_or_else(String::new, |(project, post_n)| {
+        format!(r#" activationType="protocol" launch="quattro-forum://post/{project}/{post_n}""#)
+    });
     format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{title}</text><text>{body}</text></binding></visual></toast>"
+        "<toast{activation}><visual><binding template=\"ToastGeneric\"><text>{title}</text><text>{body}</text></binding></visual></toast>"
     )
+}
+
+/// Accept only the numeric post addresses emitted by installed Windows builds.
+#[cfg(any(windows, test))]
+pub fn linked_post(arg: &str) -> Option<(i64, i64)> {
+    let (project, post) = arg.strip_prefix("quattro-forum://post/")?.split_once('/')?;
+    let (project, post) = (project.parse().ok()?, post.parse().ok()?);
+    (project > 0 && post > 0).then_some((project, post))
 }
 
 /// Registers any platform notification click handler during app setup.
@@ -73,6 +101,13 @@ pub fn install(app: &AppHandle) {
 
 #[tauri::command]
 pub fn send_notification(app: AppHandle, title: String, body: String, project: i64, post_n: i64) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("main")
+        && window.is_visible().unwrap_or(false)
+        && !window.is_minimized().unwrap_or(false)
+        && window.is_focused().unwrap_or(false)
+    {
+        return Ok(());
+    }
     platform::send(&app, &title, &body, project, post_n)
 }
 
@@ -93,17 +128,22 @@ mod platform {
 
     pub fn send(app: &AppHandle, title: &str, body: &str, project: i64, post_n: i64) -> Result<(), String> {
         let doc = XmlDocument::new().map_err(|e| e.to_string())?;
-        let xml = HSTRING::from(toast_xml(title, body));
+        // Installed builds register the protocol with Windows, so history entries keep their target.
+        // Unbundled development builds use the in-process click handler.
+        let destination = (!tauri::is_dev()).then_some((project, post_n));
+        let xml = HSTRING::from(toast_xml(title, body, destination));
         doc.LoadXml(&xml).map_err(|e| e.to_string())?;
         let toast = ToastNotification::CreateToastNotification(&doc).map_err(|e| e.to_string())?;
 
-        let app_clone = app.clone();
-        toast
-            .Activated(&TypedEventHandler::new(move |_, _| {
-                activate_post(&app_clone, project, post_n);
-                Ok(())
-            }))
-            .map_err(|e| e.to_string())?;
+        if destination.is_none() {
+            let app_clone = app.clone();
+            toast
+                .Activated(&TypedEventHandler::new(move |_, _| {
+                    activate_post(&app_clone, project, post_n);
+                    Ok(())
+                }))
+                .map_err(|e| e.to_string())?;
+        }
 
         let show = |aumid: &HSTRING| -> windows::core::Result<()> {
             let notifier = ToastNotificationManager::CreateToastNotifierWithId(aumid)?;
@@ -118,13 +158,12 @@ mod platform {
 mod platform {
     #![allow(unsafe_code)]
 
-    use std::sync::OnceLock;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, ProtocolObject};
-    use objc2::{DefinedClass, MainThreadMarker, define_class, msg_send};
+    use objc2::{AnyThread, DefinedClass, MainThreadMarker, define_class, msg_send};
     use objc2_app_kit::NSApplication;
     use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
     use objc2_user_notifications::{
@@ -169,7 +208,7 @@ mod platform {
                 let id = response.notification().request().identifier().to_string();
                 if let Some((project, post_n)) = parse_notification_id(&id) {
                     let app = self.ivars().app.clone();
-                    let _ = app.run_on_main_thread(move || {
+                    let _ = self.ivars().app.run_on_main_thread(move || {
                         if let Some(mtm) = MainThreadMarker::new() {
                             #[allow(deprecated)]
                             NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
@@ -190,10 +229,10 @@ mod platform {
         }
     }
 
-    // Keep the delegate alive for the lifetime of the process (`UNUserNotificationCenter.delegate` is weak).
-    struct KeepAlive(usize);
-    static DELEGATE: OnceLock<KeepAlive> = OnceLock::new();
-    static AUTH_REQUESTED: AtomicBool = AtomicBool::new(false);
+    type Waiter = Box<dyn FnOnce(bool) + Send>;
+
+    /// Who waits for the running permission request; empty when none runs.
+    static WAITING: Mutex<Vec<Waiter>> = Mutex::new(Vec::new());
     static SEQ: AtomicU64 = AtomicU64::new(1);
 
     fn has_bundle_id() -> bool {
@@ -204,18 +243,52 @@ mod platform {
         if !has_bundle_id() {
             return;
         }
-        let app = app.clone();
+        let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            let delegate = NotificationDelegate::new(app);
+            let delegate = NotificationDelegate::new(handle);
             let center = UNUserNotificationCenter::currentNotificationCenter();
             let proto = ProtocolObject::from_ref(&*delegate);
             center.setDelegate(Some(proto));
-            let leaked = Retained::into_raw(delegate) as usize;
-            let _ = DELEGATE.set(KeepAlive(leaked));
+            // The center has only a weak reference. Keep its delegate until process exit.
+            let _ = Retained::into_raw(delegate);
         });
     }
 
-    fn post_request(center: &UNUserNotificationCenter, title: &str, body: &str, project: i64, post_n: i64) {
+    /// Calls `then` with whether macOS lets the app notify. Only the very first request shows a prompt;
+    /// everyone who comes while it is open gets its answer.
+    fn with_permission(then: Waiter) {
+        {
+            let mut waiting = WAITING.lock().unwrap();
+            waiting.push(then);
+            if waiting.len() > 1 {
+                return;
+            }
+        }
+        let answered = RcBlock::new(|granted: Bool, _err: *mut NSError| {
+            let waiting = std::mem::take(&mut *WAITING.lock().unwrap());
+            for then in waiting {
+                then(granted.as_bool());
+            }
+        });
+        UNUserNotificationCenter::currentNotificationCenter().requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            &answered,
+        );
+    }
+
+    pub async fn allowed() -> bool {
+        // Unbundled development builds cannot notify at all, so nothing was refused.
+        if !has_bundle_id() {
+            return true;
+        }
+        let (tx, mut rx) = tauri::async_runtime::channel(1);
+        with_permission(Box::new(move |granted| {
+            let _ = tx.try_send(granted);
+        }));
+        rx.recv().await.unwrap_or(true)
+    }
+
+    fn post_request(title: &str, body: &str, project: i64, post_n: i64) {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(title));
         content.setBody(&NSString::from_str(body));
@@ -224,31 +297,20 @@ mod platform {
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         let id = NSString::from_str(&format_notification_id(project, post_n, seq));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
-        center.addNotificationRequest_withCompletionHandler(&request, None);
+        UNUserNotificationCenter::currentNotificationCenter()
+            .addNotificationRequest_withCompletionHandler(&request, None);
     }
 
     pub fn send(_app: &AppHandle, title: &str, body: &str, project: i64, post_n: i64) -> Result<(), String> {
         if !has_bundle_id() {
             return Ok(());
         }
-        let center = UNUserNotificationCenter::currentNotificationCenter();
-        if !AUTH_REQUESTED.swap(true, Ordering::SeqCst) {
-            let title = title.to_string();
-            let body = body.to_string();
-            let block = RcBlock::new(move |granted: Bool, _err: *mut NSError| {
-                if granted.as_bool() {
-                    let center = UNUserNotificationCenter::currentNotificationCenter();
-                    post_request(&center, &title, &body, project, post_n);
-                }
-            });
-            center.requestAuthorizationWithOptions_completionHandler(
-                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
-                &block,
-            );
-            return Ok(());
-        }
-
-        post_request(&center, title, body, project, post_n);
+        let (title, body) = (title.to_string(), body.to_string());
+        with_permission(Box::new(move |granted| {
+            if granted {
+                post_request(&title, &body, project, post_n);
+            }
+        }));
         Ok(())
     }
 }
@@ -278,10 +340,28 @@ mod tests {
     }
 
     #[test]
+    fn a_clicked_post_waits_until_the_page_takes_it_once() {
+        let post = NotifyOpen { project: 3, post_n: 12 };
+        *CLICKED.lock().unwrap() = Some(post.clone());
+        assert_eq!(take_clicked_post(), Some(post));
+        assert_eq!(take_clicked_post(), None);
+    }
+
+    #[test]
     fn escapes_xml_special_characters_in_toast() {
-        let xml = toast_xml("A <B> & \"C\"", "it's ok\x07");
+        let xml = toast_xml("A <B> & \"C\"", "it's ok\x07", None);
         assert!(xml.contains("A &lt;B&gt; &amp; &quot;C&quot;"));
         assert!(xml.contains("it&apos;s ok"));
         assert!(!xml.contains('\x07'));
+    }
+
+    #[test]
+    fn installed_toasts_link_to_the_number_within_the_project() {
+        let xml = toast_xml("Review", "Which option?", Some((3, 12)));
+        let link = xml.split("launch=\"").nth(1).unwrap().split('"').next().unwrap();
+        assert_eq!(linked_post(link), Some((3, 12)));
+        for invalid in ["https://post/3/12", "quattro-forum://post/0/12", "quattro-forum://post/3/12/else"] {
+            assert_eq!(linked_post(invalid), None);
+        }
     }
 }

@@ -231,8 +231,8 @@ impl Thread {
         if let Some((branch, into, folder)) = self.whole.as_ref().filter(|_| self.moderates()) {
             let _ = write!(
                 out,
-                "\nWhat is done of the pieces is together on {branch}, in the folder `{folder}`. `quattro solve` brings \
-                 it into {into}.\n"
+                "\nWhat this post changes is together on {branch}, in the folder `{folder}`. `quattro solve` brings it into \
+                 {into}.\n"
             );
         }
     }
@@ -313,7 +313,7 @@ impl Thread {
             self.comment(&mut out, c, true);
         }
         self.events(&mut out, wakes);
-        if self.moderates() && (self.work.is_some() || wakes.iter().any(|w| w.why == Why::Idle)) {
+        if self.moderates() && (self.work.is_some() || wakes.iter().any(|w| matches!(w.why, Why::Idle | Why::Free))) {
             self.others(&mut out);
         }
         self.elsewhere(&mut out);
@@ -358,6 +358,9 @@ impl Thread {
     fn events(&self, out: &mut String, wakes: &[Wake]) {
         if wakes.iter().any(|w| w.why == Why::Idle) {
             self.idle(out);
+        }
+        if wakes.iter().any(|w| w.why == Why::Free) {
+            out.push_str("\nThe post that was in the way in the project's folder has made room. Solve this one now.\n");
         }
         let Some(w) = self.piece() else { return };
         let (id, owner, has) = (w.id.0, self.name(w.owner), |why: Why| wakes.iter().any(|w| w.why == why));
@@ -476,16 +479,19 @@ mod tests {
                 origin: None,
                 joined: None,
                 news: false,
+                fresh: 0,
                 seen_at: None,
                 state: PostState::Doing,
                 error: None,
                 retry_at: None,
+                waits_for: None,
                 result: None,
                 last: None,
                 working: vec![],
                 work: vec![],
                 created_at: Ms(0),
                 active_at: Ms(0),
+                done_at: None,
             },
             comments: vec![comment(3, None, Some(7), "8000", None), comment(4, Some(3), None, "And a title?", None)],
             works: vec![],
@@ -522,6 +528,8 @@ mod tests {
             state,
             stopped: false,
             result: None,
+            done_at: None,
+            dropped: false,
             last: None,
             branch: None,
         };
@@ -681,7 +689,14 @@ mod tests {
     #[test]
     fn quattros_own_words_are_ascii() {
         let member = member(7, "vic", Some("backend"));
-        let project = Project { id: Id(1), rev: Rev(1), name: "demo".into(), path: "/demo".into(), sections: vec![] };
+        let project = Project {
+            id: Id(1),
+            rev: Rev(1),
+            name: "demo".into(),
+            path: "/demo".into(),
+            missing: false,
+            sections: vec![],
+        };
         let rules = moderator_rules(&member, &project);
         assert!(rules.is_ascii() && new_rules(&rules).is_ascii());
         assert!(rules.contains("**vic**") && !rules.contains(['{', '}']));

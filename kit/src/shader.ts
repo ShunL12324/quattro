@@ -31,6 +31,8 @@ const states: Record<Theme, Record<Light, { angle: number; level: number; tint: 
   },
 };
 const turn = 5200;
+/** Side of the normal maps, and the largest a portrait is drawn. */
+export const lampSize = 192;
 
 const vertex = `
   attribute vec2 p;
@@ -44,13 +46,13 @@ const fragment = `
   precision highp float;
   varying vec2 v;
   uniform sampler2D map;
-  uniform float angle, level;
+  uniform float angle, level, side;
   uniform bool day;
   uniform vec3 tint;
 
   float f(float x, float w) { return exp(-x*x/(w*w)); }
-  void main() {
-    vec4 m = texture2D(map, v);
+  vec4 lit(vec2 at) {
+    vec4 m = texture2D(map, at);
     vec2 n = m.xy * 2. - 1.;
     float nz = sqrt(max(0., 1. - dot(n,n)));
     float c = cos(angle), s = sin(angle);
@@ -70,12 +72,19 @@ const fragment = `
     } else {
       l = (.1 + broad*.36 + spec + pow(1.-nz,3.)*.38) * m.z * level;
     }
-    gl_FragColor = vec4(min(vec3(1.), l*tint), m.a);
+    return vec4(min(vec3(1.), l*tint), 1.) * m.a;
+  }
+  // The mean of all that a pixel covers: one look at its middle frays the outline, and scaling afterwards blurs it.
+  void main() {
+    vec4 sum = vec4(0.);
+    for (int y = 0; y < 8; y++)
+      for (int x = 0; x < 8; x++) sum += lit(v + ((vec2(x, y) + .5) / 8. - .5) / side);
+    gl_FragColor = sum.a > 0. ? vec4(sum.rgb / sum.a, sum.a / 64.) : vec4(0.);
   }`;
 
 export function makeLamp(onLost: () => void) {
   const lamp = document.createElement("canvas");
-  lamp.width = lamp.height = 192;
+  lamp.width = lamp.height = lampSize;
   const gl = lamp.getContext("webgl", {
     premultipliedAlpha: false,
     preserveDrawingBuffer: true,
@@ -110,6 +119,7 @@ export function makeLamp(onLost: () => void) {
   const level = gl.getUniformLocation(program, "level");
   const byDay = gl.getUniformLocation(program, "day");
   const tint = gl.getUniformLocation(program, "tint");
+  const pixels = gl.getUniformLocation(program, "side");
   const maps = new Map<Form, Promise<WebGLTexture | null>>();
 
   const load = (form: Form) => {
@@ -136,7 +146,10 @@ export function makeLamp(onLost: () => void) {
       maps.set(form, map);
       return map;
     },
-    /** `light` other than `work` stands still: that is how the stills are made (`scripts/stills.mjs`). */
+    /**
+     * Fills the canvas, at most `lampSize` wide, pixel for pixel. `light` other than `work` stands still: that is
+     * how the stills are made (`scripts/stills.mjs`).
+     */
     draw(ctx: CanvasRenderingContext2D, texture: WebGLTexture, form: Form, now: number, light: Light = "work") {
       const lit = states[theme()][light];
       // (by day a full tone reads as coloured plastic)
@@ -153,11 +166,12 @@ export function makeLamp(onLost: () => void) {
         tint,
         lit.tint.map((c, i) => c * tone[i]),
       );
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
       const size = ctx.canvas.width;
+      gl.uniform1f(pixels, size);
+      gl.viewport(0, lampSize - size, size, size);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
       ctx.clearRect(0, 0, size, size);
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(lamp, 0, 0, size, size);
+      ctx.drawImage(lamp, 0, 0, size, size, 0, 0, size, size);
     },
   };
 }

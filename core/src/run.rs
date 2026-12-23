@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -31,6 +32,8 @@ pub struct Runs {
     running: Mutex<HashMap<i64, UnboundedSender<Incoming>>>,
     /// Held while a session's process is started, used or put away.
     gates: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+    /// The core stops: a run that ends now was cut short.
+    stopping: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -50,11 +53,15 @@ impl Runs {
     }
 }
 
-/// At most this long until it is looked again who waits for the service: the computer may have slept.
+/// At most this long until it is looked again who waits for the service (the computer may have slept), and
+/// whether a folder that was in use can be removed by now.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 
-/// Until the core ends: after every write, starts what may start and passes on what came; also when a pause
-/// is over.
+/// At most this long until a stopping core ends. A run that is still not over then is followed by the next core.
+const STOPPED: Duration = Duration::from_secs(25);
+
+/// Until the core stops: after every write, starts what may start and passes on what came; also when a pause
+/// is over, and while folders are left to remove.
 pub async fn work(core: Arc<Core>) {
     let mut changed = core.store.changed();
     if let Err(e) = pick_up(&core) {
@@ -65,8 +72,8 @@ pub async fn work(core: Arc<Core>) {
         if let Err(e) = pass_on(&core).and_then(|()| start(&core)).and_then(|()| tidy(&core)) {
             log(&format!("starting runs: {e:#}"));
         }
-        let next = core.store.write(|tx| tx.next_try()).unwrap_or_else(|e| {
-            log(&format!("who waits for the service: {e:#}"));
+        let next = next_look(&core.store).unwrap_or_else(|e| {
+            log(&format!("when to look again: {e:#}"));
             Some(LOOK_AGAIN)
         });
         let paused = async {
@@ -78,8 +85,41 @@ pub async fn work(core: Arc<Core>) {
         tokio::select! {
             on = changed.changed() => if on.is_err() { return },
             () = paused => {}
+            () = core.stop.notified() => {
+                if tokio::time::timeout(STOPPED, stop(&core)).await.is_err() {
+                    log("stopping: not everything had ended in time");
+                }
+                return;
+            }
         }
     }
+}
+
+/// Ends every run, to be told again by the next core, and frees what resting sessions hold.
+async fn stop(core: &Arc<Core>) {
+    core.runs.stopping.store(true, Ordering::SeqCst);
+    for inbox in lock(&core.runs.running).values() {
+        let _ = inbox.send(Incoming::Stop);
+    }
+    while core.store.open_turns().is_ok_and(|open| !open.is_empty()) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let mut parked = tokio::task::JoinSet::new();
+    for session in core.store.conversations().unwrap_or_default() {
+        let core = core.clone();
+        parked.spawn(async move { put_away(&core, session).await });
+    }
+    while parked.join_next().await.is_some() {}
+}
+
+/// When there is something to do though nothing is written; `None`: not before the next write.
+fn next_look(store: &Store) -> rusqlite::Result<Option<Duration>> {
+    store.write(|tx| {
+        let next = tx.next_try()?;
+        // (a folder that could not be removed: nothing else may ever happen that would have it tried again)
+        let left = !tx.trees_left()?.is_empty() || !tx.wholes_left()?.is_empty();
+        Ok(if left { Some(next.map_or(LOOK_AGAIN, |n| n.min(LOOK_AGAIN))) } else { next })
+    })
 }
 
 /// Runs the last core left: their engines worked on without it.
@@ -129,7 +169,7 @@ fn pass_on(core: &Arc<Core>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Folders of pieces that ended are removed on the side; the next change tries again what did not work.
+/// Folders of pieces that ended are removed on the side; what did not work is tried again later.
 fn tidy(core: &Arc<Core>) -> anyhow::Result<()> {
     let left = core.pieces.untidy(&core.store)?;
     if !left.is_empty() {
@@ -258,7 +298,7 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         let gate = core.runs.gate(id);
         let held = gate.lock().await;
         // (a member whose engine was changed leaves its old conversation behind)
-        if session.engine != engine
+        if (session.engine != engine || matches!(job.start, Start::Tell { engine_ref: None, .. }))
             && let Some(old) = &session.engine_ref
             && let Ok(its) = core.engines.of(session.engine)
         {
@@ -268,10 +308,21 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
             let done = match r {
                 Report::HandedOver { engine_ref, origin } => {
                     let origin = i64::try_from(origin).unwrap_or(0);
-                    core.store.write(|tx| tx.handed_over((id, turn), (engine, &engine_ref), origin, &told))
+                    core.store.write(|tx| {
+                        tx.handed_over((id, turn), (engine, &engine_ref, &job.cwd.to_string_lossy()), origin, &told)
+                    })
                 }
                 Report::Took(wakes) => core.store.write(|tx| tx.taken(turn, &wakes)),
                 Report::Used(tokens) => core.store.write(|tx| tx.set_tokens((id, turn), tokens)),
+                Report::Ran(ran) => {
+                    let core = core.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(e) = core.pieces.committed(&core.store, id, &ran) {
+                            log(&format!("what session {id} committed: {e:#}"));
+                        }
+                    });
+                    Ok(())
+                }
                 Report::Says(line) => {
                     core.now.set(session.post, Now { session: Id(id), text: Some(line) });
                     Ok(())
@@ -293,6 +344,10 @@ fn spawn(core: &Arc<Core>, session: SessionInfo, (turn, work): (i64, Option<i64>
         }
         // nothing more comes for this run
         lock(&core.runs.running).remove(&id);
+        let cut = core.runs.stopping.load(Ordering::SeqCst)
+            && core.store.write(|tx| tx.goes_on(turn)).unwrap_or(true)
+            && over.as_ref().err().is_none_or(|e| !e.downcast_ref::<Fault>().is_some_and(|f| f.again != Again::Once));
+        let over = if cut { Err(Fault::away("Quattro was stopped").into()) } else { over };
         let error = over.err().map(|e| {
             log(&format!("session {id}, turn {turn}: {e:#}"));
             (first_line(&format!("{e:#}"), 300), e.downcast_ref::<Fault>().map_or(Again::Once, |f| f.again))
@@ -337,7 +392,10 @@ fn job(core: &Core, session: &SessionInfo, start: Start) -> anyhow::Result<(Job,
     let (engine, start) = match start {
         Start::Follow { .. } => (session.engine, start),
         Start::Tell { news, whole, .. } => {
-            let engine_ref = session.talk_on(member.engine).map(String::from);
+            let engine_ref = session
+                .talk_on(member.engine)
+                .filter(|_| member.engine != Engine::Claude || session.cwd.as_deref() == Some(&project.path))
+                .map(String::from);
             (member.engine, Start::Tell { engine_ref, news, whole })
         }
     };
@@ -381,10 +439,39 @@ fn put_away_later(core: &Arc<Core>, session: i64) {
         if core.store.last_turn(session).ok() != before {
             return;
         }
-        if let Ok(Some(SessionInfo { engine_ref: Some(r), engine, .. })) = core.store.write(|tx| tx.session(session))
-            && let Ok(its) = core.engines.of(engine)
-        {
-            its.park(&dir(&core, session), &r).await;
-        }
+        put_away(&core, session).await;
     });
+}
+
+async fn put_away(core: &Core, session: i64) {
+    if let Ok(Some(SessionInfo { engine_ref: Some(r), engine, .. })) = core.store.write(|tx| tx.session(session))
+        && let Ok(its) = core.engines.of(engine)
+    {
+        its.park(&dir(core, session), &r).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contract::{Act, Request};
+    use crate::model::Who;
+
+    #[test]
+    fn it_looks_again_while_a_folder_is_left() {
+        let (store, dir) = (Store::memory(), tempfile::tempdir().unwrap());
+        let act = |who: Who, key: &str, act: Act| flow::act(&store, who, &Request { key: key.into(), act }).unwrap().id;
+        let project = act(Who::Boss, "p", Act::Project { path: dir.path().to_string_lossy().into_owned() });
+        let post = act(Who::Boss, "q", Act::Post { project, body: "Do it".into(), origin: None });
+        let moderator = Who::Session(schedule::start(&store, 3).unwrap()[0].session.id);
+        act(moderator, "h", Act::Hire { post, name: "kai".into(), role: "x".into(), stay: false });
+        let (title, body, owner) = ("Part".into(), "Do it".into(), "kai".into());
+        let work = act(moderator, "s", Act::Start { post, title, body, owner, helpers: vec![], after: vec![] });
+        store.write(|tx| tx.set_branch(work.0, Some(("post-1/1", "main", "there")))).unwrap();
+        assert_eq!(next_look(&store).unwrap(), None);
+        act(moderator, "d", Act::Drop { work, result: "Not needed".into() });
+        assert_eq!(next_look(&store).unwrap(), Some(LOOK_AGAIN));
+        store.write(|tx| tx.folder_gone(work.0)).unwrap();
+        assert_eq!(next_look(&store).unwrap(), None);
+    }
 }

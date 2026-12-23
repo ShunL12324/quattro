@@ -23,7 +23,7 @@ of a kit part goes through opus.
 
 ```
 pnpm install
-pnpm fake                 # a core from fixtures/post.json on 127.0.0.1:47700, token "fake"; also: home, empty
+pnpm fake                 # a core from fixtures/post.json on 127.0.0.1:47700, token "fake"; also: home, empty, many
 pnpm app                  # the app in a browser on :1430; without the shell it connects to the fake core
 pnpm kit                  # the kit's showcase on :1431
 pnpm check                # app, kit, contract
@@ -44,7 +44,11 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
 - The app starts it, detached, when `core.json` is missing or nobody answers there. It never stops with the app.
 - `POST /quit` (boss) ends it. The app does this when `core.json` names another version than its own, then starts
   its own core.
-- Members' processes outlive it. Claude Code sees to that itself; an `agy` is held by a `quattro hold`, a second
+- `POST /stop` (boss) ends it and what its members do: runs are cut short, resting processes put away, in 25
+  seconds at most. The next core tells the runs again by itself. The settings do this; the app then starts no core
+  before the boss asks for it or opens the app again.
+- `GET /about` (boss) answers an `About`: version, data folder, since when it runs.
+- After `/quit`, members' processes outlive it. Claude Code sees to that itself; an `agy` is held by a `quattro hold`, a second
   process of the program in `<data folder>/bin`, one for each session that is not at rest.
 - `GET /health` (with `Authorization: Bearer <token>`) returns `200` with an empty body without touching the
   database; the shell uses it to check whether a core is alive.
@@ -121,6 +125,10 @@ cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-fea
   does not change. The merge is worked out beside that folder, which then moves forward to it: what the boss has not
   committed there stays, and if the merge would touch the same files, or the branch is no longer checked out there, it
   is refused with `conflict` and the post stays open.
+- A moderator that changes files itself says `place` first. One post at a time gets the project's own folder; while it
+  is not solved, others get their post's branch and folder, as if they had pieces. When the work of a post would touch
+  files that the one in the project's folder is changing, `solve` is refused, the post stays `doing`, and its moderator
+  is woken once the other is solved, or stands still.
 - One merge at a time in a project. After it the folder and the branch are removed. `drop` stops the piece's running turn, commits what was left
   in the folder to the branch, and removes the folder only: nothing written is lost.
 - A project that is not a git repository, or has no commit yet: `branch` is refused with `conflict`, and owners work in
@@ -148,6 +156,7 @@ What makes one project's threads fork without end is that something else comes u
 - `#12` in a text is a link to that post.
 - `GET /find?project=1&q=words`: `Found` lines. All words must be there, in any order; a title counts more than a
   result, a result more than a text or a comment, newer more than older. `#12` finds that post.
+  `@gem words` finds only what the member gem wrote, `@gem` alone all of it; without a member of that name it is a word.
 
 ## Questions, stops, and coming back
 
@@ -162,8 +171,15 @@ What makes one project's threads fork without end is that something else comes u
   comment. `resume` is also the way to try again after a failure. Both can take one piece alone; it is `stopped`
   meanwhile.
 - `news` and `seen_at` are for coming back. The app sends `seen` when a post is on the screen and the window has the
-  focus, once on opening and again when `news` turns true there. It keeps the `seen_at` it found on opening: members'
-  comments after it are `fresh` until the post is left.
+  focus, once on opening, again when something new comes there, and on leaving if something came meanwhile. It keeps the
+  `seen_at` it found on opening: members' comments after it are `fresh` until the post is left. `Post.fresh` counts the
+  same comments for the home page, from the `seen_at` of now: `seen` makes it 0.
+- `done_at` of a post and of a piece, `Branch.paths` and `Session.changed` are for telling what happened meanwhile. Data
+  from before version 8 has no names of files: `paths` is empty there while `files` is not, and nothing is guessed.
+- `Session.changed` holds what a member committed right in the project's folder. The boss and other posts commit there
+  too, so a commit counts only if the folder's reflog has it from while the member ran a command, and that command or
+  its answer names it (its message or its hash). A commit that cannot be told apart is left out. Read from Claude
+  Code's transcript, the engine of every moderator; the other engines tell nothing.
 
 ## Files
 
@@ -198,20 +214,22 @@ The session token says who and in which post; the running turn says about which 
 | `quattro join '#N'`                                                | `join` (moderator): this post into that one                                      |
 | `quattro find WORDS`                                               | `GET /find` as text                                                              |
 | `quattro branch`                                                   | `branch` (owner), for the piece the turn is about; prints the folder             |
+| `quattro branch`                                                   | `place` (moderator); prints the folder                                           |
 | `quattro done "…"`                                                 | `done` (owner), for the piece the turn is about                                  |
 
 ## Kit parts
 
 Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be built on it the same day.
 
-| File           | Parts                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `avatar.tsx`   | `Avatar`, `Face`, `Light`, `forms`                                                    |
-| `controls.tsx` | `Button`, `Tool`, `Writer`                                                            |
-| `frame.tsx`    | `Frame`, `RailGroup`, `RailRow`, `Page`, `Empty`                                      |
-| `home.tsx`     | `Home`, `PostGroup`, `PostRow`                                                        |
-| `work.tsx`     | `Work`, `Beads`, `Step`, `Change`, `Stage`                                            |
-| `post.tsx`     | `PostLayout`, `PostHead`, `Prose`, `Mention`, `Tree`, `Said`, `SideSection`, `Person` |
+| File           | Parts                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `avatar.tsx`   | `Avatar`, `Face`, `Light`, `forms`                                                                           |
+| `controls.tsx` | `Button`, `Tool`, `Writer`                                                                                   |
+| `frame.tsx`    | `Frame`, `RailGroup`, `RailRow`, `Page`, `Empty`                                                             |
+| `home.tsx`     | `Home`, `PostGroup`, `PostRow`                                                                               |
+| `work.tsx`     | `Work`, `Beads`, `Step`, `Change`, `Stage`                                                                   |
+| `away.tsx`     | `Away`, `AwayItem`                                                                                           |
+| `post.tsx`     | `PostLayout`, `PostHead`, `Prose`, `Mention`, `Tree`, `Said`, `SideSection`, `Usage`, `UsageTotal`, `Person` |
 
 - Parts hold no text of their own: every word is a prop, from `app/src/text.ts`.
 - Pages set no `style` or `className` and bring no CSS (`pnpm check` refuses it). If a page needs something, it is a
@@ -219,7 +237,7 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - From row to light: a session `working` → `work`; a post `done` → its moderator `done`; everything else `rest`. In the
   home list, `doing` with nobody working is `rest`. The boss is always `done`.
 - Dark and light: `setTheme` puts `data-theme` on the document, `tokens.css` holds both sets. A new colour is a token in
-  both. After a change of the daylight shader: `node kit/scripts/stills.mjs`.
+  both. After a change of the shader: `node kit/scripts/stills.mjs`.
 - An address is `/<project id>/<post n>#c<comment id>`; `Said` gets `id="c<comment id>"`.
 - `Work.state` is the kit's `Stage`, one to one. A piece's owner lights `work` while working on that piece, `done` when it is
   done, else `rest`.
@@ -232,15 +250,24 @@ Props are in `kit/src/*.tsx`. A new part starts as bare HTML, so pages can be bu
 - When a post is opened, a piece is folded, unless the address points into it, or it is the only one not done, or it is
   not done and the boss wrote in it. After that only a click or a jump changes it; nothing folds by itself.
 - `line`: the `result` if there is one; for `waiting`, the titles it waits for; else `last`.
-- Beside the post: the people, then a `Step` for each piece, then one `Change` with the sum over all branches. The
-  last two are left out when there is nothing to show.
+- Beside the post: the people, then a `Step` for each piece, one `Change` with the sum over all branches, and what it
+  used. The last three are left out when there is nothing to show.
+- Above the post, `Away`: what came between the `seen_at` found on opening and the one the core then set (what comes
+  later, the boss sees come). It is there only when something is new, by the rule for `fresh`. First what waits for the
+  boss, also from before; then what was done, with the names of the files (in the project once the post is
+  solved); then how many replies. Folding it is the boss's; left and opened again, the post does not show it again.
+- Beside the post, `Usage`: `input` and `output` together, for the post and for each member. `cached` is the most by
+  far and the cheapest, so it is told apart from the sum. No share of a plan: nothing here knows it.
 - `PostHead` gets no `title` while the text begins with it (the core calls a new post by its first line).
 
 ### The pages with questions and other posts
 
-- Home: 等你 (`asking`, `halted`), 进行中, 已解决. `news` marks a row. A `halted` row says why: its
-  `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
+- Home: 等你 (`asking`, `halted`), 有新的 (any other post with `news` or `fresh` above 0, solved ones too), 进行中, 已解决.
+  A post is in the first one that fits. `news` or `fresh` marks a row, and `fresh` is on it in words when it is not 0.
+  A `halted` row says why: its `error` if there is one, else that it stopped and goes on when the boss writes. A `doing` row with a `retry_at` says
   that the service cannot be reached (`error`) and when the next try is; so does the post, with a button that tries now.
+  A `doing` row with a `waits_for` says which post must be through with the project's folder first; so does the post,
+  with a button that opens that one.
 - The rail counts, for each project, what waits for the boss; no number when nothing does. Posts at work are not counted.
 - Searching replaces the lists by `Hit` lines while there are words in the field.
 - Below a comment that is an open question: `Ask`. Its writer answers it; an option is one click, without a second one.

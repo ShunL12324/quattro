@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
 use quattro_core::contract::*;
@@ -104,12 +104,16 @@ impl Script {
         }
         if text.contains("wait") || text.contains("hears") || text.contains("takes") {
             loop {
-                if let Some(Incoming::More { wakes, text: more }) = inbox.recv().await {
-                    self.given.lock().unwrap().push(format!("on the way: {more}"));
-                    if !text.contains("hears") {
-                        report(Report::Took(wakes));
+                match inbox.recv().await {
+                    Some(Incoming::More { wakes, text: more }) => {
+                        self.given.lock().unwrap().push(format!("on the way: {more}"));
+                        if !text.contains("hears") {
+                            report(Report::Took(wakes));
+                        }
+                        break;
                     }
-                    break;
+                    Some(Incoming::Stop) => return Ok(()),
+                    _ => {}
                 }
             }
         }
@@ -219,6 +223,9 @@ impl Engine for Script {
     }
 }
 
+/// Nothing written for this long: it is stuck, not slow. (Longer than a folder in use waits for its next try.)
+const STILL: Duration = Duration::from_secs(45);
+
 struct Client {
     core: Core,
 }
@@ -273,15 +280,21 @@ impl Client {
         self.did(json!({ "key": key, "do": "post", "project": project, "body": body })).await
     }
 
+    /// However long it takes on a busy computer, as long as things go on: it gives up when nothing was written
+    /// for `STILL`.
     async fn until(&self, post: i64, what: impl Fn(&Sync) -> bool) -> Sync {
-        for _ in 0..200 {
+        let (mut rev, mut since) = (None, Instant::now());
+        loop {
             let all = self.sync(&format!("post={post}")).await;
             if what(&all) {
                 return all;
             }
+            if rev != Some(all.rev) {
+                (rev, since) = (Some(all.rev), Instant::now());
+            }
+            assert!(since.elapsed() < STILL, "it never came: {all:?}");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!("it never came: {:?}", self.sync(&format!("post={post}")).await);
     }
 }
 
@@ -354,6 +367,43 @@ async fn a_post_is_answered_and_solved_over_live() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_missing_folder_pauses_only_its_work_until_it_returns_or_is_reselected() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("old");
+    let moved = home.path().join("new");
+    std::fs::create_dir(&dir).unwrap();
+    let (_engine, _core) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let post = c.post(&dir, "wait", "wait here").await;
+    c.until(post, |s| s.rows.session[0].tokens.input > 0).await;
+    let project = c.sync("").await.rows.project[0].id;
+
+    std::fs::rename(&dir, &moved).unwrap();
+    let blocked = c.until(post, |s| s.rows.project[0].missing && s.rows.session[0].state == SessionState::Halted).await;
+    assert_eq!(blocked.rows.post[0].state, PostState::Halted);
+    let wrong = home.path().join("unrelated");
+    std::fs::create_dir(&wrong).unwrap();
+    let (status, error) = c.send(json!({"do":"move", "key":"wrong", "project":project, "path":wrong})).await;
+    assert_eq!(status, 409);
+    assert!(error["message"].as_str().unwrap().contains("original project"));
+    let kept = c.did(json!({"do":"post", "key":"keep", "project":project, "body":"hold"})).await;
+    c.did(json!({"do":"stop", "key":"stop", "post":kept})).await;
+    std::fs::rename(&moved, &dir).unwrap();
+    c.until(post, |s| !s.rows.project[0].missing && !s.rows.post[0].working.is_empty()).await;
+
+    std::fs::rename(&dir, &moved).unwrap();
+    c.until(post, |s| s.rows.project[0].missing && s.rows.post[0].working.is_empty()).await;
+    let request = json!({"do":"move", "key":"move", "project":project, "path":moved});
+    assert_eq!(c.did(request.clone()).await, project.0);
+    assert_eq!(c.did(request).await, project.0);
+    c.until(post, |s| !s.rows.project[0].missing && !s.rows.post[0].working.is_empty()).await;
+    c.did(json!({"do":"say", "key":"finish", "post":post, "body":"finish"})).await;
+    let done = c.until(post, |s| s.rows.post[0].state == PostState::Done).await;
+    assert_eq!(done.rows.project[0].name, "new");
+    assert_eq!(done.rows.post[1].state, PostState::Halted);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_run_that_breaks_twice_says_so_and_loses_nothing() {
     let home = tempfile::tempdir().unwrap();
     let (engine, _core) = start(home.path());
@@ -422,6 +472,35 @@ async fn the_next_core_follows_the_run_on() {
     assert_eq!(engine.given.lock().unwrap()[..], ["follow talk from 42"]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_boss_stops_it_and_the_next_core_tells_the_work_again() {
+    let home = tempfile::tempdir().unwrap();
+    let (_engine, first) = start(home.path());
+    let c = Client::find(home.path()).await;
+    let (status, about) = c.ask("GET", "/about", &c.core.token, None).await;
+    let about: About = serde_json::from_value(about).unwrap();
+    assert_eq!((status, &about.version), (200, &c.core.version));
+    assert_eq!(Path::new(&about.home), std::path::absolute(home.path()).unwrap());
+    assert!(about.started_at.0 > 0);
+    assert_eq!(c.ask("POST", "/stop", "wrong", None).await.0, 401);
+
+    let post = c.post(home.path(), "k", "wait").await;
+    c.until(post, |s| s.rows.session[0].tokens.output == 3).await;
+    assert_eq!(c.ask("POST", "/stop", &c.core.token, None).await.0, 204);
+    assert!(tokio::time::timeout(Duration::from_secs(10), first).await.unwrap().unwrap().unwrap());
+    assert!(!home.path().join("core.json").exists());
+    let db = rusqlite::Connection::open(home.path().join("quattro.db")).unwrap();
+    let open: i64 = db.query_row("select count(*) from turn where ended_at is null", [], |r| r.get(0)).unwrap();
+    assert_eq!(open, 0, "nothing runs any more");
+    drop(db);
+
+    let (engine, _core) = start(home.path());
+    let next = Client::find(home.path()).await;
+    next.until(post, |s| s.rows.session[0].tokens.output == 6).await;
+    let given = engine.given.lock().unwrap().clone();
+    assert!(given.len() == 1 && given[0].contains("Your last turn broke off."), "{given:?}");
+}
+
 /// The first core ends right after it wrote down that the run has the comment, after the engine got it but
 /// did not say so, and after it said so.
 #[tokio::test(flavor = "multi_thread")]
@@ -484,13 +563,11 @@ async fn a_post_is_split_done_side_by_side_and_brought_together() {
     c.until(post, |s| s.rows.work.iter().all(|w| w.branch.as_ref().unwrap().folder.is_none())).await;
     // (the post's own goes after those of its pieces)
     let left = || std::fs::read_dir(home.path().join("work")).unwrap().count();
-    for _ in 0..100 {
-        if left() == 0 {
-            return;
-        }
+    let since = Instant::now();
+    while left() > 0 {
+        assert!(since.elapsed() < STILL, "{} folders are left", left());
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("{} folders are left", left());
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -31,13 +31,13 @@ export interface Face {
   light: Light;
 }
 
-// stills.png is the four states of the original shader at t=0, one 80px column per form.
+// The stills are the four states of the shader at t=0, one column per form (`scripts/stills.mjs`).
 const row = { rest: 0, done: 1, ask: 2, work: 3 };
 
 function MovingLight({ form, size }: { form: Form; size: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => watchLight(ref.current!, form), [form, size]);
-  return <canvas ref={ref} width={size * 2} height={size * 2} />;
+  useEffect(() => watchLight(ref.current!, form, size), [form, size]);
+  return <canvas ref={ref} />;
 }
 
 export function Avatar({ face, size }: { face: Face; size: 24 | 28 | 36 | 40 }) {

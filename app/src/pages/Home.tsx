@@ -1,6 +1,6 @@
 // Home page (Step 3): start a post (with attachments), search posts & comments in the bar
 // (remembering the search query per project while the window lives), read posts grouped into
-// 等你 / 进行中 / 已解决 with news marks and progress beads, and open any post.
+// 等你 / 有新的 / 进行中 / 已解决 with counts of new comments and progress beads, and open any post.
 // Built strictly from `@quattro/kit` parts (no style, no className, no CSS).
 import type { Found, Id, Member } from "@quattro/contract";
 import { Button, Empty, Hit, Home as HomeColumn, Page, PostGroup, PostRow, Search } from "@quattro/kit";
@@ -14,12 +14,12 @@ import {
   startDraftKey,
   type Text,
   useActions,
+  useHomeGroups,
   useMember,
   usePendingPosts,
   usePost,
   useProject,
   useProjectMembers,
-  useProjectPostGroups,
   useText,
 } from "../hooks.tsx";
 import { Composer } from "./Composer.tsx";
@@ -63,11 +63,13 @@ export function _resetHomeSearchForTests(): void {
 
 const HomePostRow = memo(function HomePostRow({
   projectId,
+  projectMissing,
   postId,
   memberById,
   t,
 }: {
   projectId: Id;
+  projectMissing: boolean;
   postId: Id;
   memberById: ReadonlyMap<Id, Member>;
   t: Text;
@@ -77,6 +79,7 @@ const HomePostRow = memo(function HomePostRow({
   const lastById = post?.last?.by ?? null;
   const lastMember = useMember(lastById);
   const joinedTarget = usePost(post?.joined ?? null);
+  const waitsFor = usePost(post?.waits_for ?? null);
 
   const handleOpen = useCallback(() => {
     if (post) openPost(projectId, post.n);
@@ -91,10 +94,13 @@ const HomePostRow = memo(function HomePostRow({
   let line: string;
   let by: string | undefined;
   if (isHalted) {
-    line = stoppedWhy(post.error, t.stop).line;
+    line = stoppedWhy(post.error, t.stop, projectMissing).line;
     by = undefined;
   } else if (isRetrying && post.retry_at !== null) {
     line = retryWhy(post.error, post.retry_at, t.retry).line;
+    by = undefined;
+  } else if (waitsFor) {
+    line = t.waits.line(waitsFor.n);
     by = undefined;
   } else if (isDone && post.result) {
     line = post.result;
@@ -122,7 +128,8 @@ const HomePostRow = memo(function HomePostRow({
       section={post.section ? t.sectionName(post.section) : undefined}
       time={t.formatTime(post.active_at)}
       tone={postTone(post.state)}
-      news={post.news}
+      news={post.news || post.fresh > 0}
+      fresh={post.fresh > 0 ? t.home.fresh(post.fresh) : undefined}
       onOpen={handleOpen}
     />
   );
@@ -139,6 +146,7 @@ const SearchHitRow = memo(function SearchHitRow({ projectId, hit, t }: { project
     <Hit
       n={post.n}
       title={post.title}
+      by={hit.comment === null ? undefined : (hit.by ?? t.boss)}
       text={hit.text}
       time={t.formatTime(post.active_at)}
       tone={postTone(post.state)}
@@ -172,7 +180,7 @@ export function Home({ projectId }: { projectId: Id }) {
   const t = useText();
   const project = useProject(projectId);
   const members = useProjectMembers(projectId);
-  const { asking, doing, done } = useProjectPostGroups(projectId);
+  const { asking, news, doing, done } = useHomeGroups(projectId);
   const pendingPosts = usePendingPosts(projectId);
   const actions = useActions();
   const [showAllDone, setShowAllDone] = useState(false);
@@ -207,9 +215,10 @@ export function Home({ projectId }: { projectId: Id }) {
   const searchHits = trimmedQuery.length > 0 && searchResult?.query === trimmedQuery ? searchResult.hits : [];
 
   const doingCount = pendingPosts.length + doing.length;
+  const projectMissing = project?.missing ?? false;
   const visibleDone = showAllDone ? done : done.slice(0, SOLVED_INITIAL);
   const hiddenDone = done.length - visibleDone.length;
-  const isEmpty = asking.length === 0 && doingCount === 0 && done.length === 0;
+  const isEmpty = asking.length === 0 && news.length === 0 && doingCount === 0 && done.length === 0;
 
   return (
     <Page
@@ -246,7 +255,29 @@ export function Home({ projectId }: { projectId: Id }) {
             {asking.length > 0 && (
               <PostGroup title={t.home.asking} count={asking.length} tone="asking">
                 {asking.map((id) => (
-                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
+                ))}
+              </PostGroup>
+            )}
+
+            {news.length > 0 && (
+              <PostGroup title={t.home.news} count={news.length} tone="news">
+                {news.map((id) => (
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
                 ))}
               </PostGroup>
             )}
@@ -257,7 +288,14 @@ export function Home({ projectId }: { projectId: Id }) {
                   <PendingPostRow key={p.key} pending={p} t={t} onRetry={actions.retry} />
                 ))}
                 {doing.map((id) => (
-                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
                 ))}
               </PostGroup>
             )}
@@ -274,7 +312,14 @@ export function Home({ projectId }: { projectId: Id }) {
                 }
               >
                 {visibleDone.map((id) => (
-                  <HomePostRow key={id} projectId={projectId} postId={id} memberById={memberById} t={t} />
+                  <HomePostRow
+                    key={id}
+                    projectId={projectId}
+                    projectMissing={projectMissing}
+                    postId={id}
+                    memberById={memberById}
+                    t={t}
+                  />
                 ))}
               </PostGroup>
             )}

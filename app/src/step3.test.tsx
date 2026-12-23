@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connection } from "./connection.ts";
 import { type Runtime, RuntimeProvider, useAttachments, useOpenedSeenAt } from "./hooks.tsx";
-import { type NotificationPayload, startPostNotifications } from "./notify.ts";
+import { defaultIsFocused, type NotificationPayload, startPostNotifications } from "./notify.ts";
 import { Store } from "./store.ts";
 import { getText } from "./text.ts";
 
@@ -29,24 +29,27 @@ function makePost(overrides: Partial<Post> & { id: Id; n: number; state: PostSta
     result: null,
     last: null,
     news: false,
+    fresh: 0,
     seen_at: 1000,
     retry_at: null,
+    waits_for: null,
     working: [],
     work: [],
     created_at: 500,
     active_at: 1000,
+    done_at: null,
     ...overrides,
   };
 }
 
-function syncPosts(store: Store, posts: Post[], reset = false, rev = 1) {
+function syncPosts(store: Store, posts: Post[], reset = false, rev = 1, projectMissing = false) {
   store.applySync({
     db: "db1",
     rev,
     reset,
     post: null,
     rows: {
-      project: reset ? [{ id: 1, rev: 1, name: "Quattro", path: "C:/q", sections: [] }] : [],
+      project: reset ? [{ id: 1, rev: 1, name: "Quattro", path: "C:/q", missing: projectMissing, sections: [] }] : [],
       member: [],
       post: posts,
       comment: [],
@@ -58,6 +61,18 @@ function syncPosts(store: Store, posts: Post[], reset = false, rev = 1) {
 }
 
 describe("desktop notifications", () => {
+  it("lets the native window decide focus when a hidden webview still reports focus", () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      expect(defaultIsFocused()).toBe(false);
+      expect(focus).not.toHaveBeenCalled();
+    } finally {
+      focus.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("never notifies for pre-existing states, fires once per transition when unfocused, and respects focus + toggle", () => {
     const store = new Store();
     let focused = false;
@@ -130,6 +145,26 @@ describe("desktop notifications", () => {
     enabled = false;
     syncPosts(store, [makePost({ id: 5, n: 14, rev: 8, state: "asking" })], false, 8);
     expect(delivered).toHaveLength(3);
+
+    // Halting while project folder is missing says so directly.
+    enabled = true;
+    store.applySync({
+      db: "db1",
+      rev: 9,
+      reset: false,
+      post: null,
+      rows: {
+        project: [{ id: 1, rev: 9, name: "Quattro", path: "C:/q", missing: true, sections: [] }],
+        member: [],
+        post: [makePost({ id: 6, n: 15, rev: 9, state: "halted" })],
+        comment: [],
+        work: [],
+        question: [],
+        session: [],
+      },
+    });
+    expect(delivered).toHaveLength(4);
+    expect(delivered[3].body).toBe("文件夹不见了");
 
     stop();
   });
@@ -230,6 +265,15 @@ describe("useOpenedSeenAt", () => {
     probe.render(2);
     expect(probe.get()).toBe(5000);
     expect(seenSpy).toHaveBeenCalledTimes(3);
+    expect(seenSpy).toHaveBeenLastCalledWith(2);
+
+    // Something came on post 2 that is no `news`: the boss saw it, so leaving says so.
+    act(() => {
+      syncPosts(store, [makePost({ id: 2, n: 2, rev: 5, state: "doing", seen_at: 5000 })], false, 5);
+    });
+    expect(seenSpy).toHaveBeenCalledTimes(3);
+    probe.render(null);
+    expect(seenSpy).toHaveBeenCalledTimes(4);
     expect(seenSpy).toHaveBeenLastCalledWith(2);
   });
 });

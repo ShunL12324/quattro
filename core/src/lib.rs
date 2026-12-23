@@ -3,12 +3,14 @@
 //! store → model.
 
 pub mod api;
+mod changes;
 pub mod cli;
 pub mod contract;
 pub mod core;
 pub mod engine;
 mod file;
 pub mod flow;
+mod folder;
 pub mod git;
 pub mod model;
 pub mod pieces;

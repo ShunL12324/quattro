@@ -299,8 +299,8 @@ describe("text", () => {
 
     expect(en.formatTime(today, now)).toBe("16:02");
     expect(en.formatTime(yesterday, now)).toBe("Yesterday");
-    expect(en.formatTime(earlier, now)).toBe("12/20");
-    expect(en.formatDateTime(earlier, now)).toBe("12/20 14:18");
+    expect(en.formatTime(earlier, now)).toBe("Dec 20");
+    expect(en.formatDateTime(earlier, now)).toBe("Dec 20 14:18");
   });
 
   it("provides plain short work copy in Chinese and English", () => {
@@ -332,16 +332,18 @@ describe("text", () => {
 
     expect(en.post.progress).toBe("Progress");
     expect(en.post.changes).toBe("Changes");
+    expect(en.post.moreReplies(1)).toBe("Show 1 more reply");
+    expect(en.post.moreReplies(2)).toBe("Show 2 more replies");
     expect(en.work.replyPlaceholder).toBe("Reply to this piece");
     expect(en.work.who("kai", [], false)).toBe("kai");
     expect(en.work.who("kai", [], true)).toBe("Done by kai");
-    expect(en.work.who("stella", ["rex"], false)).toBe("stella, rex helping");
-    expect(en.work.who("stella", ["rex"], true)).toBe("Done by stella, rex helped");
+    expect(en.work.who("stella", ["rex"], false)).toBe("stella · rex helping");
+    expect(en.work.who("stella", ["rex"], true)).toBe("Done by stella · rex helped");
     expect(en.work.stage).toEqual({
       waiting: "Waiting",
       asking: "Waiting for you",
       doing: "In progress",
-      review: "In review",
+      review: "Ready to merge",
       done: "Done",
     });
     expect(en.work.waitingFor(["Backend", "UI"])).toBe("Waiting on Backend, UI");
@@ -351,7 +353,7 @@ describe("text", () => {
     expect(en.work.beadsLabel([])).toBe("No work yet");
     expect(en.work.beadsLabel(["done", "done"])).toBe("2 of 2 done");
     expect(en.work.beadsLabel(["done", "review", "doing", "waiting"])).toBe(
-      "4 pieces: 1 done, 1 in review, 1 in progress, 1 waiting",
+      "4 pieces: 1 done, 1 ready to merge, 1 in progress, 1 waiting",
     );
   });
 });

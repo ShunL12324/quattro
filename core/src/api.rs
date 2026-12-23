@@ -11,10 +11,11 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use tokio::sync::Notify;
 use tower_http::cors::CorsLayer;
 
 use crate::contract::*;
-use crate::core::Core;
+use crate::core::{Core, VERSION};
 use crate::flow::{self, Error, refuse};
 use crate::model::Who;
 use crate::store::SessionInfo;
@@ -30,10 +31,15 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/do", post(act))
         .route("/engines", get(engines))
         .route("/find", get(find))
+        .route("/changes", get(change_list))
+        .route("/changes/file", get(change_file))
+        .route("/changes/image", get(change_image))
         .route("/file", post(upload))
         .route("/file/{id}", get(download))
         .route("/health", get(health))
+        .route("/about", get(about))
         .route("/quit", post(quit))
+        .route("/stop", post(stop))
         .route("/hook", post(hook))
         .route("/read", post(read))
         .route("/folder", post(folder))
@@ -53,6 +59,7 @@ impl IntoResponse for Error {
                     Refusal::Unknown => StatusCode::UNAUTHORIZED,
                     Refusal::NotAllowed => StatusCode::FORBIDDEN,
                     Refusal::NotFound => StatusCode::NOT_FOUND,
+                    Refusal::Gone => StatusCode::GONE,
                     Refusal::Conflict => StatusCode::CONFLICT,
                 };
                 (status, r)
@@ -151,6 +158,26 @@ async fn find(State(core): App, headers: HeaderMap, Query(search): Query<Search>
     Ok(json(StatusCode::OK, &hits.into_iter().map(|hit| hit.found).collect::<Vec<_>>()))
 }
 
+async fn change_list(State(core): App, headers: HeaderMap, Query(q): Query<crate::changes::Query>) -> Answer {
+    change(core, headers, q, crate::changes::Read::List).await
+}
+
+async fn change_file(State(core): App, headers: HeaderMap, Query(q): Query<crate::changes::Query>) -> Answer {
+    change(core, headers, q, crate::changes::Read::Patch).await
+}
+
+async fn change_image(State(core): App, headers: HeaderMap, Query(q): Query<crate::changes::Query>) -> Answer {
+    change(core, headers, q, crate::changes::Read::Image).await
+}
+
+async fn change(core: Arc<Core>, headers: HeaderMap, q: crate::changes::Query, read: crate::changes::Read) -> Answer {
+    let allowed = match who(&core, bearer(&headers))? {
+        Who::Boss => None,
+        Who::Session(id) => Some(core.store.session_project(id)?),
+    };
+    crate::changes::read(core, allowed, q, read).await
+}
+
 #[derive(serde::Deserialize)]
 struct Upload {
     name: String,
@@ -198,7 +225,9 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     {
         fields.entry("post").or_insert(session.post.into());
         let does = fields.get("do").and_then(|d| d.as_str());
-        if matches!(does, Some("branch" | "done")) && !fields.contains_key("work") {
+        if does == Some("branch") && session.moderates {
+            fields.insert("do".into(), "place".into());
+        } else if matches!(does, Some("branch" | "done")) && !fields.contains_key("work") {
             fields.insert("work".into(), its_piece(&core, id)?.into());
         }
         let does = fields.get("do").and_then(|d| d.as_str());
@@ -216,11 +245,14 @@ async fn act(State(core): App, headers: HeaderMap, body: Bytes) -> Answer {
     }
     let request: Request = serde_json::from_value(request).map_err(bad)?;
     let did = match request.act {
-        Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
-            tokio::task::spawn_blocking(move || core.pieces.act(&core.store, who, &request))
-                .await
-                .map_err(|e| Error::Broken(e.into()))??
-        }
+        Act::Move { .. }
+        | Act::Branch { .. }
+        | Act::Place { .. }
+        | Act::Done { .. }
+        | Act::Merge { .. }
+        | Act::Solve { .. } => tokio::task::spawn_blocking(move || core.pieces.act(&core.store, who, &request))
+            .await
+            .map_err(|e| Error::Broken(e.into()))??,
         _ => flow::act(&core.store, who, &request)?,
     };
     Ok(json(StatusCode::OK, &did))
@@ -232,7 +264,17 @@ fn its_piece(core: &Core, session: i64) -> Result<i64, Error> {
 
 /// Where the owner changes files for the piece its run is about.
 async fn folder(State(core): App, headers: HeaderMap) -> Answer {
-    let work = its_piece(&core, member(&core, &headers)?)?;
+    let me = member(&core, &headers)?;
+    let own = core.store.write(|tx| tx.session(me))?.filter(|s| s.moderates);
+    if let Some(session) = own {
+        let folder = core.store.write(|tx| {
+            let post = tx.post(session.post)?;
+            let project = post.map_or(Ok(None), |p| tx.project(p.project.0))?.map(|p| p.path);
+            Ok::<_, rusqlite::Error>(tx.whole(session.post)?.and_then(|w| w.folder).or(project))
+        })?;
+        return Ok(folder.ok_or_else(|| refuse(Refusal::NotFound, "the project is gone"))?.into_response());
+    }
+    let work = its_piece(&core, me)?;
     let folder = core.store.write(|tx| tx.tree(work))?.and_then(|t| t.folder);
     Ok(folder.ok_or_else(|| refuse(Refusal::NotFound, "the piece has no folder"))?.into_response())
 }
@@ -263,14 +305,31 @@ async fn health(State(core): App, headers: HeaderMap) -> Answer {
     Ok(StatusCode::OK.into_response())
 }
 
+async fn about(State(core): App, headers: HeaderMap) -> Answer {
+    boss(&core, bearer(&headers))?;
+    let home = core.home.to_string_lossy().into_owned();
+    Ok(json(StatusCode::OK, &About { version: VERSION.into(), home, started_at: core.started_at }))
+}
+
+/// Another core takes over: members work on meanwhile.
 async fn quit(State(core): App, headers: HeaderMap) -> Answer {
     boss(&core, bearer(&headers))?;
-    // (after this answer has gone out)
+    Ok(soon(core, |core| &core.quit))
+}
+
+/// The boss wants nothing to run any more.
+async fn stop(State(core): App, headers: HeaderMap) -> Answer {
+    boss(&core, bearer(&headers))?;
+    Ok(soon(core, |core| &core.stop))
+}
+
+/// Tells it after this answer has gone out.
+fn soon(core: Arc<Core>, what: fn(&Core) -> &Notify) -> Response {
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        core.quit.notify_one();
+        what(&core).notify_one();
     });
-    Ok(StatusCode::NO_CONTENT.into_response())
+    StatusCode::NO_CONTENT.into_response()
 }
 
 /// What an engine tells about a session's run.

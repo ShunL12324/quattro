@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::contract::*;
+use crate::engine::Ran;
 use crate::flow::{self, Error, Went, refuse};
 use crate::git::{self, Trouble};
 use crate::log;
@@ -38,7 +39,7 @@ impl Left {
 impl From<Trouble> for Error {
     fn from(t: Trouble) -> Self {
         match t {
-            Trouble::No(why) | Trouble::Clash(why) => refuse(Refusal::Conflict, why),
+            Trouble::No(why) | Trouble::Clash(why) | Trouble::InTheWay(why) => refuse(Refusal::Conflict, why),
             Trouble::Broken(e) => Self::Broken(e),
         }
     }
@@ -63,6 +64,12 @@ fn merge_message(piece: &Work, tree: &Tree) -> String {
     format!("Merge {}: {}", tree.branch, piece.title)
 }
 
+/// A project's name as folders of its work begin.
+fn word(project: &str) -> String {
+    let word: String = project.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(24).collect();
+    if word.is_empty() { "project".into() } else { word }
+}
+
 /// The first ones, for a message.
 fn few(mut files: Vec<String>) -> Vec<String> {
     let more = files.len().saturating_sub(10);
@@ -82,7 +89,7 @@ impl Pieces {
         lock(&self.projects).entry(path.into()).or_default().clone()
     }
 
-    /// `Branch`, `Done`, `Merge` and `Solve`. Waits for git.
+    /// `Branch`, `Place`, `Done`, `Merge` and `Solve`. Waits for git.
     pub fn act(&self, store: &Store, who: Who, request: &Request) -> Result<Did, Error> {
         if let Act::Solve { post, .. } = &request.act {
             self.bring_in(store, who, post.0, request.key.trim())?;
@@ -91,6 +98,12 @@ impl Pieces {
         let key = request.key.trim();
         if key.is_empty() {
             return Err(refuse(Refusal::Invalid, "no key"));
+        }
+        if let Act::Move { project, path } = &request.act {
+            return self.relocate(store, who, *project, path, key);
+        }
+        if let Act::Place { post } = &request.act {
+            return self.place(store, who, post.0, key);
         }
         let (Act::Branch { work } | Act::Done { work, .. } | Act::Merge { work }) = &request.act else {
             return Err(refuse(Refusal::Invalid, "not about a branch"));
@@ -173,7 +186,7 @@ impl Pieces {
                 }
                 let whole = self.whole_of(store, &piece, &tree)?;
                 let there = whole.as_ref().and_then(|w| self.top(w.folder.as_deref()));
-                git::merge(there.as_deref().unwrap_or(dir), &tree.branch, &tree.into, &merge_message(&piece, &tree))?;
+                Self::merge_piece(store, there.as_deref().unwrap_or(dir), &piece, &tree)?;
                 // (it is in: also when its owner was woken again this moment)
                 store.write(|tx| {
                     flow::merged(tx, &flow::the_work(tx, work.0)?)?;
@@ -185,14 +198,75 @@ impl Pieces {
         }
     }
 
+    fn relocate(&self, store: &Store, who: Who, id: Id, path: &str, key: &str) -> Result<Did, Error> {
+        if who != Who::Boss {
+            return Err(refuse(Refusal::NotAllowed, "only the boss can move a project"));
+        }
+        let project =
+            store.write(|tx| tx.project(id.0))?.ok_or_else(|| refuse(Refusal::NotFound, "no such project"))?;
+        let lane = self.project(&project.path);
+        let _only = lock(&lane);
+        store.write(|tx| {
+            if let Some(did) = tx.answered(key)? {
+                return Ok(did);
+            }
+            let (name, path) = flow::folder(path)?;
+            let current = tx.project(id.0)?.ok_or_else(|| refuse(Refusal::NotFound, "no such project"))?;
+            if current.path != project.path {
+                return Err(refuse(Refusal::Conflict, "the project was moved while choosing a folder"));
+            }
+            if tx.projects()?.iter().any(|p| p.id != id && flow::same_folder(&p.path, &path)) {
+                return Err(refuse(Refusal::Conflict, "another project already uses this folder"));
+            }
+            let old = Path::new(&current.path);
+            if !flow::same_folder(&current.path, &path) && old.is_dir() && tx.folder_matches(id, old)? {
+                return Err(refuse(Refusal::Conflict, "the original project folder is still present"));
+            }
+            let dir = Path::new(&path);
+            // (one put back in the old place is the boss's word that it is the project)
+            let same_place = flow::same_folder(&current.path, &path);
+            if dir.starts_with(&self.folder) || !(same_place || tx.folder_matches(id, dir)?) {
+                return Err(refuse(Refusal::Conflict, "choose the original project folder at its new location"));
+            }
+            let folders = tx.folders_of(id)?;
+            if !folders.is_empty() {
+                let wrong = |why| refuse(Refusal::Conflict, format!("cannot reconnect the project's work: {why}"));
+                let inside = git::inside(dir).map_err(|e| wrong(e.to_string()))?;
+                let registered = git::worktrees(dir).map_err(|e| wrong(e.to_string()))?;
+                for (folder, branch) in &folders {
+                    let top = self.top(Some(folder)).ok_or_else(|| wrong(format!("unknown worktree {folder}")))?;
+                    if !flow::same_folder(folder, &shown(&top, &inside)) {
+                        return Err(wrong("choose the original project's folder inside the repository".into()));
+                    }
+                    let real = std::fs::canonicalize(&top).ok().map(|p| crate::model::plain_path(&p));
+                    let top_name = slashes(real.as_deref().map_or(&top, Path::new));
+                    if !registered.iter().any(|(p, b)| flow::same_folder(p, &top_name) && b == branch) {
+                        return Err(wrong(format!(
+                            "this repository has no worktree for {branch} at {}",
+                            top.display()
+                        )));
+                    }
+                }
+                git::repair(dir).map_err(|e| wrong(e.to_string()))?;
+            }
+            if !current.missing && !flow::same_folder(&current.path, &path) {
+                tx.set_missing(id, true)?;
+            }
+            tx.move_project(id, &name, &path)?;
+            let did = Did { rev: tx.rev, id };
+            tx.answer(key, did.clone())?;
+            Ok(did)
+        })
+    }
+
     /// A piece that is done goes where the others of its post are. Lines that another one changed too are for its
     /// owner to bring together; whatever else is in the way is for the moderator.
     fn meet(&self, store: &Store, piece: &Work, tree: &Tree) -> Result<Went, Error> {
         let whole = self.whole_of(store, piece, tree)?.filter(|_| piece.state != WorkState::Asking);
         let Some(there) = whole.and_then(|w| self.top(w.folder.as_deref())) else { return Ok(Went::NotYet) };
-        match git::merge(&there, &tree.branch, &tree.into, &merge_message(piece, tree)) {
+        match Self::merge_piece(store, &there, piece, tree) {
             Ok(()) => Ok(Went::In),
-            Err(Trouble::No(_)) => Ok(Went::NotYet),
+            Err(Trouble::No(_) | Trouble::InTheWay(_)) => Ok(Went::NotYet),
             Err(Trouble::Clash(why)) => {
                 let what = format!(
                     "{why}. Take {} into your branch, solve them, check, commit, and say `quattro done` again",
@@ -202,6 +276,13 @@ impl Pieces {
             }
             Err(e) => Err(e.into()),
         }
+    }
+
+    fn merge_piece(store: &Store, dir: &Path, piece: &Work, tree: &Tree) -> Result<(), Trouble> {
+        if let Some(hash) = git::merge(dir, &tree.branch, &tree.into, &merge_message(piece, tree))? {
+            store.write(|tx| tx.save_merge(piece.post.0, Some(piece.id.0), &hash)).map_err(anyhow::Error::from)?;
+        }
+        Ok(())
     }
 
     /// The post's branch, if the piece goes into it, with its folder there. (Pieces of an older Quattro go
@@ -239,18 +320,90 @@ impl Pieces {
             return Ok(());
         }
         let (branch, into) = (&whole.branch, &whole.into);
-        git::merge(dir, branch, into, &format!("Merge {branch}: {title}")).map_err(|e| match e {
+        let merged = git::merge(dir, branch, into, &format!("Merge {branch}: {title}"));
+        if let Err(Trouble::InTheWay(_)) = &merged
+            && let Some(other) = store.write(|tx| self.wait(tx, post))?
+        {
+            let what = format!(
+                "the post is not solved yet: #{} ({}) is changing the same files in the project's folder. End your \
+                 turn; you are woken when it is through, and then solve the post again. There is nothing to ask the \
+                 boss for, and leave those files as they are",
+                other.n, other.title
+            );
+            return Err(refuse(Refusal::Conflict, what));
+        }
+        let hash = merged.map_err(|e| match e {
             Trouble::Clash(why) => {
                 let what =
                     format!("{why}. In {folder}, take {into} in, solve them, check, commit, and solve the post again");
                 refuse(Refusal::Conflict, what)
             }
-            Trouble::No(why) => refuse(Refusal::Conflict, format!("the post is not solved, its work is not in: {why}")),
+            Trouble::No(why) | Trouble::InTheWay(why) => {
+                refuse(Refusal::Conflict, format!("the post is not solved, its work is not in: {why}"))
+            }
             e => e.into(),
-        })
+        })?;
+        if let Some(hash) = hash {
+            store.write(|tx| tx.save_merge(post, None, &hash))?;
+        }
+        Ok(())
     }
 
-    /// The post's branch and folder, made when its first piece needs them.
+    /// The post's work goes in when the other post is through that works in the project's folder; which one.
+    fn wait(&self, tx: &Tx, post: i64) -> Result<Option<Post>, Error> {
+        let Some(this) = tx.post(post)? else { return Ok(None) };
+        let other = tx.works_there(this.project.0)?.filter(|id| *id != post);
+        if other.is_some() {
+            tx.set_waits(post, true)?;
+        }
+        Ok(other.map_or(Ok(None), |id| tx.post(id))?)
+    }
+
+    /// Where a moderator changes files itself: in the project's folder, one post at a time, or in the post's own.
+    fn place(&self, store: &Store, who: Who, post: i64, key: &str) -> Result<Did, Error> {
+        let did = |tx: &Tx| {
+            let did = Did { rev: tx.rev, id: Id(post) };
+            tx.answer(key, did.clone())?;
+            Ok::<_, Error>(did)
+        };
+        let (there, project) = store.write(|tx| {
+            flow::moderates(tx, &flow::asking(tx, who)?, post)?;
+            let there = tx.post(post)?.ok_or_else(|| refuse(Refusal::NotFound, "the post is gone"))?;
+            let project = tx.project(there.project.0)?.ok_or_else(|| refuse(Refusal::NotFound, "no project"))?;
+            Ok::<_, Error>((there, project))
+        })?;
+        let lane = self.project(&project.path);
+        let _only = lock(&lane);
+        let dir = Path::new(&project.path);
+        // Leave out files that were already dirty when the moderator took the shared checkout.
+        let dirty = git::uncommitted(dir).unwrap_or_default();
+        let dirty = serde_json::to_string(&dirty).map_err(anyhow::Error::from)?;
+        let own = store.write(|tx| {
+            if let Some(did) = tx.answered(key)? {
+                return Ok(Some(did));
+            }
+            let has_own = tx.whole(post)?.is_some_and(|w| w.folder.is_some());
+            let free = !has_own && tx.works_there(project.id.0)?.is_none_or(|p| p == post);
+            // (without a branch checked out there is no other place)
+            if !free && git::checked_out(dir).is_ok() {
+                return Ok(None);
+            }
+            if free {
+                if tx.works_there(project.id.0)? != Some(post) {
+                    tx.set_dirty_start(post, &dirty)?;
+                }
+                tx.set_works_there(post, true)?;
+            }
+            did(tx).map(Some)
+        })?;
+        if let Some(did) = own {
+            return Ok(did);
+        }
+        self.whole(store, dir, &there, &word(&project.name))?;
+        store.write(did)
+    }
+
+    /// The post's branch and folder, made when they are first needed.
     fn whole(&self, store: &Store, dir: &Path, post: &Post, word: &str) -> Result<Whole, Error> {
         let known = store.write(|tx| tx.whole(post.id.0))?;
         if let Some(whole) = known.as_ref().filter(|w| w.folder.is_some()) {
@@ -287,9 +440,8 @@ impl Pieces {
             let project = tx.project(post.project.0)?.map(|p| p.name).unwrap_or_default();
             Ok((post, project))
         })?;
-        let word: String = project.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(24).collect();
-        let word = if word.is_empty() { "project" } else { &word };
-        let (n, into) = (post.n, self.whole(store, dir, &post, word)?.branch);
+        let word = word(&project);
+        let (n, into) = (post.n, self.whole(store, dir, &post, &word)?.branch);
         for more in 1.. {
             let tail = if more == 1 { String::new() } else { format!("-{more}") };
             let branch = format!("post-{n}/{}{tail}", piece.id.0);
@@ -339,7 +491,38 @@ impl Pieces {
     fn measure(&self, store: &Store, tree: &Tree) -> anyhow::Result<()> {
         let top = self.top(tree.folder.as_deref()).filter(|t| t.exists());
         let changes = git::changes(Path::new(&tree.project), top.as_deref(), &tree.branch, &tree.into)?;
-        Ok(store.write(|tx| tx.set_changes(tree.work, changes))?)
+        Ok(store.write(|tx| tx.set_changes(tree.work, &changes))?)
+    }
+
+    /// The session ran a command that may have committed in the project's folder, or in its post's. Others commit there too, the
+    /// boss among them: a commit is the session's if it was made meanwhile and the command names it.
+    pub fn committed(&self, store: &Store, session: i64, ran: &Ran) -> anyhow::Result<()> {
+        let (project, whole) = store.write(|tx| -> anyhow::Result<_> {
+            let post = tx.session(session)?.map_or(Ok(None), |s| tx.post(s.post))?;
+            let whole = post.as_ref().map_or(Ok(None), |p| tx.whole(p.id.0))?;
+            Ok((post.map_or(Ok(None), |p| tx.project(p.project.0))?, whole))
+        })?;
+        let Some(project) = project else { return Ok(()) };
+        let own = whole.and_then(|w| self.top(w.folder.as_deref())).filter(|t| t.exists());
+        for dir in [Some(Path::new(&project.path)), own.as_deref()].into_iter().flatten() {
+            Self::committed_in(dir, store, session, ran)?;
+        }
+        Ok(())
+    }
+
+    fn committed_in(dir: &Path, store: &Store, session: i64, ran: &Ran) -> anyhow::Result<()> {
+        if git::checked_out(dir).is_err() {
+            return Ok(());
+        }
+        for commit in git::made(dir, ran.from.0.div_euclid(1000), ran.to.0.div_euclid(1000))? {
+            let named = !commit.subject.is_empty() && ran.command.contains(&commit.subject);
+            if !named && !commit.hash.get(..7).is_some_and(|h| ran.answer.contains(h)) {
+                continue;
+            }
+            let files = git::files_of(dir, &commit.hash)?;
+            store.write(|tx| tx.add_commit(session, &commit, &files))?;
+        }
+        Ok(())
     }
 
     /// Before a run about a piece: its folder is there.
@@ -410,6 +593,13 @@ impl Pieces {
         let project = self.project(&whole.project);
         let _only = lock(&project);
         let dir = Path::new(&whole.project);
+        if !dir.is_dir()
+            || store
+                .write(|tx| tx.whole(whole.post))?
+                .is_none_or(|now| now.project != whole.project || now.folder != whole.folder)
+        {
+            return Ok(());
+        }
         self.clear(dir, whole.folder.as_deref(), "Left when the post was solved")?;
         let there = git::has_branch(dir, &whole.branch)?;
         if there && !git::is_in(dir, &whole.branch, &whole.into)? {
@@ -425,6 +615,13 @@ impl Pieces {
         let project = self.project(&tree.project);
         let _only = lock(&project);
         let dir = Path::new(&tree.project);
+        if !dir.is_dir()
+            || store
+                .write(|tx| tx.tree(tree.work))?
+                .is_none_or(|now| now.project != tree.project || now.folder != tree.folder)
+        {
+            return Ok(());
+        }
         self.clear(dir, tree.folder.as_deref(), "Left when the piece ended")?;
         let empty = !tree.dropped && git::has_branch(dir, &tree.branch)? && git::is_in(dir, &tree.branch, &tree.into)?;
         if empty {
@@ -474,6 +671,8 @@ mod tests {
         if inside.is_some() {
             sh(&top, &["init", "-q", "-b", "main"]);
             sh(&top, &["config", "core.autocrlf", "false"]);
+            sh(&top, &["config", "user.name", "t"]);
+            sh(&top, &["config", "user.email", "t@example.invalid"]);
             commit(&dir, "a.txt", "one\ntwo\nthree\n");
         }
         let store = Store::memory();
@@ -492,9 +691,12 @@ mod tests {
         fn does(&self, who: Who, act: Act) -> Result<Id, Refused> {
             let request = Request { key: random(), act };
             let did = match request.act {
-                Act::Branch { .. } | Act::Done { .. } | Act::Merge { .. } | Act::Solve { .. } => {
-                    self.pieces.act(&self.store, who, &request)
-                }
+                Act::Move { .. }
+                | Act::Branch { .. }
+                | Act::Place { .. }
+                | Act::Done { .. }
+                | Act::Merge { .. }
+                | Act::Solve { .. } => self.pieces.act(&self.store, who, &request),
                 _ => flow::act(&self.store, who, &request),
             };
             match did {
@@ -562,6 +764,61 @@ mod tests {
     }
 
     #[test]
+    fn moving_a_repository_reconnects_the_whole_post_and_its_dirty_piece() {
+        let b = bench(Some("app"));
+        let (work, owner) = b.piece("kai");
+        b.does(owner, Act::Branch { work }).unwrap();
+        let folder = b.folder(work);
+        commit(&folder, "committed", "first");
+        std::fs::write(folder.join("unfinished"), "second").unwrap();
+        sh(&folder, &["add", "unfinished"]);
+        std::fs::write(folder.join("unfinished"), "third").unwrap();
+        let before = sh(&folder, &["status", "--porcelain"]);
+        let moved = b._temp.path().join("renamed");
+        std::fs::rename(b.dir.parent().unwrap(), &moved).unwrap();
+        let project = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let relocate = |who, path: &Path| b.does(who, Act::Move { project, path: path.to_string_lossy().into_owned() });
+        assert_eq!(relocate(owner, &moved).unwrap_err().code, Refusal::NotAllowed);
+        let other = b._temp.path().join("other");
+        std::fs::create_dir_all(other.join("app")).unwrap();
+        sh(&other, &["init", "-q", "-b", "main"]);
+        assert_eq!(relocate(Who::Boss, &other.join("app")).unwrap_err().code, Refusal::Conflict);
+        assert_eq!(relocate(Who::Boss, &moved).unwrap_err().code, Refusal::Conflict);
+        assert_eq!(relocate(Who::Boss, &moved.join("app")).unwrap(), project);
+        assert_eq!(sh(&folder, &["status", "--porcelain"]), before);
+        assert_eq!(std::fs::read_to_string(folder.join("unfinished")).unwrap(), "third");
+        assert_eq!(sh(&folder, &["show", ":app/unfinished"]), "second");
+        commit(&folder, "unfinished", "done");
+        b.done(work, owner).unwrap();
+        b.solve().unwrap();
+        assert_eq!(std::fs::read_to_string(moved.join("app/committed")).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(moved.join("app/unfinished")).unwrap(), "done");
+    }
+
+    #[test]
+    fn a_project_put_back_as_another_folder_is_still_the_project() {
+        let b = bench(Some(""));
+        let id = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let missing = || {
+            b.store.write(|tx| tx.refresh_folders()).unwrap();
+            b.store.write(|tx| tx.project(id.0)).unwrap().unwrap().missing
+        };
+        let old = b._temp.path().join("old");
+        std::fs::rename(&b.dir, &old).unwrap();
+        assert!(missing());
+        // cloned again: it has the project's history
+        sh(b._temp.path(), &["clone", "-q", &old.to_string_lossy(), &b.dir.to_string_lossy()]);
+        assert!(!missing());
+        // something without it, until the boss says that this is the project
+        let clone = b._temp.path().join("clone");
+        std::fs::rename(&b.dir, &clone).unwrap();
+        std::fs::create_dir(&b.dir).unwrap();
+        assert!(missing());
+        b.does(Who::Boss, Act::Move { project: id, path: b.dir.to_string_lossy().into_owned() }).unwrap();
+        assert!(!missing());
+    }
+
+    #[test]
     fn two_branches_go_in_beside_what_the_boss_has_not_committed() {
         let b = bench(Some(""));
         let ((one, kai), (two, rex)) = (b.piece("kai"), b.piece("rex"));
@@ -584,8 +841,10 @@ mod tests {
         b.done(two, rex).unwrap();
         let branch = b.row(two).branch.unwrap();
         assert_eq!((branch.into.as_str(), branch.files, branch.added, branch.removed), ("post-1/all", 1, 1, 1));
+        assert_eq!(branch.paths, ["a.txt"]);
         let w = b.row(one);
         assert_eq!((w.state, w.result.as_deref()), (WorkState::Done, Some("It works")));
+        assert!(w.done_at.is_some() && !w.dropped);
 
         // together, and not in the project's folder, where the boss is at something else
         let whole = b.whole();
@@ -609,9 +868,89 @@ mod tests {
         assert!(!of_kai.exists() && !of_rex.exists());
         let branch = b.row(one).branch.unwrap();
         assert!(branch.merged && branch.folder.is_none());
+        assert_eq!(branch.paths, ["b.txt"], "its names outlive the branch");
         b.tidy();
         assert!(!whole.exists());
         assert_eq!(sh(&b.dir, &["branch", "--list", "--format=%(refname:short)"]), "main");
+    }
+
+    #[tokio::test]
+    async fn changes_survive_both_merges_and_include_the_working_copy() {
+        use crate::changes::{Answer, Query, Read, prepare};
+        let b = bench(Some("nested"));
+        let (work, owner) = b.piece("kai");
+        b.does(owner, Act::Branch { work }).unwrap();
+        let folder = b.folder(work);
+        let get = |piece: bool, path: Option<&str>, side: Option<&str>, read| {
+            let query = Query {
+                post: (!piece).then_some(b.post.0),
+                work: piece.then_some(work.0),
+                path: path.map(String::from),
+                side: side.map(String::from),
+            };
+            prepare(&b.store, None, query, read)
+        };
+        let patch = |piece, path| {
+            let Answer::Patch(p) = get(piece, Some(path), None, Read::Patch).unwrap() else { panic!() };
+            p
+        };
+        let list = |piece| {
+            let Answer::List(l) = get(piece, None, None, Read::List).unwrap() else { panic!() };
+            l
+        };
+        let img = "nested/new [1].png";
+        let bytes = b"image\0bytes";
+        std::fs::write(folder.join("new [1].png"), bytes).unwrap();
+        std::fs::write(folder.join("a.txt"), "one\nTWO\nthree\n").unwrap();
+        std::fs::write(folder.join("big"), "x".repeat(400_000)).unwrap();
+        assert!(patch(true, "nested/big").cut);
+        std::fs::remove_file(folder.join("big")).unwrap();
+        let files = list(true);
+        assert_eq!(files.total, 2);
+        assert_eq!(files.files[0].kind, ChangeKind::Changed);
+        assert_eq!((files.files[0].added, files.files[0].removed), (1, 1));
+        assert_eq!(files.files[1].r#type, ChangeType::Image);
+        assert_eq!(list(false), files);
+        assert_eq!(patch(true, img).patch, "");
+        let text = patch(true, "nested/a.txt");
+        assert!(text.patch.starts_with("@@") && text.patch.contains("-two\n+TWO") && !text.cut);
+        assert!(
+            matches!(get(true,Some(img),Some("old"),Read::Image),Err(Error::Refused(r)) if r.code==Refusal::NotFound)
+        );
+        let Answer::Image(mut cmd, mime) = get(true, Some(img), Some("new"), Read::Image).unwrap() else { panic!() };
+        assert_eq!(mime, "image/png");
+        assert_eq!(cmd.output().await.unwrap().stdout, bytes);
+        assert_eq!(sh(&folder, &["diff", "--cached", "--name-only"]), "");
+        commit(&folder, "a.txt", "one\nTWO\nthree\n");
+        b.done(work, owner).unwrap();
+        commit(&b.whole(), "moderator.txt", "also mine\n");
+        b.solve().unwrap();
+        b.end_runs();
+        b.tidy();
+        b.tidy();
+        assert!(!folder.exists());
+        assert_eq!(list(true), files);
+        assert_eq!(list(false).total, 3);
+        assert_eq!(patch(true, "nested/a.txt"), text);
+        assert!(patch(false, "nested/moderator.txt").patch.contains("+also mine"));
+        let Answer::Image(mut cmd, _) = get(false, Some(img), Some("new"), Read::Image).unwrap() else { panic!() };
+        assert_eq!(cmd.output().await.unwrap().stdout, bytes);
+    }
+
+    #[test]
+    fn changes_count_files_beyond_the_list_limit() {
+        use crate::changes::{Answer, Query, Read, prepare};
+        let b = bench(Some(""));
+        let (work, owner) = b.piece("kai");
+        b.does(owner, Act::Branch { work }).unwrap();
+        let folder = b.folder(work);
+        for i in 0..2001 {
+            std::fs::write(folder.join(format!("{i:04}.txt")), "line").unwrap();
+        }
+        let query = Query { post: None, work: Some(work.0), path: None, side: None };
+        let Answer::List(list) = prepare(&b.store, None, query, Read::List).unwrap() else { panic!() };
+        assert_eq!((list.total, list.files.len()), (2001, 2000));
+        assert_eq!(list.files[1999].path, "1999.txt");
     }
 
     #[test]
@@ -694,7 +1033,7 @@ mod tests {
         b.tidy();
         assert!(!folder.exists());
         let branch = b.row(work).branch.unwrap();
-        assert!(!branch.merged && branch.folder.is_none());
+        assert!(!branch.merged && branch.folder.is_none() && b.row(work).dropped);
         assert_eq!(sh(&b.dir, &["show", &format!("{}:half.txt", branch.name)]), "half");
     }
 
@@ -725,6 +1064,133 @@ mod tests {
         b.tidy();
         b.tidy();
         assert_eq!(std::fs::read_dir(&b.pieces.folder).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn what_a_member_commits_in_the_projects_folder_is_told_from_the_rest() {
+        let b = bench(Some("apps/web"));
+        let Who::Session(vic) = b.moderator else { panic!() };
+        let ran = |command: &str, answer: &str| Ran {
+            command: command.into(),
+            answer: answer.into(),
+            from: Ms(0),
+            to: Ms(i64::MAX),
+        };
+        let tell = |ran: &Ran| b.pieces.committed(&b.store, vic, ran).unwrap();
+        let changed = || {
+            let rows = b.store.sync(&Watch { post: Some(b.post), ..Watch::default() }).unwrap().rows;
+            let its = rows.session.into_iter().find(|s| s.id.0 == vic).unwrap().changed;
+            its.into_iter().map(|c| c.path).collect::<Vec<_>>()
+        };
+        // (each is committed with its file's name as the message)
+        commit(&b.dir, "名字 1.txt", "vic's");
+        commit(&b.dir, "boss.txt", "the boss's, meanwhile");
+        tell(&ran("git commit -m '名字 1.txt'", ""));
+        assert_eq!(changed(), ["apps/web/名字 1.txt"]);
+        // a message that is not in the command: the answer names the commit
+        commit(&b.dir, "b.txt", "vic's");
+        let hash = sh(&b.dir, &["rev-parse", "HEAD"]);
+        tell(&ran("git commit -F message", &format!("[main {}] b.txt", &hash[..7])));
+        tell(&ran("git commit -F message", &format!("[main {}] b.txt", &hash[..7])));
+        let mut both = changed();
+        both.sort();
+        assert_eq!(both, ["apps/web/b.txt", "apps/web/名字 1.txt"]);
+        // nothing of another time
+        commit(&b.dir, "late.txt", "x");
+        tell(&Ran { to: Ms(1000), ..ran("git commit -m late.txt", "") });
+        // the boss's commit written anew has the boss's file in it
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+        let amend = |message: &str| sh(&b.dir, &[&id[..], &["commit", "-q", "--amend", "-m", message]].concat());
+        amend("anew");
+        tell(&ran("git commit --amend -m anew", ""));
+        assert_eq!(changed().len(), 2);
+        // its own does not
+        commit(&b.dir, "c.txt", "vic's");
+        tell(&ran("git commit -m c.txt", ""));
+        std::fs::write(b.dir.join("d.txt"), "vic's").unwrap();
+        sh(&b.dir, &["add", "-A"]);
+        amend("c and d");
+        tell(&ran("git commit --amend -m 'c and d'", ""));
+        let mut all = changed();
+        all.sort();
+        assert_eq!(all, ["apps/web/b.txt", "apps/web/c.txt", "apps/web/d.txt", "apps/web/名字 1.txt"]);
+        use crate::changes::{Answer, Query, Read, prepare};
+        let query = || Query { post: Some(b.post.0), work: None, path: None, side: None };
+        let Answer::List(list) = prepare(&b.store, None, query(), Read::List).unwrap() else { panic!() };
+        assert_eq!(list.files.iter().map(|f| &f.path).collect::<Vec<_>>(), all.iter().collect::<Vec<_>>());
+        std::fs::write(b.dir.join("was-dirty"), "already here").unwrap();
+        b.does(b.moderator, Act::Place { post: b.post }).unwrap();
+        std::fs::write(b.dir.join("live"), "new").unwrap();
+        let Answer::List(list) = prepare(&b.store, None, query(), Read::List).unwrap() else { panic!() };
+        assert!(list.files.iter().any(|f| f.path == "apps/web/live"));
+        assert!(list.files.iter().all(|f| !f.path.ends_with("was-dirty")));
+
+        // without git there is nothing to tell
+        let plain = bench(None);
+        let Who::Session(vic) = plain.moderator else { panic!() };
+        plain.pieces.committed(&plain.store, vic, &ran("git commit -m x", "")).unwrap();
+    }
+
+    #[test]
+    fn posts_at_work_at_once_do_not_get_into_each_others_way() {
+        let b = bench(Some(""));
+        let project = b.store.write(|tx| tx.post(b.post.0)).unwrap().unwrap().project;
+        let others = b.does(Who::Boss, Act::Post { project, body: "And this".into(), origin: None }).unwrap();
+        let given = schedule::start(&b.store, 9).unwrap();
+        let two = &given.iter().find(|g| g.session.post == others.0).unwrap();
+        let (session, turn, two) = (two.session.id, two.turn, Who::Session(two.session.id));
+        let row = |post: Id| b.store.write(|tx| tx.post(post.0)).unwrap().unwrap();
+        let own = || b.store.write(|tx| tx.whole(others.0)).unwrap().and_then(|w| w.folder).map(PathBuf::from);
+        let solve =
+            |who, post| b.does(who, Act::Solve { post, result: "Done".into(), title: None, section: None, body: None });
+
+        // the first has the project's folder, also when it asks again; the second gets one of its own
+        for _ in 0..2 {
+            b.does(b.moderator, Act::Place { post: b.post }).unwrap();
+            assert!(b.store.write(|tx| tx.whole(b.post.0)).unwrap().is_none());
+            b.does(two, Act::Place { post: others }).unwrap();
+        }
+        assert_eq!(b.does(two, Act::Place { post: b.post }).unwrap_err().code, Refusal::NotAllowed);
+        std::fs::write(b.dir.join("a.txt"), "half").unwrap();
+        commit(&own().unwrap(), "a.txt", "one\ntwo\nthree\nfour\n");
+
+        // the same file: the second waits, and nobody asks the boss
+        let refused = solve(two, others).unwrap_err();
+        assert!(refused.code == Refusal::Conflict && refused.message.contains("#1"), "{}", refused.message);
+        flow::end(&b.store, session, turn, None).unwrap();
+        assert_eq!((row(others).state, row(others).waits_for), (PostState::Doing, Some(b.post)));
+        assert_eq!(row(b.post).waits_for, None);
+        assert!(schedule::start(&b.store, 9).unwrap().is_empty());
+
+        // once the first is through, it is woken and its work goes in
+        std::fs::write(b.dir.join("a.txt"), "zero\none\ntwo\nthree\n").unwrap();
+        sh(&b.dir, &["commit", "-qam", "first"]);
+        solve(b.moderator, b.post).unwrap();
+        assert_eq!(row(others).waits_for, None);
+        let given = schedule::start(&b.store, 9).unwrap();
+        assert_eq!((given.len(), given[0].session.id, given[0].wakes[0].why), (1, session, crate::store::Why::Free));
+        solve(two, others).unwrap();
+        assert_eq!(std::fs::read_to_string(b.dir.join("a.txt")).unwrap(), "zero\none\ntwo\nthree\nfour\n");
+        flow::end(&b.store, session, given[0].turn, None).unwrap();
+        b.pieces.tidy(&b.store, &b.pieces.untidy(&b.store).unwrap());
+        assert!(own().is_none());
+
+        // solved is solved: the folder is free for the next
+        b.does(Who::Boss, Act::Say { post: others, parent: None, body: "More".into() }).unwrap();
+        b.does(two, Act::Place { post: others }).unwrap();
+        assert!(own().is_none());
+    }
+
+    #[test]
+    fn what_is_in_the_way_and_is_nobodys_comes_to_the_moderator() {
+        let b = bench(Some(""));
+        let (work, kai) = b.piece("kai");
+        b.does(kai, Act::Branch { work }).unwrap();
+        commit(&b.folder(work), "a.txt", "one\n");
+        b.done(work, kai).unwrap();
+        std::fs::write(b.dir.join("a.txt"), "the boss's").unwrap();
+        assert_eq!(b.solve().unwrap_err().code, Refusal::Conflict);
+        assert!(!b.store.write(|tx| tx.waiting_posts(1)).unwrap().iter().any(|p| p.id == b.post));
     }
 
     #[test]

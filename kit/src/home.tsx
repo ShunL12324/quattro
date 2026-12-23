@@ -15,8 +15,14 @@ export function Home(p: { writer: ReactNode; children: ReactNode }) {
   );
 }
 
-/** Posts of one state. `asking` wait for the boss, `done` is quieter. */
-export function PostGroup(p: { title: string; count: number; tone: Tone; children: ReactNode; more?: ReactNode }) {
+/** Posts of one state, or with something new. `asking` wait for the boss, `done` is quieter. */
+export function PostGroup(p: {
+  title: string;
+  count: number;
+  tone: Tone | "news";
+  children: ReactNode;
+  more?: ReactNode;
+}) {
   return (
     <section data-tone={p.tone}>
       <h3>
@@ -44,6 +50,8 @@ export function PostRow(p: {
   tone: Tone;
   /** Something for the boss came since they last looked. */
   news?: boolean;
+  /** How many comments are new, in words; left out when none is. */
+  fresh?: string;
   /** Not at the core yet. */
   pending?: boolean;
   onOpen: () => void;
@@ -60,9 +68,12 @@ export function PostRow(p: {
     >
       <Avatar face={p.face} size={36} />
       <span className="post-summary">
-        <b className="clip" title={p.title}>
-          {p.title}
-        </b>
+        <span className="post-title">
+          <b className="clip" title={p.title}>
+            {p.title}
+          </b>
+          {p.fresh && <small>{p.fresh}</small>}
+        </span>
         <span className="post-line">
           {p.by && (
             <em className="clip" title={p.by}>

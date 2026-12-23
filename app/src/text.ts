@@ -16,6 +16,28 @@ export interface Text {
     members: string;
     settings: string;
   };
+  menu: {
+    file: string;
+    edit: string;
+    view: string;
+    window: string;
+    help: string;
+    about: string;
+    services: string;
+    hide: string;
+    hideOthers: string;
+    quit: string;
+    newPost: string;
+    back: string;
+    undo: string;
+    redo: string;
+    cut: string;
+    copy: string;
+    paste: string;
+    selectAll: string;
+    fullscreen: string;
+    closeWindow: string;
+  };
   window: {
     minimize: string;
     maximize: string;
@@ -31,6 +53,7 @@ export interface Text {
   empty: {
     noProjects: string;
     addProject: string;
+    folderPath: string;
     noPosts: string;
     postNotFound: string;
     backToHome: string;
@@ -41,6 +64,10 @@ export interface Text {
     asking: string;
     doing: string;
     done: string;
+    /** The group of posts with something new. */
+    news: string;
+    /** On a row: how many comments are new. */
+    fresh: (count: number) => string;
     more: (count: number) => string;
     pending: string;
     searchPlaceholder: string;
@@ -95,6 +122,31 @@ export interface Text {
     closeImage: string;
     meta: (n: number, time: string, section?: string | null) => string;
   };
+  /** What happened in a post while the boss was away. */
+  away: {
+    title: string;
+    fold: string;
+    unfold: string;
+    asks: string;
+    stopped: string;
+    solved: string;
+    joined: string;
+    did: (title: string) => string;
+    toMerge: (title: string) => string;
+    dropped: (title: string) => string;
+    committed: string;
+    moreFiles: (count: number) => string;
+    said: (count: number) => string;
+    names: (names: readonly string[]) => string;
+  };
+  usage: {
+    title: string;
+    total: (amount: string) => string;
+    reread: (amount: string) => string;
+    amount: (tokens: number) => string;
+    share: (share: number) => string;
+    parts: (read: string, wrote: string, reread: string) => string;
+  };
   notify: {
     asking: string;
     halted: string;
@@ -109,6 +161,40 @@ export interface Text {
     replyPlaceholder: string;
     stopped: string;
     stoppedNote: string;
+  };
+  changes: {
+    title: string;
+    openPost: string;
+    openWork: (title: string) => string;
+    close: string;
+    refresh: string;
+    filesToggle: string;
+    filterPlaceholder: string;
+    noMatches: string;
+    empty: string;
+    loading: string;
+    gone: string;
+    loadFailed: string;
+    binary: string;
+    noDiff: string;
+    cut: string;
+    moreFiles: (left: number) => string;
+    truncatedList: (shown: number, total: number) => string;
+    moreLines: (left: number) => string;
+    showAllLines: (count: number) => string;
+    layout: string;
+    unified: string;
+    split: string;
+    kind: Record<"added" | "changed" | "removed", string>;
+    typeTag: { image: string; binary: string };
+    image: {
+      before: string;
+      after: string;
+      added: string;
+      removed: string;
+      missing: string;
+      loading: string;
+    };
   };
   members: {
     title: string;
@@ -140,11 +226,37 @@ export interface Text {
     themes: Record<"system" | "light" | "dark", string>;
     notify: string;
     notifyNote: string;
+    notifyBlocked: string;
     engines: string;
     ready: string;
+    core: string;
+    version: string;
+    running: string;
+    formatFor: (ms: number) => string;
+    home: string;
+    working: string;
+    people: (n: number) => string;
+    stop: string;
+    stopNote: string;
+    stopTitle: string;
+    stopWorking: (n: number) => string;
+    stopIdle: string;
+    cancel: string;
+    stopping: string;
+    stopped: string;
+    stoppedNote: string;
+    start: string;
+  };
+  /** A project whose folder cannot be found (`Project.missing`). */
+  folder: {
+    missing: string;
+    missingAt: (path: string) => string;
+    choose: string;
+    /** Why the core refused the chosen folder, from its English `message`; what is not known stays as it is. */
+    refused: (message: string) => string;
   };
   /** A post that nobody goes on with. */
-  stop: { stopped: string; quota: string; because: (why: string) => string; later: string };
+  stop: { stopped: string; quota: string; missing: string; because: (why: string) => string; later: string };
   /** A post in progress waiting to try again by itself (`retry_at`). */
   retry: {
     away: (when: string) => string;
@@ -152,7 +264,9 @@ export interface Text {
     now: string;
     formatWhen: (ms: Ms, now?: Ms) => string;
   };
-  refusal: Record<Refusal, string>;
+  /** A post whose work goes in once another is through with the project's folder (`waits_for`). */
+  waits: { line: (n: number) => string; open: (n: number) => string };
+  refusal: Record<Refusal | "gone", string>;
   /** It was not refused: it did not come to the core. */
   unreachable: string;
   /** Localizes default English section names (`Feature`, `Issue`, `Design`, `Discussion`, `Question`). */
@@ -183,6 +297,8 @@ function detectLocale(): Locale {
   return lang.startsWith("zh") ? "zh" : "en";
 }
 
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlder = false): string {
   const d = new Date(ms);
   const t = new Date(now);
@@ -210,8 +326,8 @@ function formatTimeFor(locale: Locale, ms: Ms, now = Date.now(), withClockOnOlde
         ? `${m}月${day}日`
         : `${d.getFullYear()}年${m}月${day}日`
       : sameYear
-        ? `${m}/${day}`
-        : `${d.getFullYear()}/${m}/${day}`;
+        ? `${MONTHS_EN[m - 1]} ${day}`
+        : `${MONTHS_EN[m - 1]} ${day}, ${d.getFullYear()}`;
   return withClockOnOlder ? `${date} ${clock}` : date;
 }
 
@@ -240,6 +356,20 @@ function formatRetryWhenFor(locale: Locale, ms: Ms, now = Date.now()): string {
   return `on ${date} at ${clock}`;
 }
 
+/** How long something has been going on, in its two largest units. */
+function formatSpanFor(locale: Locale, ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const [d, h, m] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60];
+  if (locale === "zh") {
+    if (d) return h ? `${d} 天 ${h} 小时` : `${d} 天`;
+    if (h) return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
+    return m ? `${m} 分钟` : "不到 1 分钟";
+  }
+  if (d) return h ? `${d} d ${h} h` : `${d} d`;
+  if (h) return m ? `${h} h ${m} min` : `${h} h`;
+  return m ? `${m} min` : "less than a minute";
+}
+
 function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: Record<WorkState, string>): string {
   if (stages.length === 0) return locale === "zh" ? "暂无进度" : "No work yet";
   const counts: Record<WorkState, number> = { waiting: 0, asking: 0, doing: 0, review: 0, done: 0 };
@@ -259,6 +389,34 @@ function formatBeadsLabel(locale: Locale, stages: readonly WorkState[], labels: 
     : `${stages.length} ${stages.length === 1 ? "piece" : "pieces"}: ${parts.join(", ")}`;
 }
 
+/** A count as people say it: 3200, 12.3 万, 1.2 亿; 3.2K, 1.2M. */
+function formatAmount(locale: Locale, count: number): string {
+  const steps: ReadonlyArray<readonly [number, string]> =
+    locale === "zh"
+      ? [
+          [1e8, " 亿"],
+          [1e4, " 万"],
+        ]
+      : [
+          [1e9, "B"],
+          [1e6, "M"],
+          [1e3, "K"],
+        ];
+  for (const [step, unit] of steps) {
+    // (what rounds up to the step is said in it)
+    if (count >= step * 0.9995) {
+      const n = count / step;
+      return `${n >= 99.95 ? Math.round(n) : Math.round(n * 10) / 10}${unit}`;
+    }
+  }
+  return String(count);
+}
+
+function formatShare(share: number): string {
+  const percent = Math.round(share * 100);
+  return percent === 0 && share > 0 ? "<1%" : `${percent}%`;
+}
+
 const WORK_STAGE_ZH: Record<WorkState, string> = {
   waiting: "等待",
   asking: "等你",
@@ -271,7 +429,7 @@ const WORK_STAGE_EN: Record<WorkState, string> = {
   waiting: "Waiting",
   asking: "Waiting for you",
   doing: "In progress",
-  review: "In review",
+  review: "Ready to merge",
   done: "Done",
 };
 
@@ -283,11 +441,19 @@ const POST_STATE_ZH: Record<PostState, string> = {
 };
 
 const POST_STATE_EN: Record<PostState, string> = {
-  asking: "Waiting",
+  asking: "Waiting for you",
   halted: "Stopped",
   doing: "In progress",
   done: "Solved",
 };
+
+const FOLDER_REFUSED_ZH: [begins: string, zh: string][] = [
+  ["there is no folder", "找不到这个文件夹"],
+  ["another project already uses this folder", "另一个项目已经在用这个文件夹"],
+  ["the original project folder is still present", "原来的文件夹还在"],
+  ["choose the original project folder", "这不是原来的项目，请选它挪过去的位置"],
+  ["cannot reconnect the project's work", "做到一半的改动接不上这个文件夹，请选原来那个项目挪过去的位置"],
+];
 
 const ZH: Text = {
   locale: "zh",
@@ -300,6 +466,28 @@ const ZH: Text = {
     emptyProjects: "还没有项目",
     members: "成员",
     settings: "设置",
+  },
+  menu: {
+    file: "文件",
+    edit: "编辑",
+    view: "显示",
+    window: "窗口",
+    help: "帮助",
+    about: "关于 Quattro Next",
+    services: "服务",
+    hide: "隐藏 Quattro Next",
+    hideOthers: "隐藏其他应用",
+    quit: "退出 Quattro Next",
+    newPost: "发帖",
+    back: "返回",
+    undo: "撤销",
+    redo: "重做",
+    cut: "剪切",
+    copy: "复制",
+    paste: "粘贴",
+    selectAll: "全选",
+    fullscreen: "切换全屏",
+    closeWindow: "关闭窗口",
   },
   window: {
     minimize: "最小化",
@@ -316,6 +504,7 @@ const ZH: Text = {
   empty: {
     noProjects: "选择一个项目文件夹即可开始。",
     addProject: "选择项目文件夹",
+    folderPath: "项目文件夹路径",
     noPosts: "还没有帖子，在上方写一句话开始吧。",
     postNotFound: "找不到这个帖子。",
     backToHome: "返回首页",
@@ -326,9 +515,11 @@ const ZH: Text = {
     asking: "等你",
     doing: "进行中",
     done: "已解决",
+    news: "有新的",
+    fresh: (count) => `${count} 条新的`,
     more: (count) => `还有 ${count} 条`,
     pending: "发送中…",
-    searchPlaceholder: "搜索帖子和评论",
+    searchPlaceholder: "搜索，@名字 只看某人说的",
     searching: "搜索中…",
     noHits: "没有找到相关内容",
   },
@@ -379,6 +570,30 @@ const ZH: Text = {
     closeImage: "关闭大图",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("zh", section)} · ${time}` : `#${n} · ${time}`),
   },
+  away: {
+    title: "你不在的时候",
+    fold: "收起",
+    unfold: "展开",
+    asks: "等你回答",
+    stopped: "停下了，等你",
+    solved: "解决了这个帖子",
+    joined: "把这个帖子并入了另一帖",
+    did: (title) => `做完了「${title}」`,
+    toMerge: (title) => `做完了「${title}」，等合并`,
+    dropped: (title) => `「${title}」不做了`,
+    committed: "直接改了文件",
+    moreFiles: (count) => `还有 ${count} 个文件`,
+    said: (count) => `${count} 条新回复`,
+    names: (names) => names.join("、"),
+  },
+  usage: {
+    title: "用量",
+    total: (amount) => `一共 ${amount} token`,
+    reread: (amount) => `反复读旧内容的 ${amount} 没算进去，那部分便宜得多`,
+    amount: (tokens) => formatAmount("zh", tokens),
+    share: formatShare,
+    parts: (read, wrote, reread) => `新读 ${read} · 写出 ${wrote} · 另外反复读旧内容 ${reread}`,
+  },
   notify: {
     asking: "等你回答",
     halted: "已停下",
@@ -396,6 +611,40 @@ const ZH: Text = {
     replyPlaceholder: "回复这件事",
     stopped: "已停下",
     stoppedNote: "这件事已停下，点继续或回复即可恢复",
+  },
+  changes: {
+    title: "改动",
+    openPost: "查看全部改动",
+    openWork: (title) => `查看「${title}」的改动`,
+    close: "关闭",
+    refresh: "刷新",
+    filesToggle: "文件列表",
+    filterPlaceholder: "筛选文件",
+    noMatches: "没有匹配的文件",
+    empty: "还没有改动",
+    loading: "正在读取…",
+    gone: "这些改动已经找不到了",
+    loadFailed: "读取改动失败",
+    binary: "二进制文件，无法按行查看",
+    noDiff: "没有行改动",
+    cut: "改动太大，只显示开头部分",
+    moreFiles: (left) => `再显示更多（还剩 ${left} 个）`,
+    truncatedList: (shown, total) => `只列出前 ${shown} 个，共 ${total} 个文件`,
+    moreLines: (left) => `再显示更多（还剩 ${left} 行）`,
+    showAllLines: (count) => `显示全部 ${count} 行`,
+    layout: "显示方式",
+    unified: "统一",
+    split: "并排",
+    kind: { added: "新增", changed: "修改", removed: "删除" },
+    typeTag: { image: "图片", binary: "二进制" },
+    image: {
+      before: "改前",
+      after: "改后",
+      added: "新增",
+      removed: "已删除",
+      missing: "无法显示图片",
+      loading: "正在加载图片…",
+    },
   },
   members: {
     title: "成员",
@@ -427,12 +676,37 @@ const ZH: Text = {
     themes: { system: "跟随系统", light: "浅色", dark: "深色" },
     notify: "通知",
     notifyNote: "帖子等你、停下或做完时提醒",
+    notifyBlocked: "Mac 没有允许 Quattro Next 发通知。请到“系统设置”的“通知”里允许",
     engines: "引擎",
     ready: "可用",
+    core: "后台",
+    version: "版本",
+    running: "已运行",
+    formatFor: (ms) => formatSpanFor("zh", ms),
+    home: "数据文件夹",
+    working: "正在干活",
+    people: (n) => (n ? `${n} 人` : "没有人"),
+    stop: "停掉后台",
+    stopNote: "所有成员都会停下；重新启动后接着做",
+    stopTitle: "停掉后台？",
+    stopWorking: (n) => `${n} 人正在干活，会停在手上这一步，重新启动后自动接着做。停着的时候没有通知。`,
+    stopIdle: "现在没有人干活。停着的时候帖子不会有进展，也没有通知。",
+    cancel: "取消",
+    stopping: "正在停…",
+    stopped: "后台已停",
+    stoppedNote: "点启动或重新打开 Quattro，就接着做",
+    start: "启动",
+  },
+  folder: {
+    missing: "文件夹不见了",
+    missingAt: (path) => `文件夹不见了：${path}`,
+    choose: "重新选文件夹",
+    refused: (message) => FOLDER_REFUSED_ZH.find(([begins]) => message.startsWith(begins))?.[1] ?? message,
   },
   stop: {
     stopped: "停下了，你说句话就继续",
     quota: "额度已用完",
+    missing: "文件夹不见了",
     because: (why) => `已停下 · ${why}`,
     later: "额度恢复后可以继续",
   },
@@ -442,12 +716,14 @@ const ZH: Text = {
     now: "现在就试",
     formatWhen: (ms, now) => formatRetryWhenFor("zh", ms, now),
   },
+  waits: { line: (n) => `等 #${n} 用完项目文件夹`, open: (n) => `打开 #${n}` },
   refusal: {
     invalid: "内容无效，请检查后重试。",
     unknown: "连接凭证无效，请重新连接。",
     not_allowed: "当前没有执行此操作的权限。",
     not_found: "目标对象不存在或已被移除。",
     conflict: "现在还不能这样做。",
+    gone: "这些改动已经找不到了。",
   },
   unreachable: "没发出去：连不上后台，请再试一次。",
   sectionName: (section) => sectionNameFor("zh", section),
@@ -467,6 +743,28 @@ const EN: Text = {
     members: "Members",
     settings: "Settings",
   },
+  menu: {
+    file: "File",
+    edit: "Edit",
+    view: "View",
+    window: "Window",
+    help: "Help",
+    about: "About Quattro Next",
+    services: "Services",
+    hide: "Hide Quattro Next",
+    hideOthers: "Hide Others",
+    quit: "Quit Quattro Next",
+    newPost: "New Post",
+    back: "Back",
+    undo: "Undo",
+    redo: "Redo",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    selectAll: "Select All",
+    fullscreen: "Toggle Full Screen",
+    closeWindow: "Close Window",
+  },
   window: {
     minimize: "Minimize",
     maximize: "Maximize",
@@ -474,7 +772,7 @@ const EN: Text = {
     close: "Close window",
   },
   notice: {
-    connecting: "Connecting to core…",
+    connecting: "Connecting to the background service…",
     reconnecting: "Reconnecting…",
     coreFailed: "Could not start the background service",
     retry: "Retry",
@@ -482,19 +780,22 @@ const EN: Text = {
   empty: {
     noProjects: "Choose a project folder to get started.",
     addProject: "Choose project folder",
-    noPosts: "No posts yet. Ask something above to start.",
+    folderPath: "Project folder path",
+    noPosts: "No posts yet. Write something above to get started.",
     postNotFound: "This post could not be found.",
     backToHome: "Back to home",
   },
   home: {
-    askPlaceholder: "Say a line to start a post — the moderator titles it",
+    askPlaceholder: "Write something to start a post — the moderator will add a title",
     send: "Post",
     asking: "Waiting for you",
     doing: "In progress",
     done: "Solved",
+    news: "New",
+    fresh: (count) => `${count} new`,
     more: (count) => `${count} more`,
     pending: "Sending…",
-    searchPlaceholder: "Search posts and comments",
+    searchPlaceholder: "Search words or @name",
     searching: "Searching…",
     noHits: "Nothing found",
   },
@@ -502,31 +803,31 @@ const EN: Text = {
     back: "Posts",
     reply: "Reply",
     replyPlaceholder: "Reply here",
-    endPlaceholder: "Add a thought, or hand off something new",
+    endPlaceholder: "Add a thought, or ask for something new",
     send: "Send",
     retry: "Retry",
     pending: "Sending…",
     members: "In this post",
     working: "Working",
     queued: "Queued",
-    resting: "Resting",
-    halted: "Paused until you write",
+    resting: "Idle",
+    halted: "Stopped — send a message to continue.",
     failed: "Failed",
     failedWith: (reason) => `Failed: ${reason}`,
     solved: "Solved",
     noComments: "The moderator is reading this post.",
-    waits: "Waits for your answer",
-    moreReplies: (count) => `Show ${count} more replies`,
+    waits: "Waiting for your answer",
+    moreReplies: (count) => `Show ${count} more ${count === 1 ? "reply" : "replies"}`,
     progress: "Progress",
     changes: "Changes",
     state: POST_STATE_EN,
     joined: "Joined",
-    split: "Split off",
+    split: "Split into new post",
     splitPlaceholder: "Add a note (optional)",
     originWhy: "From",
     splitWhy: "Split off",
     joinedWhy: "Joined into",
-    joinedFromWhy: "Joined",
+    joinedFromWhy: "Joined from",
     related: "Related posts",
     best: "Recommended",
     picked: "Chosen",
@@ -538,12 +839,36 @@ const EN: Text = {
     join: "Join into another post",
     joinPlaceholder: "Search a post to join into",
     attachLabel: "Attach files",
-    removeLabel: "Remove attachment",
+    removeLabel: "Remove",
     uploading: "Uploading…",
     uploadFailed: "Upload failed",
     fileTooLarge: "File is larger than 100 MB",
     closeImage: "Close image",
     meta: (n, time, section) => (section ? `#${n} · ${sectionNameFor("en", section)} · ${time}` : `#${n} · ${time}`),
+  },
+  away: {
+    title: "While you were away",
+    fold: "Fold",
+    unfold: "Show",
+    asks: "waits for your answer",
+    stopped: "Stopped, waits for you",
+    solved: "solved this post",
+    joined: "joined this post into another",
+    did: (title) => `finished “${title}”`,
+    toMerge: (title) => `finished “${title}”, to be merged`,
+    dropped: (title) => `“${title}” was dropped`,
+    committed: "changed files directly",
+    moreFiles: (count) => (count === 1 ? "1 more file" : `${count} more files`),
+    said: (count) => (count === 1 ? "1 new reply" : `${count} new replies`),
+    names: (names) => names.join(", "),
+  },
+  usage: {
+    title: "Usage",
+    total: (amount) => `${amount} tokens in all`,
+    reread: (amount) => `Without ${amount} of earlier text read again, which costs far less`,
+    amount: (tokens) => formatAmount("en", tokens),
+    share: formatShare,
+    parts: (read, wrote, reread) => `${read} read · ${wrote} written · besides, ${reread} read again`,
   },
   notify: {
     asking: "Waiting for your answer",
@@ -553,7 +878,7 @@ const EN: Text = {
   work: {
     who: (owner, helpers, done) => {
       const base = done ? `Done by ${owner}` : owner;
-      return helpers.length ? `${base}, ${helpers.join(", ")} ${done ? "helped" : "helping"}` : base;
+      return helpers.length ? `${base} · ${helpers.join(", ")} ${done ? "helped" : "helping"}` : base;
     },
     stage: WORK_STAGE_EN,
     waitingFor: (titles) => (titles.length ? `Waiting on ${titles.join(", ")}` : "Waiting on earlier work"),
@@ -563,20 +888,56 @@ const EN: Text = {
     stopped: "Stopped",
     stoppedNote: "This piece is stopped. Resume or reply to continue",
   },
+  changes: {
+    title: "Changes",
+    openPost: "View all changes",
+    openWork: (title) => `View changes in “${title}”`,
+    close: "Close",
+    refresh: "Refresh",
+    filesToggle: "Files",
+    filterPlaceholder: "Filter files",
+    noMatches: "No matching files",
+    empty: "No changes yet",
+    loading: "Loading…",
+    gone: "These changes are no longer available",
+    loadFailed: "Could not load changes",
+    binary: "Binary file — line changes cannot be shown",
+    noDiff: "No changed lines",
+    cut: "This diff is too large; only the beginning is shown",
+    moreFiles: (left) => `Show more (${left} left)`,
+    truncatedList: (shown, total) => `Showing the first ${shown} of ${total} files`,
+    moreLines: (left) => `Show more (${left} lines left)`,
+    showAllLines: (count) => `Show all ${count} lines`,
+    layout: "Layout",
+    unified: "Unified",
+    split: "Split",
+    kind: { added: "Added", changed: "Changed", removed: "Removed" },
+    typeTag: { image: "Image", binary: "Binary" },
+    image: {
+      before: "Before",
+      after: "After",
+      added: "Added",
+      removed: "Removed",
+      missing: "Image unavailable",
+      loading: "Loading image…",
+    },
+  },
   members: {
     title: "Members",
-    empty: "No standing members yet. Moderators find their own helpers; add here who should always be around.",
+    empty:
+      "No standing members yet. Moderators find their own helpers; add anyone who should always stay on the project here.",
     add: "Add member",
     save: "Save",
     cancel: "Cancel",
-    change: (name) => `Change ${name}`,
+    change: (name) => `Edit ${name}`,
     name: "Name",
-    namePlaceholder: "lowercase, like mira",
-    nameRule: "Lowercase letters, digits and -, starting with a letter, not ending in -, up to 24.",
-    nameTaken: "Somebody has this name already.",
-    role: "For",
-    rolePlaceholder: "like desktop app, review",
-    roleNeeded: "Say what they are for: moderators go by it.",
+    namePlaceholder: "Lowercase, e.g. mira",
+    nameRule:
+      "Use lowercase letters, digits, and hyphens (-). Start with a letter, don't end with a hyphen, up to 24 characters.",
+    nameTaken: "This name is already taken.",
+    role: "Role",
+    rolePlaceholder: "e.g. desktop app, review",
+    roleNeeded: "Describe their role — moderators use it to assign work.",
     engine: "Engine",
     engineMissing: (engine, missing) => `${engine}: ${missing}`,
     listSeparator: "; ",
@@ -584,7 +945,7 @@ const EN: Text = {
     defaultModel: (model) => (model ? `Default (${model})` : "Default"),
     leave: "Remove from project",
     leaveTitle: (name) => `Remove ${name} from the project?`,
-    leaveNote: "Their work stops, what they said stays, and nobody can call them any more.",
+    leaveNote: "Their current work will stop, their comments will remain, and they can no longer be mentioned.",
   },
   settings: {
     title: "Settings",
@@ -592,15 +953,42 @@ const EN: Text = {
     theme: "Appearance",
     themes: { system: "System", light: "Light", dark: "Dark" },
     notify: "Notifications",
-    notifyNote: "When a post waits for you, stops or is done",
+    notifyNote: "When a post is waiting for you, stops, or is solved",
+    notifyBlocked:
+      "Your Mac does not allow Quattro Next to notify you. Allow it in System Settings, under Notifications",
     engines: "Engines",
     ready: "Ready",
+    core: "Background service",
+    version: "Version",
+    running: "Running for",
+    formatFor: (ms) => formatSpanFor("en", ms),
+    home: "Data folder",
+    working: "Working now",
+    people: (n) => (n === 0 ? "Nobody" : n === 1 ? "1 member" : `${n} members`),
+    stop: "Stop",
+    stopNote: "All members stop, and go on once it is started again",
+    stopTitle: "Stop the background service?",
+    stopWorking: (n) =>
+      `${n === 1 ? "1 member is" : `${n} members are`} working. They stop where they are and go on by themselves once it is started again. Until then you get no notifications.`,
+    stopIdle: "Nobody is working. While it is stopped, posts do not move on and you get no notifications.",
+    cancel: "Cancel",
+    stopping: "Stopping…",
+    stopped: "The background service is stopped",
+    stoppedNote: "Start it, or open Quattro again, and members go on",
+    start: "Start",
+  },
+  folder: {
+    missing: "Folder is missing",
+    missingAt: (path) => `Folder is missing: ${path}`,
+    choose: "Choose folder",
+    refused: (message) => message,
   },
   stop: {
-    stopped: "Stopped. Write a line to continue",
+    stopped: "Stopped — send a message to continue.",
     quota: "usage limit reached",
+    missing: "folder is missing",
     because: (why) => `Stopped · ${why}`,
-    later: "it can go on once the limit resets",
+    later: "you can resume once the limit resets",
   },
   retry: {
     away: (when) => `Cannot reach the service, trying again ${when}`,
@@ -608,14 +996,16 @@ const EN: Text = {
     now: "Try now",
     formatWhen: (ms, now) => formatRetryWhenFor("en", ms, now),
   },
+  waits: { line: (n) => `Waiting for #${n} to finish with the project folder`, open: (n) => `Open #${n}` },
   refusal: {
     invalid: "Invalid request. Please check your input and try again.",
-    unknown: "Invalid session token. Reconnecting…",
+    unknown: "Invalid session token. Please reconnect.",
     not_allowed: "This action is not allowed.",
     not_found: "The target item could not be found.",
     conflict: "This cannot be done right now.",
+    gone: "These changes are no longer available.",
   },
-  unreachable: "Not sent: the core could not be reached. Try again.",
+  unreachable: "Not sent: could not reach the background service. Try again.",
   sectionName: (section) => sectionNameFor("en", section),
   formatTime: (ms, now) => formatTimeFor("en", ms, now, false),
   formatDateTime: (ms, now) => formatTimeFor("en", ms, now, true),

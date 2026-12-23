@@ -1,6 +1,6 @@
 [package]
 name = "quattro-core"
-version = "0.4.1"
+version = "0.4.3"
 description = "Quattro's background process and command line"
 edition = "2024"
 rust-version = "1.93"
@@ -43,7 +43,7 @@ ureq = { version = "3.5", default-features = false, features = ["json"] }
 libc = "0.2"
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tokio = { version = "1.54", features = ["test-util"] }

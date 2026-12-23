@@ -5,11 +5,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import postFixture from "../../../contract/fixtures/post.json";
+import { App } from "../App.tsx";
 import { Connection } from "../connection.ts";
 import { clearDraft, postDraftKey, replyDraftKey, startDraftKey } from "../drafts.ts";
-import { bossFace, getText, openPost, RuntimeProvider, Store } from "../hooks.tsx";
+import { bossFace, getText, openMembers, openPost, RuntimeProvider, Store } from "../hooks.tsx";
 import { _resetRouteForTests } from "../route.ts";
-import { retryWhy } from "./format.ts";
+import { Composer } from "./Composer.tsx";
+import { retryWhy, stoppedWhy } from "./format.ts";
 import { _resetHomeSearchForTests, Home } from "./Home.tsx";
 import { Post } from "./Post.tsx";
 
@@ -32,7 +34,7 @@ async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
 }
 
 /** Tiny in-memory core transport for happy-dom page tests (real fake-core E2E runs in app/scripts/layout). */
-function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {}) {
+function createMockTransport(store: Store, opts: { refuseFirst?: boolean; refuseMoveMessage?: string } = {}) {
   let rev = 1000;
   let nextPostId = 50;
   let nextPostN = 200;
@@ -56,12 +58,12 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
           (p.result && p.result.toLowerCase().includes(q)) ||
           q === `#${p.n}`
         ) {
-          hits.push({ post: p.id, comment: null, text: p.result ?? p.body.split("\n")[0] });
+          hits.push({ post: p.id, comment: null, by: null, text: p.result ?? p.body.split("\n")[0] });
         }
       }
       for (const c of store.comment.values()) {
         if (c.body.toLowerCase().includes(q)) {
-          hits.push({ post: c.post, comment: c.id, text: c.body.split("\n")[0] });
+          hits.push({ post: c.post, comment: c.id, by: "gem", text: c.body.split("\n")[0] });
         }
       }
       return new Response(JSON.stringify(hits), {
@@ -89,6 +91,41 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
     }
     rev += 1;
     const now = Date.now();
+    if (req.do === "move") {
+      if (opts.refuseMoveMessage && req.path === "/taken") {
+        return new Response(JSON.stringify({ code: "conflict", message: opts.refuseMoveMessage }), {
+          status: 409,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const project = store.getProject(req.project);
+      if (!project) {
+        return new Response(JSON.stringify({ code: "not_found", message: "project not found" }), { status: 404 });
+      }
+      const name = req.path.split(/[\\/]/).filter(Boolean).at(-1) ?? req.path;
+      const resumedPosts = [...store.post.values()]
+        .filter((p) => p.project === req.project && p.state === "halted")
+        .map((p) => ({ ...p, rev, state: "doing" as const, error: null }));
+      store.applySync({
+        db: "fixture",
+        rev,
+        reset: false,
+        post: null,
+        rows: {
+          project: [{ ...project, rev, path: req.path, name, missing: false }],
+          member: [],
+          post: resumedPosts,
+          comment: [],
+          work: [],
+          question: [],
+          session: [],
+        },
+      });
+      return new Response(JSON.stringify({ rev, id: req.project }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
     if (req.do === "post") {
       const id = nextPostId++;
       const n = nextPostN++;
@@ -111,13 +148,16 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
         result: req.origin ? null : "假后台已经回答",
         last: req.origin ? null : { by: 13, text: "假后台已经回答" },
         news: false,
+        fresh: 0,
         seen_at: now,
         retry_at: null,
+        waits_for: null,
         working: [],
         work: [],
         error: null,
         created_at: now,
         active_at: now,
+        done_at: req.origin ? null : now,
       };
       store.applySync({
         db: "fixture",
@@ -328,7 +368,7 @@ function createMockTransport(store: Store, opts: { refuseFirst?: boolean } = {})
           rows: {
             project: [],
             member: [],
-            post: [{ ...post, rev, news: false, seen_at: now }],
+            post: [{ ...post, rev, news: false, fresh: 0, seen_at: now }],
             comment: [],
             work: [],
             question: [],
@@ -386,7 +426,41 @@ describe("Home and Post pages (Step 3)", () => {
     host.remove();
   });
 
-  it("renders Home three groups (等你 on top with asking + halted, 进行中, 已解决), news, beads, halted reason, and search Hits", async () => {
+  it.each([
+    ["MacIntel", true],
+    ["Win32", false],
+  ] as const)(
+    "closes the reply on Escape on %s and consumes the Mac fullscreen shortcut",
+    async (platform, consumesEscape) => {
+      const os = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      vi.stubGlobal("__TAURI_INTERNALS__", {});
+      try {
+        const close = vi.fn();
+        await act(async () => {
+          root.render(
+            <Composer
+              kind="reply"
+              draftKey={null}
+              placeholder="Reply"
+              sendLabel="Send"
+              onSubmit={async () => {}}
+              onEscape={close}
+              t={getText()}
+            />,
+          );
+        });
+        const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+        host.querySelector("textarea")!.dispatchEvent(key);
+        expect(close).toHaveBeenCalledOnce();
+        expect(key.defaultPrevented).toBe(consumesEscape);
+      } finally {
+        os.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it("renders Home four groups (等你 on top with asking + halted, 有新的, 进行中, 已解决), counts of new comments, beads, halted reason, and search Hits", async () => {
     const store = new Store();
     const base = structuredClone(postFixture) as Sync;
     for (let i = 0; i < 10; i++) {
@@ -408,13 +482,16 @@ describe("Home and Post pages (Step 3)", () => {
         result: `结论 ${i + 1}`,
         last: { by: 13, text: `结论 ${i + 1}` },
         news: false,
+        fresh: 0,
         seen_at: 1798010400000,
         retry_at: null,
+        waits_for: null,
         working: [],
         work: [],
         error: null,
         created_at: 1797900000000 - i * 60000,
         active_at: 1797900000000 - i * 60000,
+        done_at: 1797900000000 - i * 60000,
       });
     }
     store.applySync(base);
@@ -429,12 +506,14 @@ describe("Home and Post pages (Step 3)", () => {
     });
 
     const groups = [...host.querySelectorAll("[data-home] > section")];
-    expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "doing", "done"]);
+    expect(groups.map((g) => g.getAttribute("data-tone"))).toEqual(["asking", "news", "doing", "done"]);
 
     const askingGroup = groups[0];
-    const doingGroup = groups[1];
-    const doneGroup = groups[2];
-    // Fixture: #112 (asking), #109 (asking), #104 (halted) -> 3 in 等你; #111, #108, #106, #113 -> 4 in 进行中; 12 in 已解决 (10 shown)
+    const newsGroup = groups[1];
+    const doingGroup = groups[2];
+    const doneGroup = groups[3];
+    // Fixture: #112 (asking), #109 (asking), #104 (halted) -> 3 in 等你; #111, #108, #106, #113 -> 4 in 进行中;
+    // #110 (solved, news) -> 有新的; 11 in 已解决 (10 shown)
     expect(askingGroup.querySelectorAll("button.post-row").length).toBe(3);
     expect(doingGroup.querySelectorAll("button.post-row").length).toBe(4);
     expect(doneGroup.querySelectorAll("button.post-row").length).toBe(10);
@@ -443,6 +522,7 @@ describe("Home and Post pages (Step 3)", () => {
     const askingRows = [...askingGroup.querySelectorAll("button.post-row")];
     const row112 = askingRows.find((el) => el.textContent?.includes("微信也能看到远程电脑"))!;
     expect(row112.getAttribute("data-news")).toBe("true");
+    expect(row112.querySelector(".post-title small")?.textContent).toBe(getText().home.fresh(5));
     expect(row112.querySelector('[role="img"]')?.getAttribute("data-light")).toBe("ask");
     expect([...row112.querySelectorAll(".beads i")].map((el) => el.getAttribute("data-stage"))).toEqual([
       "done",
@@ -458,7 +538,10 @@ describe("Home and Post pages (Step 3)", () => {
 
     // Unsplit done post #110 has news=true and 0 beads; #98 has 4 done beads
     const doneRows = [...doneGroup.querySelectorAll("button.post-row")];
-    const row110 = doneRows.find((el) => el.textContent?.includes("微信一条消息最长能发多少字"))!;
+    const newsRows = [...newsGroup.querySelectorAll("button.post-row")];
+    const row110 = newsRows[0];
+    expect(newsRows.map((el) => el.querySelector("b")?.textContent)).toEqual(["微信一条消息最长能发多少字？"]);
+    expect(row110.querySelector(".post-title small"), "solved without a new comment: no 0").toBeNull();
     const row98 = doneRows.find((el) => el.textContent?.includes("提交号和分支名可以直接打开 GitHub"))!;
     expect(row110.getAttribute("data-news")).toBe("true");
     expect(row110.querySelector(".beads")).toBeNull();
@@ -478,11 +561,13 @@ describe("Home and Post pages (Step 3)", () => {
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
     expect(host.querySelectorAll("[data-home] > section").length).toBe(0);
     expect(host.querySelector("button.hit")?.textContent).toContain("微信");
+    // a comment says whose words it shows
+    expect([...host.querySelectorAll("button.hit em")].map((e) => e.textContent)).toContain("gem");
 
     await act(async () => {
       setInputValue(searchInput, "");
     });
-    expect(host.querySelectorAll("[data-home] > section").length).toBe(3);
+    expect(host.querySelectorAll("[data-home] > section").length).toBe(4);
 
     // Search query is remembered per project when leaving Home and coming back
     await act(async () => {
@@ -505,6 +590,63 @@ describe("Home and Post pages (Step 3)", () => {
     });
     expect((host.querySelector("input.search") as HTMLInputElement).value).toBe("微信");
     await waitFor(() => host.querySelectorAll("button.hit").length > 0);
+  });
+
+  it("moves a post to 有新的 with its count when members write, and back once it was seen", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection } = createMockTransport(store);
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Home projectId={1} />
+        </RuntimeProvider>,
+      );
+    });
+    const groupOf = (n: number) => {
+      const { key } = store.getPostByNumber(1, n)!;
+      const rows = host.querySelectorAll(`[data-id="${key}"]`);
+      expect(rows.length).toBe(1);
+      return rows[0].closest("section")!.getAttribute("data-tone");
+    };
+    const set = (n: number, change: Partial<PostRow>) =>
+      act(async () => {
+        const post = { ...store.getPostByNumber(1, n)!, ...change };
+        const none = { project: [], member: [], comment: [], work: [], question: [], session: [] };
+        store.applySync({ db: "fixture", rev: 2000, reset: false, post: null, rows: { ...none, post: [post] } });
+      });
+
+    // #111 at work, #98 solved, #109 waits for the boss
+    for (const n of [111, 98, 109]) await set(n, { fresh: 2 });
+    expect([111, 98, 109].map(groupOf)).toEqual(["news", "news", "asking"]);
+    // the newest first, solved or not: #111, #110, #98
+    expect(store.getHomeGroups(1).news.map((id) => store.getPost(id)!.n)).toEqual([111, 110, 98]);
+    expect(host.querySelectorAll(".post-title small").length).toBe(4);
+    for (const n of [111, 98, 110]) await act(async () => connection.seen(store.getPostByNumber(1, n)!.id));
+    expect([111, 98, 110].map(groupOf)).toEqual(["doing", "done", "done"]);
+    expect(host.querySelector('section[data-tone="news"]')).toBeNull();
+  });
+
+  it("says that the boss saw what comes while the post is open, also when it is no news", async () => {
+    const store = new Store();
+    store.applySync(structuredClone(postFixture) as Sync);
+    const { connection, sent } = createMockTransport(store);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>
+          <Post projectId={1} postN={98} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+    const seen = () => sent.filter((r) => r.do === "seen").length;
+    await waitFor(() => seen() === 1);
+    await act(async () => {
+      const post = { ...store.getPostByNumber(1, 98)!, fresh: 1, rev: 3000 };
+      const none = { project: [], member: [], comment: [], work: [], question: [], session: [] };
+      store.applySync({ db: "fixture", rev: 3000, reset: false, post: null, rows: { ...none, post: [post] } });
+    });
+    await waitFor(() => seen() === 2 && store.getPostByNumber(1, 98)!.fresh === 0);
   });
 
   it("keeps text and attachments next to the writer when split or question answer is refused, and shows option error beside the question", async () => {
@@ -908,6 +1050,8 @@ describe("Home and Post pages (Step 3)", () => {
         state: "done",
         stopped: false,
         result: "做完了",
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       },
@@ -922,6 +1066,8 @@ describe("Home and Post pages (Step 3)", () => {
         state: "doing",
         stopped: false,
         result: null,
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       },
@@ -940,7 +1086,7 @@ describe("Home and Post pages (Step 3)", () => {
       );
     });
 
-    const articleChildren = [...host.querySelectorAll("[data-post] > article > :not(header):not([data-writer])")];
+    const articleChildren = [...host.querySelectorAll("[data-post] > article > :not(header, .away, [data-writer])")];
     expect(articleChildren.map((el) => el.tagName)).toEqual(["UL", "SECTION", "UL", "SECTION"]);
     expect([...articleChildren[0].querySelectorAll(":scope > li > article")].map((el) => el.id)).toEqual(["c1"]);
     expect(articleChildren[1].getAttribute("data-open")).toBe("false");
@@ -1044,6 +1190,8 @@ describe("Home and Post pages (Step 3)", () => {
               state: "doing",
               stopped: false,
               result: null,
+              done_at: null,
+              dropped: false,
               last: null,
               branch: null,
             },
@@ -1105,6 +1253,8 @@ describe("Home and Post pages (Step 3)", () => {
         state: w === 0 ? "doing" : "done",
         stopped: false,
         result: w === 0 ? null : `完成 ${w + 1}`,
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       });
@@ -1523,5 +1673,157 @@ describe("Home and Post pages (Step 3)", () => {
       });
     });
     expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
+  });
+
+  it("says on Home and Post which post must be through with the project's folder, and opens it", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    const waiting = sync.rows.post.find((p) => p.n === 108)!;
+    const other = sync.rows.post.find((p) => p.n === 106)!;
+    waiting.waits_for = other.id;
+    store.applySync(sync);
+    const { connection } = createMockTransport(store);
+    const show = (page: React.ReactNode) =>
+      act(async () => {
+        root.render(
+          <RuntimeProvider runtime={{ store, connection, pickFolder: async () => null }}>{page}</RuntimeProvider>,
+        );
+      });
+    const t = getText();
+    const zh = getText("zh");
+    expect(zh.waits.line(13)).toBe("等 #13 用完项目文件夹");
+
+    await show(<Home projectId={1} />);
+    const row = [...host.querySelectorAll("button.post-row")].find((el) => el.textContent?.includes(waiting.title))!;
+    expect(row.textContent).toContain(t.waits.line(106));
+
+    await show(<Post projectId={1} postN={108} commentId={null} />);
+    const status = host.querySelector('[data-post] [role="status"][data-tone="calm"]')!;
+    expect(status.textContent).toContain(t.waits.line(106));
+    expect(host.textContent).not.toContain(t.post.noComments);
+    await act(async () => status.querySelector("button")!.click());
+    expect(window.location.pathname).toBe("/1/106");
+
+    await act(async () => {
+      store.applySync({
+        ...sync,
+        rev: 300,
+        reset: false,
+        post: null,
+        rows: {
+          project: [],
+          member: [],
+          post: [{ ...waiting, rev: 300, waits_for: null }],
+          comment: [],
+          work: [],
+          question: [],
+          session: [],
+        },
+      });
+    });
+    expect(host.querySelector('[data-post] [role="status"][data-tone="calm"]')).toBeNull();
+  });
+
+  it("shows missing folder notice with re-choose button across project pages, surfaces refusal message, and moves without sending resume", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.project[0].missing = true;
+    const halted = sync.rows.post.find((p) => p.n === 104)!;
+    halted.error = "spawn ENOENT";
+    store.applySync(sync);
+
+    const refusalReason = "another project already uses this folder";
+    const { connection, sent } = createMockTransport(store, { refuseMoveMessage: refusalReason });
+    const picks: Array<string | null> = [null, "/taken", "/moved/quattro-new"];
+    const pickFolder = vi.fn(async () => picks.shift() ?? null);
+
+    const t = getText();
+    const zh = getText("zh");
+    const en = getText("en");
+    expect(zh.folder.missingAt("/old")).toBe("文件夹不见了：/old");
+    expect(en.folder.missingAt("/old")).toBe("Folder is missing: /old");
+    expect(stoppedWhy("spawn ENOENT", zh.stop, true).line).toBe("已停下 · 文件夹不见了");
+    expect(stoppedWhy("spawn ENOENT", en.stop, true).line).toBe("Stopped · folder is missing");
+
+    await act(async () => {
+      root.render(<App runtime={{ store, connection, pickFolder }} />);
+    });
+    await waitFor(() => host.querySelector('[data-frame] > main > [role="status"]') !== null);
+
+    // 1. Home shows top missing-folder notice with path & Choose button, and halted row says folder is missing.
+    const notice = () => host.querySelector('[data-frame] > main > [role="status"]');
+    expect(notice()?.textContent).toContain(t.folder.missingAt(sync.rows.project[0].path));
+    expect(notice()?.querySelector("button")?.textContent).toBe(t.folder.choose);
+    const row104 = [...host.querySelectorAll("button.post-row")].find((el) => el.textContent?.includes(halted.title))!;
+    expect(row104.textContent).toContain(t.stop.because(t.stop.missing));
+    expect(row104.textContent).not.toContain("spawn ENOENT");
+
+    // 2. Members page also keeps the missing-folder notice visible.
+    await act(async () => openMembers(1));
+    expect(notice()?.textContent).toContain(t.folder.missingAt(sync.rows.project[0].path));
+
+    // 3. Cancelling the folder picker sends nothing.
+    await act(async () => {
+      (notice()!.querySelector("button") as HTMLButtonElement).click();
+    });
+    expect(pickFolder).toHaveBeenCalledTimes(1);
+    expect(sent.filter((r) => r.do === "move")).toHaveLength(0);
+
+    // 4. Refused folder shows the core's refusal message and keeps the Choose button ready.
+    await act(async () => {
+      (notice()!.querySelector("button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => notice()?.textContent?.includes(refusalReason) === true);
+    expect(notice()?.querySelector("button")?.textContent).toBe(t.folder.choose);
+
+    // 5. Opening halted Post #104 shows folder-missing status + Choose folder button (not Resume), and hides Resume in menu.
+    await act(async () => openPost(1, 104));
+    const stoppedEl = host.querySelector("#post-stopped")!;
+    expect(stoppedEl.textContent).toContain(t.stop.because(t.stop.missing));
+    expect(stoppedEl.querySelector("button")?.textContent).toBe(t.folder.choose);
+    await act(async () => {
+      (host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).click();
+    });
+    const menuItems = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
+    expect(menuItems).not.toContain(t.post.resume);
+
+    // 6. Choosing a valid folder from the stopped bar sends move (and never resume), clears notice, and updates project name.
+    await act(async () => {
+      (stoppedEl.querySelector("button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => store.getProject(1)?.missing === false);
+    expect(sent.filter((r) => r.do === "move").at(-1)).toMatchObject({
+      do: "move",
+      project: 1,
+      path: "/moved/quattro-new",
+    });
+    expect(sent.filter((r) => r.do === "resume")).toHaveLength(0);
+    expect(notice()).toBeNull();
+    expect(host.querySelector("#post-stopped")).toBeNull();
+    expect(host.querySelector(".rail-row")?.textContent).toContain("quattro-new");
+  });
+
+  it("shows refusal message beside Stopped bar when moving from a halted post is refused", async () => {
+    const store = new Store();
+    const sync = structuredClone(postFixture) as Sync;
+    sync.rows.project[0].missing = true;
+    store.applySync(sync);
+
+    const refusalReason = "not a folder";
+    const { connection } = createMockTransport(store, { refuseMoveMessage: refusalReason });
+
+    await act(async () => {
+      root.render(
+        <RuntimeProvider runtime={{ store, connection, pickFolder: async () => "/taken" }}>
+          <Post projectId={1} postN={104} commentId={null} />
+        </RuntimeProvider>,
+      );
+    });
+
+    const stoppedEl = host.querySelector("#post-stopped")!;
+    await act(async () => {
+      (stoppedEl.querySelector("button") as HTMLButtonElement).click();
+    });
+    await waitFor(() => host.querySelector('[data-post] [role="alert"]')?.textContent === refusalReason);
   });
 });

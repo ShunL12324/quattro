@@ -39,9 +39,11 @@ import {
 
 import {
   bossFace,
+  type ChangesTarget,
   type CommentIndex,
   leavePost,
   memberFace,
+  moveWhyNot,
   openImage,
   openPost,
   type PendingComment,
@@ -63,7 +65,9 @@ import {
   usePostByNumber,
   usePostCommentIndex,
   usePostSessionIds,
+  usePostSessions,
   usePostWorkIds,
+  useProject,
   useProjectMembers,
   useProjectPostGroups,
   useProjectPostTitles,
@@ -76,6 +80,8 @@ import {
   useWork,
   whyNot,
 } from "../hooks.tsx";
+import { AwayPanel, HEAD_ID, STOPPED_ID, UsageSection } from "./AwayPanel.tsx";
+import { PostChangesModal } from "./ChangesModal.tsx";
 import { Composer } from "./Composer.tsx";
 import {
   hasBranchChange,
@@ -121,7 +127,49 @@ interface MarkdownEnv {
 function sameBranch(a: WorkRowType["branch"], b: WorkRowType["branch"]): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.files === b.files && a.added === b.added && a.removed === b.removed;
+  return (
+    a.files === b.files &&
+    a.added === b.added &&
+    a.removed === b.removed &&
+    a.merged === b.merged &&
+    a.folder === b.folder
+  );
+}
+
+/** Sidebar "Changes" summary: covers both work branches and direct moderator commits (`session.changed`). */
+function SidebarChanges({
+  postId,
+  branchTotals,
+  onOpen,
+  t,
+}: {
+  postId: Id;
+  branchTotals: { files: number; added: number; removed: number } | null;
+  onOpen: () => void;
+  t: Text;
+}) {
+  const sessions = usePostSessions(postId);
+  const directCount = useMemo(() => {
+    if (branchTotals) return 0;
+    const paths = new Set<string>();
+    for (const s of sessions) {
+      for (const c of s.changed) paths.add(c.path);
+    }
+    return paths.size;
+  }, [branchTotals, sessions]);
+
+  if (!branchTotals && directCount === 0) return null;
+  return (
+    <SideSection title={t.post.changes}>
+      <Change
+        files={t.work.files(branchTotals ? branchTotals.files : directCount)}
+        added={branchTotals?.added}
+        removed={branchTotals?.removed}
+        label={t.changes.openPost}
+        onOpen={onOpen}
+      />
+    </SideSection>
+  );
 }
 
 /** Registers `session.member -> session.id` so the 1-2 working comments & pieces read live session state per row. */
@@ -272,22 +320,49 @@ const JoinCandidateHit = memo(function JoinCandidateHit({
 });
 
 /** Above the writer of a stopped post: why, and how it goes on. */
-function Stopped({ post, t }: { post: PostRowType; t: Text }) {
+function Stopped({ post, projectMissing, t }: { post: PostRowType; projectMissing: boolean; t: Text }) {
   const actions = useActions();
-  const [failed, setFailed] = useState<string | null>(null);
-  const { line, quota } = stoppedWhy(post.error, t.stop);
+  const [failed, setFailed] = useState<{ missing: boolean; message: string } | null>(null);
+  const [moving, setMoving] = useState(false);
+  const { line, quota } = stoppedWhy(post.error, t.stop, projectMissing);
+  const activeFailed = failed?.missing === projectMissing ? failed.message : null;
+
   const handleResume = useCallback(() => {
     setFailed(null);
-    void actions.resume(post.id).catch((err) => setFailed(whyNot(err, t)));
+    void actions.resume(post.id).catch((err) => setFailed({ missing: false, message: whyNot(err, t) }));
   }, [actions, post.id, t]);
+
+  const handleChooseFolder = useCallback(async () => {
+    if (moving) return;
+    setMoving(true);
+    try {
+      const folder = await actions.pickFolder();
+      if (!folder) return;
+      setFailed(null);
+      try {
+        await actions.moveProject(post.project, folder);
+      } catch (err) {
+        setFailed({ missing: true, message: moveWhyNot(err, t) });
+      }
+    } finally {
+      setMoving(false);
+    }
+  }, [actions, moving, post.project, t]);
 
   return (
     <>
-      <p role="status">
+      <p role="status" id={STOPPED_ID}>
         {line}
-        {quota && ` · ${t.stop.later}`} <Button onClick={handleResume}>{t.post.resume}</Button>
+        {quota && ` · ${t.stop.later}`}{" "}
+        {projectMissing ? (
+          <Button disabled={moving} onClick={() => void handleChooseFolder()}>
+            {t.folder.choose}
+          </Button>
+        ) : (
+          <Button onClick={handleResume}>{t.post.resume}</Button>
+        )}
       </p>
-      {failed && <p role="alert">{failed}</p>}
+      {activeFailed && <p role="alert">{activeFailed}</p>}
     </>
   );
 }
@@ -314,14 +389,27 @@ function Retrying({ post, t }: { post: PostRowType; t: Text }) {
   );
 }
 
+/** Above the writer of a post whose work is ready: which post it waits for, and a button that opens that one. */
+function WaitingFor({ projectId, postId, t }: { projectId: Id; postId: Id; t: Text }) {
+  const target = usePost(postId);
+  if (!target) return null;
+  return (
+    <p role="status" data-tone="calm">
+      {t.waits.line(target.n)} <Button onClick={() => openPost(projectId, target.n)}>{t.waits.open(target.n)}</Button>
+    </p>
+  );
+}
+
 /** Post actions menu in the top bar: stop or resume, and join into another post via inline search. */
 function PostMenu({
   projectId,
+  projectMissing,
   post,
   t,
   onActionError,
 }: {
   projectId: Id;
+  projectMissing: boolean;
   post: PostRowType;
   t: Text;
   onActionError: (why: string | null) => void;
@@ -379,7 +467,7 @@ function PostMenu({
   );
 
   const canStop = post.state === "doing" || post.working.length > 0;
-  const canResume = post.state === "halted";
+  const canResume = post.state === "halted" && !projectMissing;
   const canJoin = post.joined === null;
 
   const uniqueHits = useMemo(() => {
@@ -945,6 +1033,7 @@ const WorkItem = memo(function WorkItem({
   litId,
   commentWriter,
   onToggle,
+  onOpenChanges,
   onToggleWriter,
   onCloseWriter,
   onRetry,
@@ -966,6 +1055,7 @@ const WorkItem = memo(function WorkItem({
   litId: Id | null;
   commentWriter: CommentWriterTarget | null;
   onToggle: (workId: Id) => void;
+  onOpenChanges: (workId: Id) => void;
   onToggleWriter: (id: Id, mode: "reply" | "split") => void;
   onCloseWriter: () => void;
   onRetry: (key: string) => void;
@@ -982,6 +1072,10 @@ const WorkItem = memo(function WorkItem({
   const handleToggle = useCallback(() => {
     onToggle(workId);
   }, [onToggle, workId]);
+
+  const handleOpenChanges = useCallback(() => {
+    onOpenChanges(workId);
+  }, [onOpenChanges, workId]);
 
   const handleStop = useCallback(() => {
     setActionError(null);
@@ -1006,7 +1100,13 @@ const WorkItem = memo(function WorkItem({
       ? t.post.waits
       : workLine(work, workMetaById, t.work.waitingFor, t.boss);
   const change = hasBranchChange(work.branch) ? (
-    <Change files={t.work.files(work.branch.files)} added={work.branch.added} removed={work.branch.removed} />
+    <Change
+      files={t.work.files(work.branch.files)}
+      added={work.branch.added}
+      removed={work.branch.removed}
+      label={t.changes.openWork(work.title)}
+      onOpen={handleOpenChanges}
+    />
   ) : undefined;
   const fresh =
     !open && openedSeenAt !== undefined && workHasFresh(index.latestMemberAtByRoot.get(work.id), openedSeenAt);
@@ -1070,6 +1170,8 @@ function PostContent({
   t: Text;
 }) {
   const postId = post.id;
+  const project = useProject(projectId);
+  const projectMissing = project?.missing ?? false;
   const members = useProjectMembers(projectId);
   const postTitles = useProjectPostTitles(projectId);
   const index = usePostCommentIndex(postId);
@@ -1088,6 +1190,7 @@ function PostContent({
   const [commentWriter, setCommentWriter] = useState<CommentWriterTarget | null>(null);
   const [litId, setLitId] = useState<Id | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [openChanges, setOpenChanges] = useState<ChangesTarget | null>(null);
   const [sessionByMember, setSessionByMember] = useState<ReadonlyMap<Id, Id>>(() => new Map());
   const [workMetaById, setWorkMetaById] = useState<ReadonlyMap<Id, WorkMeta>>(() => new Map());
 
@@ -1341,6 +1444,18 @@ function PostContent({
 
   const handleEndSubmit = useCallback((body: string) => actions.say(postId, null, body), [actions, postId]);
 
+  const handleOpenPostChanges = useCallback(() => {
+    setOpenChanges({ post: postId });
+  }, [postId]);
+
+  const handleOpenWorkChanges = useCallback((workId: Id) => {
+    setOpenChanges({ work: workId });
+  }, []);
+
+  const handleCloseChanges = useCallback(() => {
+    setOpenChanges(null);
+  }, []);
+
   const handleBack = useCallback(() => {
     leavePost(projectId);
   }, [projectId]);
@@ -1361,7 +1476,15 @@ function PostContent({
     <Page
       title={t.post.back}
       onBack={handleBack}
-      tools={<PostMenu projectId={projectId} post={post} t={t} onActionError={setActionError} />}
+      tools={
+        <PostMenu
+          projectId={projectId}
+          projectMissing={projectMissing}
+          post={post}
+          t={t}
+          onActionError={setActionError}
+        />
+      }
     >
       {sessionIds.map((sid) => (
         <SessionIndexEntry key={sid} sessionId={sid} onReport={handleReportSession} />
@@ -1385,15 +1508,8 @@ function PostContent({
                 ))}
               </SideSection>
             )}
-            {branchTotals && (
-              <SideSection title={t.post.changes}>
-                <Change
-                  files={t.work.files(branchTotals.files)}
-                  added={branchTotals.added}
-                  removed={branchTotals.removed}
-                />
-              </SideSection>
-            )}
+            <SidebarChanges postId={postId} branchTotals={branchTotals} onOpen={handleOpenPostChanges} t={t} />
+            <UsageSection postId={postId} memberById={memberById} t={t} />
             {hasRelated && (
               <SideSection title={t.post.related}>
                 {post.origin && (
@@ -1425,7 +1541,9 @@ function PostContent({
           </>
         }
       >
+        <AwayPanel post={post} openedSeenAt={openedSeenAt} memberById={memberById} t={t} />
         <PostHead
+          id={HEAD_ID}
           title={postHeadTitle(post)}
           meta={t.post.meta(
             post.n,
@@ -1473,6 +1591,7 @@ function PostContent({
                     litId={litId}
                     commentWriter={commentWriter}
                     onToggle={handleToggleWork}
+                    onOpenChanges={handleOpenWorkChanges}
                     onToggleWriter={handleToggleWriter}
                     onCloseWriter={handleCloseWriter}
                     onRetry={actions.retry}
@@ -1548,11 +1667,14 @@ function PostContent({
             )}
           </SessionByMemberContext.Provider>
         ) : (
-          post.state === "doing" && post.retry_at === null && <Empty>{t.post.noComments}</Empty>
+          post.state === "doing" &&
+          post.retry_at === null &&
+          post.waits_for === null && <Empty>{t.post.noComments}</Empty>
         )}
 
-        {post.state === "halted" && <Stopped post={post} t={t} />}
+        {post.state === "halted" && <Stopped post={post} projectMissing={projectMissing} t={t} />}
         {post.state === "doing" && post.retry_at !== null && <Retrying post={post} t={t} />}
+        {post.waits_for !== null && <WaitingFor projectId={projectId} postId={post.waits_for} t={t} />}
         <Composer
           kind="end"
           draftKey={postDraftKey(postId)}
@@ -1563,6 +1685,15 @@ function PostContent({
           t={t}
         />
       </PostLayout>
+      {openChanges && (
+        <PostChangesModal
+          postId={postId}
+          target={openChanges}
+          branchTotals={branchTotals}
+          onClose={handleCloseChanges}
+          t={t}
+        />
+      )}
     </Page>
   );
 }

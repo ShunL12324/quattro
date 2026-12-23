@@ -12,6 +12,8 @@ pub enum Trouble {
     No(String),
     /// Two branches change the same lines; which files, in words too.
     Clash(String),
+    /// It would touch files with changes in the folder that are not committed; in words too.
+    InTheWay(String),
     Broken(anyhow::Error),
 }
 
@@ -27,14 +29,18 @@ fn no<T>(why: impl Into<String>) -> Git<T> {
     Err(Trouble::No(why.into()))
 }
 
-fn output(dir: &Path, args: &[&str]) -> anyhow::Result<Output> {
+pub(crate) fn command(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
     // (Windows cuts paths at 260 characters unless told not to)
-    cmd.arg("-C").arg(dir).args(["-c", "core.longpaths=true"]).args(args);
+    cmd.arg("-C").arg(dir).args(["-c", "core.longpaths=true"]);
     cmd.env("LC_ALL", "C").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
-    cmd.output().context("running git (is it installed?)")
+    cmd
+}
+
+fn output(dir: &Path, args: &[&str]) -> anyhow::Result<Output> {
+    command(dir).args(args).output().context("running git (is it installed?)")
 }
 
 fn failed(args: &[&str], out: &Output) -> anyhow::Error {
@@ -42,7 +48,7 @@ fn failed(args: &[&str], out: &Output) -> anyhow::Error {
     anyhow!("git {what}: {}", String::from_utf8_lossy(&out.stderr).trim())
 }
 
-fn git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     let out = output(dir, args)?;
     if !out.status.success() {
         return Err(failed(args, &out));
@@ -84,6 +90,34 @@ pub fn inside(dir: &Path) -> anyhow::Result<String> {
     git(dir, &["rev-parse", "--show-prefix"])
 }
 
+pub fn checkpoint(dir: &Path) -> Option<(String, String)> {
+    let commit = git(dir, &["rev-parse", "--verify", "HEAD^{commit}"]).ok()?;
+    Some((commit, inside(dir).ok()?))
+}
+
+pub fn contains_checkpoint(dir: &Path, commit: &str, prefix: &str) -> bool {
+    inside(dir).is_ok_and(|p| p == prefix) && git(dir, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).is_ok()
+}
+
+/// Registered working folders and their branches, as recorded by the candidate repository.
+pub fn worktrees(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
+    let list = git(dir, &["worktree", "list", "--porcelain", "-z"])?;
+    Ok(list
+        .split("\0\0")
+        .filter_map(|entry| {
+            let mut fields = entry.split('\0');
+            let path = fields.next()?.strip_prefix("worktree ")?;
+            let branch = fields.find_map(|field| field.strip_prefix("branch refs/heads/"))?;
+            Some((path.into(), branch.into()))
+        })
+        .collect())
+}
+
+/// Reconnects the registered worktrees after the main repository moved, keeping their indexes and files.
+pub fn repair(dir: &Path) -> anyhow::Result<()> {
+    git(dir, &["worktree", "repair"]).map(drop)
+}
+
 pub fn has_branch(dir: &Path, branch: &str) -> anyhow::Result<bool> {
     is(dir, &["show-ref", "--verify", "--quiet", &head(branch)])
 }
@@ -117,22 +151,72 @@ pub fn commits(dir: &Path, branch: &str, into: &str) -> anyhow::Result<u64> {
     count.parse().context("git counted no commits")
 }
 
-/// What the branch changes against where it left `into`: files, lines added, lines removed. With its
-/// folder, also what is not committed there.
-pub fn changes(dir: &Path, folder: Option<&Path>, branch: &str, into: &str) -> anyhow::Result<(i64, i64, i64)> {
+/// What a branch changes.
+#[derive(Debug, Default)]
+pub struct Changes {
+    /// From the top of the repository.
+    pub paths: Vec<String>,
+    pub added: i64,
+    pub removed: i64,
+}
+
+/// What the branch changes against where it left `into`. With its folder, also what is not committed there.
+pub fn changes(dir: &Path, folder: Option<&Path>, branch: &str, into: &str) -> anyhow::Result<Changes> {
     let base = git(dir, &["merge-base", &head(into), &head(branch)])?;
     let diff = ["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", &base];
     let out = match folder {
         Some(folder) => git(folder, &diff)?,
         None => git(dir, &[&diff[..], &[&head(branch)]].concat())?,
     };
-    let mut sum = (0, 0, 0);
+    let mut sum = Changes::default();
     for line in out.split('\0').filter(|l| !l.is_empty()) {
+        let mut parts = line.splitn(3, '\t');
         // (`-` for a file that is not text)
-        let mut lines = line.split('\t').map(|n| n.parse::<i64>().unwrap_or(0));
-        sum = (sum.0 + 1, sum.1 + lines.next().unwrap_or(0), sum.2 + lines.next().unwrap_or(0));
+        let mut lines = || parts.next().and_then(|n| n.parse::<i64>().ok()).unwrap_or(0);
+        sum.added += lines();
+        sum.removed += lines();
+        sum.paths.push(parts.next().unwrap_or_default().to_string());
     }
     Ok(sum)
+}
+
+/// A commit made in a folder by `git commit` (not one that came with a merge or a pull).
+#[derive(Debug)]
+pub struct Commit {
+    pub hash: String,
+    /// Seconds since 1970.
+    pub at: i64,
+    pub subject: String,
+    /// It was written anew in place of this one.
+    pub instead_of: Option<String>,
+}
+
+/// The commits made in the folder from one second to another, oldest first, as its reflog has them.
+pub fn made(dir: &Path, from: i64, to: i64) -> anyhow::Result<Vec<Commit>> {
+    // (each worktree has a reflog of its own: what is committed in a piece's folder is not in here)
+    let args = ["log", "-g", "-n", "500", "--no-show-signature", "--date=unix", "--format=%H%x09%gd%x09%gs", "HEAD"];
+    let log = git(dir, &args)?;
+    let lines: Vec<Vec<&str>> = log.lines().map(|l| l.splitn(3, '\t').collect()).collect();
+    let mut made = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let [hash, when, what] = line[..] else { continue };
+        let at = when.rsplit_once("@{").and_then(|(_, t)| t.trim_end_matches('}').parse().ok()).unwrap_or(0);
+        let Some((how, subject)) = what.split_once(": ") else { continue };
+        if !(from..=to).contains(&at) || !matches!(how, "commit" | "commit (initial)" | "commit (amend)") {
+            continue;
+        }
+        let before = || lines.get(i + 1).and_then(|l| l.first()).map(|h| (*h).to_string());
+        let instead_of = if how == "commit (amend)" { before() } else { None };
+        made.push(Commit { hash: hash.into(), at, subject: subject.into(), instead_of });
+    }
+    made.reverse();
+    Ok(made)
+}
+
+/// The files a commit changes, from the top of the repository.
+pub fn files_of(dir: &Path, commit: &str) -> anyhow::Result<Vec<String>> {
+    let args = ["diff-tree", "--no-commit-id", "--name-only", "-z", "-r", "--root", "--no-renames", commit];
+    Ok(git(dir, &args)?.split('\0').filter(|f| !f.is_empty()).map(String::from).collect())
 }
 
 pub fn is_in(dir: &Path, branch: &str, into: &str) -> anyhow::Result<bool> {
@@ -142,14 +226,14 @@ pub fn is_in(dir: &Path, branch: &str, into: &str) -> anyhow::Result<bool> {
 /// The branch goes into `into`, which the folder must have checked out. The merge is worked out beside the
 /// folder; the folder then moves forward to it, or, when that would touch what is not committed there, stays as
 /// it is.
-pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
+pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<Option<String>> {
     let now = checked_out(dir)?;
     if now != into {
         return no(format!("{} has {now} checked out, and this goes into {into}", dir.display()));
     }
     // (merged already, by a core that ended before it could write that down)
     if is_in(dir, branch, into)? {
-        return Ok(());
+        return Ok(None);
     }
     let (ours, theirs) = (git(dir, &["rev-parse", &head(into)])?, git(dir, &["rev-parse", &head(branch)])?);
     let args = ["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", &ours, &theirs];
@@ -171,9 +255,10 @@ pub fn merge(dir: &Path, branch: &str, into: &str, message: &str) -> Git<()> {
     let out = output(dir, &["merge", "--ff-only", "--no-autostash", "-q", &made])?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
-        return no(format!("the folder of {into} could not move forward to the merge: {}", why.trim()));
+        let why = format!("the folder of {into} could not move forward to the merge: {}", why.trim());
+        return Err(Trouble::InTheWay(why));
     }
-    Ok(())
+    Ok(Some(made))
 }
 
 /// Who commits, for a repository that does not say.

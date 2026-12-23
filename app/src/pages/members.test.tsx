@@ -169,4 +169,29 @@ describe("members and settings on the fake core", () => {
     _resetPrefsForTests();
     expect(getPrefs()).toEqual({ theme: "dark", notify: false });
   });
+
+  it("settings show the core, stop it when asked twice, and start it only when asked", async () => {
+    await act(async () => openSettings());
+    const s = t.settings;
+    await until(() => !!box.textContent?.includes(s.formatFor((3 * 60 + 12) * 60_000)));
+    expect(box.textContent).toContain(".quattro-forum");
+    expect(box.textContent).toContain(s.people(store.getWorkingCount()));
+
+    await click(s.stop);
+    expect(store.getConnection().state).toBe("live");
+    await click(s.stop);
+    await until(() => store.getConnection().state === "stopped");
+    // (longer than it would take to connect again)
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(store.getConnection().state).toBe("stopped");
+    expect(box.textContent).toContain(s.stopped);
+
+    // what is said meanwhile waits
+    const post = connection.createPost(1, "while it is stopped");
+    expect(sent).toHaveLength(0);
+    await click(s.start);
+    await until(() => store.getConnection().state === "live");
+    expect(await post).not.toBeNull();
+    await until(() => !!button(s.stop));
+  });
 });

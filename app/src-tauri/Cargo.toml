@@ -1,6 +1,6 @@
 [package]
 name = "quattro-next"
-version = "0.4.1"
+version = "0.4.3"
 description = "Quattro Next desktop app"
 authors = ["Shun"]
 edition = "2024"
@@ -25,6 +25,7 @@ tempfile = "3"
 ureq = { version = "3.5", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "Foundation",
@@ -35,6 +36,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Ole",
     "Win32_UI_Shell",
 ] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+sys-locale = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"

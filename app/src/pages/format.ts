@@ -71,8 +71,10 @@ export function isQuotaError(error: string | null): boolean {
 /** Why a stopped post stopped, in one line. An engine's own words stay, but for the one reason that passes by itself. */
 export function stoppedWhy(
   error: string | null,
-  labels: { stopped: string; quota: string; because: (why: string) => string },
+  labels: { stopped: string; quota: string; missing: string; because: (why: string) => string },
+  missing = false,
 ): { line: string; quota: boolean } {
+  if (missing) return { line: labels.because(labels.missing), quota: false };
   if (error === null) return { line: labels.stopped, quota: false };
   const quota = isQuotaError(error);
   return { line: labels.because(quota ? labels.quota : error), quota };

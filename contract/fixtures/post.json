@@ -10,6 +10,7 @@
         "rev": 1,
         "name": "Quattro",
         "path": "C:/work/quattro",
+        "missing": false,
         "sections": [
           "Feature",
           "Issue",
@@ -223,8 +224,10 @@
           "text": "两种都能做，选一种就行。我建议 A，每条都写明发给谁，不会发错。"
         },
         "news": true,
+        "fresh": 5,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           4,
           5
@@ -237,7 +240,8 @@
           "waiting"
         ],
         "created_at": 1798005720000,
-        "active_at": 1798012920000
+        "active_at": 1798012920000,
+        "done_at": null
       },
       {
         "id": 2,
@@ -260,8 +264,10 @@
           "text": "当时搜的是哪个词？照描述试了几次，没有遇到"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [
           "done",
@@ -269,7 +275,8 @@
           "waiting"
         ],
         "created_at": 1798006620000,
-        "active_at": 1798012020000
+        "active_at": 1798012020000,
+        "done_at": null
       },
       {
         "id": 3,
@@ -292,8 +299,10 @@
           "text": "聊天里修好了，知识文档还在改"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           2,
           3
@@ -305,7 +314,8 @@
           "doing"
         ],
         "created_at": 1798008120000,
-        "active_at": 1798013520000
+        "active_at": 1798013520000,
+        "done_at": null
       },
       {
         "id": 4,
@@ -328,8 +338,10 @@
           "text": "行高和文字合成了一段动画，正在调时长"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           3
         ],
@@ -339,7 +351,8 @@
           "waiting"
         ],
         "created_at": 1798006920000,
-        "active_at": 1798012320000
+        "active_at": 1798012320000,
+        "done_at": null
       },
       {
         "id": 5,
@@ -362,15 +375,18 @@
           "text": "大文件多半是构建产物，截图占得很少"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": 1798063920000,
+        "waits_for": null,
         "working": [],
         "work": [
           "done",
           "doing"
         ],
         "created_at": 1798001280000,
-        "active_at": 1798006680000
+        "active_at": 1798006680000,
+        "done_at": null
       },
       {
         "id": 6,
@@ -393,8 +409,10 @@
           "text": "字体占了 38 MB，正在试只带常用字"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [
           "doing",
@@ -402,7 +420,8 @@
           "waiting"
         ],
         "created_at": 1797999000000,
-        "active_at": 1798004400000
+        "active_at": 1798004400000,
+        "done_at": null
       },
       {
         "id": 7,
@@ -425,12 +444,15 @@
           "text": "约 2000 字，更长的会自动分成几条"
         },
         "news": true,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [],
         "created_at": 1798005600000,
-        "active_at": 1798011000000
+        "active_at": 1798011000000,
+        "done_at": 1798011000000
       },
       {
         "id": 8,
@@ -453,8 +475,10 @@
           "text": "支持 GitHub 和 GitLab，没推送的分支不加链接"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": 1798010400000,
         "retry_at": null,
+        "waits_for": null,
         "working": [],
         "work": [
           "done",
@@ -463,7 +487,8 @@
           "done"
         ],
         "created_at": 1797931800000,
-        "active_at": 1797937200000
+        "active_at": 1797937200000,
+        "done_at": 1797937200000
       },
       {
         "id": 9,
@@ -489,14 +514,17 @@
           "text": "微信允许两分钟内撤回，正在试"
         },
         "news": false,
+        "fresh": 0,
         "seen_at": null,
         "retry_at": null,
+        "waits_for": null,
         "working": [
           15
         ],
         "work": [],
         "created_at": 1798010700000,
-        "active_at": 1798012200000
+        "active_at": 1798012200000,
+        "done_at": null
       }
     ],
     "comment": [
@@ -643,6 +671,8 @@
         "state": "done",
         "stopped": false,
         "result": "断线会提示一次，重新连上后不会重复发",
+        "done_at": 1798011000000,
+        "dropped": false,
         "last": null,
         "branch": {
           "name": "post-112/push",
@@ -650,6 +680,12 @@
           "files": 4,
           "added": 168,
           "removed": 22,
+          "paths": [
+            "crates/daemon/src/bridge.rs",
+            "crates/daemon/src/remote.rs",
+            "crates/daemon/src/wechat.rs",
+            "docs/wechat.md"
+          ],
           "folder": null,
           "merged": true
         }
@@ -665,6 +701,8 @@
         "state": "done",
         "stopped": false,
         "result": "名字后面标「离线」，发过去马上提示没送到",
+        "done_at": 1798009900000,
+        "dropped": false,
         "last": null,
         "branch": {
           "name": "post-112/offline",
@@ -672,6 +710,10 @@
           "files": 2,
           "added": 61,
           "removed": 8,
+          "paths": [
+            "apps/gui/src/features/remote/RemoteList.tsx",
+            "crates/daemon/src/remote.rs"
+          ],
           "folder": null,
           "merged": true
         }
@@ -689,6 +731,8 @@
         "state": "asking",
         "stopped": false,
         "result": null,
+        "done_at": null,
+        "dropped": false,
         "last": {
           "by": 7,
           "text": "@boss 两种都能做，选一种就行。我建议 A，每条都写明发给谁，不会发错。"
@@ -708,6 +752,8 @@
         "state": "doing",
         "stopped": false,
         "result": null,
+        "done_at": null,
+        "dropped": false,
         "last": {
           "by": 4,
           "text": "按 rex 说的改了，编号用过就不再分配。"
@@ -718,6 +764,11 @@
           "files": 3,
           "added": 57,
           "removed": 11,
+          "paths": [
+            "crates/daemon/src/names.rs",
+            "crates/daemon/src/remote.rs",
+            "apps/gui/src/features/settings/Computers.tsx"
+          ],
           "folder": "C:/Users/me/.quattro-forum/work/quattro-112-7",
           "merged": false
         }
@@ -736,6 +787,8 @@
         "state": "waiting",
         "stopped": false,
         "result": null,
+        "done_at": null,
+        "dropped": false,
         "last": null,
         "branch": null
       }
@@ -766,10 +819,16 @@
         "work": null,
         "error": null,
         "tokens": {
-          "input": 5200,
-          "cached": 184000,
-          "output": 6100
-        }
+          "input": 41200,
+          "cached": 1840000,
+          "output": 9800
+        },
+        "changed": [
+          {
+            "path": "README.md",
+            "at": 1798011300000
+          }
+        ]
       },
       {
         "id": 2,
@@ -780,10 +839,11 @@
         "work": 7,
         "error": null,
         "tokens": {
-          "input": 5200,
-          "cached": 184000,
-          "output": 6100
-        }
+          "input": 86300,
+          "cached": 2310000,
+          "output": 21400
+        },
+        "changed": []
       },
       {
         "id": 3,
@@ -794,10 +854,11 @@
         "work": 7,
         "error": null,
         "tokens": {
-          "input": 5200,
-          "cached": 184000,
-          "output": 6100
-        }
+          "input": 18900,
+          "cached": 402000,
+          "output": 5200
+        },
+        "changed": []
       },
       {
         "id": 4,
@@ -810,8 +871,9 @@
         "tokens": {
           "input": 5200,
           "cached": 184000,
-          "output": 6100
-        }
+          "output": 2100
+        },
+        "changed": []
       }
     ]
   }

@@ -2,6 +2,7 @@
 // `POST /do` for writes with UUID `key` idempotency, automatic reconnect with per-post `post_since`,
 // and resending unsent requests after disconnect.
 import {
+  type About,
   type Did,
   type Engine,
   type EngineInfo,
@@ -18,7 +19,15 @@ import {
   type Watch,
 } from "@quattro/contract";
 
+import {
+  type ChangeList,
+  type ChangeSide,
+  ChangesRefusedError,
+  type ChangesTarget,
+  type FilePatch,
+} from "./changes.ts";
 import { type Store } from "./store.ts";
+import { getText } from "./text.ts";
 
 export interface SaveMemberInput {
   project: Id;
@@ -80,6 +89,10 @@ const DEFAULT_OUTBOX_KEY = "quattro.forum.outbox.v1";
 const DEFAULT_FAKE_URL = "http://127.0.0.1:47700";
 const DEFAULT_FAKE_TOKEN = "fake";
 
+export function isMac(): boolean {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -108,7 +121,7 @@ export async function defaultPickFolder(): Promise<string | null> {
     return typeof picked === "string" ? picked : null;
   }
   if (typeof window !== "undefined") {
-    const entered = window.prompt("Project folder path");
+    const entered = window.prompt(getText().empty.folderPath);
     return entered?.trim() || null;
   }
   return null;
@@ -124,6 +137,25 @@ function makeKey(): string {
     return crypto.randomUUID();
   }
   return `k-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function changesQuery(target: ChangesTarget): string {
+  return "post" in target
+    ? `post=${encodeURIComponent(String(target.post))}`
+    : `work=${encodeURIComponent(String(target.work))}`;
+}
+
+async function readChangesRefusal(res: Response): Promise<ChangesRefusedError> {
+  let code: Refusal = "invalid";
+  let message = `HTTP ${res.status}`;
+  try {
+    const body = (await res.json()) as { code?: Refusal; message?: string };
+    if (body?.code) code = body.code;
+    if (typeof body?.message === "string") message = body.message;
+  } catch {
+    // keep fallback
+  }
+  return new ChangesRefusedError(code, message);
 }
 
 export class Connection {
@@ -247,6 +279,11 @@ export class Connection {
     return await this.sendImmediate({ key: makeKey(), do: "project", path });
   }
 
+  /** Points an existing project at another folder in the core. Rejects with `RefusedError` if refused. */
+  async moveProject(project: Id, path: string): Promise<Did> {
+    return await this.sendImmediate({ key: makeKey(), do: "move", project, path });
+  }
+
   /** Creates a new post optimistically, replacing the pending row when the real row arrives. */
   createPost(project: Id, body: string, origin: Origin | null = null): Promise<Did | null> {
     const key = makeKey();
@@ -344,6 +381,90 @@ export class Connection {
     });
     if (!res.ok) return [];
     return (await res.json()) as EngineInfo[];
+  }
+
+  /** Lists changed files for a post or piece of work (`GET /changes`). */
+  async getChanges(target: ChangesTarget, signal?: AbortSignal): Promise<ChangeList> {
+    if (!this.target) throw new Error("not connected to core");
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(`${base}/changes?${changesQuery(target)}`, {
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      signal,
+    });
+    if (!res.ok) throw await readChangesRefusal(res);
+    return (await res.json()) as ChangeList;
+  }
+
+  /** Fetches the unified diff patch for one file (`GET /changes/file`). */
+  async getChangeFile(target: ChangesTarget, filePath: string, signal?: AbortSignal): Promise<FilePatch> {
+    if (!this.target) throw new Error("not connected to core");
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(
+      `${base}/changes/file?${changesQuery(target)}&path=${encodeURIComponent(filePath)}`,
+      {
+        headers: { Authorization: `Bearer ${this.target.token}` },
+        signal,
+      },
+    );
+    if (!res.ok) throw await readChangesRefusal(res);
+    return (await res.json()) as FilePatch;
+  }
+
+  /** Fetches the old or new side of a changed image (`GET /changes/image`), or `null` on 404 when absent. */
+  async getChangeImage(
+    target: ChangesTarget,
+    filePath: string,
+    side: ChangeSide,
+    signal?: AbortSignal,
+  ): Promise<Blob | null> {
+    if (!this.target) throw new Error("not connected to core");
+    const base = this.target.url.replace(/\/+$/, "");
+    const res = await this.httpFetch(
+      `${base}/changes/image?${changesQuery(target)}&path=${encodeURIComponent(filePath)}&side=${side}`,
+      {
+        headers: { Authorization: `Bearer ${this.target.token}` },
+        signal,
+      },
+    );
+    if (res.status === 404) {
+      if (res.headers.get("content-type")?.includes("application/json")) {
+        const err = await readChangesRefusal(res);
+        if (err.code === "gone") throw err;
+      }
+      return null;
+    }
+    if (!res.ok) throw await readChangesRefusal(res);
+    return await res.blob();
+  }
+
+  /** The core itself: version, data folder, since when it runs (`GET /about`). */
+  async getAbout(signal?: AbortSignal): Promise<About | null> {
+    if (!this.target) return null;
+    const res = await this.httpFetch(`${this.target.url.replace(/\/+$/, "")}/about`, {
+      headers: { Authorization: `Bearer ${this.target.token}` },
+      signal,
+    });
+    return res.ok ? ((await res.json()) as About) : null;
+  }
+
+  /** Ends the core and what its members do (`POST /stop`). It is not started again before `reconnectNow`;
+   *  what is sent meanwhile waits for that. */
+  async stopCore(): Promise<void> {
+    if (!this.target || this.store.getConnection().state !== "live") throw new Error("not connected to core");
+    this.store.setConnection({ state: "stopping" });
+    try {
+      const res = await this.httpFetch(`${this.target.url.replace(/\/+$/, "")}/stop`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.target.token}` },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      // (it may be gone before its answer is here)
+      if (this.store.getConnection().state !== "stopping") return;
+      this.store.setConnection({ state: "live" });
+      this.flushOutbox();
+      throw err;
+    }
   }
 
   /** Uploads a file or pasted image (`POST /file?name=…`, up to 100 MB). */
@@ -586,6 +707,11 @@ export class Connection {
     socket.onclose = () => {
       if (this.closed || this.socket !== socket) return;
       this.socket = null;
+      if (this.store.getConnection().state === "stopping") {
+        this.store.clearNow();
+        this.store.setConnection({ state: "stopped" });
+        return;
+      }
       this.store.setConnection({ state: "reconnecting" });
       this.armNoticeTimer();
       this.scheduleReconnect();

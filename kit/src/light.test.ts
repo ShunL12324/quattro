@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { makeLamp } from "./shader.ts";
 
-vi.mock("./shader.ts", () => ({ makeLamp: vi.fn() }));
+vi.mock("./shader.ts", () => ({ lampSize: 192, makeLamp: vi.fn() }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -36,7 +36,7 @@ async function rig() {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
   const { watchLight } = await import("./light.ts");
   const canvases = Array.from({ length: 14 }, () => document.createElement("canvas"));
-  const remove = canvases.map((el) => watchLight(el, "coil"));
+  const remove = canvases.map((el) => watchLight(el, "coil", 36));
   return {
     canvases,
     pending,
@@ -80,6 +80,7 @@ it("shares a single light at 24 Hz and hands a slot to the next visible portrait
   for (let i = 0; i < 165; i++) r.frame((i * 1000) / 165);
   expect(draw).toHaveBeenCalledTimes(24 * 12);
   expect(moving()).toEqual(r.canvases.slice(0, 12));
+  expect(r.canvases[0].width).toBe(36);
   await r.show(r.canvases.slice(1));
   r.frame(1000);
   expect(moving()).toEqual(r.canvases.slice(1, 13));

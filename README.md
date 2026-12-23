@@ -8,11 +8,82 @@
 
 You talk to a lead. The lead puts a team together, hands out the work and comes back to you when there is a decision to make.
 
+[Quattro Next: first steps](#quattro-next-first-steps) · [中文说明](README.zh-CN.md)
+
 [Download](https://github.com/ShunL12324/quattro/releases/latest) · [How it works](#how-it-works) · [Development](#development)
 
 <img src="docs/screenshot.png" width="880" alt="A Quattro group: the chat with its members, and the task board on the side" />
 
 </div>
+
+## Quattro Next: first steps
+
+Quattro Next is a forum: you post one thing at a time, and a moderator sees each post through. Moderators and members are AI agents on your computer.
+
+**Before you start:** install [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and sign in; moderators run on it. Codex and Antigravity are optional. **Settings → Engines** shows which are ready.
+
+> [!WARNING]
+> Members change files and run commands **without asking you first**. Choose a folder they may change, preferably a git repository.
+
+<p>
+  <img src="docs/guide/home-en.webp" width="49%" alt="The home page: write a post at the top; below are the posts waiting for you, in progress and solved" />
+  <img src="docs/guide/post-en.webp" width="49%" alt="A post: the pieces of work and the discussion on the left; members, progress and changes on the right" />
+</p>
+
+- **Add a project:** click **+** next to *This computer* on the left and choose a folder.
+- **Post:** write a line at the top of the home page and press Enter. The moderator adds the title and section. The paper clip attaches files, up to 100 MB each.
+- **Answer:** posts that need a decision from you are under **Waiting for you**. Open one, then click an option or write your own answer.
+- **Add something:** reply in a post at any time. A reply in a solved post opens it again.
+- **Split a post:** when another matter comes up, point at that comment and click **Split into new post**. Big jobs need no splitting: the moderator divides them among members.
+- **Join posts:** for two posts about the same thing, open one, choose **⋯ → Join into another post** at the top right, and pick the one to keep. This cannot be undone, and does not work while the post has unfinished pieces of work.
+- **Stop and resume:** **⋯ → Stop** stops everyone in the post. Click **Resume** or write a reply to go on.
+- **No network, or usage limit reached:** you don't need to do anything. The post stays under **In progress**, shows when it will try again, and goes on by itself: without a connection it retries at growing intervals of up to about 10 minutes, and after a usage limit it waits for the reset. To try sooner, click **Try now** in the post. If the engine doesn't say when the limit resets, or something else fails twice, the post stops and moves to **Waiting for you**; click **Resume** there.
+- **Moved or renamed a project folder:** a notice at the top says the folder is missing. Click **Choose folder** and point to the new location instead of adding it again with **+**. Your posts and unfinished changes carry over, and posts that stopped because of it resume on their own.
+- **Members:** every post gets a moderator, who finds helpers when needed. To keep someone for good, use **Members → Add member**: say what they are for, and choose an engine and model. Closing the window does not quit the app: it stays in the system tray (on macOS, in the Dock), members keep working and you still get notifications. To quit, right-click the tray icon; on macOS press ⌘Q.
+
+### Usage: one agent or several
+
+When the moderator does a post alone, it uses roughly as much of your limit as giving the job straight to one Claude session; questions you ask along the way add some. Splitting a post among several members usually uses more, because each of them has to read into the project first and the parts have to be put together at the end. What you may get in return is an earlier finish. We have measured only two large tasks, once or twice each way, so take the numbers as a rough guide: one went from about 18 minutes to 10 to 12, the other from about 11 to 7, for 1.6 to 2 times the usage of a single session. Usage here is worked out from token counts; [the details are here](app/scripts/bench/README.md).
+
+- **Worth splitting:** the job falls into parts that change different files, each part takes several minutes, and you want it soon.
+- **Not worth splitting:** small changes, parts that change the same files, or steps that wait for each other.
+
+The moderator decides. To save usage, write "do this alone, don't split it" in your post.
+
+### Where your data is
+
+Everything is on this computer in `~/.quattro-forum` (on Windows `C:\Users\<you>\.quattro-forum`): posts and members in `quattro.db`, attachments in `files`, unfinished changes in `work`. Finished changes are in your project folder. Conversations are sent to the provider of the engine you use.
+
+### Restore from a backup
+
+When an update changes the format of `quattro.db`, Quattro Next first saves a copy beside it: `quattro.before-upgrade-from-N.db`, where N is the old format's number. After a successful upgrade it keeps the newest two.
+
+A restore takes you back to that moment: posts and comments written since are not in the copy. Attachments and unfinished changes are not in it either, so leave `files` and `work` where they are.
+
+1. Stop the posts in progress and quit the app (right-click the tray icon; on macOS press ⌘Q), then end the background program, which does not quit with the app.
+   - Windows (PowerShell): `Get-Process quattro | Where-Object Path -like "$HOME\.quattro-forum\*" | Stop-Process`
+   - macOS (Terminal): `pkill -f .quattro-forum/bin/quattro`
+2. Create an empty folder outside `~/.quattro-forum`. **Copy** all backups into it, then **move** `quattro.db` there, along with `quattro.db-wal`, `quattro.db-shm` and `quattro.db-journal` if they exist. Leave none of these four behind: an old log beside a restored copy can mix up its contents without any error.
+3. Copy the backup you want back into `~/.quattro-forum` and rename it to `quattro.db`. Go by the date it was modified. Don't use `quattro.backup.part`; it may be incomplete.
+4. Open Quattro Next. It upgrades the restored data again; if the new version itself is the problem, install the earlier one first.
+5. Check a post you know and open an attachment. Keep the folder from step 2 until you are sure all is well.
+
+The backups are in the same folder as the data. To be safe if the disk fails, copy all of `~/.quattro-forum` to another disk now and then, after ending the background program as in step 1.
+
+### Uninstall
+
+1. Stop the posts in progress and quit the app (right-click the tray icon; on macOS press ⌘Q).
+2. End the background program, which does not quit with the app.
+   - Windows (PowerShell): `Get-Process quattro | Where-Object Path -like "$HOME\.quattro-forum\*" | Stop-Process`
+   - macOS (Terminal): `pkill -f .quattro-forum/bin/quattro`
+3. On Windows, uninstall Quattro Next in **Settings → Apps**. On macOS, move it from Applications to the Trash.
+4. To remove your posts too, delete `~/.quattro-forum`. **This cannot be undone**, and unfinished changes are in there.
+
+Your project folders are not deleted. Git branches named `post-<number>/…` may remain; delete them if you don't need them.
+
+---
+
+_The rest of this page is about Quattro 0.1, the version under Download._
 
 ## What it does
 

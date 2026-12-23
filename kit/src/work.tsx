@@ -21,14 +21,36 @@ export function Beads(p: { stages: Stage[]; label: string }) {
   );
 }
 
-/** What was changed: `files` in words ("3 files"), then lines. */
-export function Change(p: { files: string; added: number; removed: number }) {
-  return (
-    <span className="change" title={`${p.files} +${p.added} −${p.removed}`}>
-      <span>{p.files}</span>
+/** What was changed: `files` in words ("3 files"), then optional lines. Interactive when `onOpen` is given. */
+export function Change(p: { files: string; added?: number; removed?: number; label?: string; onOpen?: () => void }) {
+  const counts =
+    p.added !== undefined && p.removed !== undefined ? (
       <span>
         <ins>+{p.added}</ins> <del>−{p.removed}</del>
       </span>
+    ) : null;
+  const summary = p.added !== undefined && p.removed !== undefined ? `${p.files} +${p.added} −${p.removed}` : p.files;
+  if (p.onOpen) {
+    return (
+      <button
+        type="button"
+        className="change"
+        title={p.label ? `${p.label} · ${summary}` : summary}
+        aria-label={p.label ? `${p.label}: ${summary}` : summary}
+        onClick={p.onOpen}
+      >
+        <span>{p.files}</span>
+        {counts}
+        <svg className="change-arrow" aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none">
+          <path d="M6 3 11 8 6 13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    );
+  }
+  return (
+    <span className="change" title={summary}>
+      <span>{p.files}</span>
+      {counts}
     </span>
   );
 }
@@ -76,11 +98,11 @@ export function Work(p: {
               {p.line}
             </span>
           )}
-          {p.change}
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
             <path d="M6 3 11 8 6 13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
+        {p.change}
         {p.action && (
           <Button tone="plain" onClick={p.action.onClick}>
             {p.action.label}

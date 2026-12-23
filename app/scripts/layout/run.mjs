@@ -80,6 +80,8 @@ async function startBigCore(mode) {
         after: [],
         state: w === 0 ? "doing" : "done",
         result: w === 0 ? null : `第 ${w + 1} 件事已完成`,
+        done_at: null,
+        dropped: false,
         last: null,
         branch: null,
       });
@@ -171,6 +173,42 @@ async function startBigCore(mode) {
   };
 }
 
+// Opening time is judged by the work it takes, not by the clock: on a busy machine the clock also counts
+// the time other programs hold the CPU. Each open is measured as
+//   CPU time of the page's main thread, corrected by a fixed piece of reference work run right before and
+//   after it (a loaded CPU slows both alike), times 4 for a 4x slower CPU,
+//   + the time the main thread sat waiting (timers, the core's answer), which CPU time alone would miss.
+// Load still adds spikes, so of several opens the lower quartile counts, of the work and of the wait,
+// and a result over the limit is measured again with as many opens more. REF_MS is what the reference takes
+// on the idle machine where the 300 ms limit was set; it fixes the unit, so change it only with the limit.
+const OPEN_LIMIT_MS = 300;
+const OPEN_RUNS = 5;
+const SLOWDOWN = 4;
+const REF_MS = 50;
+
+const lowerQuartile = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 4)];
+
+/** Fixed DOM, style and layout work, in a frame of its own so that the app's CSS cannot change its cost. */
+const referenceWork = () => {
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;left:-9999px;width:800px;height:600px";
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  for (let k = 0; k < 4; k++) {
+    doc.body.replaceChildren();
+    for (let i = 0; i < 400; i++) {
+      const row = doc.createElement("article");
+      row.style.cssText = "display:flex;padding:4px";
+      const text = doc.createElement("p");
+      text.textContent = `第 ${i} 条回复：说明细节并引用 app/src/pages ${k}`;
+      row.append(text);
+      doc.body.append(row);
+    }
+    void doc.body.offsetHeight;
+  }
+  frame.remove();
+};
+
 async function runBench({ browser, base, mode, jumpId, label }) {
   const big = await startBigCore(mode);
   const ctx = await browser.newContext({
@@ -181,18 +219,25 @@ async function runBench({ browser, base, mode, jumpId, label }) {
   const page = await ctx.newPage();
   try {
     const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Performance.enable", { timeDomain: "timeTicks" });
+    const metrics = async () => {
+      const { metrics: list } = await cdp.send("Performance.getMetrics");
+      const ms = (name) => list.find((m) => m.name === name).value * 1000;
+      return { cpu: ms("ThreadTime"), busy: ms("TaskDuration") };
+    };
     const freshHome = async () => {
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       await page.goto(`${base}1?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}`);
       await page.locator('section[data-tone="doing"] button[data-tone="doing"]').first().waitFor({ timeout: 5000 });
       await page.locator('section[data-tone="done"] button[data-tone="done"]').first().click();
       await page.locator("[data-post]").waitFor({ timeout: 5000 });
+      await backHome();
+    };
+    const backHome = async () => {
       await page.locator("header[data-tauri-drag-region] button").first().click();
       await page.locator("[data-home]").waitFor({ timeout: 5000 });
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
     };
 
-    const measureOpen = () =>
+    const clickOpen = () =>
       page.evaluate(
         () =>
           new Promise((resolve, reject) => {
@@ -209,7 +254,7 @@ async function runBench({ browser, base, mode, jumpId, label }) {
               if (document.querySelector("[data-post] article[id^='c']")) {
                 obs.disconnect();
                 clearTimeout(timer);
-                requestAnimationFrame(() => requestAnimationFrame(() => resolve(Math.round(performance.now() - t0))));
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - t0)));
               }
             });
             obs.observe(document.body, { childList: true, subtree: true });
@@ -217,20 +262,41 @@ async function runBench({ browser, base, mode, jumpId, label }) {
           }),
       );
 
-    // Best of three: background load on the machine only adds time.
+    const measureOpen = async () => {
+      const m0 = await metrics();
+      await page.evaluate(referenceWork);
+      const m1 = await metrics();
+      const wall = await clickOpen();
+      const m2 = await metrics();
+      await page.evaluate(referenceWork);
+      const m3 = await metrics();
+      const ref = (m1.cpu - m0.cpu + m3.cpu - m2.cpu) / 2;
+      const waited = Math.max(0, wall - (m2.busy - m1.busy));
+      return { work: (m2.cpu - m1.cpu) * (REF_MS / ref) * SLOWDOWN, waited, load: ref / REF_MS };
+    };
+
     const opens = [];
-    for (let i = 0; i < 3; i++) {
-      await freshHome();
-      opens.push(await measureOpen());
-    }
-    const openMs = Math.min(...opens);
-    const renderedCount = await page.locator("[data-post] article[id^='c']").count();
-    await page.locator("header[data-tauri-drag-region] button").first().click();
-    await page.locator("[data-home]").waitFor({ timeout: 5000 });
-    const reopenMs = await measureOpen();
+    const reopens = [];
+    const result = (list) =>
+      Math.round(lowerQuartile(list.map((o) => o.work)) + lowerQuartile(list.map((o) => o.waited)));
+    const each = (list) => list.map((o) => `${Math.round(o.work)}+${Math.round(o.waited)}`).join(" / ");
+    let renderedCount = 0;
+    const measureRound = async () => {
+      for (let i = 0; i < OPEN_RUNS; i++) {
+        await freshHome();
+        opens.push(await measureOpen());
+        renderedCount = await page.locator("[data-post] article[id^='c']").count();
+        await backHome();
+        reopens.push(await measureOpen());
+      }
+    };
+    await measureRound();
+    if (Math.max(result(opens), result(reopens)) > OPEN_LIMIT_MS) await measureRound();
+    const openMs = result(opens);
+    const reopenMs = result(reopens);
+    const load = lowerQuartile([...opens, ...reopens].map((o) => o.load));
 
     // Verify jumping to an old folded comment unfolds it.
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     await page.goto(
       `${base}1/112?url=${encodeURIComponent(big.url)}&token=${encodeURIComponent(big.token)}#c${jumpId}`,
     );
@@ -238,13 +304,65 @@ async function runBench({ browser, base, mode, jumpId, label }) {
     const jumpVisible = await page.locator(`#c${jumpId}`).isVisible();
 
     console.log(
-      `${label} @ 4x slower CPU: first-open ${opens.join(" / ")} ms (best ${openMs} ms), reopen ${reopenMs} ms (${renderedCount} comments mounted initially, #c${jumpId} jump ok: ${jumpVisible})`,
+      `${label} @ 4x slower CPU: first-open ${openMs} ms (work+wait ${each(opens)}), reopen ${reopenMs} ms (${each(reopens)}), reference work at ${load.toFixed(1)}x its idle time (${renderedCount} comments mounted initially, #c${jumpId} jump ok: ${jumpVisible})`,
     );
     return { label, openMs, reopenMs, renderedCount, jumpId, jumpVisible };
   } finally {
     await ctx.close();
     await big.close();
   }
+}
+
+/** Home with 500 solved posts, from the address to what is on the screen. */
+async function benchHome({ browser, base }) {
+  const core = await serve({ fixture: "many" });
+  const took = { open: [], "back from a post": [], "show all": [], search: [], "search with all shown": [] };
+  try {
+    // Best of three, as above.
+    for (let i = 0; i < 3; i++) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "zh-CN" });
+      const page = await ctx.newPage();
+      await page.goto(`${base}1?url=${encodeURIComponent(core.url)}&token=${encodeURIComponent(core.token)}`);
+      await page.locator(".post-row").first().waitFor({ timeout: 5000 });
+      // (the rows are in the document a moment before they are painted)
+      await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
+      took.open.push(
+        await page.evaluate(() => Math.round(performance.getEntriesByName("first-contentful-paint")[0].startTime)),
+      );
+      /** From `act` until `selector` is there `count` times and painted. */
+      const until = (act, selector, count) =>
+        page.evaluate(
+          ([act, selector, count]) =>
+            new Promise((done) => {
+              const start = performance.now();
+              const look = new MutationObserver(() => {
+                if (document.querySelectorAll(selector).length < count) return;
+                look.disconnect();
+                requestAnimationFrame(() => setTimeout(() => done(Math.round(performance.now() - start))));
+              });
+              look.observe(document.body, { childList: true, subtree: true });
+              if (act.click) return document.querySelector(act.click).click();
+              const input = document.querySelector("input.search");
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, act.type);
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+            }),
+          [act, selector, count],
+        );
+      await page.locator(".post-row").first().click();
+      await page.locator("[data-post]").waitFor({ timeout: 5000 });
+      took["back from a post"].push(await until({ click: "header[data-tauri-drag-region] button" }, ".post-row", 10));
+      took.search.push(await until({ type: "Windows" }, ".hit", 50));
+      await until({ type: "" }, ".post-row", 10);
+      took["show all"].push(await until({ click: 'section[data-tone="done"] > .button' }, ".post-row", 500));
+      took["search with all shown"].push(await until({ type: "窄窗口" }, ".hit", 50));
+      await ctx.close();
+    }
+  } finally {
+    await core.close();
+  }
+  const best = Object.fromEntries(Object.entries(took).map(([what, all]) => [what, Math.min(...all)]));
+  console.log(`home with 500 solved posts: ${Object.entries(took).map(([w, all]) => `${w} ${all.join(" / ")} ms`)}`);
+  return best;
 }
 
 const started = Date.now();
@@ -333,6 +451,16 @@ try {
     }
   }
 
+  if (!only || "home500".includes(only) || "perf".includes(only)) {
+    for (const [what, ms] of Object.entries(await benchHome({ browser, base }))) {
+      const limit = what.startsWith("search") ? 100 : 200;
+      if (ms > limit) {
+        const detail = `${what} took ${ms} ms (limit ${limit} ms)`;
+        findings.push({ config: "1440×900", scenario: "perf: home with 500 solved posts", check: what, detail });
+      }
+    }
+  }
+
   // 600-comment benchmarks on 4x slower CPU (1440×900): both single tree and 6 pieces (1 open)
   if (!only || "600".includes(only) || "perf".includes(only)) {
     for (const spec of [
@@ -341,12 +469,12 @@ try {
     ]) {
       const r = await runBench({ browser, base, ...spec });
       benchResults.push(r);
-      if (Math.max(r.openMs, r.reopenMs) > 300) {
+      if (Math.max(r.openMs, r.reopenMs) > OPEN_LIMIT_MS) {
         findings.push({
           config: "1440×900 (4x CPU)",
           scenario: `perf: ${r.label}`,
           check: "open time",
-          detail: `${r.label} took ${r.openMs} ms to open, ${r.reopenMs} ms to reopen (limit 300 ms)`,
+          detail: `${r.label} took ${r.openMs} ms to open, ${r.reopenMs} ms to reopen (limit ${OPEN_LIMIT_MS} ms)`,
         });
       }
       if (!r.jumpVisible) {

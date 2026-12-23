@@ -54,6 +54,18 @@
   color: var(--ink);
 }
 
+.post-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u4);
+  min-width: 0;
+}
+
+[data-home] .post-title small {
+  flex: none;
+  color: var(--link);
+}
+
 .post-line {
   display: flex;
   min-width: 0;
@@ -99,7 +111,7 @@
   font-weight: 500;
 }
 
-[data-home] [data-tone="done"] .post-summary > span {
+[data-home] [data-tone="done"] .post-line {
   color: var(--dim);
 }
 

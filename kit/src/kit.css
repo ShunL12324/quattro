@@ -1,5 +1,6 @@
 /* 「光」: one light from the top left; state is how much of it reaches you. */
 @import "./tokens.css";
+@import "./stills.css";
 @import "./controls.css";
 @import "./frame.css";
 @import "./home.css";
@@ -10,6 +11,7 @@
 @import "./ask.css";
 @import "./link.css";
 @import "./layer.css";
+@import "./changes.css";
 
 *,
 *::before,

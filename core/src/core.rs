@@ -8,11 +8,11 @@ use anyhow::{Context, Result};
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, broadcast};
 
-use crate::contract::{Core as CoreFile, Id, Now};
+use crate::contract::{Core as CoreFile, Id, Ms, Now};
 use crate::engine::Engines;
 use crate::pieces::Pieces;
 use crate::run::{self, Runs};
-use crate::store::Store;
+use crate::store::{Store, now};
 use crate::{api, schedule};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -27,7 +27,11 @@ pub struct Core {
     pub runs: Runs,
     pub pieces: Pieces,
     pub now: Lines,
+    pub started_at: Ms,
+    /// Ends the core; its members work on.
     pub quit: Notify,
+    /// Ends the core and what its members do.
+    pub stop: Notify,
 }
 
 /// What members are doing this moment, by session; never stored.
@@ -68,7 +72,7 @@ pub fn home() -> PathBuf {
     }
 }
 
-/// Runs a core on `home` until it is told to quit. `Ok(false)`: there is one already.
+/// Runs a core on `home` until it is told to quit or to stop. `Ok(false)`: there is one already.
 pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
     std::fs::create_dir_all(home).with_context(|| format!("making {}", home.display()))?;
     // (given back by the system when the process ends, however it ends)
@@ -81,6 +85,7 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
     let _ = crate::LOG.set(home.join("core.log"));
     put_command(home).context("putting the members' command in place")?;
     let store = Store::open(&home.join("quattro.db"))?;
+    store.write(|tx| tx.refresh_folders())?;
     let listener = match TcpListener::bind(("127.0.0.1", store.port()?)).await {
         Ok(l) => l,
         // another program has it now
@@ -97,7 +102,9 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
         runs: Runs::default(),
         pieces: Pieces::new(home),
         now: Lines::default(),
+        started_at: now(),
         quit: Notify::new(),
+        stop: Notify::new(),
     });
 
     let token = core.store.token.clone();
@@ -110,10 +117,21 @@ pub async fn serve(home: &Path, engines: Engines) -> Result<bool> {
     tokio::select! {
         done = server => done?,
         () = run::work(core.clone()) => {}
+        () = watch_folders(&core.store) => {}
         () = core.quit.notified() => {}
     }
     let _ = std::fs::remove_file(&file);
     Ok(true)
+}
+
+/// Folder availability can change while every client and worker is idle.
+async fn watch_folders(store: &Store) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        if let Err(e) = store.write(|tx| tx.refresh_folders()) {
+            crate::log(&format!("checking project folders: {e}"));
+        }
+    }
 }
 
 /// Readable by this user only (on Windows the home folder is already).

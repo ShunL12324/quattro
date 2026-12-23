@@ -1,7 +1,6 @@
 .avatar {
   display: block;
   flex: none;
-  background-image: var(--stills);
   background-repeat: no-repeat;
   background-size: auto 400%;
 }

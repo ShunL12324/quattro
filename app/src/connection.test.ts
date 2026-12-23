@@ -359,6 +359,8 @@ test("work row updates wake only that row's subscriber, and reset clears work ta
     state: "doing" as const,
     stopped: false,
     result: null,
+    done_at: null,
+    dropped: false,
     last: null,
     branch: null,
   });
@@ -794,4 +796,40 @@ test("step 3 actions: split, join, answer, stop/resume, seen, find, members, eng
   // Rejects files > 100 MB before sending.
   const tooBig = { size: 100 * 1024 * 1024 + 1 } as Blob;
   await expect(conn.uploadFile(tooBig, "huge.bin")).rejects.toMatchObject({ name: "RefusedError", code: "invalid" });
+});
+
+test("moveProject updates path, name, and missing on the same project id, and surfaces refusal message", async () => {
+  const core = await serve({ fixture: "missing", pace: 20 });
+  cleanup.push(() => core.close());
+
+  const store = new Store();
+  const conn = new Connection(store, {
+    resolveTarget: async () => ({ url: core.url, token: core.token }),
+    reconnectMs: 25,
+    storageKey: null,
+  });
+  cleanup.push(() => conn.stop());
+
+  conn.start();
+  await waitFor(() => store.getConnection().state === "live" && store.getProjectIds().length === 1);
+
+  const other = await conn.createProject("/work/other-repo");
+  await waitFor(() => store.getProject(other.id)?.path === "/work/other-repo");
+
+  // Refused when another project already uses the folder, preserving the core's message.
+  await expect(conn.moveProject(1, "/work/other-repo")).rejects.toMatchObject({
+    name: "RefusedError",
+    code: "conflict",
+    message: "another project already uses this folder",
+  });
+
+  // Moving project 1 keeps id 1 and updates path, name, and missing.
+  const moved = await conn.moveProject(1, "/work/quattro-renamed");
+  expect(moved.id).toBe(1);
+  await waitFor(
+    () =>
+      store.getProject(1)?.path === "/work/quattro-renamed" &&
+      store.getProject(1)?.name === "quattro-renamed" &&
+      store.getProject(1)?.missing === false,
+  );
 });

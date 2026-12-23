@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::contract::{self, Tokens};
+use crate::contract::{self, Ms, Tokens};
 
 pub mod agy;
 pub mod claude;
@@ -18,6 +18,7 @@ pub mod fault;
 pub mod hold;
 pub(crate) mod info;
 mod path;
+mod signin;
 mod transcript;
 
 /// What a run needs.
@@ -76,6 +77,17 @@ pub enum Report {
     Says(String),
     /// Everything the run used so far.
     Used(Tokens),
+    /// It ran a command that speaks of a commit.
+    Ran(Ran),
+}
+
+/// A command a member ran, from when to when, and what it answered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ran {
+    pub command: String,
+    pub answer: String,
+    pub from: Ms,
+    pub to: Ms,
 }
 
 pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

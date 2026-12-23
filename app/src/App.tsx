@@ -1,15 +1,16 @@
 // Root application frame: left project rail, top connection/boot notice, non-Mac window controls,
 // and the page the address names.
-import { type Id, type Refusal } from "@quattro/contract";
+import { type Id, type Refusal, type Rev } from "@quattro/contract";
 import { Button, Empty, Frame, ImageView, Page, RailGroup, RailRow, Tool, WindowButton } from "@quattro/kit";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { isTauri, RefusedError } from "./connection.ts";
+import { isMac, isTauri, RefusedError } from "./connection.ts";
 import {
   closeImage,
   getDefaultRuntime,
   getNavKind,
   getSavedScroll,
+  moveWhyNot,
   openMembers,
   openPost,
   openProject,
@@ -27,15 +28,12 @@ import {
   useRoute,
   useText,
 } from "./hooks.tsx";
-import { listenNotificationClicks, startPostNotifications } from "./notify.ts";
+import { listenNotificationClicks, notificationsAllowed, startPostNotifications } from "./notify.ts";
 import { Home } from "./pages/Home.tsx";
 import { Members } from "./pages/Members.tsx";
 import { Post } from "./pages/Post.tsx";
 import { Settings } from "./pages/Settings.tsx";
-
-function isMac(): boolean {
-  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
-}
+import { getPrefs } from "./prefs.ts";
 
 /** Windows / Linux title bar controls for the frameless Tauri window (macOS uses native traffic lights). */
 function WindowButtons() {
@@ -122,9 +120,12 @@ function Shell() {
   const connection = useConnection();
   const actions = useActions();
   const [actionRefusal, setActionRefusal] = useState<Refusal | null>(null);
+  const [movingProject, setMovingProject] = useState(false);
+  const [moveError, setMoveError] = useState<{ project: Id; rev: Rev; message: string } | null>(null);
   const restoringScrollRef = useRef(false);
 
   const activeProject = route.page === "empty" || route.page === "settings" ? null : route.project;
+  const project = useProject(activeProject);
   const routeComment = route.page === "post" ? route.comment : null;
   const openImg = useOpenImage();
 
@@ -201,6 +202,29 @@ function Shell() {
     }
   }, [actions]);
 
+  const handleMoveProject = useCallback(
+    async (projectId: Id, projectRev: Rev) => {
+      if (movingProject) return;
+      setMovingProject(true);
+      try {
+        const folder = await actions.pickFolder();
+        if (!folder) return;
+        setMoveError(null);
+        try {
+          await actions.moveProject(projectId, folder);
+        } catch (err) {
+          setMoveError({ project: projectId, rev: projectRev, message: moveWhyNot(err, t) });
+        }
+      } finally {
+        setMovingProject(false);
+      }
+    },
+    [actions, movingProject, t],
+  );
+
+  const activeMoveError =
+    project?.missing && moveError?.project === project.id && moveError.rev === project.rev ? moveError.message : null;
+
   const rail = (
     <>
       <RailGroup
@@ -227,18 +251,36 @@ function Shell() {
     </>
   );
 
-  const notice = connection.bootError ? (
-    <>
-      {t.notice.coreFailed}: {connection.bootError}{" "}
-      <Button tone="plain" onClick={actions.reconnect}>
-        {t.notice.retry}
-      </Button>
-    </>
-  ) : connection.showReconnecting ? (
-    t.notice.reconnecting
-  ) : actionRefusal ? (
-    t.refusal[actionRefusal]
-  ) : undefined;
+  const notice =
+    connection.state === "stopping" ? (
+      t.settings.stopping
+    ) : connection.state === "stopped" ? (
+      <>
+        {t.settings.stopped}{" "}
+        <Button tone="plain" onClick={actions.reconnect}>
+          {t.settings.start}
+        </Button>
+      </>
+    ) : connection.bootError ? (
+      <>
+        {t.notice.coreFailed}: {connection.bootError}{" "}
+        <Button tone="plain" onClick={actions.reconnect}>
+          {t.notice.retry}
+        </Button>
+      </>
+    ) : connection.showReconnecting ? (
+      t.notice.reconnecting
+    ) : project?.missing ? (
+      <>
+        {t.folder.missingAt(project.path)}
+        {activeMoveError ? ` · ${activeMoveError}` : ""}{" "}
+        <Button tone="primary" disabled={movingProject} onClick={() => void handleMoveProject(project.id, project.rev)}>
+          {t.folder.choose}
+        </Button>
+      </>
+    ) : actionRefusal ? (
+      t.refusal[actionRefusal]
+    ) : undefined;
 
   let content;
   if (route.page === "post") {
@@ -279,6 +321,8 @@ export function App({ runtime }: { runtime?: Runtime } = {}) {
   useEffect(() => {
     activeRuntime.connection.start();
     const stopNotify = startPostNotifications(activeRuntime.store);
+    // (macOS asks for permission now, not when the first post is already waiting)
+    if (getPrefs().notify) void notificationsAllowed();
     const stopClicks = listenNotificationClicks((project, postN) => openPost(project, postN));
     return () => {
       stopClicks();

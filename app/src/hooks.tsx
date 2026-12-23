@@ -1,6 +1,7 @@
 // Data hooks and actions for pages (`app/src/pages/`). Pages subscribe per row and never touch
 // WebSocket, fetch, or storage directly.
 import {
+  type About,
   type Comment,
   type Did,
   type EngineInfo,
@@ -30,6 +31,13 @@ import {
 } from "react";
 
 import {
+  type ChangeList,
+  type ChangeSide,
+  ChangesRefusedError,
+  type ChangesTarget,
+  type FilePatch,
+} from "./changes.ts";
+import {
   Connection,
   type CoreTarget,
   defaultPickFolder,
@@ -42,6 +50,7 @@ import { clipboardFiles, isImageName, openComputerFile, pathsText } from "./file
 import {
   type CommentIndex,
   type ConnectionSnapshot,
+  type HomeGroups,
   type PendingComment,
   type PendingPost,
   type PostGroups,
@@ -49,6 +58,16 @@ import {
 } from "./store.ts";
 import { type Text, useText } from "./text.ts";
 
+export {
+  type ChangedFile,
+  type ChangeKind,
+  type ChangeList,
+  type ChangeSide,
+  ChangesRefusedError,
+  type ChangesTarget,
+  type ChangeType,
+  type FilePatch,
+} from "./changes.ts";
 export { type CoreTarget, RefusedError, type SaveMemberInput } from "./connection.ts";
 export { clearDraft, postDraftKey, readDraft, replyDraftKey, startDraftKey, useDraft, writeDraft } from "./drafts.ts";
 export {
@@ -96,6 +115,7 @@ export {
   type CommentIndex,
   type ConnectionSnapshot,
   type ConnectionState,
+  type HomeGroups,
   type PendingComment,
   type PendingError,
   type PendingPost,
@@ -107,6 +127,7 @@ export { getText, type Locale, type Text, useText } from "./text.ts";
 
 export interface AppActions {
   createProject: (path: string) => Promise<Did>;
+  moveProject: (project: Id, path: string) => Promise<Did>;
   createPost: (project: Id, body: string, origin?: Origin | null) => Promise<Did | null>;
   split: (project: Id, body: string, origin: Origin) => Promise<Did>;
   join: (post: Id, into: Id) => Promise<Did>;
@@ -118,12 +139,16 @@ export interface AppActions {
   saveMember: (input: SaveMemberInput) => Promise<Did>;
   leaveMember: (member: Id) => Promise<Did>;
   getEngines: (signal?: AbortSignal) => Promise<EngineInfo[]>;
+  getChanges: (target: ChangesTarget, signal?: AbortSignal) => Promise<ChangeList>;
+  getChangeFile: (target: ChangesTarget, path: string, signal?: AbortSignal) => Promise<FilePatch>;
+  getChangeImage: (target: ChangesTarget, path: string, side: ChangeSide, signal?: AbortSignal) => Promise<Blob | null>;
   uploadFile: (file: Blob, name: string) => Promise<ContractFile>;
   openFile: (fileId: Id, name: string) => Promise<void>;
   say: (post: Id, parent: Id | null, body: string) => Promise<Did | null>;
   retry: (key: string) => void;
   dismissFailed: (key: string) => void;
   reconnect: () => void;
+  stopCore: () => Promise<void>;
   pickFolder: () => Promise<string | null>;
 }
 
@@ -245,6 +270,37 @@ export function useEngines(): readonly EngineInfo[] | null {
   return engines;
 }
 
+/** How many members work now, in all projects. */
+export function useWorkingCount(): number {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => store.subscribeTable("working", cb), [store]),
+    () => store.getWorkingCount(),
+    () => store.getWorkingCount(),
+  );
+}
+
+/** The core itself (`GET /about`), asked again with every new connection. */
+export function useAbout(): About | null {
+  const { connection } = useRuntime();
+  const connState = useConnection().state;
+  const [about, setAbout] = useState<About | null>(null);
+
+  useEffect(() => {
+    if (connState !== "live") return;
+    const controller = new AbortController();
+    void connection
+      .getAbout(controller.signal)
+      .then(setAbout)
+      .catch(() => {
+        // aborted or transient network error
+      });
+    return () => controller.abort();
+  }, [connection, connState]);
+
+  return about;
+}
+
 // ---------------------------------------------------------------- posts, splits & joins
 
 export function useProjectPostIds(projectId: Id | null): Readonly<{ doing: readonly Id[]; done: readonly Id[] }> {
@@ -269,6 +325,18 @@ export function useProjectPostGroups(projectId: Id | null): PostGroups {
     ),
     () => store.getProjectPostGroups(projectId),
     () => store.getProjectPostGroups(projectId),
+  );
+}
+
+export function useHomeGroups(projectId: Id | null): HomeGroups {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback(
+      (cb) => (projectId === null ? () => {} : store.subscribeTable(`posts:${projectId}`, cb)),
+      [store, projectId],
+    ),
+    () => store.getHomeGroups(projectId),
+    () => store.getHomeGroups(projectId),
   );
 }
 
@@ -368,11 +436,12 @@ function isWindowActive(): boolean {
 
 /**
  * Sends `seen` when `postId` is on screen and the window has focus — once on opening, again when
- * `news` turns true there, and when focus returns. Returns the `seen_at` the post had when opened
+ * something new comes there, when focus returns, and on leaving, for what came while the boss watched.
+ * Returns the `seen_at` the post had when opened
  * (`undefined` while loading, `null` if never seen before) and keeps it steady until the post is left.
  */
 export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
-  const { connection } = useRuntime();
+  const { connection, store } = useRuntime();
   const post = usePost(postId);
   const connState = useConnection().state;
 
@@ -395,24 +464,39 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   const sentOpenForRef = useRef<Id | null>(null);
   const sentNewsRevRef = useRef<number>(-1);
 
+  // The post's row as it was when the boss was last known to look at it.
+  const seenAt = post?.seen_at;
+  const lookedRevRef = useRef<number>(-1);
+  useEffect(() => {
+    lookedRevRef.current = store.getPost(postId)?.rev ?? -1;
+  }, [postId, seenAt, store]);
+
   useEffect(() => {
     sentOpenForRef.current = null;
     sentNewsRevRef.current = -1;
-  }, [postId]);
+    return () => {
+      const left = store.getPost(postId);
+      if (!left || sentOpenForRef.current !== left.id || left.rev === lookedRevRef.current) return;
+      if (isWindowActive()) void connection.seen(left.id);
+    };
+  }, [connection, postId, store]);
 
   useEffect(() => {
     if (postId === null || !post || connState !== "live") return;
 
+    const isNew = post.news || post.fresh > 0;
     const sendIfNeeded = () => {
       if (!isWindowActive()) return;
       if (sentOpenForRef.current !== post.id) {
         sentOpenForRef.current = post.id;
-        if (post.news) sentNewsRevRef.current = post.rev;
+        lookedRevRef.current = post.rev;
+        if (isNew) sentNewsRevRef.current = post.rev;
         void connection.seen(post.id);
         return;
       }
-      if (post.news && sentNewsRevRef.current !== post.rev) {
+      if (isNew && sentNewsRevRef.current !== post.rev) {
         sentNewsRevRef.current = post.rev;
+        lookedRevRef.current = post.rev;
         void connection.seen(post.id);
       }
     };
@@ -427,6 +511,21 @@ export function useOpenedSeenAt(postId: Id | null): Ms | null | undefined {
   }, [connection, connState, post, postId]);
 
   return openedSeenAt;
+}
+
+/**
+ * The time the boss was away from the post when they opened it: after `from` (`null`: never here before), up to
+ * `to`, when the core heard that they looked (`null`: it has not yet). By the core's clock both, as the rows are.
+ */
+export function useAway(postId: Id | null, openedSeenAt: Ms | null | undefined): { from: Ms | null; to: Ms | null } {
+  const seenAt = usePost(postId)?.seen_at ?? null;
+  const [back, setBack] = useState<{ postId: Id; at: Ms } | null>(null);
+  const at = back !== null && back.postId === postId ? back.at : null;
+  if (at === null && postId !== null && openedSeenAt !== undefined && seenAt !== null && seenAt !== openedSeenAt) {
+    setBack({ postId, at: seenAt });
+  }
+  const from = openedSeenAt ?? null;
+  return useMemo(() => ({ from, to: at }), [from, at]);
 }
 
 // ---------------------------------------------------------------- comments, pieces of work, questions & sessions
@@ -550,6 +649,36 @@ export function useSession(id: Id): Session | undefined {
     useCallback((cb) => store.subscribeRow("session", id, cb), [store, id]),
     () => store.getSession(id),
     () => store.getSession(id),
+  );
+}
+
+/** The post's comments, whole; for one, use `useComment`. */
+export function usePostComments(postId: Id | null): readonly Comment[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`comments:${postId}`, cb)), [store, postId]),
+    () => store.getPostComments(postId),
+    () => store.getPostComments(postId),
+  );
+}
+
+/** The post's pieces of work as they stand; for one, use `useWork`. */
+export function usePostWorks(postId: Id | null): readonly Work[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`workRows:${postId}`, cb)), [store, postId]),
+    () => store.getPostWorks(postId),
+    () => store.getPostWorks(postId),
+  );
+}
+
+/** The post's sessions as they stand; for one, use `useSession`. */
+export function usePostSessions(postId: Id | null): readonly Session[] {
+  const { store } = useRuntime();
+  return useSyncExternalStore(
+    useCallback((cb) => (postId === null ? () => {} : store.subscribeTable(`sessions:${postId}`, cb)), [store, postId]),
+    () => store.getPostSessions(postId),
+    () => store.getPostSessions(postId),
   );
 }
 
@@ -746,6 +875,7 @@ export function useActions(): AppActions {
   return useMemo<AppActions>(
     () => ({
       createProject: (path) => connection.createProject(path),
+      moveProject: (project, path) => connection.moveProject(project, path),
       createPost: (project, body, origin) => connection.createPost(project, body, origin),
       split: (project, body, origin) => connection.split(project, body, origin),
       join: (post, into) => connection.join(post, into),
@@ -757,12 +887,16 @@ export function useActions(): AppActions {
       saveMember: (input) => connection.saveMember(input),
       leaveMember: (member) => connection.leaveMember(member),
       getEngines: (signal) => connection.getEngines(signal),
+      getChanges: (target, signal) => connection.getChanges(target, signal),
+      getChangeFile: (target, path, signal) => connection.getChangeFile(target, path, signal),
+      getChangeImage: (target, path, side, signal) => connection.getChangeImage(target, path, side, signal),
       uploadFile: (file, name) => connection.uploadFile(file, name),
       openFile: (fileId, name) => openComputerFile(fileId, name, connection.getFileUrl(fileId)),
       say: (post, parent, body) => connection.say(post, parent, body),
       retry: (key) => connection.retry(key),
       dismissFailed: (key) => connection.dismissFailed(key),
       reconnect: () => connection.reconnectNow(),
+      stopCore: () => connection.stopCore(),
       pickFolder,
     }),
     [connection, pickFolder],
@@ -771,7 +905,14 @@ export function useActions(): AppActions {
 
 /** Why something was not done, in words: it was refused, or it never came to the core. */
 export function whyNot(err: unknown, t: Text): string {
+  if (err instanceof ChangesRefusedError) return t.refusal[err.code];
   return err instanceof RefusedError ? t.refusal[err.code] : t.unreachable;
+}
+
+/** Why moving a project folder was refused: the core explains the reason in `message`. */
+export function moveWhyNot(err: unknown, t: Text): string {
+  if (err instanceof RefusedError) return t.folder.refused(err.message.trim()) || t.refusal[err.code];
+  return t.unreachable;
 }
 
 // ---------------------------------------------------------------- face helpers

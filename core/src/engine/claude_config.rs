@@ -172,20 +172,24 @@ fn with_trust(mut cfg: Value, keys: &[String]) -> Result<Option<Value>> {
 
 // ---------------------------------------------------------------- a session's settings
 
+fn chooses(k: &str) -> bool {
+    matches!(k, "ANTHROPIC_BASE_URL" | "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY" | "CLAUDE_CODE_OAUTH_TOKEN")
+        || k.starts_with("CLAUDE_CODE_USE_")
+}
+
+pub(super) fn user_chooses_provider() -> bool {
+    let user = read_json(&dir().join("settings.json"));
+    user.as_ref().is_some_and(|u| {
+        u.get("apiKeyHelper").and_then(Value::as_str).is_some_and(|s| !s.is_empty())
+            || u.get("env").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| chooses(k)))
+    })
+}
+
 /// The provider variables of the core's environment, unless the user's settings choose a
 /// provider themselves (then forwarding would mix one provider's token with another's URL).
 /// Background sessions do not see the environment of whoever started them.
 fn provider_env() -> Vec<(String, String)> {
-    let chooses = |k: &str| {
-        matches!(k, "ANTHROPIC_BASE_URL" | "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY" | "CLAUDE_CODE_OAUTH_TOKEN")
-            || k.starts_with("CLAUDE_CODE_USE_")
-    };
-    let user = read_json(&dir().join("settings.json"));
-    let user_chooses = user.as_ref().is_some_and(|u| {
-        u.get("apiKeyHelper").and_then(Value::as_str).is_some_and(|s| !s.is_empty())
-            || u.get("env").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| chooses(k)))
-    });
-    if user_chooses {
+    if user_chooses_provider() {
         return vec![];
     }
     std::env::vars()
@@ -198,8 +202,13 @@ fn provider_env() -> Vec<(String, String)> {
 /// Settings for a session: messages from Quattro are taken without asking, edits happen in the
 /// project's folder, its tools know who they are, and it reports its turns. Returns the file, and
 /// whether it changed (a session reads it when its process starts).
-pub fn write_settings(job: &Job, path: &str) -> Result<(PathBuf, bool)> {
-    let mut env: serde_json::Map<String, Value> = provider_env().into_iter().map(|(k, v)| (k, v.into())).collect();
+pub fn write_settings(job: &Job, path: &str, shell: &super::path::UserEnv) -> Result<(PathBuf, bool)> {
+    let mut env: serde_json::Map<String, Value> = provider_env()
+        .into_iter()
+        .filter(|(k, _)| !shell.without.contains(&k.as_str()))
+        .map(|(k, v)| (k, v.into()))
+        .collect();
+    env.extend(shell.vars.iter().map(|(k, v)| (k.to_string(), v.to_string_lossy().as_ref().into())));
     env.insert("PATH".into(), path.into());
     env.insert("QUATTRO_FORUM_URL".into(), job.url.clone().into());
     env.insert("QUATTRO_FORUM_SESSION".into(), job.token.clone().into());
@@ -225,6 +234,15 @@ pub fn write_settings(job: &Job, path: &str) -> Result<(PathBuf, bool)> {
     let text = serde_json::to_string_pretty(&settings)?;
     let changed = std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str());
     if changed {
+        #[cfg(target_os = "macos")]
+        {
+            // The settings can contain a shell-only credential. Replace even older files with mode 0600.
+            use std::io::Write;
+            let mut private = tempfile::NamedTempFile::new_in(&job.dir)?;
+            private.write_all(text.as_bytes())?;
+            private.persist(&file)?;
+        }
+        #[cfg(not(target_os = "macos"))]
         std::fs::write(&file, text)?;
     }
     Ok((file, changed))

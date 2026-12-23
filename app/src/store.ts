@@ -15,7 +15,8 @@ import {
   type Work,
 } from "@quattro/contract";
 
-export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline";
+/** `stopping`, `stopped`: the boss ended the core; only the boss, or opening the app again, starts one. */
+export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline" | "stopping" | "stopped";
 
 export interface ConnectionSnapshot {
   state: ConnectionState;
@@ -59,6 +60,9 @@ export interface CommentIndex {
 
 export type PostGroups = Readonly<{ asking: readonly Id[]; doing: readonly Id[]; done: readonly Id[] }>;
 
+/** Home's groups: each post is in one of them. `news`: something new came in it, whatever its state. */
+export type HomeGroups = PostGroups & Readonly<{ news: readonly Id[] }>;
+
 export interface PostSyncEvent {
   readonly reset: boolean;
   readonly changes: ReadonlyArray<{ readonly prev: Post | undefined; readonly next: Post }>;
@@ -71,6 +75,9 @@ type Listener = () => void;
 const EMPTY_IDS: readonly Id[] = Object.freeze([]);
 const EMPTY_MEMBERS: readonly Member[] = Object.freeze([]);
 const EMPTY_QUESTIONS: readonly Question[] = Object.freeze([]);
+const EMPTY_COMMENTS: readonly Comment[] = Object.freeze([]);
+const EMPTY_WORKS: readonly Work[] = Object.freeze([]);
+const EMPTY_SESSIONS: readonly Session[] = Object.freeze([]);
 const EMPTY_LEGACY_POST_GROUPS: Readonly<{ doing: readonly Id[]; done: readonly Id[] }> = Object.freeze({
   doing: EMPTY_IDS,
   done: EMPTY_IDS,
@@ -80,6 +87,7 @@ const EMPTY_POST_GROUPS: PostGroups = Object.freeze({
   doing: EMPTY_IDS,
   done: EMPTY_IDS,
 });
+const EMPTY_HOME_GROUPS: HomeGroups = Object.freeze({ ...EMPTY_POST_GROUPS, news: EMPTY_IDS });
 const EMPTY_WORKING_POSTS: ReadonlyMap<Id, readonly Post[]> = new Map();
 const EMPTY_POST_TITLES: ReadonlyMap<number, string> = new Map();
 const EMPTY_PENDING_POSTS: readonly PendingPost[] = Object.freeze([]);
@@ -140,6 +148,7 @@ export class Store {
   private projectMembersCache = new Map<Id, readonly Member[]>();
   private projectPostIdsCache = new Map<Id, Readonly<{ doing: readonly Id[]; done: readonly Id[] }>>();
   private projectPostGroupsCache = new Map<Id, PostGroups>();
+  private homeGroupsCache = new Map<Id, HomeGroups>();
   private projectPostTitlesCache = new Map<Id, ReadonlyMap<number, string>>();
   private workingPostsCache = new Map<Id, ReadonlyMap<Id, readonly Post[]>>();
   private splitsFromCommentCache = new Map<Id, readonly Id[]>();
@@ -152,6 +161,9 @@ export class Store {
   private postQuestionIdsCache = new Map<Id, readonly Id[]>();
   private postQuestionsCache = new Map<Id, readonly Question[]>();
   private postSessionIdsCache = new Map<Id, readonly Id[]>();
+  private postCommentsCache = new Map<Id, readonly Comment[]>();
+  private postWorksCache = new Map<Id, readonly Work[]>();
+  private postSessionsCache = new Map<Id, readonly Session[]>();
   private pendingPostsCache = new Map<Id, readonly PendingPost[]>();
   private pendingCommentsCache = new Map<Id, readonly PendingComment[]>();
 
@@ -285,6 +297,28 @@ export class Store {
     return cached;
   }
 
+  /** The same without what is new; that is a group of its own, below what waits for the boss. */
+  getHomeGroups(projectId: Id | null): HomeGroups {
+    if (projectId === null) return EMPTY_HOME_GROUPS;
+    let cached = this.homeGroupsCache.get(projectId);
+    if (!cached) {
+      const { asking, doing, done } = this.getProjectPostGroups(projectId);
+      const isNew = (id: Id) => {
+        const post = this.post.get(id)!;
+        return post.news || post.fresh > 0;
+      };
+      const newest = (a: Id, b: Id) => this.post.get(b)!.active_at - this.post.get(a)!.active_at || b - a;
+      cached = {
+        asking,
+        news: [...doing, ...done].filter(isNew).sort(newest),
+        doing: doing.filter((id) => !isNew(id)),
+        done: done.filter((id) => !isNew(id)),
+      };
+      this.homeGroupsCache.set(projectId, cached);
+    }
+    return cached;
+  }
+
   /** Map of `post.n -> post.title` for `#12` link tooltips inside `projectId`. */
   getProjectPostTitles(projectId: Id | null): ReadonlyMap<number, string> {
     if (projectId === null) return EMPTY_POST_TITLES;
@@ -327,6 +361,13 @@ export class Store {
     const result: ReadonlyMap<Id, readonly Post[]> = map.size ? map : EMPTY_WORKING_POSTS;
     this.workingPostsCache.set(projectId, result);
     return result;
+  }
+
+  /** How many members work now, in all projects. */
+  getWorkingCount(): number {
+    const ids = new Set<Id>();
+    for (const p of this.post.values()) for (const id of p.working) ids.add(id);
+    return ids.size;
   }
 
   /** Posts split off from `commentId`, in id order. */
@@ -522,6 +563,37 @@ export class Store {
     return cached;
   }
 
+  /** The post's comments, in their order. */
+  getPostComments(postId: Id | null): readonly Comment[] {
+    return this.rowsOf(postId, this.comment, this.postCommentsCache, EMPTY_COMMENTS);
+  }
+
+  /** The post's pieces of work as they stand, in their order (topic `workRows:`, told of every change). */
+  getPostWorks(postId: Id | null): readonly Work[] {
+    return this.rowsOf(postId, this.work, this.postWorksCache, EMPTY_WORKS);
+  }
+
+  /** The post's sessions as they stand, in their order. */
+  getPostSessions(postId: Id | null): readonly Session[] {
+    return this.rowsOf(postId, this.session, this.postSessionsCache, EMPTY_SESSIONS);
+  }
+
+  private rowsOf<T extends { id: Id; post: Id }>(
+    postId: Id | null,
+    table: ReadonlyMap<Id, T>,
+    cache: Map<Id, readonly T[]>,
+    empty: readonly T[],
+  ): readonly T[] {
+    if (postId === null) return empty;
+    let cached = cache.get(postId);
+    if (!cached) {
+      const list = [...table.values()].filter((r) => r.post === postId).sort((a, b) => a.id - b.id);
+      cached = list.length ? list : empty;
+      cache.set(postId, cached);
+    }
+    return cached;
+  }
+
   getPendingPosts(projectId: Id | null): readonly PendingPost[] {
     if (projectId === null) return EMPTY_PENDING_POSTS;
     let cached = this.pendingPostsCache.get(projectId);
@@ -570,6 +642,7 @@ export class Store {
     const postChanges: Array<{ prev: Post | undefined; next: Post }> = [];
 
     if (sync.reset) {
+      changedTopics.add("working");
       for (const id of this.project.keys()) changedRows.push(`project:${id}`);
       for (const id of this.member.keys()) changedRows.push(`member:${id}`);
       for (const id of this.post.keys()) changedRows.push(`post:${id}`);
@@ -592,6 +665,7 @@ export class Store {
       this.projectMembersCache.clear();
       this.projectPostIdsCache.clear();
       this.projectPostGroupsCache.clear();
+      this.homeGroupsCache.clear();
       this.projectPostTitlesCache.clear();
       this.workingPostsCache.clear();
       this.splitsFromCommentCache.clear();
@@ -604,6 +678,9 @@ export class Store {
       this.postQuestionIdsCache.clear();
       this.postQuestionsCache.clear();
       this.postSessionIdsCache.clear();
+      this.postCommentsCache.clear();
+      this.postWorksCache.clear();
+      this.postSessionsCache.clear();
 
       for (const topic of this.tableListeners.keys()) changedTopics.add(topic);
     }
@@ -642,6 +719,7 @@ export class Store {
         changedRows.push(`post:${r.id}`);
         this.projectPostIdsCache.delete(r.project);
         this.projectPostGroupsCache.delete(r.project);
+        this.homeGroupsCache.delete(r.project);
         changedTopics.add(`posts:${r.project}`);
 
         const titleChanged = !prev || prev.project !== r.project || prev.n !== r.n || prev.title !== r.title;
@@ -668,6 +746,7 @@ export class Store {
         if (prev && prev.project !== r.project) {
           this.projectPostIdsCache.delete(prev.project);
           this.projectPostGroupsCache.delete(prev.project);
+          this.homeGroupsCache.delete(prev.project);
           changedTopics.add(`posts:${prev.project}`);
         }
         if (r.origin) {
@@ -705,6 +784,7 @@ export class Store {
         this.workingPostsCache.delete(projectId);
         changedTopics.add(`workingPosts:${projectId}`);
       }
+      if (workingChangedProjects.size) changedTopics.add("working");
     }
 
     if (rows.comment.length) {
@@ -715,12 +795,14 @@ export class Store {
         this.postCommentIdsCache.delete(r.post);
         this.postCommentIndexCache.delete(r.post);
         this.postChildrenCache.delete(r.post);
+        this.postCommentsCache.delete(r.post);
         changedTopics.add(`comments:${r.post}`);
         changedTopics.add(`children:${r.post}:${r.parent ?? "root"}`);
         if (prev && (prev.post !== r.post || prev.parent !== r.parent)) {
           this.postCommentIdsCache.delete(prev.post);
           this.postCommentIndexCache.delete(prev.post);
           this.postChildrenCache.delete(prev.post);
+          this.postCommentsCache.delete(prev.post);
           changedTopics.add(`comments:${prev.post}`);
           changedTopics.add(`children:${prev.post}:${prev.parent ?? "root"}`);
         }
@@ -740,6 +822,8 @@ export class Store {
         changedTopics.add(`works:${r.post}`);
       }
       this.work.set(r.id, r);
+      this.postWorksCache.delete(r.post);
+      changedTopics.add(`workRows:${r.post}`);
       changedRows.push(`work:${r.id}`);
     }
 
@@ -759,12 +843,14 @@ export class Store {
         this.session.set(r.id, r);
         changedRows.push(`session:${r.id}`);
         this.postSessionIdsCache.delete(r.post);
+        this.postSessionsCache.delete(r.post);
         changedTopics.add(`sessions:${r.post}`);
         if (r.state !== "working" && this.now.delete(r.id)) {
           changedNow.add(String(r.id));
         }
         if (prev && prev.post !== r.post) {
           this.postSessionIdsCache.delete(prev.post);
+          this.postSessionsCache.delete(prev.post);
           changedTopics.add(`sessions:${prev.post}`);
         }
       }

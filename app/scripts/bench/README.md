@@ -18,8 +18,9 @@ node app/scripts/bench/run.mjs next 2 --core path/to/quattro.exe
 - `tasks/` is what the boss writes, word for word. `checks/` are tests the agents never see; they run on what is in
   the project's folder at the end, together with `pnpm check`. `pass` needs both.
 - The boss of the script answers every question with "you decide", and counts it (`asked`).
-- `minutes`: from the post to the last thing done. `priced`: input tokens, with cache writes at 2, cache reads at 0.05
-  and output at 5. Tokens come from Claude Code's transcripts, subagents included, the same way for both.
+- `minutes`: from the post to the last thing done. `priced`: input tokens, with cache writes at 2 for an hour's
+  cache and 1.25 for five minutes' (`written5m`, a part of `written`), cache reads at 0.05 and output at 5.
+  Tokens come from Claude Code's transcripts, subagents included, the same way for both.
 - `answered`: how many of the things the boss said in the middle got an answer; `answeredAfter`: seconds until each did.
 - `phases` (Next, `null` if the post was not split), in minutes that add up to the whole: `split` until the first piece
   is given out, `open` while owners' sessions start and none has answered, `work` while an owner works, `merge` while

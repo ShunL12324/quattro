@@ -30,6 +30,8 @@ pub struct Project {
     pub name: String,
     /// Its folder.
     pub path: String,
+    /// Its folder cannot be found.
+    pub missing: bool,
     /// What its posts can be filed under. A new project has Feature, Issue, Design, Discussion and Question,
     /// which the app shows in its own language; any other is shown as it is.
     pub sections: Vec<String>,
@@ -95,6 +97,9 @@ pub struct Post {
     /// The service cannot be reached, or its quota is used up: when the next try is, by itself. `resume` or a
     /// comment of the boss's tries at once. Only while it is `doing`; others in it may be at work meanwhile.
     pub retry_at: Option<Ms>,
+    /// Its work is ready, and goes in by itself once this other post is through with the project's folder. Only while
+    /// it is `doing`.
+    pub waits_for: Option<Id>,
     /// One line for the boss: how it ended.
     pub result: Option<String>,
     /// What tells the boss most, in one line of plain text: the question that waits for them, else the newest
@@ -102,6 +107,9 @@ pub struct Post {
     pub last: Option<Line>,
     /// Since the boss last looked, it was solved, stopped, or a member spoke to the boss in it.
     pub news: bool,
+    /// Members' comments since then; all of them if the boss never looked.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub fresh: i64,
     /// When the boss last looked; `null`: never. What came later is new to them.
     pub seen_at: Option<Ms>,
     /// Who works on it right now.
@@ -111,6 +119,8 @@ pub struct Post {
     pub created_at: Ms,
     /// When something last happened in it: lists sort by this.
     pub active_at: Ms,
+    /// When it was solved or joined to another; `null`: it is open.
+    pub done_at: Option<Ms>,
 }
 
 /// Worked out by the core, never stored.
@@ -185,6 +195,10 @@ pub struct Work {
     pub stopped: bool,
     /// One line for the boss: how it ended; set from `review` on.
     pub result: Option<String>,
+    /// When it ended; in `review`, when its owner said that it is done. `null`: neither yet.
+    pub done_at: Option<Ms>,
+    /// It ended without its owner's word: nothing of it came in.
+    pub dropped: bool,
     /// The newest comment below it, in one line of plain text.
     pub last: Option<Line>,
     /// `null`: it changed no files so far.
@@ -222,6 +236,9 @@ pub struct Branch {
     pub added: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub removed: i64,
+    /// The names of those files, from the top of the repository; the first 200. Empty while `files` is not:
+    /// measured before names were kept.
+    pub paths: Vec<String>,
     /// The working folder its owner changes files in; `null`: gone, as the piece is done.
     pub folder: Option<String>,
     pub merged: bool,
@@ -278,6 +295,18 @@ pub struct Session {
     pub error: Option<String>,
     /// What all its turns in this post used.
     pub tokens: Tokens,
+    /// Files it committed right in the project's folder (a moderator does small things without a piece of
+    /// work), each with its last commit, in the order of those; the last 200. Only what is known to be its own.
+    pub changed: Vec<Changed>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Changed {
+    /// From the top of the repository.
+    pub path: String,
+    pub at: Ms,
 }
 
 /// Worked out by the core, never stored.
@@ -357,6 +386,48 @@ pub struct Rows {
     pub session: Vec<Session>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    Added,
+    Changed,
+    Removed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeType {
+    Text,
+    Image,
+    Binary,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ChangedFile {
+    pub path: String,
+    pub kind: ChangeKind,
+    pub added: usize,
+    pub removed: usize,
+    pub r#type: ChangeType,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ChangeList {
+    pub files: Vec<ChangedFile>,
+    pub total: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct FilePatch {
+    pub patch: String,
+    pub cut: bool,
+}
+
 /// The answer to `GET /find`: what fits best first, at most 50.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -365,6 +436,8 @@ pub struct Found {
     pub post: Id,
     /// The comment it was found in; `null`: the post's title, text or result.
     pub comment: Option<Id>,
+    /// The name of the member who wrote that comment or post; `null`: the boss.
+    pub by: Option<String>,
     /// The words around it, in one line of plain text.
     pub text: String,
 }
@@ -379,6 +452,17 @@ pub struct EngineInfo {
     pub missing: Option<String>,
     /// What a member's `model` can be, its own default first.
     pub models: Vec<String>,
+}
+
+/// The answer to `GET /about`: the core itself. Who works is in the rows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct About {
+    pub version: String,
+    /// The data folder.
+    pub home: String,
+    pub started_at: Ms,
 }
 
 /// The answer to `POST /file`: something the boss or a member put into a text. A text names it as
@@ -431,6 +515,8 @@ pub struct Request {
 pub enum Act {
     /// Boss: a folder becomes a project (or is one already: its id). The id is the project's.
     Project { path: String },
+    /// Boss: reconnect the project to its moved folder. The id is the project's.
+    Move { project: Id, path: String },
     /// A new post, which gets its own moderator. `origin`: it is split off there, and with an empty `body` its
     /// text is that comment's. A moderator splits off only what the boss wrote in its own post. The id is the
     /// post's.
@@ -485,6 +571,9 @@ pub enum Act {
     Start { post: Id, title: String, body: String, owner: String, helpers: Vec<String>, after: Vec<Id> },
     /// Owner: the piece's own branch and folder, made the first time. The id is the piece's.
     Branch { work: Id },
+    /// Moderator: a folder to change files in without a piece of work: the project's own, or one of this post's
+    /// while another post works there. The id is the post's.
+    Place { post: Id },
     /// Owner: the piece is done, with one line for the boss. The id is the piece's.
     Done { work: Id, result: String },
     /// Moderator: the piece's branch goes into the one it came from. The id is the piece's.
@@ -527,6 +616,8 @@ pub enum Refusal {
     NotFound,
     /// 409: not as things stand (a branch that does not merge, a post with work that is not done).
     Conflict,
+    /// 410: the git history or working folder is no longer available.
+    Gone,
 }
 
 /// `<data folder>/core.json`, there while a core runs. How the app and the command line find it.

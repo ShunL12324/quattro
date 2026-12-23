@@ -19,6 +19,7 @@ import {
   Settings,
   Switch,
   TextInput,
+  Value,
 } from "../src/index.ts";
 
 const long = "QuattroNextDesktop_InternationalPreview_2026_12_23";
@@ -124,6 +125,9 @@ export function SettingsSample() {
           </SettingRow>
           <SettingRow label={long}>
             <Ready ok={false}>{long.repeat(2)}</Ready>
+          </SettingRow>
+          <SettingRow label="版本">
+            <Value>0.4.2</Value>
           </SettingRow>
         </SettingGroup>
       </Settings>
