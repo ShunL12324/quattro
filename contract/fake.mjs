@@ -110,7 +110,13 @@ export function many() {
 
 /** @param {{ fixture?: string, port?: number, token?: string, pace?: number, changes?: Record<string, "gone" | { files: Array<Record<string, unknown>>, total?: number }> }} options `pace`: ms per step of the moderator */
 export async function serve({ fixture = "post", port = 0, token = "fake", pace = 900, changes = {} } = {}) {
-  const { db, rows, ...start } = fixture === "many" ? many() : read(fixture === "missing" ? "home" : fixture);
+  const {
+    db: initialDb,
+    rows,
+    ...start
+  } = fixture === "many" ? many() : read(fixture === "missing" ? "home" : fixture);
+  let db = initialDb;
+  let resetSeq = 0;
   let rev = start.rev;
   const answers = new Map(); // key → the first answer
   const now = new Map(); // session → what it is doing
@@ -118,10 +124,21 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   const timers = new Set();
   const files = [];
   const paused = new Map();
+  const removedProjects = new Set();
 
   // ---------------------------------------------------------------- rows
   const nextId = (table) => Math.max(0, ...rows[table].map((r) => r.id)) + 1;
-  const find = (table, id) => rows[table].find((r) => r.id === id) ?? refuse("not_found", `no ${table} ${id}`);
+  const visiblePost = (p) => !removedProjects.has(p.project);
+  const find = (table, id) => {
+    const row = rows[table].find((r) => r.id === id);
+    if (!row) refuse("not_found", `no ${table} ${id}`);
+    if (table === "project" && removedProjects.has(row.id)) refuse("not_found", `no ${table} ${id}`);
+    if (table === "post" && removedProjects.has(row.project)) refuse("not_found", `no ${table} ${id}`);
+    return row;
+  };
+  const bumpReset = () => {
+    db = `${initialDb}-${++resetSeq}`;
+  };
   const touch = (row, change = {}) => {
     const done = rows.post.includes(row) && change.state === "done";
     if (rows.post.includes(row) && "state" in change) row.done_at = done ? (row.done_at ?? Date.now()) : null;
@@ -166,16 +183,19 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   function sync({ db: theirs, since, post, post_since }) {
     const reset = theirs !== db;
     const after = (table, from) => rows[table].filter((r) => r.rev > (reset ? 0 : from));
-    const inside = (table) => (post === null ? [] : after(table, post_since).filter((r) => r.post === post));
+    const visiblePostIds = new Set(rows.post.filter(visiblePost).map((p) => p.id));
+    const activePost = post !== null && visiblePostIds.has(post) ? post : null;
+    const inside = (table) =>
+      activePost === null ? [] : after(table, post_since).filter((r) => r.post === activePost);
     return {
       db,
       rev,
       reset,
-      post,
+      post: activePost,
       rows: {
-        project: after("project", since),
-        member: after("member", since),
-        post: after("post", since),
+        project: after("project", since).filter((p) => !removedProjects.has(p.id)),
+        member: after("member", since).filter((m) => !removedProjects.has(m.project)),
+        post: after("post", since).filter(visiblePost),
         comment: inside("comment"),
         work: inside("work"),
         question: inside("question"),
@@ -391,14 +411,23 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
   // ---------------------------------------------------------------- what the boss can do
   const acts = {
     project({ path }) {
-      const name = text(path).split(/[\\/]/).filter(Boolean).at(-1);
+      const clean = text(path);
+      const existing = rows.project.find((p) => p.path === clean);
+      if (existing) {
+        if (removedProjects.delete(existing.id)) {
+          touch(existing);
+          bumpReset();
+        }
+        return existing;
+      }
+      const name = clean.split(/[\\/]/).filter(Boolean).at(-1);
       const sections = ["Feature", "Issue", "Design", "Discussion", "Question"];
-      return rows.project.find((p) => p.path === path) ?? insert("project", { name, path, missing: false, sections });
+      return insert("project", { name, path: clean, missing: false, sections });
     },
     move({ project, path }) {
       const row = find("project", project);
       path = text(path);
-      if (rows.project.some((p) => p.id !== project && p.path === path)) {
+      if (rows.project.some((p) => p.id !== project && !removedProjects.has(p.id) && p.path === path)) {
         refuse("conflict", "another project already uses this folder");
       }
       const name = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
@@ -410,6 +439,45 @@ export async function serve({ fixture = "post", port = 0, token = "fake", pace =
           resume();
         }
       }
+      return row;
+    },
+    remove({ project, stop }) {
+      const row = find("project", project);
+      const posts = rows.post.filter((p) => p.project === project);
+      const postIds = new Set(posts.map((p) => p.id));
+      const busy = new Set();
+      for (const p of posts) {
+        for (const m of p.working) busy.add(m);
+      }
+      for (const s of rows.session) {
+        if (postIds.has(s.post) && (s.state === "working" || s.state === "queued")) busy.add(s.member);
+      }
+      if (busy.size > 0 && !stop) {
+        refuse("conflict", `${busy.size} members working or queued`);
+      }
+      if (busy.size > 0) {
+        for (const s of rows.session) {
+          if (postIds.has(s.post) && (s.state === "working" || s.state === "queued")) {
+            touch(s, { state: "halted", work: null });
+            doing(s, null);
+          }
+        }
+        for (const p of posts) {
+          paused.delete(p.id);
+          if (p.working.length > 0 || p.state === "doing") {
+            touch(p, {
+              state: p.state === "doing" ? "halted" : p.state,
+              working: [],
+              working_on: {},
+              retry_at: null,
+              waits_for: null,
+            });
+          }
+        }
+      }
+      removedProjects.add(project);
+      touch(row);
+      bumpReset();
       return row;
     },
     post({ project, body, key, origin = null }) {

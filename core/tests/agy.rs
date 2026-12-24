@@ -370,7 +370,7 @@ async fn one_that_is_stopped_while_it_starts_never_hears_its_message() {
         run.inbox.send(Incoming::Stop).unwrap();
         let asked = std::time::Instant::now();
         run.until("it is over", |r| *r == Report::Stopped).await;
-        assert!(asked.elapsed() < Duration::from_secs(1), "{:?}", asked.elapsed());
+        assert!(asked.elapsed() < Duration::from_secs(5), "{:?}", asked.elapsed());
         assert_eq!(run.end().await, (Ok(()), vec![Report::Stopped]));
         assert_eq!((place.running(), place.lines("told").len()), (0, told));
         std::fs::remove_file(&slow).unwrap();

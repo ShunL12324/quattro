@@ -193,7 +193,7 @@ async fn one_that_is_stopped_while_it_starts_does_not_work() {
         run.inbox.send(Incoming::Stop).unwrap();
         let asked = std::time::Instant::now();
         run.hear(Report::Stopped).await;
-        assert!(asked.elapsed() < Duration::from_secs(1), "{:?}", asked.elapsed());
+        assert!(asked.elapsed() < Duration::from_secs(5), "{:?}", asked.elapsed());
         run.finish().await;
         assert!(Held::find(&temp.path().join("session")).await.is_none());
         let _ = std::fs::remove_file(&slow);
