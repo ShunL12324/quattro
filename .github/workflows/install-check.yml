@@ -40,7 +40,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/install-check.mjs build out
+      # (built once for the same sources: the check itself takes minutes)
+      - uses: actions/cache/restore@v4
+        id: built
+        with:
+          path: out
+          key: install-check-${{ matrix.os }}-${{ hashFiles('app/**', 'kit/**', 'core/**', 'contract/**', 'Cargo.lock') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: node scripts/install-check.mjs build out
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - run: node scripts/install-check.mjs run out
         timeout-minutes: 20
         env:

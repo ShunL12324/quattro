@@ -888,7 +888,7 @@ const EN: Text = {
     emptyProjects: "No projects yet",
     members: "Members",
     settings: "Settings",
-    update: (version) => `Update ${version} is ready`,
+    update: (version) => `New: ${version}`,
   },
   menu: {
     file: "File",

@@ -5,7 +5,7 @@
 //   node scripts/install-check.mjs run <out>     goes through them; report.md and pictures in <out>/report
 //
 // They are signed with a key made on the spot and look for updates on this computer.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -70,6 +70,8 @@ const lines = [];
 const tell = (line) => {
   console.log(line);
   lines.push(line);
+  // (as it goes: what hangs is stopped from outside)
+  fs.writeFileSync(path.join(report, "report.md"), lines.join("\n") + "\n");
 };
 let failed = 0;
 function check(name, ok, detail = "") {
@@ -221,8 +223,13 @@ async function windows([first, second, third]) {
     run(setup, "/S", ...args);
     show("the installer took", `${((Date.now() - t) / 1000).toFixed(1)} s`);
   };
-  const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP} --lang=zh-CN` };
-  const start = () => spawn(path.join(dir, "quattro-next.exe"), [], { env, stdio: "ignore", detached: true }).unref();
+  // GitHub's user is an administrator, for whom WebView2 reads this from here alone; it also reaches the app the
+  // installer opens
+  const policy = "HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
+  powershell(
+    `New-Item -Force '${policy}' | Out-Null; Set-ItemProperty '${policy}' 'quattro-next.exe' '--remote-debugging-port=${CDP} --lang=zh-CN'`,
+  );
+  const start = () => spawn(path.join(dir, "quattro-next.exe"), [], { stdio: "ignore", detached: true }).unref();
 
   /** The app's page, through WebView2's debugging port. */
   async function page() {
@@ -231,7 +238,7 @@ async function windows([first, second, third]) {
     );
     if (!found) return null;
     const socket = new WebSocket(found.webSocketDebuggerUrl);
-    await new Promise((r) => (socket.onopen = r));
+    if (!(await Promise.race([new Promise((r) => (socket.onopen = () => r(true))), sleep(5000)]))) return null;
     const waits = new Map();
     let id = 0;
     socket.onmessage = (m) => {
@@ -330,10 +337,6 @@ async function windows([first, second, third]) {
   oldKept();
 
   tell(`\n## ${third} through the updater, now called ${NEW_NAME}`);
-  // (the installer opens the app from the desktop's environment, not from this one)
-  powershell(
-    `[Environment]::SetEnvironmentVariable('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '${env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS}', 'User')`,
-  );
   const server = offer(third, "windows-x86_64", file(third, "-setup.exe"));
   const [core2, app2] = [core().pid, appPid()];
   await p?.click("设置");
@@ -445,29 +448,18 @@ async function macos([first, second, third]) {
       tell(`- no picture: ${e.message}`);
     }
   };
-  /** Presses what is called `label` in the window, as a screen reader would. */
-  const press = (label) =>
-    until(
-      () =>
-        execFileSync(
-          "osascript",
-          [
-            "-e",
-            `tell application "System Events" to tell (first process whose name is "quattro-next")
-               repeat with x in (entire contents of window 1)
-                 try
-                   if (role of x is "AXButton" or role of x is "AXLink") and ((name of x as text) starts with "${label}" or (description of x as text) starts with "${label}") then
-                     perform action "AXPress" of x
-                     return "pressed"
-                   end if
-                 end try
-               end repeat
-             end tell`,
-          ],
-          { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "inherit"] },
-        ).includes("pressed"),
-      90_000,
-    );
+  /** Clicks `label` on the screen. */
+  const click = (label) =>
+    until(() => {
+      const shot = path.join(out, "screen.png");
+      run("screencapture", "-x", shot);
+      const { stdout, status } = spawnSync("swift", [path.join(root, "scripts/install-check.swift"), shot, label], {
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      show("click", stdout.trim());
+      return status === 0;
+    }, 20_000);
   let old;
   const oldState = () => ({
     files: sums(oldApp),
@@ -521,15 +513,16 @@ async function macos([first, second, third]) {
   await sleep(4000);
   picture("2-offered");
   const app2 = appPid();
-  const pressed = (await press("Update ")) && (await press("Update and restart"));
+  const t = Date.now();
+  const pressed = (await click("New: ")) && (await click("Update and restart"));
   if (!pressed) {
-    tell("- NOT TRIED: the button could not be pressed from outside; put in place by hand instead");
+    tell("- NOT TRIED: the button could not be clicked; put in place by hand instead");
     process.kill(appPid());
     await sleep(1500);
     run("tar", "-xzf", file(third, ".app.tar.gz"), "-C", "/Applications");
     run("open", app);
   }
-  check("the core took over", !!(await coreOf(third, 120_000)));
+  check("the core took over", !!(await coreOf(third, 120_000)), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   check("the app opened again", !!(await until(() => appPid() && appPid() !== app2)));
   await sleep(4000);
   picture("3-renamed");
@@ -559,7 +552,6 @@ else {
     check("ran to the end", false, e.stack);
   }
   tell(`\n${failed ? `${failed} failed` : "All passed"}`);
-  fs.writeFileSync(path.join(report, "report.md"), lines.join("\n") + "\n");
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
   for (const f of ["core.log"])
     if (fs.existsSync(path.join(home, f))) fs.copyFileSync(path.join(home, f), path.join(report, f));
