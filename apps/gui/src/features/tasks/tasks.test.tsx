@@ -13,6 +13,7 @@ const updateCardSpy = vi.fn();
 const messagesSpy = vi.fn();
 const openCardSpy = vi.fn();
 const closeTaskSpy = vi.fn();
+const loadCardBodySpy = vi.fn();
 const setStageOpenSpy = vi.fn();
 
 // the fixtures are hoisted with the vi.mock factories that read them
@@ -120,6 +121,7 @@ vi.mock("../../lib/store", () => {
     actions: {
       openCard: (...args: unknown[]) => openCardSpy(...args),
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
+      loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
       setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       fail: vi.fn(),
       draft: vi.fn(),
@@ -138,6 +140,7 @@ beforeEach(() => {
   messagesSpy.mockReset().mockResolvedValue([]);
   openCardSpy.mockReset();
   closeTaskSpy.mockReset();
+  loadCardBodySpy.mockReset().mockResolvedValue(undefined);
   setStageOpenSpy.mockReset();
 
   const proto = HTMLElement.prototype as HTMLElement & {
@@ -236,6 +239,23 @@ describe("Silver D6 tasks", () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
+  });
+
+  it("reads the body the list left out, and does not offer to edit before it is there", async () => {
+    const editItem = (el: HTMLElement) => {
+      const tools = el.querySelector<HTMLElement>(".modal-title-tools")!;
+      if (!tools.querySelector('[data-action-id="edit"]'))
+        act(() => tools.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!.click());
+      return tools.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!;
+    };
+    const card = { ...CARDS[2], body_left_out: true };
+    const dialog = render(<TaskDetail card={card} />);
+    expect(loadCardBodySpy).toHaveBeenCalledWith(1, 12);
+    expect(dialog.textContent).not.toContain("noBody");
+    expect(editItem(dialog).disabled).toBe(true);
+    await act(async () => root!.render(<TaskDetail card={{ ...card, body: "Full text", body_left_out: false }} />));
+    expect(dialog.textContent).toContain("Full text");
+    expect(editItem(dialog).disabled).toBe(false);
   });
 
   it("ticks subtasks, edits title/body, and hands over via TaskDetail in its modal", async () => {
