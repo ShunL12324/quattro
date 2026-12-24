@@ -362,7 +362,9 @@ impl Thread {
             self.idle(out);
         }
         if wakes.iter().any(|w| w.why == Why::Free) {
-            out.push_str("\nThe post that was in the way in the project's folder has made room. Solve this one now.\n");
+            out.push_str(
+                "\nThe post that was in the way in the project's folder has made room. Go on with this one now.\n",
+            );
         }
         if wakes.iter().any(|w| w.why == Why::Ready) {
             out.push_str("\nThe post that this one waited for is solved, and its work is in the project. Go on now.\n");
